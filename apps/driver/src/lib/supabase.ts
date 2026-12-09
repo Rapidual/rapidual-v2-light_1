@@ -5,6 +5,10 @@ import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { env } from "./env";
 
+/** Empty keys used to crash createClient. A placeholder lets the demo boot; requests stay gated on real keys. */
+const url = env.supabaseUrl || "http://127.0.0.1:54321";
+const anonKey = env.supabaseAnonKey || "demo-anon-key";
+
 /**
  * Native: store the session in the device keychain/keystore via SecureStore.
  * Web: SecureStore is unavailable, fall back to AsyncStorage (localStorage).
@@ -17,7 +21,7 @@ const SecureStoreAdapter = {
 
 const storage = Platform.OS === "web" ? AsyncStorage : SecureStoreAdapter;
 
-export const supabase = createClient(env.supabaseUrl, env.supabaseAnonKey, {
+export const supabase = createClient(url, anonKey, {
   auth: {
     storage,
     flowType: "pkce", // mobile OAuth (Google) returns a code we exchange for a session

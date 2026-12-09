@@ -19,6 +19,7 @@
     "expo": "^56.0.9",
     "@expo/vector-icons": "^15.0.2",
     "expo-router": "~56.2.9",
+    "expo-camera": "~56.0.8",
     "expo-constants": "~56.0.17",
     "expo-linking": "~56.0.13",
     "expo-status-bar": "~56.0.4",

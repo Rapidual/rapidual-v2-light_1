@@ -74,6 +74,30 @@ export type OrderStage =
   | "driver_enroute_delivery"
   | "delivered";
 
+/**
+ * One row per physical bag. `tagId` is the QR payload
+ * (`RPL-` + first 8 hex chars of the order id + `-B` + seq).
+ * Custody is the source of truth; `orders.stage` is derived from the
+ * slowest bag so the customer timeline cannot run ahead of a bag.
+ */
+export type BagCustody =
+  | "tagged"
+  | "picked_up"
+  | "at_washhq"
+  | "counted"
+  | "washing"
+  | "ready"
+  | "out_for_delivery"
+  | "delivered";
+
+export interface LaundryBag {
+  id: string;
+  orderId: string;
+  tagId: string;
+  seq: number;
+  custody: BagCustody;
+}
+
 export const ORDER_STAGE_ORDER: OrderStage[] = [
   "scheduled",
   "driver_enroute_pickup",
@@ -151,7 +175,22 @@ export interface WardrobeItem {
 }
 
 // ── Driver manifest (the "dual" load, ops side) ────────────
-export type StopKind = "pickup" | "redeliver" | "parcel";
+/**
+ * `pickup` / `redeliver` / `parcel` are the original optimizer kinds.
+ * The four route purposes are what dispatch actually assigns.
+ * A retail parcel is not on the van until `retail_store_pickup`.
+ */
+export type StopKind =
+  | "pickup"
+  | "redeliver"
+  | "parcel"
+  | "laundry_pickup"
+  | "laundry_return"
+  | "retail_store_pickup"
+  | "retail_dropoff";
+
+export type RouteStopStatus = "pending" | "enroute" | "completed" | "exception";
+export type StopException = "no_show" | "wrong_bag_count" | "damaged";
 
 export interface ManifestStop {
   id: string;
@@ -161,7 +200,10 @@ export interface ManifestStop {
   address: string;
   lat: number;
   lng: number;
+  /** View status for the route list. Database status is `stopStatus`. */
   status: "done" | "active" | "upcoming";
+  stopStatus?: RouteStopStatus;
+  exception?: StopException | null;
   /** laundry */
   bagCount?: number;
   preferences?: LaundryPreferences;
@@ -174,6 +216,7 @@ export interface ManifestStop {
   windowStart?: string;
   windowEnd?: string;
   notes?: string;
+  scannedTags?: string[];
 }
 
 export interface DriverManifest {

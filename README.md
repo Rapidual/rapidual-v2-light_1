@@ -57,7 +57,7 @@ Run the driver app instead with `pnpm driver`.
 ### Database
 ```bash
 supabase start          # local stack
-supabase db reset       # applies migrations + seed.sql (demo OC route geometry)
+supabase db reset       # applies migrations 0001–0005 + seed.sql (demo OC route geometry)
 ```
 
 ## MVP status
@@ -85,20 +85,25 @@ Consumer app, all six deliverables built:
 
 ## Driver app (`apps/driver`)
 
-The ops counterpart, sharing `@rapidual/shared`, `@rapidual/ui`, and the
-logistics engine. Screens:
+One ops app, three desks. The signed-in profile decides which desks appear
+(`is_driver`, `is_washhq`, `is_admin`). With no Supabase keys the app opens a
+sample Orange County day and a desk switcher, so the route, intake, and
+assignment screens still run.
 
-- **Manifest** — the day's route as a single **dual-load** list: laundry pickups,
-  re-deliveries, *and* same-day parcels interleaved, with progress + utilization.
-- **Stop detail** — action, the customer's wash preferences, navigate (deep-links
-  to Maps), chain-of-custody **capture**, and a confirm that **advances the order's
-  stage**.
+- **Route** — today's stops assigned to this driver, in order: laundry pickups,
+  laundry returns, retail store pickups, and retail drop-offs. Stop detail
+  navigates, takes the existing custody photo, scans bag QR codes (`expo-camera`,
+  with a typed tag when the camera isn't available), and can mark a no-show,
+  wrong bag count, or damage.
+- **WashHQ** — scan bags in, record the count (calls `stripe-record-bag-count`),
+  and move bags through washing and ready.
+- **Assign** — an admin places stops on a driver for today. This is not route
+  optimization; that comes later.
 
-The link between the apps: when a driver confirms a stop, `completeStop()` calls
-`advanceOrderStage()` and `uploadCustody()` against the same `orders` /
-`custody-photos` tables the consumer's tracking screen subscribes to via Realtime.
-One record, two ends. Stage transitions and uploads are best-effort and degrade to
-local simulation until the DB is connected.
+A driver only sees stops assigned to them. Bag custody is the source of truth.
+`orders.stage` is derived from the slowest bag, and the consumer tracking
+timeline already renders that stage. Custody photos still upload to
+`custody-photos`.
 
 ## Live driver location (Realtime broadcast)
 

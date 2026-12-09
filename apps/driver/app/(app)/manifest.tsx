@@ -4,12 +4,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Text, Card, Badge } from "@rapidual/ui";
-import { daysOfWeek, timeOfDay } from "@rapidual/utils";
+import { daysOfWeek, isRetailKind, timeOfDay } from "@rapidual/utils";
 import type { ManifestStop } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
 import { useEffect } from "react";
 import { useManifest } from "@/store/manifest";
 import { signOut } from "@/lib/auth";
+import { DeskBar } from "@/components/DeskBar";
+import { WASHHQ } from "@/mock/manifest";
 import { ManifestMap } from "@/components/map/ManifestMap";
 import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
@@ -19,27 +21,39 @@ import { useState } from "react";
 const PARCEL_BLUE = "#85B7EB";
 
 function meta(s: ManifestStop) {
-  if (s.kind === "parcel")
-    return { icon: "cube" as const, color: PARCEL_BLUE, text: `Drop · ${s.parcelCount} parcel${s.parcelCount === 1 ? "" : "s"}` };
-  const verb = s.kind === "pickup" ? "Pick up" : "Re-deliver";
-  const icon = s.kind === "pickup" ? ("briefcase" as const) : ("home" as const);
-  return { icon, color: colors.orange, text: `${verb} · ${s.bagCount} bag${s.bagCount === 1 ? "" : "s"}` };
+  const bags = s.bagCount ?? 0;
+  const parcels = s.parcelCount ?? 1;
+  if (s.kind === "retail_store_pickup") {
+    return { icon: "storefront" as const, color: PARCEL_BLUE, text: `Store pickup · ${s.partner ?? "Retail"} · ${parcels}` };
+  }
+  if (s.kind === "parcel" || s.kind === "retail_dropoff") {
+    return { icon: "cube" as const, color: PARCEL_BLUE, text: `Retail drop-off · ${parcels} parcel${parcels === 1 ? "" : "s"}` };
+  }
+  const returning = s.kind === "redeliver" || s.kind === "laundry_return";
+  const icon = returning ? ("home" as const) : ("briefcase" as const);
+  const verb = returning ? "Laundry return" : "Laundry pickup";
+  return { icon, color: returning ? "#FF8552" : colors.orange, text: `${verb} · ${bags} bag${bags === 1 ? "" : "s"}` };
 }
 
 export default function Manifest() {
   const router = useRouter();
   const manifest = useManifest((s) => s.manifest);
   const hydrate = useManifest((s) => s.hydrate);
+  const live = useManifest((s) => s.live);
+  const sample = useManifest((s) => s.sample);
+  const setDesk = useManifest((s) => s.setDesk);
+  useEffect(() => { setDesk("driver"); }, [setDesk]);
+  const loadError = useManifest((s) => s.error);
   useEffect(() => { void hydrate(); }, [hydrate]);
   const stops = manifest.stops;
 
   const done = stops.filter((s) => s.status === "done").length;
-  const laundry = stops.filter((s) => s.kind !== "parcel").length;
-  const parcels = stops.filter((s) => s.kind === "parcel").length;
+  const laundry = stops.filter((s) => !isRetailKind(s.kind)).length;
+  const parcels = stops.filter((s) => isRetailKind(s.kind)).length;
 
   const lastDone = [...stops].reverse().find((s) => s.status === "done");
   const active = stops.find((s) => s.status === "active");
-  const anchor = active ?? stops[0]!;
+  const anchor = active ?? stops[0] ?? WASHHQ;
   const simulated = lastDone && active ? { lat: (active.lat + lastDone.lat) / 2, lng: (active.lng + lastDone.lng) / 2 } : anchor;
   const livePos = useDriverPosition();
   const driver = livePos ?? simulated;
@@ -93,7 +107,19 @@ export default function Manifest() {
           </View>
         </View>
 
-        <ManifestMap stops={stops} driver={driver} height={210} />
+        <DeskBar current="driver" />
+        {sample ? (
+          <Text variant="caption" className="mb-3">Sample route — Supabase isn't configured, so this day stays on the device.</Text>
+        ) : null}
+        {loadError ? <Text className="text-danger mb-3">{loadError}</Text> : null}
+        {stops.length === 0 ? (
+          <Card className="mb-4">
+            <Text variant="heading">No stops assigned today</Text>
+            <Text variant="caption" className="mt-2">An admin places laundry pickups, returns, store pickups, and drop-offs on your route.</Text>
+          </Card>
+        ) : (
+          <ManifestMap stops={stops} driver={driver} height={210} />
+        )}
 
         <Card elevated className="mt-4">
           <View className="flex-row items-center justify-between">
@@ -101,13 +127,13 @@ export default function Manifest() {
             <Text variant="body" className="font-medium">{done} of {stops.length} stops</Text>
           </View>
           <View className="h-1.5 rounded-full bg-navy-900 mt-3 overflow-hidden">
-            <View className="h-full bg-orange-500 rounded-full" style={{ width: `${(done / stops.length) * 100}%` }} />
+            <View className="h-full bg-orange-500 rounded-full" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
           </View>
           <View className="flex-row gap-5 mt-3">
             <Text variant="caption"><Text className="text-orange-400 text-base font-medium">{laundry}</Text> laundry</Text>
             <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
             <View className="ml-auto">
-              <Text variant="caption"><Text className="text-success text-base font-medium">{Math.round(manifest.utilization * 100)}%</Text> loaded</Text>
+              <Text variant="caption"><Text className="text-success text-base font-medium">{Math.round(day.fill * 100)}%</Text> loaded</Text>
             </View>
           </View>
           <Pressable
@@ -168,7 +194,9 @@ export default function Manifest() {
                       <Text variant="heading" className="text-sm">{m.text}</Text>
                       <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
                     </View>
-                    {isDone ? (
+                    {s.exception ? (
+                      <Ionicons name="warning" size={22} color={colors.orange} />
+                    ) : isDone ? (
                       <Ionicons name="checkmark-circle" size={22} color={colors.success} />
                     ) : isActive ? (
                       <View className="bg-orange-500 px-3 py-1 rounded-full"><Text className="text-navy-900 text-xs font-bold">Next</Text></View>

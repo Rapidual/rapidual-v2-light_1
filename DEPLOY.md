@@ -58,16 +58,35 @@ Fill `apps/consumer/.env` (driver needs the Mapbox + Supabase values too):
 ```bash
 supabase login
 supabase link --project-ref <YOUR_PROJECT_REF>   # ref is in your project URL
-supabase db push   # applies migrations 0001 through 0004 (charge-after-count)
+supabase db push   # applies migrations 0001 through 0005 (dispatch + bag custody)
 # optional starter data (demo OC route geometry — no plans, no fake utilization):
 psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQL editor
 ```
 
+`supabase db push` needs a direct Postgres connection (the database host and password from Project Settings → Database). If that port is blocked, run the migration SQL through the Management API SQL endpoint instead, in order from `0001` through `0005`.
+
 `db push` creates `profiles` (auto-populated on signup via trigger), `routes`,
 `orders`, the retail catalog (`retail_products`), RLS policies, and the payment
 columns. Migration `0004_charge_after_count.sql` is required before laundry
-charges or marketplace checkout will price correctly. Legacy `plans` and
+charges or marketplace checkout will price correctly. Migration
+`0005_dispatch_bags.sql` adds stops, bag tags, and the role checks. Legacy `plans` and
 `subscriptions` tables are unused; nothing seeds them.
+
+### 2b. Staff roles
+
+Role flags are not editable from the app. After a person signs up, set them in the
+SQL editor (service role). A driver only receives stops an admin assigns; WashHQ
+intake requires `is_washhq`; the assign screen requires `is_admin`.
+
+```sql
+update profiles set is_driver = true where id = '<driver-uuid>';
+update profiles set is_washhq = true where id = '<plant-uuid>';
+update profiles set is_admin = true where id = '<admin-uuid>';
+```
+
+Retail store pickup stops use `retailer_locations` (seeded for the OC pilot).
+Change those rows if a store's address is wrong. The driver app's camera scan
+needs a dev build (`expo-camera`); typed tags work without it. No new secrets.
 
 ---
 
@@ -81,7 +100,8 @@ keys and the WashHQ secret. There are **no** subscription Price IDs to create.
 supabase secrets set \
   STRIPE_SECRET_KEY=sk_test_xxx \
   STRIPE_WEBHOOK_SECRET=whsec_xxx \
-  WASHHQ_FN_SECRET=choose-a-long-random-string
+  WASHHQ_FN_SECRET=choose-a-long-random-string \
+  PUSH_FN_SECRET=choose-another-long-random-string
 
 for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account; do
   supabase functions deploy $f
@@ -98,7 +118,7 @@ What each one does:
 | `stripe-charge-tip` | Driver tip. |
 | `stripe-payment-methods` | Saved cards. |
 | `stripe-webhook` | Marks an order paid only when the event matches that order. |
-| `send-push`, `delete-account` | Push and account deletion. |
+| `send-push`, `delete-account` | Push and account deletion. `send-push` refuses every call until the `PUSH_FN_SECRET` function secret is set. |
 
 `stripe-charge-bag` is retired (it returns 410). `stripe-subscribe` and `stripe-portal` are not deployed.
 
@@ -112,7 +132,7 @@ To iterate locally: `supabase functions serve` (reads secrets from `supabase/.en
 
 ### 3b. Stripe webhook (payment truth stays on the server)
 1. Stripe Dashboard → Developers → Webhooks → *Add endpoint*.
-2. URL: `https://<project-ref>.functions.supabase.co/stripe-webhook`
+2. URL: `https://<project-ref>.supabase.co/functions/v1/stripe-webhook`
 3. Events: `payment_intent.succeeded` and `setup_intent.succeeded`.
 4. Copy the signing secret into `STRIPE_WEBHOOK_SECRET` (step 3) and redeploy `stripe-webhook`.
 
@@ -124,7 +144,7 @@ The function checks the Stripe signature, then marks a laundry order or cart pai
 Either set `profiles.is_washhq = true` for a staff login, or call the function with the shared secret:
 
 ```bash
-curl -X POST "https://<project-ref>.functions.supabase.co/stripe-record-bag-count" \
+curl -X POST "https://<project-ref>.supabase.co/functions/v1/stripe-record-bag-count" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <SUPABASE_ANON_KEY>" \
   -H "x-washhq-secret: $WASHHQ_FN_SECRET" \
@@ -136,9 +156,9 @@ The response is the charge submission. `orders.paid` flips to true when the webh
 Marketplace prices live in `retail_products`. Change them there; the app's catalog display should be kept in step, but the charge does not trust the phone.
 
 ### 3d. Drivers & push
-- Mark driver accounts: `update profiles set is_driver = true where id = '<uuid>';`
+- Driver, WashHQ, and admin flags are set in step 2b. `is_driver` alone does not reveal every order.
 - Remote push needs APNs/FCM credentials in your Expo project (`eas credentials`); tokens are saved automatically on first launch.
-- Trigger pushes from ops tooling or DB webhooks by POSTing to `send-push` with header `x-push-secret: $PUSH_FN_SECRET`.
+- `send-push` requires the `PUSH_FN_SECRET` function secret from step 3. Trigger pushes from ops tooling or DB webhooks by POSTing to `https://<project-ref>.supabase.co/functions/v1/send-push` with header `x-push-secret: $PUSH_FN_SECRET`.
 - Optional crash reporting: set `EXPO_PUBLIC_SENTRY_DSN` and `pnpm add @sentry/react-native` in each app.
 
 ## 4. EAS: build a dev client

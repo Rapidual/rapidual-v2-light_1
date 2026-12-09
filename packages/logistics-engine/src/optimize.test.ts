@@ -53,4 +53,20 @@ describe("optimizeManifest", () => {
     const tight = optimizeManifest({ depot, stops, vehicleCapacity: 5 });
     expect(tight.feasible).toBe(false);
   });
+
+  it("keeps retail parcels off the van until the store pickup", () => {
+    const retail = optimizeManifest({
+      depot,
+      vehicleCapacity: 24,
+      stops: [
+        { id: "p", kind: "laundry_pickup", lat: 33.74, lng: -117.86, units: 2 },
+        { id: "s", kind: "retail_store_pickup", lat: 33.75, lng: -117.85, units: 1 },
+        { id: "d", kind: "retail_dropoff", lat: 33.73, lng: -117.84, units: 1 },
+        { id: "r", kind: "laundry_return", lat: 33.74, lng: -117.87, units: 3 },
+      ],
+    });
+    expect(retail.initialLoad).toBe(3);
+    expect(retail.parcelLegs).toBe(2);
+    expect(retail.laundryLegs).toBe(2);
+  });
 });
