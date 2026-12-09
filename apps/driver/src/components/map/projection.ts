@@ -1,3 +1,5 @@
+import type { StopKind } from "@rapidual/shared";
+
 export interface LatLng { lat: number; lng: number }
 
 export function makeProjector(points: LatLng[], width: number, height: number, pad = 22) {
@@ -12,5 +14,9 @@ export function makeProjector(points: LatLng[], width: number, height: number, p
   return (p: LatLng) => ({ x: pad + (p.lng - minLng) * sx, y: pad + (maxLat - p.lat) * sy });
 }
 
-export const stopColor = (kind: "pickup" | "redeliver" | "parcel") =>
-  kind === "parcel" ? "#85B7EB" : kind === "redeliver" ? "#FF8552" : "#FF6B2C";
+export const stopColor = (kind: StopKind) =>
+  kind === "parcel" || kind === "retail_dropoff" || kind === "retail_store_pickup"
+    ? "#85B7EB"
+    : kind === "redeliver" || kind === "laundry_return"
+      ? "#FF8552"
+      : "#FF6B2C";

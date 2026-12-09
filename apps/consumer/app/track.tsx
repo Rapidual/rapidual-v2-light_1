@@ -1,22 +1,34 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Card, Badge } from "@rapidual/ui";
-import { stageLabel, etaText } from "@rapidual/utils";
+import { BAG_CUSTODY_LABEL, stageLabel, etaText } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { SAMPLE_ORDER } from "@/mock/order";
 import { useTrackedOrder } from "@/hooks/useTrackedOrder";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { TrackMap } from "@/components/map/TrackMap";
 import { CustodyTimeline } from "@/components/track/CustodyTimeline";
 import { pickCustodyPhoto, uploadCustodyPhoto } from "@/lib/photos";
+import { fetchTrackedOrder } from "@/lib/orders";
+import { useBagTags } from "@/hooks/useBagTags";
 
 const ACTIVE = ["driver_enroute_pickup", "driver_enroute_delivery"];
 
 export default function Track() {
   const router = useRouter();
-  const { order, path, driver, destination, etaMinutes, isLive, addPhoto } = useTrackedOrder(SAMPLE_ORDER);
+  const params = useLocalSearchParams<{ id?: string }>();
+  const [initial, setInitial] = useState(SAMPLE_ORDER);
+  useEffect(() => {
+    const id = typeof params.id === "string" ? params.id : "";
+    if (!id) return;
+    void fetchTrackedOrder(id).then((order) => {
+      if (order) setInitial(order);
+    });
+  }, [params.id]);
+  const { order, path, driver, destination, etaMinutes, isLive, addPhoto } = useTrackedOrder(initial);
+  const tags = useBagTags(order.id, order.bagCount);
   const [capturing, setCapturing] = useState(false);
 
   const onCapture = async () => {
@@ -85,7 +97,19 @@ export default function Track() {
           </Pressable>
         </View>
 
-        <Text variant="heading" className="mt-7 mb-4">Chain of custody</Text>
+        <Text variant="heading" className="mt-7 mb-3">Bags</Text>
+        <Card className="mb-6">
+          {tags.map((tag) => (
+            <View key={tag.id} className="flex-row items-center py-2">
+              <Ionicons name="qr-code" size={16} color={colors.orange} />
+              <Text variant="body" className="ml-3 flex-1 text-sm">{tag.tagId}</Text>
+              <Text variant="caption">{BAG_CUSTODY_LABEL[tag.custody]}</Text>
+            </View>
+          ))}
+          <Text variant="caption" className="mt-2">The timeline follows the slowest bag, so one bag still at the plant holds the order there.</Text>
+        </Card>
+
+        <Text variant="heading" className="mb-4">Chain of custody</Text>
         <CustodyTimeline order={order} capturing={capturing} onCapture={onCapture} />
       </ScrollView>
     </SafeAreaView>

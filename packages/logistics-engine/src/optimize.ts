@@ -1,5 +1,5 @@
 import type { StopKind } from "@rapidual/shared";
-import { milesBetween } from "@rapidual/utils";
+import { isRetailKind, milesBetween, stopAddsLoad, stopStartsLoaded } from "@rapidual/utils";
 
 export interface LatLng {
   lat: number;
@@ -104,13 +104,13 @@ function twoOpt(depot: LatLng, initial: SequenceStop[]): SequenceStop[] {
 }
 
 /**
- * Models the dual-load: the van leaves WashHQ carrying every re-delivery + parcel,
- * sheds load as it delivers, and picks load back up at laundry pickups — so it
- * rarely runs empty in either direction.
+ * Models the dual-load. Laundry returns (and legacy parcel rows) leave WashHQ
+ * already on the van. Retail parcels start at the store: the store pickup adds
+ * them, and the drop-off sheds them. Laundry pickups add load on the way back.
  */
 function computeLoad(order: SequenceStop[]) {
   const initialLoad = order
-    .filter((s) => s.kind !== "pickup")
+    .filter((s) => stopStartsLoaded(s.kind))
     .reduce((a, s) => a + s.units, 0);
 
   let load = initialLoad;
@@ -122,7 +122,7 @@ function computeLoad(order: SequenceStop[]) {
   for (const s of order) {
     legSum += load; // leg arriving at this stop carried `load`
     if (load > 0) loadedLegs++;
-    load = s.kind === "pickup" ? load + s.units : Math.max(0, load - s.units);
+    load = stopAddsLoad(s.kind) ? load + s.units : Math.max(0, load - s.units);
     if (load > peak) peak = load;
     profile.push({ afterStopId: s.id, load });
   }
@@ -156,8 +156,8 @@ export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
     utilization: Number(Math.min(0.99, peakLoad ? averageLoad / peakLoad : 0).toFixed(3)),
     loadedLegRatio: Number((loadedLegs / totalLegs).toFixed(3)),
     feasible: peakLoad <= capacity,
-    laundryLegs: sequence.filter((s) => s.kind !== "parcel").length,
-    parcelLegs: sequence.filter((s) => s.kind === "parcel").length,
+    laundryLegs: sequence.filter((s) => !isRetailKind(s.kind)).length,
+    parcelLegs: sequence.filter((s) => isRetailKind(s.kind)).length,
     loadProfile: profile,
   };
 }

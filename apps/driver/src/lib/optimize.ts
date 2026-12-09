@@ -1,5 +1,6 @@
 import { optimizeManifest, type OptimizedRoute, type SequenceStop } from "@rapidual/logistics-engine";
 import type { DriverManifest, ManifestStop } from "@rapidual/shared";
+import { isRetailKind } from "@rapidual/utils";
 import { WASHHQ } from "@/mock/manifest";
 
 const VEHICLE_CAPACITY = 24;
@@ -10,7 +11,7 @@ function toSequence(stops: ManifestStop[]): SequenceStop[] {
     kind: s.kind,
     lat: s.lat,
     lng: s.lng,
-    units: s.kind === "parcel" ? s.parcelCount ?? 1 : s.bagCount ?? 1,
+    units: isRetailKind(s.kind) ? s.parcelCount ?? 1 : s.bagCount ?? 1,
   }));
 }
 

@@ -16,7 +16,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     infoPlist: {
       NSLocationWhenInUseUsageDescription: "Rapidual Driver uses your location to navigate the route and order stops.",
       NSLocationAlwaysAndWhenInUseUsageDescription: "Rapidual Driver tracks the route while you drive so customers see live ETAs.",
-      NSCameraUsageDescription: "Rapidual Driver uses the camera for chain-of-custody photos at each stop.",
+      NSCameraUsageDescription: "Rapidual Driver uses the camera to scan bag QR codes and take chain-of-custody photos.",
       UIBackgroundModes: ["location", "fetch"],
       ITSAppUsesNonExemptEncryption: false,
     },
@@ -34,6 +34,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-secure-store",
     ["expo-splash-screen", { image: "./assets/splash.png", resizeMode: "contain", backgroundColor: "#0A1124" }],
     ["expo-image-picker", { photosPermission: "Capture chain-of-custody photos." }],
+    ["expo-camera", { cameraPermission: "Scan bag QR codes and take chain-of-custody photos.", recordAudioAndroid: false }],
     [
       "expo-location",
       {

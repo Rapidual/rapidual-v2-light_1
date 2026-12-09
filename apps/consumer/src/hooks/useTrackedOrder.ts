@@ -21,6 +21,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export function useTrackedOrder(initial: Order) {
   const [order, setOrder] = useState<Order>(initial);
+  useEffect(() => {
+    setOrder(initial);
+  }, [initial]);
   const [t, setT] = useState(0.18);
   const [live, setLive] = useState<DriverLocationPayload | null>(null);
 
@@ -58,8 +61,13 @@ export function useTrackedOrder(initial: Order) {
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${order.id}` },
         (payload) => {
-          const next = payload.new as { stage: OrderStage; updated_at: string };
-          setOrder((o) => ({ ...o, stage: next.stage, updatedAt: next.updated_at }));
+          const next = payload.new as { stage: OrderStage; updated_at: string; bag_count?: number };
+          setOrder((o) => ({
+            ...o,
+            stage: next.stage,
+            updatedAt: next.updated_at,
+            bagCount: typeof next.bag_count === "number" ? next.bag_count : o.bagCount,
+          }));
         },
       )
       .subscribe();

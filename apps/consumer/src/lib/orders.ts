@@ -39,6 +39,27 @@ const fromRow = (r: OrderRow): Order => ({
   updatedAt: r.updated_at,
 });
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Loads a saved order so tracking follows the stage WashHQ and the driver write. */
+export async function fetchTrackedOrder(id: string): Promise<Order | null> {
+  if (!UUID.test(id)) return null;
+  try {
+    const { data, error } = await supabase
+      .from("orders")
+      .select("id, user_id, address_id, route_id, stage, bag_count, per_bag_price, scheduled_for, preferences, driver, created_at, updated_at")
+      .eq("id", id)
+      .maybeSingle();
+    if (error || !data) return null;
+    const order = fromRow(data as OrderRow);
+    const driver = data.driver as Order["driver"] | null;
+    if (driver && typeof driver.name === "string") order.driver = driver;
+    return order;
+  } catch {
+    return null;
+  }
+}
+
 /** Creates a per-bag order. Tries Supabase; falls back to a local order. */
 export async function createOrder(input: NewOrderInput): Promise<Order> {
   try {

@@ -17,22 +17,22 @@ export async function capturePhoto(): Promise<string | null> {
 }
 
 /** Uploads a custody photo for an order. Best-effort; safe to call without a backend. */
-export async function uploadCustody(orderId: string, stage: OrderStage, uri: string): Promise<boolean> {
+export async function uploadCustody(orderId: string, stage: OrderStage, uri: string): Promise<string | null> {
   try {
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return false;
+    if (!user) return null;
     const bytes = await (await fetch(uri)).arrayBuffer();
     const path = `${user.id}/${orderId}/${stage}-${Date.now()}.jpg`;
     const { error } = await supabase.storage
       .from("custody-photos")
       .upload(path, bytes, { contentType: "image/jpeg" });
-    if (error) return false;
+    if (error) return null;
     await supabase
       .from("custody_photos")
       .insert({ order_id: orderId, stage, storage_path: path, captured_by: "driver" });
-    return true;
+    return path;
   } catch {
-    return false;
+    return null;
   }
 }
 

@@ -58,7 +58,7 @@ Fill `apps/consumer/.env` (driver needs the Mapbox + Supabase values too):
 ```bash
 supabase login
 supabase link --project-ref <YOUR_PROJECT_REF>   # ref is in your project URL
-supabase db push   # applies migrations 0001 through 0004 (charge-after-count)
+supabase db push   # applies migrations 0001 through 0005 (dispatch + bag custody)
 # optional starter data (demo OC route geometry — no plans, no fake utilization):
 psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQL editor
 ```
@@ -66,8 +66,25 @@ psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQ
 `db push` creates `profiles` (auto-populated on signup via trigger), `routes`,
 `orders`, the retail catalog (`retail_products`), RLS policies, and the payment
 columns. Migration `0004_charge_after_count.sql` is required before laundry
-charges or marketplace checkout will price correctly. Legacy `plans` and
+charges or marketplace checkout will price correctly. Migration
+`0005_dispatch_bags.sql` adds stops, bag tags, and the role checks. Legacy `plans` and
 `subscriptions` tables are unused; nothing seeds them.
+
+### 2b. Staff roles
+
+Role flags are not editable from the app. After a person signs up, set them in the
+SQL editor (service role). A driver only receives stops an admin assigns; WashHQ
+intake requires `is_washhq`; the assign screen requires `is_admin`.
+
+```sql
+update profiles set is_driver = true where id = '<driver-uuid>';
+update profiles set is_washhq = true where id = '<plant-uuid>';
+update profiles set is_admin = true where id = '<admin-uuid>';
+```
+
+Retail store pickup stops use `retailer_locations` (seeded for the OC pilot).
+Change those rows if a store's address is wrong. The driver app's camera scan
+needs a dev build (`expo-camera`); typed tags work without it. No new secrets.
 
 ---
 
@@ -136,7 +153,7 @@ The response is the charge submission. `orders.paid` flips to true when the webh
 Marketplace prices live in `retail_products`. Change them there; the app's catalog display should be kept in step, but the charge does not trust the phone.
 
 ### 3d. Drivers & push
-- Mark driver accounts: `update profiles set is_driver = true where id = '<uuid>';`
+- Driver, WashHQ, and admin flags are set in step 2b. `is_driver` alone does not reveal every order.
 - Remote push needs APNs/FCM credentials in your Expo project (`eas credentials`); tokens are saved automatically on first launch.
 - Trigger pushes from ops tooling or DB webhooks by POSTing to `send-push` with header `x-push-secret: $PUSH_FN_SECRET`.
 - Optional crash reporting: set `EXPO_PUBLIC_SENTRY_DSN` and `pnpm add @sentry/react-native` in each app.

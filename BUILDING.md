@@ -9,7 +9,7 @@ pnpm install
 ## 1. Supabase
 ```bash
 supabase start                 # local stack (Postgres, Auth, Storage, Realtime)
-supabase db reset              # apply migrations 0001–0004 and seed.sql
+supabase db reset              # apply migrations 0001–0005 and seed.sql
 # Or link a hosted project:
 supabase link --project-ref <ref> && supabase db push
 

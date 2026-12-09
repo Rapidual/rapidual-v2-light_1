@@ -75,8 +75,8 @@ export default function Activity() {
               <View className="flex-row flex-wrap gap-2 mt-3 pt-3 border-t border-navy-600/60">
                 {a.status === "in_progress" && a.kind === "laundry" ? (
                   <>
-                    <Chip icon="navigate" label="Track" tone="orange" onPress={() => router.push("/track")} />
-                    <Chip icon="qr-code" label="Bag tags" onPress={() => router.push(`/bag-tags/${a.id}?bags=3`)} />
+                    <Chip icon="navigate" label="Track" tone="orange" onPress={() => router.push(`/track?id=${a.id}`)} />
+                    <Chip icon="qr-code" label="Bag tags" onPress={() => router.push(`/bag-tags/${a.id}`)} />
                   </>
                 ) : null}
                 {a.status === "in_progress" && a.kind === "retail" ? (

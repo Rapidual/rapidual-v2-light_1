@@ -3,7 +3,7 @@
 | Function | Called by | Purpose |
 |---|---|---|
 | `stripe-setup-laundry` | consumer schedule flow | SetupIntent (`usage: off_session`) so the pickup can be charged later. Returns a PaymentSheet setup secret. `action: "confirm"` stores the payment method on the order after Stripe says the setup succeeded. |
-| `stripe-record-bag-count` | WashHQ (staff UI later; call the function now) | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. |
+| `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. |
 | `stripe-charge-cart` | consumer cart | Creates the retail order and a PaymentIntent from `retail_products`. Client prices are ignored. |
 | `stripe-charge-tip` | consumer rating | PaymentIntent for a tip. Webhook writes `tip_cents` only if it matches the stored amount and customer. |
 | `stripe-payment-methods` | consumer wallet | List, save, detach, or default a card. |
@@ -46,6 +46,6 @@ curl -X POST "$SUPABASE_URL/functions/v1/stripe-record-bag-count" \
   -d '{"orderId":"<orders.id>","bagCount":3}'
 ```
 
-A signed-in user with `profiles.is_washhq = true` can call it with their JWT instead of the secret.
+A signed-in user with `profiles.is_washhq = true` can call it with their JWT instead of the secret. The WashHQ desk in `apps/driver` does that after the bags are scanned in. With no Stripe key the screen keeps the count locally and says the card was not charged.
 
 The client `src/lib/payments.ts` falls back to a simulated success when Stripe is not configured (`code: "not_configured"`) or the function is not deployed, so the app still schedules without keys.
