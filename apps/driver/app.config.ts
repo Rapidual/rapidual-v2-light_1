@@ -3,6 +3,7 @@ import type { ExpoConfig, ConfigContext } from "expo/config";
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "Rapidual Driver",
+  owner: "rapidual",
   slug: "rapidual-driver",
   scheme: "rapidualdriver",
   version: "0.1.0",
@@ -47,5 +48,5 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["@rnmapbox/maps", { RNMapboxMapsDownloadToken: process.env.MAPBOX_DOWNLOAD_TOKEN ?? "" }],
   ],
   experiments: { typedRoutes: true, tsconfigPaths: true },
-  extra: { eas: { projectId: "00000000-0000-0000-0000-000000000001" } },
+  extra: { eas: { projectId: "e3e34d47-e52a-42af-a6e2-766e0aa4650f" } },
 });

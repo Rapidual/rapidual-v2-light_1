@@ -7,6 +7,7 @@ import type { ExpoConfig, ConfigContext } from "expo/config";
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "Rapidual",
+  owner: "rapidual",
   slug: "rapidual-consumer",
   scheme: "rapidual",
   version: "0.1.0",
@@ -65,6 +66,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ],
   experiments: { typedRoutes: true, tsconfigPaths: true },
   extra: {
-    eas: { projectId: "00000000-0000-0000-0000-000000000000" },
+    eas: { projectId: "f30c6904-3812-4f8d-be4e-e50764703162" },
   },
 });
