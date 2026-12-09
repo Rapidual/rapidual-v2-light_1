@@ -61,7 +61,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     [
       "@stripe/stripe-react-native",
-      { merchantIdentifier: "merchant.com.rapidual", enableGooglePay: true },
+      // Apple Pay merchant (merchant.com.rapidual) is registered but not yet linked to the bundle ID;
+      // add merchantIdentifier back once it is linked in the Apple Developer portal.
+      { enableGooglePay: true },
     ],
   ],
   experiments: { typedRoutes: true, tsconfigPaths: true },
