@@ -1,4 +1,4 @@
-import { stripe, userClient, ensureCustomer } from "../_shared/clients.ts";
+import { stripe, userClient, ensureCustomer, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
 // One endpoint, three actions:
@@ -8,6 +8,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
+    if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" });
     const { action, paymentMethodId } = await req.json();
     const { data: { user } } = await userClient(req).auth.getUser();
     if (!user) return json({ ok: false, message: "Not authenticated" }, 401);

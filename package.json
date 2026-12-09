@@ -29,5 +29,10 @@
     "turbo": "^2.9.16",
     "typescript": "~5.9.3",
     "vitest": "^4.1.8"
+  },
+  "pnpm": {
+    "overrides": {
+      "jest-mock": "30.4.1"
+    }
   }
 }

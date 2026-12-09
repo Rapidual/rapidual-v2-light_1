@@ -35,7 +35,7 @@ export default function Login() {
         <View className="pt-12 pb-6">
           <Text variant="title">Welcome back</Text>
           <Text variant="label" className="mt-2">
-            Log in to manage your subscription and track pickups.
+            Log in to schedule a pickup and track your bags.
           </Text>
         </View>
 

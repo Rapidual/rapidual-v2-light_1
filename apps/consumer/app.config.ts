@@ -12,13 +12,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: "0.1.0",
   orientation: "portrait",
   userInterfaceStyle: "dark",
-  newArchEnabled: true,
+  // SDK 56 always enables the New Architecture, and splash lives on the plugin below.
   icon: "./assets/icon.png",
-  splash: {
-    image: "./assets/splash.png",
-    resizeMode: "contain",
-    backgroundColor: "#0A1124",
-  },
   ios: {
     supportsTablet: true,
     bundleIdentifier: "com.rapidual.consumer",
@@ -51,6 +46,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     "expo-router",
     "expo-secure-store",
+    ["expo-splash-screen", { image: "./assets/splash.png", resizeMode: "contain", backgroundColor: "#0A1124" }],
     "expo-apple-authentication",
     ["expo-image-picker", { photosPermission: "Allow Rapidual to attach bag photos." }],
     ["expo-location", { locationWhenInUsePermission: "Show nearby routes and track deliveries." }],

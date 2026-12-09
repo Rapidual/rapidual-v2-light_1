@@ -206,6 +206,16 @@ export interface PayoutSummary {
   total: number;
 }
 
+export {
+  quoteLaundryCharge,
+  bagTierCents,
+  LAUNDRY_PROMOS,
+  BAG_BASE_CENTS,
+  BAG_FLOOR_CENTS,
+  RUSH_CENTS,
+  type LaundryQuote,
+} from "./billing";
+
 export function driverPayout(stops: number, tips: number, opts?: { base?: number; perStop?: number }): PayoutSummary {
   const base = opts?.base ?? 18;
   const per = opts?.perStop ?? 3.5;

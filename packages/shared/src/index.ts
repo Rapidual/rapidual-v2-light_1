@@ -97,12 +97,11 @@ export interface CustodyPhoto {
 export interface Order {
   id: string;
   userId: string;
-  subscriptionId?: string;
   addressId: string;
   routeId: string;
   stage: OrderStage;
   bagCount: number;
-  /** per-bag (non-subscription) price in USD, if applicable */
+  /** Ladder price per bag in USD, once known. The charged amount is amount_cents on the server. */
   perBagPrice?: number;
   scheduledFor: string; // ISO
   preferences: LaundryPreferences;

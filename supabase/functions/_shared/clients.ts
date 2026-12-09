@@ -7,6 +7,12 @@ export const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") ?? "", {
 });
 export const cryptoProvider = Stripe.createSubtleCryptoProvider();
 
+/** True when a real Stripe secret is configured. Empty and placeholder keys are not. */
+export function stripeConfigured(): boolean {
+  const key = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
+  return key.startsWith("sk_");
+}
+
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
 /** A client scoped to the calling user's JWT (respects RLS). */

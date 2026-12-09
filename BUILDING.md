@@ -9,14 +9,14 @@ pnpm install
 ## 1. Supabase
 ```bash
 supabase start                 # local stack (Postgres, Auth, Storage, Realtime)
-supabase db reset              # apply migrations 0001 + 0002 and seed.sql
+supabase db reset              # apply migrations 0001–0004 and seed.sql
 # Or link a hosted project:
 supabase link --project-ref <ref> && supabase db push
 
-# Deploy the Stripe edge functions + set secrets (see supabase/functions/README.md)
-supabase secrets set STRIPE_SECRET_KEY=sk_... STRIPE_WEBHOOK_SECRET=whsec_... \
-  STRIPE_PRICE_STARTER=price_... STRIPE_PRICE_HOUSEHOLD=price_... STRIPE_PRICE_PREMIUM=price_...
-supabase functions deploy stripe-subscribe stripe-charge-bag stripe-portal stripe-webhook
+# Deploy the Stripe edge functions + set secrets (see supabase/functions/README.md).
+# No subscription Price IDs — laundry is priced in code, retail from retail_products.
+supabase secrets set STRIPE_SECRET_KEY=sk_... STRIPE_WEBHOOK_SECRET=whsec_... WASHHQ_FN_SECRET=...
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
 ```
 
 ## 2. App env
@@ -50,5 +50,5 @@ Same steps in `apps/driver` (no Stripe needed there).
 
 ## Expo Go (no build)
 `pnpm consumer` / `pnpm driver` run in Expo Go for email auth, the full UI, the
-SVG fallback maps, scheduling, subscription, and library photo capture. The dev
+SVG fallback maps, scheduling (card save is simulated), and library photo capture. The dev
 build is only needed for the native modules listed above.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Link Supabase, apply migrations, set the Stripe secret, deploy the charge function.
+# Link Supabase, apply migrations, set Stripe secrets, deploy edge functions.
 # Runs against YOUR project — refuses to run if a prerequisite or key is missing.
 set -euo pipefail
 
@@ -13,13 +13,25 @@ req  STRIPE_SECRET_KEY
 echo "→ Linking project $SUPABASE_PROJECT_REF"
 supabase link --project-ref "$SUPABASE_PROJECT_REF"
 
-echo "→ Applying migrations (0001_init, 0002_stripe)"
+echo "→ Applying migrations (0001 through 0004)"
 supabase db push
 
 echo "→ Setting Stripe secret (SUPABASE_* keys are injected automatically)"
 supabase secrets set STRIPE_SECRET_KEY="$STRIPE_SECRET_KEY"
+if [ -n "${STRIPE_WEBHOOK_SECRET:-}" ]; then
+  supabase secrets set STRIPE_WEBHOOK_SECRET="$STRIPE_WEBHOOK_SECRET"
+else
+  echo "⚠ STRIPE_WEBHOOK_SECRET is not set. stripe-webhook will reject events until you add it (DEPLOY.md §3b)."
+fi
+if [ -n "${WASHHQ_FN_SECRET:-}" ]; then
+  supabase secrets set WASHHQ_FN_SECRET="$WASHHQ_FN_SECRET"
+else
+  echo "⚠ WASHHQ_FN_SECRET is not set. Record bag counts with a profile where is_washhq = true, or set the secret."
+fi
 
-echo "→ Deploying edge function: stripe-charge-bag"
-supabase functions deploy stripe-charge-bag
+echo "→ Deploying edge functions"
+for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account; do
+  supabase functions deploy "$f"
+done
 
-echo "✓ Backend ready. The consumer app calls stripe-charge-bag via supabase.functions.invoke."
+echo "✓ Backend ready. Scheduling saves a card (stripe-setup-laundry). The bag charge is stripe-record-bag-count."
