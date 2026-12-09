@@ -4,6 +4,7 @@
  * Requires the signed-in profile to have `is_driver = true` (RLS policies).
  */
 import type { DriverManifest, ManifestStop, OrderStage } from "@rapidual/shared";
+import { ROUTE_DAILY_BAG_CAPACITY } from "@rapidual/logistics-engine";
 import { supabase } from "@/lib/supabase";
 import { env } from "@/lib/env";
 import { WASHHQ, MOCK_MANIFEST } from "@/mock/manifest";
@@ -73,12 +74,14 @@ export async function fetchLiveManifest(): Promise<DriverManifest | null> {
   if (stops.length === 0) return null; // nothing scheduled → keep the demo manifest
   const first = stops[0]!;
   first.status = "active";
+  const bags = stops.reduce((sum, stop) => sum + (stop.bagCount ?? 0), 0);
   return {
     ...MOCK_MANIFEST,
     routeId: "live",
     routeName: "Today's live route",
     stops,
-    utilization: Math.min(0.98, 0.6 + stops.length * 0.04),
+    // Bags on the truck divided by the route's daily bag capacity. Not a made-up fill rate.
+    utilization: Math.min(1, bags / ROUTE_DAILY_BAG_CAPACITY),
   };
 }
 

@@ -113,8 +113,7 @@ export default function RateOrder() {
       <Button
         title={busy ? "Processing…" : tip > 0 ? `Submit · Tip $${tip} & Earn 50 Points` : "Submit Rating & Earn 50 Points"}
         className="mt-6"
-        disabled={driver === 0 && experience === 0}
-        disabled={busy}
+        disabled={busy || (driver === 0 && experience === 0)}
         onPress={submit}
       />
     </Screen>

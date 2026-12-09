@@ -12,7 +12,10 @@ const prefs: LaundryPreferences = {
   notes: "Leave bins by the side gate.",
 };
 
-/** A driver's day on the Santa Ana Central route — laundry + parcels interleaved. */
+/**
+ * Illustrative demo day for the manifest UI when no live stops are loaded.
+ * The utilization figure is sample data, not a measured route stat.
+ */
 export const MOCK_MANIFEST: DriverManifest = {
   routeId: "oc-santaana-central",
   routeName: "Santa Ana Central",

@@ -5,15 +5,24 @@ export interface PayResult {
   message: string;
 }
 
-export async function presentBagPayment(bags: number, orderId?: string, rush?: boolean): Promise<PayResult> {
-  if (bags < 1) return { ok: true, message: "No extra charge." };
-  try {
-    await supabase.functions.invoke("stripe-charge-bag", { body: { bags, orderId, rush: rush === true } });
-  } catch {
-    // no backend yet
+/**
+ * Web has no PaymentSheet. Ask the server to start a SetupIntent when it can,
+ * then let the schedule flow finish. The native app is what actually saves the card.
+ */
+export async function presentSavePaymentMethod(orderId?: string): Promise<PayResult> {
+  if (orderId) {
+    try {
+      await supabase.functions.invoke("stripe-setup-laundry", { body: { orderId } });
+    } catch {
+      // no backend yet
+    }
   }
-  await new Promise((r) => setTimeout(r, 400));
-  return { ok: true, message: "Charge simulated (PaymentSheet needs a dev build + Stripe)." };
+  await new Promise((r) => setTimeout(r, 300));
+  return { ok: true, message: "Card save simulated on web. You'll be charged after we count the bags." };
+}
+
+export async function presentBagPayment(_bags: number, orderId?: string, _rush?: boolean): Promise<PayResult> {
+  return presentSavePaymentMethod(orderId);
 }
 
 export interface CartChargeLine {

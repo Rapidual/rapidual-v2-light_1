@@ -1,0 +1,71 @@
+import { decideSetupIntent } from "../../../packages/utils/src/billing.ts";
+import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { corsHeaders, json } from "../_shared/cors.ts";
+import { setupView } from "../_shared/stripeView.ts";
+
+// Saves a card for a laundry order without charging it. The PaymentIntent is
+// created later, after WashHQ counts the bags (stripe-record-bag-count).
+//
+// SetupIntent (not a manual-capture authorization) because the count can land
+// more than 7 days after scheduling, and the amount is unknown until then.
+// Card authorizations expire; a saved off-session card does not.
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  try {
+    if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" });
+
+    const body = await req.json() as { orderId?: string; action?: string; setupIntentId?: string };
+    const orderId = body.orderId;
+    if (!orderId) return json({ ok: false, message: "Missing orderId" }, 400);
+
+    const { data: { user } } = await userClient(req).auth.getUser();
+    if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
+
+    const { data: order } = await adminClient.from("orders")
+      .select("id, user_id, payment_status, paid")
+      .eq("id", orderId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!order) return json({ ok: false, message: "Order not found" }, 404);
+    if (order.paid === true || order.payment_status === "charged") {
+      return json({ ok: false, message: "Order already charged" }, 409);
+    }
+
+    const customer = await ensureCustomer(user.id, user.email ?? undefined);
+
+    if (body.action === "confirm") {
+      if (!body.setupIntentId) return json({ ok: false, message: "Missing setupIntentId" }, 400);
+      const si = await stripe.setupIntents.retrieve(body.setupIntentId);
+      const decision = decideSetupIntent(setupView(si), {
+        orderId: order.id as string,
+        userId: user.id,
+        stripeCustomerId: customer,
+        alreadyCharged: false,
+      });
+      if (decision.action !== "save") return json({ ok: false, message: decision.reason }, 400);
+      const { error } = await adminClient.from("orders").update({
+        stripe_payment_method_id: decision.paymentMethodId,
+        payment_status: "method_saved",
+      }).eq("id", order.id).eq("user_id", user.id);
+      if (error) return json({ ok: false, message: error.message }, 500);
+      return json({ ok: true, message: "Card saved. You'll be charged after we count the bags." });
+    }
+
+    const key = await stripe.ephemeralKeys.create({ customer }, { apiVersion: "2024-06-20" });
+    const intent = await stripe.setupIntents.create({
+      customer,
+      usage: "off_session",
+      automatic_payment_methods: { enabled: true },
+      metadata: { kind: "laundry_setup", order_id: order.id as string, user_id: user.id },
+    });
+    return json({
+      ok: true,
+      setupIntentId: intent.id,
+      setupIntent: intent.client_secret,
+      ephemeralKey: key.secret,
+      customer,
+    });
+  } catch (e) {
+    return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
+  }
+});

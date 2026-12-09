@@ -38,3 +38,15 @@ secret = "env(SUPABASE_AUTH_GOOGLE_SECRET)"
 [storage]
 enabled = true
 file_size_limit = "20MiB"
+
+# Stripe signs this request; there is no Supabase user JWT.
+[functions.stripe-webhook]
+verify_jwt = false
+
+# Shared-secret callers authenticate inside the function.
+[functions.send-push]
+verify_jwt = false
+
+# WashHQ secret or an is_washhq user. The function checks both itself.
+[functions.stripe-record-bag-count]
+verify_jwt = false

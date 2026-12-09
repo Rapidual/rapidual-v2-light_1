@@ -1,11 +1,14 @@
-import { stripe, userClient, ensureCustomer } from "../_shared/clients.ts";
+import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
-// 100% of tips go to the driver: the PaymentIntent is tagged so payout math
-// can attribute it. Amount is capped defensively at $200.
+// 100% of tips go to the driver. The amount is stored on the order before the
+// client confirms, and the webhook copies it onto tip_cents only if the
+// PaymentIntent matches that stored amount and customer.
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
+    if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" });
+
     const { orderId, tipCents } = await req.json();
     const cents = Number(tipCents);
     if (!orderId || !Number.isInteger(cents) || cents < 50 || cents > 20000)
@@ -15,7 +18,6 @@ Deno.serve(async (req) => {
     const { data: { user } } = await supa.auth.getUser();
     if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
 
-    // RLS guarantees the caller owns the order.
     const { data: order } = await supa.from("orders").select("id").eq("id", orderId).single();
     if (!order) return json({ ok: false, message: "Order not found" }, 404);
 
@@ -27,7 +29,18 @@ Deno.serve(async (req) => {
       metadata: { kind: "tip", user_id: user.id, order_id: orderId, tip_cents: String(cents) },
       automatic_payment_methods: { enabled: true },
     });
-    return json({ ok: true, clientSecret: intent.client_secret });
+    if (!intent.client_secret) return json({ ok: false, message: "Could not start tip" }, 500);
+
+    const { error } = await adminClient.from("orders").update({
+      stripe_tip_payment_intent_id: intent.id,
+      pending_tip_cents: cents,
+    }).eq("id", orderId).eq("user_id", user.id);
+    if (error) {
+      await stripe.paymentIntents.cancel(intent.id);
+      return json({ ok: false, message: error.message }, 500);
+    }
+
+    return json({ ok: true, clientSecret: intent.client_secret, amountCents: cents });
   } catch (e) {
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }

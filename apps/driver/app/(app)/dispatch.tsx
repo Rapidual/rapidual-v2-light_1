@@ -18,9 +18,11 @@ export default function Dispatch() {
   const router = useRouter();
   const [assigned, setAssigned] = useState<Record<string, boolean>>({});
   const [routes, setRoutes] = useState<DispatchRoute[]>(DISPATCH_ROUTES);
+  const [demo, setDemo] = useState(true);
   useEffect(() => {
     void fetchDispatchRoutes().then((live) => {
       if (!live) return;
+      setDemo(false);
       setRoutes(live.map((r) => ({
         id: r.id, name: r.name, driver: null,
         done: r.done, total: Math.max(r.total, 1),
@@ -50,6 +52,9 @@ export default function Dispatch() {
           <Card className="flex-1 items-center py-4"><Text variant="title" className={exceptions ? "text-orange-400" : ""}>{exceptions}</Text><Text variant="caption" className="mt-1">Exceptions</Text></Card>
         </View>
 
+        {demo ? (
+          <Text variant="caption" className="mt-4">Demo board — these figures are sample data, not live utilization.</Text>
+        ) : null}
         <Text variant="heading" className="mt-6 mb-3">Routes today</Text>
         {routes.map((r) => {
           const isAssigned = !!r.driver || assigned[r.id];

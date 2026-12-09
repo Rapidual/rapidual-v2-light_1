@@ -7,7 +7,6 @@ const iso = (offsetMin: number) => new Date(now + offsetMin * 60_000).toISOStrin
 export const SAMPLE_ORDER: Order = {
   id: "ord_demo_8821",
   userId: "user_demo",
-  subscriptionId: "sub_demo",
   addressId: "addr_home",
   routeId: "oc-santaana-central",
   stage: "washing",

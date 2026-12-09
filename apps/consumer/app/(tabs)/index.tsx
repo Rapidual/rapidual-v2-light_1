@@ -129,10 +129,10 @@ export default function Home() {
               </View>
               <View className="flex-1 ml-3">
                 <Text variant="heading" className="text-base">
-                  {recurringActive ? `Standing pickup ${DAYL[recurringDay]}` : `You usually order ${DAYL[pred.weekday]}s`}
+                  {recurringActive ? `Standing pickup ${DAYL[recurringDay] ?? ""}` : pred ? `You usually order ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
                 </Text>
                 <Text variant="caption" className="text-ink-muted mt-0.5">
-                  {recurringActive ? "We'll be there — add bags anytime" : `${pred.bags} bags predicted · one tap to schedule`}
+                  {recurringActive ? "We'll be there — add bags anytime" : pred ? `${pred.typicalBags} bags predicted · one tap to schedule` : "Pay only for the bags that go out"}
                 </Text>
               </View>
               <View className="rounded-full bg-orange-500 px-4 py-2">
@@ -148,7 +148,7 @@ export default function Home() {
             <View className="w-[250px] rounded-2xl bg-orange-500 p-4">
               <Text className="text-white text-xl font-extrabold">$7 a bag.</Text>
               <Text className="text-white text-xl font-extrabold">No subscription.</Text>
-              <Text className="text-white/80 text-xs mt-1.5">Falls to {currency(bagTierPrice(5))}/bag on 5+ · picked up at your door</Text>
+              <Text className="text-white/80 text-xs mt-1.5">Falls to {currency(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
             </View>
           </Pressable>
           <Pressable onPress={() => router.push("/refer")} className="active:opacity-90">

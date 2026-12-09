@@ -11,6 +11,7 @@ export interface DispatchRoute {
   exceptions: number;
 }
 
+/** Sample board used until live routes load. Utilization here is demo data, not a measurement. */
 export const DISPATCH_ROUTES: DispatchRoute[] = [
   { id: "tustin", name: "Tustin Legacy", driver: "Maya R.", done: 3, total: 8, utilization: 0.94, status: "on_time", exceptions: 0 },
   { id: "irvine", name: "Irvine North", driver: "Sam O.", done: 5, total: 9, utilization: 0.88, status: "behind", exceptions: 1 },

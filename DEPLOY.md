@@ -58,47 +58,84 @@ Fill `apps/consumer/.env` (driver needs the Mapbox + Supabase values too):
 ```bash
 supabase login
 supabase link --project-ref <YOUR_PROJECT_REF>   # ref is in your project URL
-supabase db push   # applies migrations 0001, 0002, and 0003 (live data)
-# optional starter data:
+supabase db push   # applies migrations 0001 through 0004 (charge-after-count)
+# optional starter data (demo OC route geometry — no plans, no fake utilization):
 psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQL editor
 ```
 
-`db push` creates `profiles` (auto-populated on signup via trigger), `plans`,
-`routes`, `orders`, the `order_stage` enum, RLS policies, and the Stripe columns.
+`db push` creates `profiles` (auto-populated on signup via trigger), `routes`,
+`orders`, the retail catalog (`retail_products`), RLS policies, and the payment
+columns. Migration `0004_charge_after_count.sql` is required before laundry
+charges or marketplace checkout will price correctly. Legacy `plans` and
+`subscriptions` tables are unused; nothing seeds them.
 
 ---
 
-## 3. Stripe: secret + deploy the charge function
+## 3. Stripe: secrets + deploy functions
 
 Supabase injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and
-`SUPABASE_SERVICE_ROLE_KEY` into Edge Functions automatically — you only set the
-Stripe key:
+`SUPABASE_SERVICE_ROLE_KEY` into Edge Functions automatically. You set the Stripe
+keys and the WashHQ secret. There are **no** subscription Price IDs to create.
 
 ```bash
-supabase secrets set STRIPE_SECRET_KEY=sk_test_xxx
-for f in stripe-charge-bag stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account; do
+supabase secrets set \
+  STRIPE_SECRET_KEY=sk_test_xxx \
+  STRIPE_WEBHOOK_SECRET=whsec_xxx \
+  WASHHQ_FN_SECRET=choose-a-long-random-string
+
+for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account; do
   supabase functions deploy $f
 done
 ```
 
-The app already calls it: `supabase.functions.invoke("stripe-charge-bag", { body: { bags } })`
-in `apps/consumer/src/lib/payments.ts`. It returns a PaymentIntent `clientSecret`
-priced with the **graduated** model ($7 first bag, −$0.50 each, floored at $4),
-which `@stripe/stripe-react-native`'s PaymentSheet confirms.
+What each one does:
 
-To iterate locally instead of deploying: `supabase functions serve stripe-charge-bag`
-(reads secrets from `supabase/.env`).
+| Function | Role |
+|---|---|
+| `stripe-setup-laundry` | Schedule flow. SetupIntent, no charge. |
+| `stripe-record-bag-count` | After the bag count. Charges the saved card for the ladder ($7 down to $5). |
+| `stripe-charge-cart` | Marketplace. Prices come from `retail_products`, not the phone. |
+| `stripe-charge-tip` | Driver tip. |
+| `stripe-payment-methods` | Saved cards. |
+| `stripe-webhook` | Marks an order paid only when the event matches that order. |
+| `send-push`, `delete-account` | Push and account deletion. |
+
+`stripe-charge-bag` is retired (it returns 410). `stripe-subscribe` and `stripe-portal` are not deployed.
+
+Laundry uses a **SetupIntent**, not a 7-day manual-capture authorization. The count can happen more than a week after the customer schedules, and the amount isn't known until WashHQ counts the bags. A saved card does not expire; the later charge can still be declined, and the function can be retried after the customer updates the card.
+
+The app calls `stripe-setup-laundry` from `apps/consumer/src/lib/payments.ts`. With no Stripe key, the functions return `code: "not_configured"` and the app simulates the schedule so Expo Go still works.
+
+To iterate locally: `supabase functions serve` (reads secrets from `supabase/.env`).
 
 ---
 
-### 3b. Stripe webhook (makes payment truth server-side)
+### 3b. Stripe webhook (payment truth stays on the server)
 1. Stripe Dashboard → Developers → Webhooks → *Add endpoint*.
 2. URL: `https://<project-ref>.functions.supabase.co/stripe-webhook`
-3. Events: `payment_intent.succeeded`.
-4. Copy the signing secret into `STRIPE_WEBHOOK_SECRET` (above) and redeploy the function.
-Orders/carts/tips are only marked paid by this webhook — never by the client.
+3. Events: `payment_intent.succeeded` and `setup_intent.succeeded`.
+4. Copy the signing secret into `STRIPE_WEBHOOK_SECRET` (step 3) and redeploy `stripe-webhook`.
 
-### 3c. Drivers & push
+The function checks the Stripe signature, then marks a laundry order or cart paid only when the PaymentIntent id, amount received, currency (`usd`), and customer match the row the server wrote. A metadata `order_id` on its own is not enough. Customers cannot set `paid` or the PaymentIntent id themselves (migration 0004).
+
+`config.toml` turns JWT verification off for `stripe-webhook` (Stripe has no user JWT), `send-push`, and `stripe-record-bag-count`. Deploy from this repo so that config is applied.
+
+### 3c. WashHQ bag count
+Either set `profiles.is_washhq = true` for a staff login, or call the function with the shared secret:
+
+```bash
+curl -X POST "https://<project-ref>.functions.supabase.co/stripe-record-bag-count" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer <SUPABASE_ANON_KEY>" \
+  -H "x-washhq-secret: $WASHHQ_FN_SECRET" \
+  -d '{"orderId":"<orders.id>","bagCount":3}'
+```
+
+The response is the charge submission. `orders.paid` flips to true when the webhook verifies it. Recounting an already-paid order does not charge again.
+
+Marketplace prices live in `retail_products`. Change them there; the app's catalog display should be kept in step, but the charge does not trust the phone.
+
+### 3d. Drivers & push
 - Mark driver accounts: `update profiles set is_driver = true where id = '<uuid>';`
 - Remote push needs APNs/FCM credentials in your Expo project (`eas credentials`); tokens are saved automatically on first launch.
 - Trigger pushes from ops tooling or DB webhooks by POSTing to `send-push` with header `x-push-secret: $PUSH_FN_SECRET`.
@@ -147,7 +184,7 @@ Open the dev build and scan the QR (or pick the simulator).
 ## 6. Verify each device-only feature
 
 - **Auth** — sign up with email; a `profiles` row appears in Supabase.
-- **Stripe** — schedule a pickup → PaymentSheet opens → test card `4242 4242 4242 4242`, any future date/CVC.
+- **Stripe** — schedule a pickup → PaymentSheet saves a card (test card `4242 4242 4242 4242`) and nothing is charged yet. Then POST `stripe-record-bag-count` with the order id and a bag count; after the webhook, `orders.paid` is true and `amount_cents` is the ladder (3 bags = 1800).
 - **Push** — Profile → Notifications → toggle on → grant permission → a weekly pickup reminder is scheduled.
 - **QR bag tags** — Track or Activity → Bag tags → real scannable codes render.
 - **Live location** — Driver app → manifest → "Go live"; consumer Track shows the moving marker.

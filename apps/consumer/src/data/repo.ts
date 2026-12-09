@@ -35,7 +35,7 @@ const fmtDate = (iso: string) =>
 export async function fetchActivity(): Promise<ActivityItem[] | null> {
   if (!(await isLive())) return null;
   const [laundry, retail] = await Promise.all([
-    supabase.from("orders").select("id, stage, bag_count, per_bag_price, scheduled_for, created_at")
+    supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at")
       .order("created_at", { ascending: false }).limit(30),
     supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty)")
       .order("created_at", { ascending: false }).limit(30),
@@ -46,11 +46,13 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
   for (const o of laundry.data ?? []) {
     const status = STAGE_TO_STATUS[o.stage as string] ?? "upcoming";
     const bags = o.bag_count as number;
+    const counted = o.paid === true || o.payment_status === "charged";
+    const amount = counted && o.amount_cents != null ? (o.amount_cents as number) / 100 : bags * Number(o.per_bag_price ?? 7);
     items.push({
       id: o.id as string, kind: "laundry", title: "Wash · Dry · Fold",
-      subtitle: `${bags} bag${bags === 1 ? "" : "s"} · ${status === "in_progress" ? "In progress" : status === "upcoming" ? "Scheduled" : "Delivered"}`,
+      subtitle: `${bags} bag${bags === 1 ? "" : "s"} · ${status === "in_progress" ? "In progress" : status === "upcoming" ? "Scheduled" : "Delivered"}${counted ? "" : " · billed after count"}`,
       date: fmtDate((o.scheduled_for ?? o.created_at) as string),
-      amount: bags * Number(o.per_bag_price ?? 6.5),
+      amount,
       status, icon: "shirt",
     });
   }
@@ -85,6 +87,8 @@ export async function cancelOrder(id: string): Promise<boolean> {
 export async function createLaundryOrder(input: {
   bagCount: number; perBag: number; scheduledForISO: string; routeId: string | null; addressId: string | null;
   preferences: Record<string, unknown>;
+  rush?: boolean;
+  promoCode?: string | null;
 }): Promise<string | null> {
   const uid = await currentUserId();
   if (!uid || !(await isLive())) return null;
@@ -92,6 +96,9 @@ export async function createLaundryOrder(input: {
     user_id: uid, bag_count: input.bagCount, per_bag_price: input.perBag,
     scheduled_for: input.scheduledForISO, route_id: input.routeId,
     address_id: input.addressId, preferences: input.preferences,
+    rush: input.rush === true,
+    promo_code: input.promoCode,
+    estimated_bag_count: input.bagCount,
   }).select("id").single();
   return error ? null : (data.id as string);
 }

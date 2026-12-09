@@ -1,9 +1,19 @@
 /* Test environment mocks for native + backend modules. */
-require("@testing-library/react-native/extend-expect");
+// Expo's winter runtime installs lazy globals that `require` on first use.
+// Jest 30 forbids that require between tests, so resolve them during setup.
+void globalThis.TextDecoder;
+void globalThis.TextDecoderStream;
+void globalThis.TextEncoderStream;
+void globalThis.URL;
+void globalThis.URLSearchParams;
+void globalThis.DOMException;
+void globalThis.__ExpoImportMetaRegistry;
+void globalThis.structuredClone;
+void globalThis.fetch;
 
-jest.mock("react-native-safe-area-context", () =>
-  require("react-native-safe-area-context/jest/mock"),
-);
+require("@testing-library/react-native/matchers");
+
+jest.mock("react-native-safe-area-context", () => require("./jest.safe-area"));
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),

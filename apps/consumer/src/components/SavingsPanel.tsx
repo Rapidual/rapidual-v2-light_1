@@ -115,9 +115,12 @@ export function SavingsPanel(props: SavingsPanelProps) {
 
         <View className="h-px bg-navy-600 my-3" />
         <View className="flex-row justify-between items-center">
-          <Text variant="heading">You pay now</Text>
+          <Text variant="heading">Estimated charge</Text>
           <Text variant="heading" className="text-orange-400">{currency(props.dueNow)}</Text>
         </View>
+        <Text variant="caption" className="text-ink-muted mt-2">
+          Billed after WashHQ counts the bags that go out — not when you schedule.
+        </Text>
         <View className="flex-row items-center mt-3 pt-3 border-t border-navy-600/60">
           <Ionicons name="star" size={15} color={colors.orange} />
           <Text variant="caption" className="ml-2">You'll earn ~{props.pointsToEarn} Rapid Points on this order</Text>

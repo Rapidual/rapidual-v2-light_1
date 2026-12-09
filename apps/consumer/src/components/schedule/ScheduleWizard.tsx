@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Text, Card, Button, Input, Badge } from "@rapidual/ui";
-import { currency, shortDate, timeOfDay, pickupQuote, RUSH_FEE } from "@rapidual/utils";
+import { currency, shortDate, timeOfDay, pickupQuote, quoteLaundryCharge, RUSH_FEE } from "@rapidual/utils";
 import { matchRoutes, slotStatus } from "@rapidual/logistics-engine";
 import type { Address, LaundryPreferences, Order } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
@@ -13,7 +13,7 @@ import { MOCK_ADDRESSES } from "@/mock/addresses";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import { createOrder } from "@/lib/orders";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
-import { presentBagPayment } from "@/lib/payments";
+import { presentSavePaymentMethod } from "@/lib/payments";
 import { createLaundryOrder, committedBagsFor, cancelOrder } from "@/data/repo";
 import { SavingsPanel } from "@/components/SavingsPanel";
 import { useRecurring } from "@/store/recurring";
@@ -48,6 +48,7 @@ export function ScheduleWizard() {
   const setRecurringBags = useRecurring((s) => s.setBags);
   const [promoCode, setPromoCode] = useState("");
   const [promoKind, setPromoKind] = useState<"pct15" | "cred5" | null>(null);
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
   const [promoNote, setPromoNote] = useState<string | null>(null);
   const earnPoints = useLoyalty((s) => s.earn);
 
@@ -91,15 +92,17 @@ export function ScheduleWizard() {
   }, [route?.id]);
 
   const quote = pickupQuote(bagCount);
-  const discount = promoKind === "pct15" ? Math.round(quote.total * 15) / 100 : promoKind === "cred5" ? Math.min(quote.total, 5) : 0;
-  const dueNow = Math.round((quote.total - discount + (rush ? RUSH_FEE : 0)) * 100) / 100;
-  const pointsToEarn = Math.round(dueNow * 10);
+  // Same cents formula the server charges after the bag count. This number is an estimate.
+  const charge = quoteLaundryCharge(bagCount, rush, appliedPromoCode);
+  const discount = charge.discountCents / 100;
+  const estimated = charge.amountCents / 100;
+  const pointsToEarn = Math.round(estimated * 10);
 
   const applyPromo = () => {
     const c = promoCode.trim().toUpperCase();
-    if (c === "WELCOME15" || c === "RAPID15") { setPromoKind("pct15"); setPromoNote("15% off applied"); }
-    else if (c === "FREEDEL") { setPromoKind("cred5"); setPromoNote("$5 credit applied"); }
-    else { setPromoKind(null); setPromoNote(c ? "Invalid code" : null); }
+    if (c === "WELCOME15" || c === "RAPID15") { setPromoKind("pct15"); setAppliedPromoCode(c); setPromoNote("15% off applied"); }
+    else if (c === "FREEDEL") { setPromoKind("cred5"); setAppliedPromoCode("FREEDEL"); setPromoNote("$5 credit applied"); }
+    else { setPromoKind(null); setAppliedPromoCode(null); setPromoNote(c ? "Invalid code" : null); }
   };
 
   const canContinue =
@@ -132,8 +135,8 @@ export function ScheduleWizard() {
     if (!route || !selectedDate) return;
     setSubmitting(true);
     setPayError(null);
-    // Create the real order first (when live) so the charge carries its id and
-    // the Stripe webhook can mark it paid server-side.
+    // Save the pickup first, then a card. The bag charge happens after WashHQ
+    // counts what actually went out — nothing is captured here.
     const liveOrderId = await createLaundryOrder({
       bagCount,
       perBag: quote.effectivePerBag,
@@ -141,23 +144,39 @@ export function ScheduleWizard() {
       routeId: route.id,
       addressId: addressId ?? null,
       preferences: { ...(prefs as unknown as Record<string, unknown>), rush, addons },
+      rush,
+      promoCode: charge.promoCode,
     });
-    if (quote.bags > 0) {
-      const pay = await presentBagPayment(quote.bags, liveOrderId ?? undefined, rush);
-      if (!pay.ok) {
-        if (liveOrderId) void cancelOrder(liveOrderId); // don't strand an unpaid order
-        setPayError(pay.message);
-        setSubmitting(false);
-        return;
-      }
+    const pay = await presentSavePaymentMethod(liveOrderId ?? undefined);
+    if (!pay.ok) {
+      if (liveOrderId) void cancelOrder(liveOrderId);
+      setPayError(pay.message);
+      setSubmitting(false);
+      return;
     }
-    const order = await createOrder({
-      addressId: addressId!,
-      routeId: route.id,
-      scheduledFor: selectedDate,
-      bagCount,
-      preferences: prefs,
-    });
+    const now = new Date().toISOString();
+    const order = liveOrderId
+      ? {
+          id: liveOrderId,
+          userId: "local",
+          addressId: addressId ?? "",
+          routeId: route.id,
+          stage: "scheduled" as const,
+          bagCount,
+          perBagPrice: quote.effectivePerBag,
+          scheduledFor: selectedDate,
+          preferences: prefs,
+          photos: [],
+          createdAt: now,
+          updatedAt: now,
+        }
+      : await createOrder({
+          addressId: addressId!,
+          routeId: route.id,
+          scheduledFor: selectedDate,
+          bagCount,
+          preferences: prefs,
+        });
     earnPoints(pointsToEarn);
     if (repeatWeekly) {
       setRecurringWeekday(new Date(selectedDate).getDay());
@@ -190,6 +209,9 @@ export function ScheduleWizard() {
           <Text variant="label" className="mt-2 text-center leading-6">
             {shortDate(created.scheduledFor)} · {selectedAddress?.label} · {created.bagCount} bag
             {created.bagCount > 1 ? "s" : ""}
+          </Text>
+          <Text variant="caption" className="mt-3 text-center leading-5 px-4">
+            Nothing is billed today. We charge the per-bag ladder only for the bags WashHQ counts.
           </Text>
         </View>
         <View className="px-5 pb-4">
@@ -525,7 +547,7 @@ export function ScheduleWizard() {
               promoNote={promoNote}
               promoActive={!!promoKind}
               discount={discount}
-              dueNow={dueNow}
+              dueNow={estimated}
               pointsToEarn={pointsToEarn}
             />
           </View>
@@ -539,15 +561,15 @@ export function ScheduleWizard() {
           {step >= 2 ? (
             <View className="flex-row items-center justify-between mb-2">
               <Text variant="caption" className="text-ink-muted">
-                {quote.bags} bag{quote.bags === 1 ? "" : "s"} · {currency(quote.effectivePerBag)}/bag{rush ? " · rush" : ""}
+                {quote.bags} bag{quote.bags === 1 ? "" : "s"} · {currency(quote.effectivePerBag)}/bag{rush ? " · rush" : ""} · charged after count
               </Text>
-              <Text variant="body" className="font-bold">{currency(dueNow)}</Text>
+              <Text variant="body" className="font-bold">Est. {currency(estimated)}</Text>
             </View>
           ) : null}
           {step < 4 ? (
             <Button title="Continue" disabled={!canContinue} onPress={() => setStep((s) => s + 1)} />
           ) : (
-            <Button title={`Confirm pickup · ${currency(dueNow)}`} loading={submitting} onPress={confirm} />
+            <Button title="Schedule pickup" loading={submitting} onPress={confirm} />
           )}
         </View>
       ) : null}

@@ -1,18 +1,23 @@
 # Rapidual — Consumer App (MVP)
 
-The dual-purpose last-mile platform. **Rapid + Dual**: every route runs fully loaded
-both directions — subscription laundry anchors dense residential routes, same-day
-e-commerce parcels ride the same trucks for 94%+ utilization.
+The dual-purpose last-mile platform. **Rapid + Dual**: one driver runs laundry
+pickup and return together with retail deliveries on the same Orange County routes.
+Laundry is per bag. Retail is a marketplace checkout. There are no subscriptions.
 
 This monorepo contains the **Consumer App** (iOS / Android / Web).
 
 ## Pricing model
 
-**Per-bag, no subscription.** Introductory flat rate of **$7 / bag** (wash · dry ·
-fold, pickup + re-delivery included). There are no plans, no "included bags", and
-no recurring billing — every pickup is charged per bag via Stripe PaymentSheet
-(`stripe-charge-bag`). Earlier subscription code (plans, subscription management,
-the subscribe/portal/webhook functions) has been removed.
+**Per-bag, no subscription.** Introductory rate of **$7 / bag**, stepping down by
+$0.50 per bag to a **$5** floor at 5+ bags (wash · dry · fold, pickup + return
+included). Same-day rush is a flat $5. Customers are **not charged when they
+schedule**. Scheduling saves a card (`stripe-setup-laundry`, a SetupIntent).
+WashHQ counts the bags that actually went out and `stripe-record-bag-count`
+charges that ladder amount. The webhook marks the order paid only after the
+PaymentIntent matches the order's amount and customer.
+
+There are no plans and no recurring billing. `stripe-subscribe` and `stripe-portal`
+do not exist. `stripe-charge-bag` no longer creates a charge.
 
 
 ## Stack
@@ -21,7 +26,7 @@ the subscribe/portal/webhook functions) has been removed.
 - **Mapbox GL** (`@rnmapbox/maps`) — maps + live driver tracking *(requires a dev build, not Expo Go)*
 - **NativeWind v4** (Tailwind) — premium dark-navy + orange theme
 - **Zustand** — client state
-- **Stripe** — subscriptions + per-bag payments
+- **Stripe** — saved card for laundry (charged after the bag count) and marketplace checkout
 - **TypeScript** everywhere, **pnpm** workspaces + **Turborepo**
 
 ## Layout
@@ -32,7 +37,7 @@ packages/shared          # domain types shared across both apps + engine
 packages/ui              # design-system primitives (Button, Screen, Text…)
 packages/utils           # pure helpers (currency, dates, formatting)
 packages/logistics-engine# stub for multi-purpose / dual-load routing
-supabase/                # config, migrations, seed (subscriptions + OC routes)
+supabase/                # config, migrations, seed (demo OC route geometry)
 backend/                 # reserved for edge functions / server logic
 ```
 
@@ -52,7 +57,7 @@ Run the driver app instead with `pnpm driver`.
 ### Database
 ```bash
 supabase start          # local stack
-supabase db reset       # applies migrations + seed.sql (OC routes & plans)
+supabase db reset       # applies migrations + seed.sql (demo OC route geometry)
 ```
 
 ## MVP status
@@ -61,20 +66,20 @@ Consumer app, all six deliverables built:
 
 1. ✅ Monorepo + Expo/Supabase config + brand theme + OC seed data
 2. ✅ Auth — email + Apple (native) + Google (PKCE), session bootstrap + route guard, onboarding
-3. ✅ Home — Mapbox map (auto SVG fallback in Expo Go), nearby-route matching, quick actions, active-sub card
+3. ✅ Home — Mapbox map (auto SVG fallback in Expo Go), nearby-route matching, quick actions, per-bag pricing
 4. ✅ Schedule pickup — 5-step wizard (address → date → bags → preferences → review) writing an order
 5. ✅ Tracking — live driver map, 9-stage chain-of-custody timeline, photo capture → Storage, Realtime
-6. ✅ Subscription — plan switch, skip/pause/resume/cancel, editable preferences, Stripe interface stub
+6. ✅ Payments — card saved at schedule, bag charge after the WashHQ count, marketplace checkout
 
 ### Stubbed / needs a backend to go fully live
-- **Stripe** (`src/lib/stripe.ts`) — clean interface; wire to Supabase Edge Functions + PaymentSheet.
+- **Stripe** — `src/lib/payments.ts` calls the edge functions and falls back to a simulated success when Stripe or the backend is absent.
 - **Geocoding** — new addresses use device coords; add a geocoder for real lat/lng.
-- **Order/subscription persistence** — writes are best-effort and fall back to local state until the
+- **Order persistence** — writes are best-effort and fall back to local state until the
   DB is connected and addresses are persisted (mock IDs aren't real FKs).
 - **Closed-Loop Commerce** — `WardrobeItem` type + seed exist; the wardrobe UI is a future surface.
 
 ### Runs in Expo Go vs. dev build
-- **Expo Go:** auth (email), all navigation/UI, SVG fallback maps, scheduling, subscription, photo-from-library.
+- **Expo Go:** auth (email), all navigation/UI, SVG fallback maps, scheduling (card save simulated), photo-from-library.
 - **Dev build (required for):** live Mapbox maps, Apple sign-in, camera capture, Stripe PaymentSheet.
 
 
@@ -117,10 +122,12 @@ stub pending the commerce/Stripe wiring.
 Vitest covers the pure packages (the dual-load optimizer, utils, route matching).
 
 ```bash
-pnpm test          # vitest run  → 17 tests
+pnpm test                              # vitest — 46 tests, including payment rules
+pnpm --filter @rapidual/consumer test  # Jest smoke tests for the consumer app
+pnpm typecheck                         # turbo: shared packages and both apps
 ```
 
-`.github/workflows/ci.yml` runs typecheck + lint + tests on every push/PR.
+`.github/workflows/ci.yml` runs `pnpm install`, `pnpm typecheck`, Vitest, and the consumer Jest smoke tests on every pull request.
 
 ## Live driver location tracking
 
@@ -130,15 +137,17 @@ pnpm test          # vitest run  → 17 tests
 backgrounded. The manifest has a "Go live · share location" toggle. Requires a
 dev build (background location + foreground service).
 
-## Payments (PaymentSheet + Checkout)
+## Payments (saved card, then charge after the count)
 
-- Extra-bag charges (`src/lib/payments.ts`) fetch a PaymentIntent from the
-  `stripe-charge-bag` edge function and present **PaymentSheet**; the schedule
-  flow blocks order creation on a successful charge.
-- Plan changes / billing open the Stripe **Checkout** / **Billing Portal** URLs
-  returned by the edge functions (`src/lib/stripe.ts`).
+- Scheduling (`src/lib/payments.ts`) opens **PaymentSheet** in setup mode via
+  `stripe-setup-laundry`. No laundry charge is created at schedule time.
+- After WashHQ records the bag count, `stripe-record-bag-count` charges the
+  saved card for the server-side ladder. The webhook sets `paid` only when the
+  PaymentIntent matches that order's amount and Stripe customer.
+- Marketplace checkout (`stripe-charge-cart`) prices every line from
+  `retail_products`. Client prices are ignored.
 - `StripeProvider` is mounted via `StripeGate`, which no-ops in Expo Go so the
-  app still boots; everything simulates without a backend.
+  app still boots; schedule, cart, and tips simulate when Stripe is not configured.
 
 ## App smoke tests (Jest + RNTL)
 

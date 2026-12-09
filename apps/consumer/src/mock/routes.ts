@@ -1,6 +1,9 @@
 import type { Route } from "@rapidual/shared";
 
-/** Realistic Orange County routes for the home map + nearby-routes feature. */
+/**
+ * Demo Orange County route geometry for the map and scheduler.
+ * Utilization and subscriber counts are unset. They are not live stats.
+ */
 export const OC_ROUTES: Route[] = [
   {
     id: "oc-irvine-north",
@@ -8,9 +11,9 @@ export const OC_ROUTES: Route[] = [
     city: "Irvine",
     serviceDay: 2, // Tue
     loadType: "dual",
-    utilization: 0.95,
-    activeSubscribers: 412,
-    parcelStops: 138,
+    utilization: 0,
+    activeSubscribers: 0,
+    parcelStops: 0,
     path: [
       { lat: 33.6846, lng: -117.8265 },
       { lat: 33.6921, lng: -117.8112 },
@@ -24,9 +27,9 @@ export const OC_ROUTES: Route[] = [
     city: "Santa Ana",
     serviceDay: 3, // Wed
     loadType: "dual",
-    utilization: 0.94,
-    activeSubscribers: 506,
-    parcelStops: 171,
+    utilization: 0,
+    activeSubscribers: 0,
+    parcelStops: 0,
     path: [
       { lat: 33.7455, lng: -117.8677 },
       { lat: 33.7512, lng: -117.8541 },
@@ -40,9 +43,9 @@ export const OC_ROUTES: Route[] = [
     city: "Tustin",
     serviceDay: 4, // Thu
     loadType: "laundry",
-    utilization: 0.89,
-    activeSubscribers: 287,
-    parcelStops: 64,
+    utilization: 0,
+    activeSubscribers: 0,
+    parcelStops: 0,
     path: [
       { lat: 33.7458, lng: -117.8261 },
       { lat: 33.7361, lng: -117.8157 },
@@ -55,9 +58,9 @@ export const OC_ROUTES: Route[] = [
     city: "Newport Beach",
     serviceDay: 5, // Fri
     loadType: "dual",
-    utilization: 0.96,
-    activeSubscribers: 198,
-    parcelStops: 92,
+    utilization: 0,
+    activeSubscribers: 0,
+    parcelStops: 0,
     path: [
       { lat: 33.6189, lng: -117.9298 },
       { lat: 33.6102, lng: -117.9081 },
@@ -70,9 +73,9 @@ export const OC_ROUTES: Route[] = [
     city: "Costa Mesa",
     serviceDay: 1, // Mon
     loadType: "dual",
-    utilization: 0.93,
-    activeSubscribers: 344,
-    parcelStops: 119,
+    utilization: 0,
+    activeSubscribers: 0,
+    parcelStops: 0,
     path: [
       { lat: 33.6411, lng: -117.9187 },
       { lat: 33.6498, lng: -117.9043 },
