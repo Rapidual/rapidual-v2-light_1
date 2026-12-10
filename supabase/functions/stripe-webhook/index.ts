@@ -21,8 +21,9 @@ import {
   type HandlerResult,
   type StripeEventOutcome,
 } from "../../../packages/utils/src/stripeEvents.ts";
+<<<<<<< HEAD
 import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
-import { notifyCountedCharge, postCustomerPush } from "../../../packages/utils/src/charges.ts";
+import { countedChargeNotice } from "../../../packages/utils/src/charges.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
@@ -288,23 +289,35 @@ async function settle(
     const row = settled;
     if (row && typeof row.user_id === "string" && typeof row.bag_count === "number" && typeof row.amount_cents === "number") {
       const card = await loadPushCard(typeof row.stripe_payment_method_id === "string" ? row.stripe_payment_method_id : "");
-      await notifyCountedCharge(
-        {
-          transitioned: true,
-          userId: row.user_id,
-          orderId: expected.orderId,
-          bagCount: row.bag_count,
-          bookedBagCount: typeof row.estimated_bag_count === "number" ? row.estimated_bag_count : null,
-          amountCents: row.amount_cents,
-          brand: card?.brand ?? "",
-          last4: card?.last4 ?? "",
-          scheduledFor: typeof row.scheduled_for === "string" ? row.scheduled_for : "",
-        },
-        (payload) => postCustomerPush(fetch, {
-          supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "",
-          pushSecret: Deno.env.get("PUSH_FN_SECRET"),
-        }, payload),
-      );
+      const notice = countedChargeNotice({
+        bagCount: row.bag_count,
+        bookedBagCount: typeof row.estimated_bag_count === "number" ? row.estimated_bag_count : null,
+        amountCents: row.amount_cents,
+        brand: card?.brand ?? "",
+        last4: card?.last4 ?? "",
+        scheduledFor: typeof row.scheduled_for === "string" ? row.scheduled_for : "",
+      });
+      if (notice) {
+        const dedupeKey = `laundry:${expected.orderId}:counted:${view.id}`;
+        const queued = await adminClient.rpc("enqueue_customer_push", {
+          p_user: row.user_id,
+          p_dedupe: dedupeKey,
+          p_title: notice.title,
+          p_body: notice.body,
+          p_url: `/orders/${expected.orderId}`,
+          p_event: null,
+        });
+        if (queued.error) {
+          console.log(JSON.stringify({
+            component: "stripe-webhook",
+            event: "push_enqueue_failed",
+            orderId: expected.orderId,
+            dedupeKey,
+            message: queued.error.message,
+          }));
+          return { ok: false, retry: true };
+        }
+      }
     }
     return { ok: true, outcome: "settled" };
   }

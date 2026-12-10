@@ -11,7 +11,7 @@
 -- must not appear in the body or in any other header.
 
 begin;
-select plan(14);
+select plan(15);
 
 select ok(
   position('net.http_post' in pg_get_functiondef('public.run_laundry_charge_retries()'::regprocedure)) > 0
@@ -163,11 +163,15 @@ values (
   now() - interval '1 minute'
 );
 
-select throws_ok(
+select lives_ok(
   $$ select public.flush_queued_pushes() $$,
-  '42883',
-  $$function net.http_post_missing(url => text, body => jsonb, headers => jsonb, timeout_milliseconds => integer) does not exist$$,
-  'push flush cron fails when http_post is missing'
+  'a missing http_post stays on the due row instead of aborting the flush'
+);
+select ok(
+  (select attempt_count >= 1 and last_error is not null and dead_at is null
+     from public.push_dispatches
+    where dedupe_key = 'laundry:a1222222-2222-4222-8222-222222222222:quiet'),
+  'the due push is still queued after the first failed post'
 );
 
 select * from finish();

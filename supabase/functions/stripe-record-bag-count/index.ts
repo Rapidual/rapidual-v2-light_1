@@ -1,5 +1,5 @@
 import { MIN_CHARGE_CENTS, applyChargeFailure, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
-import { classifyStripeTipError, paymentNeededNotice, planBagCharge, postCustomerPush, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { classifyStripeTipError, paymentNeededNotice, planBagCharge, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import {
   createIntentForClaim,
   decideClaimedExit,
@@ -459,10 +459,25 @@ async function notifyPaymentNeeded(userId: string, orderId: string, amountCents:
   if (!card) return;
   const notice = paymentNeededNotice({ orderId, amountCents, brand: card.brand, last4: card.last4 });
   if (!notice) return;
-  await postCustomerPush(fetch, {
-    supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "",
-    pushSecret: Deno.env.get("PUSH_FN_SECRET"),
-  }, { userId, title: notice.title, body: notice.body, url: notice.url });
+  const dedupeKey = `laundry:${orderId}:payment_needed`;
+  const { error } = await adminClient.rpc("enqueue_customer_push", {
+    p_user: userId,
+    p_dedupe: dedupeKey,
+    p_title: notice.title,
+    p_body: notice.body,
+    p_url: notice.url,
+    p_event: "charge.failed",
+  });
+  if (error) {
+    console.log(JSON.stringify({
+      component: "stripe-record-bag-count",
+      event: "push_enqueue_failed",
+      orderId,
+      dedupeKey,
+      message: error.message,
+    }));
+    throw new Error(error.message);
+  }
 }
 
 async function loadCard(paymentMethodId: string): Promise<{ brand: string; last4: string } | null> {
