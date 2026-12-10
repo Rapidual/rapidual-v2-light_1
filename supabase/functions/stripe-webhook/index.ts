@@ -1,5 +1,6 @@
 import { decideSetupIntent, decideSucceededCharge, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
+import { captureFunctionError } from "../_shared/sentry.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
 
 // Stripe is the source of truth for settlement. The signature is checked
@@ -19,6 +20,7 @@ Deno.serve(async (req) => {
       await req.text(), signature, secret, undefined, cryptoProvider,
     );
   } catch (e) {
+    await captureFunctionError(e, "stripe-webhook");
     return new Response(`Signature verification failed: ${e instanceof Error ? e.message : e}`, { status: 400 });
   }
 

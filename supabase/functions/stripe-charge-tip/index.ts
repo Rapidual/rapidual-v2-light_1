@@ -1,5 +1,6 @@
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { captureFunctionError } from "../_shared/sentry.ts";
 
 // 100% of tips go to the driver. The amount is stored on the order before the
 // client confirms, and the webhook copies it onto tip_cents only if the
@@ -42,6 +43,7 @@ Deno.serve(async (req) => {
 
     return json({ ok: true, clientSecret: intent.client_secret, amountCents: cents });
   } catch (e) {
+    await captureFunctionError(e, "stripe-charge-tip");
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });

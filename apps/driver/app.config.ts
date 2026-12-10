@@ -1,6 +1,7 @@
 import type { ExpoConfig, ConfigContext } from "expo/config";
+import withSentrySkipUpload from "../../plugins/withSentrySkipUpload.js";
 
-export default ({ config }: ConfigContext): ExpoConfig => ({
+export default ({ config }: ConfigContext): ExpoConfig => withSentrySkipUpload({
   ...config,
   name: "Rapidual Driver",
   owner: "rapidual",
@@ -46,7 +47,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     ["@rnmapbox/maps", { RNMapboxMapsDownloadToken: process.env.MAPBOX_DOWNLOAD_TOKEN ?? "" }],
+    [
+      "@sentry/react-native/expo",
+      {
+        url: "https://sentry.io/",
+        organization: "rapidual",
+        project: "driver",
+      },
+    ],
   ],
   experiments: { typedRoutes: true, tsconfigPaths: true },
-  extra: { eas: { projectId: "e3e34d47-e52a-42af-a6e2-766e0aa4650f" } },
+  extra: {
+    eas: { projectId: "e3e34d47-e52a-42af-a6e2-766e0aa4650f" },
+    sentryEnvironment: process.env.EAS_BUILD_PROFILE ?? "development",
+  },
 });

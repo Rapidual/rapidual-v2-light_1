@@ -1,6 +1,7 @@
 // Monorepo-aware Metro config for Expo + pnpm workspaces + NativeWind.
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
+const { withSentryConfig } = require("@sentry/react-native/metro");
 const path = require("path");
 
 const projectRoot = __dirname;
@@ -20,4 +21,7 @@ config.resolver.nodeModulesPaths = [
 // 3. pnpm strict layout: don't walk up the tree hunting for modules.
 config.resolver.disableHierarchicalLookup = true;
 
-module.exports = withNativeWind(config, { input: "./global.css" });
+module.exports = withSentryConfig(withNativeWind(config, { input: "./global.css" }), {
+  // No session replay. Keep the web replay package out of the bundle.
+  includeWebReplay: false,
+});

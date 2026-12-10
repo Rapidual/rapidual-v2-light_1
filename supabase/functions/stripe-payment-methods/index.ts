@@ -1,5 +1,6 @@
 import { stripe, userClient, ensureCustomer, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { captureFunctionError } from "../_shared/sentry.ts";
 
 // One endpoint, three actions:
 //   list   → saved cards for the signed-in user
@@ -50,6 +51,7 @@ Deno.serve(async (req) => {
 
     return json({ ok: false, message: "Unknown action" }, 400);
   } catch (e) {
+    await captureFunctionError(e, "stripe-payment-methods");
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });

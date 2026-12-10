@@ -1,5 +1,6 @@
 import { adminClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { captureFunctionError } from "../_shared/sentry.ts";
 
 // Sends a push to all of a user's devices via Expo's push API and mirrors it
 // into the in-app inbox. Call it from other functions, a DB webhook, or ops
@@ -28,6 +29,7 @@ Deno.serve(async (req) => {
     const out = await res.json();
     return json({ ok: true, delivered: tokens.length, expo: out });
   } catch (e) {
+    await captureFunctionError(e, "send-push");
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });

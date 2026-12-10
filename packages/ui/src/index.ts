@@ -1,3 +1,4 @@
+export { AppErrorBoundary, ErrorFallbackScreen } from "./ErrorFallback";
 export { Screen } from "./Screen";
 export { Text } from "./Text";
 export { Card } from "./Card";

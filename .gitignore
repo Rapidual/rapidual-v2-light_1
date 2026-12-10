@@ -22,6 +22,10 @@ android/
 .env.*.local
 !.env.example
 
+# sentry (auth token must never be committed)
+sentry.properties
+.env.sentry-build-plugin
+
 # build/tooling
 .turbo/
 *.tsbuildinfo
