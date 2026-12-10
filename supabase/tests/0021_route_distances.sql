@@ -140,7 +140,7 @@ select throws_ok(
        0, 1, 'failed', 'NoRoute'
      ) $$,
   '23514',
-  'route_day_distances_status_shape',
+  'new row for relation "route_day_distances" violates check constraint "route_day_distances_status_shape"',
   'a failed day cannot store zero meters'
 );
 
@@ -153,7 +153,7 @@ select throws_ok(
        1, 1, 'ok'
      ) $$,
   '23514',
-  'route_day_distances_status_shape',
+  'new row for relation "route_day_distances" violates check constraint "route_day_distances_status_shape"',
   'an ok day cannot omit a distance'
 );
 
@@ -166,7 +166,7 @@ select throws_ok(
        1, 1, 'pending'
      ) $$,
   '23514',
-  'route_day_distances_status_check',
+  'new row for relation "route_day_distances" violates check constraint "route_day_distances_status_check"',
   'status is ok or failed'
 );
 
@@ -179,7 +179,7 @@ select throws_ok(
        1, 1, 11.11
      ) $$,
   '23514',
-  'route_day_distances_depot_pair',
+  'new row for relation "route_day_distances" violates check constraint "route_day_distances_depot_pair"',
   'a depot snapshot sets both coordinates'
 );
 
@@ -204,7 +204,7 @@ select throws_ok(
        '44444444-4444-4444-8444-444444444444', '2026-07-01', 'walking', 1, 1, 1, false
      ) $$,
   '23514',
-  'route_day_legs_kind_check',
+  'new row for relation "route_day_legs" violates check constraint "route_day_legs_kind_check"',
   'route_kind is combined, laundry, or retail'
 );
 
@@ -215,7 +215,7 @@ select throws_ok(
        '44444444-4444-4444-8444-444444444444', '2026-07-01', 'combined', 2, -1, 1, false
      ) $$,
   '23514',
-  'route_day_legs_meters_check',
+  'new row for relation "route_day_legs" violates check constraint "route_day_legs_meters_check"',
   'leg meters cannot be negative'
 );
 
@@ -239,7 +239,7 @@ select is(
 select throws_ok(
   $$ delete from public.profiles where id = '44444444-4444-4444-8444-444444444444' $$,
   '23503',
-  'violates foreign key constraint',
+  'update or delete on table "profiles" violates foreign key constraint "route_day_legs_driver_fk" on table "route_day_legs"',
   'B-25: deleting a driver is rejected while distance history exists'
 );
 select is(
