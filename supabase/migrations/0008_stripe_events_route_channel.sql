@@ -17,14 +17,15 @@
 -- Topic ids must match route:[A-Za-z0-9][A-Za-z0-9_-]* (same as
 -- parseDriverChannel in @rapidual/shared). route:% and route:a:b are denied.
 --
--- order-{orderId} and bags-{orderId} are private too, so the hosted
--- "Allow public access" switch can be turned off. Clients only subscribe
--- (postgres_changes). Joining a private channel still requires broadcast
--- SELECT on realtime.messages. There is no INSERT policy: the app does not
--- publish on these topics, and service_role bypasses RLS. The order's
--- customer, an assigned driver, and admin or WashHQ staff may receive.
+-- order-{orderId} and bags-{orderId} stay private. postgres_changes does not
+-- arrive on a private channel when public access is off (checked locally
+-- against Realtime 2.69 with private_only, including with an
+-- extension = 'postgres_changes' SELECT policy). Triggers below call
+-- realtime.send(..., private => true) with only the fields the client
+-- renders. The broadcast SELECT policy authorizes the owner, an assigned
+-- driver, and admin or WashHQ. There is no client INSERT policy.
 -- The id must be one uuid. order-% and bags-not-a-uuid are denied.
--- The rows themselves are still filtered by table RLS (orders, bags).
+-- Direct table reads are still filtered by orders and bags RLS.
 --
 -- realtime.messages already has RLS. Do not ALTER it; postgres is not the
 -- owner and that statement aborts the migration.
@@ -35,6 +36,10 @@
 --   drop policy if exists "route members receive location" on realtime.messages;
 --   drop policy if exists "order members receive order channels" on realtime.messages;
 --   reset role;
+--   drop trigger if exists orders_broadcast_change on public.orders;
+--   drop trigger if exists bags_broadcast_change on public.bags;
+--   drop function if exists public.broadcast_order_change();
+--   drop function if exists public.broadcast_bag_change();
 --   drop function if exists public.can_read_order_channel(text);
 --   drop function if exists public.order_channel_id(text);
 --   drop function if exists public.can_subscribe_route_location(text);
@@ -266,6 +271,73 @@ revoke all on function public.can_read_order_channel(text) from public, anon;
 grant execute on function public.order_channel_id(text) to anon, authenticated, service_role;
 grant execute on function public.can_read_order_channel(text) to authenticated, service_role;
 
+-- Private broadcasts. realtime.send inserts as the function owner and swallows
+-- its own errors; these wrappers swallow too so a missing Realtime install
+-- cannot block an order or bag write. Payloads are the fields the apps render.
+create or replace function public.broadcast_order_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  begin
+    perform realtime.send(
+      jsonb_build_object(
+        'stage', new.stage,
+        'updated_at', new.updated_at,
+        'bag_count', new.bag_count
+      ),
+      'UPDATE',
+      'order-' || new.id::text,
+      true
+    );
+  exception when others then
+    raise warning 'order channel broadcast failed: %', sqlerrm;
+  end;
+  return new;
+end;
+$$;
+
+create or replace function public.broadcast_bag_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_order uuid := coalesce(new.order_id, old.order_id);
+begin
+  begin
+    perform realtime.send(
+      jsonb_build_object('order_id', v_order),
+      'change',
+      'bags-' || v_order::text,
+      true
+    );
+  exception when others then
+    raise warning 'bag channel broadcast failed: %', sqlerrm;
+  end;
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.broadcast_order_change() from public, anon, authenticated;
+revoke all on function public.broadcast_bag_change() from public, anon, authenticated;
+
+drop trigger if exists orders_broadcast_change on public.orders;
+create trigger orders_broadcast_change
+  after update on public.orders
+  for each row execute procedure public.broadcast_order_change();
+
+drop trigger if exists bags_broadcast_change on public.bags;
+create trigger bags_broadcast_change
+  after insert or update or delete on public.bags
+  for each row execute procedure public.broadcast_bag_change();
+
 -- Read: join and receive. Write: publish. Realtime checks each separately.
 -- postgres is a member of supabase_realtime_admin, which owns this table.
 set role supabase_realtime_admin;
@@ -290,8 +362,8 @@ with check (
   and public.can_publish_route_location((select realtime.topic()))
 );
 
--- Subscribe only. No INSERT policy: these topics are postgres_changes, and
--- the apps do not broadcast on them. service_role bypasses RLS.
+-- Subscribe only. Triggers publish via realtime.send (private broadcast).
+-- No client INSERT policy.
 create policy "order members receive order channels"
 on realtime.messages
 for select

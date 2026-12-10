@@ -71,8 +71,9 @@ export function useTrackedOrder(initial: Order) {
     };
   }, [order.routeId]);
 
-  // Order stage updates. postgres_changes still filters rows with orders RLS.
-  // The private join is what lets this channel work after public access is off.
+  // Order stage. A private channel does not receive postgres_changes once
+  // public access is off, so the database publishes a private broadcast
+  // (stage, updated_at, bag_count only). Table RLS still gates direct reads.
   useEffect(() => {
     if (!UUID.test(order.id)) return;
     let cancelled = false;
@@ -82,19 +83,19 @@ export function useTrackedOrder(initial: Order) {
       if (cancelled) return;
       channel = supabase
         .channel(`order-${order.id}`, { config: { private: true } })
-        .on(
-          "postgres_changes",
-          { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${order.id}` },
-          (payload) => {
-            const next = payload.new as { stage: OrderStage; updated_at: string; bag_count?: number };
-            setOrder((o) => ({
-              ...o,
-              stage: next.stage,
-              updatedAt: next.updated_at,
-              bagCount: typeof next.bag_count === "number" ? next.bag_count : o.bagCount,
-            }));
-          },
-        )
+        .on("broadcast", { event: "UPDATE" }, ({ payload }) => {
+          const next = payload as { stage?: OrderStage; updated_at?: string; bag_count?: number };
+          const stage = next.stage;
+          const updatedAt = next.updated_at;
+          if (!stage || !updatedAt) return;
+          const bagCount = next.bag_count;
+          setOrder((o) => ({
+            ...o,
+            stage,
+            updatedAt,
+            bagCount: typeof bagCount === "number" ? bagCount : o.bagCount,
+          }));
+        })
         .subscribe();
       if (cancelled) {
         void supabase.removeChannel(channel);

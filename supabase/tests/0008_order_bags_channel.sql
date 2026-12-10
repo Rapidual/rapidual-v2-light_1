@@ -2,7 +2,7 @@
 -- Clients subscribe with postgres_changes. Joining still needs broadcast SELECT.
 
 begin;
-select plan(25);
+select plan(29);
 
 do $$
 declare
@@ -126,12 +126,19 @@ insert into realtime.messages (topic, extension, event, private) values
 
 select pg_temp.jwt('11111111-1111-4111-8111-111111111111', 'order-a1111111-1111-4111-8111-111111111111');
 set local role authenticated;
-select is((select count(*)::int from realtime.messages), 1, 'C1 receives the order topic and not presence');
+select ok(
+  (select count(*) from realtime.messages where extension = 'broadcast') >= 1
+    and (select count(*) from realtime.messages where extension = 'presence') = 0,
+  'C1 receives the order topic and not presence'
+);
 reset role;
 
 select pg_temp.jwt('11111111-1111-4111-8111-111111111111', 'bags-a1111111-1111-4111-8111-111111111111');
 set local role authenticated;
-select is((select count(*)::int from realtime.messages), 1, 'C1 receives the bags topic');
+select ok(
+  (select count(*) from realtime.messages where extension = 'broadcast') >= 1,
+  'C1 receives the bags topic'
+);
 reset role;
 
 select pg_temp.jwt('99999999-9999-4999-8999-999999999999', 'order-a1111111-1111-4111-8111-111111111111');
@@ -180,6 +187,52 @@ select lives_ok(
   $$ insert into realtime.messages (topic, extension, event, private)
      values ('order-a1111111-1111-4111-8111-111111111111', 'broadcast', 'server', true) $$,
   'service role can publish'
+);
+reset role;
+
+update public.orders
+  set updated_at = '2026-06-01T19:00:00Z'
+  where id = 'a1111111-1111-4111-8111-111111111111';
+
+select is(
+  (
+    select payload->>'stage'
+    from realtime.messages
+    where topic = 'order-a1111111-1111-4111-8111-111111111111' and event = 'UPDATE'
+    order by inserted_at desc
+    limit 1
+  ),
+  (select stage::text from public.orders where id = 'a1111111-1111-4111-8111-111111111111'),
+  'an order update publishes the stored stage'
+);
+select ok(
+  (
+    select payload ? 'bag_count'
+      and not (payload ? 'user_id')
+      and not (payload ? 'preferences')
+      and not (payload ? 'stripe_payment_intent_id')
+    from realtime.messages
+    where topic = 'order-a1111111-1111-4111-8111-111111111111' and event = 'UPDATE'
+    order by inserted_at desc
+    limit 1
+  ),
+  'the order broadcast omits customer and payment fields'
+);
+
+select pg_temp.jwt('11111111-1111-4111-8111-111111111111', 'order-a1111111-1111-4111-8111-111111111111');
+set local role authenticated;
+select ok(
+  (select count(*) from realtime.messages where event = 'UPDATE' and payload->>'stage' is not null) >= 1,
+  'the order owner receives the order-status broadcast'
+);
+reset role;
+
+select pg_temp.jwt('22222222-2222-4222-8222-222222222222', 'order-a1111111-1111-4111-8111-111111111111');
+set local role authenticated;
+select is(
+  (select count(*)::int from realtime.messages),
+  0,
+  'another customer does not receive the order-status broadcast'
 );
 reset role;
 
