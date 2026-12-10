@@ -17,7 +17,7 @@ const ROWS: { icon: keyof typeof Ionicons.glyphMap; label: string; href?: Href }
   { icon: "card", label: "Payment methods", href: "/payment-methods" },
   { icon: "notifications", label: "Notifications", href: "/notifications" },
   { icon: "location", label: "Addresses" },
-  { icon: "trash", label: "Delete account", href: "/delete-account" },
+  { icon: "document-text", label: "Legal", href: "/legal" },
 ];
 
 export default function Profile() {
@@ -64,8 +64,12 @@ export default function Profile() {
         {ROWS.map((r, i) => (
           <Pressable
             key={r.label}
+            testID={r.label === "Legal" ? "account-legal-row" : undefined}
+            accessibilityRole="button"
+            accessibilityLabel={r.label}
             disabled={!r.href}
             onPress={() => r.href && router.push(r.href)}
+            style={{ minHeight: 44 }}
             className={`flex-row items-center px-4 py-4 active:bg-navy-600/40 ${i > 0 ? "border-t border-navy-600/60" : ""}`}
           >
             <Ionicons name={r.icon} size={20} color={colors.inkMuted} />

@@ -10,7 +10,7 @@
 | `stripe-payment-methods` | consumer wallet | List, save, detach, or default a card. |
 | `stripe-webhook` | Stripe | Signature-verified. Endpoint: `https://<ref>.supabase.co/functions/v1/stripe-webhook`. Marks laundry/cart paid, or records a tip, only when the PaymentIntent matches the row. Also saves a laundry card on `setup_intent.succeeded`. |
 | `send-push` | ops / DB webhook | Push + inbox. Requires the `PUSH_FN_SECRET` function secret, sent as `x-push-secret`. |
-| `delete-account` | consumer profile | Deletes the auth user. |
+| `delete-account` | consumer profile | Refuses while an order is active (`We'll finish returning your bags first`). Otherwise deletes the Stripe customer, revokes Sign in with Apple when a token is stored, deletes personal data and custody photos, anonymizes order and tax rows, then deletes the auth user. |
 | `stripe-charge-bag` | nothing | Retired. Returns 410. Do not charge from a client bag count. |
 
 `stripe-subscribe` and `stripe-portal` are not part of this app.

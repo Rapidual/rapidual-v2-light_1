@@ -337,20 +337,38 @@ describe("delete-account", () => {
     expect(deleteUser).toHaveBeenCalledWith(USER);
   });
 
-  it.skip("T-DEL-ACTIVE: refuses while an order is still active", async () => {
+  it("T-DEL-ACTIVE: refuses while an order is still active", async () => {
     const deleteUser = vi.fn(async () => null);
+    const deleteStripeCustomer = vi.fn(async () => undefined);
     const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
       deleteUser,
+      deleteStripeCustomer,
+      stripeCustomerId: CUSTOMER,
       orders: [{ stage: "picked_up" }],
     });
     expect(result.status).toBe(409);
     expect(result.body?.ok).toBe(false);
-    expect(String(result.body?.message)).toMatch(/active order/i);
+    expect(result.body?.message).toBe("We'll finish returning your bags first");
+    expect(deleteUser).not.toHaveBeenCalled();
+    expect(deleteStripeCustomer).not.toHaveBeenCalled();
+  });
+
+  it("B-117: a delivered order with a failed payment blocks deletion", async () => {
+    const deleteUser = vi.fn(async () => null);
+    const deleteStripeCustomer = vi.fn(async () => undefined);
+    const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
+      deleteUser,
+      deleteStripeCustomer,
+      stripeCustomerId: CUSTOMER,
+      orders: [{ stage: "delivered", paymentStatus: "failed", paid: false }],
+    });
+    expect(result.status).toBe(409);
+    expect(deleteStripeCustomer).not.toHaveBeenCalled();
     expect(deleteUser).not.toHaveBeenCalled();
   });
 
-  it.skip("T-DEL-CASCADE: deletes the Stripe customer when the account is removed", async () => {
-    const deleteStripeCustomer = vi.fn(async () => {});
+  it("T-DEL-CASCADE: deletes the Stripe customer when the account is removed", async () => {
+    const deleteStripeCustomer = vi.fn(async () => undefined);
     const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
       deleteUser: async () => null,
       stripeCustomerId: CUSTOMER,

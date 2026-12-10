@@ -5,3 +5,4 @@ export { Button } from "./Button";
 export { Badge } from "./Badge";
 export { Input } from "./Input";
 export { Divider } from "./Divider";
+export { DeleteAccountFlow, type ActiveDeletion, type DeletePhase } from "./DeleteAccountFlow";

@@ -8,6 +8,13 @@ import {
   type ExpectedOrderPayment,
   type ExpectedSetup,
 } from "../billing";
+import {
+  ACTIVE_ORDER_MESSAGE,
+  isStripeCustomerAlreadyGone,
+  orderIsActive,
+  runAccountDeletion,
+  type StripeCustomerDeleteError,
+} from "../accountDeletion";
 
 /** JSON result from an edge handler. `text` is a non-JSON body (webhook signature errors). */
 export interface HandlerResult {
@@ -409,26 +416,102 @@ function setupViewOf(si: {
   };
 }
 
-export interface DeleteAccountDeps {
-  deleteUser: (id: string) => Promise<string | null>;
-  /** Present when the caller loaded orders. The current function does not. */
-  orders?: { stage: string }[];
-  stripeCustomerId?: string | null;
-  deleteStripeCustomer?: (customerId: string) => Promise<void>;
+/** Unsettled laundry money. A delivered order in one of these states still blocks deletion. */
+const UNSETTLED_PAYMENT = new Set(["unpaid", "method_saved", "charging", "failed", "payment_needed"]);
+
+export interface DeleteAccountOrder {
+  stage: string;
+  paymentStatus?: string | null;
+  paid?: boolean | null;
 }
 
-/** Account deletion. Mirrors supabase/functions/delete-account. */
+export interface StoredPhoto {
+  bucket: string;
+  path: string;
+}
+
+export interface DeleteAccountDeps {
+  deleteUser: (id: string) => Promise<string | null>;
+  orders?: DeleteAccountOrder[];
+  retail?: { status: string }[];
+  stripeCustomerId?: string | null;
+  deleteStripeCustomer?: (customerId: string) => Promise<void>;
+  photos?: StoredPhoto[];
+  removePhotos?: (files: StoredPhoto[]) => Promise<void>;
+  anonymize?: (userId: string) => Promise<string | null>;
+  purgeNames?: (userId: string) => Promise<void>;
+}
+
+export function deletionBlocked(orders: DeleteAccountOrder[] | undefined, retail: { status: string }[] | undefined): boolean {
+  if (orders?.some((order) => {
+    if (orderIsActive(order.stage)) return true;
+    if (order.stage !== "delivered" || order.paid === true) return false;
+    const status = order.paymentStatus ?? "";
+    return UNSETTLED_PAYMENT.has(status);
+  })) return true;
+  return retail?.some((row) => orderIsActive(row.status)) ?? false;
+}
+
+/** Account deletion. This is the function the edge handler calls. */
 export async function handleDeleteAccount(
   input: { confirm?: unknown },
   user: { id: string } | null,
   deps: DeleteAccountDeps,
 ): Promise<HandlerResult> {
-  if (input.confirm !== "DELETE") {
-    return { status: 400, body: { ok: false, message: 'Send { confirm: "DELETE" }' } };
-  }
-  if (!user) return { status: 401, body: { ok: false, message: "Not authenticated" } };
+  const blocked = deletionBlocked(deps.orders, deps.retail);
+  const result = await runAccountDeletion(input.confirm, {
+    getUser: async () => user,
+    blockReason: async () => (blocked ? ACTIVE_ORDER_MESSAGE : null),
+    stripeCustomerId: async () => deps.stripeCustomerId ?? null,
+    stripeConfigured: () => Boolean(deps.stripeCustomerId),
+    listPaymentIntentStatuses: async () => [],
+    deleteStripeCustomer: async (customerId) => {
+      if (!deps.deleteStripeCustomer) return "deleted";
+      try {
+        await deps.deleteStripeCustomer(customerId);
+        return "deleted";
+      } catch (error) {
+        const shape = stripeShape(error);
+        if (isStripeCustomerAlreadyGone(shape)) return "already_gone";
+        return "error";
+      }
+    },
+    applePlan: async () => ({ action: "skip", reason: "not_apple" }),
+    revokeApple: async () => "revoked",
+    recordAppleSkip: () => undefined,
+    anonymize: async (id) => {
+      if (deps.photos && deps.photos.length > 0 && deps.removePhotos) {
+        await deps.removePhotos(deps.photos);
+      }
+      if (deps.purgeNames) await deps.purgeNames(id);
+      if (!deps.anonymize) return { ok: true };
+      const error = await deps.anonymize(id);
+      if (error) throw new Error(error);
+      return { ok: true };
+    },
+    deleteAuthUser: async (id) => {
+      const error = await deps.deleteUser(id);
+      if (!error) return "deleted";
+      if (/not found/i.test(error)) return "already_gone";
+      return "error";
+    },
+  });
+  return {
+    status: result.status,
+    body: {
+      ok: result.ok,
+      ...(result.message ? { message: result.message } : {}),
+      ...(result.code ? { code: result.code } : {}),
+      ...(result.nothingDeleted ? { nothingDeleted: true } : {}),
+    },
+  };
+}
 
-  const error = await deps.deleteUser(user.id);
-  if (error) return { status: 500, body: { ok: false, message: error } };
-  return { status: 200, body: { ok: true } };
+function stripeShape(error: unknown): StripeCustomerDeleteError {
+  if (typeof error !== "object" || error === null) return {};
+  const candidate = error as { statusCode?: unknown; code?: unknown };
+  return {
+    statusCode: typeof candidate.statusCode === "number" ? candidate.statusCode : undefined,
+    code: typeof candidate.code === "string" ? candidate.code : undefined,
+  };
 }

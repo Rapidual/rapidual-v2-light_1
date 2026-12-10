@@ -263,12 +263,46 @@ export async function fetchUnpaidCharge(orderId?: string): Promise<UnpaidCharge 
   }
 }
 
-export async function deleteAccount(): Promise<{ ok: boolean; message?: string }> {
+export async function deleteAccount(): Promise<{ ok: boolean; message?: string; code?: string; nothingDeleted?: boolean }> {
   try {
     const { data, error } = await supabase.functions.invoke("delete-account", { body: { confirm: "DELETE" } });
-    if (error) return { ok: false, message: error.message };
-    return (data as { ok: boolean; message?: string }) ?? { ok: false, message: "No response" };
+    if (error) {
+      const parsed = await readFunctionBody(error);
+      return {
+        ok: false,
+        message: parsed.message ?? error.message,
+        code: parsed.code,
+        nothingDeleted: parsed.nothingDeleted !== false,
+      };
+    }
+    const body = data as { ok?: boolean; message?: string; code?: string; nothingDeleted?: boolean } | null;
+    if (!body || body.ok !== true) {
+      return {
+        ok: false,
+        message: body?.message ?? "No response",
+        code: body?.code,
+        nothingDeleted: body?.nothingDeleted !== false,
+      };
+    }
+    return { ok: true };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Failed" };
+    return { ok: false, message: e instanceof Error ? e.message : "Failed", nothingDeleted: true };
   }
+}
+
+async function readFunctionBody(error: { message: string; context?: unknown }): Promise<{ message?: string; code?: string; nothingDeleted?: boolean }> {
+  const context = error.context;
+  if (typeof context === "object" && context !== null && "json" in context && typeof (context as { json?: unknown }).json === "function") {
+    try {
+      const body = await (context as { json: () => Promise<unknown> }).json() as { message?: unknown; code?: unknown; nothingDeleted?: unknown };
+      return {
+        message: typeof body.message === "string" ? body.message : undefined,
+        code: typeof body.code === "string" ? body.code : undefined,
+        nothingDeleted: body.nothingDeleted === false ? false : undefined,
+      };
+    } catch {
+      return {};
+    }
+  }
+  return {};
 }

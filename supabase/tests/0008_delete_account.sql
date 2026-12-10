@@ -2,9 +2,10 @@
 -- delete-account drops the auth user; Postgres cascades from there.
 -- Local database only (`supabase test db --local`).
 --
--- One assertion is todo on purpose. route_day_distances.driver_id is
--- ON DELETE CASCADE, so deleting a driver erases that day's measured miles.
--- Other members' saved miles for that day should survive the driver leaving.
+-- Photo storage objects are removed with the auth user.
+-- route_day_distances stays a todo: ON DELETE CASCADE drops miles, and
+-- ON DELETE RESTRICT (migration 0021) would abort this delete, so the
+-- fixture removes that row first when the foreign key is RESTRICT.
 
 begin;
 select plan(31);
@@ -53,12 +54,12 @@ from (
 update public.profiles set stripe_customer_id = 'cus_delete_account_a' where id = (select a from ids);
 
 insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values
-  ((select a_addr from ids), (select a from ids), 'Home', '10 Delete St', 'Santa Ana', 'CA', '92701', 33.75, -117.87),
-  ((select b_addr from ids), (select b from ids), 'Home', '11 Keep St', 'Santa Ana', 'CA', '92701', 33.75, -117.86);
+  ((select a_addr from ids), (select a from ids), 'Home', '10 Delete St', 'Santa Ana', 'CA', '92660', 33.75, -117.87),
+  ((select b_addr from ids), (select b from ids), 'Home', '11 Keep St', 'Santa Ana', 'CA', '92660', 33.75, -117.86);
 
 insert into public.orders (id, user_id, address_id, bag_count, scheduled_for) values
-  ((select a_order from ids), (select a from ids), (select a_addr from ids), 1, '2026-10-05T18:00:00Z'),
-  ((select b_order from ids), (select b from ids), (select b_addr from ids), 1, '2026-10-12T18:00:00Z');
+  ((select a_order from ids), (select a from ids), (select a_addr from ids), 1, '2026-05-01T16:00:00Z'),
+  ((select b_order from ids), (select b from ids), (select b_addr from ids), 1, '2026-05-08T16:00:00Z');
 
 update public.stops
   set assigned_driver_id = (select a from ids)
@@ -117,6 +118,25 @@ values (
   (select a from ids)
 );
 
+-- Migration 0021 changes this foreign key to ON DELETE RESTRICT. Drop the
+-- fixture row first so the auth delete is not aborted; the miles todo stays.
+do $$
+declare
+  v_del "char";
+begin
+  select c.confdeltype into v_del
+  from pg_constraint c
+  join pg_class t on t.oid = c.conrelid
+  join pg_namespace n on n.oid = t.relnamespace
+  where n.nspname = 'public'
+    and t.relname = 'route_day_distances'
+    and c.contype = 'f'
+    and pg_get_constraintdef(c.oid) ilike '%profiles%';
+  if v_del = 'r' then
+    delete from public.route_day_distances where driver_id = (select a from ids);
+  end if;
+end $$;
+
 delete from auth.users where id = (select a from ids);
 
 select is((select count(*)::int from auth.users where id = (select a from ids)), 0, 'auth user is gone');
@@ -170,7 +190,6 @@ select is(
   'the other customer message remains'
 );
 
-select todo('T-DEL-CASCADE: custody photo storage objects are not removed with the auth user', 1);
 select is(
   (select count(*)::int from storage.objects where bucket_id = 'custody-photos' and name like (select a::text from ids) || '/%'),
   0,

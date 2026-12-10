@@ -101,6 +101,16 @@ export default function Manifest() {
             <Pressable onPress={() => router.push("/(app)/dispatch")} className="w-10 h-10 rounded-full bg-navy-700 border border-navy-600 items-center justify-center">
               <Ionicons name="grid-outline" size={20} color={colors.ink} />
             </Pressable>
+            <Pressable
+              testID="account-entry"
+              accessibilityRole="button"
+              accessibilityLabel="Account"
+              onPress={() => router.push("/(app)/account")}
+              style={{ minWidth: 44, minHeight: 44 }}
+              className="rounded-full bg-navy-700 border border-navy-600 items-center justify-center"
+            >
+              <Ionicons name="person-outline" size={20} color={colors.ink} />
+            </Pressable>
             <Pressable onPress={() => signOut()} className="w-10 h-10 rounded-full bg-navy-700 border border-navy-600 items-center justify-center">
               <Ionicons name="log-out-outline" size={20} color={colors.ink} />
             </Pressable>

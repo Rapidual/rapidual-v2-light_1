@@ -41,6 +41,12 @@ export async function signInWithApple() {
     token: credential.identityToken,
   });
   if (error) throw error;
+  if (credential.authorizationCode) {
+    // Best-effort. Sign-in already succeeded. Delete-account revokes this token later.
+    void supabase.functions.invoke("delete-account", {
+      body: { action: "link-apple", authorizationCode: credential.authorizationCode },
+    }).catch(() => undefined);
+  }
 }
 
 export async function signInWithGoogle() {
