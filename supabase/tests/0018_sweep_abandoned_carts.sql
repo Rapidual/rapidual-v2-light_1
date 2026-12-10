@@ -1,7 +1,7 @@
 -- pgTAP for the abandoned cart sweep.
 
 begin;
-select plan(16);
+select plan(18);
 
 create temp table sweep_token as
 select public.begin_abandoned_cart_sweep() as token;
@@ -18,6 +18,16 @@ select is(
   'the owner releases the lease'
 );
 select is(public.run_abandoned_cart_sweep(), 0, 'an unconfigured sweep does nothing');
+select ok(
+  position('net.http_post' in pg_get_functiondef('public.run_abandoned_cart_sweep()'::regprocedure)) > 0
+    and position('extnamespace' in pg_get_functiondef('public.run_abandoned_cart_sweep()'::regprocedure)) = 0,
+  'the sweep calls net.http_post and does not look up extensions.http_post'
+);
+select ok(
+  pg_get_indexdef('public.retail_orders_abandoned_pending_idx'::regclass) like '%drv:%'
+    and pg_get_indexdef('public.retail_orders_abandoned_pending_idx'::regclass) like '%[0-9a-f]{8}-%',
+  'the abandoned index covers a null key, a drv: key, and a client UUID'
+);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,

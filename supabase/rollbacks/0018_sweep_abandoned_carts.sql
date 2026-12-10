@@ -10,6 +10,7 @@ exception
     null;
 end $$;
 
+drop index if exists private.backend_errors_open_sweep_intent_uidx;
 drop trigger if exists retail_orders_abandon_guard on public.retail_orders;
 drop function if exists public.guard_retail_abandon_cancel();
 drop function if exists public.check_abandoned_cart_sweep();

@@ -1,6 +1,7 @@
--- Cancels PaymentIntents left on pending_payment retail orders older than
--- 30 minutes. The order row is not changed here. stripe-sweep-abandoned-carts
--- retrieves the PaymentIntent and does not cancel one that has succeeded.
+-- Cancels PaymentIntents left on pending_payment retail orders. Age is the
+-- PaymentIntent created time, with a 30-minute margin, decided by
+-- stripe-sweep-abandoned-carts. The order moves to canceled only after Stripe
+-- says that PaymentIntent is canceled. A succeeded PaymentIntent is left alone.
 --
 -- pg_cron calls public.run_abandoned_cart_sweep every 5 minutes. That command
 -- stores no URL and no secret. The URL and secret live in private.cart_sweep,
@@ -181,18 +182,24 @@ begin
   if p_intent is null or btrim(p_intent) = '' then
     return;
   end if;
-  if exists (
-    select 1 from private.backend_errors
-    where intent_id = p_intent
-      and source = 'stripe-sweep-abandoned-carts'
-      and acknowledged_at is null
-  ) then
-    return;
-  end if;
   insert into private.backend_errors (source, message, intent_id, context)
-  values ('stripe-sweep-abandoned-carts', 'unknown payment intent', left(btrim(p_intent), 255), '{}'::jsonb);
+  values (
+    'stripe-sweep-abandoned-carts',
+    'unknown payment intent',
+    left(btrim(p_intent), 255),
+    '{}'::jsonb
+  )
+  on conflict (intent_id) where source = 'stripe-sweep-abandoned-carts' and acknowledged_at is null
+  do nothing;
 end;
 $$;
+
+-- One open row per PaymentIntent. A cleared row drops out of the index, so a
+-- later miss can be logged again.
+create unique index if not exists private.backend_errors_open_sweep_intent_uidx
+  on private.backend_errors (intent_id)
+  where source = 'stripe-sweep-abandoned-carts'
+    and acknowledged_at is null;
 
 create or replace function public.clear_unknown_sweep_intent(p_intent text)
 returns void
