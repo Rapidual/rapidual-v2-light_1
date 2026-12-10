@@ -210,7 +210,7 @@ export async function runCartCheckout(
 }
 
 async function resume(
-  input: { userId: string; attemptId: string; customerId: string },
+  input: { userId: string; attemptId: string | null; customerId: string },
   order: CheckoutOrder,
   io: CartCheckoutIo,
 ): Promise<CartCheckoutResult> {
@@ -241,7 +241,7 @@ async function resume(
 }
 
 async function createAndLink(
-  input: { userId: string; attemptId: string; customerId: string },
+  input: { userId: string; attemptId: string | null; customerId: string },
   order: CheckoutOrder,
   io: CartCheckoutIo,
 ): Promise<CartCheckoutResult> {

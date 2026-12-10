@@ -244,6 +244,7 @@ describe("derived checkout key", () => {
     expect(mem.orders.size).toBe(1);
     expect(mem.creates()).toBe(1);
     const stored = [...mem.orders.values()][0];
+    if (!stored) throw new Error("missing order");
     expect(stored.attemptId.startsWith("drv:")).toBe(true);
     expect(stored.attemptId).not.toMatch(/^[0-9a-f]{8}-/);
   });
@@ -254,6 +255,7 @@ describe("derived checkout key", () => {
     const first = await runCartCheckout(input, mem.io);
     expect(first.ok).toBe(true);
     const paid = [...mem.orders.values()][0];
+    if (!paid) throw new Error("missing order");
     paid.status = "paid";
     const again = await runCartCheckout(input, mem.io);
     expect(again.ok).toBe(true);
@@ -272,6 +274,7 @@ describe("derived checkout key", () => {
     const agedFirst = await runCartCheckout(input, aged.io);
     expect(agedFirst.ok).toBe(true);
     const agedOrder = [...aged.orders.values()][0];
+    if (!agedOrder) throw new Error("missing order");
     agedOrder.createdAt = Date.now() - DERIVED_CHECKOUT_WINDOW_MS - 1000;
     const expired = await runCartCheckout(input, aged.io);
     expect(expired.ok).toBe(true);
@@ -343,6 +346,7 @@ describe("runCartCheckout", () => {
     const replay = await runCartCheckout(base, mem.io);
     expect(replay.ok).toBe(true);
     const stored = [...mem.orders.values()][0];
+    if (!stored) throw new Error("missing order");
     stored.status = "paid";
     const paid = await runCartCheckout(base, mem.io);
     expect(paid).toMatchObject({ ok: false, status: 409, code: "already_paid" });
