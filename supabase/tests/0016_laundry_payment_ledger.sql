@@ -28,8 +28,21 @@ insert into public.orders (
 );
 
 select ok(
-  position('redact_sensitive' in pg_get_functiondef('public.record_backend_error(text, text, text, jsonb)'::regprocedure)) > 0
-    and position('whsec_' in pg_get_functiondef('public.record_backend_error(text, text, text, jsonb)'::regprocedure)) > 0,
+  (
+    select position('sk_live_' in message) = 0
+      and position('whsec_' in message) = 0
+      and position('4242424242424242' in message) = 0
+      and position('whsec_' in context::text) = 0
+      and position('rk_test_' in context::text) = 0
+      and position('[redacted]' in message) > 0
+    from private.backend_errors
+    where id = public.record_backend_error(
+      '0016-redaction',
+      'sk_live_probe whsec_probe 4242424242424242',
+      null,
+      '{"note":"whsec_ctx rk_test_probe"}'::jsonb
+    )
+  ),
   '0016 does not replace 0013 redaction'
 );
 select ok(
