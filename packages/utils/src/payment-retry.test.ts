@@ -8,6 +8,7 @@ import {
   planAfterReleasedClaim,
   planLaundryRetry,
   readLaundryChargeGate,
+  parseLaundryRetryBody,
   sweepPaymentIntent,
   unpaidChargeBlocksBooking,
 } from "./charges";
@@ -38,13 +39,33 @@ describe("released claim", () => {
 });
 
 describe("stuck payment sweep", () => {
-  it("settles a terminal PaymentIntent and leaves an unattempted one alone", () => {
+  it("resolves a stuck intent and keeps a live 3DS hold", () => {
     expect(sweepPaymentIntent({ status: "succeeded", attempted: true })).toBe("succeeded");
     expect(sweepPaymentIntent({ status: "canceled", attempted: true })).toBe("canceled");
     expect(sweepPaymentIntent({ status: "requires_action", attempted: true })).toBe("authentication_required");
-    expect(sweepPaymentIntent({ status: "requires_payment_method", attempted: false })).toBe("skip");
+    expect(sweepPaymentIntent({
+      status: "requires_payment_method",
+      attempted: true,
+      errorCode: "authentication_required",
+    })).toBe("authentication_required");
+    expect(sweepPaymentIntent({
+      status: "requires_action",
+      attempted: true,
+      authenticationHoldExpired: true,
+    })).toBe("expire_authentication");
+    expect(sweepPaymentIntent({ status: "requires_payment_method", attempted: false })).toBe("payment_needed");
     expect(sweepPaymentIntent({ status: "requires_payment_method", attempted: true })).toBe("failed");
     expect(sweepPaymentIntent({ status: "processing", attempted: true })).toBe("skip");
+  });
+
+  it("keeps sweepStuck when the cron body is parsed", () => {
+    expect(parseLaundryRetryBody({ sweepStuck: true })).toEqual({
+      orderId: undefined,
+      cardUpdated: false,
+      runDue: false,
+      sweepStuck: true,
+    });
+    expect(parseLaundryRetryBody({ orderId: "ord_1", runDue: true }).sweepStuck).toBe(false);
   });
 });
 

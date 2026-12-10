@@ -51,6 +51,12 @@ jobs:
         env:
           DENO_NO_PACKAGE_JSON: "1"
         run: deno test --config supabase/functions/deno.json --no-lock supabase/functions/_shared/pushPlan.deno.ts
+      - name: Typecheck every edge function
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: |
+          set -euo pipefail
+          deno check --config supabase/functions/deno.json --no-lock supabase/functions/*/index.ts
       - name: Bundle every edge function
         env:
           DENO_NO_PACKAGE_JSON: "1"
@@ -134,6 +140,8 @@ jobs:
         run: bash supabase/tests/race-claims.sh
       - name: Overlapping sweep race
         run: bash supabase/tests/race-sweep.sh
+      - name: 3DS mark does not strand a settled order
+        run: bash supabase/tests/race-mark.sh
 
   # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
   e2e:

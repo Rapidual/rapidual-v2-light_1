@@ -1,5 +1,5 @@
 import { applyChargeFailure, quoteLaundryCharge, secretsEqual } from "../../../packages/utils/src/billing.ts";
-import { planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { parseLaundryRetryBody, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import {
   createIntentForClaim,
   decideClaimedExit,
@@ -98,17 +98,46 @@ async function sweepStuckPayments(): Promise<{ claimed: number; settled: number;
     if (!raw || typeof raw !== "object") continue;
     const row = raw as { order_id?: unknown; payment_id?: unknown; intent_id?: unknown };
     const orderId = typeof row.order_id === "string" ? row.order_id : "";
-    const paymentId = typeof row.payment_id === "string" ? row.payment_id : "";
+    const paymentId = typeof row.payment_id === "string" ? row.payment_id : null;
     const intentId = typeof row.intent_id === "string" ? row.intent_id : "";
-    if (!orderId || !paymentId || !intentId) continue;
+    if (!orderId) continue;
     claimed += 1;
     try {
+      if (!intentId) {
+        const released = await adminClient.rpc("release_stuck_laundry_payment", {
+          p_order: orderId,
+          p_payment: paymentId,
+          p_reason: "no_intent",
+        });
+        if (released.error) throw new Error(released.error.message);
+        settled += 1;
+        continue;
+      }
       const pi = await stripe.paymentIntents.retrieve(intentId);
+      const lastCode = pi.last_payment_error && typeof pi.last_payment_error === "object"
+        ? (pi.last_payment_error as { code?: string }).code ?? null
+        : null;
+      const holdExpired = paymentId ? await authenticationHoldExpired(paymentId) : false;
       const outcome = sweepPaymentIntent({
         status: pi.status,
         attempted: pi.last_payment_error != null,
+        errorCode: lastCode,
+        authenticationHoldExpired: holdExpired,
       });
       if (outcome === "skip") continue;
+      if (outcome === "payment_needed" || outcome === "expire_authentication") {
+        if (outcome === "expire_authentication" || outcome === "payment_needed") {
+          await cancelIfOpen(intentId);
+        }
+        const released = await adminClient.rpc("release_stuck_laundry_payment", {
+          p_order: orderId,
+          p_payment: paymentId,
+          p_reason: outcome,
+        });
+        if (released.error) throw new Error(released.error.message);
+        settled += 1;
+        continue;
+      }
       if (outcome === "authentication_required") {
         const owner = await adminClient.from("orders").select("user_id").eq("id", orderId).maybeSingle();
         const userId = typeof owner.data?.user_id === "string" ? owner.data.user_id : "";
@@ -133,7 +162,12 @@ async function sweepStuckPayments(): Promise<{ claimed: number; settled: number;
     } catch (e) {
       const message = e instanceof Error ? e.message : "sweep failed";
       failures.push(message);
-      await recordBackendError("stripe-retry-laundry", message, { orderId, paymentId, intentId, step: "sweep" });
+      await recordBackendError("stripe-retry-laundry", message, {
+        orderId,
+        paymentId: paymentId ?? "",
+        intentId,
+        step: "sweep",
+      });
     }
   }
   return { claimed, settled, failures };
@@ -409,9 +443,16 @@ async function retryOrder(
       }, { idempotencyKey: confirmKey });
       confirmedStatus = confirmed.status;
     } catch (e) {
-      let current: { status: string } | null = null;
+      let current: { status: string; client_secret?: string | null; last_payment_error?: { code?: string } } | null = null;
       try {
-        current = await stripe.paymentIntents.retrieve(intentId);
+        const retrieved = await stripe.paymentIntents.retrieve(intentId);
+        current = {
+          status: retrieved.status,
+          client_secret: retrieved.client_secret,
+          last_payment_error: retrieved.last_payment_error?.code
+            ? { code: retrieved.last_payment_error.code }
+            : undefined,
+        };
       } catch (readError) {
         const decision = decideClaimedExit({ intentId, intentStatus: null });
         await close(decision.status, decision.reason);
@@ -421,8 +462,13 @@ async function retryOrder(
         return { status: 503, body: { ok: false, message: "The charge status could not be read. It is safe to retry." }, attempted: false };
       }
       confirmedStatus = current.status;
+      const lastCode = (current as { last_payment_error?: { code?: string } }).last_payment_error?.code ?? null;
       if (current.status !== "succeeded" && current.status !== "processing") {
-        const decision = decideClaimedExit({ intentId, intentStatus: current.status });
+        const decision = decideClaimedExit({
+          intentId,
+          intentStatus: current.status,
+          errorCode: readStripeCode(e) ?? lastCode,
+        });
         if (decision.reason === "authentication_required") {
           disposition = "closed";
           await holdLaundryAuthentication({
@@ -436,9 +482,7 @@ async function retryOrder(
               ok: false,
               code: "authentication_required",
               paymentIntentId: intentId,
-              clientSecret: typeof (current as { client_secret?: unknown }).client_secret === "string"
-                ? (current as { client_secret: string }).client_secret
-                : null,
+              clientSecret: typeof current.client_secret === "string" ? current.client_secret : null,
               message: "The bank needs to verify this card.",
             },
             attempted: false,
@@ -611,15 +655,28 @@ function readClaim(data: unknown): { orderId: string } | null {
 
 async function readJson(req: Request): Promise<{ orderId?: string; cardUpdated?: boolean; runDue?: boolean; sweepStuck?: boolean }> {
   try {
-    const parsed = await req.json();
-    if (!parsed || typeof parsed !== "object") return {};
-    const row = parsed as Record<string, unknown>;
-    return {
-      orderId: typeof row.orderId === "string" ? row.orderId : undefined,
-      cardUpdated: row.cardUpdated === true,
-      runDue: row.runDue === true,
-    };
+    return parseLaundryRetryBody(await req.json());
   } catch {
     return {};
   }
+}
+
+function readStripeCode(error: unknown): string | null {
+  if (!error || typeof error !== "object") return null;
+  const row = error as Record<string, unknown>;
+  if (typeof row.code === "string") return row.code;
+  const raw = row.raw;
+  if (raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).code === "string") {
+    return (raw as Record<string, unknown>).code as string;
+  }
+  return null;
+}
+
+async function authenticationHoldExpired(paymentId: string): Promise<boolean> {
+  const { data } = await adminClient.from("payments")
+    .select("authentication_expires_at, failure_reason")
+    .eq("id", paymentId)
+    .maybeSingle();
+  if (!data || data.failure_reason !== "authentication_required" || !data.authentication_expires_at) return false;
+  return Date.parse(String(data.authentication_expires_at)) <= Date.now();
 }

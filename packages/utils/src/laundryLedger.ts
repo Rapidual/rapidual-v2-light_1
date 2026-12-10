@@ -40,6 +40,8 @@ export function decideClaimedExit(input: {
   intentId: string | null;
   intentStatus: string | null;
   createUncertain?: boolean;
+  /** Stripe error.code or last_payment_error.code. Checked before a retrieved requires_payment_method status. */
+  errorCode?: string | null;
 }): ExitDecision {
   if (input.createUncertain && !input.intentId) {
     return {
@@ -64,7 +66,8 @@ export function decideClaimedExit(input: {
   if (status === "processing") {
     return { status: "processing", cancelIntent: false, reportError: false, reason: "intent_processing" };
   }
-  if (status === "requires_action") {
+  // pm_card_authenticationRequired retrieves as requires_payment_method. The error code is the signal.
+  if (input.errorCode === "authentication_required" || status === "requires_action") {
     return {
       status: "processing",
       cancelIntent: false,

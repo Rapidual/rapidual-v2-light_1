@@ -25,6 +25,8 @@ interface IntentSnapshot {
   id: string;
   status: string;
   amount: number;
+  lastErrorCode: string | null;
+  clientSecret: string | null;
 }
 
 Deno.serve(async (req) => {
@@ -67,7 +69,8 @@ Deno.serve(async (req) => {
     const canCharge = order.payment_status === "method_saved"
       || order.payment_status === "payment_needed"
       || order.payment_status === "failed"
-      || order.payment_status === "charging";
+      || order.payment_status === "charging"
+      || order.payment_status === "authentication_required";
     if (!canCharge || !order.stripe_payment_method_id) {
       return json({ ok: false, message: "This order has no saved payment method yet" }, 409);
     }
@@ -124,6 +127,22 @@ Deno.serve(async (req) => {
     }
     if (plan.action === "reject_recount") return json({ ok: false, message: plan.message }, 409);
     if (plan.action === "authenticate") {
+      if (existing && existing.amount !== quote.amountCents) {
+        await stripe.paymentIntents.update(plan.paymentIntentId, { amount: quote.amountCents });
+      }
+      const { error: saveError } = await adminClient.from("orders").update({
+        bag_count: count,
+        per_bag_price: quote.tierCents / 100,
+        amount_cents: quote.amountCents,
+        counted_at: new Date().toISOString(),
+        stripe_payment_intent_id: plan.paymentIntentId,
+        payment_status: "authentication_required",
+        paid: false,
+      }).eq("id", order.id);
+      if (saveError) {
+        await recordBackendError("stripe-record-bag-count", saveError.message, { orderId, intentId: plan.paymentIntentId });
+        return json({ ok: false, message: saveError.message }, 500);
+      }
       await holdLaundryAuthentication({
         orderId: order.id as string,
         userId: order.user_id as string,
@@ -134,10 +153,12 @@ Deno.serve(async (req) => {
       return json({
         ok: false,
         code: "authentication_required",
-        countSaved: false,
+        countSaved: true,
+        amountCents: quote.amountCents,
+        bagCount: count,
         paymentIntentId: plan.paymentIntentId,
         clientSecret: secret,
-        message: "The bank needs to verify this card. Bags can still be returned.",
+        message: "Count saved. The bank needs to verify the card. Bags can still be returned.",
       }, 402);
     }
 
@@ -342,9 +363,11 @@ Deno.serve(async (req) => {
       } catch (e) {
         confirmed = await loadIntent(intentId);
         if (!confirmed || (confirmed.status !== "succeeded" && confirmed.status !== "processing")) {
+          const card = readCardError(e);
           const decision = decideClaimedExit({
             intentId,
-            intentStatus: confirmed?.status ?? (classifyStripeTipError(readCardError(e)) === "authentication_required" ? "requires_action" : null),
+            intentStatus: confirmed?.status ?? card.paymentIntentStatus ?? null,
+            errorCode: card.code === "authentication_required" ? card.code : confirmed?.lastErrorCode ?? card.code ?? null,
           });
           if (decision.reason === "authentication_required") {
             disposition = "closed";
@@ -393,7 +416,11 @@ Deno.serve(async (req) => {
       }
 
       if (!confirmed || (confirmed.status !== "succeeded" && confirmed.status !== "processing")) {
-        const decision = decideClaimedExit({ intentId, intentStatus: confirmed?.status ?? null });
+        const decision = decideClaimedExit({
+          intentId,
+          intentStatus: confirmed?.status ?? null,
+          errorCode: confirmed?.lastErrorCode ?? null,
+        });
         if (decision.reason === "authentication_required") {
           disposition = "closed";
           await holdLaundryAuthentication({
@@ -407,7 +434,7 @@ Deno.serve(async (req) => {
             code: "authentication_required",
             countSaved: true,
             paymentIntentId: intentId,
-            clientSecret: null,
+            clientSecret: confirmed?.clientSecret ?? null,
             message: "Count saved. The bank needs to verify the card. Bags can still be returned.",
           }, 402);
         }
@@ -661,8 +688,20 @@ async function cancelIfOpen(id: string): Promise<"canceled" | "succeeded" | "pro
   return "failed";
 }
 
-function viewIntent(pi: { id: string; status: string; amount: number }): IntentSnapshot {
-  return { id: pi.id, status: pi.status, amount: pi.amount };
+function viewIntent(pi: {
+  id: string;
+  status: string;
+  amount: number;
+  client_secret?: string | null;
+  last_payment_error?: { code?: string | null } | null;
+}): IntentSnapshot {
+  return {
+    id: pi.id,
+    status: pi.status,
+    amount: pi.amount,
+    lastErrorCode: pi.last_payment_error?.code ?? null,
+    clientSecret: typeof pi.client_secret === "string" ? pi.client_secret : null,
+  };
 }
 
 async function readJson(req: Request): Promise<Record<string, unknown>> {

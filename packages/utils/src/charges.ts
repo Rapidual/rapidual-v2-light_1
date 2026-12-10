@@ -393,18 +393,54 @@ export function planAfterReleasedClaim(plan: LaundryRetryPlan): BagChargePlan {
   return { action: "create", idempotencyKey: "released-claim", cancelPaymentIntentId: null };
 }
 
-export type SweepOutcome = "succeeded" | "failed" | "canceled" | "authentication_required" | "skip";
+export type SweepOutcome =
+  | "succeeded"
+  | "failed"
+  | "canceled"
+  | "authentication_required"
+  | "expire_authentication"
+  | "payment_needed"
+  | "skip";
 
-/** What the sweeper may do with a retrieved PaymentIntent. An unattempted open intent is left alone. */
-export function sweepPaymentIntent(input: { status: string; attempted: boolean }): SweepOutcome {
+/**
+ * What the sweeper may do with a retrieved PaymentIntent.
+ * A 3DS error code wins over requires_payment_method. An unattempted intent
+ * becomes payment_needed instead of staying in charging. Stripe's own
+ * processing status is left alone. A 3DS hold past its window is expired.
+ */
+export function sweepPaymentIntent(input: {
+  status: string;
+  attempted: boolean;
+  errorCode?: string | null;
+  authenticationHoldExpired?: boolean;
+}): SweepOutcome {
   if (input.status === "succeeded") return "succeeded";
   if (input.status === "canceled") return "canceled";
-  if (input.status === "requires_action") return "authentication_required";
   if (input.status === "processing") return "skip";
-  if (input.attempted && (input.status === "requires_payment_method" || input.status === "requires_confirmation")) {
-    return "failed";
+  if (input.errorCode === "authentication_required" || input.status === "requires_action") {
+    return input.authenticationHoldExpired ? "expire_authentication" : "authentication_required";
   }
-  return "skip";
+  if (input.status === "requires_payment_method" || input.status === "requires_confirmation") {
+    return input.attempted ? "failed" : "payment_needed";
+  }
+  return "payment_needed";
+}
+
+/** The retry cron body. sweepStuck must survive parsing or every sweep tick is a 400. */
+export function parseLaundryRetryBody(value: unknown): {
+  orderId?: string;
+  cardUpdated?: boolean;
+  runDue?: boolean;
+  sweepStuck?: boolean;
+} {
+  if (!value || typeof value !== "object") return {};
+  const row = value as Record<string, unknown>;
+  return {
+    orderId: typeof row.orderId === "string" ? row.orderId : undefined,
+    cardUpdated: row.cardUpdated === true,
+    runDue: row.runDue === true,
+    sweepStuck: row.sweepStuck === true,
+  };
 }
 
 /**

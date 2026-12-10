@@ -419,7 +419,7 @@ function setupViewOf(si: {
 }
 
 /** Unsettled laundry money. A delivered order in one of these states still blocks deletion. */
-const UNSETTLED_PAYMENT = new Set(["unpaid", "method_saved", "charging", "failed", "payment_needed"]);
+const UNSETTLED_PAYMENT = new Set(["unpaid", "method_saved", "charging", "failed", "payment_needed", "authentication_required"]);
 
 export interface DeleteAccountOrder {
   stage: string;

@@ -81,6 +81,16 @@ describe("decideClaimedExit", () => {
       status: "failed",
       cancelIntent: true,
     });
+    expect(decideClaimedExit({
+      intentId: "pi_1",
+      intentStatus: "requires_payment_method",
+      errorCode: "authentication_required",
+    })).toEqual({
+      status: "processing",
+      cancelIntent: false,
+      reportError: true,
+      reason: "authentication_required",
+    });
   });
 
   it("keeps the same payment key when the PaymentIntent status cannot be read", () => {

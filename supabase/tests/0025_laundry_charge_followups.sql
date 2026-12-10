@@ -2,7 +2,7 @@
 -- is claimed once, and settling it twice does not open a second charge.
 
 begin;
-select plan(15);
+select plan(25);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -67,7 +67,7 @@ select is(
   (select count(*)::int from jsonb_array_elements((select result->'rows' from sweep_claim)) item
     where item->>'intent_id' = 'pi_fresh'),
   0,
-  'a row younger than five minutes is left for the webhook'
+  'a row younger than fifteen minutes is left for the webhook'
 );
 select is(
   jsonb_array_length(public.claim_stuck_laundry_payments(now())->'rows'),
@@ -161,10 +161,96 @@ select is(
   'settling the verified intent does not create a second charge'
 );
 
+select is(
+  (public.mark_laundry_authentication_required(
+    'e19e19e1-19e1-4191-8191-191919191923', 'pi_missing'
+  )->>'reason'),
+  'already_paid',
+  '3DS is not marked on an order that is already paid'
+);
+insert into public.orders (
+  id, user_id, stage, bag_count, scheduled_for, paid, payment_status, amount_cents
+) values (
+  'a25a25a1-25a2-4251-8251-252525252525',
+  'a19a19a1-19a1-4191-8191-191919191919',
+  'delivered', 1, '2026-08-04T18:00:00Z', false, 'charging', 600
+);
+insert into public.payments (id, order_id, status, amount_cents, bag_count, stripe_payment_intent_id)
+values (
+  'b25b25b1-25b2-4251-8251-252525252525',
+  'a25a25a1-25a2-4251-8251-252525252525',
+  'succeeded', 600, 1, 'pi_done'
+);
+select is(
+  (public.mark_laundry_authentication_required(
+    'a25a25a1-25a2-4251-8251-252525252525', 'pi_done'
+  )->>'reason'),
+  'no_live_payment',
+  '3DS is not marked when the live payment is already gone'
+);
+select is(
+  (select payment_status from public.orders where id = 'e19e19e1-19e1-4191-8191-191919191923'),
+  'charged',
+  'a settled order is not left on authentication_required'
+);
+
 select ok(
-  position('net.http_post' in pg_get_functiondef('public.wake_laundry_payment_sweep()'::regprocedure)) > 0
-  and position('record_backend_error' in pg_get_functiondef('public.wake_laundry_payment_sweep()'::regprocedure)) > 0,
-  'the sweep wake records a queue failure and calls net.http_post'
+  (select authentication_expires_at is not null
+     and authentication_expires_at > now() + interval '5 hours'
+     from public.payments where id = 'f19f19f1-19f1-4191-8191-191919191924'),
+  'a 3DS hold records one expiry and does not need a forever lease'
+);
+
+insert into private.laundry_retry (id, function_url, secret)
+values (1, 'https://example.test/functions/v1/stripe-retry-laundry', 'sweep-secret')
+on conflict (id) do update
+  set function_url = excluded.function_url, secret = excluded.secret, sweep_request_id = null;
+
+do $$
+declare
+  def text;
+begin
+  def := replace(
+    pg_get_functiondef('public.wake_laundry_payment_sweep()'::regprocedure),
+    'net.http_post',
+    'net.http_post_missing'
+  );
+  execute def;
+end $$;
+
+select lives_ok(
+  $$ select public.wake_laundry_payment_sweep() $$,
+  'a failed sweep wake returns so the error row can commit'
+);
+select is(
+  (select count(*)::int from private.backend_errors
+    where source = 'wake_laundry_payment_sweep' and acknowledged_at is null),
+  1,
+  'the failed wake keeps one backend error after it returns'
+);
+select lives_ok($$ select public.wake_laundry_payment_sweep() $$, 'a second failed wake does not raise');
+select is(
+  (select count(*)::int from private.backend_errors
+    where source = 'wake_laundry_payment_sweep' and acknowledged_at is null),
+  1,
+  'the same sweep failure is not recorded again while it is open'
+);
+
+select ok(
+  position('search_path to ''' in lower(pg_get_functiondef('public.mark_laundry_authentication_required(uuid, text)'::regprocedure))) > 0,
+  'the sweep functions do not keep a public search path'
+);
+
+select is(
+  public.booking_blocked_for('a19a19a1-19a1-4191-8191-191919191919'),
+  false,
+  'a charged order does not block the next booking'
+);
+
+select ok(
+  position('net._http_response' in pg_get_functiondef('public.wake_laundry_payment_sweep()'::regprocedure)) > 0
+  and position('note_laundry_sweep_failure' in pg_get_functiondef('public.wake_laundry_payment_sweep()'::regprocedure)) > 0,
+  'the sweep wake reads the HTTP result and records one failure'
 );
 select is(
   (select schedule || ' ' || command from cron.job where jobname = 'sweep-stuck-laundry-charges'),

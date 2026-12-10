@@ -34,7 +34,7 @@ export async function holdLaundryAuthentication(input: {
     p_intent: input.intentId,
   });
   if (marked.error) throw new Error(marked.error.message);
-  const dedupeKey = `laundry:${input.orderId}:authentication_required`;
+  const dedupeKey = `laundry:${input.orderId}:authentication_required:${input.intentId}`;
   const queued = await adminClient.rpc("enqueue_customer_push", {
     p_user: input.userId,
     p_dedupe: dedupeKey,

@@ -18,7 +18,7 @@ import {
   deliverStripeEvent,
   livemodeMatchesKey,
   parseStripeClaim,
-  queryData,
+  RetryableQueryError,
   type HandlerResult,
   type StripeEventOutcome,
 } from "../../../packages/utils/src/stripeEvents.ts";
@@ -215,7 +215,7 @@ async function enqueueCountedCharge(
   intentId: string,
   row?: Record<string, unknown>,
 ): Promise<{ retry: boolean }> {
-  const loaded = row ?? queryData(await adminClient.from("orders").select(
+  const loaded = row ?? readRow(await adminClient.from("orders").select(
     "user_id, bag_count, estimated_bag_count, amount_cents, scheduled_for, stripe_payment_method_id",
   ).eq("id", orderId).maybeSingle()) ?? undefined;
   if (!loaded || typeof loaded.user_id !== "string" || typeof loaded.bag_count !== "number" || typeof loaded.amount_cents !== "number") {
@@ -291,7 +291,8 @@ async function settle(
   }
 
   if (kind === "cart") {
-    if (expected && expected.status === "pending_payment") {
+    const retailStatus = expected && "status" in expected ? expected.status : undefined;
+    if (retailStatus === "pending_payment" && expected) {
       const { error } = await adminClient.from("retail_orders")
         .update({ status: "paid", stripe_payment_intent_id: view.id })
         .eq("id", expected.orderId)
@@ -396,7 +397,14 @@ async function rejectCharge(
   }
 }
 
-function paymentClaimId(metadata: Record<string, string> | null | undefined): string | null {
+function readRow(result: unknown): Record<string, unknown> | null {
+  const row = result as { data: unknown; error: { message: string } | null };
+  if (row.error) throw new RetryableQueryError(row.error.message);
+  if (!row.data || typeof row.data !== "object" || Array.isArray(row.data)) return null;
+  return row.data as Record<string, unknown>;
+}
+
+function paymentClaimId(metadata: Record<string, string | undefined> | null | undefined): string | null {
   const id = (metadata?.payment_id || "").trim();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   return id;
@@ -458,14 +466,14 @@ async function loadPushCard(paymentMethodId: string): Promise<{ brand: string; l
 }
 
 async function customerFor(userId: string): Promise<string | null> {
-  const data = queryData(
+  const data = readRow(
     await adminClient.from("profiles").select("stripe_customer_id").eq("id", userId).maybeSingle(),
   );
   return (data?.stripe_customer_id as string | null) ?? null;
 }
 
 async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrderPayment | null> {
-  const order = queryData(await adminClient.from("orders").select(
+  const order = readRow(await adminClient.from("orders").select(
     "id, user_id, amount_cents, stripe_payment_intent_id, stripe_tip_payment_intent_id, pending_tip_cents, paid, tip_cents, tip_status",
   ).eq("id", orderId).maybeSingle());
   if (!order) return null;
@@ -493,7 +501,7 @@ async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrder
 }
 
 async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { status: string; blocked: boolean }) | null> {
-  const order = queryData(await adminClient.from("retail_orders").select(
+  const order = readRow(await adminClient.from("retail_orders").select(
     "id, user_id, subtotal_cents, stripe_payment_intent_id, status",
   ).eq("id", orderId).maybeSingle());
   if (!order) return null;
@@ -511,7 +519,7 @@ async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { st
 }
 
 async function loadSetup(orderId: string) {
-  const order = queryData(await adminClient.from("orders").select(
+  const order = readRow(await adminClient.from("orders").select(
     "id, user_id, payment_status, paid",
   ).eq("id", orderId).maybeSingle());
   if (!order) return null;
