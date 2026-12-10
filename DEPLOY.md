@@ -58,14 +58,14 @@ Fill `apps/consumer/.env` (driver needs the Mapbox + Supabase values too):
 ```bash
 supabase login
 supabase link --project-ref <YOUR_PROJECT_REF>   # ref is in your project URL
-supabase db push   # applies migrations 0001 through 0006 (impact factors + null WashHQ depot)
+supabase db push   # applies migrations through 0021 (0007–0019 are reserved; 0020 is coord_source)
 # optional starter data (demo OC route geometry — no plans, no fake utilization):
 psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQL editor
 ```
 
-`supabase db push` needs a direct Postgres connection (the database host and password from Project Settings → Database). If that port is blocked, run the migration SQL through the Management API SQL endpoint instead, in order from `0001` through `0006`.
+`supabase db push` needs a direct Postgres connection (the database host and password from Project Settings → Database). If that port is blocked, run the migration SQL through the Management API SQL endpoint instead, in filename order. `0007` through `0019` are reserved. `0020_stop_coord_source.sql` is the coordinate-source fix. `0021_route_distances.sql` is the distance job.
 
-`0006_impact.sql` inserts the WashHQ depot with null coordinates. Set `lat` and `lng` only after the real address is confirmed. Miles saved stay empty until then.
+`0006_impact.sql` inserts the WashHQ depot with null coordinates. Set `lat` and `lng` only after the real address is confirmed. `compute-route-distances` writes nothing until both are set. The CO₂ factor stays the 0006 assumption of 400 g per vehicle mile (EPA-420-F-23-014, https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle).
 
 `db push` creates `profiles` (auto-populated on signup via trigger), `routes`,
 `orders`, the retail catalog (`retail_products`), RLS policies, and the payment
@@ -103,9 +103,10 @@ supabase secrets set \
   STRIPE_SECRET_KEY=sk_test_xxx \
   STRIPE_WEBHOOK_SECRET=whsec_xxx \
   WASHHQ_FN_SECRET=choose-a-long-random-string \
-  PUSH_FN_SECRET=choose-another-long-random-string
+  PUSH_FN_SECRET=choose-another-long-random-string \
+  MAPBOX_SERVER_TOKEN=sk.YOUR_MAPBOX_SERVER_TOKEN
 
-for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account; do
+for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account compute-route-distances; do
   supabase functions deploy $f
 done
 ```
@@ -121,6 +122,7 @@ What each one does:
 | `stripe-payment-methods` | Saved cards. |
 | `stripe-webhook` | Marks an order paid only when the event matches that order. |
 | `send-push`, `delete-account` | Push and account deletion. `send-push` refuses every call until the `PUSH_FN_SECRET` function secret is set. |
+| `compute-route-distances` | Measures one driver-day from completed stops. Needs `MAPBOX_SERVER_TOKEN`. Writes nothing until the WashHQ depot coordinates are set. Schedule it at 23:30 America/Los_Angeles; pg_cron is not installed here. |
 
 `stripe-charge-bag` is retired (it returns 410). `stripe-subscribe` and `stripe-portal` are not deployed.
 

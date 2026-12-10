@@ -13,7 +13,7 @@ req  STRIPE_SECRET_KEY
 echo "→ Linking project $SUPABASE_PROJECT_REF"
 supabase link --project-ref "$SUPABASE_PROJECT_REF"
 
-echo "→ Applying migrations (0001 through 0004)"
+echo "→ Applying migrations (0007–0019 are reserved; 0021 is route distances)"
 supabase db push
 
 echo "→ Setting Stripe secret (SUPABASE_* keys are injected automatically)"
@@ -29,8 +29,14 @@ else
   echo "⚠ WASHHQ_FN_SECRET is not set. Record bag counts with a profile where is_washhq = true, or set the secret."
 fi
 
+if [ -n "${MAPBOX_SERVER_TOKEN:-}" ]; then
+  supabase secrets set MAPBOX_SERVER_TOKEN="$MAPBOX_SERVER_TOKEN"
+else
+  echo "⚠ MAPBOX_SERVER_TOKEN is not set. compute-route-distances cannot call Mapbox until you set that function secret."
+fi
+
 echo "→ Deploying edge functions"
-for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account; do
+for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account compute-route-distances; do
   supabase functions deploy "$f"
 done
 
