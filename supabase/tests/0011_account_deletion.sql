@@ -51,7 +51,7 @@ insert into public.orders (
   '{"name":"Driver Dan","lat":33.7455123,"lng":-117.8677123}'::jsonb,
   'JANECODE',
   true, 'charged', 2100, 500, 500,
-  'pi_laundry_kept', 'pm_card_gone', '2026-05-01T18:00:00Z'
+  'pi_laundry_kept', 'pm_card_gone', '2026-05-01T16:00:00Z'
 );
 
 insert into public.orders (id, user_id, address_id, stage, bag_count, scheduled_for, paid, payment_status, amount_cents) values

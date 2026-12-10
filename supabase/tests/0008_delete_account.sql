@@ -142,9 +142,13 @@ delete from auth.users where id = (select a from ids);
 select is((select count(*)::int from auth.users where id = (select a from ids)), 0, 'auth user is gone');
 select is((select count(*)::int from public.profiles where id = (select a from ids)), 0, 'profile is gone');
 select is((select count(*)::int from public.addresses where user_id = (select a from ids)), 0, 'addresses are gone');
-select is((select count(*)::int from public.orders where user_id = (select a from ids)), 0, 'orders are gone');
-select is((select count(*)::int from public.bags where order_id = (select a_order from ids)), 0, 'bags are gone');
-select is((select count(*)::int from public.stops where order_id = (select a_order from ids)), 0, 'the deleted customer stops are gone');
+select is((select count(*)::int from public.orders where user_id = (select a from ids)), 0, 'orders are detached from the member');
+select is((select count(*)::int from public.bags where order_id = (select a_order from ids)), 1, 'bags stay on the kept order');
+select is(
+  (select count(*)::int from public.stops where order_id = (select a_order from ids) and address_line = 'Redacted' and customer_name = 'Redacted'),
+  2,
+  'kept stops have no street or name'
+);
 select is((select count(*)::int from public.subscriptions where user_id = (select a from ids)), 0, 'subscription is gone');
 select is((select count(*)::int from public.loyalty_ledger where user_id = (select a from ids)), 0, 'loyalty rows are gone');
 select is((select count(*)::int from public.ratings where user_id = (select a from ids)), 0, 'rating is gone');
@@ -154,8 +158,8 @@ select is((select count(*)::int from public.push_tokens where user_id = (select 
 select is((select count(*)::int from public.notifications where user_id = (select a from ids)), 0, 'notifications are gone');
 select is((select count(*)::int from public.referrals where user_id = (select a from ids)), 0, 'referral code row is gone');
 select is((select count(*)::int from public.chat_messages where sender_id = (select a from ids)), 0, 'messages sent by the deleted account are gone');
-select is((select count(*)::int from public.retail_orders where user_id = (select a from ids)), 0, 'retail order is gone');
-select is((select count(*)::int from public.retail_order_items where retail_order_id = (select retail from ids)), 0, 'retail items are gone');
+select is((select count(*)::int from public.retail_orders where user_id = (select a from ids)), 0, 'retail order is detached from the member');
+select is((select count(*)::int from public.retail_order_items where retail_order_id = (select retail from ids)), 1, 'retail items stay on the kept receipt');
 select is((select count(*)::int from public.custody_photos where order_id = (select a_order from ids)), 0, 'custody photo row is gone');
 select is(
   (select count(*)::int from public.profiles where stripe_customer_id = 'cus_delete_account_a'),

@@ -253,7 +253,47 @@ security definer
 set search_path = public
 as $$
 begin
+  -- Direct removal of the login must not leave photo rows or street text.
+  -- The self-serve path still refuses while an order is active; this only
+  -- runs once the auth row is actually being deleted.
   perform public.delete_custody_storage(old.id);
+
+  delete from public.custody_photos cp
+  using public.orders ord
+  where cp.order_id = ord.id and ord.user_id = old.id;
+
+  update public.stops s
+  set
+    customer_name = 'Redacted',
+    address_line = 'Redacted',
+    notes = null,
+    exception_note = null,
+    proof_photo_path = null,
+    lat = null,
+    lng = null
+  where s.kind in ('laundry_pickup', 'laundry_return', 'retail_dropoff')
+    and (
+      s.order_id in (select id from public.orders where user_id = old.id)
+      or s.retail_order_id in (select id from public.retail_orders where user_id = old.id)
+    );
+
+  update public.orders o
+  set zip = coalesce(o.zip, a.zip)
+  from public.addresses a
+  where o.user_id = old.id and o.address_id = a.id and o.zip is null and a.zip is not null;
+
+  update public.orders
+  set
+    preferences = '{}'::jsonb,
+    driver = null,
+    promo_code = null,
+    stripe_payment_method_id = null
+  where user_id = old.id;
+
+  update public.ratings
+  set comments = null
+  where user_id = old.id;
+
   return old;
 end;
 $$;
