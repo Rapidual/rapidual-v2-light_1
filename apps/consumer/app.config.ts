@@ -51,7 +51,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-apple-authentication",
     ["expo-image-picker", { photosPermission: "Allow Rapidual to attach bag photos." }],
     ["expo-location", { locationWhenInUsePermission: "Show nearby routes and track deliveries." }],
-    ["expo-notifications", { color: "#FF6B2C" }],
+    ["expo-notifications", { color: "#FF6B2C", defaultChannel: "default" }],
     [
       "@rnmapbox/maps",
       {
