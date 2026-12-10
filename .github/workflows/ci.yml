@@ -101,10 +101,46 @@ jobs:
             exit 1
           fi
           python3 scripts/migration_order.py
-          APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009,0013,0014 \
-            bash scripts/apply-migrations.sh --check-only
-          APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009,0013,0014 \
-            python3 scripts/apply_migs.py --check-only
+          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0011,0012,0013,0014 \
+              python3 scripts/apply_migs.py --check-only > /tmp/gap.out 2>&1; then
+            echo "check-only allowed a gap at 0010" >&2
+            cat /tmp/gap.out >&2
+            exit 1
+          fi
+          grep -F "0010" /tmp/gap.out
+          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0011,0012,0013,0014 \
+              bash scripts/apply-migrations.sh --check-only > /tmp/gap.out 2>&1; then
+            echo "apply-migrations.sh allowed a gap at 0010" >&2
+            exit 1
+          fi
+          grep -F "0010" /tmp/gap.out
+          RECORDED="$(python3 - <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+from migration_order import required_version_numbers
+print(",".join(f"{num:04d}" for num in required_version_numbers() if num < 15))
+PY
+)"
+          set +e
+          APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --check-only \
+            > /tmp/apply-0015.out 2>&1
+          status=$?
+          set -e
+          if [[ "$status" -eq 0 ]]; then
+            echo "0024 was allowed while 0016-0023 are absent" >&2
+            cat /tmp/apply-0015.out >&2
+            exit 1
+          fi
+          grep -F "would apply 0015_driver_tips.sql" /tmp/apply-0015.out
+          grep -F "0016" /tmp/apply-0015.out
+          APPLIED_VERSIONS="$(python3 - <<'PY'
+import sys
+sys.path.insert(0, "scripts")
+from migration_order import required_version_numbers
+print(",".join(f"{num:04d}" for num in required_version_numbers() if num < 24))
+PY
+)" python3 scripts/apply_migs.py --check-only | tee /tmp/apply-0024.out
+          grep -F "would apply 0024_live_charge_duplicates.sql" /tmp/apply-0024.out
       - name: pgTAP
         run: supabase test db --local
       - name: psql client
@@ -121,15 +157,7 @@ jobs:
           rm -f /tmp/supabase-env /tmp/supabase-env.sh
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/reapply-0015-guard.sql
           echo "reapply-0015: short guard repaired"
-          psql "$DB_URL" -f scripts/0024-duplicate-aborts.sql \
-            > /tmp/0024-dup.out 2> /tmp/0024-dup.err || true
-          grep -F "payments_one_live_charge cannot be rebuilt: orders with more than one live charge: e24b0000-0000-4000-8000-0000000000b1" /tmp/0024-dup.err
-          grep -F "0024 abort test: guard unchanged" /tmp/0024-dup.err
-          if grep -q "guard changed inside the failed" /tmp/0024-dup.err; then
-            echo "0024 changed the guard before reporting duplicates" >&2
-            exit 1
-          fi
-          echo "0024 duplicate check raised before changing the guard"
+          DATABASE_URL="$DB_URL" bash scripts/0024-order-proof.sh
       - name: One live charge under concurrent claims
         run: |
           set -euo pipefail
