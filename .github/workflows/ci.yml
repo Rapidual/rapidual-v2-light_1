@@ -82,8 +82,31 @@ jobs:
           version: 2.72.7
       - name: Start local database
         run: supabase db start
+      - name: Migration apply refuses 0015 before 0013 and 0014
+        run: |
+          set -euo pipefail
+          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009 \
+              bash scripts/apply-migrations.sh --check-only; then
+            echo "0015 was allowed onto a target that lacks 0013 and 0014" >&2
+            exit 1
+          fi
+          APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009,0013,0014 \
+            bash scripts/apply-migrations.sh --check-only
       - name: pgTAP
         run: supabase test db --local
+      - name: One live charge under concurrent claims
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          DATABASE_URL="$DB_URL" bash scripts/race-one-charge.sh
 
   # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
   e2e:

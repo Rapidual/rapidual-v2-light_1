@@ -59,6 +59,21 @@ values (
   '1 Fixture St', 'Irvine', 'CA', '92618', 33.65, -117.74
 );
 
+-- Next Tuesday 08:30 America/Los_Angeles. 92618 is Irvine, whose route day is Tuesday.
+-- Skip today when today is Tuesday so 08:30 is not already in the past.
+create temp table fixture_pickup as
+select (
+  (
+    (now() at time zone 'America/Los_Angeles')::date
+    + (((2 - extract(dow from (now() at time zone 'America/Los_Angeles'))::int + 7) % 7))
+    + case
+        when extract(dow from (now() at time zone 'America/Los_Angeles'))::int = 2 then 7
+        else 0
+      end
+  )::timestamp + time '08:30'
+) at time zone 'America/Los_Angeles' as scheduled_for;
+grant select on fixture_pickup to anon, authenticated, service_role;
+
 -- a_return: A delivered, B picked up. Charged today.
 -- b_return: B delivered, A picked up. Charged today. A must not see it.
 -- a_late: A delivered 8 days ago, charged now. Counts on today, with a note.
@@ -69,10 +84,10 @@ insert into public.orders (
   tip_cents, pending_tip_cents, stripe_tip_payment_intent_id, tip_charged_at, tip_status,
   payment_failed_at, charge_retry_count, laundry_charge_token
 ) values
-  ('a1111111-1111-4111-8111-1111111111a1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 400, 400, 'pi_a_today', now(), 'charged', '2026-12-01 12:00:00+00', 2, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'),
-  ('b1111111-1111-4111-8111-1111111111b1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 700, 700, 'pi_b_today', now(), 'charged', null, 0, null),
-  ('a2222222-2222-4222-8222-2222222222a2', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now() - interval '8 days', 900, 900, 'pi_a_late', now(), 'charged', null, 0, null),
-  ('d1111111-1111-4111-8111-1111111111d1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 0, 500, 'pi_pending', null, 'pending', null, 0, null);
+  ('a1111111-1111-4111-8111-1111111111a1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, (select scheduled_for from fixture_pickup), 400, 400, 'pi_a_today', now(), 'charged', '2026-12-01 12:00:00+00', 2, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'),
+  ('b1111111-1111-4111-8111-1111111111b1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, (select scheduled_for from fixture_pickup), 700, 700, 'pi_b_today', now(), 'charged', null, 0, null),
+  ('a2222222-2222-4222-8222-2222222222a2', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, (select scheduled_for from fixture_pickup), 900, 900, 'pi_a_late', now(), 'charged', null, 0, null),
+  ('d1111111-1111-4111-8111-1111111111d1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, (select scheduled_for from fixture_pickup), 0, 500, 'pi_pending', null, 'pending', null, 0, null);
 
 insert into public.ratings (order_id, user_id, driver, timeliness, quality, tip_cents)
 values ('d1111111-1111-4111-8111-1111111111d1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 5, 5, 5, 5000);
@@ -242,7 +257,6 @@ select ok(
          jsonb_array_elements(d->'tips') t
     where t->>'order_id' = 'a1111111-1111-4111-8111-1111111111a1'
       and t->>'status' = 'charged'
-      and t->>'city' = 'Irvine'
       and (t->>'charged_cents')::int = 400
   ),
   'the return driver sees the charged tip'

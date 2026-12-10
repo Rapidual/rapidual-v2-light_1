@@ -372,6 +372,10 @@ revoke all on function public.driver_earnings(date, date) from public, anon;
 grant execute on function public.driver_earnings(date, date) to authenticated, service_role;
 
 -- Charged rows only, for the signed-in driver. security_invoker.
+-- Drop first so a database that already ran the old 0012 file can apply this
+-- again. CREATE VIEW alone aborts when the view exists, and the guard below
+-- would never be installed.
+drop view if exists public.driver_charged_tips;
 create view public.driver_charged_tips
 with (security_invoker = true) as
 select
@@ -394,11 +398,32 @@ grant select on table public.driver_charged_tips to authenticated, service_role;
 
 -- Stop coordinates are owned by migration 0020 (PR #17). This file does not replace create_laundry_custody or create_retail_stops.
 
--- One live bag charge per order. 0009 creates this index. Repeating it here
--- keeps the race guard if a later edit of 0009 is not what this database ran.
-create unique index if not exists payments_one_live_charge
-  on public.payments (order_id)
-  where status in ('processing', 'succeeded');
+-- One live bag charge per order. A same-named index with a different predicate
+-- does not enforce that rule, so replace it. A missing index is created.
+-- A wrong predicate with two live rows will raise here; that error is not swallowed.
+do $$
+declare
+  v_def text;
+begin
+  select indexdef into v_def
+  from pg_indexes
+  where schemaname = 'public'
+    and indexname = 'payments_one_live_charge';
+  if v_def is null
+     or v_def !~* 'unique'
+     or v_def !~* '\(order_id\)'
+     or v_def !~* 'processing'
+     or v_def !~* 'succeeded'
+     or v_def ~* 'failed'
+     or v_def ~* 'canceled' then
+    execute 'drop index if exists public.payments_one_live_charge';
+    execute $idx$
+      create unique index payments_one_live_charge
+        on public.payments (order_id)
+        where status in ('processing', 'succeeded')
+    $idx$;
+  end if;
+end $$;
 
 -- Full payment-field freeze. Same body as 0009. End-user JWTs (authenticated
 -- and anon) cannot write these columns. service_role and a session with no JWT

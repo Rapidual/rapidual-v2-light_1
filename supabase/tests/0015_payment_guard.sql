@@ -1,17 +1,33 @@
 -- pgTAP for the payment-field freeze and the one-live-charge rule in 0015.
 -- Local database only (`supabase test db --local`). No Stripe calls and no secrets.
 --
--- 77 assertions:
+-- 65 assertions:
 --   2  function body names every guarded column and both end-user roles
 --   54 customer, driver, and anon, one per guarded column
 --   2  service_role can still write the charge columns
 --   2  a locked unpaid order cannot be prepared a second time
 --   3  a charged tip cannot be cleared and reserved again
 --   2  that tip is still one earnings row for the return driver
---   12 concurrent claims, a retry, the unique index, and one deterministic intent id
+-- The concurrent charge race lives in scripts/race-one-charge.sh. It reads the
+-- database password from the environment and deletes its rows on the way out.
 
 begin;
-select plan(77);
+select plan(65);
+
+-- Next Tuesday 08:30 America/Los_Angeles. ZIP 92618 (Irvine) is a Tuesday route.
+-- Today itself is skipped so 08:30 is not already in the past.
+create temp table fixture_pickup as
+select (
+  (
+    (now() at time zone 'America/Los_Angeles')::date
+    + (((2 - extract(dow from (now() at time zone 'America/Los_Angeles'))::int + 7) % 7))
+    + case
+        when extract(dow from (now() at time zone 'America/Los_Angeles'))::int = 2 then 7
+        else 0
+      end
+  )::timestamp + time '08:30'
+) at time zone 'America/Los_Angeles' as scheduled_for;
+grant select on fixture_pickup to anon, authenticated, service_role;
 
 -- Columns the trigger puts back for authenticated and anon.
 create temp table guard_writes (
@@ -34,7 +50,7 @@ insert into guard_writes (col, rhs) values
   ('laundry_charge_token', 'null'),
   ('laundry_charge_locked_at', 'null'),
   ('tip_status', '''charged'''),
-  ('tip_charged_at', 'null'),
+  ('tip_charged_at', '''2026-08-01 12:00:00+00'''),
   ('bag_count', '9'),
   ('per_bag_price', '1');
 
@@ -88,10 +104,16 @@ insert into public.orders (
   'c15e0000-0000-4000-8000-0000000000e1',
   'c15c0000-0000-4000-8000-0000000000c1',
   'c15a0000-0000-4000-8000-0000000000a1',
-  'delivered', 2, 6.50, '2026-12-01 20:00:00+00',
+  'delivered', 2, 6.50, (select scheduled_for from fixture_pickup),
   true, 1400, 'charged', '2026-12-01 18:00:00+00',
   'pm_tip_original', 'pi_tip_original',
-  500, 500, 'charged', '2026-12-02 20:00:00+00'
+  500, 500, 'charged', (
+    select (
+      (((scheduled_for at time zone 'America/Los_Angeles')::date + 1) + time '12:00')
+      at time zone 'America/Los_Angeles'
+    )
+    from fixture_pickup
+  )
 );
 
 update public.stops
@@ -112,7 +134,7 @@ insert into public.orders (
   'c15b0000-0000-4000-8000-0000000000b1',
   'c15c0000-0000-4000-8000-0000000000c1',
   'c15a0000-0000-4000-8000-0000000000a1',
-  'washing', 2, 6.50, '2026-12-01 20:00:00+00',
+  'washing', 2, 6.50, (select scheduled_for from fixture_pickup),
   false, 1400, 'payment_needed', '2026-12-01 18:00:00+00',
   'pi_lock_original', 'pm_lock_original', null,
   0, 0, 'none', null,
@@ -353,7 +375,10 @@ set local role authenticated;
 select is(
   coalesce((
     select sum((t->>'charged_cents')::int)
-    from jsonb_array_elements(public.driver_earnings('2026-12-02'::date, '2026-12-02'::date)->'days') d,
+    from jsonb_array_elements(public.driver_earnings(
+      (select ((scheduled_for at time zone 'America/Los_Angeles')::date + 1) from fixture_pickup),
+      (select ((scheduled_for at time zone 'America/Los_Angeles')::date + 1) from fixture_pickup)
+    )->'days') d,
          jsonb_array_elements(d->'tips') t
     where t->>'order_id' = 'c15e0000-0000-4000-8000-0000000000e1'
       and t->>'status' = 'charged'
@@ -364,7 +389,10 @@ select is(
 select is(
   (
     select count(*)
-    from jsonb_array_elements(public.driver_earnings('2026-12-02'::date, '2026-12-02'::date)->'days') d,
+    from jsonb_array_elements(public.driver_earnings(
+      (select ((scheduled_for at time zone 'America/Los_Angeles')::date + 1) from fixture_pickup),
+      (select ((scheduled_for at time zone 'America/Los_Angeles')::date + 1) from fixture_pickup)
+    )->'days') d,
          jsonb_array_elements(d->'tips') t
     where t->>'order_id' = 'c15e0000-0000-4000-8000-0000000000e1'
   )::int,
@@ -373,209 +401,6 @@ select is(
 );
 
 reset role;
-select set_config('request.jwt.claim.sub', '', true);
-select set_config('request.jwt.claim.role', 'service_role', true);
-select set_config('request.jwt.claims', '{"role":"service_role"}', true);
-
--- Concurrent claims commit on their own connections so both can run at once.
--- The fixture is deleted on those connections too; this transaction rolls back
--- and would otherwise leave the race rows behind.
-create extension if not exists dblink;
-
--- 127.0.0.1 is trust in the local image, so a password there is ignored and
--- dblink refuses the session. Use the server's own address, which requires
--- the local Supabase password. That value is the documented local default,
--- not a hosted secret.
-do $$
-declare
-  v_host text := host(inet_server_addr());
-begin
-  if v_host is null or v_host in ('127.0.0.1', '::1') then
-    raise exception 'run this test over TCP so the race sessions can authenticate';
-  end if;
-  perform set_config(
-    'test.charge_conn',
-    format('host=%s dbname=postgres user=postgres password=postgres', v_host),
-    true
-  );
-end $$;
-
-select dblink_connect('race_admin', current_setting('test.charge_conn'));
-select dblink_exec('race_admin', $cleanup$
-  delete from auth.users where id = 'c15f0000-0000-4000-8000-0000000000f1'
-$cleanup$);
-
-select dblink_exec('race_admin', $setup$
-  insert into auth.users (
-    instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-    raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
-    confirmation_token, email_change, email_change_token_new, recovery_token,
-    is_sso_user, is_anonymous
-  ) values (
-    '00000000-0000-0000-0000-000000000000',
-    'c15f0000-0000-4000-8000-0000000000f1',
-    'authenticated', 'authenticated', 'guard-race@rapidual.test', 'test-not-a-login', now(),
-    '{"provider":"email","providers":["email"]}', '{"full_name":"Race Customer"}',
-    now(), now(), '', '', '', '', false, false
-  );
-  insert into public.addresses (id, user_id, line1, city, state, zip, lat, lng)
-  values (
-    'c15f0000-0000-4000-8000-0000000000a2',
-    'c15f0000-0000-4000-8000-0000000000f1',
-    '15 Race St', 'Irvine', 'CA', '92618', 33.65, -117.74
-  );
-  insert into public.orders (
-    id, user_id, address_id, stage, bag_count, scheduled_for,
-    paid, payment_status, stripe_payment_method_id
-  ) values (
-    'c15f0000-0000-4000-8000-0000000000e2',
-    'c15f0000-0000-4000-8000-0000000000f1',
-    'c15f0000-0000-4000-8000-0000000000a2',
-    'washing', 2, now(),
-    false, 'method_saved', 'pm_race'
-  );
-$setup$);
-
-select dblink_connect('race_a', current_setting('test.charge_conn'));
-select dblink_connect('race_b', current_setting('test.charge_conn'));
-select dblink_exec('race_a', 'set lock_timeout = ''8s''');
-select dblink_exec('race_b', 'set lock_timeout = ''8s''');
-select dblink_send_query(
-  'race_a',
-  $q$select public.claim_laundry_payment('c15f0000-0000-4000-8000-0000000000e2', 1400, 2)$q$
-);
-select dblink_send_query(
-  'race_b',
-  $q$select public.claim_laundry_payment('c15f0000-0000-4000-8000-0000000000e2', 1400, 2)$q$
-);
-
-create temp table race_claim (conn text primary key, body jsonb);
-insert into race_claim (conn, body)
-select 'a', result from dblink_get_result('race_a') as t(result jsonb);
-insert into race_claim (conn, body)
-select 'b', result from dblink_get_result('race_b') as t(result jsonb);
-
-select is(
-  (select count(*) from race_claim where body->>'action' = 'claimed')::int,
-  1,
-  'one of two concurrent claims wins'
-);
-select is(
-  (select count(*) from race_claim where body->>'action' = 'in_flight')::int,
-  1,
-  'the other concurrent claim is in flight'
-);
-select is(
-  (select count(distinct body->>'payment_id') from race_claim)::int,
-  1,
-  'both concurrent claims refer to one payment row'
-);
-select is(
-  (
-    select count(*)
-    from public.payments
-    where order_id = 'c15f0000-0000-4000-8000-0000000000e2'
-      and status in ('processing', 'succeeded')
-  )::int,
-  1,
-  'concurrent claims leave exactly one live charge'
-);
-
-select is(
-  (public.claim_laundry_payment('c15f0000-0000-4000-8000-0000000000e2', 1400, 2)->>'action'),
-  'in_flight',
-  'a retried claim does not open a second charge'
-);
-select is(
-  (
-    select count(*)
-    from public.payments
-    where order_id = 'c15f0000-0000-4000-8000-0000000000e2'
-      and status in ('processing', 'succeeded')
-  )::int,
-  1,
-  'the retried claim still leaves one live charge'
-);
-
-select throws_ok(
-  $$
-    insert into public.payments (order_id, status, amount_cents, bag_count)
-    values ('c15f0000-0000-4000-8000-0000000000e2', 'processing', 1400, 2)
-  $$,
-  '23505',
-  'duplicate key value violates unique constraint "payments_one_live_charge"',
-  'a second processing row raises instead of being swallowed'
-);
-
--- Same formula as laundryChargeIdempotencyKey: laundry-{orderId}-{paymentId}.
--- No bag count and no clock. Repeating the attach keeps that one id.
-select ok(
-  (
-    select stripe_payment_intent_id is null
-    from public.payments
-    where id = (
-      select (body->>'payment_id')::uuid from race_claim where body->>'action' = 'claimed'
-    )
-  ),
-  'the claimed row has no intent until attach'
-);
-
-select public.attach_laundry_payment_intent(
-  (select (body->>'payment_id')::uuid from race_claim where body->>'action' = 'claimed'),
-  (
-    select 'laundry-' || 'c15f0000-0000-4000-8000-0000000000e2' || '-' || (body->>'payment_id')
-    from race_claim where body->>'action' = 'claimed'
-  )
-);
-select public.attach_laundry_payment_intent(
-  (select (body->>'payment_id')::uuid from race_claim where body->>'action' = 'claimed'),
-  (
-    select 'laundry-' || 'c15f0000-0000-4000-8000-0000000000e2' || '-' || (body->>'payment_id')
-    from race_claim where body->>'action' = 'claimed'
-  )
-);
-
-select is(
-  (select stripe_payment_intent_id from public.payments where order_id = 'c15f0000-0000-4000-8000-0000000000e2'),
-  (
-    select 'laundry-' || 'c15f0000-0000-4000-8000-0000000000e2' || '-' || id::text
-    from public.payments
-    where order_id = 'c15f0000-0000-4000-8000-0000000000e2'
-  ),
-  'the retried attach keeps the deterministic laundry idempotency key'
-);
-select is(
-  (select count(*) from public.payments where order_id = 'c15f0000-0000-4000-8000-0000000000e2')::int,
-  1,
-  'retrying the attach does not insert a second payment'
-);
-
-select public.finish_laundry_payment(
-  (select id from public.payments where order_id = 'c15f0000-0000-4000-8000-0000000000e2'),
-  'succeeded'
-);
-select is(
-  (public.claim_laundry_payment('c15f0000-0000-4000-8000-0000000000e2', 1400, 2)->>'action'),
-  'already_paid',
-  'a charge retry after success does not create another charge'
-);
-select is(
-  (
-    select count(*)
-    from public.payments
-    where order_id = 'c15f0000-0000-4000-8000-0000000000e2'
-      and status = 'succeeded'
-  )::int,
-  1,
-  'exactly one succeeded charge remains'
-);
-
--- Do not delete the race user from here. This transaction holds row locks on
--- the order it just finished, so a second connection's delete waits forever.
--- The opening delete runs after this transaction rolls back.
-select dblink_disconnect('race_a');
-select dblink_disconnect('race_b');
-select dblink_disconnect('race_admin');
 
 select * from finish();
 rollback;
