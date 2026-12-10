@@ -114,13 +114,7 @@ jobs:
             exit 1
           fi
           grep -F "0010" /tmp/gap.out
-          RECORDED="$(python3 - <<'PY'
-import sys
-sys.path.insert(0, "scripts")
-from migration_order import required_version_numbers
-print(",".join(f"{num:04d}" for num in required_version_numbers() if num < 15))
-PY
-)"
+          RECORDED="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from migration_order import required_version_numbers; print(",".join(f"{n:04d}" for n in required_version_numbers() if n < 15))')"
           set +e
           APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --check-only \
             > /tmp/apply-0015.out 2>&1
@@ -133,13 +127,8 @@ PY
           fi
           grep -F "would apply 0015_driver_tips.sql" /tmp/apply-0015.out
           grep -F "0016" /tmp/apply-0015.out
-          APPLIED_VERSIONS="$(python3 - <<'PY'
-import sys
-sys.path.insert(0, "scripts")
-from migration_order import required_version_numbers
-print(",".join(f"{num:04d}" for num in required_version_numbers() if num < 24))
-PY
-)" python3 scripts/apply_migs.py --check-only | tee /tmp/apply-0024.out
+          APPLIED_VERSIONS="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from migration_order import required_version_numbers; print(",".join(f"{n:04d}" for n in required_version_numbers() if n < 24))')" \
+            python3 scripts/apply_migs.py --check-only | tee /tmp/apply-0024.out
           grep -F "would apply 0024_live_charge_duplicates.sql" /tmp/apply-0024.out
       - name: pgTAP
         run: supabase test db --local
