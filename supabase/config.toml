@@ -9,6 +9,8 @@ max_rows = 1000
 [db]
 port = 54322
 major_version = 17
+# Local and CI only. pgTAP opens a second session as supabase_admin.
+password = "postgres"
 
 [studio]
 enabled = true

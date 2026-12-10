@@ -295,7 +295,7 @@ select lives_ok(
 );
 set local search_path = public, extensions;
 
-select dblink_connect('setup', format('host=127.0.0.1 dbname=%s user=%s password=postgres', current_database(), current_user));
+select dblink_connect('setup', 'dbname=' || current_database() || ' user=supabase_admin password=postgres');
 select dblink_exec('setup', $sql$
   insert into auth.users (
     instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -319,7 +319,7 @@ select dblink_exec('setup', $sql$
   )
 $sql$);
 
-select dblink_connect('hold', format('host=127.0.0.1 dbname=%s user=%s password=postgres', current_database(), current_user));
+select dblink_connect('hold', 'dbname=' || current_database() || ' user=supabase_admin password=postgres');
 select dblink_exec('hold', 'begin');
 select id from dblink(
   'hold',
@@ -330,7 +330,7 @@ select dblink_exec('hold', $sql$
   values ('e16e16e1-6e16-4161-8161-161616161620', 'processing', 1800, 3)
 $sql$);
 
-select dblink_connect('other', format('host=127.0.0.1 dbname=%s user=%s password=postgres', current_database(), current_user));
+select dblink_connect('other', 'dbname=' || current_database() || ' user=supabase_admin password=postgres');
 select dblink_exec('other', 'set statement_timeout = 8000');
 select dblink_send_query('other', $sql$
   select public.claim_laundry_payment(
