@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { View, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, Card, Badge } from "@rapidual/ui";
+import { EtaText, Text, Card, Badge } from "@rapidual/ui";
 import type { Order } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, stageLabel, etaText } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
@@ -99,9 +99,11 @@ function TrackBody({ order: initial }: { order: Order }) {
           </View>
           <View className="items-end">
             <Text variant="caption">{isLive ? "Live ETA" : enRoute ? "ETA" : "Update"}</Text>
-            <Text variant="heading" className="text-primary">
-              {isLive ? etaText(etaMinutes) : "No live location yet"}
-            </Text>
+            {isLive ? (
+              <EtaText variant="heading" className="text-primary">{etaText(etaMinutes)}</EtaText>
+            ) : (
+              <Text variant="heading" className="text-primary">No live location yet</Text>
+            )}
             {isLive ? (
               <View className="flex-row items-center mt-1">
                 <View className="w-1.5 h-1.5 rounded-full bg-success mr-1" />

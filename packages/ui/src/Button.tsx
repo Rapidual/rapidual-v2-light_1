@@ -1,6 +1,7 @@
 import { Pressable, ActivityIndicator, type PressableProps } from "react-native";
 import { Text } from "./Text";
 import { useTheme } from "./theme/ThemeProvider";
+import { PRICE_ETA_MAX_FONT_SIZE } from "./theme/tokens";
 
 type Variant = "primary" | "secondary" | "ghost" | "destructive";
 type Size = "md" | "lg";
@@ -19,6 +20,7 @@ export function Button({
   loading = false,
   disabled = false,
   className = "",
+  priceOrEta = false,
   ...rest
 }: PressableProps & {
   title: string;
@@ -27,6 +29,8 @@ export function Button({
   loading?: boolean;
   disabled?: boolean;
   className?: string;
+  /** Cap the label at 2×. Use when the title is a price, ETA, or time window. */
+  priceOrEta?: boolean;
 }) {
   const { colors, scheme } = useTheme();
   const off = disabled || loading;
@@ -57,6 +61,7 @@ export function Button({
       ) : (
         <Text
           className={LABEL[variant]}
+          maxFontSizeMultiplier={priceOrEta ? PRICE_ETA_MAX_FONT_SIZE : undefined}
           style={{
             fontVariant: ["tabular-nums"],
             color: variant === "ghost" ? colors.primary : variant === "secondary" ? colors.ink : colors.onPrimary,
