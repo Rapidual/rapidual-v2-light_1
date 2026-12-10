@@ -53,12 +53,12 @@ from (
 update public.profiles set stripe_customer_id = 'cus_delete_account_a' where id = (select a from ids);
 
 insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values
-  ((select a_addr from ids), (select a from ids), 'Home', '10 Delete St', 'Santa Ana', 'CA', '92701', 33.75, -117.87),
-  ((select b_addr from ids), (select b from ids), 'Home', '11 Keep St', 'Santa Ana', 'CA', '92701', 33.75, -117.86);
+  ((select a_addr from ids), (select a from ids), 'Home', '10 Delete St', 'Irvine', 'CA', '92618', 33.75, -117.87),
+  ((select b_addr from ids), (select b from ids), 'Home', '11 Keep St', 'Irvine', 'CA', '92618', 33.75, -117.86);
 
 insert into public.orders (id, user_id, address_id, bag_count, scheduled_for) values
-  ((select a_order from ids), (select a from ids), (select a_addr from ids), 1, '2026-10-05T18:00:00Z'),
-  ((select b_order from ids), (select b from ids), (select b_addr from ids), 1, '2026-10-12T18:00:00Z');
+  ((select a_order from ids), (select a from ids), (select a_addr from ids), 1, '2026-10-06T18:00:00Z'),
+  ((select b_order from ids), (select b from ids), (select b_addr from ids), 1, '2026-10-13T18:00:00Z');
 
 update public.stops
   set assigned_driver_id = (select a from ids)

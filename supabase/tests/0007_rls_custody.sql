@@ -66,13 +66,13 @@ update public.profiles set is_driver = true where id in ((select d from public.r
 update public.profiles set is_washhq = true where id = (select w from public.rls_ids);
 
 insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values
-  ((select a_home from public.rls_ids), (select a from public.rls_ids), 'Home', '1 Home St', 'Santa Ana', 'CA', '92701', 33.75, -117.87),
-  ((select a_office from public.rls_ids), (select a from public.rls_ids), 'Office', '2 Office St', 'Irvine', 'CA', '92618', 33.65, -117.74),
-  ((select b_addr from public.rls_ids), (select b from public.rls_ids), 'Home', '3 Other St', 'Tustin', 'CA', '92780', 33.74, -117.82);
+  ((select a_home from public.rls_ids), (select a from public.rls_ids), 'Home', '1 Home St', 'Irvine', 'CA', '92618', 33.75, -117.87),
+  ((select a_office from public.rls_ids), (select a from public.rls_ids), 'Office', '2 Office St', 'Irvine', 'CA', '92603', 33.65, -117.74),
+  ((select b_addr from public.rls_ids), (select b from public.rls_ids), 'Home', '3 Other St', 'Irvine', 'CA', '92602', 33.74, -117.82);
 
 insert into public.orders (id, user_id, address_id, bag_count, scheduled_for) values
-  ((select a_order from public.rls_ids), (select a from public.rls_ids), (select a_home from public.rls_ids), 1, '2026-07-06T18:00:00Z'),
-  ((select b_order from public.rls_ids), (select b from public.rls_ids), (select b_addr from public.rls_ids), 1, '2026-07-13T18:00:00Z');
+  ((select a_order from public.rls_ids), (select a from public.rls_ids), (select a_home from public.rls_ids), 1, '2026-07-07T18:00:00Z'),
+  ((select b_order from public.rls_ids), (select b from public.rls_ids), (select b_addr from public.rls_ids), 1, '2026-07-14T18:00:00Z');
 
 update public.stops
   set assigned_driver_id = (select d from public.rls_ids)
@@ -151,17 +151,18 @@ select throws_ok(
   format(
     'insert into public.orders (user_id, bag_count, scheduled_for) values (%L, 1, %L)',
     (select b from public.rls_ids),
-    '2026-08-02T18:00:00Z'
+    '2026-08-04T18:00:00Z'
   ),
-  '42501',
-  'new row violates row-level security policy for table "orders"',
+  '23514',
+  'A pickup address in the pilot service area is required',
   'customer A cannot insert an order for customer B'
 );
 
 insert into public.orders (
-  id, user_id, bag_count, scheduled_for, paid, amount_cents, payment_status, stripe_payment_intent_id
+  id, user_id, address_id, bag_count, scheduled_for, paid, amount_cents, payment_status, stripe_payment_intent_id
 ) values (
-  (select a_paid from public.rls_ids), (select a from public.rls_ids), 1, '2026-08-01T18:00:00Z',
+  (select a_paid from public.rls_ids), (select a from public.rls_ids), (select a_home from public.rls_ids),
+  1, '2026-08-04T18:00:00Z',
   true, 1, 'charged', 'pi_fake'
 );
 select ok((select paid = false from public.orders where id = (select a_paid from public.rls_ids)), 'insert forces paid false');

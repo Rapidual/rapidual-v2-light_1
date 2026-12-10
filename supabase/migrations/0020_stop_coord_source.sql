@@ -426,6 +426,61 @@ begin
 end;
 $$;
 
+-- 0012 replaces this trigger and stops copying old.tip_status for client JWTs.
+-- 0020 runs after 0012, so restore the 0009 lock. Service-role writes are unchanged.
+create or replace function public.protect_order_payment_fields()
+returns trigger
+language plpgsql
+as $$
+begin
+  if coalesce(auth.role(), '') not in ('authenticated', 'anon') then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.paid := false;
+    new.amount_cents := null;
+    new.stripe_payment_intent_id := null;
+    new.stripe_payment_method_id := null;
+    new.stripe_tip_payment_intent_id := null;
+    new.pending_tip_cents := 0;
+    new.tip_cents := 0;
+    new.payment_status := 'unpaid';
+    new.counted_at := null;
+    new.payment_failed_at := null;
+    new.charge_retry_count := 0;
+    new.charge_last_attempt_at := null;
+    new.laundry_charge_token := null;
+    new.laundry_charge_locked_at := null;
+    new.tip_status := 'none';
+    new.tip_charged_at := null;
+    return new;
+  end if;
+
+  new.paid := old.paid;
+  new.amount_cents := old.amount_cents;
+  new.stripe_payment_intent_id := old.stripe_payment_intent_id;
+  new.stripe_payment_method_id := old.stripe_payment_method_id;
+  new.stripe_tip_payment_intent_id := old.stripe_tip_payment_intent_id;
+  new.pending_tip_cents := old.pending_tip_cents;
+  new.tip_cents := old.tip_cents;
+  new.payment_status := old.payment_status;
+  new.counted_at := old.counted_at;
+  new.payment_failed_at := old.payment_failed_at;
+  new.charge_retry_count := old.charge_retry_count;
+  new.charge_last_attempt_at := old.charge_last_attempt_at;
+  new.laundry_charge_token := old.laundry_charge_token;
+  new.laundry_charge_locked_at := old.laundry_charge_locked_at;
+  new.tip_status := old.tip_status;
+  new.tip_charged_at := old.tip_charged_at;
+  if old.counted_at is not null then
+    new.bag_count := old.bag_count;
+    new.per_bag_price := old.per_bag_price;
+  end if;
+  return new;
+end;
+$$;
+
 select public.backfill_stop_coord_source();
 
 revoke all on function public.stop_zip5(text) from public, anon, authenticated;
