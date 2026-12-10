@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { View, Pressable, Animated, AccessibilityInfo, Easing, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -179,7 +179,7 @@ function ImpactTile({
 
 function ImpactSkeleton() {
   const [reduce, setReduce] = useState(false);
-  const shift = useRef(new Animated.Value(0)).current;
+  const [shift] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     let on = true;

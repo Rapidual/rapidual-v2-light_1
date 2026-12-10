@@ -1,4 +1,4 @@
-import { useMemo, type ComponentType } from "react";
+import { type ComponentType } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { nudgePin } from "@rapidual/utils";
 import { useThemeColors } from "@rapidual/ui";
@@ -21,6 +21,8 @@ function loadNative(): ComponentType<NativeProps> | null {
   }
 }
 
+const NativeMap = loadNative();
+
 const NUDGE_METERS = 10;
 
 const NUDGES = [
@@ -37,11 +39,10 @@ export function PinMap({
   onMove,
 }: NativeProps) {
   const colors = useThemeColors();
-  const Native = useMemo(() => loadNative(), []);
   return (
     <View style={styles.wrap} accessibilityLabel="Pickup map">
-      {Native ? (
-        <Native latitude={latitude} longitude={longitude} locked={locked} onMove={onMove} />
+      {NativeMap ? (
+        <NativeMap latitude={latitude} longitude={longitude} locked={locked} onMove={onMove} />
       ) : (
         <View testID="pin-map" style={[styles.fallback, { backgroundColor: colors.surface2 }]}>
           <Text style={{ color: colors.ink2, textAlign: "center" }}>
