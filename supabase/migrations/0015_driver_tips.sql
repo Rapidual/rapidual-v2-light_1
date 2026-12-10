@@ -3,10 +3,15 @@
 -- ratings.tip_cents is client-written and is never read (QA B-11).
 --
 -- orders.tip_status and orders.tip_charged_at are added by migration 0009
--- ('none', 'pending', 'charged', 'failed'). 0009 also owns
--- protect_order_payment_fields. This file does not replace that function:
--- doing so drops the freeze on tip_status, payment_failed_at,
--- charge_retry_count, and laundry_charge_token.
+-- ('none', 'pending', 'charged', 'failed'). 0009 also defines
+-- protect_order_payment_fields. The first draft of this migration was numbered
+-- 0012 and replaced that function with a shorter body, which dropped the freeze
+-- on tip_status, payment_failed_at, charge_retry_count, charge_last_attempt_at,
+-- laundry_charge_token, and laundry_charge_locked_at. Commit 80d73f8 stopped
+-- shipping that shorter body. Hosted already applied 0012_pg_net_schema_fix, so
+-- this file is 0015 and must not reuse 0012. The statements at the bottom
+-- reinstall the full 0009 freeze (and the one-live-charge index) so a database
+-- that ran the short body is repaired, and a fresh apply keeps the same guard.
 -- When tip_status is present, to_jsonb(orders) contains it and that value wins:
 --   charged     -> orders.tip_cents, counted in totals, bucketed by tip_charged_at
 --   pending     -> orders.pending_tip_cents, pending total only
@@ -27,7 +32,9 @@
 --
 -- Both entry points are SECURITY INVOKER and keep rows only for auth.uid().
 --
--- Rollback: supabase/rollback/0012_driver_tips.sql
+-- Rollback: supabase/rollbacks/0015_driver_tips.sql
+-- The rollback drops only the earnings view and functions. It does not drop
+-- tip_charged_at and it does not replace protect_order_payment_fields.
 
 alter table public.orders
   add column if not exists tip_charged_at timestamptz;
@@ -386,4 +393,76 @@ revoke all on table public.driver_charged_tips from public, anon;
 grant select on table public.driver_charged_tips to authenticated, service_role;
 
 -- Stop coordinates are owned by migration 0020 (PR #17). This file does not replace create_laundry_custody or create_retail_stops.
+
+-- One live bag charge per order. 0009 creates this index. Repeating it here
+-- keeps the race guard if a later edit of 0009 is not what this database ran.
+create unique index if not exists payments_one_live_charge
+  on public.payments (order_id)
+  where status in ('processing', 'succeeded');
+
+-- Full payment-field freeze. Same body as 0009. End-user JWTs (authenticated
+-- and anon) cannot write these columns. service_role and a session with no JWT
+-- can, which is how the charge functions and the webhook record a payment.
+-- A client update that lists a protected column still succeeds for the other
+-- columns; the protected values are put back. Errors are not swallowed.
+create or replace function public.protect_order_payment_fields()
+returns trigger
+language plpgsql
+as $$
+begin
+  if coalesce(auth.role(), '') not in ('authenticated', 'anon') then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.paid := false;
+    new.amount_cents := null;
+    new.stripe_payment_intent_id := null;
+    new.stripe_payment_method_id := null;
+    new.stripe_tip_payment_intent_id := null;
+    new.pending_tip_cents := 0;
+    new.tip_cents := 0;
+    new.payment_status := 'unpaid';
+    new.counted_at := null;
+    new.payment_failed_at := null;
+    new.charge_retry_count := 0;
+    new.charge_last_attempt_at := null;
+    new.laundry_charge_token := null;
+    new.laundry_charge_locked_at := null;
+    new.tip_status := 'none';
+    new.tip_charged_at := null;
+    return new;
+  end if;
+
+  new.paid := old.paid;
+  new.amount_cents := old.amount_cents;
+  new.stripe_payment_intent_id := old.stripe_payment_intent_id;
+  new.stripe_payment_method_id := old.stripe_payment_method_id;
+  new.stripe_tip_payment_intent_id := old.stripe_tip_payment_intent_id;
+  new.pending_tip_cents := old.pending_tip_cents;
+  new.tip_cents := old.tip_cents;
+  new.payment_status := old.payment_status;
+  new.counted_at := old.counted_at;
+  new.payment_failed_at := old.payment_failed_at;
+  new.charge_retry_count := old.charge_retry_count;
+  new.charge_last_attempt_at := old.charge_last_attempt_at;
+  new.laundry_charge_token := old.laundry_charge_token;
+  new.laundry_charge_locked_at := old.laundry_charge_locked_at;
+  new.tip_status := old.tip_status;
+  new.tip_charged_at := old.tip_charged_at;
+  if old.counted_at is not null then
+    new.bag_count := old.bag_count;
+    new.per_bag_price := old.per_bag_price;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists orders_protect_payment on public.orders;
+create trigger orders_protect_payment
+  before insert or update on public.orders
+  for each row execute procedure public.protect_order_payment_fields();
+
+comment on function public.protect_order_payment_fields() is
+  'Freezes payment columns for authenticated and anon. service_role may write them. One bag charge is also enforced by payments_one_live_charge.';
 

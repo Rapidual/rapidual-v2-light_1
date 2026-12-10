@@ -1,4 +1,4 @@
--- pgTAP for migration 0012. Local database only (`supabase test db --local`).
+-- pgTAP for migration 0015 (driver earnings, renumbered from 0012). Local database only (`supabase test db --local`).
 -- Fixture coordinates are customer addresses, not a WashHQ location.
 
 begin;
