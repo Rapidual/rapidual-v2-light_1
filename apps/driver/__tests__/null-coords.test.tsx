@@ -5,6 +5,8 @@ import { optimizeManifest } from "@rapidual/logistics-engine";
 import { FallbackManifestMap } from "../src/components/map/FallbackManifestMap";
 import { fitSpan, hasCoords } from "../src/components/map/projection";
 import { NavigateButton } from "../src/components/NavigateButton";
+import { UNVERIFIED_LOCATION, UnverifiedLocation } from "../src/components/UnverifiedLocation";
+import { liveStopPoint } from "../src/data/ops";
 
 const MOCK_DEPOT = { lat: 33.73, lng: -117.87 };
 
@@ -71,6 +73,50 @@ describe("stops with no coordinates", () => {
     expect(openURL).toHaveBeenCalledTimes(1);
     const url = String(openURL.mock.calls[0]?.[0]);
     expect(url).toContain(encodeURIComponent("1 Synthetic St"));
+    expect(url).not.toContain(String(MOCK_DEPOT.lat));
+    expect(url).not.toContain(String(MOCK_DEPOT.lng));
+    openURL.mockRestore();
+  });
+
+  it("flags a legacy_default stop and keeps the fake point out of the route", async () => {
+    const point = liveStopPoint({ lat: MOCK_DEPOT.lat, lng: MOCK_DEPOT.lng, coord_source: "legacy_default" });
+    expect(point).toEqual({ lat: null, lng: null });
+    const legacy = stop({ id: "legacy", address: "Legacy Fallback Rd", ...point });
+    const neighbor = stop({ id: "near", address: "10 Geocoded Ave", lat: 33.7, lng: -117.85, seq: 2 });
+
+    const map = await render(
+      <FallbackManifestMap stops={[legacy, neighbor]} driver={driver} height={180} />,
+    );
+    expect(map.getByTestId("map-pins").props.accessibilityLabel).toBe("near");
+    expect(map.queryByTestId("pin-legacy")).toBeNull();
+    expect(map.getByText("Legacy Fallback Rd")).toBeTruthy();
+
+    const note = await render(<UnverifiedLocation stop={legacy} />);
+    expect(note.getByText(UNVERIFIED_LOCATION)).toBeTruthy();
+    const hidden = await render(<UnverifiedLocation stop={neighbor} />);
+    expect(hidden.queryByText(UNVERIFIED_LOCATION)).toBeNull();
+
+    const only = optimizeManifest({
+      depot: { lat: 33.7, lng: -117.8 },
+      vehicleCapacity: 24,
+      stops: [{ id: "near", kind: "laundry_pickup", lat: 33.7, lng: -117.85, units: 1 }],
+    });
+    const withLegacy = optimizeManifest({
+      depot: { lat: 33.7, lng: -117.8 },
+      vehicleCapacity: 24,
+      stops: [
+        { id: "legacy", kind: "laundry_pickup", lat: point.lat, lng: point.lng, units: 1 },
+        { id: "near", kind: "laundry_pickup", lat: 33.7, lng: -117.85, units: 1 },
+      ],
+    });
+    expect(withLegacy.distanceMiles).toBe(only.distanceMiles);
+    expect(withLegacy.sequence.some((s) => s.lat === MOCK_DEPOT.lat && s.lng === MOCK_DEPOT.lng)).toBe(false);
+
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const nav = await render(<NavigateButton stop={{ ...point, address: "Legacy Fallback Rd" }} />);
+    fireEvent.press(nav.getByText("Navigate"));
+    const url = String(openURL.mock.calls[0]?.[0]);
+    expect(url).toContain(encodeURIComponent("Legacy Fallback Rd"));
     expect(url).not.toContain(String(MOCK_DEPOT.lat));
     expect(url).not.toContain(String(MOCK_DEPOT.lng));
     openURL.mockRestore();

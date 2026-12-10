@@ -127,6 +127,8 @@ export interface StopRow {
   /** Null when the stop has no confirmed coordinates. */
   lat: number | null;
   lng: number | null;
+  /** stops.coord_source. legacy_default is not a routable point. */
+  coordSource?: string | null;
   expectedBagCount?: number;
   parcelCount?: number;
   partner?: string;

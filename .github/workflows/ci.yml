@@ -43,6 +43,33 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.72.7
+      # 0008 and 0009 are in this branch via #14. 0007, 0010, 0011, and 0012
+      # belong to other branches. Overlay them so pgTAP applies 0001–0012
+      # and then 0020. 0007 is pinned at 0e375ad (before the past-pickup
+      # rejection). These files are not committed on this PR.
+      - name: Overlay migrations 0007 and 0010-0012
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin \
+            0e375adad7718053e2b4f43d3a1c8539f7120801 \
+            8e0065f3a2624afbf5377dc8d9632b32beb28720 \
+            af4aa16cfa2ee59412f7ff81f57001b160e2c212 \
+            e13f64b7d82a2d4e87623169de317ead49d222fc
+          git checkout 0e375adad7718053e2b4f43d3a1c8539f7120801 -- supabase/migrations/0007_service_area.sql
+          git checkout 8e0065f3a2624afbf5377dc8d9632b32beb28720 -- supabase/migrations/0010_push.sql
+          git checkout af4aa16cfa2ee59412f7ff81f57001b160e2c212 -- supabase/migrations/0011_account_deletion.sql
+          git checkout e13f64b7d82a2d4e87623169de317ead49d222fc -- supabase/migrations/0012_driver_tips.sql
+          for f in \
+            supabase/migrations/0007_service_area.sql \
+            supabase/migrations/0008_stripe_events_route_channel.sql \
+            supabase/migrations/0009_tip_claim_and_standard_return.sql \
+            supabase/migrations/0010_push.sql \
+            supabase/migrations/0011_account_deletion.sql \
+            supabase/migrations/0012_driver_tips.sql \
+            supabase/migrations/0020_stop_coord_source.sql
+          do
+            test -f "$f" || { echo "missing $f"; exit 1; }
+          done
       - name: Start local database
         run: supabase db start
       - name: pgTAP

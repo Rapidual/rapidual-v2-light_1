@@ -109,35 +109,36 @@ insert into public.orders (id, user_id, address_id, stage, bag_count, scheduled_
     'd1111111-1111-4111-8111-111111111111',
     '44444444-4444-4444-8444-444444444444',
     'f2222222-2222-4222-8222-222222222222',
-    'scheduled', 1, '2026-07-01T15:00:00Z'
+    'scheduled', 1, '2026-07-07T15:00:00Z'
   ),
   (
     'd2222222-2222-4222-8222-222222222222',
     '44444444-4444-4444-8444-444444444444',
     null,
-    'scheduled', 1, '2026-07-02T15:00:00Z'
+    'scheduled', 1, '2026-07-14T15:00:00Z'
   ),
   (
     'd4444444-4444-4444-8444-444444444444',
     '44444444-4444-4444-8444-444444444444',
     'f5555555-5555-4555-8555-555555555555',
-    'scheduled', 1, '2026-07-04T15:00:00Z'
+    'scheduled', 1, '2026-07-14T18:00:00Z'
   );
 
--- 15:00Z and 18:00Z on 6 Jul 2026 are both 6 Jul in America/Los_Angeles.
+-- 92618 is Irvine North, Tuesday only (routes.service_day = 2).
+-- 15:00Z is 8:00 AM Pacific, inside the first pickup window. 18:00Z is 11:00 AM.
 -- 0009 ignores rush: the return is the next calendar day either way.
 insert into public.orders (id, user_id, address_id, stage, bag_count, rush, scheduled_for) values
   (
     'd5555555-5555-4555-8555-555555555555',
     '44444444-4444-4444-8444-444444444444',
     'f2222222-2222-4222-8222-222222222222',
-    'scheduled', 1, true, '2026-07-06T15:00:00Z'
+    'scheduled', 1, true, '2026-07-21T15:00:00Z'
   ),
   (
     'd6666666-6666-4666-8666-666666666666',
     '44444444-4444-4444-8444-444444444444',
     'f2222222-2222-4222-8222-222222222222',
-    'scheduled', 1, false, '2026-07-06T18:00:00Z'
+    'scheduled', 1, false, '2026-07-21T18:00:00Z'
   );
 
 select is(
@@ -172,19 +173,19 @@ select is(
 select is(
   (select service_date from public.stops
    where order_id = 'd5555555-5555-4555-8555-555555555555' and kind = 'laundry_pickup'),
-  date '2026-07-06',
-  'rush pickup uses the Los Angeles service date'
+  date '2026-07-21',
+  'rush pickup uses the Tuesday Los Angeles service date'
 );
 select is(
   (select service_date from public.stops
    where order_id = 'd5555555-5555-4555-8555-555555555555' and kind = 'laundry_return'),
-  date '2026-07-07',
+  date '2026-07-22',
   'a rush order still returns the day after pickup'
 );
 select is(
   (select service_date from public.stops
    where order_id = 'd6666666-6666-4666-8666-666666666666' and kind = 'laundry_return'),
-  date '2026-07-07',
+  date '2026-07-22',
   'a non-rush order returns the day after pickup'
 );
 

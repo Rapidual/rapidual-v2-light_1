@@ -13,6 +13,7 @@ import { signOut } from "@/lib/auth";
 import { DeskBar } from "@/components/DeskBar";
 import { ManifestMap } from "@/components/map/ManifestMap";
 import { hasCoords } from "@/components/map/projection";
+import { UnverifiedLocation } from "@/components/UnverifiedLocation";
 import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
 import { useDriverPosition, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
@@ -207,6 +208,7 @@ export default function Manifest() {
                     <View className="flex-1 ml-3">
                       <Text variant="heading" className="text-sm">{m.text}</Text>
                       <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
+                      <View className="mt-1"><UnverifiedLocation stop={s} /></View>
                     </View>
                     {s.exception ? (
                       <Ionicons name="warning" size={22} color={colors.orange} />

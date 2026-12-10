@@ -44,6 +44,7 @@ function toStop(world: DispatchWorld, stop: StopRow): ManifestStop {
     address: stop.address,
     lat: stop.lat,
     lng: stop.lng,
+    coordSource: stop.coordSource,
     status: "upcoming",
     stopStatus: stop.status,
     exception: stop.exception,

@@ -13,6 +13,7 @@ import { useOps } from "@/store/manifest";
 import { capturePhoto, uploadCustody } from "@/lib/photos";
 import { BagScanner } from "@/components/BagScanner";
 import { NavigateButton } from "@/components/NavigateButton";
+import { UnverifiedLocation } from "@/components/UnverifiedLocation";
 
 export default function StopDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -117,6 +118,7 @@ export default function StopDetail() {
           <Text variant="title" className="mt-3">{action}</Text>
           <Text variant="label" className="mt-1">{stop.customerName}</Text>
           <Text variant="label" className="mt-0.5">{stop.address}</Text>
+          <View className="mt-2"><UnverifiedLocation stop={stop} /></View>
         </View>
 
         {stop.exception ? (

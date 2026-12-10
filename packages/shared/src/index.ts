@@ -201,6 +201,8 @@ export interface ManifestStop {
   /** Null when the stop has no confirmed coordinates. Do not invent a depot point. */
   lat: number | null;
   lng: number | null;
+  /** stops.coord_source. legacy_default is kept in the database and read as no pin. */
+  coordSource?: string | null;
   /** View status for the route list. Database status is `stopStatus`. */
   status: "done" | "active" | "upcoming";
   stopStatus?: RouteStopStatus;
