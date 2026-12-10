@@ -3,10 +3,11 @@
 -- The customer write still committed. This migration keeps the row, retries it
 -- on a one-minute flush, and dead-letters it after five attempts.
 --
--- 0013 owns private.backend_errors and record_backend_error. This file only
--- keeps the same pinned columns and the same function body as 0013. It does
--- not schedule the unacknowledged-row cron, and its rollback does not drop
--- either object.
+-- 0013 owns private.backend_errors and record_backend_error. This file does
+-- not create or replace either object. A push retry is not an operator
+-- alert. One backend_errors row is written when the row is dead-lettered,
+-- and that row is stored already acknowledged. Operators acknowledge the
+-- dead letter on push_dispatches.dead_acknowledged_at.
 --
 -- Flush schedule becomes every minute. Runs take pg_try_advisory_lock and
 -- FOR UPDATE SKIP LOCKED so two ticks cannot drain the same row.
@@ -16,121 +17,17 @@
 --
 -- Rollback: supabase/rollbacks/0017_push_outbox.sql
 
-create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
-
-create table if not exists private.backend_errors (
-  id bigint generated always as identity primary key,
-  at timestamptz not null default now(),
-  source text not null,
-  sqlstate text,
-  message text not null,
-  context jsonb not null default '{}'::jsonb,
-  acknowledged_at timestamptz
-);
-
-alter table private.backend_errors add column if not exists sqlstate text;
-alter table private.backend_errors add column if not exists context jsonb not null default '{}'::jsonb;
-alter table private.backend_errors add column if not exists acknowledged_at timestamptz;
-alter table private.backend_errors enable row level security;
-revoke all on table private.backend_errors from public, anon, authenticated;
-
-create index if not exists backend_errors_unacked_idx
-  on private.backend_errors (id)
-  where acknowledged_at is null;
-
--- Same helper and function body as 0013. CREATE OR REPLACE so either
--- migration can land first and the result is one function.
-create or replace function private.redact_sensitive(p_text text)
-returns text
-language sql
-immutable
-as $$
-  select left(
-    regexp_replace(
-      regexp_replace(
-        regexp_replace(
-          regexp_replace(
-            coalesce(p_text, ''),
-            '(sk|rk)_(test|live)_[A-Za-z0-9]+',
-            '[redacted]',
-            'gi'
-          ),
-          'whsec_[A-Za-z0-9]+',
-          '[redacted]',
-          'gi'
-        ),
-        'pi_[A-Za-z0-9]+_secret_[A-Za-z0-9]+',
-        '[redacted]',
-        'gi'
-      ),
-      '[0-9]{13,19}',
-      '[redacted]',
-      'g'
-    ),
-    500
-  );
-$$;
-
-revoke all on function private.redact_sensitive(text) from public, anon, authenticated, service_role;
-
--- Same signature as 0013: (source, message, sqlstate, context) returns bigint.
-create or replace function public.record_backend_error(
-  p_source text,
-  p_message text,
-  p_sqlstate text default null,
-  p_context jsonb default '{}'::jsonb
-) returns bigint
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_id bigint;
-  v_context jsonb := '{}'::jsonb;
-  v_key text;
-  v_val jsonb;
+do $$
 begin
-  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
-    raise exception 'backend errors are service-role only' using errcode = '42501';
+  if to_regclass('private.backend_errors') is null then
+    raise exception 'migration 0013_stripe_charge_rejects is not applied: private.backend_errors is missing'
+      using errcode = 'P0001';
   end if;
-  if p_source is null or btrim(p_source) = '' or p_message is null or btrim(p_message) = '' then
-    raise exception 'source and message are required' using errcode = '22023';
+  if to_regprocedure('public.record_backend_error(text, text, text, jsonb)') is null then
+    raise exception 'migration 0013_stripe_charge_rejects is not applied: public.record_backend_error is missing'
+      using errcode = 'P0001';
   end if;
-
-  if p_context is not null and jsonb_typeof(p_context) = 'object' then
-    for v_key, v_val in select * from jsonb_each(p_context)
-    loop
-      if lower(v_key) in (
-        'secret', 'password', 'authorization', 'apikey', 'api_key', 'stripe-signature',
-        'client_secret', 'clientsecret', 'cvc', 'cvv', 'pan', 'card_number', 'card',
-        'payment_method', 'stripe_signature'
-      ) then
-        continue;
-      end if;
-      if jsonb_typeof(v_val) = 'string' then
-        v_context := v_context || jsonb_build_object(left(v_key, 80), to_jsonb(private.redact_sensitive(v_val #>> '{}')));
-      elsif jsonb_typeof(v_val) in ('number', 'boolean') then
-        v_context := v_context || jsonb_build_object(left(v_key, 80), v_val);
-      end if;
-    end loop;
-  end if;
-
-  insert into private.backend_errors (source, sqlstate, message, context)
-  values (
-    left(btrim(p_source), 200),
-    nullif(left(coalesce(p_sqlstate, ''), 16), ''),
-    left(private.redact_sensitive(p_message), 500),
-    v_context
-  )
-  returning id into v_id;
-  return v_id;
-end;
-$$;
-
-revoke all on function public.record_backend_error(text, text, text, jsonb) from public, anon, authenticated;
-grant execute on function public.record_backend_error(text, text, text, jsonb) to service_role;
-
+end $$;
 
 alter table public.push_dispatches
   add column if not exists attempt_count integer not null default 0,
@@ -235,9 +132,6 @@ begin
         where dedupe_key = p_dedupe;
       begin
         perform private.record_http_dispatch_error(v_source, v_state, v_msg);
-        perform public.record_backend_error(
-          v_source, v_msg, v_state, jsonb_build_object('dedupe_key', p_dedupe)
-        );
       exception
         when others then
           raise warning 'push failure was only stored on the dispatch row: %', sqlerrm;
@@ -307,9 +201,6 @@ begin
             next_attempt_at = now() + interval '1 minute',
             last_error = v_msg
         where dedupe_key = p_dedupe;
-      perform public.record_backend_error(
-        'enqueue_customer_push', v_msg, v_state, jsonb_build_object('dedupe_key', p_dedupe)
-      );
       return jsonb_build_object('ok', true, 'queued', true, 'retry', true, 'dedupe_key', p_dedupe);
   end;
 end;
@@ -332,6 +223,7 @@ declare
   v_state text;
   v_msg text;
   v_next int;
+  v_err bigint;
 begin
   if not pg_try_advisory_lock(4815162342) then
     return -1;
@@ -383,20 +275,20 @@ begin
                   next_attempt_at = null,
                   last_error = v_msg
               where dedupe_key = v_row.dedupe_key;
-            perform public.record_backend_error(
+            v_err := public.record_backend_error(
               'flush_push_outbox', v_msg, v_state,
               jsonb_build_object('dedupe_key', v_row.dedupe_key, 'dead', true)
             );
+            -- Already acknowledged. The open alert is dead_acknowledged_at.
+            update private.backend_errors
+              set acknowledged_at = now()
+              where id = v_err;
           else
             update public.push_dispatches
               set attempt_count = v_next,
                   next_attempt_at = now() + (interval '1 minute' * power(2, greatest(v_next - 1, 0))),
                   last_error = v_msg
               where dedupe_key = v_row.dedupe_key;
-            perform public.record_backend_error(
-              'flush_push_outbox', v_msg, v_state,
-              jsonb_build_object('dedupe_key', v_row.dedupe_key, 'attempt', v_next)
-            );
           end if;
       end;
     end loop;

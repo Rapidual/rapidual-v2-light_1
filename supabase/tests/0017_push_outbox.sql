@@ -2,7 +2,7 @@
 -- and the fifth failure is a dead letter the run reports.
 
 begin;
-select plan(16);
+select plan(19);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -95,6 +95,13 @@ select is(
   'the same dedupe key does not create a second push'
 );
 
+select is(
+  (select count(*)::int from private.backend_errors
+    where context->>'dedupe_key' = 'laundry:a17a17a1-7a17-4171-8171-171717171717:picked_up'),
+  0,
+  'a push retry does not write a backend error'
+);
+
 update public.push_dispatches
   set attempt_count = 4,
       next_attempt_at = now() - interval '1 minute'
@@ -118,6 +125,21 @@ select ok(
      from public.push_dispatches
     where dedupe_key = 'laundry:a17a17a1-7a17-4171-8171-171717171717:picked_up'),
   'the dead letter is still there after the failure is reported'
+);
+select is(
+  (select count(*)::int from private.backend_errors
+    where source = 'flush_push_outbox'
+      and context->>'dedupe_key' = 'laundry:a17a17a1-7a17-4171-8171-171717171717:picked_up'
+      and acknowledged_at is not null),
+  1,
+  'the dead letter writes one already-acknowledged backend error'
+);
+update public.push_dispatches
+  set dead_acknowledged_at = now()
+  where dedupe_key = 'laundry:a17a17a1-7a17-4171-8171-171717171717:picked_up';
+select lives_ok(
+  $$ select public.raise_if_push_dead() $$,
+  'acknowledging the dead-letter row is the only alert to clear'
 );
 
 select ok(
