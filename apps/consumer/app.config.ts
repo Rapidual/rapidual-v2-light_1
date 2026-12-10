@@ -53,6 +53,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-location", { locationWhenInUsePermission: "Show nearby routes and track deliveries." }],
     ["expo-notifications", { color: "#FF6B2C" }],
     [
+      "@sentry/react-native/expo",
+      {
+        url: "https://sentry.io/",
+        organization: "rapidual",
+        project: "consumer",
+        // Absent token → SENTRY_DISABLE_AUTO_UPLOAD baked in at prebuild, so EAS still succeeds.
+        disableAutoUpload: !process.env.SENTRY_AUTH_TOKEN,
+      },
+    ],
+    [
       "@rnmapbox/maps",
       {
         // Pulled from env at build time; never committed.
@@ -69,5 +79,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   experiments: { typedRoutes: true, tsconfigPaths: true },
   extra: {
     eas: { projectId: "f30c6904-3812-4f8d-be4e-e50764703162" },
+    sentryEnvironment: process.env.EAS_BUILD_PROFILE ?? "development",
   },
 });

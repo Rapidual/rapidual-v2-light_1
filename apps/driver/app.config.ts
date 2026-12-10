@@ -46,7 +46,20 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     ["@rnmapbox/maps", { RNMapboxMapsDownloadToken: process.env.MAPBOX_DOWNLOAD_TOKEN ?? "" }],
+    [
+      "@sentry/react-native/expo",
+      {
+        url: "https://sentry.io/",
+        organization: "rapidual",
+        project: "driver",
+        // Absent token → SENTRY_DISABLE_AUTO_UPLOAD baked in at prebuild, so EAS still succeeds.
+        disableAutoUpload: !process.env.SENTRY_AUTH_TOKEN,
+      },
+    ],
   ],
   experiments: { typedRoutes: true, tsconfigPaths: true },
-  extra: { eas: { projectId: "e3e34d47-e52a-42af-a6e2-766e0aa4650f" } },
+  extra: {
+    eas: { projectId: "e3e34d47-e52a-42af-a6e2-766e0aa4650f" },
+    sentryEnvironment: process.env.EAS_BUILD_PROFILE ?? "development",
+  },
 });

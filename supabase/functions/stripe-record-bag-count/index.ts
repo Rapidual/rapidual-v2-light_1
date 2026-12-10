@@ -1,6 +1,7 @@
 import { MIN_CHARGE_CENTS, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { captureFunctionError } from "../_shared/sentry.ts";
 import { authorizeWashhq } from "../_shared/staff.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 
@@ -111,6 +112,7 @@ Deno.serve(async (req) => {
         error_on_requires_action: true,
       });
     } catch (e) {
+      await captureFunctionError(e, "stripe-record-bag-count");
       const current = await stripe.paymentIntents.retrieve(intent.id);
       if (current.status === "succeeded" || current.status === "processing") {
         confirmed = current;
@@ -143,6 +145,7 @@ Deno.serve(async (req) => {
       message: "Charge submitted. The order is marked paid when the webhook verifies the amount and customer.",
     });
   } catch (e) {
+    await captureFunctionError(e, "stripe-record-bag-count");
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });

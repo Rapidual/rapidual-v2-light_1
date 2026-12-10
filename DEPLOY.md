@@ -161,7 +161,7 @@ Marketplace prices live in `retail_products`. Change them there; the app's catal
 - Driver, WashHQ, and admin flags are set in step 2b. `is_driver` alone does not reveal every order.
 - Remote push needs APNs/FCM credentials in your Expo project (`eas credentials`); tokens are saved automatically on first launch.
 - `send-push` requires the `PUSH_FN_SECRET` function secret from step 3. Trigger pushes from ops tooling or DB webhooks by POSTing to `https://<project-ref>.supabase.co/functions/v1/send-push` with header `x-push-secret: $PUSH_FN_SECRET`.
-- Optional crash reporting: set `EXPO_PUBLIC_SENTRY_DSN` and `pnpm add @sentry/react-native` in each app.
+- Crash and error reporting stays off until Sentry DSNs are set. Names, projects, and where each value goes: `docs/sentry.md`.
 
 ## 4. EAS: build a dev client
 

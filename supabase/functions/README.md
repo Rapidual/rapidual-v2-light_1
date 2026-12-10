@@ -25,6 +25,8 @@ supabase secrets set STRIPE_SECRET_KEY=sk_test_...
 supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
 supabase secrets set PUSH_FN_SECRET=...     # required. send-push rejects calls without it.
+# Optional. Leave unset and stripe-* / send-push do not report errors. See docs/sentry.md.
+# supabase secrets set SENTRY_DSN_FUNCTIONS=
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 

@@ -3,11 +3,12 @@ import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { AppErrorBoundary, ErrorFallbackScreen } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 import { supabase } from "@/lib/supabase";
-import { initMonitoring } from "@/lib/monitoring";
+import { initMonitoring, reportClientError } from "@/lib/monitoring";
 import { useLiveHydration } from "@/lib/hydrate";
 import { useSession } from "@/store/session";
 import { StripeGate } from "@/components/StripeGate";
@@ -52,14 +53,26 @@ function useProtectedRoute() {
 
 initMonitoring();
 
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    reportClientError(error);
+  }, [error]);
+  return <ErrorFallbackScreen tone="light" onRetry={() => { void retry(); }} />;
+}
+
+export const unstable_settings = {
+  screenErrorBoundary: ErrorBoundary,
+};
+
 export default function RootLayout() {
   useAuthBootstrap();
   useLiveHydration();
   useProtectedRoute();
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.navy900 }}>
-      <SafeAreaProvider>
+    <AppErrorBoundary tone="light" onError={reportClientError}>
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.navy900 }}>
+        <SafeAreaProvider>
         <StripeGate>
           <StatusBar style="dark" />
           <Stack
@@ -90,7 +103,8 @@ export default function RootLayout() {
           <Stack.Screen name="rate/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           </Stack>
         </StripeGate>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    </AppErrorBoundary>
   );
 }

@@ -1,6 +1,7 @@
 import { decideSetupIntent } from "../../../packages/utils/src/billing.ts";
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { captureFunctionError } from "../_shared/sentry.ts";
 import { setupView } from "../_shared/stripeView.ts";
 
 // Saves a card for a laundry order without charging it. The PaymentIntent is
@@ -66,6 +67,7 @@ Deno.serve(async (req) => {
       customer,
     });
   } catch (e) {
+    await captureFunctionError(e, "stripe-setup-laundry");
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });
