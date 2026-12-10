@@ -816,30 +816,38 @@ grant execute on function public.release_laundry_charge(uuid, uuid) to service_r
 grant execute on function public.run_laundry_charge_retries() to service_role;
 
 -- pg_cron is optional. A missing extension does not fail this migration.
+-- Create it here when the image ships it. A later migration must not be the
+-- first install, or this job is skipped and the payment-needed test fails.
 do $$
 begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+  if not exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    return;
+  end if;
+  begin
+    create extension if not exists pg_cron;
+  exception
+    when others then
+      raise warning 'pg_cron extension was not created: %', sqlerrm;
+      return;
+  end;
+  begin
     perform cron.unschedule(jobid)
     from cron.job
     where jobname = 'laundry-charge-retries';
-  end if;
-exception
-  when undefined_table or undefined_function then
-    null;
-end $$;
-
-do $$
-begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+  exception
+    when others then
+      null;
+  end;
+  begin
     perform cron.schedule(
       'laundry-charge-retries',
       '*/15 * * * *',
       'select public.run_laundry_charge_retries()'
     );
-  end if;
-exception
-  when undefined_table or undefined_function or insufficient_privilege then
-    null;
+  exception
+    when others then
+      raise warning 'laundry retry was not scheduled: %', sqlerrm;
+  end;
 end $$;
 
 -- DOWN (manual rollback; not applied by this migration).
