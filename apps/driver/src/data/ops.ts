@@ -8,7 +8,6 @@ import type { BagRow, RouteStopStatus, StopRow } from "@rapidual/utils";
 import { env } from "@/lib/env";
 import { ocToday, addDays } from "@/lib/ocDate";
 import { supabase } from "@/lib/supabase";
-import { WASHHQ } from "@/mock/manifest";
 
 export interface StaffProfile {
   id: string;
@@ -118,8 +117,8 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       retailOrderId: row.retail_order_id,
       customerName: row.customer_name,
       address: row.address_line,
-      lat: row.lat ?? WASHHQ.lat,
-      lng: row.lng ?? WASHHQ.lng,
+      lat: row.lat,
+      lng: row.lng,
       routeId: row.route_id ?? undefined,
       expectedBagCount: row.expected_bag_count ?? undefined,
       parcelCount: row.parcel_count ?? undefined,

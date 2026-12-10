@@ -2,11 +2,29 @@ import type { StopKind } from "@rapidual/shared";
 
 export interface LatLng { lat: number; lng: number }
 
+export function hasCoords<T extends { lat: number | null; lng: number | null }>(
+  point: T,
+): point is T & LatLng {
+  return point.lat != null && point.lng != null;
+}
+
+/** Bounds of real points only. An empty list has no span. */
+export function fitSpan(points: LatLng[]): { minLat: number; maxLat: number; minLng: number; maxLng: number } | null {
+  if (points.length === 0) return null;
+  return {
+    minLat: Math.min(...points.map((p) => p.lat)),
+    maxLat: Math.max(...points.map((p) => p.lat)),
+    minLng: Math.min(...points.map((p) => p.lng)),
+    maxLng: Math.max(...points.map((p) => p.lng)),
+  };
+}
+
 export function makeProjector(points: LatLng[], width: number, height: number, pad = 22) {
-  const lats = points.map((p) => p.lat);
-  const lngs = points.map((p) => p.lng);
-  let minLat = Math.min(...lats), maxLat = Math.max(...lats);
-  let minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+  const span = fitSpan(points);
+  let minLat = span?.minLat ?? 0;
+  let maxLat = span?.maxLat ?? 1;
+  let minLng = span?.minLng ?? 0;
+  let maxLng = span?.maxLng ?? 1;
   if (maxLat - minLat < 1e-4) { minLat -= 0.01; maxLat += 0.01; }
   if (maxLng - minLng < 1e-4) { minLng -= 0.01; maxLng += 0.01; }
   const sx = (width - pad * 2) / (maxLng - minLng);

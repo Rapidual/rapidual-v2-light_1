@@ -8,7 +8,7 @@ import { supabase } from "./supabase";
  * The consumer app's tracking screen subscribes to the same channel and moves
  * the van marker in real time.
  */
-export function useDriverBroadcast(routeId: string | undefined, payload: DriverLocationPayload) {
+export function useDriverBroadcast(routeId: string | undefined, payload: DriverLocationPayload | null) {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const readyRef = useRef(false);
 
@@ -27,7 +27,7 @@ export function useDriverBroadcast(routeId: string | undefined, payload: DriverL
   }, [routeId]);
 
   useEffect(() => {
-    if (!channelRef.current || !readyRef.current) return;
+    if (!payload || !channelRef.current || !readyRef.current) return;
     channelRef.current.send({ type: "broadcast", event: DRIVER_LOCATION_EVENT, payload });
-  }, [payload.lat, payload.lng, payload.etaMinutes, payload.stage]);
+  }, [payload?.lat, payload?.lng, payload?.etaMinutes, payload?.stage]);
 }

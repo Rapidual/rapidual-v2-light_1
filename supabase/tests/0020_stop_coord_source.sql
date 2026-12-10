@@ -3,7 +3,7 @@
 -- (33.73, -117.87), not a real address.
 
 begin;
-select plan(43);
+select plan(46);
 
 select has_column('public', 'stops', 'coord_source', 'stops.coord_source exists');
 select has_column('public', 'stops', 'address_id', 'stops.address_id exists');
@@ -124,6 +124,22 @@ insert into public.orders (id, user_id, address_id, stage, bag_count, scheduled_
     'scheduled', 1, '2026-07-04T15:00:00Z'
   );
 
+-- 15:00Z and 18:00Z on 6 Jul 2026 are both 6 Jul in America/Los_Angeles.
+-- 0009 ignores rush: the return is the next calendar day either way.
+insert into public.orders (id, user_id, address_id, stage, bag_count, rush, scheduled_for) values
+  (
+    'd5555555-5555-4555-8555-555555555555',
+    '44444444-4444-4444-8444-444444444444',
+    'f2222222-2222-4222-8222-222222222222',
+    'scheduled', 1, true, '2026-07-06T15:00:00Z'
+  ),
+  (
+    'd6666666-6666-4666-8666-666666666666',
+    '44444444-4444-4444-8444-444444444444',
+    'f2222222-2222-4222-8222-222222222222',
+    'scheduled', 1, false, '2026-07-06T18:00:00Z'
+  );
+
 select is(
   (
     select count(*)::int from public.stops
@@ -151,6 +167,25 @@ select is(
   ),
   2,
   'a laundry order with no address keeps null coordinates'
+);
+
+select is(
+  (select service_date from public.stops
+   where order_id = 'd5555555-5555-4555-8555-555555555555' and kind = 'laundry_pickup'),
+  date '2026-07-06',
+  'rush pickup uses the Los Angeles service date'
+);
+select is(
+  (select service_date from public.stops
+   where order_id = 'd5555555-5555-4555-8555-555555555555' and kind = 'laundry_return'),
+  date '2026-07-07',
+  'a rush order still returns the day after pickup'
+);
+select is(
+  (select service_date from public.stops
+   where order_id = 'd6666666-6666-4666-8666-666666666666' and kind = 'laundry_return'),
+  date '2026-07-07',
+  'a non-rush order returns the day after pickup'
 );
 
 select is(public.stop_zip5('92618'), '92618', 'a five-digit zip is copied unchanged');
@@ -293,7 +328,9 @@ select ok(
     where (
       order_id in (
         'd1111111-1111-4111-8111-111111111111',
-        'd2222222-2222-4222-8222-222222222222'
+        'd2222222-2222-4222-8222-222222222222',
+        'd5555555-5555-4555-8555-555555555555',
+        'd6666666-6666-4666-8666-666666666666'
       )
       or retail_order_id in (
         'e1111111-1111-4111-8111-111111111111',

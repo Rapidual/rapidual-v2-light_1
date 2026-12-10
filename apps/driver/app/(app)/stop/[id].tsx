@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View, ScrollView, Pressable, Linking, Platform } from "react-native";
+import { View, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
@@ -12,6 +12,7 @@ import { colors } from "@/theme/tokens";
 import { useOps } from "@/store/manifest";
 import { capturePhoto, uploadCustody } from "@/lib/photos";
 import { BagScanner } from "@/components/BagScanner";
+import { NavigateButton } from "@/components/NavigateButton";
 
 export default function StopDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -51,16 +52,6 @@ export default function StopDetail() {
     : stop.kind === "retail_store_pickup"
       ? `Pick up · ${stop.parcelCount ?? 1} from ${stop.partner ?? stop.customerName}`
       : `Drop off · ${stop.parcelCount ?? 1} parcel${(stop.parcelCount ?? 1) === 1 ? "" : "s"}`;
-
-  const navigate = () => {
-    void startStop(stop.id);
-    const dest = stop.lat && stop.lng ? `${stop.lat},${stop.lng}` : encodeURIComponent(stop.address);
-    const url = Platform.select({
-      ios: `http://maps.apple.com/?daddr=${dest}`,
-      default: `https://www.google.com/maps/dir/?api=1&destination=${dest}`,
-    });
-    void Linking.openURL(url!);
-  };
 
   const onScan = async (code: string) => {
     const err = await scanStop(stop.id, code);
@@ -223,7 +214,7 @@ export default function StopDetail() {
           {laundry ? (
             <Button title={scanning ? "Scanner open" : "Scan bag"} testID="scan-bag" variant="secondary" onPress={() => setScanning(true)} className="mb-2" />
           ) : null}
-          <Button title="Navigate" variant="secondary" onPress={navigate} className="mb-2" />
+          <NavigateButton stop={stop} onStart={() => { void startStop(stop.id); }} />
           <View className="flex-row gap-2.5">
             <Button title={busy === "capture" ? "Opening…" : "Capture"} variant="secondary" loading={busy === "capture"} onPress={onCapture} className="flex-1" />
             <Button title={confirmLabel} testID="stop-confirm" loading={busy === "confirm"} onPress={onConfirm} className="flex-[1.4]" />

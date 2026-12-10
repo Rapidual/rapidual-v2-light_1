@@ -25,6 +25,11 @@
 -- Going forward, missing coordinates stay null and coord_source stays null.
 -- The triggers that call these functions are unchanged; replacing the
 -- functions is what stops the fallback.
+--
+-- create_laundry_custody follows 0009: the return stop is always the pickup
+-- date plus one day. orders.rush is ignored. 0020 runs after 0009, so this
+-- definition has to keep that rule or it would put rush returns back on the
+-- pickup date. create_retail_stops is not changed by 0009.
 
 -- ── Columns ────────────────────────────────────────────────
 alter table public.stops
@@ -180,7 +185,8 @@ begin
   end if;
 
   v_date := (v_order.scheduled_for at time zone 'America/Los_Angeles')::date;
-  v_return := case when v_order.rush then v_date else v_date + 1 end;
+  -- 0009: always the next day, including when orders.rush is true.
+  v_return := v_date + 1;
 
   v_pickup := case v_order.stage
     when 'driver_enroute_pickup' then 'enroute'::stop_status
