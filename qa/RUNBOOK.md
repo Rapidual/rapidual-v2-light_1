@@ -22,6 +22,6 @@ That sets the event to `failed`, so the next delivery can claim it, and writes a
 
 On hosted, apply `0013_stripe_charge_rejects`, then `0014_cart_checkout_attempt`. Deploy `stripe-charge-cart` only after 0014. The function that ships includes the build-6 compat path. `REQUIRE_CHECKOUT_ATTEMPT_ID` is read on each request and defaults off, so a missing `checkoutAttemptId` is derived inside `claim_retail_checkout`. Do not deploy a function that returns 400 for a missing id.
 
-B-212 stays open until `REQUIRE_CHECKOUT_ATTEMPT_ID` is on and the compat path is removed. That removal date is 2026-06-01.
+B-212 stays open until `REQUIRE_CHECKOUT_ATTEMPT_ID` is on and the compat path is removed. That removal date is 2027-02-01.
 
 Roll back the function first. Then roll back 0014 if the new columns must go. Leave 0013 in place. `private.backend_errors` is shared with later migrations.

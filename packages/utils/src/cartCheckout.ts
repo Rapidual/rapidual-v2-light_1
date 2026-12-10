@@ -6,12 +6,12 @@
  * A build-6 client omits the id. claim_retail_checkout then derives drv:<sha256>
  * inside its lock from the user, the cart fingerprint, the route, and the last
  * terminal or expired order. That string is the unique key. The Stripe key is
- * cart-<user id>-<attempt id>. Remove this path on 2026-06-01, when
+ * cart-<user id>-<attempt id>. Remove this path on 2027-02-01, when
  * REQUIRE_CHECKOUT_ATTEMPT_ID is turned on.
  */
 
 /** Compat path is removed on this date. The flag stays off until then. */
-export const CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE = "2026-06-01";
+export const CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE = "2027-02-01";
 
 /** A pending derived checkout is reused only inside this window. */
 export const DERIVED_CHECKOUT_WINDOW_MS = 30 * 60 * 1000;

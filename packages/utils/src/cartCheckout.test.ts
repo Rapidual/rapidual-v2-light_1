@@ -210,7 +210,7 @@ describe("derived checkout key", () => {
   });
 
   it("puts the user in both keys and cannot look like a client uuid", async () => {
-    expect(CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE).toBe("2026-06-01");
+    expect(CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE).toBe("2027-02-01");
     const key = await derivedCheckoutKey(USER, cartCheckoutFingerprint([LINE]), null, "0");
     const other = await derivedCheckoutKey("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", cartCheckoutFingerprint([LINE]), null, "0");
     expect(key.startsWith("drv:")).toBe(true);

@@ -11,3 +11,7 @@ select public.requeue_stripe_event('evt_...', 'operator name');
 ```
 
 The function records the operator on an acknowledged `backend_errors` row and sets the event to `failed` so Stripe's next delivery can be claimed. See `qa/RUNBOOK.md`.
+
+## Cart checkout compat path (0014)
+
+`REQUIRE_CHECKOUT_ATTEMPT_ID` defaults off. The build-6 path that derives a checkout id is removed on 2027-02-01.

@@ -11,7 +11,7 @@
 -- advisory lock from the user, the hashed cart, the route, and the last
 -- terminal or expired order. The Stripe key is cart-<user>-<that id>.
 -- REQUIRE_CHECKOUT_ATTEMPT_ID defaults off. Remove the compat path on
--- 2026-06-01. Each derived call inserts private.legacy_checkout_uses.
+-- 2027-02-01. Each derived call inserts private.legacy_checkout_uses.
 --
 -- Rollback: supabase/rollbacks/0014_cart_checkout_attempt.sql
 

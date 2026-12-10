@@ -18,7 +18,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 // While it is off, a missing id is derived inside claim_retail_checkout as
 // drv:<sha256> (user, cart, route, and the last terminal or expired order).
 // That string is the unique key. The Stripe key is cart-<user>-<attempt>.
-// Remove the compat path on 2026-06-01. A malformed id is always 400.
+// Remove the compat path on 2027-02-01. A malformed id is always 400.
 // Each derived call is counted in private.legacy_checkout_uses.
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
