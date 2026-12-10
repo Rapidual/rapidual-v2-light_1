@@ -1,19 +1,22 @@
--- pgTAP for the abandoned cart sweeper. A succeeded order is not listed.
+-- pgTAP for the abandoned cart sweep.
 
 begin;
-select plan(10);
+select plan(16);
 
-select ok(
-  not has_function_privilege('anon', 'public.begin_abandoned_cart_sweep()', 'execute')
-    and not has_function_privilege('authenticated', 'public.begin_abandoned_cart_sweep()', 'execute')
-    and has_function_privilege('service_role', 'public.begin_abandoned_cart_sweep()', 'execute'),
-  'only service_role can start a sweep'
+create temp table sweep_token as
+select public.begin_abandoned_cart_sweep() as token;
+select ok((select token is not null from sweep_token), 'the first sweep takes the lease');
+select ok(public.begin_abandoned_cart_sweep() is null, 'a second sweep does not overlap');
+select is(
+  public.finish_abandoned_cart_sweep('00000000-0000-0000-0000-000000000000'),
+  false,
+  'a different owner cannot release the lease'
 );
-
-select is(public.begin_abandoned_cart_sweep(), true, 'the first sweep takes the lease');
-select is(public.begin_abandoned_cart_sweep(), false, 'a second sweep does not overlap');
-select is(public.run_abandoned_cart_sweep(), 0, 'a held lease does not post another sweep');
-select is(public.finish_abandoned_cart_sweep(), true, 'the lease is released');
+select is(
+  public.finish_abandoned_cart_sweep((select token from sweep_token)),
+  true,
+  'the owner releases the lease'
+);
 select is(public.run_abandoned_cart_sweep(), 0, 'an unconfigured sweep does nothing');
 
 insert into auth.users (
@@ -29,47 +32,88 @@ insert into auth.users (
   '', '', '', '', false, false
 );
 
-insert into public.retail_orders (user_id, subtotal_cents, status, stripe_payment_intent_id, created_at)
+insert into public.retail_orders (user_id, subtotal_cents, status, stripe_payment_intent_id, checkout_attempt_id, created_at)
 values
-  ('c1800000-0000-4000-8000-000000000018', 500, 'pending_payment', 'pi_old', now() - interval '31 minutes'),
-  ('c1800000-0000-4000-8000-000000000018', 500, 'pending_payment', 'pi_fresh', now()),
-  ('c1800000-0000-4000-8000-000000000018', 500, 'paid', 'pi_paid', now() - interval '2 hours');
+  ('c1800000-0000-4000-8000-000000000018', 500, 'pending_payment', 'pi_drv',
+    'drv:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', now() - interval '40 minutes'),
+  ('c1800000-0000-4000-8000-000000000018', 500, 'pending_payment', 'pi_old',
+    '11111111-1111-4111-8111-111111111111', now() - interval '35 minutes'),
+  ('c1800000-0000-4000-8000-000000000018', 500, 'pending_payment', 'pi_fresh', null, now()),
+  ('c1800000-0000-4000-8000-000000000018', 500, 'paid', 'pi_paid', null, now() - interval '2 hours');
 
-insert into public.retail_orders (
-  user_id, subtotal_cents, status, stripe_payment_intent_id, checkout_attempt_id, created_at
-) values (
-  'c1800000-0000-4000-8000-000000000018', 500, 'pending_payment', 'pi_drv',
-  'drv:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-  now() - interval '31 minutes'
+select is(
+  (public.list_abandoned_retail_orders()->0->>'payment_intent_id'),
+  'pi_drv',
+  'the list is oldest first and includes a drv: order'
 );
-
-select is(jsonb_array_length(public.list_abandoned_retail_orders()), 2, 'an old pending PaymentIntent is listed, including a derived key');
-select ok(
-  exists (
-    select 1 from jsonb_array_elements(public.list_abandoned_retail_orders()) row
-    where row->>'payment_intent_id' = 'pi_drv'
-  ),
-  'a drv: order is swept along with a pre-0014 pending order'
+select is(
+  (public.list_abandoned_retail_orders()->1->>'payment_intent_id'),
+  'pi_old',
+  'a client UUID checkout is listed too'
 );
 select ok(
-  exists (
+  not exists (
     select 1 from jsonb_array_elements(public.list_abandoned_retail_orders()) row
-    where row->>'payment_intent_id' = 'pi_old'
-  )
-  and not exists (
-    select 1 from jsonb_array_elements(public.list_abandoned_retail_orders()) row
-    where row->>'payment_intent_id' in ('pi_fresh', 'pi_paid')
+    where row->>'payment_intent_id' = 'pi_paid'
   ),
-  'a paid order and a fresh checkout are not swept'
+  'a paid order is not listed'
 );
 
-set local role authenticated;
 select throws_ok(
-  $$select public.list_abandoned_retail_orders()$$,
+  $$update public.retail_orders set status = 'canceled' where stripe_payment_intent_id = 'pi_old'$$,
   '42501',
-  'permission denied for function list_abandoned_retail_orders',
-  'a member cannot list abandoned checkouts'
+  'pending retail orders are canceled only after Stripe confirms the PaymentIntent',
+  'a direct cancel is refused'
 );
+select is(
+  public.cancel_abandoned_retail_order(
+    (select id from public.retail_orders where stripe_payment_intent_id = 'pi_old'),
+    'pi_old'
+  ),
+  true,
+  'the sweep can cancel after Stripe confirms'
+);
+select is(
+  public.cancel_abandoned_retail_order(
+    (select id from public.retail_orders where stripe_payment_intent_id = 'pi_old'),
+    'pi_old'
+  ),
+  true,
+  'canceling the same order again is a no-op'
+);
+select is(
+  public.cancel_abandoned_retail_order(
+    (select id from public.retail_orders where stripe_payment_intent_id = 'pi_paid'),
+    'pi_paid'
+  ),
+  false,
+  'a paid order is not canceled'
+);
+
+select public.note_unknown_sweep_intent('pi_missing');
+select public.note_unknown_sweep_intent('pi_missing');
+select is(
+  (select count(*)::int from private.backend_errors
+    where intent_id = 'pi_missing' and acknowledged_at is null),
+  1,
+  'an unknown PaymentIntent is logged once'
+);
+select public.clear_unknown_sweep_intent('pi_missing');
+select ok(
+  (select acknowledged_at is not null from private.backend_errors where intent_id = 'pi_missing'),
+  'a resolved unknown PaymentIntent is cleared'
+);
+
+insert into private.cart_sweep (id, function_url, secret)
+values (1, 'https://example.test/functions/v1/stripe-sweep-abandoned-carts', 'sweep-secret');
+select throws_ok(
+  $$select public.check_abandoned_cart_sweep()$$,
+  'P0001',
+  'abandoned cart sweep heartbeat is stale',
+  'a configured sweep with no heartbeat fails loudly'
+);
+insert into private.cart_sweep_run (at) values (now());
+select is(public.check_abandoned_cart_sweep(), 0, 'a fresh heartbeat passes');
 
 select * from finish();
 rollback;

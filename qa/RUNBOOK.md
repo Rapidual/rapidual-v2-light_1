@@ -30,7 +30,7 @@ Roll back the function first. Then roll back 0014 if the new columns must go. Le
 
 ## Abandoned cart sweep (0018)
 
-Apply 0018 after 0014. `sweep-abandoned-carts` runs every 5 minutes and calls `public.run_abandoned_cart_sweep()`. The cron command has no URL and no secret. Insert one row in the SQL editor when the function is deployed:
+Deploy in this order: `0013`, then `0014`, then the cart function for build 7, then `0018`, then `stripe-sweep-abandoned-carts` with `verify_jwt = false` and `CART_SWEEP_SECRET`. Insert the `private.cart_sweep` row last. The cron command has no URL and no secret. The sweep uses the PaymentIntent `created` time and a 30-minute margin, not the order age.
 
 ```sql
 insert into private.cart_sweep (id, function_url, secret)
@@ -41,4 +41,4 @@ values (
 );
 ```
 
-Set the same secret as `CART_SWEEP_SECRET` on the function. A second run while the lease is held does nothing. The function does not cancel a PaymentIntent that has succeeded, and it does not change that order. Failures are written to `private.backend_errors`.
+Set the same secret as `CART_SWEEP_SECRET` on the function. A second run while the lease is held does nothing. A succeeded PaymentIntent is left alone. The order is marked canceled only after Stripe says the PaymentIntent is canceled. `check_abandoned_cart_sweep` raises when the heartbeat is stale or the last `net._http_response` was not 2xx.

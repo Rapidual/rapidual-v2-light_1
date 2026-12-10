@@ -49,7 +49,7 @@ Apply migration `0013_stripe_charge_rejects` before deploying this `stripe-webho
 
 Verified locally without uploading: `deno bundle --import-map supabase/functions/deno.json` (the flag the CLI adds) bundled `stripe-webhook`, `stripe-retry-laundry`, `stripe-record-bag-count`, `stripe-charge-tip`, and `delete-account` with `node_modules` absent. `supabase functions deploy` itself stops first on this machine because there is no access token, and `functions serve` stops because Docker is not running. Neither was given credentials.
 
-`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, `stripe-record-bag-count`, and `stripe-retry-laundry`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user, or `x-retry-secret`). `send-push` does not run until `PUSH_FN_SECRET` is set.
+`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, `stripe-record-bag-count`, `stripe-retry-laundry`, and `stripe-sweep-abandoned-carts`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user, `x-retry-secret`, or `x-sweep-secret` checked against `CART_SWEEP_SECRET`). `send-push` does not run until `PUSH_FN_SECRET` is set. The sweep does not run until `CART_SWEEP_SECRET` is set and the `private.cart_sweep` row is inserted.
 
 ## WashHQ bag count
 

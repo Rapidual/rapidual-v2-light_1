@@ -47,6 +47,8 @@ jobs:
           deno-version: v2.9.9
       - name: No Node globals in the edge graph
         run: python3 scripts/check-edge-globals.py
+      - name: Secret functions disable JWT verification
+        run: sh scripts/check-verify-jwt.sh
       - name: Bundle every edge function
         env:
           DENO_NO_PACKAGE_JSON: "1"
