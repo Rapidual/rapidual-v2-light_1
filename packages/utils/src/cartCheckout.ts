@@ -56,10 +56,29 @@ export function decideCheckoutAttempt(parsed: CheckoutAttemptParse, requireAttem
   return { ok: false, code: parsed.code, message };
 }
 
-/** True only when REQUIRE_CHECKOUT_ATTEMPT_ID is explicitly on. Unset is off. */
+/**
+ * REQUIRE_CHECKOUT_ATTEMPT_ID is read on every request.
+ * 1 or true requires a client UUID. 0, false, or unset keeps the derived path.
+ * Any other value is a misconfiguration: log it and refuse the request.
+ * Remove the derived path on 2027-02-01.
+ */
+export function readCheckoutAttemptFlag(
+  flag: string | undefined | null,
+): { ok: true; required: boolean } | { ok: false; message: string } {
+  if (flag == null || flag.trim() === "") return { ok: true, required: false };
+  const value = flag.trim().toLowerCase();
+  if (value === "1" || value === "true") return { ok: true, required: true };
+  if (value === "0" || value === "false") return { ok: true, required: false };
+  return {
+    ok: false,
+    message: `REQUIRE_CHECKOUT_ATTEMPT_ID must be 1, true, 0, false, or unset. Received "${flag.trim()}".`,
+  };
+}
+
+/** True only when the flag is 1 or true. Invalid values are not treated as off. */
 export function checkoutAttemptRequired(flag: string | undefined | null): boolean {
-  const value = (flag ?? "").trim().toLowerCase();
-  return value === "1" || value === "true";
+  const parsed = readCheckoutAttemptFlag(flag);
+  return parsed.ok && parsed.required;
 }
 
 /** drv: + sha256. The prefix cannot equal a client UUID v4. userId is inside the hash. */
@@ -244,11 +263,12 @@ async function createAndLink(
   input: { userId: string; attemptId: string | null; customerId: string },
   order: CheckoutOrder,
   io: CartCheckoutIo,
+  rolls = 0,
 ): Promise<CartCheckoutResult> {
   const idempotencyKey = cartStripeIdempotencyKey(input.userId, order.attemptId, order.piAttempt);
-  let intent: CartPaymentIntent;
+  let created: CartPaymentIntent;
   try {
-    intent = await io.createPaymentIntent({
+    created = await io.createPaymentIntent({
       amount: order.subtotalCents,
       customerId: input.customerId,
       idempotencyKey,
@@ -263,16 +283,42 @@ async function createAndLink(
     await log(io, error, order.id, null);
     return { ok: false, status: 500, code: "payment_create_failed", message: "Could not start the payment. Retry this checkout." };
   }
+  // Stripe replays the original create body for the same idempotency key.
+  // Read the PaymentIntent again before linking or returning it.
+  let intent: CartPaymentIntent;
+  try {
+    intent = await io.retrievePaymentIntent(created.id);
+  } catch (error) {
+    await log(io, error, order.id, created.id);
+    return { ok: false, status: 500, code: "payment_retrieve_failed", message: "Could not load the payment. Retry this checkout." };
+  }
+  if (intent.status === "succeeded") {
+    return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid." };
+  }
   if (intent.status === "canceled" || !intent.clientSecret) {
+    if (rolls >= 1) {
+      return {
+        ok: false,
+        status: 500,
+        code: "checkout_restart",
+        paymentCancelled: true,
+        message: "The payment was canceled before it could be saved. Retry this checkout.",
+      };
+    }
+    const previousAttempt = order.piAttempt;
     const cleared = await clearCanceled(order, intent, io);
     if (!("cleared" in cleared)) return cleared;
-    return {
-      ok: false,
-      status: 500,
-      code: "checkout_restart",
-      paymentCancelled: true,
-      message: "The payment was canceled before it could be saved. Retry this checkout.",
-    };
+    const fresh = await io.readCheckout(order.id);
+    if (!fresh || fresh.piAttempt <= previousAttempt) {
+      return {
+        ok: false,
+        status: 500,
+        code: "checkout_restart",
+        paymentCancelled: true,
+        message: "The payment was canceled before it could be saved. Retry this checkout.",
+      };
+    }
+    return createAndLink(input, fresh, io, rolls + 1);
   }
   let linked: { error: string | null };
   try {
@@ -282,17 +328,22 @@ async function createAndLink(
     return { ok: false, status: 500, code: "payment_link_failed", message: "Could not save the payment. Retry this checkout." };
   }
   if (!linked.error) return ok(order, intent);
-  const fresh = await io.readCheckout(order.id);
-  if (fresh?.paymentIntentId === intent.id) return ok(order, intent);
+  const stored = await io.readCheckout(order.id);
+  if (stored?.paymentIntentId === intent.id) return ok(order, intent);
+  const previousAttempt = order.piAttempt;
   const cleared = await clearCanceled(order, intent, io);
   if (!("cleared" in cleared)) return cleared;
-  return {
-    ok: false,
-    status: 500,
-    code: "checkout_restart",
-    paymentCancelled: true,
-    message: "The payment was canceled before it could be saved. Retry this checkout.",
-  };
+  const fresh = await io.readCheckout(order.id);
+  if (!fresh || fresh.piAttempt <= previousAttempt || rolls >= 1) {
+    return {
+      ok: false,
+      status: 500,
+      code: "checkout_restart",
+      paymentCancelled: true,
+      message: "The payment was canceled before it could be saved. Retry this checkout.",
+    };
+  }
+  return createAndLink(input, fresh, io, rolls + 1);
 }
 
 /** Cancels the PaymentIntent and advances the key. Does not return its client secret. */

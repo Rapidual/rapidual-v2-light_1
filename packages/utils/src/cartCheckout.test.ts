@@ -6,6 +6,7 @@ import {
   cartCheckoutFingerprint,
   cartStripeIdempotencyKey,
   checkoutAttemptRequired,
+  readCheckoutAttemptFlag,
   classifyClaimError,
   decideCheckoutAttempt,
   derivedCheckoutKey,
@@ -28,12 +29,13 @@ const LINE: PricedCartLine = {
 
 function memoryIo() {
   const orders = new Map<string, CheckoutOrder & { fingerprint: string; userId: string; createdAt: number }>();
-  const byKey = new Map<string, CartPaymentIntent>();
+  const byKey = new Map<string, { current: CartPaymentIntent; snapshot: CartPaymentIntent }>();
   let creates = 0;
   let seq = 0;
   const errors: { message: string; context: Record<string, string> }[] = [];
   let linkFailures = 0;
   let noteFailures = 0;
+  let succeedCreates = false;
   const io: CartCheckoutIo = {
     async claim(input) {
       if (input.routeId === "bad-route") return { outcome: "route_invalid" };
@@ -80,19 +82,21 @@ function memoryIo() {
     },
     async createPaymentIntent(input) {
       const hit = byKey.get(input.idempotencyKey);
-      if (hit) return hit;
+      if (hit) return { ...hit.snapshot };
       creates += 1;
-      const pi: CartPaymentIntent = {
+      const current: CartPaymentIntent = {
         id: `pi_${creates}`,
         clientSecret: `pi_${creates}_secret_test`,
         status: "requires_payment_method",
         amount: input.amount,
       };
-      byKey.set(input.idempotencyKey, pi);
-      return pi;
+      const stored = { current, snapshot: { ...current } };
+      if (succeedCreates) stored.current = { ...current, status: "succeeded" };
+      byKey.set(input.idempotencyKey, stored);
+      return { ...stored.snapshot };
     },
     async retrievePaymentIntent(id) {
-      for (const pi of byKey.values()) if (pi.id === id) return pi;
+      for (const pi of byKey.values()) if (pi.current.id === id) return { ...pi.current };
       throw new Error("missing");
     },
     async linkPaymentIntent(orderId, paymentIntentId) {
@@ -125,9 +129,9 @@ function memoryIo() {
     },
     async cancelPaymentIntent(id) {
       for (const pi of byKey.values()) {
-        if (pi.id === id) {
-          pi.status = "canceled";
-          pi.clientSecret = null;
+        if (pi.current.id === id) {
+          pi.current.status = "canceled";
+          pi.current.clientSecret = null;
           return { status: "canceled" };
         }
       }
@@ -150,9 +154,12 @@ function memoryIo() {
     },
     markSucceeded() {
       for (const pi of byKey.values()) {
-        pi.status = "succeeded";
-        pi.clientSecret = `${pi.id}_secret_test`;
+        pi.current.status = "succeeded";
+        pi.current.clientSecret = `${pi.current.id}_secret_test`;
       }
+    },
+    succeedOnCreate() {
+      succeedCreates = true;
     },
   };
 }
@@ -187,12 +194,16 @@ describe("parseCheckoutAttemptId", () => {
 });
 
 describe("derived checkout key", () => {
-  it("turns the flag on only when it is set", () => {
-    expect(checkoutAttemptRequired(undefined)).toBe(false);
-    expect(checkoutAttemptRequired("")).toBe(false);
-    expect(checkoutAttemptRequired("0")).toBe(false);
-    expect(checkoutAttemptRequired("1")).toBe(true);
-    expect(checkoutAttemptRequired("true")).toBe(true);
+  it("accepts only 1, true, 0, false, or unset", () => {
+    expect(readCheckoutAttemptFlag(undefined)).toEqual({ ok: true, required: false });
+    expect(readCheckoutAttemptFlag("")).toEqual({ ok: true, required: false });
+    expect(readCheckoutAttemptFlag("0")).toEqual({ ok: true, required: false });
+    expect(readCheckoutAttemptFlag("false")).toEqual({ ok: true, required: false });
+    expect(readCheckoutAttemptFlag("1")).toEqual({ ok: true, required: true });
+    expect(readCheckoutAttemptFlag(" TRUE ")).toEqual({ ok: true, required: true });
+    expect(checkoutAttemptRequired("yes")).toBe(false);
+    expect(readCheckoutAttemptFlag("yes").ok).toBe(false);
+    expect(readCheckoutAttemptFlag("2").ok).toBe(false);
   });
 
   it("rejects a missing id only when enforcement is on", () => {
@@ -310,18 +321,15 @@ describe("runCartCheckout", () => {
     const mem = memoryIo();
     mem.failLinkOnce();
     const first = await runCartCheckout(base, mem.io);
-    expect(first.ok).toBe(false);
-    if (first.ok) return;
-    expect(first.code).toBe("checkout_restart");
-    expect(first.paymentCancelled).toBe(true);
-    expect("clientSecret" in first).toBe(false);
-    const second = await runCartCheckout(base, mem.io);
-    expect(second.ok).toBe(true);
-    if (!second.ok) return;
-    expect(second.paymentIntentId).toBe("pi_2");
-    expect(second.clientSecret).not.toContain("pi_1");
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.paymentIntentId).toBe("pi_2");
+    expect(first.clientSecret).not.toContain("pi_1");
     expect(mem.creates()).toBe(2);
     expect(mem.orders.size).toBe(1);
+    const retry = await runCartCheckout(base, mem.io);
+    expect(retry.ok && retry.paymentIntentId).toBe("pi_2");
+    expect(mem.creates()).toBe(2);
   });
 
   it("H1 does not return a canceled secret when the link and the note both fail", async () => {
@@ -336,6 +344,35 @@ describe("runCartCheckout", () => {
     expect("clientSecret" in result).toBe(false);
     expect(JSON.stringify(result)).not.toContain("secret");
     expect(mem.errors.length).toBe(1);
+    const retry = await runCartCheckout(base, mem.io);
+    expect(retry.ok).toBe(true);
+    if (!retry.ok) return;
+    expect(retry.paymentIntentId).toBe("pi_2");
+    expect(retry.clientSecret).not.toContain("pi_1");
+    expect(JSON.stringify(retry)).not.toContain("pi_1_secret");
+  });
+
+  it("B-220n rolls a derived checkout the same way when the clear fails", async () => {
+    const mem = memoryIo();
+    mem.failLinkOnce();
+    mem.failNoteOnce();
+    const input = { ...base, attemptId: null };
+    const first = await runCartCheckout(input, mem.io);
+    expect(first).toMatchObject({ ok: false, status: 500 });
+    expect(JSON.stringify(first)).not.toContain("secret");
+    const retry = await runCartCheckout(input, mem.io);
+    expect(retry.ok).toBe(true);
+    if (!retry.ok) return;
+    expect(retry.paymentIntentId).toBe("pi_2");
+    expect(retry.clientSecret).not.toContain("pi_1");
+  });
+
+  it("refuses a succeeded PaymentIntent that Stripe still replays as open", async () => {
+    const mem = memoryIo();
+    mem.succeedOnCreate();
+    const result = await runCartCheckout(base, mem.io);
+    expect(result).toMatchObject({ ok: false, status: 409, code: "already_paid" });
+    expect(JSON.stringify(result)).not.toContain("secret");
   });
 
   it("returns 409 already_paid instead of a succeeded secret", async () => {

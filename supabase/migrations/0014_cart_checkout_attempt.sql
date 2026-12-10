@@ -36,15 +36,17 @@ begin
 end $$;
 
 comment on column public.retail_orders.checkout_attempt_id is
-  'Client UUID, or legacy:<sha256> when the app omits checkoutAttemptId. Null on rows created before 0014.';
+  'Client UUID, or drv:<sha256> when the app omits checkoutAttemptId. Null on rows created before 0014.';
 
 create unique index if not exists retail_orders_user_checkout_attempt_uidx
   on public.retail_orders (user_id, checkout_attempt_id)
   where checkout_attempt_id is not null;
 
-create index if not exists retail_orders_abandoned_pending_idx
+drop index if exists public.retail_orders_abandoned_pending_idx;
+create index retail_orders_abandoned_pending_idx
   on public.retail_orders (created_at)
-  where status = 'pending_payment' and checkout_attempt_id is null;
+  where status = 'pending_payment'
+    and (checkout_attempt_id is null or checkout_attempt_id like 'drv:%');
 
 -- Clients cannot set the checkout key. Service role is the edge function.
 create or replace function public.protect_retail_payment_fields()
@@ -299,12 +301,20 @@ begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'retail checkout is service-role only' using errcode = '42501';
   end if;
+  -- Row lock. The Stripe key is cart-<user>-<attempt> plus this counter.
+  select checkout_pi_attempt into v_attempt
+  from public.retail_orders
+  where id = p_order
+    and user_id = p_user
+    and status = 'pending_payment'
+  for update;
+  if not found then
+    return 0;
+  end if;
   update public.retail_orders
     set checkout_pi_attempt = checkout_pi_attempt + 1,
         stripe_payment_intent_id = null
     where id = p_order
-      and user_id = p_user
-      and status = 'pending_payment'
     returning checkout_pi_attempt into v_attempt;
   return coalesce(v_attempt, 0);
 end;

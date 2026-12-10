@@ -139,6 +139,67 @@ export async function runTamperFlow(ctx) {
     ctx.assert("retail order stores the catalog subtotal", false, "no retailOrderId");
   }
 
+  const conflictId = "33333333-3333-4333-8333-333333333333";
+  const conflictFirst = await request(fnUrl(env, "stripe-charge-cart"), {
+    method: "POST",
+    headers: user,
+    body: { checkoutAttemptId: conflictId, items: [{ productId: "wm1", qty: 1 }] },
+  });
+  const conflict = await request(fnUrl(env, "stripe-charge-cart"), {
+    method: "POST",
+    headers: user,
+    body: { checkoutAttemptId: conflictId, items: [{ productId: "wm1", qty: 2 }] },
+  });
+  ctx.assert(
+    "same checkout id with a different cart is 409",
+    conflictFirst.status === 200 && conflict.status === 409 && conflict.body?.code === "checkout_conflict",
+    describeResponse(conflict),
+  );
+  if (conflictFirst.body?.retailOrderId) {
+    const conflictRow = await request(
+      `${env.url}/rest/v1/retail_orders?id=eq.${conflictFirst.body.retailOrderId}&select=stripe_payment_intent_id`,
+      { headers: svcHeaders(env) },
+    );
+    const conflictPi = Array.isArray(conflictRow.body) ? conflictRow.body[0]?.stripe_payment_intent_id : null;
+    if (conflictPi) ctx.cancelIds.push(conflictPi);
+  }
+
+  const concurrentId = "44444444-4444-4444-8444-444444444444";
+  const concurrentBody = { checkoutAttemptId: concurrentId, items: [{ productId: "wm1", qty: 1 }] };
+  const [concurrentA, concurrentB] = await Promise.all([
+    request(fnUrl(env, "stripe-charge-cart"), { method: "POST", headers: user, body: concurrentBody }),
+    request(fnUrl(env, "stripe-charge-cart"), { method: "POST", headers: user, body: concurrentBody }),
+  ]);
+  ctx.assert(
+    "concurrent checkout of one id is one order",
+    concurrentA.status === 200 && concurrentB.status === 200
+      && concurrentA.body?.retailOrderId
+      && concurrentA.body.retailOrderId === concurrentB.body?.retailOrderId,
+    describeResponse(concurrentB),
+  );
+  if (concurrentA.body?.retailOrderId) {
+    const concurrentRow = await request(
+      `${env.url}/rest/v1/retail_orders?id=eq.${concurrentA.body.retailOrderId}&select=stripe_payment_intent_id`,
+      { headers: svcHeaders(env) },
+    );
+    const concurrentPi = Array.isArray(concurrentRow.body) ? concurrentRow.body[0]?.stripe_payment_intent_id : null;
+    if (concurrentPi) ctx.cancelIds.push(concurrentPi);
+  }
+
+  const requireFlag = (process.env.REQUIRE_CHECKOUT_ATTEMPT_ID ?? "").trim().toLowerCase();
+  if (requireFlag === "1" || requireFlag === "true") {
+    const missing = await request(fnUrl(env, "stripe-charge-cart"), {
+      method: "POST",
+      headers: user,
+      body: { items: [{ productId: "wm1", qty: 1 }] },
+    });
+    ctx.assert(
+      "flag on rejects a missing checkoutAttemptId",
+      missing.status === 400 && missing.body?.code === "idempotency_key_required",
+      describeResponse(missing),
+    );
+  }
+
   const unknown = await request(fnUrl(env, "stripe-charge-cart"), {
     method: "POST",
     headers: user,

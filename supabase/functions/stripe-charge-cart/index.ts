@@ -1,7 +1,7 @@
 import { priceCartLines, type CartRequestLine, type PricedCartLine } from "../../../packages/utils/src/billing.ts";
 import {
-  checkoutAttemptRequired,
   classifyClaimError,
+  readCheckoutAttemptFlag,
   decideCheckoutAttempt,
   parseCheckoutAttemptId,
   runCartCheckout,
@@ -14,12 +14,17 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 
 // One checkoutAttemptId, one retail order, one PaymentIntent. The id is a
 // UUID the client creates once and sends again on every retry. Build 6 omits
-// it. REQUIRE_CHECKOUT_ATTEMPT_ID is read on every request and defaults off.
+// it. REQUIRE_CHECKOUT_ATTEMPT_ID is read on every request.
+// 1 or true requires the UUID. 0, false, or unset derives a key.
+// Any other value is a misconfiguration: it is logged and the request is 500.
 // While it is off, a missing id is derived inside claim_retail_checkout as
 // drv:<sha256> (user, cart, route, and the last terminal or expired order).
 // That string is the unique key. The Stripe key is cart-<user>-<attempt>.
 // Remove the compat path on 2027-02-01. A malformed id is always 400.
 // Each derived call is counted in private.legacy_checkout_uses.
+const checkoutFlagAtBoot = readCheckoutAttemptFlag(Deno.env.get("REQUIRE_CHECKOUT_ATTEMPT_ID"));
+if (!checkoutFlagAtBoot.ok) console.error(checkoutFlagAtBoot.message);
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
@@ -28,9 +33,14 @@ Deno.serve(async (req) => {
     const body = await req.json() as { items?: CartRequestLine[]; routeId?: string; checkoutAttemptId?: unknown };
     const { data: { user } } = await userClient(req).auth.getUser();
     if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
+    const checkoutFlag = readCheckoutAttemptFlag(Deno.env.get("REQUIRE_CHECKOUT_ATTEMPT_ID"));
+    if (!checkoutFlag.ok) {
+      console.error(checkoutFlag.message);
+      return json({ ok: false, code: "checkout_flag_invalid", message: "Checkout is misconfigured." }, 500);
+    }
     const decision = decideCheckoutAttempt(
       parseCheckoutAttemptId(body.checkoutAttemptId, req.headers.get("Idempotency-Key")),
-      checkoutAttemptRequired(Deno.env.get("REQUIRE_CHECKOUT_ATTEMPT_ID")),
+      checkoutFlag.required,
     );
     if (!decision.ok) return json({ ok: false, code: decision.code, message: decision.message }, 400);
 

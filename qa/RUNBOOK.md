@@ -20,7 +20,7 @@ That sets the event to `failed`, so the next delivery can claim it, and writes a
 
 ## Deploy order for cart checkout (0014)
 
-On hosted, apply `0013_stripe_charge_rejects`, then `0014_cart_checkout_attempt`. Deploy `stripe-charge-cart` only after 0014. The function that ships includes the build-6 compat path. `REQUIRE_CHECKOUT_ATTEMPT_ID` is read on each request and defaults off, so a missing `checkoutAttemptId` is derived inside `claim_retail_checkout`. Do not deploy a function that returns 400 for a missing id.
+On hosted, apply `0013_stripe_charge_rejects`, then `0014_cart_checkout_attempt`. Deploy `stripe-charge-cart` only after 0014. The function that ships includes the build-6 compat path. `REQUIRE_CHECKOUT_ATTEMPT_ID` is read on each request. `1` or `true` requires `checkoutAttemptId`. `0`, `false`, or unset derives a key inside `claim_retail_checkout`. Any other value is logged at startup and every request returns 500 `checkout_flag_invalid`. Do not deploy a function that returns 400 for a missing id while build 6 is still checking out.
 
 B-212 stays open until `REQUIRE_CHECKOUT_ATTEMPT_ID` is on and the compat path is removed. That removal date is 2027-02-01.
 

@@ -14,4 +14,4 @@ The function records the operator on an acknowledged `backend_errors` row and se
 
 ## Cart checkout compat path (0014)
 
-`REQUIRE_CHECKOUT_ATTEMPT_ID` defaults off. The build-6 path that derives a checkout id is removed on 2027-02-01.
+`REQUIRE_CHECKOUT_ATTEMPT_ID` is read on every request. `1` or `true` requires a client UUID. `0`, `false`, or unset derives `drv:<sha256>`. Any other value is logged and checkout returns 500. The derived path is removed on 2027-02-01.
