@@ -2,7 +2,7 @@
 -- mismatch rather than processed, and an unacknowledged row fails the cron check.
 
 begin;
-select plan(33);
+select plan(36);
 
 select has_table('private', 'backend_errors', 'backend_errors exists');
 select has_column('private', 'backend_errors', 'stripe_event_id', 'event id is stored');
@@ -40,6 +40,46 @@ select ok(
     and has_function_privilege('service_role', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)', 'execute')
     and has_function_privilege('service_role', 'public.record_backend_error(text,text,text,jsonb)', 'execute'),
   'only service_role can execute the log functions'
+);
+
+select lives_ok(
+  $$create table if not exists private.backend_errors (
+      id bigint generated always as identity primary key,
+      at timestamptz not null default now(),
+      source text not null,
+      sqlstate text,
+      message text not null,
+      context jsonb not null default '{}'::jsonb,
+      acknowledged_at timestamptz
+    )$$,
+  'creating backend_errors again is a no-op'
+);
+select lives_ok(
+  $$create index if not exists backend_errors_unacked_idx
+      on private.backend_errors (id)
+      where acknowledged_at is null$$,
+  'the unacknowledged index can be created again'
+);
+select lives_ok(
+  $test$
+    do $guard$
+    begin
+      if not exists (
+        select 1 from pg_policy
+        where polname = 'backend_errors_service_role'
+          and polrelid = 'private.backend_errors'::regclass
+      ) then
+        create policy backend_errors_service_role
+          on private.backend_errors
+          for all
+          to service_role
+          using (true)
+          with check (true);
+      end if;
+    end
+    $guard$
+  $test$,
+  'the service_role policy can be created again'
 );
 
 select is(public.raise_if_unacknowledged_backend_errors(), 0, 'an empty log does not fail the check');

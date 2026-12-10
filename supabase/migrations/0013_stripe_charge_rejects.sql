@@ -27,8 +27,9 @@ alter table public.stripe_events drop constraint if exists stripe_events_status_
 alter table public.stripe_events add constraint stripe_events_status_check
   check (status in ('processing', 'processed', 'failed', 'mismatch'));
 
--- Same contract as 0016 and 0017. Whichever migration runs first, these
--- seven columns match. 0016/0017 use CREATE TABLE IF NOT EXISTS too.
+-- 0013 is the only migration that owns this table and record_backend_error.
+-- 0016 and 0017 only keep no-op guards. Every statement below is safe when
+-- the table, index, policy, or function already exists.
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 
@@ -74,12 +75,21 @@ revoke all on table private.backend_errors from public, anon, authenticated;
 grant select, insert, update, delete on table private.backend_errors to service_role;
 grant usage on schema private to service_role;
 
-create policy backend_errors_service_role
-  on private.backend_errors
-  for all
-  to service_role
-  using (true)
-  with check (true);
+do $$
+begin
+  if not exists (
+    select 1 from pg_policy
+    where polname = 'backend_errors_service_role'
+      and polrelid = 'private.backend_errors'::regclass
+  ) then
+    create policy backend_errors_service_role
+      on private.backend_errors
+      for all
+      to service_role
+      using (true)
+      with check (true);
+  end if;
+end $$;
 
 create or replace function private.redact_sensitive(p_text text)
 returns text
