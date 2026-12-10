@@ -1,0 +1,88 @@
+appId: com.rapidual.consumer
+name: Customer core loop
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "Don’t Allow"
+    optional: true
+- tapOn:
+    text: "Don't Allow"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "welcome-login"
+    timeout: 30000
+- tapOn:
+    id: "welcome-login"
+- tapOn:
+    id: "login-email"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "login-password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "home-laundry"
+    timeout: 30000
+- tapOn:
+    id: "home-laundry"
+- runFlow:
+    when:
+      visible:
+        id: "address-addr_home"
+    commands:
+      - tapOn:
+          id: "address-addr_home"
+- runFlow:
+    when:
+      notVisible:
+        id: "address-addr_home"
+    commands:
+      - tapOn:
+          id: "address-add"
+      - tapOn:
+          id: "address-street"
+      - inputText: "100 Fixture Ave"
+      - tapOn:
+          id: "address-city"
+      - inputText: "Santa Ana"
+      - tapOn:
+          id: "address-zip"
+      - inputText: "92701"
+      - hideKeyboard
+      - tapOn:
+          id: "address-save"
+- extendedWaitUntil:
+    visible:
+      id: "wizard-continue"
+    timeout: 15000
+- tapOn:
+    id: "wizard-continue"
+- extendedWaitUntil:
+    visible:
+      id: "schedule-date-open"
+    timeout: 15000
+- tapOn:
+    id: "schedule-date-open"
+- tapOn:
+    id: "wizard-continue"
+- tapOn:
+    id: "wizard-continue"
+- tapOn:
+    id: "wizard-continue"
+- assertVisible:
+    id: "wizard-confirm"
+- tapOn:
+    id: "wizard-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "schedule-success"
+    timeout: 30000
+- assertVisible: "Pickup scheduled"

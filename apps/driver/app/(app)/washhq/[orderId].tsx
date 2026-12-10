@@ -62,7 +62,7 @@ export default function WashOrder() {
           ))}
         </Card>
 
-        {message ? <Text className="text-orange-400 text-sm mt-4">{message}</Text> : null}
+        {message ? <Text testID="ops-message" className="text-orange-400 text-sm mt-4">{message}</Text> : null}
 
         {scanning ? (
           <View className="mt-4">
@@ -72,14 +72,15 @@ export default function WashOrder() {
             />
           </View>
         ) : pickedUp ? (
-          <Button title="Scan bag in" className="mt-4" onPress={() => setScanning(true)} />
+          <Button title="Scan bag in" testID="scan-bag-in" className="mt-4" onPress={() => setScanning(true)} />
         ) : null}
 
         {atPlant > 0 ? (
           <View className="mt-4">
-            <Input label="Bags counted" value={count} onChangeText={(value) => { setCountTouched(true); setCount(value); }} keyboardType="number-pad" />
+            <Input testID="bag-count-input" label="Bags counted" value={count} onChangeText={(value) => { setCountTouched(true); setCount(value); }} keyboardType="number-pad" />
             <Button
               title={busy ? "Recording…" : "Record count and charge"}
+              testID="bag-count-submit"
               loading={busy}
               onPress={() => void run(() => recordCount(orderId, Number(count)))}
             />
@@ -90,7 +91,7 @@ export default function WashOrder() {
         ) : null}
 
         {canWash ? (
-          <Button title="Start wash" variant="secondary" className="mt-4" onPress={() => void run(() => advanceBags(orderId, "washing"))} />
+          <Button title="Start wash" testID="bag-count-result" variant="secondary" className="mt-4" onPress={() => void run(() => advanceBags(orderId, "washing"))} />
         ) : null}
         {canReady ? (
           <Button title="Mark ready for delivery" variant="secondary" className="mt-3" onPress={() => void run(() => advanceBags(orderId, "ready"))} />

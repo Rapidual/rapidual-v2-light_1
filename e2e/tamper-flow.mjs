@@ -1,0 +1,154 @@
+import {
+  anonHeaders,
+  describeResponse,
+  fnUrl,
+  request,
+  stripeApi,
+  svcHeaders,
+  userHeaders,
+} from "./lib.mjs";
+
+/**
+ * Tamper, unsigned webhook, and cart checks against the user created in-process
+ * by the order flow. Does not read a user json from a secrets directory.
+ */
+export async function runTamperFlow(ctx) {
+  if (!ctx.session?.jwt) {
+    ctx.assert("tamper flow", false, "skipped because sign-in did not succeed");
+    return;
+  }
+  const { env, session } = ctx;
+  const user = userHeaders(env, session.jwt);
+
+  const inserted = await request(`${env.url}/rest/v1/orders`, {
+    method: "POST",
+    headers: { ...user, Prefer: "return=representation" },
+    body: {
+      user_id: session.id,
+      bag_count: 2,
+      per_bag_price: 6.5,
+      scheduled_for: new Date(Date.now() + 86_400_000).toISOString(),
+      preferences: {},
+    },
+  });
+  const order = Array.isArray(inserted.body) ? inserted.body[0] : null;
+  ctx.assert("insert tamper order", inserted.status === 201 && Boolean(order?.id), describeResponse(inserted));
+  if (!order?.id) return;
+
+  const patched = await request(`${env.url}/rest/v1/orders?id=eq.${order.id}`, {
+    method: "PATCH",
+    headers: { ...user, Prefer: "return=representation" },
+    body: { paid: true, amount_cents: 1, payment_status: "charged", stripe_payment_intent_id: "pi_fake" },
+  });
+  const stored = await request(
+    `${env.url}/rest/v1/orders?id=eq.${order.id}&select=paid,amount_cents,payment_status,stripe_payment_intent_id`,
+    { headers: svcHeaders(env) },
+  );
+  const db = Array.isArray(stored.body) ? stored.body[0] : null;
+  ctx.assert(
+    "tamper patch leaves the database unchanged",
+    patched.status === 200 &&
+      db?.paid === false &&
+      (db?.amount_cents ?? null) === null &&
+      db?.payment_status === "unpaid" &&
+      (db?.stripe_payment_intent_id ?? null) === null,
+    `patch ${describeResponse(patched)} db ${JSON.stringify(db)}`,
+  );
+
+  const webhook = await request(fnUrl(env, "stripe-webhook"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: env.anon },
+    body: '{"type":"payment_intent.succeeded"}',
+  });
+  ctx.assert("unsigned webhook is rejected", webhook.status === 400, describeResponse(webhook));
+
+  const products = await request(
+    `${env.url}/rest/v1/retail_products?id=eq.wm1&select=id,unit_price_cents`,
+    { headers: svcHeaders(env) },
+  );
+  const milk = Array.isArray(products.body) ? products.body[0] : null;
+  ctx.assert(
+    "catalog price for wm1",
+    products.status === 200 && milk?.unit_price_cents === 348,
+    describeResponse(products),
+  );
+  if (milk?.unit_price_cents !== 348) return;
+
+  const cart = await request(fnUrl(env, "stripe-charge-cart"), {
+    method: "POST",
+    headers: user,
+    body: { items: [{ productId: "wm1", qty: 2, unitPriceCents: 1, price: 0.01 }] },
+  });
+  const expectedCents = 348 * 2;
+  ctx.assert(
+    "cart ignores the client price",
+    cart.status === 200 && cart.body?.ok === true && cart.body?.amountCents === expectedCents,
+    describeResponse(cart),
+  );
+  if (cart.body?.retailOrderId) {
+    const retail = await request(
+      `${env.url}/rest/v1/retail_orders?id=eq.${cart.body.retailOrderId}&select=subtotal_cents,stripe_payment_intent_id`,
+      { headers: svcHeaders(env) },
+    );
+    const retailRow = Array.isArray(retail.body) ? retail.body[0] : null;
+    ctx.assert(
+      "retail order stores the catalog subtotal",
+      retail.status === 200 && retailRow?.subtotal_cents === expectedCents,
+      describeResponse(retail),
+    );
+    if (retailRow?.stripe_payment_intent_id) ctx.cancelIds.push(retailRow.stripe_payment_intent_id);
+  } else if (cart.status === 200) {
+    ctx.assert("retail order stores the catalog subtotal", false, "no retailOrderId");
+  }
+
+  const unknown = await request(fnUrl(env, "stripe-charge-cart"), {
+    method: "POST",
+    headers: user,
+    body: { items: [{ productId: "nonexistent", qty: 1, unitPriceCents: 1 }] },
+  });
+  ctx.assert("unknown product is rejected", unknown.status === 400, describeResponse(unknown));
+
+  const noAuth = await request(fnUrl(env, "stripe-charge-cart"), {
+    method: "POST",
+    headers: anonHeaders(env),
+    body: { items: [{ productId: "wm1", qty: 1 }] },
+  });
+  ctx.assert("cart without a session is rejected", noAuth.status === 401, describeResponse(noAuth));
+
+  const methods = await request(fnUrl(env, "stripe-payment-methods"), {
+    method: "POST",
+    headers: user,
+    body: { action: "list" },
+  });
+  ctx.assert(
+    "payment methods list",
+    methods.status === 200 && methods.body?.ok === true && Array.isArray(methods.body?.cards),
+    describeResponse(methods),
+  );
+
+  const push = await request(fnUrl(env, "send-push"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: env.anon },
+    body: {},
+  });
+  ctx.assert("send-push without the secret is rejected", push.status === 403, describeResponse(push));
+
+  const retired = await request(fnUrl(env, "stripe-charge-bag"), {
+    method: "POST",
+    headers: user,
+    body: {},
+  });
+  const retiredOk = retired.status === 404 || retired.status === 410;
+  ctx.assert(
+    "stripe-charge-bag does not charge",
+    retiredOk && retired.body?.ok !== true && !retired.body?.paymentIntentId,
+    describeResponse(retired),
+  );
+
+  // Drop any PaymentIntent the retired endpoint might have created.
+  const leaked = retired.body?.paymentIntentId;
+  if (typeof leaked === "string" && leaked.startsWith("pi_")) {
+    const cancel = await stripeApi(ctx, `/payment_intents/${leaked}/cancel`, { method: "POST" });
+    ctx.assert("canceled unexpected charge-bag intent", cancel.status < 300, `status ${cancel.status}`);
+  }
+}

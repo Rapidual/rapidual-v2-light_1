@@ -46,6 +46,7 @@ export default function Welcome() {
           title="I already have an account"
           variant="ghost"
           className="mt-1"
+          testID="welcome-login"
           onPress={() => router.push("/(auth)/login")}
         />
 

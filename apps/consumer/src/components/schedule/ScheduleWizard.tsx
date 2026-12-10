@@ -105,6 +105,15 @@ export function ScheduleWizard() {
     setSelectedDate(null);
   }, [route?.id]);
 
+  let firstOpenIso: string | null = null;
+  for (const day of dates) {
+    const iso = day.toISOString();
+    if (!slotStatus(committed[iso] ?? committedFor(iso)).full) {
+      firstOpenIso = iso;
+      break;
+    }
+  }
+
   const quote = pickupQuote(bagCount);
   // Same cents formula the server charges after the bag count. This number is an estimate.
   const charge = quoteLaundryCharge(bagCount, rush, appliedPromoCode);
@@ -239,7 +248,7 @@ export function ScheduleWizard() {
           <View className="w-20 h-20 rounded-full bg-success/15 items-center justify-center">
             <Ionicons name="checkmark" size={42} color={colors.success} />
           </View>
-          <Text variant="title" className="mt-6 text-center">
+          <Text variant="title" testID="schedule-success" className="mt-6 text-center">
             Pickup scheduled
           </Text>
           <Text variant="label" className="mt-2 text-center leading-6">
@@ -295,7 +304,7 @@ export function ScheduleWizard() {
               const selected = a.id === addressId;
               const aRoute = OC_ROUTES.find((r) => r.id === a.routeId);
               return (
-                <Pressable key={a.id} onPress={() => setAddressId(a.id)}>
+                <Pressable key={a.id} testID={`address-${a.id}`} onPress={() => setAddressId(a.id)}>
                   <Card elevated={selected} className={selected ? "border-orange-500" : ""}>
                     <View className="flex-row items-center">
                       <Ionicons
@@ -318,6 +327,7 @@ export function ScheduleWizard() {
               );
             })}
             <Pressable
+              testID="address-add"
               onPress={() => setAdding(true)}
               className="rounded-2xl border border-dashed border-navy-500 p-4 flex-row items-center justify-center active:opacity-80"
             >
@@ -334,14 +344,14 @@ export function ScheduleWizard() {
                 <Chip key={l} label={l} selected={draft.label === l} onPress={() => setDraft((d) => ({ ...d, label: l }))} />
               ))}
             </View>
-            <Input label="Street address" value={draft.line1} onChangeText={(t) => setDraft((d) => ({ ...d, line1: t }))} placeholder="123 Main St" />
-            <Input label="City" value={draft.city} onChangeText={(t) => setDraft((d) => ({ ...d, city: t }))} placeholder="Santa Ana" />
-            <Input label="ZIP" value={draft.zip} onChangeText={(t) => setDraft((d) => ({ ...d, zip: t }))} placeholder="92705" keyboardType="number-pad" />
+            <Input testID="address-street" label="Street address" value={draft.line1} onChangeText={(t) => setDraft((d) => ({ ...d, line1: t }))} placeholder="123 Main St" />
+            <Input testID="address-city" label="City" value={draft.city} onChangeText={(t) => setDraft((d) => ({ ...d, city: t }))} placeholder="Santa Ana" />
+            <Input testID="address-zip" label="ZIP" value={draft.zip} onChangeText={(t) => setDraft((d) => ({ ...d, zip: t }))} placeholder="92705" keyboardType="number-pad" />
             <Text variant="caption" className="mb-4">
               We'll match this address to the nearest Rapidual route automatically.
             </Text>
-            {addressError ? <Text className="text-danger text-sm mb-3">{addressError}</Text> : null}
-            <Button title="Save address" onPress={() => void saveNewAddress()} />
+            {addressError ? <Text testID="address-error" className="text-danger text-sm mb-3">{addressError}</Text> : null}
+            <Button title="Save address" testID="address-save" onPress={() => void saveNewAddress()} />
             <Button title="Cancel" variant="ghost" className="mt-1" onPress={() => setAdding(false)} />
           </View>
         )}
@@ -369,7 +379,7 @@ export function ScheduleWizard() {
                 const selected = iso === selectedDate;
                 const slot = slotStatus(committed[iso] ?? committedFor(iso));
                 return (
-                  <Pressable key={iso} disabled={slot.full} onPress={() => setSelectedDate(iso)} style={{ opacity: slot.full ? 0.5 : 1 }}>
+                  <Pressable key={iso} testID={iso === firstOpenIso ? "schedule-date-open" : undefined} disabled={slot.full} onPress={() => setSelectedDate(iso)} style={{ opacity: slot.full ? 0.5 : 1 }}>
                     <Card elevated={selected} className={selected ? "border-orange-500" : ""}>
                       <View className="flex-row items-center">
                         <Ionicons
@@ -592,7 +602,7 @@ export function ScheduleWizard() {
       {/* Footer */}
       {step < 5 && !(step === 0 && adding) ? (
         <View className="px-5 pb-4 pt-3 bg-navy-800 border-t border-navy-500">
-          {payError ? <Text className="text-danger text-sm mb-2 text-center">{payError}</Text> : null}
+          {payError ? <Text testID="schedule-pay-error" className="text-danger text-sm mb-2 text-center">{payError}</Text> : null}
           {step >= 2 ? (
             <View className="flex-row items-center justify-between mb-2">
               <Text variant="caption" className="text-ink-muted">
@@ -602,9 +612,9 @@ export function ScheduleWizard() {
             </View>
           ) : null}
           {step < 4 ? (
-            <Button title="Continue" disabled={!canContinue} onPress={() => setStep((s) => s + 1)} />
+            <Button title="Continue" testID="wizard-continue" disabled={!canContinue} onPress={() => setStep((s) => s + 1)} />
           ) : (
-            <Button title="Schedule pickup" loading={submitting} onPress={confirm} />
+            <Button title="Schedule pickup" testID="wizard-confirm" loading={submitting} onPress={confirm} />
           )}
         </View>
       ) : null}

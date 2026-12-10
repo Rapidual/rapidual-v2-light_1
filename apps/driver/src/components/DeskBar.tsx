@@ -32,6 +32,7 @@ export function DeskBar({ current }: { current: Desk }) {
         return (
           <Pressable
             key={item.id}
+            testID={`desk-${item.id}`}
             onPress={() => {
               setDesk(item.id);
               if (item.id !== current) router.push(DEST[item.id]);

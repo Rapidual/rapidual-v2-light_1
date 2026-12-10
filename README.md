@@ -123,15 +123,19 @@ stub pending the commerce/Stripe wiring.
 
 ## Tests & CI
 
-Vitest covers the pure packages (the dual-load optimizer, utils, route matching).
-
 ```bash
-pnpm test                              # vitest — 46 tests, including payment rules
-pnpm --filter @rapidual/consumer test  # Jest smoke tests for the consumer app
+pnpm lint                              # ESLint 9 flat config in both apps
 pnpm typecheck                         # turbo: shared packages and both apps
+pnpm test                              # vitest, including payment rules
+pnpm --filter @rapidual/consumer test  # Jest smoke tests for the consumer app
+pnpm --filter @rapidual/driver test    # Jest tests for the driver app
+supabase test db --local               # pgTAP in supabase/tests (local database only)
+pnpm e2e                               # hosted Supabase + Stripe test mode; see e2e/README.md
+maestro test maestro/customer-core.yaml
+maestro test maestro/driver-core.yaml  # simulator builds; see maestro/README.md
 ```
 
-`.github/workflows/ci.yml` runs `pnpm install`, `pnpm typecheck`, Vitest, and the consumer Jest smoke tests on every pull request. A separate job starts a local database and runs the pgTAP file in `supabase/tests`. That job does not link or push to the hosted project.
+`.github/workflows/ci.yml` runs lint, typecheck, Vitest, and the consumer Jest smoke tests on every pull request. A pgTAP job starts a local database and does not link the hosted project. The hosted e2e job runs the same script nightly (`15 7 * * *` UTC) and on pull requests, and skips with a notice when its secrets are absent. Maestro is not in CI.
 
 ## Live driver location tracking
 
