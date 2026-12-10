@@ -130,9 +130,6 @@ export default function Manifest() {
             <Text variant="title" className="mt-1">{manifest.routeName}</Text>
           </View>
           <View className="flex-row gap-2">
-            <Pressable onPress={() => router.push("/(app)/earnings")} accessibilityRole="button" accessibilityLabel="Earnings" testID="driver-earnings" className="w-14 h-14 rounded-full bg-surface border border-line items-center justify-center">
-              <Ionicons name="cash-outline" size={22} color={colors.ink} />
-            </Pressable>
             <Pressable onPress={() => router.push("/(app)/dispatch")} accessibilityRole="button" accessibilityLabel="Dispatch" testID="driver-dispatch" className="w-14 h-14 rounded-full bg-surface border border-line items-center justify-center">
               <Ionicons name="grid-outline" size={22} color={colors.ink} />
             </Pressable>
