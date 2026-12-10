@@ -3,6 +3,9 @@ import type { PricedCartLine } from "./billing";
 import {
   cartCheckoutFingerprint,
   cartStripeIdempotencyKey,
+  checkoutAttemptRequired,
+  decideCheckoutAttempt,
+  legacyCheckoutKey,
   parseCheckoutAttemptId,
   runCartCheckout,
   type CartCheckoutIo,
@@ -141,6 +144,61 @@ describe("parseCheckoutAttemptId", () => {
     expect(cartStripeIdempotencyKey(USER, ATTEMPT, 2)).toBe(`cart-${USER}-${ATTEMPT}-2`);
     expect(cartStripeIdempotencyKey("other", ATTEMPT, 1)).not.toBe(cartStripeIdempotencyKey(USER, ATTEMPT, 1));
     expect(cartCheckoutFingerprint([LINE])).toBe("wm1:2:348");
+  });
+});
+
+describe("legacy checkout key", () => {
+  it("turns the flag on only when it is set", () => {
+    expect(checkoutAttemptRequired(undefined)).toBe(false);
+    expect(checkoutAttemptRequired("")).toBe(false);
+    expect(checkoutAttemptRequired("0")).toBe(false);
+    expect(checkoutAttemptRequired("1")).toBe(true);
+    expect(checkoutAttemptRequired("true")).toBe(true);
+  });
+
+  it("rejects a missing id only when enforcement is on", () => {
+    const missing = parseCheckoutAttemptId(undefined, null);
+    expect(decideCheckoutAttempt(missing, false)).toEqual({ ok: true, mode: "legacy" });
+    expect(decideCheckoutAttempt(missing, true)).toMatchObject({
+      ok: false,
+      code: "idempotency_key_required",
+    });
+    expect(decideCheckoutAttempt(parseCheckoutAttemptId(ATTEMPT, null), false)).toEqual({
+      ok: true,
+      mode: "client",
+      id: ATTEMPT,
+    });
+  });
+
+  it("derives one key from the user, the cart, and the version", async () => {
+    const first = await legacyCheckoutKey(USER, [LINE], "0", null);
+    const again = await legacyCheckoutKey(USER, [LINE], "0", null);
+    const nextPurchase = await legacyCheckoutKey(USER, [LINE], "ord_paid", null);
+    expect(first).toBe(again);
+    expect(first.startsWith("legacy:")).toBe(true);
+    expect(nextPurchase).not.toBe(first);
+    expect(cartStripeIdempotencyKey(USER, first, 1)).toBe(first);
+  });
+
+  it("charges a legacy double submit once and a client retry once", async () => {
+    const mem = memoryIo();
+    const legacyId = await legacyCheckoutKey(USER, [LINE], "0", null);
+    const legacyInput = { ...base, attemptId: legacyId };
+    const first = await runCartCheckout(legacyInput, mem.io);
+    const second = await runCartCheckout(legacyInput, mem.io);
+    expect(first.ok && second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+    expect(second.retailOrderId).toBe(first.retailOrderId);
+    expect(second.paymentIntentId).toBe(first.paymentIntentId);
+    expect(mem.creates()).toBe(1);
+
+    const client = await runCartCheckout(base, mem.io);
+    const clientRetry = await runCartCheckout(base, mem.io);
+    expect(client.ok && clientRetry.ok).toBe(true);
+    if (!client.ok || !clientRetry.ok) return;
+    expect(clientRetry.paymentIntentId).toBe(client.paymentIntentId);
+    expect(mem.creates()).toBe(2);
+    expect(mem.orders.size).toBe(2);
   });
 });
 

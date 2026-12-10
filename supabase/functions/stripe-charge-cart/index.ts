@@ -1,5 +1,9 @@
 import { priceCartLines, type CartRequestLine, type PricedCartLine } from "../../../packages/utils/src/billing.ts";
 import {
+  cartCheckoutFingerprint,
+  checkoutAttemptRequired,
+  decideCheckoutAttempt,
+  legacyCheckoutKey,
   parseCheckoutAttemptId,
   runCartCheckout,
   type CheckoutOrder,
@@ -10,8 +14,12 @@ import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
 // One checkoutAttemptId, one retail order, one PaymentIntent. The id is a
-// UUID the client creates once and sends again on every retry. Missing ids
-// are rejected so an old client cannot open two PaymentIntents.
+// UUID the client creates once and sends again on every retry. Build 6 omits
+// it. Unless REQUIRE_CHECKOUT_ATTEMPT_ID is 1 or true, a missing id becomes
+// legacy:<sha256> of the user, the priced cart, and the previous settled order
+// for that cart (or 0). That string is the unique key and the Stripe
+// idempotency key, so a double tap still creates one PaymentIntent.
+// Each legacy call is counted in private.legacy_checkout_uses.
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
@@ -20,13 +28,11 @@ Deno.serve(async (req) => {
     const body = await req.json() as { items?: CartRequestLine[]; routeId?: string; checkoutAttemptId?: unknown };
     const { data: { user } } = await userClient(req).auth.getUser();
     if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
-    const attempt = parseCheckoutAttemptId(body.checkoutAttemptId, req.headers.get("Idempotency-Key"));
-    if (!attempt.ok) {
-      const message = attempt.code === "idempotency_key_required"
-        ? "Send checkoutAttemptId, a UUID you reuse if this checkout is retried."
-        : "checkoutAttemptId must be one UUID for this checkout.";
-      return json({ ok: false, code: attempt.code, message }, 400);
-    }
+    const decision = decideCheckoutAttempt(
+      parseCheckoutAttemptId(body.checkoutAttemptId, req.headers.get("Idempotency-Key")),
+      checkoutAttemptRequired(Deno.env.get("REQUIRE_CHECKOUT_ATTEMPT_ID")),
+    );
+    if (!decision.ok) return json({ ok: false, code: decision.code, message: decision.message }, 400);
 
     const items = body.items;
     const ids = [...new Set((items ?? []).map((l) => l?.productId).filter((id): id is string => typeof id === "string" && id.length > 0))];
@@ -48,11 +54,25 @@ Deno.serve(async (req) => {
     if (pending) return pending;
 
     const customer = await ensureCustomer(user.id, user.email ?? undefined);
+    const routeId = typeof body.routeId === "string" ? body.routeId : null;
+    let attemptId: string;
+    if (decision.mode === "client") {
+      attemptId = decision.id;
+    } else {
+      const version = await legacyCartVersion(user.id, cartCheckoutFingerprint(priced.items));
+      if (version === null) return json({ ok: false, message: "Could not start the checkout. Retry." }, 500);
+      attemptId = await legacyCheckoutKey(user.id, priced.items, version, routeId);
+      const { error: noted } = await adminClient.rpc("note_legacy_checkout", {
+        p_user: user.id,
+        p_attempt: attemptId,
+      });
+      if (noted) console.error("legacy checkout was not recorded", noted);
+    }
     const result = await runCartCheckout({
       userId: user.id,
-      attemptId: attempt.id,
+      attemptId,
       customerId: customer,
-      routeId: typeof body.routeId === "string" ? body.routeId : null,
+      routeId,
       subtotalCents: priced.subtotalCents,
       items: priced.items,
     }, checkoutIo(user.id));
@@ -70,6 +90,19 @@ Deno.serve(async (req) => {
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });
+
+async function legacyCartVersion(userId: string, fingerprint: string): Promise<string | null> {
+  const { data, error } = await adminClient.from("retail_orders")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("checkout_fingerprint", fingerprint)
+    .neq("status", "pending_payment")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) return null;
+  return typeof data?.id === "string" ? data.id : "0";
+}
 
 function checkoutIo(userId: string) {
   return {

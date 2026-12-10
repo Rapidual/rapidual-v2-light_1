@@ -5,18 +5,39 @@
 -- The client sends checkoutAttemptId (UUID v4) once per checkout and reuses
 -- it on every retry. It is unique per user. The Stripe idempotency key is
 -- cart-<user>-<attempt>, plus a suffix only after that PaymentIntent is
--- canceled. A missing or malformed id is rejected and nothing is inserted.
--- Older app builds that do not send the id get 400 until they do.
+-- canceled. A malformed id is rejected and nothing is inserted.
+--
+-- Build 6 omits the id. The edge function stores legacy:<sha256> of the user,
+-- the priced cart, and the previous settled order for that cart (or 0). That
+-- same string is the Stripe idempotency key. REQUIRE_CHECKOUT_ATTEMPT_ID is
+-- off unless set to 1 or true; only then is a missing id a 400.
+-- Each legacy call inserts private.legacy_checkout_uses so we can see when
+-- those builds stop calling.
 --
 -- Rollback: supabase/rollbacks/0014_cart_checkout_attempt.sql
 
 alter table public.retail_orders
-  add column if not exists checkout_attempt_id uuid,
+  add column if not exists checkout_attempt_id text,
   add column if not exists checkout_fingerprint text,
   add column if not exists checkout_pi_attempt integer not null default 1;
 
+-- An earlier draft of this migration used uuid. A legacy key is not a uuid.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'retail_orders'
+      and column_name = 'checkout_attempt_id'
+      and udt_name = 'uuid'
+  ) then
+    alter table public.retail_orders
+      alter column checkout_attempt_id type text using checkout_attempt_id::text;
+  end if;
+end $$;
+
 comment on column public.retail_orders.checkout_attempt_id is
-  'Client-generated UUID for one checkout. Reused on retry. Null on rows created before 0014.';
+  'Client UUID, or legacy:<sha256> when the app omits checkoutAttemptId. Null on rows created before 0014.';
 
 create unique index if not exists retail_orders_user_checkout_attempt_uidx
   on public.retail_orders (user_id, checkout_attempt_id)
@@ -62,9 +83,11 @@ begin
 end;
 $$;
 
+drop function if exists public.claim_retail_checkout(uuid, uuid, text, integer, text, jsonb);
+
 create or replace function public.claim_retail_checkout(
   p_user uuid,
-  p_attempt uuid,
+  p_attempt text,
   p_route text,
   p_subtotal integer,
   p_fingerprint text,
@@ -84,7 +107,8 @@ begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'retail checkout is service-role only' using errcode = '42501';
   end if;
-  if p_user is null or p_attempt is null or p_fingerprint is null or btrim(p_fingerprint) = '' then
+  if p_user is null or p_attempt is null or btrim(p_attempt) = '' or length(p_attempt) > 80
+     or p_fingerprint is null or btrim(p_fingerprint) = '' then
     return jsonb_build_object('outcome', 'invalid');
   end if;
   if p_subtotal is null or p_subtotal < 50 or jsonb_typeof(p_items) <> 'array' then
@@ -214,9 +238,45 @@ begin
 end;
 $$;
 
-revoke all on function public.claim_retail_checkout(uuid, uuid, text, integer, text, jsonb) from public, anon, authenticated;
+create schema if not exists private;
+
+create table if not exists private.legacy_checkout_uses (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  user_id uuid not null,
+  attempt_id text not null
+);
+
+comment on table private.legacy_checkout_uses is
+  'One row per build-6 cart checkout that omitted checkoutAttemptId. Empty means those apps are gone.';
+
+alter table private.legacy_checkout_uses enable row level security;
+revoke all on table private.legacy_checkout_uses from public, anon, authenticated;
+grant select, insert on table private.legacy_checkout_uses to service_role;
+
+create or replace function public.note_legacy_checkout(p_user uuid, p_attempt text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'retail checkout is service-role only' using errcode = '42501';
+  end if;
+  if p_user is null or p_attempt is null or btrim(p_attempt) = '' then
+    return;
+  end if;
+  insert into private.legacy_checkout_uses (user_id, attempt_id)
+  values (p_user, left(btrim(p_attempt), 80));
+end;
+$$;
+
+revoke all on function public.claim_retail_checkout(uuid, text, text, integer, text, jsonb) from public, anon, authenticated;
 revoke all on function public.attach_retail_payment_intent(uuid, uuid, text) from public, anon, authenticated;
 revoke all on function public.note_canceled_retail_payment(uuid, uuid) from public, anon, authenticated;
-grant execute on function public.claim_retail_checkout(uuid, uuid, text, integer, text, jsonb) to service_role;
+revoke all on function public.note_legacy_checkout(uuid, text) from public, anon, authenticated;
+grant execute on function public.claim_retail_checkout(uuid, text, text, integer, text, jsonb) to service_role;
 grant execute on function public.attach_retail_payment_intent(uuid, uuid, text) to service_role;
 grant execute on function public.note_canceled_retail_payment(uuid, uuid) to service_role;
+grant execute on function public.note_legacy_checkout(uuid, text) to service_role;

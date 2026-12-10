@@ -1,7 +1,7 @@
 -- pgTAP for migration 0014. One (user, checkout attempt) pair, one retail order.
 
 begin;
-select plan(15);
+select plan(19);
 
 select has_column('public', 'retail_orders', 'checkout_attempt_id', 'checkout attempt id is stored');
 select ok(
@@ -15,9 +15,9 @@ select ok(
   'one checkout attempt per user'
 );
 select ok(
-  not has_function_privilege('anon', 'public.claim_retail_checkout(uuid,uuid,text,integer,text,jsonb)', 'execute')
-    and not has_function_privilege('authenticated', 'public.claim_retail_checkout(uuid,uuid,text,integer,text,jsonb)', 'execute')
-    and has_function_privilege('service_role', 'public.claim_retail_checkout(uuid,uuid,text,integer,text,jsonb)', 'execute'),
+  not has_function_privilege('anon', 'public.claim_retail_checkout(uuid,text,text,integer,text,jsonb)', 'execute')
+    and not has_function_privilege('authenticated', 'public.claim_retail_checkout(uuid,text,text,integer,text,jsonb)', 'execute')
+    and has_function_privilege('service_role', 'public.claim_retail_checkout(uuid,text,text,integer,text,jsonb)', 'execute'),
   'only service_role can claim a checkout'
 );
 
@@ -96,6 +96,41 @@ select is(
   'created',
   'another user can use the same attempt id'
 );
+select is(
+  (public.claim_retail_checkout(
+    'c1411111-1111-4111-8111-111111111111',
+    'legacy:abc123',
+    null, 696, 'wm1:2:348',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'outcome'),
+  'created',
+  'a legacy server key creates one order'
+);
+select is(
+  (public.claim_retail_checkout(
+    'c1411111-1111-4111-8111-111111111111',
+    'legacy:abc123',
+    null, 696, 'wm1:2:348',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'outcome'),
+  'existing',
+  'the same legacy key returns that order'
+);
+select public.note_legacy_checkout('c1411111-1111-4111-8111-111111111111', 'legacy:abc123');
+select public.note_legacy_checkout('c1411111-1111-4111-8111-111111111111', 'legacy:abc123');
+select is(
+  (select count(*)::int from private.legacy_checkout_uses),
+  2,
+  'each legacy checkout is counted'
+);
+set local role authenticated;
+select throws_ok(
+  $$select public.note_legacy_checkout('c1411111-1111-4111-8111-111111111111', 'legacy:abc123')$$,
+  '42501',
+  'permission denied for function note_legacy_checkout',
+  'a member cannot record a legacy checkout'
+);
+reset role;
 
 select throws_ok(
   $$insert into public.retail_orders (user_id, subtotal_cents, checkout_attempt_id)

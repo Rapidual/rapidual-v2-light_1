@@ -30,9 +30,12 @@ begin
 end;
 $$;
 
+drop function if exists public.note_legacy_checkout(uuid, text);
 drop function if exists public.note_canceled_retail_payment(uuid, uuid);
 drop function if exists public.attach_retail_payment_intent(uuid, uuid, text);
+drop function if exists public.claim_retail_checkout(uuid, text, text, integer, text, jsonb);
 drop function if exists public.claim_retail_checkout(uuid, uuid, text, integer, text, jsonb);
+drop table if exists private.legacy_checkout_uses;
 
 drop index if exists public.retail_orders_user_checkout_attempt_uidx;
 drop index if exists public.retail_orders_abandoned_pending_idx;

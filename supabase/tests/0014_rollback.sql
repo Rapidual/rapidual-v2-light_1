@@ -1,7 +1,7 @@
 -- Applies the 0014 rollback. Mirrored by 0014_rollback_body.sqlinc.
 
 begin;
-select plan(4);
+select plan(6);
 
 \ir 0014_rollback_body.sqlinc
 
@@ -12,6 +12,12 @@ select hasnt_function(
   array['uuid', 'uuid', 'text', 'integer', 'text', 'jsonb'],
   'claim_retail_checkout is gone'
 );
+select hasnt_function(
+  'public', 'claim_retail_checkout',
+  array['uuid', 'text', 'text', 'integer', 'text', 'jsonb'],
+  'the text claim_retail_checkout is gone'
+);
+select hasnt_table('private', 'legacy_checkout_uses', 'the legacy checkout counter is gone');
 select has_function('public', 'protect_retail_payment_fields', 'the retail payment guard remains');
 
 select * from finish();

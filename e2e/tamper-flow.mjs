@@ -75,16 +75,32 @@ export async function runTamperFlow(ctx) {
   if (milk?.unit_price_cents !== 348) return;
 
   const checkoutAttemptId = "11111111-1111-4111-8111-111111111111";
-  const missingKey = await request(fnUrl(env, "stripe-charge-cart"), {
+  const legacyBody = { items: [{ productId: "wm1", qty: 1 }] };
+  const legacy = await request(fnUrl(env, "stripe-charge-cart"), {
     method: "POST",
     headers: user,
-    body: { items: [{ productId: "wm1", qty: 1 }] },
+    body: legacyBody,
+  });
+  const legacyRetry = await request(fnUrl(env, "stripe-charge-cart"), {
+    method: "POST",
+    headers: user,
+    body: legacyBody,
   });
   ctx.assert(
-    "cart without checkoutAttemptId is rejected",
-    missingKey.status === 400 && missingKey.body?.code === "idempotency_key_required",
-    describeResponse(missingKey),
+    "legacy cart double submit is one charge",
+    legacy.status === 200 && legacyRetry.status === 200
+      && legacy.body?.retailOrderId
+      && legacy.body.retailOrderId === legacyRetry.body?.retailOrderId,
+    describeResponse(legacyRetry),
   );
+  if (legacy.body?.retailOrderId) {
+    const legacyRow = await request(
+      `${env.url}/rest/v1/retail_orders?id=eq.${legacy.body.retailOrderId}&select=stripe_payment_intent_id`,
+      { headers: svcHeaders(env) },
+    );
+    const legacyPi = Array.isArray(legacyRow.body) ? legacyRow.body[0]?.stripe_payment_intent_id : null;
+    if (legacyPi) ctx.cancelIds.push(legacyPi);
+  }
 
   const cart = await request(fnUrl(env, "stripe-charge-cart"), {
     method: "POST",
