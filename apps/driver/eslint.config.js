@@ -7,6 +7,22 @@ module.exports = defineConfig([
     ignores: ["node_modules/**", ".expo/**", "dist/**", "web-build/**", "android/**", "ios/**", "coverage/**"],
   },
   {
+    files: ["**/__tests__/**/*.{js,jsx,ts,tsx}", "jest.setup.js", "jest.config.js", "jest.*.js"],
+    languageOptions: {
+      globals: {
+        describe: "readonly",
+        it: "readonly",
+        test: "readonly",
+        expect: "readonly",
+        jest: "readonly",
+        beforeEach: "readonly",
+        afterEach: "readonly",
+        beforeAll: "readonly",
+        afterAll: "readonly",
+      },
+    },
+  },
+  {
     settings: {
       "import/resolver": {
         typescript: { project: "./tsconfig.json" },

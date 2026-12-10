@@ -128,6 +128,7 @@ pnpm lint                              # ESLint 9 flat config in both apps
 pnpm typecheck                         # turbo: shared packages and both apps
 pnpm test                              # vitest, including payment rules
 pnpm --filter @rapidual/consumer test  # Jest smoke tests for the consumer app
+pnpm --filter @rapidual/driver test    # Jest tests for the driver app
 supabase test db --local               # pgTAP in supabase/tests (local database only)
 pnpm e2e                               # hosted Supabase + Stripe test mode; see e2e/README.md
 maestro test maestro/customer-core.yaml

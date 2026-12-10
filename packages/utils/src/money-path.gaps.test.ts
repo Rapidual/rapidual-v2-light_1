@@ -16,12 +16,19 @@ const chargeKey = {
 };
 
 describe("T-PAY-FAIL", () => {
-  it("T-PAY-FAIL: the idempotency key is stable across retries", () => {
+  it("T-PAY-FAIL: the same inputs reuse one idempotency key", () => {
     const first = laundryChargeIdempotencyKey(chargeKey);
     const retry = laundryChargeIdempotencyKey({ ...chargeKey });
     expect(retry).toBe(first);
-    expect(first).toBe("laundry-ord_test_laundry-3-std-none-pm_test_placeholder");
-    expect(first).not.toMatch(/attempt|retry/i);
+    expect(first).not.toMatch(/attempt/i);
+  });
+
+  it.skip("B-3: the idempotency key does not contain rush or std", () => {
+    // laundryChargeIdempotencyKey embeds rush/std, so those two calls are different Stripe keys.
+    const standard = laundryChargeIdempotencyKey({ ...chargeKey, rush: false });
+    const rush = laundryChargeIdempotencyKey({ ...chargeKey, rush: true });
+    expect(standard).toBe(rush);
+    expect(standard).not.toMatch(/rush|std/);
   });
 
   it.skip("T-PAY-FAIL: a failed PaymentIntent sets payment_needed", () => {

@@ -31,6 +31,8 @@ jobs:
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
+      - name: Driver tests
+        run: pnpm --filter @rapidual/driver test -- --ci
 
   # Local Postgres only. Do not pass --linked and do not set SUPABASE_ACCESS_TOKEN:
   # this job must not touch the hosted project.

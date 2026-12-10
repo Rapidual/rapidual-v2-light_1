@@ -1,6 +1,6 @@
-import { decideSetupIntent, decideSucceededCharge, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
+import { handleStripeWebhook } from "../../../packages/utils/src/edge/handlers.ts";
+import type { ExpectedOrderPayment, ExpectedSetup } from "../../../packages/utils/src/billing.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
-import { chargeView, setupView } from "../_shared/stripeView.ts";
 
 // Stripe is the source of truth for settlement. The signature is checked
 // first. A succeeded PaymentIntent marks an order paid only when its id,
@@ -9,122 +9,55 @@ import { chargeView, setupView } from "../_shared/stripeView.ts";
 // point itself at a different order.
 
 Deno.serve(async (req) => {
-  const signature = req.headers.get("stripe-signature");
-  const secret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
-  if (!signature || !secret) return new Response("Missing signature", { status: 400 });
-
-  let event;
-  try {
-    event = await stripe.webhooks.constructEventAsync(
-      await req.text(), signature, secret, undefined, cryptoProvider,
-    );
-  } catch (e) {
-    return new Response(`Signature verification failed: ${e instanceof Error ? e.message : e}`, { status: 400 });
-  }
-
-  if (event.type === "setup_intent.succeeded") {
-    const si = event.data.object as {
-      id: string; status: string; customer: unknown; payment_method: unknown;
-      metadata?: Record<string, string> | null;
-    };
-    const view = setupView(si);
-    if (view.metadata.kind !== "laundry_setup" || !view.metadata.order_id) {
-      return jsonReceived(false);
-    }
-    const expected = await loadSetup(view.metadata.order_id);
-    const decision = decideSetupIntent(view, expected);
-    if (decision.action === "save" && expected) {
+  const result = await handleStripeWebhook(await req.text(), req.headers.get("stripe-signature"), {
+    webhookSecret: Deno.env.get("STRIPE_WEBHOOK_SECRET") ?? null,
+    constructEvent: (rawBody, signature, secret) =>
+      stripe.webhooks.constructEventAsync(rawBody, signature, secret, undefined, cryptoProvider) as never,
+    loadSetup,
+    saveSetup: async (orderId, userId, paymentMethodId) => {
       const { error } = await adminClient.from("orders").update({
-        stripe_payment_method_id: decision.paymentMethodId,
+        stripe_payment_method_id: paymentMethodId,
         payment_status: "method_saved",
-      }).eq("id", expected.orderId).eq("user_id", expected.userId).neq("payment_status", "charged");
-      if (error) {
-        console.error("setup_intent save failed", error.message, si.id);
-        return new Response(JSON.stringify({ received: true, applied: false }), { status: 500, headers: { "Content-Type": "application/json" } });
-      }
-      return jsonReceived(true);
-    }
-    console.error("setup_intent not applied", decision.action === "reject" ? decision.reason : decision.action, si.id);
-    return jsonReceived(false);
-  }
-
-  if (event.type === "payment_intent.succeeded") {
-    const pi = event.data.object as {
-      id: string; amount: number; amount_received?: number | null; currency: string;
-      customer: unknown; metadata?: Record<string, string> | null;
-    };
-    const view = chargeView(pi);
-    const kind = view.metadata.kind || "bags";
-    const applied = await settle(kind, view);
-    if (!applied.ok) {
-      console.error("payment_intent not applied", applied.reason, pi.id);
-      if (applied.retry) {
-        return new Response(JSON.stringify({ received: true, applied: false }), { status: 500, headers: { "Content-Type": "application/json" } });
-      }
-    }
-    return jsonReceived(applied.ok);
-  }
-
-  return jsonReceived(false);
-});
-
-function jsonReceived(applied: boolean) {
-  return new Response(JSON.stringify({ received: true, applied }), {
+      }).eq("id", orderId).eq("user_id", userId).neq("payment_status", "charged");
+      return error?.message ?? null;
+    },
+    loadLaundry,
+    markBagsPaid: async (orderId, paymentIntentId) => {
+      const { error } = await adminClient.from("orders").update({
+        paid: true,
+        payment_status: "charged",
+        stripe_payment_intent_id: paymentIntentId,
+      }).eq("id", orderId).eq("stripe_payment_intent_id", paymentIntentId);
+      return error?.message ?? null;
+    },
+    markTipPaid: async (orderId, paymentIntentId, tipCents) => {
+      const { error } = await adminClient.from("orders").update({
+        tip_cents: tipCents,
+      }).eq("id", orderId).eq("stripe_tip_payment_intent_id", paymentIntentId);
+      return error?.message ?? null;
+    },
+    loadRetail,
+    markRetailPaid: async (orderId, paymentIntentId) => {
+      const { error } = await adminClient.from("retail_orders")
+        .update({ status: "paid", stripe_payment_intent_id: paymentIntentId })
+        .eq("id", orderId)
+        .eq("status", "pending_payment");
+      return error?.message ?? null;
+    },
+  });
+  if (result.text != null) return new Response(result.text, { status: result.status });
+  return new Response(JSON.stringify(result.body), {
+    status: result.status,
     headers: { "Content-Type": "application/json" },
   });
-}
-
-async function settle(
-  kind: string,
-  view: ReturnType<typeof chargeView>,
-): Promise<{ ok: true } | { ok: false; reason: string; retry?: boolean }> {
-  if (kind === "cart") {
-    const retailId = (view.metadata.retail_order_id || "").trim();
-    if (!retailId) return { ok: false, reason: "Missing retail order id" };
-    const expected = await loadRetail(retailId);
-    if (expected?.blocked) return { ok: false, reason: "Retail order is canceled" };
-    const decision = decideSucceededCharge(view, expected);
-    if (decision.action === "reject") return { ok: false, reason: decision.reason };
-    if (expected && expected.status === "pending_payment") {
-      const { error } = await adminClient.from("retail_orders")
-        .update({ status: "paid", stripe_payment_intent_id: view.id })
-        .eq("id", expected.orderId)
-        .eq("status", "pending_payment");
-      if (error) return { ok: false, reason: error.message, retry: true };
-    }
-    return { ok: true };
-  }
-
-  if (kind !== "bags" && kind !== "tip") return { ok: false, reason: "Unknown payment kind" };
-  const orderId = (view.metadata.order_id || "").trim();
-  if (!orderId) return { ok: false, reason: "Missing order id" };
-  const expected = await loadLaundry(orderId, kind);
-  const decision = decideSucceededCharge(view, expected);
-  if (decision.action === "reject") return { ok: false, reason: decision.reason };
-  if (!expected) return { ok: false, reason: "Order not found" };
-
-  if (kind === "bags") {
-    const { error } = await adminClient.from("orders").update({
-      paid: true,
-      payment_status: "charged",
-      stripe_payment_intent_id: view.id,
-    }).eq("id", expected.orderId).eq("stripe_payment_intent_id", view.id);
-    if (error) return { ok: false, reason: error.message, retry: true };
-  } else {
-    const { error } = await adminClient.from("orders").update({
-      tip_cents: expected.expectedAmountCents,
-    }).eq("id", expected.orderId).eq("stripe_tip_payment_intent_id", view.id);
-    if (error) return { ok: false, reason: error.message, retry: true };
-  }
-  return { ok: true };
-}
+});
 
 async function customerFor(userId: string): Promise<string | null> {
   const { data } = await adminClient.from("profiles").select("stripe_customer_id").eq("id", userId).maybeSingle();
   return (data?.stripe_customer_id as string | null) ?? null;
 }
 
-async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrderPayment | null> {
+async function loadLaundry(orderId: string, kind: "bags" | "tip"): Promise<ExpectedOrderPayment | null> {
   const { data: order } = await adminClient.from("orders").select(
     "id, user_id, amount_cents, stripe_payment_intent_id, stripe_tip_payment_intent_id, pending_tip_cents, paid, tip_cents",
   ).eq("id", orderId).maybeSingle();
@@ -151,7 +84,7 @@ async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrder
   };
 }
 
-async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { status: string; blocked: boolean }) | null> {
+async function loadRetail(orderId: string) {
   const { data: order } = await adminClient.from("retail_orders").select(
     "id, user_id, subtotal_cents, stripe_payment_intent_id, status",
   ).eq("id", orderId).maybeSingle();
@@ -169,7 +102,7 @@ async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { st
   };
 }
 
-async function loadSetup(orderId: string) {
+async function loadSetup(orderId: string): Promise<ExpectedSetup | null> {
   const { data: order } = await adminClient.from("orders").select(
     "id, user_id, payment_status, paid",
   ).eq("id", orderId).maybeSingle();
