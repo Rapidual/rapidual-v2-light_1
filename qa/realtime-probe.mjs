@@ -4,8 +4,9 @@
 // Checks private broadcast joins for route:<id>, order-<id>, and bags-<id>.
 // Clients listen for broadcast, not postgres_changes. Migration 0008 authorizes
 // those joins when realtime.messages.extension = 'broadcast'.
-// Order updates broadcast only stage, updated_at, and bag_count.
-// Bag inserts, updates, and deletes broadcast only order_id; the app refetches.
+// Order updates broadcast stage, updated_at, and bag_count. Hosted realtime.send
+// may also add id (the message uuid). Bag changes broadcast order_id, plus that id.
+// The app refetches bags.
 //
 // Required env (names only; this script never prints the values):
 //   SUPABASE_URL
@@ -20,6 +21,8 @@
 //
 // The owner needs an active (not delivered) stop on that route so route:<id>
 // allows them. The order needs one bag row. Public Realtime access must be OFF.
+// The script prints `public access: on`, `off`, or `unknown`. It masks keys,
+// refresh tokens, and the test users' emails.
 //
 //   node qa/realtime-probe.mjs
 //
@@ -52,14 +55,20 @@ const secrets = [];
 const results = [];
 
 function remember(value) {
-  if (typeof value === "string" && value.length > 0) secrets.push(value);
+  if (typeof value === "string" && value.length >= 6) secrets.push(value);
+}
+
+function rememberEmail(value) {
+  if (typeof value !== "string" || !value.includes("@")) return;
+  secrets.push(value);
+  const lower = value.toLowerCase();
+  if (lower !== value) secrets.push(lower);
 }
 
 function redact(value) {
   let text = String(value);
-  for (const secret of secrets) {
-    if (secret.length >= 6) text = text.split(secret).join("[redacted]");
-  }
+  const hidden = [...secrets].filter((secret) => secret.length > 0).sort((a, b) => b.length - a.length);
+  for (const secret of hidden) text = text.split(secret).join("[redacted]");
   return text;
 }
 
@@ -122,6 +131,8 @@ async function signIn(createClient, url, anonKey, email, password) {
     throw new Error(error?.message || "sign-in failed");
   }
   remember(data.session.access_token);
+  remember(data.session.refresh_token);
+  rememberEmail(data.session.user?.email);
   await client.realtime.setAuth(data.session.access_token);
   return client;
 }
@@ -145,10 +156,26 @@ async function expectClosed(createClient, url, anonKey, label, topic, isPrivate,
   }
 }
 
-function sameKeys(payload, allowed) {
+function payloadKeysOk(payload, required) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
-  const keys = Object.keys(payload).sort();
-  return keys.length === allowed.length && keys.every((key, index) => key === allowed[index]);
+  const keys = Object.keys(payload);
+  const allowed = new Set([...required, "id"]);
+  if (!required.every((key) => keys.includes(key))) return false;
+  if (!keys.every((key) => allowed.has(key))) return false;
+  if (!("id" in payload)) return true;
+  return typeof payload.id === "string" && UUID.test(payload.id);
+}
+
+async function readPublicAccess(createClient, url, serviceKey) {
+  try {
+    const admin = createClient(url, serviceKey, clientOptions());
+    const { data, error } = await admin.schema("_realtime").from("tenants").select("private_only").limit(1);
+    const flag = data?.[0]?.private_only;
+    if (error || typeof flag !== "boolean") return "unknown";
+    return flag ? "off" : "on";
+  } catch {
+    return "unknown";
+  }
 }
 
 async function waitFor(received, ready, timeoutMs) {
@@ -170,6 +197,8 @@ async function main() {
   for (const value of [url, anonKey, serviceKey, process.env.SUPABASE_TEST_USER_PASSWORD, process.env.SUPABASE_TEST_NONMEMBER_PASSWORD]) {
     remember(value);
   }
+  rememberEmail(process.env.SUPABASE_TEST_USER_EMAIL);
+  rememberEmail(process.env.SUPABASE_TEST_NONMEMBER_EMAIL);
   let host = "invalid-url";
   try {
     host = new URL(url).host;
@@ -195,6 +224,8 @@ async function main() {
     return;
   }
 
+  console.log(`public access: ${await readPublicAccess(createClient, url, serviceKey)}`);
+
   const names = topics(routeId, orderId);
   const owner = {
     email: process.env.SUPABASE_TEST_USER_EMAIL,
@@ -209,9 +240,9 @@ async function main() {
     await expectClosed(createClient, url, anonKey, "anon-no-user-jwt", topic, true, null);
     await expectClosed(createClient, url, anonKey, "non-member", topic, true, nonMember);
     await expectClosed(createClient, url, anonKey, "anon-no-user-jwt", topic, false, null);
+    await expectClosed(createClient, url, anonKey, "non-member", topic, false, nonMember);
   }
   for (const topic of [names.order, names.bags]) {
-    await expectClosed(createClient, url, anonKey, "non-member", topic, false, nonMember);
     await expectClosed(createClient, url, anonKey, "owner", topic, false, owner);
   }
 
@@ -267,7 +298,7 @@ async function main() {
       record(false, `[private:true] owner ${names.order} broadcast`, updated.error.message);
     } else {
       const message = await waitFor(orderJoin.received, (item) => item.event === "UPDATE", 12000);
-      const keysOk = message ? sameKeys(message.payload, ORDER_KEYS) : false;
+      const keysOk = message ? payloadKeysOk(message.payload, ORDER_KEYS) : false;
       record(
         keysOk,
         `[private:true] owner ${names.order} received broadcast UPDATE`,
@@ -287,7 +318,7 @@ async function main() {
         record(false, `[private:true] owner ${names.bags} broadcast`, touched.error.message);
       } else {
         const message = await waitFor(bagsJoin.received, (item) => item.event === "change", 12000);
-        const keysOk = message ? sameKeys(message.payload, BAG_KEYS) : false;
+        const keysOk = message ? payloadKeysOk(message.payload, BAG_KEYS) : false;
         record(
           keysOk,
           `[private:true] owner ${names.bags} received broadcast change`,
