@@ -4,6 +4,7 @@ import {
   runCartCheckout,
   type CheckoutOrder,
 } from "../../../packages/utils/src/cartCheckout.ts";
+import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
@@ -161,20 +162,16 @@ function checkoutIo(userId: string) {
     async cancelPaymentIntent(id: string) {
       const canceled = await stripe.paymentIntents.cancel(id);
       if (canceled.status !== "canceled") {
-        await adminClient.rpc("record_backend_error", {
-          p_source: "stripe-charge-cart",
-          p_message: `cancel returned ${canceled.status}`,
-          p_context: { order_user_id: userId, payment_intent_id: id, cancel_status: canceled.status },
+        await recordBackendError("stripe-charge-cart", `cancel returned ${canceled.status}`, {
+          order_user_id: userId,
+          payment_intent_id: id,
+          cancel_status: canceled.status,
         });
       }
       return { status: canceled.status };
     },
     async recordError(message: string, context: Record<string, string>) {
-      await adminClient.rpc("record_backend_error", {
-        p_source: "stripe-charge-cart",
-        p_message: message,
-        p_context: context,
-      });
+      await recordBackendError("stripe-charge-cart", message, context);
     },
   };
 }
