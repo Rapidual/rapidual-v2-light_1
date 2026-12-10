@@ -24,6 +24,7 @@ import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/
 import { notifyCountedCharge, postCustomerPush } from "../../../packages/utils/src/charges.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
+import { logPayment } from "../_shared/ledger.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
 
 // Built on the webhook idempotency in PR #6. The signature is checked first,
@@ -182,9 +183,17 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
 
   if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
     const pi = event.data.object as { id: string; metadata?: Record<string, string> | null };
-    const failed = await markTipFailed(pi);
-    if (failed.retry) return { ok: false, retry: true };
-    return { ok: failed.applied };
+    const kind = pi.metadata?.kind || "bags";
+    if (kind === "tip") {
+      const failed = await markTipFailed(pi);
+      if (failed.retry) return { ok: false, retry: true };
+      return { ok: failed.applied };
+    }
+    if (kind !== "bags") return { ok: false };
+    const outcome = event.type === "payment_intent.canceled" ? "canceled" : "failed";
+    const settled = await settleBag(pi, outcome);
+    if (settled.retry) return { ok: false, retry: true };
+    return { ok: settled.applied };
   }
 
   if (event.type === "payment_intent.succeeded") {
@@ -245,19 +254,26 @@ async function settle(
   if (!expected) return { ok: false, retry: true };
 
   if (kind === "bags") {
-    const { data: updated, error } = await adminClient.from("orders").update({
-      paid: true,
-      payment_status: "charged",
-      stripe_payment_intent_id: view.id,
-    }).eq("id", expected.orderId).eq("stripe_payment_intent_id", view.id).eq("paid", false)
-      .select("user_id, bag_count, estimated_bag_count, amount_cents, scheduled_for, stripe_payment_method_id");
-    if (error) return { ok: false, retry: true };
-    const marked = await adminClient.from("payments").update({ status: "succeeded" })
-      .eq("order_id", expected.orderId)
-      .eq("stripe_payment_intent_id", view.id)
-      .eq("status", "processing");
-    if (marked.error) return { ok: false, retry: true };
-    const row = Array.isArray(updated) ? updated[0] : null;
+    const { data, error } = await adminClient.rpc("settle_bag_charge", {
+      p_order: expected.orderId,
+      p_intent: view.id,
+      p_outcome: "succeeded",
+    });
+    if (error) {
+      await recordBackendError("stripe-webhook", error.message, { orderId: expected.orderId, intentId: view.id, outcome: "succeeded" });
+      return { ok: false, retry: true };
+    }
+    const settled = isRecord(data) ? data : {};
+    if (settled.already_settled === true) return { ok: true };
+    if (settled.applied !== true) {
+      await recordBackendError("stripe-webhook", typeof settled.reason === "string" ? settled.reason : "bag settlement was not applied", {
+        orderId: expected.orderId,
+        intentId: view.id,
+        outcome: "succeeded",
+      });
+      return { ok: false, retry: settled.reason === "missing" ? false : true };
+    }
+    const row = settled;
     if (row && typeof row.user_id === "string" && typeof row.bag_count === "number" && typeof row.amount_cents === "number") {
       const card = await loadPushCard(typeof row.stripe_payment_method_id === "string" ? row.stripe_payment_method_id : "");
       await notifyCountedCharge(
@@ -327,6 +343,35 @@ async function rejectCharge(
     console.error("stripe charge reject was not recorded", eventId);
     return acknowledgeChargeReject(false);
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function settleBag(
+  pi: { id: string; metadata?: Record<string, string> | null },
+  outcome: "failed" | "canceled",
+): Promise<{ applied: boolean; retry: boolean }> {
+  const orderId = (pi.metadata?.order_id || "").trim();
+  if (!orderId) {
+    await recordBackendError("stripe-webhook", "bag terminal event missing order_id", { intentId: pi.id, outcome });
+    return { applied: false, retry: false };
+  }
+  const { data, error } = await adminClient.rpc("settle_bag_charge", {
+    p_order: orderId,
+    p_intent: pi.id,
+    p_outcome: outcome,
+  });
+  if (error) {
+    await recordBackendError("stripe-webhook", error.message, { orderId, intentId: pi.id, outcome });
+    return { applied: false, retry: true };
+  }
+  const settled = isRecord(data) ? data : {};
+  if (settled.applied === true) return { applied: true, retry: false };
+  const reason = typeof settled.reason === "string" ? settled.reason : "bag settlement was not applied";
+  await recordBackendError("stripe-webhook", reason, { orderId, intentId: pi.id, outcome });
+  return { applied: false, retry: false };
 }
 
 async function markTipFailed(pi: { id: string; metadata?: Record<string, string> | null }): Promise<{ applied: boolean; retry: boolean }> {

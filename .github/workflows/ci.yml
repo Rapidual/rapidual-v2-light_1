@@ -121,6 +121,7 @@ jobs:
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
           diff -u supabase/rollbacks/0012_pg_net_schema_fix.sql supabase/tests/0012_rollback_body.sqlinc
           diff -u supabase/rollbacks/0013_stripe_charge_rejects.sql supabase/tests/0013_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0016_laundry_payment_ledger.sql supabase/tests/0016_rollback_body.sqlinc
       - name: pgTAP
         run: supabase test db --local
 

@@ -1,12 +1,20 @@
-import { applyChargeFailure, laundryChargeIdempotencyKey, quoteLaundryCharge, secretsEqual } from "../../../packages/utils/src/billing.ts";
+import { applyChargeFailure, quoteLaundryCharge, secretsEqual } from "../../../packages/utils/src/billing.ts";
 import { planLaundryRetry, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import {
+  createIntentForClaim,
+  decideClaimedExit,
+  laundryCancelIdempotencyKey,
+  laundryConfirmIdempotencyKey,
+  resolveInFlightClaim,
+} from "../../../packages/utils/src/laundryLedger.ts";
 import { stripe, userClient, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { intentIdFromStripeError, logPayment, recordBackendError, transitionLaundryPayment } from "../_shared/ledger.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 
 // Customer retry after updating the card, and the scheduled retry batch.
-// laundryChargeIdempotencyKey includes the payment method, so a new card is a
-// new key. The open PaymentIntent is cancelled before that new one is created.
+// The idempotency key is the order plus the claimed payment row, not the card.
+// The open PaymentIntent is cancelled before a new one is created.
 // prepare_laundry_charge locks the row and refuses when paid is already true,
 // so two PaymentIntents cannot both succeed for one counted order.
 //
@@ -21,8 +29,16 @@ Deno.serve(async (req) => {
 
     if (body.runDue === true) {
       if (!batch) return json({ ok: false, message: "Not authenticated" }, 401);
-      const claimed = await runDueRetries();
-      return json({ ok: true, claimed });
+      const batchResult = await runDueRetries();
+      if (batchResult.failures.length > 0) {
+        return json({
+          ok: false,
+          claimed: batchResult.claimed,
+          failed: batchResult.failures.length,
+          message: batchResult.failures[0],
+        }, 500);
+      }
+      return json({ ok: true, claimed: batchResult.claimed });
     }
 
     const orderId = typeof body.orderId === "string" ? body.orderId : "";
@@ -38,57 +54,91 @@ Deno.serve(async (req) => {
     const result = await retryOrder(orderId, userId, body.cardUpdated === true);
     return json(result.body, result.status);
   } catch (e) {
-    return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
+    const message = e instanceof Error ? e.message : "Error";
+    if (!message.startsWith("failure was not recorded:")) {
+      try {
+        await recordBackendError("stripe-retry-laundry", message, {});
+      } catch {
+        logPayment("stripe-retry-laundry", "backend_error_record_failed", {});
+      }
+    }
+    return json({ ok: false, message }, 500);
   }
 });
 
-async function runDueRetries(): Promise<number> {
+async function runDueRetries(): Promise<{ claimed: number; failures: string[] }> {
+  const failures: string[] = [];
   let claimed = 0;
   for (let i = 0; i < 50; i += 1) {
     const { data, error } = await adminClient.rpc("claim_due_laundry_retry");
-    if (error) break;
+    if (error) {
+      failures.push(error.message);
+      await recordBackendError("stripe-retry-laundry", error.message, { step: "claim_due" });
+      break;
+    }
     const row = readClaim(data);
     if (!row) break;
     claimed += 1;
     try {
-      await retryOrder(row.orderId, null, false);
-    } catch {
-      // The slot is already claimed. The next offset is the following retry.
+      const result = await retryOrder(row.orderId, null, false);
+      if (result.attempted) {
+        const committed = await adminClient.rpc("commit_laundry_retry_attempt", { p_order: row.orderId });
+        if (committed.error) {
+          failures.push(committed.error.message);
+          await recordBackendError("stripe-retry-laundry", committed.error.message, { orderId: row.orderId, step: "commit" });
+        }
+      } else {
+        const released = await adminClient.rpc("release_laundry_retry_lease", { p_order: row.orderId });
+        if (released.error) {
+          failures.push(released.error.message);
+          await recordBackendError("stripe-retry-laundry", released.error.message, { orderId: row.orderId, step: "release" });
+        }
+      }
+      if (result.status >= 500) {
+        const message = typeof result.body.message === "string" ? result.body.message : `retry failed (${result.status})`;
+        failures.push(message);
+        await recordBackendError("stripe-retry-laundry", message, { orderId: row.orderId, status: result.status });
+      }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "retry failed";
+      failures.push(message);
+      await recordBackendError("stripe-retry-laundry", message, { orderId: row.orderId, step: "retry" });
+      await adminClient.rpc("release_laundry_retry_lease", { p_order: row.orderId });
     }
   }
-  return claimed;
+  return { claimed, failures };
 }
 
 async function retryOrder(
   orderId: string,
   userId: string | null,
   cardUpdated: boolean,
-): Promise<{ status: number; body: Record<string, unknown> }> {
+): Promise<{ status: number; body: Record<string, unknown>; attempted: boolean }> {
   let query = adminClient.from("orders").select(
     "id, user_id, rush, promo_code, payment_status, stripe_payment_method_id, paid, amount_cents, stripe_payment_intent_id, bag_count, counted_at",
   ).eq("id", orderId);
   if (userId) query = query.eq("user_id", userId);
   const { data: order } = await query.maybeSingle();
-  if (!order) return { status: 404, body: { ok: false, message: "Order not found" } };
+  if (!order) return { status: 404, body: { ok: false, message: "Order not found" }, attempted: false };
   if (order.paid === true || order.payment_status === "charged") {
-    return { status: 200, body: { ok: true, alreadyCharged: true, message: "This order is already paid." } };
+    return { status: 200, body: { ok: true, alreadyCharged: true, message: "This order is already paid." }, attempted: false };
   }
   if (order.payment_status !== "payment_needed" || !order.counted_at || !order.stripe_payment_method_id) {
-    return { status: 409, body: { ok: false, message: "This order is not waiting on a card." } };
+    return { status: 409, body: { ok: false, message: "This order is not waiting on a card." }, attempted: false };
   }
   const amountCents = order.amount_cents as number;
   const count = order.bag_count as number;
   if (!Number.isInteger(amountCents) || !Number.isInteger(count)) {
-    return { status: 409, body: { ok: false, message: "This order has no counted charge." } };
+    return { status: 409, body: { ok: false, message: "This order has no counted charge." }, attempted: false };
   }
 
   const { data: profile } = await adminClient.from("profiles").select("stripe_customer_id").eq("id", order.user_id as string).maybeSingle();
   const customerId = (profile?.stripe_customer_id as string | null) ?? null;
-  if (!customerId) return { status: 409, body: { ok: false, message: "Customer has no Stripe profile" } };
+  if (!customerId) return { status: 409, body: { ok: false, message: "Customer has no Stripe profile" }, attempted: false };
   const paymentMethodId = order.stripe_payment_method_id as string;
   const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
   if (stripeIdOf(pm.customer) !== customerId) {
-    return { status: 409, body: { ok: false, message: "Saved card does not belong to this customer" } };
+    return { status: 409, body: { ok: false, message: "Saved card does not belong to this customer" }, attempted: false };
   }
 
   let existing: { id: string; status: string; amount: number } | null = null;
@@ -111,110 +161,207 @@ async function retryOrder(
     cardUpdated,
   });
   if (plan.action === "already_charged" || plan.action === "pending") {
-    return { status: 200, body: { ok: true, alreadyCharged: plan.action === "already_charged", paymentIntentId: plan.paymentIntentId } };
+    return { status: 200, body: { ok: true, alreadyCharged: plan.action === "already_charged", paymentIntentId: plan.paymentIntentId }, attempted: false };
   }
   if (plan.action === "needs_authentication") {
     return {
       status: 402,
       body: { ok: false, code: "authentication_required", paymentIntentId: plan.paymentIntentId, message: "The bank needs to verify this card." },
+      attempted: false,
     };
   }
-  if (plan.action === "reject_recount") return { status: 409, body: { ok: false, message: plan.message } };
+  if (plan.action === "reject_recount") return { status: 409, body: { ok: false, message: plan.message }, attempted: false };
 
-  const claim = await claimLaundryPayment(order.id as string, amountCents, count);
-  if (!claim) return { status: 503, body: { ok: false, message: "Could not claim the charge" } };
-  if (claim.action === "missing") return { status: 404, body: { ok: false, message: "Order not found" } };
+  let claim = await claimLaundryPayment(order.id as string, amountCents, count);
+  if (!claim) {
+    await recordBackendError("stripe-retry-laundry", "Could not claim the charge", { orderId });
+    return { status: 503, body: { ok: false, message: "Could not claim the charge" }, attempted: false };
+  }
+  if (claim.action === "missing") return { status: 404, body: { ok: false, message: "Order not found" }, attempted: false };
   if (claim.action === "already_paid") {
-    return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: claim.paymentIntentId, message: "This order is already paid." } };
+    return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: claim.paymentIntentId, message: "This order is already paid." }, attempted: false };
   }
-  if (claim.action === "in_flight" && plan.action === "create") {
-    return { status: 409, body: { ok: false, paymentIntentId: claim.paymentIntentId, message: "A charge for this order is already in progress." } };
-  }
-
-  const gate = await prepareCharge(order.id as string);
-  if ("error" in gate) return { status: 503, body: { ok: false, message: gate.error } };
-  if (!gate.allowed) {
-    if (gate.reason === "already_paid") {
-      return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: gate.paymentIntentId, message: "This order is already paid." } };
-    }
-    return { status: 409, body: { ok: false, message: "A charge for this order is already in progress." } };
-  }
-
-  let intentId = plan.action === "confirm_existing" ? plan.paymentIntentId : "";
-  let createdNew = false;
-  if (plan.action === "create") {
-    const cancelId = plan.cancelPaymentIntentId ?? gate.cancelIntentId;
-    if (cancelId) {
-      const canceled = await cancelIfOpen(cancelId);
-      if (canceled === "succeeded") {
-        await releaseCharge(order.id as string, gate.token);
-        return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: cancelId, message: "This order is already paid." } };
-      }
-      if (canceled !== "canceled") {
-        await releaseCharge(order.id as string, gate.token);
-        return { status: 409, body: { ok: false, message: "The previous charge is still open." } };
-      }
-    }
-    const created = await stripe.paymentIntents.create({
-      amount: amountCents,
-      currency: "usd",
-      customer: customerId,
-      payment_method: paymentMethodId,
-      payment_method_types: ["card"],
-      metadata: {
-        kind: "bags",
-        order_id: order.id as string,
-        user_id: order.user_id as string,
-        bags: String(count),
-        amount_cents: String(amountCents),
+  if (claim.action === "in_flight") {
+    const resolved = await resolveInFlightClaim({
+      paymentId: claim.paymentId,
+      paymentIntentId: claim.paymentIntentId,
+      loadIntent: async (id) => {
+        const loaded = await stripe.paymentIntents.retrieve(id);
+        return { status: loaded.status };
       },
-      description: `Rapidual laundry · ${count} bag(s)`,
-    }, {
-      idempotencyKey: laundryChargeIdempotencyKey({
-        orderId: order.id as string,
-        paymentId: claim.paymentId,
-      }),
+      cancelIntent: cancelIfOpen,
+      transition: transitionLaundryPayment,
     });
-    intentId = created.id;
-    createdNew = true;
+    if (resolved.action === "already_paid") {
+      return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: resolved.paymentIntentId, message: "This order is already paid." }, attempted: false };
+    }
+    if (resolved.action === "pending") {
+      return { status: 200, body: { ok: true, pending: true, paymentIntentId: resolved.paymentIntentId }, attempted: false };
+    }
+    if (resolved.action === "released") claim = await claimLaundryPayment(order.id as string, amountCents, count);
+    if (!claim || claim.action !== "claimed" || !claim.paymentId) {
+      return { status: 409, body: { ok: false, paymentIntentId: claim?.paymentIntentId ?? null, message: "A charge for this order is already in progress." }, attempted: false };
+    }
+  }
+  if (!claim.paymentId) {
+    await recordBackendError("stripe-retry-laundry", "Could not claim the charge", { orderId });
+    return { status: 503, body: { ok: false, message: "Could not claim the charge" }, attempted: false };
   }
 
-  if (claim.paymentId && claim.action === "claimed") await attachLaundryPayment(claim.paymentId, intentId);
-  const committed = await commitCharge(order.id as string, gate.token, intentId);
-  if (!committed?.allowed) {
-    if (createdNew) await cancelIfOpen(intentId);
-    if (committed?.reason === "already_paid") {
-      return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: committed.paymentIntentId, message: "This order is already paid." } };
-    }
-    return { status: 409, body: { ok: false, message: "This order already has a charge in progress." } };
-  }
+  const paymentId = claim.paymentId;
+  let intentId = "";
+  let token: string | null = null;
+  let disposition: "open" | "closed" = "open";
+  let attempted = false;
+  const close = async (status: "processing" | "succeeded" | "failed" | "canceled", reason: string) => {
+    if (disposition !== "open") return;
+    await transitionLaundryPayment(paymentId, status, reason);
+    disposition = "closed";
+  };
 
   try {
-    const confirmed = await stripe.paymentIntents.confirm(intentId, {
-      payment_method: paymentMethodId,
-      off_session: true,
-      error_on_requires_action: true,
-    });
-    if (confirmed.status === "succeeded" || confirmed.status === "processing") {
-      if (confirmed.status === "succeeded" && claim.paymentId) {
-        await adminClient.rpc("finish_laundry_payment", { p_payment: claim.paymentId, p_status: "succeeded" });
+    const gate = await prepareCharge(order.id as string);
+    if ("error" in gate) {
+      await close("canceled", "prepare_failed");
+      await recordBackendError("stripe-retry-laundry", gate.error, { orderId, paymentId });
+      return { status: 503, body: { ok: false, message: gate.error }, attempted: false };
+    }
+    token = gate.token;
+    if (!gate.allowed) {
+      await close("canceled", gate.reason || "not_allowed");
+      if (gate.reason === "already_paid") {
+        return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: gate.paymentIntentId, message: "This order is already paid." }, attempted: false };
       }
-      return { status: 200, body: { ok: true, status: confirmed.status, paymentIntentId: intentId, message: "Card updated. We'll retry this charge." } };
+      return { status: 409, body: { ok: false, message: "A charge for this order is already in progress." }, attempted: false };
     }
-  } catch (e) {
-    const current = await stripe.paymentIntents.retrieve(intentId);
-    if (current.status === "succeeded" || current.status === "processing") {
-      return { status: 200, body: { ok: true, status: current.status, paymentIntentId: intentId } };
-    }
-    const status = applyChargeFailure(current.status).paymentStatus;
-    await adminClient.from("orders").update({ payment_status: status }).eq("id", order.id).eq("stripe_payment_intent_id", intentId);
-    if (claim.paymentId) await adminClient.rpc("finish_laundry_payment", { p_payment: claim.paymentId, p_status: "failed" });
-    return { status: 402, body: { ok: false, code: "payment_needed", message: e instanceof Error ? e.message : "Card was declined" } };
-  }
 
-  await adminClient.from("orders").update({ payment_status: "payment_needed" }).eq("id", order.id);
-  if (claim.paymentId) await adminClient.rpc("finish_laundry_payment", { p_payment: claim.paymentId, p_status: "failed" });
-  return { status: 402, body: { ok: false, code: "payment_needed", message: "The card still needs attention." } };
+    if (plan.action === "confirm_existing") {
+      intentId = plan.paymentIntentId;
+    } else if (plan.action === "create") {
+      const cancelId = plan.cancelPaymentIntentId ?? gate.cancelIntentId;
+      if (cancelId) {
+        const canceled = await cancelIfOpen(cancelId);
+        if (canceled === "succeeded") {
+          await close("canceled", "previous_intent_succeeded");
+          return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: cancelId, message: "This order is already paid." }, attempted: false };
+        }
+        if (canceled === "processing") {
+          await close("canceled", "previous_intent_processing");
+          return { status: 200, body: { ok: true, pending: true, paymentIntentId: cancelId }, attempted: false };
+        }
+        if (canceled !== "canceled") {
+          await close("canceled", "previous_intent_open");
+          return { status: 409, body: { ok: false, message: "The previous charge is still open." }, attempted: false };
+        }
+      }
+      try {
+        const created = await createIntentForClaim({
+          claim: { action: "claimed", paymentId },
+          orderId: order.id as string,
+          create: async (idempotencyKey) => {
+            const pi = await stripe.paymentIntents.create({
+              amount: amountCents,
+              currency: "usd",
+              customer: customerId,
+              payment_method: paymentMethodId,
+              payment_method_types: ["card"],
+              metadata: {
+                kind: "bags",
+                order_id: order.id as string,
+                user_id: order.user_id as string,
+                bags: String(count),
+                amount_cents: String(amountCents),
+              },
+              description: `Rapidual laundry · ${count} bag(s)`,
+            }, { idempotencyKey });
+            return { id: pi.id };
+          },
+        });
+        intentId = created.id ?? "";
+      } catch (e) {
+        intentId = intentIdFromStripeError(e) ?? "";
+        if (!intentId) {
+          const decision = decideClaimedExit({ intentId: null, intentStatus: null, createUncertain: true });
+          await close(decision.status, decision.reason);
+          await recordBackendError("stripe-retry-laundry", e instanceof Error ? e.message : "create failed", { orderId, paymentId });
+          return { status: 503, body: { ok: false, message: "The charge could not be started. It is safe to retry." }, attempted: false };
+        }
+      }
+    } else {
+      await close("canceled", "unexpected_plan");
+      await recordBackendError("stripe-retry-laundry", "unexpected plan after claim", { orderId, paymentId });
+      return { status: 500, body: { ok: false, message: "Could not claim the charge" }, attempted: false };
+    }
+
+    await attachLaundryPayment(paymentId, intentId);
+    const committed = await commitCharge(order.id as string, token, intentId);
+    if (!committed?.allowed) {
+      const current = await stripe.paymentIntents.retrieve(intentId).catch(() => null);
+      const decision = decideClaimedExit({ intentId, intentStatus: current?.status ?? null });
+      if (decision.cancelIntent) await cancelIfOpen(intentId);
+      await close(decision.status, decision.reason);
+      if (committed?.reason === "already_paid" || decision.status === "succeeded") {
+        return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: committed?.paymentIntentId ?? intentId, message: "This order is already paid." }, attempted: false };
+      }
+      return { status: 409, body: { ok: false, message: "This order already has a charge in progress." }, attempted: false };
+    }
+    token = null;
+    attempted = true;
+
+    const confirmKey = laundryConfirmIdempotencyKey({ orderId: order.id as string, paymentId });
+    let confirmedStatus = "";
+    try {
+      const confirmed = await stripe.paymentIntents.confirm(intentId, {
+        payment_method: paymentMethodId,
+        off_session: true,
+        error_on_requires_action: true,
+      }, { idempotencyKey: confirmKey });
+      confirmedStatus = confirmed.status;
+    } catch (e) {
+      const current = await stripe.paymentIntents.retrieve(intentId);
+      confirmedStatus = current.status;
+      if (current.status !== "succeeded" && current.status !== "processing") {
+        const decision = decideClaimedExit({ intentId, intentStatus: current.status });
+        if (decision.cancelIntent) await cancelIfOpen(intentId);
+        const status = applyChargeFailure(current.status).paymentStatus;
+        await adminClient.from("orders").update({ payment_status: status === "charging" ? "payment_needed" : status }).eq("id", order.id).eq("stripe_payment_intent_id", intentId);
+        await close(decision.status === "processing" ? "failed" : decision.status, decision.reason);
+        logPayment("stripe-retry-laundry", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+        return { status: 402, body: { ok: false, code: "payment_needed", message: e instanceof Error ? e.message : "Card was declined" }, attempted: true };
+      }
+    }
+
+    if (confirmedStatus !== "succeeded" && confirmedStatus !== "processing") {
+      const decision = decideClaimedExit({ intentId, intentStatus: confirmedStatus || null });
+      if (decision.cancelIntent) await cancelIfOpen(intentId);
+      await adminClient.from("orders").update({ payment_status: "payment_needed" }).eq("id", order.id).eq("stripe_payment_intent_id", intentId);
+      await close(decision.status === "processing" ? "failed" : decision.status, decision.reason);
+      return { status: 402, body: { ok: false, code: "payment_needed", message: "The card still needs attention." }, attempted: true };
+    }
+
+    if (confirmedStatus === "processing") {
+      await close("processing", "intent_processing");
+      return { status: 200, body: { ok: true, status: confirmedStatus, paymentIntentId: intentId }, attempted: true };
+    }
+    await close("succeeded", "confirmed");
+    logPayment("stripe-retry-laundry", "exit", { orderId, paymentId, intentId, outcome: "succeeded" });
+    return { status: 200, body: { ok: true, status: confirmedStatus, paymentIntentId: intentId, message: "Card updated. We'll retry this charge." }, attempted: true };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Error";
+    if (disposition === "open") {
+      const decision = decideClaimedExit({ intentId: intentId || null, intentStatus: null, createUncertain: !intentId });
+      if (decision.cancelIntent && intentId) await cancelIfOpen(intentId);
+      await close(decision.status, decision.reason);
+    }
+    await recordBackendError("stripe-retry-laundry", message, { orderId, paymentId, intentId });
+    return { status: 500, body: { ok: false, message }, attempted };
+  } finally {
+    if (disposition === "open") {
+      await close("canceled", "unclosed_exit");
+      await recordBackendError("stripe-retry-laundry", "claim closed on the way out", { orderId, paymentId, intentId });
+    }
+    if (token) await releaseCharge(order.id as string, token);
+  }
 }
 
 async function claimLaundryPayment(orderId: string, amountCents: number, bagCount: number): Promise<{
@@ -263,11 +410,14 @@ async function releaseCharge(orderId: string, token: string | null): Promise<voi
   await adminClient.rpc("release_laundry_charge", { p_order: orderId, p_token: token });
 }
 
-async function cancelIfOpen(id: string): Promise<"canceled" | "succeeded" | "open"> {
+async function cancelIfOpen(id: string): Promise<"canceled" | "succeeded" | "processing" | "open"> {
   try {
-    const canceled = await stripe.paymentIntents.cancel(id);
+    const canceled = await stripe.paymentIntents.cancel(id, {}, {
+      idempotencyKey: laundryCancelIdempotencyKey(id),
+    });
     if (canceled.status === "canceled") return "canceled";
     if (canceled.status === "succeeded") return "succeeded";
+    if (canceled.status === "processing") return "processing";
   } catch {
     // A success that landed during cancel is read below.
   }
@@ -275,6 +425,7 @@ async function cancelIfOpen(id: string): Promise<"canceled" | "succeeded" | "ope
     const current = await stripe.paymentIntents.retrieve(id);
     if (current.status === "succeeded") return "succeeded";
     if (current.status === "canceled") return "canceled";
+    if (current.status === "processing") return "processing";
   } catch {
     return "open";
   }
