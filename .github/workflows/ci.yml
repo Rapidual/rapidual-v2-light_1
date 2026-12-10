@@ -116,6 +116,8 @@ jobs:
           diff -u supabase/rollbacks/0012_pg_net_schema_fix.sql supabase/tests/0012_rollback_body.sqlinc
       - name: pgTAP
         run: supabase test db --local
+      - name: Dispatch failure path as superuser
+        run: bash supabase/tests/run-dispatch-coverage-superuser.sh
 
   # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
   e2e:

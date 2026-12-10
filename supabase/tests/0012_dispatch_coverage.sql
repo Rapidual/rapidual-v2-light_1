@@ -1,14 +1,10 @@
--- B-210. The 0012 pgTAP file rewrites a copy of post_push_http and never
--- calls the installed function. It also skips the retail and stop triggers
--- and never checks that authenticated cannot read private.http_dispatch_errors.
---
--- This file calls the installed functions. When the test role is superuser
--- it renames the real net.http_post so the shipped body fails. Otherwise it
--- lets the shipped body queue a request. Either way the customer write commits
--- and the failure, when there is one, is visible.
+-- B-210. Calls the installed post_push_http. The failure path renames
+-- net.http_post and requires one http_dispatch_errors row per trigger.
+-- A role that cannot rename the function skips those assertions. It does
+-- not pass them by accepting a queued request or a dispatch row.
 
 begin;
-select plan(8);
+select plan(10);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -29,20 +25,24 @@ on conflict (id) do update
   set function_url = excluded.function_url,
       secret = excluded.secret;
 
--- Rename the real net.http_post when we are allowed to. The shipped
--- post_push_http keeps calling that name, so this is not a rewritten copy.
+-- Attempt the rename. Do not look at rolsuper. insufficient_privilege is
+-- the only acceptable failure; any other error fails the file.
 do $$
 begin
-  if (select rolsuper from pg_roles where rolname = current_user) then
-    execute 'alter function net.http_post(text, jsonb, jsonb, jsonb, integer) rename to http_post_b210_real';
-    perform set_config('b210.hidden', '1', true);
-  else
-    perform set_config('b210.hidden', '0', true);
-  end if;
+  execute 'alter function net.http_post(text, jsonb, jsonb, jsonb, integer) rename to http_post_b210_real';
+  perform set_config('b210.renamed', '1', true);
+  perform set_config('b210.rename_sqlstate', '', true);
 exception
-  when others then
-    perform set_config('b210.hidden', '0', true);
+  when insufficient_privilege then
+    perform set_config('b210.renamed', '0', true);
+    perform set_config('b210.rename_sqlstate', sqlstate, true);
 end $$;
+
+select set_config(
+  'b210.queued',
+  (select count(*)::text from net.http_request_queue),
+  true
+);
 
 insert into public.retail_orders (id, user_id, status, subtotal_cents)
 values (
@@ -59,26 +59,20 @@ update public.retail_orders
 select is(
   (select status from public.retail_orders where id = 'd210d210-d210-4210-8210-210210210210'),
   'out_for_delivery',
-  'a retail status change commits when the push post fails or is queued'
+  'a retail status change commits when the push post fails'
 );
-select ok(
-  (
-    current_setting('b210.hidden', true) = '1'
-    and exists (
-      select 1 from private.http_dispatch_errors
-      where source = 'enqueue_retail_status_push'
+
+select (
+  case
+    when current_setting('b210.renamed', true) = '1' then is(
+      (select count(*)::int from private.http_dispatch_errors
+        where source = 'enqueue_retail_status_push'),
+      1,
+      'the retail trigger records exactly one dispatch error'
     )
-  )
-  or exists (
-    select 1 from net.http_request_queue
-    where url = 'https://example.test/functions/v1/send-push'
-  )
-  or exists (
-    select 1 from private.http_dispatch_errors
-    where source in ('enqueue_retail_status_push', 'dispatch_push')
-  ),
-  'the shipped retail push either queued a request or recorded the failure'
-);
+    else skip(1, 'net.http_post rename was not permitted')
+  end
+) as result;
 
 insert into public.orders (id, user_id, stage, bag_count, estimated_bag_count, scheduled_for)
 values (
@@ -99,39 +93,34 @@ select is(
     where order_id = 'e210e210-e210-4210-8210-210210210210'
       and assigned_driver_id = 'c210c210-c210-4210-8210-210210210210'),
   1,
-  'a stop assignment commits when the push post fails or is queued'
-);
-select ok(
-  (
-    current_setting('b210.hidden', true) = '1'
-    and exists (
-      select 1 from private.http_dispatch_errors
-      where source = 'enqueue_stop_assignment_push'
-    )
-  )
-  or exists (
-    select 1 from public.push_dispatches
-    where dedupe_key like 'assign:%'
-      and user_id = 'c210c210-c210-4210-8210-210210210210'
-  )
-  or exists (
-    select 1 from private.http_dispatch_errors
-    where source in ('enqueue_stop_assignment_push', 'dispatch_push')
-  ),
-  'the shipped stop push either recorded the dispatch or the failure'
+  'a stop assignment commits when the push post fails'
 );
 
-select is(
-  (select coalesce(max(position('coverage-push-secret' in message)), 0)
-     from private.http_dispatch_errors
-    where source in (
-      'enqueue_retail_status_push',
-      'enqueue_stop_assignment_push',
-      'dispatch_push'
-    )),
-  0,
-  'dispatch errors do not store the push secret'
-);
+select (
+  case
+    when current_setting('b210.renamed', true) = '1' then is(
+      (select count(*)::int from private.http_dispatch_errors
+        where source = 'enqueue_stop_assignment_push'),
+      1,
+      'the stop trigger records exactly one dispatch error'
+    )
+    else skip(1, 'net.http_post rename was not permitted')
+  end
+) as result;
+
+select (
+  case
+    when current_setting('b210.renamed', true) = '1' then ok(
+      (select count(*) from private.http_dispatch_errors
+        where source in ('enqueue_retail_status_push', 'enqueue_stop_assignment_push')) = 2
+      and (select coalesce(max(position('coverage-push-secret' in message)), 0)
+             from private.http_dispatch_errors
+            where source in ('enqueue_retail_status_push', 'enqueue_stop_assignment_push')) = 0,
+      'the two dispatch errors exist and do not store the push secret'
+    )
+    else skip(1, 'net.http_post rename was not permitted')
+  end
+) as result;
 
 do $$
 begin
@@ -168,6 +157,23 @@ select ok(
   position('http_post_missing' in pg_get_functiondef('public.post_push_http(jsonb)'::regprocedure)) = 0
     and position('net.http_post' in pg_get_functiondef('public.post_push_http(jsonb)'::regprocedure)) > 0,
   'the installed post_push_http still calls net.http_post'
+);
+
+select (
+  case
+    when current_setting('b210.renamed', true) = '1' then is(
+      (select count(*)::int from net.http_request_queue),
+      current_setting('b210.queued', true)::int,
+      'no request was queued while the post was failing'
+    )
+    else skip(1, 'net.http_post rename was not permitted')
+  end
+) as result;
+
+select ok(
+  current_setting('b210.renamed', true) = '1'
+    or current_setting('b210.rename_sqlstate', true) = '42501',
+  'the rename is attempted, and only insufficient_privilege is ignored'
 );
 
 select * from finish();
