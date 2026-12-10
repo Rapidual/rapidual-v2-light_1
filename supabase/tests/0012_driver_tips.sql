@@ -321,7 +321,15 @@ select ok(
 );
 
 -- Failed is tip_status from 0009, not a column this test adds.
+-- Clear the JWT too: auth.role() reads the claim, not the Postgres role,
+-- and a leftover authenticated claim would freeze this update.
 reset role;
+do $$
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claim.role', '', true);
+  perform set_config('request.jwt.claims', '', true);
+end $$;
 update public.orders
 set tip_status = 'failed', tip_cents = 0, pending_tip_cents = 600, tip_charged_at = null
 where id = 'd1111111-1111-4111-8111-1111111111d1';
