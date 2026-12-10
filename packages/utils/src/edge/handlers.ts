@@ -13,6 +13,7 @@ import {
   isStripeCustomerAlreadyGone,
   orderIsActive,
   runAccountDeletion,
+  type MarkDeletionPendingResult,
   type StripeCustomerDeleteError,
 } from "../accountDeletion";
 
@@ -435,6 +436,7 @@ export interface DeleteAccountDeps {
   orders?: DeleteAccountOrder[];
   retail?: { status: string }[];
   stripeCustomerId?: string | null;
+  markDeletionPending?: (userId: string) => Promise<MarkDeletionPendingResult>;
   deleteStripeCustomer?: (customerId: string) => Promise<void>;
   photos?: StoredPhoto[];
   removePhotos?: (files: StoredPhoto[]) => Promise<void>;
@@ -462,6 +464,10 @@ export async function handleDeleteAccount(
   const result = await runAccountDeletion(input.confirm, {
     getUser: async () => user,
     blockReason: async () => (blocked ? ACTIVE_ORDER_MESSAGE : null),
+    markDeletionPending: async (id) => {
+      if (!deps.markDeletionPending) return "marked";
+      return deps.markDeletionPending(id);
+    },
     stripeCustomerId: async () => deps.stripeCustomerId ?? null,
     stripeConfigured: () => Boolean(deps.stripeCustomerId),
     listPaymentIntentStatuses: async () => [],

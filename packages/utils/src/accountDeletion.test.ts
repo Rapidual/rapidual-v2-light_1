@@ -6,12 +6,12 @@ import {
   ANONYMIZE_FAILED_AFTER_STRIPE_MESSAGE,
   ANONYMIZE_FAILED_MESSAGE,
   AUTH_DELETE_FAILED_MESSAGE,
+  STRIPE_RETRY_AFTER_PENDING_MESSAGE,
   BLOCK_CHECK_FAILED_MESSAGE,
   CONFIRM_MESSAGE,
   PROFILE_CHECK_FAILED_MESSAGE,
   SESSION_FAILED_MESSAGE,
   STRIPE_LIST_FAILED_MESSAGE,
-  STRIPE_RETRY_MESSAGE,
   STRIPE_UNCONFIGURED_MESSAGE,
   appleSkipLog,
   firstOpenPaymentIntent,
@@ -46,6 +46,7 @@ function recording(overrides: Partial<AccountDeletionIO> = {}): {
   const defaults: AccountDeletionIO = {
     getUser: async () => ({ id: "user-1" }),
     blockReason: async () => null,
+    markDeletionPending: async () => "marked",
     stripeCustomerId: async () => "cus_123",
     stripeConfigured: () => true,
     listPaymentIntentStatuses: async () => ["succeeded", "requires_payment_method", "canceled"],
@@ -59,6 +60,11 @@ function recording(overrides: Partial<AccountDeletionIO> = {}): {
   const io: AccountDeletionIO = {
     getUser: track("getUser", overrides.getUser ?? defaults.getUser, steps),
     blockReason: track("blockReason", overrides.blockReason ?? defaults.blockReason, steps),
+    markDeletionPending: track(
+      "markDeletionPending",
+      overrides.markDeletionPending ?? defaults.markDeletionPending,
+      steps,
+    ),
     stripeCustomerId: track(
       "stripeCustomerId",
       overrides.stripeCustomerId ?? defaults.stripeCustomerId,
@@ -165,6 +171,7 @@ describe("runAccountDeletion ordering", () => {
       "stripeCustomerId",
       "stripeConfigured",
       "listPaymentIntentStatuses",
+      "markDeletionPending",
       "deleteStripeCustomer",
       "applePlan",
       "revokeApple",
@@ -196,6 +203,7 @@ describe("runAccountDeletion ordering", () => {
     const result = await runAccountDeletion("DELETE", io);
     expect(result.message).toBe(ACTIVE_ORDER_MESSAGE);
     expect(result.code).toBe(ACTIVE_ORDER_CODE);
+    expect(steps).not.toContain("markDeletionPending");
     expect(steps).not.toContain("deleteStripeCustomer");
     expect(steps).not.toContain("anonymize");
   });
@@ -223,9 +231,11 @@ describe("runAccountDeletion retry", () => {
       ok: false,
       status: 503,
       retryable: true,
-      message: STRIPE_RETRY_MESSAGE,
-      nothingDeleted: true,
+      message: STRIPE_RETRY_AFTER_PENDING_MESSAGE,
+      nothingDeleted: false,
     });
+    expect(steps).toContain("markDeletionPending");
+    expect(steps.indexOf("markDeletionPending")).toBeLessThan(steps.indexOf("deleteStripeCustomer"));
     expect(steps).not.toContain("applePlan");
     expect(steps).not.toContain("anonymize");
     expect(steps).not.toContain("deleteAuthUser");
@@ -291,7 +301,7 @@ describe("runAccountDeletion retry", () => {
   });
 
   it("does not mention Stripe when there was no customer to delete", async () => {
-    const { io } = recording({
+    const { io, steps } = recording({
       stripeCustomerId: async () => null,
       anonymize: async () => {
         throw new Error("db down");
@@ -299,6 +309,8 @@ describe("runAccountDeletion retry", () => {
     });
     const result = await runAccountDeletion("DELETE", io);
     expect(result.message).toBe(ANONYMIZE_FAILED_MESSAGE);
+    expect(result.nothingDeleted).toBe(false);
+    expect(steps).toContain("markDeletionPending");
   });
 
   it("returns the active-order sentence if anonymizing finds a new active order", async () => {

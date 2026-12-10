@@ -188,7 +188,7 @@ export function ScheduleWizard() {
         setAddressId(savedId);
       }
     }
-    const liveOrderId = await createLaundryOrder({
+    const booked = await createLaundryOrder({
       bagCount,
       perBag: quote.effectivePerBag,
       scheduledForISO: selectedDate,
@@ -197,7 +197,13 @@ export function ScheduleWizard() {
       preferences: { ...(prefs as unknown as Record<string, unknown>), addons },
       promoCode: charge.promoCode,
     });
-    const pay = await presentSavePaymentMethod(liveOrderId ?? undefined);
+    if (!booked.id) {
+      setPayError(booked.message ?? "Couldn't schedule that pickup. Check the address and try again.");
+      setSubmitting(false);
+      return;
+    }
+    const liveOrderId = booked.id;
+    const pay = await presentSavePaymentMethod(liveOrderId);
     if (!pay.ok) {
       if (liveOrderId) void cancelOrder(liveOrderId);
       setPayError(pay.message);

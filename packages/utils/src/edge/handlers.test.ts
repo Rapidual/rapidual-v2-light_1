@@ -340,9 +340,11 @@ describe("delete-account", () => {
   it("T-DEL-ACTIVE: refuses while an order is still active", async () => {
     const deleteUser = vi.fn(async () => null);
     const deleteStripeCustomer = vi.fn(async () => undefined);
+    const markDeletionPending = vi.fn(async () => "marked" as const);
     const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
       deleteUser,
       deleteStripeCustomer,
+      markDeletionPending,
       stripeCustomerId: CUSTOMER,
       orders: [{ stage: "picked_up" }],
     });
@@ -351,20 +353,67 @@ describe("delete-account", () => {
     expect(result.body?.message).toBe("We'll finish returning your bags first");
     expect(deleteUser).not.toHaveBeenCalled();
     expect(deleteStripeCustomer).not.toHaveBeenCalled();
+    expect(markDeletionPending).not.toHaveBeenCalled();
   });
 
   it("B-117: a delivered order with a failed payment blocks deletion", async () => {
     const deleteUser = vi.fn(async () => null);
     const deleteStripeCustomer = vi.fn(async () => undefined);
+    const markDeletionPending = vi.fn(async () => "marked" as const);
     const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
       deleteUser,
       deleteStripeCustomer,
+      markDeletionPending,
       stripeCustomerId: CUSTOMER,
       orders: [{ stage: "delivered", paymentStatus: "failed", paid: false }],
     });
     expect(result.status).toBe(409);
     expect(deleteStripeCustomer).not.toHaveBeenCalled();
+    expect(markDeletionPending).not.toHaveBeenCalled();
     expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("B-121: a failed anonymize retries after the account is already pending", async () => {
+    const order: string[] = [];
+    let stripeCalls = 0;
+    let anonymizeCalls = 0;
+    const deleteUser = vi.fn(async () => null);
+    const deps = {
+      deleteUser,
+      orders: [],
+      stripeCustomerId: CUSTOMER,
+      markDeletionPending: async () => {
+        order.push("pending");
+        return "marked" as const;
+      },
+      deleteStripeCustomer: async () => {
+        order.push("stripe");
+        stripeCalls += 1;
+        if (stripeCalls > 1) {
+          const error = new Error("missing") as Error & { code: string; statusCode: number };
+          error.code = "resource_missing";
+          error.statusCode = 404;
+          throw error;
+        }
+      },
+      anonymize: async () => {
+        anonymizeCalls += 1;
+        return anonymizeCalls === 1 ? "db down" : null;
+      },
+    };
+    const first = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, deps);
+    expect(first.status).toBe(503);
+    expect(first.body?.ok).toBe(false);
+    expect(first.body?.nothingDeleted).not.toBe(true);
+    expect(deleteUser).not.toHaveBeenCalled();
+    expect(order).toEqual(["pending", "stripe"]);
+
+    const second = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, deps);
+    expect(second.status).toBe(200);
+    expect(second.body?.ok).toBe(true);
+    expect(deleteUser).toHaveBeenCalledWith(USER);
+    expect(order.indexOf("pending")).toBeLessThan(order.indexOf("stripe"));
+    expect(stripeCalls).toBe(2);
   });
 
   it("T-DEL-CASCADE: deletes the Stripe customer when the account is removed", async () => {

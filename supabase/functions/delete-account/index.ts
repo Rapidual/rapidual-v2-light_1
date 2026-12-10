@@ -14,8 +14,8 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 
 // Member JWT only. A user id in the body is ignored.
 // Block first (including a delivered order that is still unpaid or failed),
-// then delete the Stripe customer, remove photo files through the Storage API,
-// anonymize books, and delete the auth user.
+// mark the account deletion_pending, then delete the Stripe customer, remove
+// photo files through the Storage API, anonymize books, and delete the auth user.
 // Sign in with Apple revoke is unchanged and is a known open decision (B-116).
 
 const APPLE_REVOKE_URL = "https://appleid.apple.com/auth/revoke";
@@ -239,6 +239,13 @@ Deno.serve(async (req) => {
       })),
       retail: (retail ?? []).map((row) => ({ status: String(row.status) })),
       stripeCustomerId,
+      markDeletionPending: async (id) => {
+        const { data, error } = await adminClient.rpc("begin_account_deletion", { p_user: id });
+        if (error) return "error";
+        const body = data as { ok?: boolean; blocked?: boolean } | null;
+        if (body?.blocked) return "blocked";
+        return body?.ok === true ? "marked" : "error";
+      },
       deleteStripeCustomer: async (customerId) => {
         try {
           await stripe.customers.del(customerId, {}, {

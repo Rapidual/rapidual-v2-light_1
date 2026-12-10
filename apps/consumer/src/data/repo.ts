@@ -100,9 +100,9 @@ export async function createLaundryOrder(input: {
   bagCount: number; perBag: number; scheduledForISO: string; routeId: string | null; addressId: string | null;
   preferences: Record<string, unknown>;
   promoCode?: string | null;
-}): Promise<string | null> {
+}): Promise<{ id: string | null; message?: string }> {
   const uid = await currentUserId();
-  if (!uid || !(await isLive())) return null;
+  if (!uid || !(await isLive())) return { id: null };
   const { data, error } = await supabase.from("orders").insert({
     user_id: uid, bag_count: input.bagCount, per_bag_price: input.perBag,
     scheduled_for: input.scheduledForISO, route_id: input.routeId,
@@ -110,7 +110,8 @@ export async function createLaundryOrder(input: {
     promo_code: input.promoCode,
     estimated_bag_count: input.bagCount,
   }).select("id").single();
-  return error ? null : (data.id as string);
+  if (error) return { id: null, message: error.message };
+  return { id: data.id as string };
 }
 
 // ── Ratings + claims ────────────────────────────────────────

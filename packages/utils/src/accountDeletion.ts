@@ -5,12 +5,12 @@
  * can both load it. The edge function checks the caller's JWT, then calls
  * `runAccountDeletion`. The user id always comes from that JWT.
  *
- * Order: refuse while any order is active, delete the Stripe customer, revoke
- * Sign in with Apple when we can, anonymize books and delete personal rows,
- * then delete the auth user. A Stripe failure returns before any database
- * write. Deleting a missing customer is success so a retry can finish.
- * Apple revoke is best-effort: a missing client secret or token is logged and
- * deletion continues.
+ * Order: refuse while any order is active, mark the account deletion_pending,
+ * delete the Stripe customer, revoke Sign in with Apple when we can, anonymize
+ * books and delete personal rows, then delete the auth user. The pending mark
+ * is the only database write before Stripe. A retry repeats whichever step is
+ * unfinished. Deleting a missing customer is success. Apple revoke is
+ * best-effort: a missing client secret or token is logged and deletion continues.
  */
 
 /** Product copy. Do not reword. The database function returns this same sentence. */
@@ -33,12 +33,21 @@ export function orderIsActive(stageOrStatus: string): boolean {
 
 export const ACTIVE_ORDER_CODE = "order_active";
 
+/** Bookings and PaymentSheet setup are refused while this is set. */
+export const DELETION_PENDING_MESSAGE = "This account is being deleted.";
+
 export const CONFIRM_PHRASE = "DELETE";
 
 export const CONFIRM_MESSAGE = 'Send { confirm: "DELETE" }';
 
 export const STRIPE_RETRY_MESSAGE =
   "Stripe could not delete the customer. Nothing else was changed. Try again.";
+
+export const STRIPE_RETRY_AFTER_PENDING_MESSAGE =
+  "Account deletion has started, so new bookings are turned off. The payment profile is still here. Try again.";
+
+export const PENDING_MARK_FAILED_MESSAGE =
+  "Could not start account deletion. Nothing was deleted. Try again.";
 
 export const STRIPE_UNCONFIGURED_MESSAGE =
   "Payments are not configured, so the account was not deleted. Try again later.";
@@ -59,7 +68,7 @@ export const ANONYMIZE_FAILED_AFTER_STRIPE_MESSAGE =
   "The Stripe customer was removed, but the account is still here. Try again.";
 
 export const ANONYMIZE_FAILED_MESSAGE =
-  "The account could not be deleted. Nothing was removed. Try again.";
+  "The account could not be deleted. New bookings are turned off. Try again.";
 
 export const AUTH_DELETE_FAILED_MESSAGE =
   "Personal data was removed, but sign-in is still active. Try again to finish deleting the account.";
@@ -88,6 +97,8 @@ export interface StripeCustomerDeleteError {
 export type StripeCustomerDeleteResult = "deleted" | "already_gone" | "error";
 
 export type AuthUserDeleteResult = "deleted" | "already_gone" | "error";
+
+export type MarkDeletionPendingResult = "marked" | "blocked" | "error";
 
 export type AnonymizeResult = { ok: true } | { ok: false; blocked: true; message: string };
 
@@ -136,6 +147,8 @@ export interface AccountDeletionIO {
   getUser(): Promise<{ id: string } | null>;
   /** Non-null when deletion must wait. The API still shows `ACTIVE_ORDER_MESSAGE`. */
   blockReason(userId: string): Promise<string | null>;
+  /** Step A. Idempotent. Runs before the Stripe customer is deleted. */
+  markDeletionPending(userId: string): Promise<MarkDeletionPendingResult>;
   stripeCustomerId(userId: string): Promise<string | null>;
   stripeConfigured(): boolean;
   listPaymentIntentStatuses(customerId: string): Promise<string[]>;
@@ -248,7 +261,6 @@ export async function runAccountDeletion(
     return retry(503, PROFILE_CHECK_FAILED_MESSAGE);
   }
 
-  let customerRemoved = false;
   if (customerId) {
     let configured = false;
     try {
@@ -265,14 +277,26 @@ export async function runAccountDeletion(
       return retry(503, STRIPE_LIST_FAILED_MESSAGE);
     }
     if (firstOpenPaymentIntent(statuses)) return activeOrder();
+  }
 
+  let marked: MarkDeletionPendingResult;
+  try {
+    marked = await io.markDeletionPending(user.id);
+  } catch {
+    return retry(503, PENDING_MARK_FAILED_MESSAGE);
+  }
+  if (marked === "blocked") return activeOrder();
+  if (marked !== "marked") return retry(503, PENDING_MARK_FAILED_MESSAGE);
+
+  let customerRemoved = false;
+  if (customerId) {
     let deleted: StripeCustomerDeleteResult;
     try {
       deleted = await io.deleteStripeCustomer(customerId, user.id);
     } catch {
-      return retry(503, STRIPE_RETRY_MESSAGE);
+      return retry(503, STRIPE_RETRY_AFTER_PENDING_MESSAGE, undefined, false);
     }
-    if (deleted === "error") return retry(503, STRIPE_RETRY_MESSAGE);
+    if (deleted === "error") return retry(503, STRIPE_RETRY_AFTER_PENDING_MESSAGE, undefined, false);
     customerRemoved = true;
   }
 
@@ -300,7 +324,7 @@ export async function runAccountDeletion(
       503,
       customerRemoved ? ANONYMIZE_FAILED_AFTER_STRIPE_MESSAGE : ANONYMIZE_FAILED_MESSAGE,
       undefined,
-      !customerRemoved,
+      false,
     );
   }
   if (!anonymized.ok) return activeOrder();

@@ -10,6 +10,11 @@
 -- While any order is active, deletion is refused. The only member-facing
 -- sentence is "We'll finish returning your bags first".
 --
+-- Deletion is three steps. A small transaction marks profiles.deletion_pending_at
+-- first, which refuses new laundry and retail bookings. Stripe customer delete
+-- is next. Anonymize and the auth delete are last. A retry repeats whichever
+-- step is not finished. resource_missing on the Stripe customer is success.
+--
 -- Once nothing is active, personal rows are deleted and order / payment / tax
 -- rows are anonymized in this transaction. Orders are not cascade-deleted.
 -- user_id becomes null (ON DELETE SET NULL) so removing the auth user cannot
@@ -22,6 +27,10 @@
 -- ── Tax ZIP survives after the street address is deleted ──
 alter table public.orders add column if not exists zip text;
 alter table public.retail_orders add column if not exists zip text;
+alter table public.profiles add column if not exists deletion_pending_at timestamptz;
+
+comment on column public.profiles.deletion_pending_at is
+  'Set when account deletion has started. New bookings and PaymentSheet setup are refused until the login is gone.';
 
 comment on column public.orders.zip is
   'Postal code kept for tax after account deletion. Street address is not stored on the order.';
@@ -512,12 +521,96 @@ $$;
 comment on function public.anonymize_deleted_account(uuid) is
   'Service-role only. Deletes personal rows and anonymizes orders in one transaction. Refuses while an order is active. Does not delete order or payment rows.';
 
+-- Step A. One transaction: lock the profile, refuse while an order is active,
+-- otherwise stamp deletion_pending_at. A second call keeps the original time.
+create or replace function public.begin_account_deletion(p_user uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_reason text;
+  v_pending timestamptz;
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'Forbidden' using errcode = '42501';
+  end if;
+  if p_user is null then
+    return jsonb_build_object(
+      'ok', false,
+      'blocked', true,
+      'message', 'We''ll finish returning your bags first'
+    );
+  end if;
+
+  perform 1 from public.profiles where id = p_user for update;
+
+  v_reason := public.account_deletion_block_reason(p_user);
+  if v_reason is not null then
+    return jsonb_build_object('ok', false, 'blocked', true, 'message', v_reason);
+  end if;
+
+  update public.profiles
+  set deletion_pending_at = coalesce(deletion_pending_at, now())
+  where id = p_user
+  returning deletion_pending_at into v_pending;
+
+  if v_pending is null then
+    return jsonb_build_object('ok', false, 'message', 'Profile not found');
+  end if;
+
+  return jsonb_build_object('ok', true, 'pending_at', v_pending);
+end;
+$$;
+
+comment on function public.begin_account_deletion(uuid) is
+  'Service-role only. Marks the account deletion_pending before the Stripe customer is deleted. Idempotent.';
+
+create or replace function public.reject_booking_while_deletion_pending()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pending timestamptz;
+begin
+  if new.user_id is null then
+    return new;
+  end if;
+
+  select deletion_pending_at into v_pending
+  from public.profiles
+  where id = new.user_id
+  for update;
+
+  if v_pending is not null then
+    raise exception 'This account is being deleted.' using errcode = 'P0001';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists orders_reject_deletion_pending on public.orders;
+create trigger orders_reject_deletion_pending
+  before insert on public.orders
+  for each row execute procedure public.reject_booking_while_deletion_pending();
+
+drop trigger if exists retail_orders_reject_deletion_pending on public.retail_orders;
+create trigger retail_orders_reject_deletion_pending
+  before insert on public.retail_orders
+  for each row execute procedure public.reject_booking_while_deletion_pending();
+
 revoke all on function public.account_deletion_block_reason(uuid) from public, anon, authenticated;
 revoke all on function public.anonymize_deleted_account(uuid) from public, anon, authenticated;
 revoke all on function public.redact_optional_user_table(text, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.delete_custody_storage(uuid) from public, anon, authenticated;
 revoke all on function public.delete_custody_storage_for_auth_user() from public, anon, authenticated, service_role;
 revoke all on function public.purge_customer_name(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.begin_account_deletion(uuid) from public, anon, authenticated;
+revoke all on function public.reject_booking_while_deletion_pending() from public, anon, authenticated, service_role;
 
 -- Owner (migration role) must keep execute: anonymize calls the other functions as security definer.
 grant execute on function public.account_deletion_block_reason(uuid) to current_user;
@@ -526,7 +619,10 @@ grant execute on function public.redact_optional_user_table(text, uuid) to curre
 grant execute on function public.delete_custody_storage(uuid) to current_user;
 grant execute on function public.delete_custody_storage_for_auth_user() to current_user;
 grant execute on function public.purge_customer_name(uuid) to current_user;
+grant execute on function public.begin_account_deletion(uuid) to current_user;
+grant execute on function public.reject_booking_while_deletion_pending() to current_user;
 
 grant execute on function public.account_deletion_block_reason(uuid) to service_role;
 grant execute on function public.anonymize_deleted_account(uuid) to service_role;
 grant execute on function public.delete_custody_storage(uuid) to service_role;
+grant execute on function public.begin_account_deletion(uuid) to service_role;

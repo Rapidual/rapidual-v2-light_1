@@ -1,7 +1,7 @@
 -- pgTAP for migration 0011. Local database only (`supabase test db --local`).
 
 begin;
-select plan(70);
+select plan(73);
 
 create temp table deletion_slots as
 select (
@@ -17,6 +17,9 @@ select has_function(
   'public', 'account_deletion_block_reason', array['uuid'],
   'account_deletion_block_reason exists'
 );
+select has_function('public', 'delete_custody_storage', array['uuid'], 'delete_custody_storage exists');
+select has_function('public', 'begin_account_deletion', array['uuid'], 'begin_account_deletion exists');
+select has_trigger('auth', 'users', 'on_auth_user_deleted_storage', 'auth delete removes custody files');
 select has_column('public', 'orders', 'zip', 'orders keep a tax zip');
 select has_column('public', 'retail_orders', 'zip', 'retail orders keep a tax zip');
 

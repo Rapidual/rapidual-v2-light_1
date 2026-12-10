@@ -1,4 +1,5 @@
 import { stripe, userClient, ensureCustomer, stripeConfigured } from "../_shared/clients.ts";
+import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
 // One endpoint, three actions:
@@ -12,6 +13,10 @@ Deno.serve(async (req) => {
     const { action, paymentMethodId } = await req.json();
     const { data: { user } } = await userClient(req).auth.getUser();
     if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
+    if (action === "setup") {
+      const pending = await refuseIfDeletionPending(user.id);
+      if (pending) return pending;
+    }
     const customer = await ensureCustomer(user.id, user.email ?? undefined);
 
     if (action === "list") {
