@@ -13,7 +13,7 @@ import { presentSavePaymentMethod } from "@/lib/payments";
 import { createLaundryOrder, cancelOrder } from "@/data/repo";
 import { fetchAddresses, persistAddress } from "@/lib/addresses";
 import { checkServiceArea } from "@/lib/serviceAreaCheck";
-import { fetchPickupSlots, type PickupSlot } from "@/lib/pickupDays";
+import { fetchPickupSlots, fetchServiceWindows, type PickupSlot } from "@/lib/pickupDays";
 import { useAddressDraft } from "@/store/addressDraft";
 import { isLive } from "@/lib/live";
 import { SavingsPanel } from "@/components/SavingsPanel";
@@ -73,6 +73,7 @@ export function ScheduleWizard() {
   const [slots, setSlots] = useState<PickupSlot[]>([]);
   const [slotsStatus, setSlotsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [slotsRetry, setSlotsRetry] = useState(0);
+  const [serviceWindows, setServiceWindows] = useState<string[]>([]);
   const selectedSlot = slots.find((slot) => slot.startsAt === selectedDate) ?? null;
   const pickupAddressId = selectedAddress && bookable(selectedAddress) ? selectedAddress.id : null;
 
@@ -98,6 +99,18 @@ export function ScheduleWizard() {
     });
     return () => { on = false; };
   }, [pickupAddressId, slotsRetry]);
+
+  useEffect(() => {
+    if (!pickupAddressId) {
+      setServiceWindows([]);
+      return;
+    }
+    let on = true;
+    void fetchServiceWindows().then((rows) => {
+      if (on) setServiceWindows(rows?.map((row) => row.label) ?? []);
+    });
+    return () => { on = false; };
+  }, [pickupAddressId]);
 
   const quote = pickupQuote(bagCount);
   // Same cents formula the server charges after the bag count. This number is an estimate.
@@ -344,7 +357,11 @@ export function ScheduleWizard() {
                 <Text variant="label" className="ml-3 flex-1">{selectedSlot.routeName}</Text>
               </Card>
             ) : (
-              <Text variant="label">Pickup windows come from the current schedule. A route day is added when this ZIP is linked.</Text>
+              <Text variant="label">
+                {serviceWindows.length > 0
+                  ? `Service hours: ${serviceWindows.join(", ")}.`
+                  : "Pickup windows come from the current schedule."}
+              </Text>
             )}
             {slotsStatus === "loading" ? (
               <Text testID="schedule-days-loading" accessibilityRole="text">Loading pickup days.</Text>

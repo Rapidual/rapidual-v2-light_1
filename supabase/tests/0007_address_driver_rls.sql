@@ -23,9 +23,9 @@ insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, 
   ('a24a0003-0003-4003-8003-000000000003', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'Other', '3 Other Driver St', 'Newport Beach', 'CA', '92660', 33.6189, -117.9289);
 
 insert into public.orders (id, user_id, address_id, stage, bag_count, scheduled_for) values
-  ('b24a0001-0001-4001-8001-000000000001', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0001-0001-4001-8001-000000000001', 'scheduled', 1, '2026-08-01T15:00:00Z'),
-  ('b24a0002-0002-4002-8002-000000000002', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0002-0002-4002-8002-000000000002', 'delivered', 1, '2026-07-01T15:00:00Z'),
-  ('b24a0003-0003-4003-8003-000000000003', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0003-0003-4003-8003-000000000003', 'scheduled', 1, '2026-08-02T15:00:00Z');
+  ('b24a0001-0001-4001-8001-000000000001', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0001-0001-4001-8001-000000000001', 'scheduled', 1, '2026-08-04T15:00:00Z'),
+  ('b24a0002-0002-4002-8002-000000000002', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0002-0002-4002-8002-000000000002', 'delivered', 1, '2026-07-07T15:00:00Z'),
+  ('b24a0003-0003-4003-8003-000000000003', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0003-0003-4003-8003-000000000003', 'scheduled', 1, '2026-08-07T15:00:00Z');
 
 update public.stops set
   assigned_driver_id = 'ddddddd1-dddd-4ddd-8ddd-ddddddddddd1',

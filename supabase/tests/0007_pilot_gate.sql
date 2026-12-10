@@ -1,7 +1,7 @@
 -- pgTAP for the pilot ZIP gate. Local database only.
 
 begin;
-select plan(22);
+select plan(25);
 
 select ok(
   (select pg_get_constraintdef(oid) from pg_constraint where conname = 'addresses_zip_format')
@@ -126,46 +126,47 @@ select throws_ok(
   'authenticated inserts must record mapbox_search'
 );
 
+select ok(
+  not exists (select 1 from public.service_area_zips where active and route_id is null),
+  'every active pilot ZIP is assigned to a route'
+);
+
 select is(
   (select count(*)::int from public.available_pickup_days(
     (select id from public.addresses where line1 = '1 Pilot 92618'), 6)),
   24,
-  'an unmapped ZIP gets 6 default days and 4 windows each'
+  'six route days each have the four windows from app_settings'
 );
-
-select ok(
-  (select bool_and(schedule_source = 'default'
-     and extract(dow from service_date)::int between 1 and 6)
-   from public.available_pickup_days(
-    (select id from public.addresses where line1 = '1 Pilot 92618'), 6)),
-  'default pickup days are Monday through Saturday from the server table'
-);
-
-select ok(
-  not exists (select 1 from public.pickup_schedule_defaults where weekday = 0),
-  'Sunday is not in the default pickup schedule'
-);
-
-reset role;
-update public.service_area_zips set route_id = 'oc-irvine-north' where zip = '92618';
-set local role authenticated;
 
 select ok(
   (select bool_and(schedule_source = 'route' and extract(dow from service_date)::int = 2)
    from public.available_pickup_days(
-    (select id from public.addresses where line1 = '1 Pilot 92618'), 4)),
-  'a ZIP linked to a route uses that route service day'
+    (select id from public.addresses where line1 = '1 Pilot 92618'), 6)),
+  'Irvine uses the Irvine route service day'
 );
-
-reset role;
-update public.service_area_zips set route_id = null where zip = '92618';
-set local role authenticated;
 
 select lives_ok(
   $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
-     select auth.uid(), id, '2026-08-01T15:00:00Z', 1
+     select auth.uid(), id, '2026-08-04T15:00:00Z', 1
      from public.addresses where line1 = '1 Pilot 92618' $$,
-  'an in-area address can be booked'
+  'an in-area address can be booked on its route day'
+);
+
+select is(
+  (select o.route_id from public.orders o
+   join public.addresses a on a.id = o.address_id
+   where a.line1 = '1 Pilot 92618'),
+  'oc-irvine-north',
+  'the order gets the ZIP route, which 0005 copies onto the stops'
+);
+
+select throws_ok(
+  $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
+     select auth.uid(), id, '2026-08-05T15:00:00Z', 1
+     from public.addresses where line1 = '1 Pilot 92618' $$,
+  '23514',
+  'That pickup day is not on this route',
+  'a scheduled_for off the route day is rejected'
 );
 
 select is(
@@ -191,6 +192,17 @@ update public.service_area_zips set active = false where zip = '92618';
 select set_config('request.jwt.claim.role', 'authenticated', true) as role \gset
 set local role authenticated;
 
+select lives_ok(
+  $$ update public.stops set status = 'enroute'
+     where order_id = (
+       select o.id from public.orders o
+       join public.addresses a on a.id = o.address_id
+       where a.line1 = '1 Pilot 92618'
+       limit 1
+     ) and kind = 'laundry_pickup' $$,
+  'deactivating a ZIP does not freeze an existing stop'
+);
+
 select throws_ok(
   $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
      select auth.uid(), id, '2026-08-03T15:00:00Z', 1
@@ -198,6 +210,33 @@ select throws_ok(
   '23514',
   'This address is not in the Rapidual service area',
   'deactivating a ZIP blocks new orders for that address'
+);
+
+reset role;
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, email_change, email_change_token_new, recovery_token,
+  is_sso_user, is_anonymous
+) values (
+  '00000000-0000-0000-0000-000000000000',
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  'authenticated', 'authenticated', 'pilot-b@rapidual.test', 'test-not-a-login', now(),
+  '{"provider":"email","providers":["email"]}', '{"full_name":"Pilot B"}', now(), now(),
+  '', '', '', '', false, false
+);
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","role":"authenticated"}', true) as jwt \gset
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true) as sub \gset
+select set_config('request.jwt.claim.role', 'authenticated', true) as role \gset
+set local role authenticated;
+
+select throws_ok(
+  $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
+     select auth.uid(), id, '2026-08-04T15:00:00Z', 1
+     from public.addresses where line1 = '1 Pilot 92618' $$,
+  '42501',
+  'You can only book your own address',
+  'an order cannot use another member address'
 );
 
 reset role;

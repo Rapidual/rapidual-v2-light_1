@@ -1,9 +1,10 @@
+import { useState } from "react";
 import { render, fireEvent, waitFor } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { AddressSearch } from "../src/components/address/AddressSearch";
 import { PinConfirm } from "../src/components/address/PinConfirm";
 import { supabase } from "@/lib/supabase";
-import type { GeocodeCandidate } from "@rapidual/utils";
+import { nudgePin, type GeocodeCandidate } from "@rapidual/utils";
 
 const outside: GeocodeCandidate = {
   lat: 33.75,
@@ -80,5 +81,39 @@ describe("address gate", () => {
     fireEvent.press(view.getByLabelText("Join the waitlist"));
     expect(onOut).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("saves the coordinates after a 10 meter nudge", async () => {
+    const saved: { lat: number; lng: number }[] = [];
+    const start = { lat: outside.lat, lng: outside.lng };
+    function Harness() {
+      const [pin, setPin] = useState(start);
+      return (
+        <PinConfirm
+          address={outside}
+          pin={pin}
+          label="Home"
+          unit=""
+          onPin={setPin}
+          onLabel={() => {}}
+          onUnit={() => {}}
+          onBack={() => {}}
+          onOutOfArea={() => {}}
+          check={async () => ({ ok: true, inServiceArea: true, zip: "92618", city: "Irvine", reason: "in_area" })}
+          onSave={() => {
+            saved.push(pin);
+          }}
+        />
+      );
+    }
+    const view = await render(<Harness />);
+    fireEvent.press(view.getByLabelText("Move pin up 10 meters"));
+    fireEvent.press(view.getByLabelText("Use this location"));
+    await waitFor(() => expect(view.getByTestId("pin-save")).toBeOnTheScreen());
+    fireEvent.press(view.getByTestId("pin-save"));
+    const nudged = nudgePin(start, "north", 10);
+    expect(saved[0]?.lat).toBeCloseTo(nudged.lat, 5);
+    expect(saved[0]?.lng).toBeCloseTo(nudged.lng, 5);
+    expect(saved[0]?.lat).not.toBe(start.lat);
   });
 });

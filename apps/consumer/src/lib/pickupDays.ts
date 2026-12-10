@@ -31,6 +31,33 @@ function asSlot(value: unknown): PickupSlot | null {
   };
 }
 
+export interface ServiceWindow {
+  label: string;
+  start: string;
+  end: string;
+}
+
+/** Hours from app_settings.pickup_windows, the same row the booking RPC uses. */
+export async function fetchServiceWindows(): Promise<ServiceWindow[] | null> {
+  if (!(await isLive())) return null;
+  const { data, error } = await supabase
+    .from("app_settings")
+    .select("value")
+    .eq("key", "pickup_windows")
+    .maybeSingle();
+  if (error || !data || typeof data.value !== "object" || data.value === null) return null;
+  const windows = (data.value as { windows?: unknown }).windows;
+  if (!Array.isArray(windows)) return null;
+  const parsed: ServiceWindow[] = [];
+  for (const item of windows) {
+    if (typeof item !== "object" || item === null) continue;
+    const row = item as Record<string, unknown>;
+    if (typeof row.label !== "string" || typeof row.start !== "string" || typeof row.end !== "string") continue;
+    parsed.push({ label: row.label, start: row.start, end: row.end });
+  }
+  return parsed;
+}
+
 /** Next pickup days and windows for a saved address. Null when the request fails. */
 export async function fetchPickupSlots(addressId: string, count = 6): Promise<PickupSlot[] | null> {
   if (!(await isLive())) return null;

@@ -21,6 +21,8 @@ drop function if exists public.driver_can_read_address(uuid);
 drop index if exists public.stops_driver_order_active_idx;
 drop index if exists public.orders_address_id_idx;
 
+drop policy if exists "book own address" on public.orders;
+
 drop trigger if exists orders_require_service_area on public.orders;
 drop trigger if exists stops_require_service_area on public.stops;
 drop trigger if exists addresses_enforce_service_area on public.addresses;
@@ -43,5 +45,8 @@ drop index if exists public.addresses_zip_idx;
 drop index if exists public.addresses_route_id_idx;
 
 drop table if exists public.waitlist;
-drop table if exists public.pickup_schedule_defaults;
+drop table if exists public.app_settings;
 drop table if exists public.service_area_zips;
+
+-- oc-huntington-beach stays. Orders may reference it, and the other route
+-- rows are shared with seed.sql.

@@ -6,9 +6,7 @@ import {
 } from "@rapidual/utils";
 import { env } from "./env";
 
-/** Search bias only. Never stored as a customer address. */
-const ORANGE_COUNTY_BBOX = "-118.15,33.40,-117.40,33.95";
-const ORANGE_COUNTY_PROXIMITY = "-117.85,33.66";
+/** Rank nearby matches first. Not a filter, so addresses outside Orange County still return. */
 
 function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
@@ -24,8 +22,6 @@ export async function forwardGeocode(query: string, signal: AbortSignal): Promis
   url.searchParams.set("types", "address");
   url.searchParams.set("limit", "5");
   url.searchParams.set("language", "en");
-  url.searchParams.set("bbox", ORANGE_COUNTY_BBOX);
-  url.searchParams.set("proximity", ORANGE_COUNTY_PROXIMITY);
 
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), 8000);

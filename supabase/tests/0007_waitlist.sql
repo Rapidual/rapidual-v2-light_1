@@ -1,7 +1,7 @@
 -- pgTAP for waitlist RLS, uniqueness, and checks. Local database only.
 
 begin;
-select plan(12);
+select plan(16);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -106,6 +106,36 @@ select throws_ok(
   '42501',
   'new row violates row-level security policy for table "waitlist"',
   'anon cannot attach a waitlist row to a user'
+);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","role":"authenticated"}', true) as jwt \gset
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true) as sub \gset
+select set_config('request.jwt.claim.role', 'authenticated', true) as role \gset
+set local role authenticated;
+
+select is(
+  (select public.check_service_area('92618', 33.6846, -117.8265) ->> 'reason'),
+  'in_area',
+  'check_service_area accepts a pilot ZIP'
+);
+
+select is(
+  (select public.check_service_area('10001', 40.7128, -74.0060) ->> 'reason'),
+  'out_of_area',
+  'check_service_area sends a non-OC ZIP to the waitlist instead of rejecting the pin'
+);
+
+select is(
+  (select public.join_waitlist('far@rapidual.test', null, '10001', '1 Far St', 40.7128, -74.0060) ->> 'status'),
+  'created',
+  'join_waitlist accepts an address outside Orange County'
+);
+
+select is(
+  (select public.join_waitlist('far@rapidual.test', null, '10001', '1 Far St', 40.7128, -74.0060) ->> 'status'),
+  'exists',
+  'join_waitlist returns the existing row for the same email and ZIP'
 );
 
 select * from finish();

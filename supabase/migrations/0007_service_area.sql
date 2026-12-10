@@ -27,28 +27,40 @@ create table public.service_area_zips (
 comment on table public.service_area_zips is
   'Pilot booking allowlist. Change rows here to grow or shrink the area without an app release.';
 
-insert into public.service_area_zips (zip, city, active, label) values
-  ('92602', 'Irvine', true, 'Irvine'),
-  ('92603', 'Irvine', true, 'Irvine'),
-  ('92604', 'Irvine', true, 'Irvine'),
-  ('92606', 'Irvine', true, 'Irvine'),
-  ('92612', 'Irvine', true, 'Irvine'),
-  ('92614', 'Irvine', true, 'Irvine'),
-  ('92617', 'Irvine', true, 'Irvine'),
-  ('92618', 'Irvine', true, 'Irvine'),
-  ('92620', 'Irvine', true, 'Irvine'),
-  ('92660', 'Newport Beach', true, 'Newport Beach'),
-  ('92661', 'Newport Beach', true, 'Newport Beach'),
-  ('92662', 'Newport Beach', true, 'Newport Beach'),
-  ('92663', 'Newport Beach', true, 'Newport Beach'),
-  ('92625', 'Corona del Mar', true, 'Corona del Mar'),
-  ('92657', 'Newport Coast', true, 'Newport Coast'),
-  ('92626', 'Costa Mesa', true, 'Costa Mesa'),
-  ('92627', 'Costa Mesa', true, 'Costa Mesa'),
-  ('92646', 'Huntington Beach', true, 'Huntington Beach'),
-  ('92647', 'Huntington Beach', true, 'Huntington Beach'),
-  ('92648', 'Huntington Beach', true, 'Huntington Beach'),
-  ('92649', 'Huntington Beach', true, 'Huntington Beach');
+-- Same route rows the seed uses, plus Huntington Beach (no row existed).
+-- Paths stay empty here; seed may fill geometry. Tracking uses route_id, not the path.
+insert into public.routes (id, name, city, service_day, load_type, path)
+values
+  ('oc-irvine-north', 'OC · Irvine North', 'Irvine', 2, 'dual', '[]'),
+  ('oc-santaana-central', 'OC · Santa Ana Central', 'Santa Ana', 3, 'dual', '[]'),
+  ('oc-tustin-legacy', 'OC · Tustin Legacy', 'Tustin', 4, 'laundry', '[]'),
+  ('oc-newport-coast', 'OC · Newport Coast', 'Newport Beach', 5, 'dual', '[]'),
+  ('oc-costamesa-westside', 'OC · Costa Mesa Westside', 'Costa Mesa', 1, 'dual', '[]'),
+  ('oc-huntington-beach', 'OC · Huntington Beach', 'Huntington Beach', 6, 'dual', '[]')
+on conflict (id) do nothing;
+
+insert into public.service_area_zips (zip, city, active, label, route_id) values
+  ('92602', 'Irvine', true, 'Irvine', 'oc-irvine-north'),
+  ('92603', 'Irvine', true, 'Irvine', 'oc-irvine-north'),
+  ('92604', 'Irvine', true, 'Irvine', 'oc-irvine-north'),
+  ('92606', 'Irvine', true, 'Irvine', 'oc-irvine-north'),
+  ('92612', 'Irvine', true, 'Irvine', 'oc-irvine-north'),
+  ('92614', 'Irvine', true, 'Irvine', 'oc-irvine-north'),
+  ('92617', 'Irvine', true, 'Irvine', 'oc-irvine-north'),
+  ('92618', 'Irvine', true, 'Irvine', 'oc-irvine-north'),
+  ('92620', 'Irvine', true, 'Irvine', 'oc-irvine-north'),
+  ('92660', 'Newport Beach', true, 'Newport Beach', 'oc-newport-coast'),
+  ('92661', 'Newport Beach', true, 'Newport Beach', 'oc-newport-coast'),
+  ('92662', 'Newport Beach', true, 'Newport Beach', 'oc-newport-coast'),
+  ('92663', 'Newport Beach', true, 'Newport Beach', 'oc-newport-coast'),
+  ('92625', 'Corona del Mar', true, 'Corona del Mar', 'oc-newport-coast'),
+  ('92657', 'Newport Coast', true, 'Newport Coast', 'oc-newport-coast'),
+  ('92626', 'Costa Mesa', true, 'Costa Mesa', 'oc-costamesa-westside'),
+  ('92627', 'Costa Mesa', true, 'Costa Mesa', 'oc-costamesa-westside'),
+  ('92646', 'Huntington Beach', true, 'Huntington Beach', 'oc-huntington-beach'),
+  ('92647', 'Huntington Beach', true, 'Huntington Beach', 'oc-huntington-beach'),
+  ('92648', 'Huntington Beach', true, 'Huntington Beach', 'oc-huntington-beach'),
+  ('92649', 'Huntington Beach', true, 'Huntington Beach', 'oc-huntington-beach');
 
 create index service_area_zips_route_id_idx on public.service_area_zips (route_id);
 
@@ -181,64 +193,93 @@ security definer
 set search_path = public
 as $$
 declare
+  v_owner uuid;
   v_zip text;
+  v_route text;
+  v_service_day int;
+  v_local timestamp;
+  v_dow int;
+  v_tod time;
+  v_windows jsonb;
 begin
-  if coalesce(auth.role(), '') in ('authenticated', 'anon') and new.address_id is null then
-    raise exception 'A pickup address in the pilot service area is required' using errcode = '23514';
-  end if;
-
   if new.address_id is null then
+    if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+      raise exception 'A pickup address in the pilot service area is required' using errcode = '23514';
+    end if;
     return new;
   end if;
 
-  select a.zip into v_zip from public.addresses a where a.id = new.address_id;
-  if v_zip is null or not exists (
-    select 1 from public.service_area_zips z where z.zip = v_zip and z.active
+  select a.user_id, a.zip into v_owner, v_zip
+  from public.addresses a
+  where a.id = new.address_id;
+
+  if coalesce(auth.role(), '') in ('authenticated', 'anon')
+     and v_owner is distinct from auth.uid()
+     and not public.is_admin() then
+    raise exception 'You can only book your own address' using errcode = '42501';
+  end if;
+
+  -- New bookings only. A later ZIP deactivation must not rewrite an order
+  -- that already has this address.
+  if tg_op = 'UPDATE' and new.address_id is not distinct from old.address_id then
+    if new.scheduled_for is not distinct from old.scheduled_for then
+      return new;
+    end if;
+  end if;
+
+  if not exists (
+    select 1 from public.service_area_zips z
+    where z.zip = v_zip and z.active
   ) then
     raise exception 'This address is not in the Rapidual service area' using errcode = '23514';
   end if;
+
+  select z.route_id, r.service_day into v_route, v_service_day
+  from public.service_area_zips z
+  left join public.routes r on r.id = z.route_id
+  where z.zip = v_zip and z.active;
+
+  if v_route is null or v_service_day is null then
+    raise exception 'This ZIP is not on a route yet' using errcode = '23514';
+  end if;
+
+  -- 0005 copies orders.route_id onto the laundry stops. Set it here.
+  new.route_id := v_route;
+
+  select value -> 'windows' into v_windows
+  from public.app_settings
+  where key = 'pickup_windows';
+
+  v_local := new.scheduled_for at time zone 'America/Los_Angeles';
+  v_dow := extract(dow from v_local)::int;
+  v_tod := v_local::time;
+
+  if v_dow is distinct from v_service_day then
+    raise exception 'That pickup day is not on this route' using errcode = '23514';
+  end if;
+
+  if v_windows is null or not exists (
+    select 1
+    from jsonb_array_elements(v_windows) w
+    where (w ->> 'start')::time <= v_tod
+      and v_tod < (w ->> 'end')::time
+  ) then
+    raise exception 'That pickup time is outside service hours' using errcode = '23514';
+  end if;
+
   return new;
 end;
 $$;
 
 drop trigger if exists orders_require_service_area on public.orders;
 create trigger orders_require_service_area
-  before insert or update of address_id on public.orders
+  before insert or update on public.orders
   for each row execute procedure public.enforce_order_service_area();
 
--- Laundry stops tied to an out-of-area address are rejected. Stops whose
--- order has no address are left alone (Routing owns the 0005 coordinate fallback).
-create or replace function public.enforce_stop_service_area()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_address uuid;
-  v_zip text;
-begin
-  if new.kind not in ('laundry_pickup', 'laundry_return') or new.order_id is null then
-    return new;
-  end if;
-  select o.address_id into v_address from public.orders o where o.id = new.order_id;
-  if v_address is null then
-    return new;
-  end if;
-  select a.zip into v_zip from public.addresses a where a.id = v_address;
-  if v_zip is null or not exists (
-    select 1 from public.service_area_zips z where z.zip = v_zip and z.active
-  ) then
-    raise exception 'Stop address is outside the pilot service area' using errcode = '23514';
-  end if;
-  return new;
-end;
-$$;
-
+-- B-55: do not re-check the pilot list on stop writes. Deactivating a ZIP
+-- blocks new orders only. Stops already created keep moving.
 drop trigger if exists stops_require_service_area on public.stops;
-create trigger stops_require_service_area
-  before insert or update on public.stops
-  for each row execute procedure public.enforce_stop_service_area();
+drop function if exists public.enforce_stop_service_area();
 
 -- ── Read API. The table decides, not the client constant. ──
 create or replace function public.check_service_area(
@@ -275,37 +316,38 @@ begin
     );
   end if;
 
+  select z.city, z.active into v_city, v_active
+  from public.service_area_zips z
+  where z.zip = v_zip;
+
+  if v_active is not true then
+    return jsonb_build_object(
+      'in_service_area', false,
+      'zip', v_zip,
+      'city', v_city,
+      'reason', 'out_of_area'
+    );
+  end if;
+
+  -- A pilot ZIP with a pin outside Orange County is a bad pin, not a waitlist ZIP.
   if p_lat is not null and p_lng is not null and (
-    p_lat = 0 and p_lng = 0
+    (p_lat = 0 and p_lng = 0)
     or p_lat < 33.40 or p_lat > 33.95
     or p_lng < -118.20 or p_lng > -117.40
   ) then
     return jsonb_build_object(
       'in_service_area', false,
       'zip', v_zip,
-      'city', null,
+      'city', v_city,
       'reason', 'outside_bounds'
     );
   end if;
 
-  select z.city, z.active into v_city, v_active
-  from public.service_area_zips z
-  where z.zip = v_zip;
-
-  if v_active is true then
-    return jsonb_build_object(
-      'in_service_area', true,
-      'zip', v_zip,
-      'city', v_city,
-      'reason', 'in_area'
-    );
-  end if;
-
   return jsonb_build_object(
-    'in_service_area', false,
+    'in_service_area', true,
     'zip', v_zip,
     'city', v_city,
-    'reason', 'out_of_area'
+    'reason', 'in_area'
   );
 end;
 $$;
@@ -419,45 +461,37 @@ create policy "users read own waitlist" on public.waitlist
   for select to authenticated
   using (user_id = auth.uid());
 
--- ── Pickup days and windows ────────────────────────────────
--- routes.service_day is one weekday per route. service_area_zips.route_id
--- can point a ZIP at a route, but no pilot ZIP is linked yet.
--- Until Routing sets those route ids, available_pickup_days uses
--- pickup_schedule_defaults: Monday–Saturday, four windows.
--- Weekday numbers match routes.service_day (0 = Sunday … 6 = Saturday).
+-- ── Service hours live in app_settings, not in the client ──
+-- Days come from routes.service_day via service_area_zips.route_id.
+-- Hours are this JSON so Routing can change them without an app release.
 
-create table public.pickup_schedule_defaults (
-  id           int generated always as identity primary key,
-  weekday      smallint not null check (weekday between 0 and 6),
-  window_start time not null,
-  window_end   time not null,
-  label        text not null,
-  sort         smallint not null,
-  unique (weekday, window_start)
+create table public.app_settings (
+  key        text primary key,
+  value      jsonb not null,
+  updated_at timestamptz not null default now()
 );
 
-comment on table public.pickup_schedule_defaults is
-  'Default pickup weekdays and windows. Used when a pilot ZIP has no service_area_zips.route_id. Not a client constant.';
+comment on table public.app_settings is
+  'Server configuration. pickup_windows holds the service hours used by available_pickup_days and order booking.';
 
-insert into public.pickup_schedule_defaults (weekday, window_start, window_end, label, sort)
-select day.weekday, win.window_start, win.window_end, win.label, win.sort
-from (values (1), (2), (3), (4), (5), (6)) as day (weekday)
-cross join (
-  values
-    (time '08:00', time '11:00', '8–11 AM', 1),
-    (time '11:00', time '14:00', '11 AM–2 PM', 2),
-    (time '14:00', time '17:00', '2–5 PM', 3),
-    (time '17:00', time '20:00', '5–8 PM', 4)
-) as win (window_start, window_end, label, sort);
+insert into public.app_settings (key, value) values (
+  'pickup_windows',
+  jsonb_build_object(
+    'timezone', 'America/Los_Angeles',
+    'windows', jsonb_build_array(
+      jsonb_build_object('start', '08:00', 'end', '11:00', 'label', '8–11 AM', 'sort', 1),
+      jsonb_build_object('start', '11:00', 'end', '14:00', 'label', '11 AM–2 PM', 'sort', 2),
+      jsonb_build_object('start', '14:00', 'end', '17:00', 'label', '2–5 PM', 'sort', 3),
+      jsonb_build_object('start', '17:00', 'end', '20:00', 'label', '5–8 PM', 'sort', 4)
+    )
+  )
+);
 
-create index pickup_schedule_defaults_weekday_idx
-  on public.pickup_schedule_defaults (weekday, sort);
+alter table public.app_settings enable row level security;
+revoke all on table public.app_settings from public, anon, authenticated;
+grant select on table public.app_settings to authenticated, service_role;
 
-alter table public.pickup_schedule_defaults enable row level security;
-revoke all on table public.pickup_schedule_defaults from public, anon, authenticated;
-grant select on table public.pickup_schedule_defaults to authenticated, service_role;
-
-create policy "read pickup schedule defaults" on public.pickup_schedule_defaults
+create policy "read app settings" on public.app_settings
   for select to authenticated
   using (true);
 
@@ -482,7 +516,7 @@ declare
   v_route text;
   v_route_name text;
   v_service_day int;
-  v_source text;
+  v_windows jsonb;
   v_today date;
   v_date date;
   v_found int := 0;
@@ -507,56 +541,51 @@ begin
     raise exception 'Cannot read another member address' using errcode = '42501';
   end if;
 
-  if not exists (
-    select 1 from public.service_area_zips z
-    where z.zip = v_zip and z.active
-  ) then
-    return;
-  end if;
-
   select z.route_id, r.name, r.service_day
     into v_route, v_route_name, v_service_day
   from public.service_area_zips z
-  left join public.routes r on r.id = z.route_id
+  join public.routes r on r.id = z.route_id
   where z.zip = v_zip and z.active;
 
-  if v_route is not null and v_service_day is not null then
-    v_source := 'route';
-  else
-    v_route := null;
-    v_route_name := null;
-    v_service_day := null;
-    v_source := 'default';
+  if v_route is null or v_service_day is null then
+    return;
+  end if;
+
+  select value -> 'windows' into v_windows
+  from public.app_settings
+  where key = 'pickup_windows';
+  if v_windows is null then
+    return;
   end if;
 
   v_limit := least(greatest(coalesce(p_count, 6), 1), 14);
   v_today := (now() at time zone 'America/Los_Angeles')::date;
   v_date := v_today;
 
-  while v_found < v_limit and v_date < v_today + 70 loop
+  while v_found < v_limit and v_date < v_today + 90 loop
     v_date := v_date + 1;
-    if v_source = 'route' and extract(dow from v_date)::int is distinct from v_service_day then
-      continue;
-    end if;
-    if not exists (
-      select 1 from public.pickup_schedule_defaults d
-      where d.weekday = extract(dow from v_date)::int
-    ) then
+    if extract(dow from v_date)::int is distinct from v_service_day then
       continue;
     end if;
 
     return query
       select
         v_date,
-        d.label,
-        ((v_date + d.window_start) at time zone 'America/Los_Angeles'),
-        ((v_date + d.window_end) at time zone 'America/Los_Angeles'),
+        w.label,
+        ((v_date + w.window_start) at time zone 'America/Los_Angeles'),
+        ((v_date + w.window_end) at time zone 'America/Los_Angeles'),
         v_route,
         v_route_name,
-        v_source
-      from public.pickup_schedule_defaults d
-      where d.weekday = extract(dow from v_date)::int
-      order by d.sort, d.window_start;
+        'route'::text
+      from (
+        select
+          elem ->> 'label' as label,
+          (elem ->> 'start')::time as window_start,
+          (elem ->> 'end')::time as window_end,
+          coalesce((elem ->> 'sort')::int, 0) as sort
+        from jsonb_array_elements(v_windows) elem
+      ) w
+      order by w.sort, w.window_start;
 
     v_found := v_found + 1;
   end loop;
@@ -567,7 +596,7 @@ revoke all on function public.available_pickup_days(uuid, int) from public, anon
 grant execute on function public.available_pickup_days(uuid, int) to authenticated, service_role;
 
 comment on function public.available_pickup_days(uuid, int) is
-  'Next pickup days and windows for an address. Uses the route service day when service_area_zips.route_id is set; otherwise Monday–Saturday from pickup_schedule_defaults.';
+  'Next pickup days for an address. The weekday is routes.service_day for the ZIP route. The hours are app_settings.pickup_windows.';
 
 -- B-24: a driver may read only the address on an order they are assigned
 -- right now. Completed and delivered work does not keep that access.
@@ -603,6 +632,20 @@ drop policy if exists "assigned driver reads addresses" on public.addresses;
 create policy "assigned driver reads addresses" on public.addresses
   for select to authenticated
   using (public.driver_can_read_address(id));
+
+-- B-60. Permissive owner policy stays. This restrictive policy also requires
+-- the booked address to belong to the signed-in member.
+create policy "book own address" on public.orders
+  as restrictive
+  for insert
+  to authenticated
+  with check (
+    address_id is null
+    or exists (
+      select 1 from public.addresses a
+      where a.id = address_id and a.user_id = auth.uid()
+    )
+  );
 
 comment on function public.driver_can_read_address(uuid) is
   'B-24. True for an admin, or for a driver with a non-completed stop on a non-delivered order that references this address.';
