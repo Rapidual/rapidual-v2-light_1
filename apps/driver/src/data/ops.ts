@@ -160,27 +160,28 @@ export async function loadLiveOps(): Promise<LiveLoad> {
   }
 }
 
-export async function submitBagCount(orderId: string, bagCount: number): Promise<{ ok: boolean; simulated: boolean; message: string }> {
+export async function submitBagCount(orderId: string, bagCount: number): Promise<{ ok: boolean; simulated: boolean; paymentNeeded: boolean; message: string }> {
   try {
     const { data, error } = await supabase.functions.invoke("stripe-record-bag-count", {
       body: { orderId, bagCount },
     });
-    const body = (data ?? null) as { ok?: boolean; code?: string; message?: string } | null;
+    const body = (data ?? null) as { ok?: boolean; code?: string; message?: string; countSaved?: boolean } | null;
     const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
     const missing =
       body?.code === "not_configured" ||
       err?.name === "FunctionsFetchError" ||
       err?.name === "FunctionsRelayError" ||
       err?.context?.status === 404;
+    const paymentNeeded = body?.countSaved === true || body?.code === "payment_needed" || body?.code === "authentication_required";
     if (missing) {
-      return { ok: true, simulated: true, message: "Count saved. Stripe is not configured, so the card was not charged." };
+      return { ok: true, simulated: true, paymentNeeded: false, message: "Count saved. Stripe is not configured, so the card was not charged." };
     }
     if (err || body?.ok === false) {
-      return { ok: false, simulated: false, message: body?.message ?? err?.message ?? "Could not record the count" };
+      return { ok: false, simulated: false, paymentNeeded, message: body?.message ?? err?.message ?? "Could not record the count" };
     }
-    return { ok: true, simulated: false, message: body?.message ?? "Charge submitted. The order is marked paid when the webhook verifies it." };
+    return { ok: true, simulated: false, paymentNeeded: false, message: body?.message ?? "Charge submitted. The order is marked paid when the webhook verifies it." };
   } catch {
-    return { ok: true, simulated: true, message: "Count saved on this device. Stripe is not configured, so the card was not charged." };
+    return { ok: true, simulated: true, paymentNeeded: false, message: "Count saved on this device. Stripe is not configured, so the card was not charged." };
   }
 }
 

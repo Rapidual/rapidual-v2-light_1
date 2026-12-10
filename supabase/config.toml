@@ -50,3 +50,7 @@ verify_jwt = false
 # WashHQ secret or an is_washhq user. The function checks both itself.
 [functions.stripe-record-bag-count]
 verify_jwt = false
+
+# Customer JWT, or the WashHQ secret for the scheduled retry batch.
+[functions.stripe-retry-laundry]
+verify_jwt = false

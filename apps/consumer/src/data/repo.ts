@@ -5,6 +5,18 @@
  */
 import { supabase } from "@/lib/supabase";
 import { isLive, currentUserId } from "@/lib/live";
+import { parseLaundryPaymentConfig, unpaidChargeBlocksBooking } from "@rapidual/utils";
+import { listSavedCards } from "@/lib/payments";
+
+export interface UnpaidCharge {
+  orderId: string;
+  amountCents: number;
+  bagCount: number;
+  scheduledFor: string;
+  brand: string;
+  last4: string;
+  blockBooking: boolean;
+}
 import type { ActivityItem, ActivityStatus } from "@/mock/activity";
 
 // ── Loyalty ────────────────────────────────────────────────
@@ -87,7 +99,6 @@ export async function cancelOrder(id: string): Promise<boolean> {
 export async function createLaundryOrder(input: {
   bagCount: number; perBag: number; scheduledForISO: string; routeId: string | null; addressId: string | null;
   preferences: Record<string, unknown>;
-  rush?: boolean;
   promoCode?: string | null;
 }): Promise<string | null> {
   const uid = await currentUserId();
@@ -96,7 +107,6 @@ export async function createLaundryOrder(input: {
     user_id: uid, bag_count: input.bagCount, per_bag_price: input.perBag,
     scheduled_for: input.scheduledForISO, route_id: input.routeId,
     address_id: input.addressId, preferences: input.preferences,
-    rush: input.rush === true,
     promo_code: input.promoCode,
     estimated_bag_count: input.bagCount,
   }).select("id").single();
@@ -104,14 +114,15 @@ export async function createLaundryOrder(input: {
 }
 
 // ── Ratings + claims ────────────────────────────────────────
-export async function submitRating(orderId: string, r: { driver: number; timeliness: number; quality: number; tipCents: number; comments: string }): Promise<void> {
+export async function submitRating(orderId: string, r: { driver: number; timeliness: number; quality: number; tipCents: number; comments: string }): Promise<boolean> {
   const uid = await currentUserId();
-  if (!uid || !(await isLive())) return;
+  if (!uid || !(await isLive())) return true;
   const c = (n: number) => Math.max(1, Math.min(5, Math.round(n)));
-  await supabase.from("ratings").upsert({
+  const { error } = await supabase.from("ratings").upsert({
     order_id: orderId, user_id: uid, driver: c(r.driver), timeliness: c(r.timeliness),
     quality: c(r.quality), tip_cents: r.tipCents, comments: r.comments || null,
   }, { onConflict: "order_id" });
+  return !error;
 }
 
 export async function submitClaim(orderId: string | null, issue: string, details: string, photoPath: string | null): Promise<void> {
@@ -216,6 +227,42 @@ export async function committedBagsFor(routeId: string, isoDate: string): Promis
 }
 
 // ── Account ─────────────────────────────────────────────────
+/** Real unpaid counted charge, or null when there isn't one with a known card. */
+export async function fetchUnpaidCharge(orderId?: string): Promise<UnpaidCharge | null> {
+  if (!(await isLive())) return null;
+  try {
+  let query = supabase.from("orders")
+    .select("id, amount_cents, bag_count, scheduled_for, stripe_payment_method_id, payment_status, counted_at, paid")
+    .eq("payment_status", "payment_needed")
+    .eq("paid", false)
+    .not("counted_at", "is", null)
+    .order("counted_at", { ascending: false })
+    .limit(1);
+  if (orderId) query = query.eq("id", orderId);
+  const { data, error } = await query;
+  const row = data?.[0];
+  if (error || !row || typeof row.amount_cents !== "number" || typeof row.bag_count !== "number") return null;
+  const methodId = row.stripe_payment_method_id;
+  if (typeof methodId !== "string" || typeof row.scheduled_for !== "string") return null;
+  const cards = await listSavedCards();
+  const card = cards?.find((item) => item.id === methodId);
+  if (!card?.brand || !card.last4) return null;
+  const { data: config } = await supabase.rpc("laundry_payment_config");
+  const parsed = parseLaundryPaymentConfig(config);
+  return {
+    orderId: row.id as string,
+    amountCents: row.amount_cents,
+    bagCount: row.bag_count,
+    scheduledFor: row.scheduled_for,
+    brand: card.brand,
+    last4: card.last4,
+    blockBooking: unpaidChargeBlocksBooking(parsed, true),
+  };
+  } catch {
+    return null;
+  }
+}
+
 export async function deleteAccount(): Promise<{ ok: boolean; message?: string }> {
   try {
     const { data, error } = await supabase.functions.invoke("delete-account", { body: { confirm: "DELETE" } });

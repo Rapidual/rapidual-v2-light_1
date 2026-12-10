@@ -237,7 +237,7 @@ export const useOps = create<OpsState>((set, get) => ({
       if (issued.error) return issued.error.message;
     }
     const charged = await submitBagCount(orderId, count);
-    if (!charged.ok) return charged.message;
+    if (!charged.ok && !charged.paymentNeeded) return charged.message;
     const fresh = await supabase.from("bags").select("id, custody").eq("order_id", orderId);
     if (fresh.error) return fresh.error.message;
     for (const bag of fresh.data ?? []) {

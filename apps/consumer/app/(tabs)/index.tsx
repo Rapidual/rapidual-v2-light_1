@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import { Text, Card } from "@rapidual/ui";
-import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
+import { predictPickup, bagTierPrice } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { MOCK_ADDRESSES } from "@/mock/addresses";
@@ -14,7 +14,10 @@ import { useRecurring } from "@/store/recurring";
 import { useNotifications } from "@/store/notifications";
 import { useActivity } from "@/store/activity";
 import { PICKUP_HISTORY } from "@/mock/history";
-import { fetchPickupHistory } from "@/data/repo";
+import { fetchPickupHistory, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
+import { PaymentNeededBanner, BookPickup } from "@/components/PaymentNeeded";
+import { fixUnpaidCharge } from "@/lib/payments";
+import { currency as formatMoney } from "@rapidual/utils";
 
 /** Service categories — the DoorDash-style icon row. */
 const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [
@@ -45,7 +48,10 @@ export default function Home() {
   const lastLaundry = activity.find((a) => a.kind === "laundry" && a.status === "completed");
 
   const [history, setHistory] = useState(PICKUP_HISTORY);
+  const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
+  const [fixing, setFixing] = useState(false);
   useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
+  useEffect(() => { void fetchUnpaidCharge().then(setUnpaid); }, []);
   const pred = predictPickup(history);
 
   const home = MOCK_ADDRESSES[0]!;
@@ -101,6 +107,23 @@ export default function Home() {
           <Text variant="title" className="text-[26px]">{greeting()}, {firstName}</Text>
         </View>
 
+        {unpaid ? (
+          <View className="px-5 mt-4">
+            <PaymentNeededBanner
+              charge={unpaid}
+              busy={fixing}
+              onUpdateCard={() => {
+                setFixing(true);
+                void fixUnpaidCharge(unpaid.orderId).finally(() => {
+                  setFixing(false);
+                  void fetchUnpaidCharge().then(setUnpaid);
+                });
+              }}
+            />
+            <BookPickup amount={formatMoney(unpaid.amountCents / 100)} onPress={() => router.push("/schedule")} />
+          </View>
+        ) : null}
+
         {/* ── In-flight order banner ── */}
         {inFlight ? (
           <Pressable onPress={() => router.push(inFlight.kind === "laundry" ? "/track" : "/activity")} className="mx-5 mt-4 active:opacity-90">
@@ -121,6 +144,7 @@ export default function Home() {
         ) : null}
 
         {/* ── Predicted pickup (smart banner) ── */}
+        {unpaid ? null : (
         <Pressable onPress={() => router.push("/schedule")} className="mx-5 mt-4 active:opacity-90">
           <Card>
             <View className="flex-row items-center">
@@ -141,6 +165,7 @@ export default function Home() {
             </View>
           </Card>
         </Pressable>
+        )}
 
         {/* ── Promo rail ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5 gap-3 mt-5">
@@ -148,7 +173,7 @@ export default function Home() {
             <View className="w-[250px] rounded-2xl bg-orange-500 p-4">
               <Text className="text-white text-xl font-extrabold">$7 a bag.</Text>
               <Text className="text-white text-xl font-extrabold">No subscription.</Text>
-              <Text className="text-white/80 text-xs mt-1.5">Falls to {currency(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
+              <Text className="text-white/80 text-xs mt-1.5">Falls to {formatMoney(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
             </View>
           </Pressable>
           <Pressable onPress={() => router.push("/refer")} className="active:opacity-90">
@@ -176,7 +201,7 @@ export default function Home() {
                 </View>
                 <View className="flex-1 ml-3">
                   <Text variant="body" className="font-semibold">{lastLaundry.subtitle.split(" · ")[0]} · Laundry</Text>
-                  <Text variant="caption" className="text-ink-muted mt-0.5">Last order {currency(lastLaundry.amount)} · {lastLaundry.date}</Text>
+                  <Text variant="caption" className="text-ink-muted mt-0.5">Last order {formatMoney(lastLaundry.amount)} · {lastLaundry.date}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
               </Card>

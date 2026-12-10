@@ -44,26 +44,27 @@ function order(over: Partial<ExpectedOrderPayment> = {}): ExpectedOrderPayment {
 }
 
 describe("quoteLaundryCharge", () => {
-  it("matches the ladder in cents (1→$7 … 5+→$5) and adds rush after promo", () => {
+  it("matches the ladder in cents (1→$7 … 5+→$5) and applies promo to the bag subtotal", () => {
     expect(bagTierCents(1)).toBe(700);
-    expect(quoteLaundryCharge(1, false).amountCents).toBe(700);
-    expect(quoteLaundryCharge(2, false).amountCents).toBe(1300);
-    expect(quoteLaundryCharge(3, false).amountCents).toBe(1800);
-    expect(quoteLaundryCharge(4, false).amountCents).toBe(2200);
-    expect(quoteLaundryCharge(5, false).amountCents).toBe(2500);
-    expect(quoteLaundryCharge(6, false).amountCents).toBe(3000);
-    const rushed = quoteLaundryCharge(3, true, "welcome15");
-    expect(rushed.discountCents).toBe(270);
-    expect(rushed.rushCents).toBe(500);
-    expect(rushed.amountCents).toBe(2030);
-    expect(rushed.promoCode).toBe("WELCOME15");
+    const ladder: Record<number, number> = { 1: 700, 2: 1300, 3: 1800, 4: 2200, 5: 2500, 10: 5000, 40: 20000 };
+    for (const bags of [1, 2, 3, 4, 5, 10, 40]) {
+      const quote = quoteLaundryCharge(bags);
+      expect(quote.amountCents).toBe(ladder[bags]);
+      expect("rushCents" in quote).toBe(false);
+    }
+    expect(quoteLaundryCharge.length).toBe(2);
+    const quoted = quoteLaundryCharge(3, "welcome15");
+    expect(quoted.discountCents).toBe(270);
+    expect(quoted.amountCents).toBe(1530);
+    expect(quoted.promoCode).toBe("WELCOME15");
+    expect("rushCents" in quoted).toBe(false);
   });
 
   it("ignores unknown promo codes and floors fractional bag counts", () => {
-    expect(quoteLaundryCharge(3.9, false, "HALF_OFF").promoCode).toBeNull();
-    expect(quoteLaundryCharge(3.9, false, "HALF_OFF").amountCents).toBe(1800);
-    expect(quoteLaundryCharge(1, false, "freedel").amountCents).toBe(200);
-    expect(quoteLaundryCharge(0, true).amountCents).toBe(0);
+    expect(quoteLaundryCharge(3.9, "HALF_OFF").promoCode).toBeNull();
+    expect(quoteLaundryCharge(3.9, "HALF_OFF").amountCents).toBe(1800);
+    expect(quoteLaundryCharge(1, "freedel").amountCents).toBe(200);
+    expect(quoteLaundryCharge(0).amountCents).toBe(0);
   });
 });
 
@@ -115,6 +116,27 @@ describe("decideSucceededCharge", () => {
     ).toBe("reject");
     expect(decideSucceededCharge(charge(), order({ expectedAmountCents: null })).action).toBe("reject");
     expect(decideSucceededCharge(charge(), null).action).toBe("reject");
+  });
+
+  it("rejects a tip whose PaymentIntent, amount, or settlement does not match", () => {
+    const tip = charge({
+      amount: 500,
+      amountReceived: 500,
+      metadata: { kind: "tip", order_id: "ord_1", user_id: "user_1" },
+    });
+    const pending = order({ expectedAmountCents: 500, paymentIntentId: "pi_123" });
+    expect(decideSucceededCharge(tip, pending)).toEqual({ action: "settle" });
+    expect(decideSucceededCharge(tip, pending).action).not.toBe("reject");
+    expect(decideSucceededCharge(charge({ id: "pi_other", amount: 500, amountReceived: 500 }), pending)).toEqual({
+      action: "reject",
+      reason: "PaymentIntent does not match the one stored for this order",
+    });
+    expect(decideSucceededCharge(tip, order({ expectedAmountCents: 300, paymentIntentId: "pi_123" })).action).toBe("reject");
+    expect(decideSucceededCharge(tip, order({ expectedAmountCents: 500, alreadySettled: true }))).toEqual({
+      action: "already_settled",
+    });
+    expect(decideSucceededCharge(tip, order({ expectedAmountCents: 0 })).action).toBe("reject");
+    expect(decideSucceededCharge(charge({ amount: 500, amountReceived: null }), pending).action).toBe("reject");
   });
 
   it("treats a cart the same way when the stored subtotal matches", () => {

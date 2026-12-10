@@ -37,7 +37,10 @@ export default function Earnings() {
           <Text variant="heading" className="text-base mb-2">Today's breakdown</Text>
           <View className="flex-row justify-between py-1.5"><Text variant="label">Base</Text><Text variant="body">{currency(today.base)}</Text></View>
           <View className="flex-row justify-between py-1.5"><Text variant="label">Per-stop ({today.stops} × $3.50)</Text><Text variant="body">{currency(today.perStopPay)}</Text></View>
-          <View className="flex-row justify-between py-1.5"><Text variant="label">Tips</Text><Text variant="body" className="text-success">{currency(today.tips)}</Text></View>
+          <View className="flex-row justify-between py-1.5">
+            <Text variant="label">Charged tips</Text>
+            <Text variant="body" className="text-success">{currency(today.tips)}</Text>
+          </View>
           <View className="h-px bg-navy-600 my-2" />
           <View className="flex-row justify-between"><Text variant="heading">Total</Text><Text variant="heading" className="text-orange-400">{currency(today.total)}</Text></View>
         </Card>

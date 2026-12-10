@@ -60,8 +60,6 @@ export const BASE_BAG_PRICE = 7;
 export const BAG_STEP = 0.5;
 /** Per-bag floor, reached at 5+ bags. */
 export const BAG_FLOOR = 5;
-/** Same-day rush return, flat per-order upgrade. */
-export const RUSH_FEE = 5;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -212,9 +210,39 @@ export {
   LAUNDRY_PROMOS,
   BAG_BASE_CENTS,
   BAG_FLOOR_CENTS,
-  RUSH_CENTS,
   type LaundryQuote,
 } from "./billing";
+export {
+  validateTip,
+  tipIdempotencyKey,
+  planTipCharge,
+  classifyStripeTipError,
+  tipFailureCopy,
+  laundryChargeIdempotencyKey,
+  planBagCharge,
+  countedChargeNotice,
+  formatUsdFromCents,
+  notifyCountedCharge,
+  postCustomerPush,
+  parseLaundryPaymentConfig,
+  unpaidChargeBlocksBooking,
+  laundryRetryDue,
+  planLaundryRetry,
+  paymentNeededNotice,
+  chargedTipCents,
+  isTipPending,
+  DEFAULT_LAUNDRY_PAYMENT,
+  DEFAULT_RETRY_AFTER_HOURS,
+  TIP_MIN_CENTS,
+  TIP_MAX_CENTS,
+  type TipValidation,
+  type TipPlan,
+  type TipClientCode,
+  type BagChargePlan,
+  type LaundryPaymentConfig,
+  type LaundryRetryPlan,
+  type TipStatus,
+} from "./charges";
 
 export {
   BAG_CUSTODY_LABEL,

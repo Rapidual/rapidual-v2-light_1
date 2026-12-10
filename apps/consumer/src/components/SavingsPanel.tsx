@@ -23,6 +23,7 @@ export function SavingsPanel(props: SavingsPanelProps) {
           <View className="flex-1 flex-row items-center rounded-xl bg-navy-600 border border-navy-500 px-3 py-2.5">
             <Ionicons name="pricetag-outline" size={16} color={colors.inkFaint} />
             <TextInput
+              testID="booking-review-promo"
               value={props.promoCode}
               onChangeText={props.setPromoCode}
               placeholder="Add promo code"
@@ -31,7 +32,7 @@ export function SavingsPanel(props: SavingsPanelProps) {
               style={{ flex: 1, marginLeft: 8, color: colors.ink, fontSize: 14 }}
             />
           </View>
-          <Pressable onPress={props.applyPromo} className="rounded-xl bg-orange-500 px-4 py-2.5 ml-2 active:opacity-80">
+          <Pressable testID="booking-review-promo-apply" onPress={props.applyPromo} className="rounded-xl bg-orange-500 px-4 py-2.5 ml-2 active:opacity-80">
             <Text className="text-white font-bold text-sm">Apply</Text>
           </Pressable>
         </View>
@@ -49,7 +50,7 @@ export function SavingsPanel(props: SavingsPanelProps) {
         <View className="h-px bg-navy-600 my-3" />
         <View className="flex-row justify-between items-center">
           <Text variant="heading">Estimated charge</Text>
-          <Text variant="heading" className="text-orange-400">{currency(props.dueNow)}</Text>
+          <Text testID="booking-review-total" variant="heading" className="text-orange-400">{currency(props.dueNow)}</Text>
         </View>
         <Text variant="caption" className="text-ink-muted mt-2">
           Billed after WashHQ counts the bags that go out — not when you schedule.

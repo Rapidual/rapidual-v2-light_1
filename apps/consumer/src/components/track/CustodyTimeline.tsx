@@ -27,10 +27,12 @@ export function CustodyTimeline({
   order,
   capturing,
   onCapture,
+  paymentNeeded,
 }: {
   order: Order;
   capturing: boolean;
   onCapture: () => void;
+  paymentNeeded?: { bagCount: number; onReceipt: () => void } | null;
 }) {
   const current = ORDER_STAGE_ORDER.indexOf(order.stage);
 
@@ -66,6 +68,13 @@ export function CustodyTimeline({
               <Text variant="heading" className={`text-base ${upcoming ? "text-ink-faint" : ""}`}>
                 {stageLabel(stage)}
               </Text>
+              {paymentNeeded && stage === "at_washhq" ? (
+                <Pressable onPress={paymentNeeded.onReceipt} accessibilityRole="link">
+                  <Text variant="body" className="mt-1" style={{ color: "#17181C" }}>
+                    {`Counted ${paymentNeeded.bagCount} bag${paymentNeeded.bagCount === 1 ? "" : "s"} · payment needed · View receipt`}
+                  </Text>
+                </Pressable>
+              ) : null}
               {isCurrent ? (
                 <Text variant="caption" className="mt-0.5 text-orange-400">In progress now</Text>
               ) : null}
