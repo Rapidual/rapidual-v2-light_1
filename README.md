@@ -113,8 +113,14 @@ the van marker live, showing a "Live GPS" badge + live ETA. Contract lives in
 `DriverLocationPayload`). Both apps set `config.private: true` and send the
 user access token. Realtime Authorization on `realtime.messages` lets only the
 assigned driver publish, and only that driver, customers with an active stop
-on the route, and admin or WashHQ staff receive. With no driver online, or if
-the join is denied, the consumer falls back to the local motion simulation.
+on the route, and admin or WashHQ staff receive. Order stage (`order-{orderId}`)
+and bag tags (`bags-{orderId}`) are private postgres_changes subscriptions:
+the customer, an assigned driver, and admin or WashHQ staff can join, and the
+rows are still filtered by each table's RLS. The apps do not broadcast on
+those topics. After migration `0008` is applied, turn off **Allow public
+access** under Realtime → Settings so a client that omits `private: true` is
+rejected. With no driver online, or if the join is denied, the consumer falls
+back to the local motion simulation.
 
 ## Closed-Loop Commerce (wardrobe)
 

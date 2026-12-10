@@ -1,7 +1,9 @@
 import { render, waitFor } from "@testing-library/react-native";
 import { useTrackedOrder } from "@/hooks/useTrackedOrder";
 import { supabase } from "@/lib/supabase";
+import { useBagTags } from "@/hooks/useBagTags";
 import { SAMPLE_ORDER } from "@/mock/order";
+import type { Order } from "@rapidual/shared";
 
 function Probe() {
   useTrackedOrder(SAMPLE_ORDER);
@@ -41,5 +43,40 @@ describe("private route channel", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     view.unmount();
     warn.mockRestore();
+  });
+
+  it("subscribes to a saved order on a private order channel", async () => {
+    const saved: Order = { ...SAMPLE_ORDER, id: "a1111111-1111-4111-8111-111111111111" };
+    function Saved() {
+      useTrackedOrder(saved);
+      return null;
+    }
+    const view = await render(<Saved />);
+    await waitFor(() =>
+      expect(supabase.channel).toHaveBeenCalledWith(
+        "order-a1111111-1111-4111-8111-111111111111",
+        expect.objectContaining({ config: expect.objectContaining({ private: true }) }),
+      ),
+    );
+    expect(supabase.realtime.setAuth).toHaveBeenCalled();
+    view.unmount();
+  });
+});
+
+describe("private bags channel", () => {
+  it("subscribes with private: true and the current access token", async () => {
+    function Bags() {
+      useBagTags("a1111111-1111-4111-8111-111111111111", 1);
+      return null;
+    }
+    const view = await render(<Bags />);
+    await waitFor(() =>
+      expect(supabase.channel).toHaveBeenCalledWith(
+        "bags-a1111111-1111-4111-8111-111111111111",
+        expect.objectContaining({ config: expect.objectContaining({ private: true }) }),
+      ),
+    );
+    expect(supabase.realtime.setAuth).toHaveBeenCalled();
+    view.unmount();
   });
 });

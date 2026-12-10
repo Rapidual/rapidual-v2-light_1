@@ -17,6 +17,15 @@
 -- Topic ids must match route:[A-Za-z0-9][A-Za-z0-9_-]* (same as
 -- parseDriverChannel in @rapidual/shared). route:% and route:a:b are denied.
 --
+-- order-{orderId} and bags-{orderId} are private too, so the hosted
+-- "Allow public access" switch can be turned off. Clients only subscribe
+-- (postgres_changes). Joining a private channel still requires broadcast
+-- SELECT on realtime.messages. There is no INSERT policy: the app does not
+-- publish on these topics, and service_role bypasses RLS. The order's
+-- customer, an assigned driver, and admin or WashHQ staff may receive.
+-- The id must be one uuid. order-% and bags-not-a-uuid are denied.
+-- The rows themselves are still filtered by table RLS (orders, bags).
+--
 -- realtime.messages already has RLS. Do not ALTER it; postgres is not the
 -- owner and that statement aborts the migration.
 --
@@ -24,7 +33,10 @@
 --   set role supabase_realtime_admin;
 --   drop policy if exists "assigned driver sends route location" on realtime.messages;
 --   drop policy if exists "route members receive location" on realtime.messages;
+--   drop policy if exists "order members receive order channels" on realtime.messages;
 --   reset role;
+--   drop function if exists public.can_read_order_channel(text);
+--   drop function if exists public.order_channel_id(text);
 --   drop function if exists public.can_subscribe_route_location(text);
 --   drop function if exists public.can_publish_route_location(text);
 --   drop function if exists public.route_channel_id(text);
@@ -227,6 +239,34 @@ grant execute on function public.route_channel_id(text) to anon, authenticated, 
 grant execute on function public.can_publish_route_location(text) to authenticated, service_role;
 grant execute on function public.can_subscribe_route_location(text) to authenticated, service_role;
 
+-- order-{uuid} and bags-{uuid}. Same audience: customer, assigned driver, staff.
+create or replace function public.order_channel_id(p_topic text)
+returns uuid
+language sql
+immutable
+as $$
+  select public.safe_uuid((regexp_match(
+    p_topic,
+    '^(?:order|bags)-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'
+  ))[1])
+$$;
+
+create or replace function public.can_read_order_channel(p_topic text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.order_channel_id(p_topic) is not null
+    and public.can_see_laundry_order(public.order_channel_id(p_topic))
+$$;
+
+revoke all on function public.order_channel_id(text) from public;
+revoke all on function public.can_read_order_channel(text) from public, anon;
+grant execute on function public.order_channel_id(text) to anon, authenticated, service_role;
+grant execute on function public.can_read_order_channel(text) to authenticated, service_role;
+
 -- Read: join and receive. Write: publish. Realtime checks each separately.
 -- postgres is a member of supabase_realtime_admin, which owns this table.
 set role supabase_realtime_admin;
@@ -249,6 +289,18 @@ with check (
   realtime.messages.extension = 'broadcast'
   and realtime.messages.topic = (select realtime.topic())
   and public.can_publish_route_location((select realtime.topic()))
+);
+
+-- Subscribe only. No INSERT policy: these topics are postgres_changes, and
+-- the apps do not broadcast on them. service_role bypasses RLS.
+create policy "order members receive order channels"
+on realtime.messages
+for select
+to authenticated
+using (
+  realtime.messages.extension = 'broadcast'
+  and realtime.messages.topic = (select realtime.topic())
+  and public.can_read_order_channel((select realtime.topic()))
 );
 
 reset role;

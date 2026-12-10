@@ -71,27 +71,39 @@ export function useTrackedOrder(initial: Order) {
     };
   }, [order.routeId]);
 
-  // Realtime stage updates (persisted orders only).
+  // Order stage updates. postgres_changes still filters rows with orders RLS.
+  // The private join is what lets this channel work after public access is off.
   useEffect(() => {
     if (!UUID.test(order.id)) return;
-    const channel = supabase
-      .channel(`order-${order.id}`)
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${order.id}` },
-        (payload) => {
-          const next = payload.new as { stage: OrderStage; updated_at: string; bag_count?: number };
-          setOrder((o) => ({
-            ...o,
-            stage: next.stage,
-            updatedAt: next.updated_at,
-            bagCount: typeof next.bag_count === "number" ? next.bag_count : o.bagCount,
-          }));
-        },
-      )
-      .subscribe();
+    let cancelled = false;
+    let channel: RealtimeChannel | null = null;
+    void (async () => {
+      await authorizeRealtime();
+      if (cancelled) return;
+      channel = supabase
+        .channel(`order-${order.id}`, { config: { private: true } })
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${order.id}` },
+          (payload) => {
+            const next = payload.new as { stage: OrderStage; updated_at: string; bag_count?: number };
+            setOrder((o) => ({
+              ...o,
+              stage: next.stage,
+              updatedAt: next.updated_at,
+              bagCount: typeof next.bag_count === "number" ? next.bag_count : o.bagCount,
+            }));
+          },
+        )
+        .subscribe();
+      if (cancelled) {
+        void supabase.removeChannel(channel);
+        channel = null;
+      }
+    })();
     return () => {
-      supabase.removeChannel(channel);
+      cancelled = true;
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [order.id]);
 

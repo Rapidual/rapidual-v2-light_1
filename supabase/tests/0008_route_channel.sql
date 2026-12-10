@@ -37,9 +37,10 @@ select policies_are(
   'messages',
   array[
     'assigned driver sends route location',
+    'order members receive order channels',
     'route members receive location'
   ],
-  'route location is the only realtime.messages policy set'
+  'realtime.messages policies are the route and order channels'
 );
 select policy_cmd_is(
   'realtime', 'messages', 'route members receive location', 'SELECT',
