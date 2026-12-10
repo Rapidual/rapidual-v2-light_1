@@ -277,6 +277,8 @@ export interface LifetimeImpact {
   value: number;
 }
 
+export { openRouteIdsForDriver, type RouteBroadcastStop } from "./routeBroadcast";
+
 export function lifetimeSavings(bagCounts: number[]): LifetimeImpact {
   return bagCounts.reduce<LifetimeImpact>(
     (acc, b) => {

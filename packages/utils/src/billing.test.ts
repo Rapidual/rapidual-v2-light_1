@@ -95,6 +95,14 @@ describe("decideSucceededCharge", () => {
     expect(decideSucceededCharge(charge(), order({ alreadySettled: true }))).toEqual({ action: "already_settled" });
   });
 
+  it("rejects a mismatched amount even when the order is already settled", () => {
+    const decision = decideSucceededCharge(
+      charge({ amount: 100, amountReceived: 100 }),
+      order({ alreadySettled: true }),
+    );
+    expect(decision.action).toBe("reject");
+  });
+
   it("rejects a metadata order_id that does not own this charge", () => {
     const decision = decideSucceededCharge(
       charge({ metadata: { kind: "bags", order_id: "ord_victim", user_id: "user_1" } }),
@@ -144,7 +152,10 @@ describe("decideSetupIntent", () => {
     expect(decideSetupIntent({ ...si, metadata: { ...si.metadata, order_id: "ord_other" } }, expected).action).toBe("reject");
     expect(decideSetupIntent({ ...si, status: "requires_payment_method" }, expected).action).toBe("reject");
     expect(decideSetupIntent({ ...si, paymentMethodId: null }, expected).action).toBe("reject");
-    expect(decideSetupIntent(si, { ...expected, alreadyCharged: true }).action).toBe("reject");
+    expect(decideSetupIntent(si, { ...expected, alreadyCharged: true })).toEqual({
+      action: "reject",
+      reason: "Order already charged",
+    });
     expect(decideSetupIntent(si, null).action).toBe("reject");
   });
 });
