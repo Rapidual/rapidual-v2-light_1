@@ -1,6 +1,7 @@
 import type { ExpoConfig, ConfigContext } from "expo/config";
+import withSentrySkipUpload from "../../plugins/withSentrySkipUpload.js";
 
-export default ({ config }: ConfigContext): ExpoConfig => ({
+export default ({ config }: ConfigContext): ExpoConfig => withSentrySkipUpload({
   ...config,
   name: "Rapidual Driver",
   owner: "rapidual",
@@ -52,8 +53,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         url: "https://sentry.io/",
         organization: "rapidual",
         project: "driver",
-        // Absent token → SENTRY_DISABLE_AUTO_UPLOAD baked in at prebuild, so EAS still succeeds.
-        disableAutoUpload: !process.env.SENTRY_AUTH_TOKEN,
       },
     ],
   ],

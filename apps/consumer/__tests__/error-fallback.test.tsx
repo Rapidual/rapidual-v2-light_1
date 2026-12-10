@@ -13,6 +13,14 @@ describe("ErrorFallbackScreen", () => {
     fireEvent.press(view.getByTestId("error-fallback-retry"));
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(view.getByLabelText("Try again")).toBeOnTheScreen();
+    expect(view.getByTestId("error-fallback-retry")).toHaveStyle({ backgroundColor: "#1B365D" });
+    expect(view.getByText("Try again")).toHaveStyle({ color: "#FFFFFF" });
+  });
+
+  it("uses the light-blue driver button with navy text", async () => {
+    const view = await render(<ErrorFallbackScreen tone="dark" onRetry={jest.fn()} />);
+    expect(view.getByTestId("error-fallback-retry")).toHaveStyle({ backgroundColor: "#8FB3E8" });
+    expect(view.getByText("Try again")).toHaveStyle({ color: "#1B365D" });
   });
 });
 

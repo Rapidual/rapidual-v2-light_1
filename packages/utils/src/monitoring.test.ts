@@ -72,6 +72,70 @@ describe("initSentry", () => {
     const event = { message: "Card was declined", user: { id: "user_1" } };
     expect(scrubSentryEvent(event)).toEqual(event);
   });
+
+  it("redacts phones, coordinates, Stripe ids, client secrets, and secret headers", () => {
+    const payload: SentryEventLike = {
+      message:
+        "charge failed for ada@rapidual.app at +1 (949) 555-0142, 33.6846, -117.8265, 123 Harbor Blvd",
+      user: { id: "user_1", phone: "949-555-0100" },
+      request: {
+        headers: {
+          "stripe-signature": "t=1492774577,v1=abcsecret",
+          "x-push-secret": "push-secret-value",
+          Authorization: "Bearer sk_live_abc123xyz",
+          "X-Api-Key": "ak_live_should_not_leak",
+          "Content-Type": "application/json",
+        },
+        data: {
+          phone: "949-555-0199",
+          lat: 33.6846,
+          lng: -117.8265,
+          note: "customer cus_NffrFeUfNV2Hib paid with pm_1Nabcdefg123",
+        },
+      },
+      extra: {
+        clientSecret: "pi_3Nabcdefg123_secret_hiddenvalue",
+        paymentIntent: "pi_3Nabcdefg123",
+        setupIntent: "seti_1Nabcdefg123",
+        charge: "ch_3Nabcdefg123",
+        eventId: "evt_1Nabcdefg123",
+        where: "lat: 33.6846 lng: -117.8265",
+      },
+    };
+
+    const scrubbed = scrubSentryEvent(payload);
+    const serialized = JSON.stringify(scrubbed);
+
+    expect(scrubbed.user).toEqual({ id: "user_1" });
+    expect(scrubbed.request?.headers).toEqual({ "Content-Type": "application/json" });
+    expect(scrubbed.request?.data).toEqual({
+      note: "customer [token] paid with [token]",
+    });
+    expect(scrubbed.extra).toEqual({
+      paymentIntent: "[token]",
+      setupIntent: "[token]",
+      charge: "[token]",
+      eventId: "[token]",
+      where: "[coordinates] [coordinates]",
+    });
+    expect(scrubbed.message).toBe("charge failed for [email] at [phone], [coordinates], [address]");
+    expect(serialized).not.toContain("ada@rapidual.app");
+    expect(serialized).not.toContain("949");
+    expect(serialized).not.toContain("33.6846");
+    expect(serialized).not.toContain("117.8265");
+    expect(serialized).not.toContain("Harbor");
+    expect(serialized).not.toContain("cus_Nffr");
+    expect(serialized).not.toContain("pm_1N");
+    expect(serialized).not.toContain("pi_3N");
+    expect(serialized).not.toContain("seti_");
+    expect(serialized).not.toContain("ch_3N");
+    expect(serialized).not.toContain("evt_1N");
+    expect(serialized).not.toContain("_secret_");
+    expect(serialized).not.toContain("abcsecret");
+    expect(serialized).not.toContain("push-secret");
+    expect(serialized).not.toContain("sk_live");
+    expect(serialized).not.toContain("ak_live");
+  });
 });
 
 describe("sentryRelease", () => {

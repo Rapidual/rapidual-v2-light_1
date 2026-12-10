@@ -112,7 +112,7 @@ Deno.serve(async (req) => {
         error_on_requires_action: true,
       });
     } catch (e) {
-      await captureFunctionError(e, "stripe-record-bag-count");
+      // Expected card declines return 402 below. Do not report them, and do not flush.
       const current = await stripe.paymentIntents.retrieve(intent.id);
       if (current.status === "succeeded" || current.status === "processing") {
         confirmed = current;

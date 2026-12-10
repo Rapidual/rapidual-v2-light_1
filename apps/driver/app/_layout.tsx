@@ -61,10 +61,6 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return <ErrorFallbackScreen tone="dark" onRetry={() => { void retry(); }} />;
 }
 
-export const unstable_settings = {
-  screenErrorBoundary: ErrorBoundary,
-};
-
 export default function RootLayout() {
   useAuthBootstrap();
   useProtectedRoute();

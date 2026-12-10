@@ -22,7 +22,6 @@ config.resolver.nodeModulesPaths = [
 config.resolver.disableHierarchicalLookup = true;
 
 module.exports = withSentryConfig(withNativeWind(config, { input: "./global.css" }), {
-  // No session replay. Keep replay packages out of the bundle.
+  // No session replay. Keep the web replay package out of the bundle.
   includeWebReplay: false,
-  includeWebFeedback: false,
 });

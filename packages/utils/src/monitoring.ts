@@ -31,6 +31,19 @@ const SENSITIVE_KEYS = new Set([
   "setcookie",
   "phone",
   "telephone",
+  "phonenumber",
+  "mobile",
+  "lat",
+  "lng",
+  "lon",
+  "latitude",
+  "longitude",
+  "coordinates",
+  "coords",
+  "clientsecret",
+  "stripesignature",
+  "xpushsecret",
+  "xapikey",
 ]);
 
 export interface SentryEventLike {
@@ -120,7 +133,7 @@ export function initSentry(input: {
   return true;
 }
 
-/** Copy the event with emails, street addresses, IPs, and tokens removed. */
+/** Copy the event with emails, phones, addresses, coordinates, Stripe ids, and secrets removed. */
 export function scrubSentryEvent<T>(event: T): T {
   if (event === null || typeof event !== "object") return event;
   return walk(event, 0, new WeakSet()) as T;
@@ -150,6 +163,7 @@ function normalizeKey(key: string): string {
 function redactString(value: string): string {
   return value
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+    .replace(/\b[A-Za-z0-9]+_secret_[A-Za-z0-9]+\b/g, "[token]")
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "[token]")
     .replace(/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]+\b/g, "[token]")
     .replace(/\bwhsec_[A-Za-z0-9]+\b/g, "[token]")
@@ -159,6 +173,14 @@ function redactString(value: string): string {
       /([?&#\s]|^)((?:token|access_token|refresh_token|id_token|api_key|apikey|secret|password|authorization)=)[^&#\s]*/gi,
       "$1$2[token]",
     )
+    .replace(
+      /\b(?:seti|price|prod|card|acct|cus|src|tok|sub|txn|pmt|evt|pi|pm|ch|re|po|py|si|ii|dp|ba|bt|file|link|in)_[A-Za-z0-9]{8,}\b/g,
+      "[token]",
+    )
+    .replace(/(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}\b/g, "[phone]")
+    .replace(/\+\d{10,15}\b/g, "[phone]")
+    .replace(/-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}/g, "[coordinates]")
+    .replace(/\b(?:lat(?:itude)?|lng|lon|long(?:itude)?)\s*[:=]\s*-?\d{1,3}(?:\.\d+)?\b/gi, "[coordinates]")
     .replace(
       /\b\d{1,6}\s+(?:[A-Za-z0-9.'-]+\s+){0,5}(?:Street|St|Avenue|Ave|Boulevard|Blvd|Road|Rd|Drive|Dr|Lane|Ln|Way|Court|Ct|Place|Pl|Terrace|Ter)\b\.?/gi,
       "[address]",
