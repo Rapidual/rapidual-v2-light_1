@@ -8,17 +8,11 @@ import { useImpact } from "@/store/impact";
 
 const EPA_URL = "https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle";
 
-function milesCopy(snapshot: ImpactSnapshot): string {
-  if (!snapshot.depotConfigured && snapshot.dualDaysPendingDistance > 0) {
-    return "Miles and CO₂ wait until the WashHQ address is set. Nothing is estimated in the meantime.";
-  }
-  if (snapshot.milesSaved == null) {
-    return "Miles saved show up after your laundry shares a route with a retail stop.";
-  }
-  if (snapshot.dualDaysPendingDistance > 0) {
-    return `${snapshot.milesSaved} mi so far. ${snapshot.dualDaysPendingDistance} route day${snapshot.dualDaysPendingDistance === 1 ? "" : "s"} still waiting on a distance measurement.`;
-  }
-  return `${snapshot.milesSaved} mi · ${snapshot.co2Kg ?? 0} kg CO₂`;
+function milesCopy(snapshot: ImpactSnapshot): string | null {
+  const parts: string[] = [];
+  if (snapshot.milesSaved != null) parts.push(`${snapshot.milesSaved} mi saved`);
+  if (snapshot.co2Kg != null) parts.push(`${snapshot.co2Kg} kg CO₂`);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 export default function Impact() {
@@ -78,10 +72,12 @@ function ImpactNumbers({ snapshot }: { snapshot: ImpactSnapshot }) {
         </Card>
       </View>
 
-      <Card className="mt-3 flex-row items-start">
-        <Ionicons name="navigate" size={20} color={colors.primary} />
-        <Text variant="caption" className="ml-3 flex-1 leading-5">{milesCopy(snapshot)}</Text>
-      </Card>
+      {milesCopy(snapshot) ? (
+        <Card className="mt-3 flex-row items-start">
+          <Ionicons name="navigate" size={20} color={colors.primary} />
+          <Text variant="caption" className="ml-3 flex-1 leading-5">{milesCopy(snapshot)}</Text>
+        </Card>
+      ) : null}
     </View>
   );
 }
