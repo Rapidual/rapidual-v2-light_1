@@ -3,9 +3,9 @@ import { View, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Card, Badge } from "@rapidual/ui";
+import type { Order } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, stageLabel, etaText } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
-import { SAMPLE_ORDER } from "@/mock/order";
 import { useTrackedOrder } from "@/hooks/useTrackedOrder";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { TrackMap } from "@/components/map/TrackMap";
@@ -17,16 +17,41 @@ import { useBagTags } from "@/hooks/useBagTags";
 const ACTIVE = ["driver_enroute_pickup", "driver_enroute_delivery"];
 
 export default function Track() {
-  const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
-  const [initial, setInitial] = useState(SAMPLE_ORDER);
+  const id = typeof params.id === "string" ? params.id : "";
+  const [order, setOrder] = useState<Order | null>(null);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    const id = typeof params.id === "string" ? params.id : "";
-    if (!id) return;
-    void fetchTrackedOrder(id).then((order) => {
-      if (order) setInitial(order);
+    if (!id) {
+      setOrder(null);
+      setReady(true);
+      return;
+    }
+    void fetchTrackedOrder(id).then((row) => {
+      setOrder(row);
+      setReady(true);
     });
-  }, [params.id]);
+  }, [id]);
+  if (!ready) {
+    return (
+      <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
+        <Text variant="label" className="px-5 pt-6">Loading this order.</Text>
+      </SafeAreaView>
+    );
+  }
+  if (!order) {
+    return (
+      <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
+        <Text variant="title" className="px-5 pt-6">No order to track</Text>
+        <Text variant="label" className="px-5 mt-2">Open an order from your activity to follow it.</Text>
+      </SafeAreaView>
+    );
+  }
+  return <TrackBody order={order} />;
+}
+
+function TrackBody({ order: initial }: { order: Order }) {
+  const router = useRouter();
   const { order, path, driver, destination, etaMinutes, isLive, addPhoto } = useTrackedOrder(initial);
   const tags = useBagTags(order.id, order.bagCount);
   const [capturing, setCapturing] = useState(false);
@@ -62,7 +87,7 @@ export default function Track() {
             <Ionicons name="car" size={22} color={colors.orange} />
           </View>
           <View className="flex-1 ml-4">
-            <Text variant="heading">{order.driver?.name ?? "Your driver"}</Text>
+            <Text variant="heading">{order.driver?.name ?? "Driver"}</Text>
             <Text variant="caption" className="mt-0.5">{order.driver?.vehicle}</Text>
           </View>
           <View className="items-end">

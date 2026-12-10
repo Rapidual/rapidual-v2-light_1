@@ -1,21 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
-import { View, ScrollView, Pressable, TextInput } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { View, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { Text, Card, Button, Input, Badge } from "@rapidual/ui";
 import { currency, shortDate, timeOfDay, pickupQuote, quoteLaundryCharge, RUSH_FEE } from "@rapidual/utils";
 import { matchRoutes, slotStatus } from "@rapidual/logistics-engine";
 import type { Address, LaundryPreferences, Order } from "@rapidual/shared";
+import { isInServiceArea } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
 import { OC_ROUTES } from "@/mock/routes";
-import { MOCK_ADDRESSES } from "@/mock/addresses";
-import { useUserLocation } from "@/hooks/useUserLocation";
-import { createOrder } from "@/lib/orders";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
 import { presentSavePaymentMethod } from "@/lib/payments";
 import { createLaundryOrder, committedBagsFor, cancelOrder } from "@/data/repo";
 import { fetchAddresses, persistAddress } from "@/lib/addresses";
+import { checkServiceArea } from "@/lib/serviceAreaCheck";
+import { useAddressDraft } from "@/store/addressDraft";
 import { isLive } from "@/lib/live";
 import { SavingsPanel } from "@/components/SavingsPanel";
 import { useRecurring } from "@/store/recurring";
@@ -28,13 +28,9 @@ const STEPS = ["Address", "Date", "Bags", "Preferences", "Review"] as const;
 
 export function ScheduleWizard() {
   const router = useRouter();
-  const { coords } = useUserLocation();
   const [step, setStep] = useState(0);
-  const [addresses, setAddresses] = useState<Address[]>(MOCK_ADDRESSES);
-  const [addressId, setAddressId] = useState<string | null>(MOCK_ADDRESSES[0]?.id ?? null);
-  const [adding, setAdding] = useState(false);
-  const [addressError, setAddressError] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ label: "Home", line1: "", city: "", zip: "" });
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [addressId, setAddressId] = useState<string | null>(null);
 
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [bagCount, setBagCount] = useState(1);
@@ -57,16 +53,24 @@ export function ScheduleWizard() {
 
   const selectedAddress = addresses.find((a) => a.id === addressId) ?? null;
 
-  useEffect(() => {
+  const bookable = (address: Address | undefined) =>
+    !!address && address.verifiedSource === "mapbox_search" && isInServiceArea(address.zip);
+
+  useFocusEffect(useCallback(() => {
     let on = true;
-    (async () => {
+    void (async () => {
+      const pending = useAddressDraft.getState().consumePendingAddressId();
       const rows = await fetchAddresses();
       if (!on || rows === null) return;
       setAddresses(rows);
-      setAddressId((current) => (rows.some((a) => a.id === current) ? current : rows[0]?.id ?? null));
+      setAddressId((current) => {
+        if (pending && rows.some((row) => row.id === pending)) return pending;
+        if (current && rows.some((row) => row.id === current)) return current;
+        return rows.find((row) => bookable(row))?.id ?? null;
+      });
     })();
     return () => { on = false; };
-  }, []);
+  }, []));
 
   const route = useMemo(() => {
     if (!selectedAddress) return null;
@@ -120,38 +124,10 @@ export function ScheduleWizard() {
   };
 
   const canContinue =
-    (step === 0 && !!addressId && !adding) ||
-    (step === 1 && !!selectedDate) ||
+    (step === 0 && bookable(selectedAddress ?? undefined)) ||
+    (step === 1 && !!selectedDate && bookable(selectedAddress ?? undefined)) ||
     step === 2 ||
     step === 3;
-
-  const saveNewAddress = async () => {
-    if (!draft.line1 || !draft.city || !draft.zip) return;
-    setAddressError(null);
-    const matched = matchRoutes(coords, OC_ROUTES, 100)[0]?.route;
-    const addr: Address = {
-      id: `addr_${Math.random().toString(36).slice(2, 7)}`,
-      label: draft.label || "Home",
-      line1: draft.line1,
-      city: draft.city,
-      state: "CA",
-      zip: draft.zip,
-      lat: coords.lat,
-      lng: coords.lng,
-      routeId: matched?.id,
-    };
-    const live = await isLive();
-    const savedId = await persistAddress(addr);
-    if (live && !savedId) {
-      setAddressError("Couldn't save that address. Check the street, city, and ZIP, then try again.");
-      return;
-    }
-    const stored = savedId ? { ...addr, id: savedId } : addr;
-    setAddresses((prev) => [...prev, stored]);
-    setAddressId(stored.id);
-    setAdding(false);
-    setDraft({ label: "Home", line1: "", city: "", zip: "" });
-  };
 
   const confirm = async () => {
     if (!route || !selectedDate) return;
@@ -159,18 +135,29 @@ export function ScheduleWizard() {
     setPayError(null);
     // Save the pickup first, then a card. The bag charge happens after WashHQ
     // counts what actually went out — nothing is captured here.
-    let idForOrder = addressId;
-    if (selectedAddress && (await isLive())) {
-      const savedId = await persistAddress(selectedAddress);
-      if (!savedId) {
-        setPayError("Save a pickup address before scheduling.");
+    if (!selectedAddress || !bookable(selectedAddress)) {
+      setPayError("Save a pickup address in our service area before scheduling.");
+      setSubmitting(false);
+      return;
+    }
+    const area = await checkServiceArea(selectedAddress.zip, selectedAddress.lat, selectedAddress.lng);
+    if (!area.ok || !area.inServiceArea) {
+      setPayError(area.ok ? "This address isn't in our service area yet." : "We couldn't check your area. Try again.");
+      setSubmitting(false);
+      return;
+    }
+    let idForOrder = selectedAddress.id;
+    if (await isLive()) {
+      const saved = await persistAddress(selectedAddress);
+      if (!saved.ok) {
+        setPayError(saved.message);
         setSubmitting(false);
         return;
       }
-      idForOrder = savedId;
-      if (savedId !== selectedAddress.id) {
-        setAddresses((prev) => prev.map((a) => (a.id === selectedAddress.id ? { ...a, id: savedId } : a)));
-        setAddressId(savedId);
+      idForOrder = saved.id;
+      if (saved.id !== selectedAddress.id) {
+        setAddresses((prev) => prev.map((a) => (a.id === selectedAddress.id ? { ...a, id: saved.id } : a)));
+        setAddressId(saved.id);
       }
     }
     const liveOrderId = await createLaundryOrder({
@@ -183,36 +170,33 @@ export function ScheduleWizard() {
       rush,
       promoCode: charge.promoCode,
     });
-    const pay = await presentSavePaymentMethod(liveOrderId ?? undefined);
+    if (!liveOrderId) {
+      setPayError("Couldn't schedule that pickup. Check the address and try again.");
+      setSubmitting(false);
+      return;
+    }
+    const pay = await presentSavePaymentMethod(liveOrderId);
     if (!pay.ok) {
-      if (liveOrderId) void cancelOrder(liveOrderId);
+      void cancelOrder(liveOrderId);
       setPayError(pay.message);
       setSubmitting(false);
       return;
     }
     const now = new Date().toISOString();
-    const order = liveOrderId
-      ? {
-          id: liveOrderId,
-          userId: "local",
-          addressId: idForOrder ?? "",
-          routeId: route.id,
-          stage: "scheduled" as const,
-          bagCount,
-          perBagPrice: quote.effectivePerBag,
-          scheduledFor: selectedDate,
-          preferences: prefs,
-          photos: [],
-          createdAt: now,
-          updatedAt: now,
-        }
-        : await createOrder({
-          addressId: idForOrder!,
-          routeId: route.id,
-          scheduledFor: selectedDate,
-          bagCount,
-          preferences: prefs,
-        });
+    const order = {
+      id: liveOrderId,
+      userId: "local",
+      addressId: idForOrder,
+      routeId: route.id,
+      stage: "scheduled" as const,
+      bagCount,
+      perBagPrice: quote.effectivePerBag,
+      scheduledFor: selectedDate,
+      preferences: prefs,
+      photos: [],
+      createdAt: now,
+      updatedAt: now,
+    };
     earnPoints(pointsToEarn);
     if (repeatWeekly) {
       setRecurringWeekday(new Date(selectedDate).getDay());
@@ -289,13 +273,23 @@ export function ScheduleWizard() {
 
       <ScrollView className="flex-1 px-5" contentContainerClassName="pb-6" showsVerticalScrollIndicator={false}>
         {/* ── Step 0: Address ── */}
-        {step === 0 && !adding && (
+        {step === 0 && (
           <View className="gap-3">
-            {addresses.map((a) => {
+            {addresses.length === 0 ? (
+              <Text variant="label">Add a street address before you can schedule a pickup.</Text>
+            ) : null}
+            {addresses.map((a, index) => {
               const selected = a.id === addressId;
-              const aRoute = OC_ROUTES.find((r) => r.id === a.routeId);
+              const served = bookable(a);
               return (
-                <Pressable key={a.id} onPress={() => setAddressId(a.id)}>
+                <Pressable
+                  key={a.id}
+                  testID={`schedule-address-${index}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${a.label}, ${a.line1}, ${a.city} ${a.zip}${served ? "" : ", outside service area"}`}
+                  accessibilityState={{ selected }}
+                  onPress={() => setAddressId(a.id)}
+                >
                   <Card elevated={selected} className={selected ? "border-orange-500" : ""}>
                     <View className="flex-row items-center">
                       <Ionicons
@@ -304,45 +298,50 @@ export function ScheduleWizard() {
                         color={selected ? colors.orange : colors.inkFaint}
                       />
                       <View className="flex-1 ml-3">
-                        <Text variant="heading" className="text-base">
-                          {a.label}
-                        </Text>
-                        <Text variant="caption" className="mt-0.5">
-                          {a.line1}, {a.city} {a.zip}
-                        </Text>
+                        <Text variant="heading" className="text-base">{a.label}</Text>
+                        <Text variant="caption" className="mt-0.5">{a.line1}, {a.city} {a.zip}</Text>
                       </View>
-                      {aRoute ? <Badge label={aRoute.city} tone="navy" /> : null}
+                      {served ? null : <Badge label="Outside service area" tone="navy" />}
                     </View>
                   </Card>
                 </Pressable>
               );
             })}
+            {!bookable(selectedAddress ?? undefined) && selectedAddress ? (
+              <Pressable
+                testID="schedule-waitlist"
+                accessibilityRole="button"
+                accessibilityLabel="Join the waitlist"
+                onPress={() => {
+                  useAddressDraft.getState().selectCandidate({
+                    lat: selectedAddress.lat,
+                    lng: selectedAddress.lng,
+                    zip: selectedAddress.zip,
+                    line1: selectedAddress.line1,
+                    city: selectedAddress.city,
+                    state: selectedAddress.state,
+                    fullAddress: `${selectedAddress.line1}, ${selectedAddress.city}`,
+                    mapboxId: selectedAddress.mapboxId ?? null,
+                  });
+                  router.push("/address/waitlist");
+                }}
+              >
+                <Text className="text-ink font-semibold">Join the waitlist</Text>
+              </Pressable>
+            ) : null}
             <Pressable
-              onPress={() => setAdding(true)}
+              testID="schedule-add-address"
+              accessibilityRole="button"
+              accessibilityLabel="Add an address"
+              onPress={() => {
+                useAddressDraft.getState().begin("book");
+                router.push("/address/search");
+              }}
               className="rounded-2xl border border-dashed border-navy-500 p-4 flex-row items-center justify-center active:opacity-80"
             >
               <Ionicons name="add" size={20} color={colors.orange} />
               <Text className="text-orange-500 font-semibold ml-2">Add an address</Text>
             </Pressable>
-          </View>
-        )}
-
-        {step === 0 && adding && (
-          <View>
-            <View className="flex-row gap-2 mb-4">
-              {["Home", "Office", "Other"].map((l) => (
-                <Chip key={l} label={l} selected={draft.label === l} onPress={() => setDraft((d) => ({ ...d, label: l }))} />
-              ))}
-            </View>
-            <Input label="Street address" value={draft.line1} onChangeText={(t) => setDraft((d) => ({ ...d, line1: t }))} placeholder="123 Main St" />
-            <Input label="City" value={draft.city} onChangeText={(t) => setDraft((d) => ({ ...d, city: t }))} placeholder="Santa Ana" />
-            <Input label="ZIP" value={draft.zip} onChangeText={(t) => setDraft((d) => ({ ...d, zip: t }))} placeholder="92705" keyboardType="number-pad" />
-            <Text variant="caption" className="mb-4">
-              We'll match this address to the nearest Rapidual route automatically.
-            </Text>
-            {addressError ? <Text className="text-danger text-sm mb-3">{addressError}</Text> : null}
-            <Button title="Save address" onPress={() => void saveNewAddress()} />
-            <Button title="Cancel" variant="ghost" className="mt-1" onPress={() => setAdding(false)} />
           </View>
         )}
 
@@ -546,7 +545,7 @@ export function ScheduleWizard() {
                 <Ionicons name={prefs.starchShirts ? "toggle" : "toggle-outline"} size={32} color={prefs.starchShirts ? colors.orange : colors.inkFaint} />
               </Pressable>
             </Card>
-            <Input label="Notes for your driver" value={prefs.notes ?? ""} onChangeText={(t) => setPrefs((p) => ({ ...p, notes: t }))} placeholder="Leave bins by the side gate…" multiline />
+            <Input label="Notes for your driver" value={prefs.notes ?? ""} onChangeText={(t) => setPrefs((p) => ({ ...p, notes: t }))} multiline />
           </View>
         )}
 
@@ -590,7 +589,7 @@ export function ScheduleWizard() {
       </ScrollView>
 
       {/* Footer */}
-      {step < 5 && !(step === 0 && adding) ? (
+      {step < 5 ? (
         <View className="px-5 pb-4 pt-3 bg-navy-800 border-t border-navy-500">
           {payError ? <Text className="text-danger text-sm mb-2 text-center">{payError}</Text> : null}
           {step >= 2 ? (
@@ -602,7 +601,7 @@ export function ScheduleWizard() {
             </View>
           ) : null}
           {step < 4 ? (
-            <Button title="Continue" disabled={!canContinue} onPress={() => setStep((s) => s + 1)} />
+            <Button title="Continue" testID="schedule-continue" accessibilityRole="button" accessibilityLabel="Continue" disabled={!canContinue} onPress={() => setStep((s) => s + 1)} />
           ) : (
             <Button title="Schedule pickup" loading={submitting} onPress={confirm} />
           )}

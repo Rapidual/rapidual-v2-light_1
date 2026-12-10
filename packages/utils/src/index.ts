@@ -261,6 +261,20 @@ export {
   type VisibilityOrder,
 } from "./custody";
 
+export { normalizeZip } from "./zip";
+export {
+  PIN_DRIFT_WARN_METERS,
+  geocodeResultFromFailure,
+  geocodeResultFromHttp,
+  isPoBox,
+  metersBetween,
+  nudgePin,
+  parseGeocodeBody,
+  pinIsFar,
+  type GeocodeCandidate,
+  type GeocodeResult,
+} from "./geocode";
+
 export function driverPayout(stops: number, tips: number, opts?: { base?: number; perStop?: number }): PayoutSummary {
   const base = opts?.base ?? 18;
   const per = opts?.perStop ?? 3.5;

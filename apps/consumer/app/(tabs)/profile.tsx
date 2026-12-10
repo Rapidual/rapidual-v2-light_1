@@ -7,6 +7,7 @@ import { useSession } from "@/store/session";
 import { useLoyalty } from "@/store/loyalty";
 import { useImpact } from "@/store/impact";
 import { signOut } from "@/lib/auth";
+import { useAddressDraft } from "@/store/addressDraft";
 
 const ROWS: { icon: keyof typeof Ionicons.glyphMap; label: string; href?: Href }[] = [
   { icon: "star", label: "Rapid Points & Rewards", href: "/rewards" },
@@ -16,7 +17,7 @@ const ROWS: { icon: keyof typeof Ionicons.glyphMap; label: string; href?: Href }
   { icon: "time", label: "Order history", href: "/(tabs)/activity" },
   { icon: "card", label: "Payment methods", href: "/payment-methods" },
   { icon: "notifications", label: "Notifications", href: "/notifications" },
-  { icon: "location", label: "Addresses" },
+  { icon: "location", label: "Addresses", href: "/address/search" },
   { icon: "trash", label: "Delete account", href: "/delete-account" },
 ];
 
@@ -65,7 +66,10 @@ export default function Profile() {
           <Pressable
             key={r.label}
             disabled={!r.href}
-            onPress={() => r.href && router.push(r.href)}
+            onPress={() => {
+              if (r.label === "Addresses") useAddressDraft.getState().begin("home");
+              if (r.href) router.push(r.href);
+            }}
             className={`flex-row items-center px-4 py-4 active:bg-navy-600/40 ${i > 0 ? "border-t border-navy-600/60" : ""}`}
           >
             <Ionicons name={r.icon} size={20} color={colors.inkMuted} />

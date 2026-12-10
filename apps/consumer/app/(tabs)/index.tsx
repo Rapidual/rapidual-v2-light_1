@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { View, Pressable, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter, type Href } from "expo-router";
+import { useRouter, useFocusEffect, type Href } from "expo-router";
 import { Text, Card } from "@rapidual/ui";
+import { isInServiceArea } from "@rapidual/shared";
 import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
-import { MOCK_ADDRESSES } from "@/mock/addresses";
+import { fetchAddresses } from "@/lib/addresses";
+import { useAddressDraft } from "@/store/addressDraft";
 import { RETAIL_PARTNERS } from "@/mock/retail-partners";
 import { useLoyalty } from "@/store/loyalty";
 import { useRecurring } from "@/store/recurring";
@@ -47,8 +49,16 @@ export default function Home() {
   const [history, setHistory] = useState(PICKUP_HISTORY);
   useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
   const pred = predictPickup(history);
-
-  const home = MOCK_ADDRESSES[0]!;
+  const [pickupLabel, setPickupLabel] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => {
+    let on = true;
+    void fetchAddresses().then((rows) => {
+      if (!on || !rows) return;
+      const saved = rows.find((row) => row.verifiedSource === "mapbox_search" && isInServiceArea(row.zip));
+      setPickupLabel(saved?.label ?? null);
+    });
+    return () => { on = false; };
+  }, []));
   const pilotPartners = RETAIL_PARTNERS.filter((p) => p.available);
 
   return (
@@ -56,9 +66,20 @@ export default function Home() {
       <ScrollView className="flex-1" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
         {/* ── Deliver-to pill + bell (the Uber Eats header) ── */}
         <View className="flex-row items-center justify-between px-5 pt-2 pb-3">
-          <Pressable onPress={() => router.push("/schedule")} className="flex-row items-center active:opacity-70">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={pickupLabel ? `Pickup at ${pickupLabel}` : "Add address"}
+            onPress={() => {
+              if (pickupLabel) router.push("/schedule");
+              else {
+                useAddressDraft.getState().begin("home");
+                router.push("/address/search");
+              }
+            }}
+            className="flex-row items-center active:opacity-70"
+          >
             <Text variant="caption" className="text-ink-muted mr-1">Pickup at</Text>
-            <Text variant="body" className="font-bold">{home.label}</Text>
+            <Text variant="body" className="font-bold">{pickupLabel ?? "Add address"}</Text>
             <Ionicons name="chevron-down" size={16} color={colors.ink} style={{ marginLeft: 2 }} />
           </Pressable>
           <Pressable

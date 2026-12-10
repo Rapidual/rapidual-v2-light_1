@@ -1,0 +1,107 @@
+-- pgTAP for waitlist RLS, uniqueness, and checks. Local database only.
+
+begin;
+select plan(12);
+
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, email_change, email_change_token_new, recovery_token,
+  is_sso_user, is_anonymous
+) values
+  ('00000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'authenticated', 'authenticated', 'wait-a@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Wait A"}', now(), now(), '', '', '', '', false, false),
+  ('00000000-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'authenticated', 'authenticated', 'wait-b@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Wait B"}', now(), now(), '', '', '', '', false, false);
+
+select ok(
+  (select relrowsecurity from pg_class where oid = 'public.waitlist'::regclass),
+  'waitlist has row level security'
+);
+
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","role":"authenticated"}', true) as jwt \gset
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true) as sub \gset
+select set_config('request.jwt.claim.role', 'authenticated', true) as role \gset
+set local role authenticated;
+
+select lives_ok(
+  $$ insert into public.waitlist (user_id, email, zip, consent)
+     values (auth.uid(), 'a@rapidual.test', '92701', true) $$,
+  'a member can insert their own waitlist row'
+);
+
+select is(
+  (select count(*)::int from public.waitlist),
+  1,
+  'a member can read their own waitlist row'
+);
+
+select throws_ok(
+  $$ insert into public.waitlist (user_id, email, zip, consent)
+     values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'other@rapidual.test', '90210', true) $$,
+  '42501',
+  'a member cannot insert a waitlist row for someone else'
+);
+
+select throws_ok(
+  $$ insert into public.waitlist (user_id, email, zip, consent)
+     values (auth.uid(), 'a@rapidual.test', '92701', true) $$,
+  '23505',
+  'the same email and ZIP cannot be inserted twice'
+);
+
+select lives_ok(
+  $$ insert into public.waitlist (user_id, email, zip, consent)
+     values (auth.uid(), 'a@rapidual.test', '90210', true) $$,
+  'the same email can join a different ZIP'
+);
+
+select throws_ok(
+  $$ insert into public.waitlist (user_id, email, zip, consent)
+     values (auth.uid(), 'bad', '92705', true) $$,
+  '23514',
+  'a malformed email is rejected'
+);
+
+select throws_ok(
+  $$ insert into public.waitlist (user_id, email, zip, consent)
+     values (auth.uid(), 'c@rapidual.test', '9266', true) $$,
+  '23514',
+  'a short ZIP is rejected'
+);
+
+reset role;
+select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","role":"authenticated"}', true) as jwt \gset
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true) as sub \gset
+select set_config('request.jwt.claim.role', 'authenticated', true) as role \gset
+set local role authenticated;
+
+select is_empty(
+  $$ select id from public.waitlist $$,
+  'another member cannot read the waitlist'
+);
+
+reset role;
+select set_config('request.jwt.claims', '{"role":"anon"}', true) as jwt \gset
+select set_config('request.jwt.claim.sub', '', true) as sub \gset
+select set_config('request.jwt.claim.role', 'anon', true) as role \gset
+set local role anon;
+
+select lives_ok(
+  $$ insert into public.waitlist (user_id, email, zip, consent)
+     values (null, 'anon@rapidual.test', '92705', true) $$,
+  'anon can insert an unsigned waitlist row'
+);
+
+select is_empty(
+  $$ select id from public.waitlist $$,
+  'anon cannot read the waitlist'
+);
+
+select throws_ok(
+  $$ insert into public.waitlist (user_id, email, zip, consent)
+     values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'stolen@rapidual.test', '92706', true) $$,
+  '42501',
+  'anon cannot attach a waitlist row to a user'
+);
+
+select * from finish();
+rollback;

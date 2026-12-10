@@ -72,6 +72,9 @@ export default function RootLayout() {
           <Stack.Screen name="onboarding" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="wardrobe" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="schedule" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="address/search" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="address/confirm" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="address/waitlist" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="track" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="rewards" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="refer" options={{ animation: "slide_from_right" }} />
