@@ -1,5 +1,6 @@
 import { useOwnedCard } from "../../../packages/utils/src/paymentMethodAccess.ts";
-import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { recordBackendError } from "../_shared/backendErrors.ts";
+import { stripe, userClient, ensureCustomer, stripeConfigured } from "../_shared/clients.ts";
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
@@ -63,13 +64,7 @@ Deno.serve(async (req) => {
           }
           await stripe.customers.update(customer, { invoice_settings: { default_payment_method: paymentMethodId } });
         },
-        recordError: async (message, context) => {
-          await adminClient.rpc("record_backend_error", {
-            p_source: "stripe-payment-methods",
-            p_message: message,
-            p_context: context,
-          });
-        },
+        recordError: (message, context) => recordBackendError("stripe-payment-methods", message, context),
       });
       if (!owned.ok) return json({ ok: false, code: owned.code, message: owned.message }, owned.status);
       return json({ ok: true });
