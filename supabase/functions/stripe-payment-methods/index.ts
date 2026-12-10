@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
           });
         },
       });
-      if (!owned.ok) return json({ ok: false, message: owned.message }, owned.status);
+      if (!owned.ok) return json({ ok: false, code: owned.code, message: owned.message }, owned.status);
       return json({ ok: true });
     }
 

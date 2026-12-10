@@ -27,7 +27,12 @@ describe("useOwnedCard", () => {
         errors.push(context);
       },
     });
-    expect(result).toEqual({ ok: false, status: 404, message: "Card not found" });
+    expect(result).toEqual({
+      ok: false,
+      status: 403,
+      code: "forbidden",
+      message: "You can only change a card on your account.",
+    });
     expect(detached).toEqual([]);
     expect(errors).toEqual([{
       action: "detach",
@@ -58,6 +63,23 @@ describe("useOwnedCard", () => {
     expect(errors).toEqual([]);
   });
 
+  it("returns 403 when Stripe cannot be read, instead of throwing", async () => {
+    const result = await useOwnedCard({
+      callerCustomerId: "cus_a",
+      paymentMethodId: "pm_missing",
+      userId: "user_a",
+      action: "detach",
+      retrieve: async () => {
+        throw new Error("No such payment_method: pm_missing");
+      },
+      act: async () => {
+        throw new Error("detach should not run");
+      },
+      recordError: async () => {},
+    });
+    expect(result).toMatchObject({ ok: false, status: 403, code: "forbidden" });
+  });
+
   it("refuses set_default for a card that is not the caller's", async () => {
     let updated = false;
     const result = await useOwnedCard({
@@ -71,9 +93,7 @@ describe("useOwnedCard", () => {
       },
       recordError: async () => {},
     });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.status).toBe(404);
+    expect(result).toMatchObject({ ok: false, status: 403, code: "forbidden" });
     expect(updated).toBe(false);
   });
 });

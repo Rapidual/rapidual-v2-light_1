@@ -16,7 +16,14 @@ export type OwnedCardAction = "detach" | "set_default";
 
 export type OwnedCardResult =
   | { ok: true }
-  | { ok: false; status: 404; message: string };
+  | { ok: false; status: 403; code: "forbidden"; message: string };
+
+const FORBIDDEN: OwnedCardResult = {
+  ok: false,
+  status: 403,
+  code: "forbidden",
+  message: "You can only change a card on your account.",
+};
 
 export async function useOwnedCard(input: {
   callerCustomerId: string;
@@ -32,11 +39,11 @@ export async function useOwnedCard(input: {
     customer = (await input.retrieve(input.paymentMethodId)).customer;
   } catch (error) {
     await log(input, "card lookup failed", null, error);
-    return { ok: false, status: 404, message: "Card not found" };
+    return FORBIDDEN;
   }
   if (!cardBelongsToCustomer(customer, input.callerCustomerId)) {
     await log(input, "card does not belong to the caller", customer, null);
-    return { ok: false, status: 404, message: "Card not found" };
+    return FORBIDDEN;
   }
   await input.act();
   return { ok: true };
