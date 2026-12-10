@@ -121,10 +121,10 @@ export interface PriceView {
 }
 
 export function priceView(bags: number): PriceView {
-  const quote = quoteLaundryCharge(bags, false, null);
+  const quote = quoteLaundryCharge(bags);
   const highlight = Math.min(5, Math.max(1, bags));
   const tiers = [1, 2, 3, 4, 5].map((n) => {
-    const tier = quoteLaundryCharge(n, false, null);
+    const tier = quoteLaundryCharge(n);
     return { bags: n, label: n === 5 ? "5+" : String(n), cents: tier.tierCents, current: n === highlight };
   });
   return { bags: quote.bags, tierCents: quote.tierCents, amountCents: quote.amountCents, tiers };
@@ -143,8 +143,8 @@ function ordinal(n: number): string {
 
 export function nextBagLine(bags: number): string | null {
   if (bags < 1 || bags >= 5) return null;
-  const now = quoteLaundryCharge(bags, false, null);
-  const next = quoteLaundryCharge(bags + 1, false, null);
+  const now = quoteLaundryCharge(bags);
+  const next = quoteLaundryCharge(bags + 1);
   const delta = next.amountCents - now.amountCents;
   const sign = delta >= 0 ? "+" : "−";
   return `Add a ${ordinal(bags + 1)} bag and every bag drops to ${money(next.tierCents)}. Your total would be ${money(next.amountCents)} (${sign}${money(Math.abs(delta))}).`;

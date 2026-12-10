@@ -100,7 +100,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     }
     setSubmitting(true);
     setConfirmError(null);
-    const quote = quoteLaundryCharge(bagCount, false, null);
+    const quote = quoteLaundryCharge(bagCount);
     const when = scheduledISO(dateISO, window.startHour);
     let orderId = pendingOrderId;
     if (!orderId) {
@@ -111,7 +111,6 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         routeId: address.routeId ?? null,
         addressId: address.id,
         preferences: { ...DEFAULT_PREFERENCES },
-        rush: false,
         promoCode: null,
       });
       if (!liveId) {

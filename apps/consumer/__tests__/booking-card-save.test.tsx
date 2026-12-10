@@ -23,11 +23,13 @@ jest.mock("@/lib/payments", () => ({
   presentSavePaymentMethod: jest.fn(),
   saveKnownCard: jest.fn(),
   presentAddCard: jest.fn(),
+  fixUnpaidCharge: jest.fn(),
 }));
 
 jest.mock("@/data/repo", () => ({
   createLaundryOrder: jest.fn(),
   cancelOrder: jest.fn().mockResolvedValue(true),
+  fetchUnpaidCharge: jest.fn(async () => null),
 }));
 
 jest.mock("@/store/impact", () => ({

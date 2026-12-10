@@ -1,37 +1,88 @@
-import { act, render } from "@testing-library/react-native";
-import { ScheduleWizard } from "../src/components/schedule/ScheduleWizard";
+import { render } from "@testing-library/react-native";
+import { ThemeProvider } from "@rapidual/ui";
+import { BookingFlow } from "../src/components/booking/BookingFlow";
+import { nextBagLine, priceView } from "../src/components/booking/model";
 
-async function tap(node: { props: { onClick?: () => void; onPress?: () => void } }) {
-  const press = node.props.onClick ?? node.props.onPress;
-  if (!press) throw new Error("missing press handler");
-  await act(async () => {
-    press();
-  });
-}
+jest.mock("@gorhom/bottom-sheet", () => {
+  const { ScrollView } = require("react-native");
+  return { BottomSheetScrollView: ScrollView };
+});
 
-describe("ScheduleWizard", () => {
-  it("has no same-day fee on the bag step or the review", async () => {
-    const view = await render(<ScheduleWizard />);
+jest.mock("expo-haptics", () => ({
+  notificationAsync: jest.fn(),
+  NotificationFeedbackType: { Success: "success" },
+}));
+
+jest.mock("expo-calendar", () => ({
+  requestCalendarPermissions: jest.fn(),
+  getDefaultCalendarSync: jest.fn(),
+  getCalendars: jest.fn(),
+  EntityTypes: { EVENT: "event" },
+}));
+
+jest.mock("@/lib/payments", () => ({
+  presentSavePaymentMethod: jest.fn(),
+  saveKnownCard: jest.fn(),
+  presentAddCard: jest.fn(),
+  fixUnpaidCharge: jest.fn(),
+}));
+
+jest.mock("@/data/repo", () => ({
+  createLaundryOrder: jest.fn(),
+  cancelOrder: jest.fn().mockResolvedValue(true),
+  fetchUnpaidCharge: jest.fn(async () => null),
+}));
+
+jest.mock("@/store/impact", () => ({
+  useImpact: { getState: () => ({ hydrate: jest.fn() }) },
+}));
+
+jest.mock("@/store/booking", () => {
+  const { create } = require("zustand");
+  const address = {
+    id: "addr_home",
+    label: "Home",
+    line1: "100 Fixture Ave",
+    city: "Irvine",
+    state: "CA",
+    zip: "92618",
+    lat: 33.68,
+    lng: -117.8,
+  };
+  const useBooking = create(() => ({
+    load: "ready",
+    addresses: [address],
+    addressId: "addr_home",
+    dateISO: "2026-12-15",
+    windowId: "am-8",
+    bagCount: 2,
+    bagsMatchLast: false,
+    days: [],
+    card: null,
+    step: "review",
+    pendingOrderId: null,
+    setStep: () => undefined,
+    setAddress: () => undefined,
+    setWhen: () => undefined,
+    setBags: () => undefined,
+    setPendingOrderId: () => undefined,
+    refresh: async () => undefined,
+  }));
+  return { useBooking };
+});
+
+describe("booking quote", () => {
+  it("has no same-day fee on the review", async () => {
+    const price = priceView(3);
+    expect(price.amountCents).toBe(1800);
+    expect(nextBagLine(3)).not.toMatch(/rush/i);
+    const view = await render(
+      <ThemeProvider>
+        <BookingFlow onClose={() => undefined} />
+      </ThemeProvider>,
+    );
     expect(view.queryByText(/rush/i)).toBeNull();
     expect(view.queryByText(/\+\$5/)).toBeNull();
-
-    await tap(view.getByTestId("wizard-continue"));
-    await tap(view.getByTestId("schedule-date-open"));
-    await tap(view.getByTestId("wizard-continue"));
-
-    expect(view.queryByText(/rush/i)).toBeNull();
-    expect(view.queryByText(/\+\$5/)).toBeNull();
-    expect(view.getByText("Bags")).toBeOnTheScreen();
-
-    await tap(view.getByTestId("wizard-continue"));
-    await tap(view.getByTestId("wizard-continue"));
-
-    expect(view.getByTestId("booking-review")).toBeOnTheScreen();
-    expect(view.getByTestId("booking-review-repeat")).toBeOnTheScreen();
-    expect(view.getByTestId("booking-review-promo")).toBeOnTheScreen();
-    expect(view.getByTestId("booking-review-promo-apply")).toBeOnTheScreen();
-    expect(view.getByTestId("booking-review-total")).toBeOnTheScreen();
     expect(view.getByTestId("wizard-confirm")).toBeOnTheScreen();
-    expect(view.queryByText(/rush/i)).toBeNull();
   });
 });
