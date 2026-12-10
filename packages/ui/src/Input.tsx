@@ -1,5 +1,6 @@
 import { View, TextInput, type TextInputProps } from "react-native";
 import { Text } from "./Text";
+import { useTheme } from "./theme/ThemeProvider";
 
 export function Input({
   label,
@@ -7,6 +8,7 @@ export function Input({
   className = "",
   ...rest
 }: TextInputProps & { label?: string; error?: string }) {
+  const { colors } = useTheme();
   return (
     <View className={`mb-4 ${className}`}>
       {label ? (
@@ -15,14 +17,18 @@ export function Input({
         </Text>
       ) : null}
       <TextInput
-        placeholderTextColor="#9AA0AB"
-        selectionColor="#FF6B2C"
-        className={`rounded-2xl bg-navy-700 border px-4 py-4 text-ink text-base ${
-          error ? "border-danger" : "border-navy-600/60"
-        }`}
+        placeholderTextColor={colors.ink3}
+        selectionColor={colors.primary}
+        accessibilityLabel={rest.accessibilityLabel ?? label}
+        className={`bg-surface-2 border px-4 text-ink ${error ? "border-danger" : "border-line"}`}
+        style={{ borderRadius: 12, minHeight: 56, fontSize: 17, lineHeight: 22 }}
         {...rest}
       />
-      {error ? <Text className="text-danger text-xs mt-1">{error}</Text> : null}
+      {error ? (
+        <Text variant="footnote" className="text-danger mt-1" accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 }

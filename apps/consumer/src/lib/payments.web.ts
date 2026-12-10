@@ -9,6 +9,10 @@ export interface PayResult {
  * Web has no PaymentSheet. Ask the server to start a SetupIntent when it can,
  * then let the schedule flow finish. The native app is what actually saves the card.
  */
+export async function saveKnownCard(orderId: string, _paymentMethodId: string): Promise<PayResult> {
+  return presentSavePaymentMethod(orderId);
+}
+
 export async function presentSavePaymentMethod(orderId?: string): Promise<PayResult> {
   if (orderId) {
     try {

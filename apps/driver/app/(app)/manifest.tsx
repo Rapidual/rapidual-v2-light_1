@@ -32,7 +32,7 @@ function meta(s: ManifestStop) {
   const returning = s.kind === "redeliver" || s.kind === "laundry_return";
   const icon = returning ? ("home" as const) : ("briefcase" as const);
   const verb = returning ? "Laundry return" : "Laundry pickup";
-  return { icon, color: returning ? "#FF8552" : colors.orange, text: `${verb} · ${bags} bag${bags === 1 ? "" : "s"}` };
+  return { icon, color: returning ? "#8FB3E8" : colors.orange, text: `${verb} · ${bags} bag${bags === 1 ? "" : "s"}` };
 }
 
 export default function Manifest() {
@@ -87,22 +87,22 @@ export default function Manifest() {
         <View className="flex-row items-center justify-between pt-2 pb-4">
           <View>
             <View className="flex-row items-center gap-2">
-              <View className="bg-orange-500 px-2 py-0.5 rounded-full">
-                <Text className="text-navy-900 text-[10px] font-bold">DRIVER</Text>
+              <View className="bg-primary px-2 py-0.5 rounded-full">
+                <Text className="text-on-primary text-[10px] font-bold">DRIVER</Text>
               </View>
               <Text variant="label">Today · {daysOfWeek[manifest.serviceDay]}</Text>
             </View>
             <Text variant="title" className="mt-1">{manifest.routeName}</Text>
           </View>
           <View className="flex-row gap-2">
-            <Pressable onPress={() => router.push("/(app)/earnings")} className="w-10 h-10 rounded-full bg-navy-700 border border-navy-600 items-center justify-center">
-              <Ionicons name="cash-outline" size={20} color={colors.ink} />
+            <Pressable onPress={() => router.push("/(app)/earnings")} accessibilityRole="button" accessibilityLabel="Earnings" testID="driver-earnings" className="w-14 h-14 rounded-full bg-surface border border-line items-center justify-center">
+              <Ionicons name="cash-outline" size={22} color={colors.ink} />
             </Pressable>
-            <Pressable onPress={() => router.push("/(app)/dispatch")} className="w-10 h-10 rounded-full bg-navy-700 border border-navy-600 items-center justify-center">
-              <Ionicons name="grid-outline" size={20} color={colors.ink} />
+            <Pressable onPress={() => router.push("/(app)/dispatch")} accessibilityRole="button" accessibilityLabel="Dispatch" testID="driver-dispatch" className="w-14 h-14 rounded-full bg-surface border border-line items-center justify-center">
+              <Ionicons name="grid-outline" size={22} color={colors.ink} />
             </Pressable>
-            <Pressable onPress={() => signOut()} className="w-10 h-10 rounded-full bg-navy-700 border border-navy-600 items-center justify-center">
-              <Ionicons name="log-out-outline" size={20} color={colors.ink} />
+            <Pressable onPress={() => signOut()} accessibilityRole="button" accessibilityLabel="Sign out" testID="driver-sign-out" className="w-14 h-14 rounded-full bg-surface border border-line items-center justify-center">
+              <Ionicons name="log-out-outline" size={22} color={colors.ink} />
             </Pressable>
           </View>
         </View>
@@ -127,10 +127,10 @@ export default function Manifest() {
             <Text variant="body" className="font-medium">{done} of {stops.length} stops</Text>
           </View>
           <View className="h-1.5 rounded-full bg-navy-900 mt-3 overflow-hidden">
-            <View className="h-full bg-orange-500 rounded-full" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
+            <View className="h-full bg-primary rounded-full" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
           </View>
           <View className="flex-row gap-5 mt-3">
-            <Text variant="caption"><Text className="text-orange-400 text-base font-medium">{laundry}</Text> laundry</Text>
+            <Text variant="caption"><Text className="text-primary text-base font-medium">{laundry}</Text> laundry</Text>
             <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
             <View className="ml-auto">
               <Text variant="caption"><Text className="text-success text-base font-medium">{Math.round(day.fill * 100)}%</Text> loaded</Text>
@@ -138,10 +138,10 @@ export default function Manifest() {
           </View>
           <Pressable
             onPress={toggleSharing}
-            className={`flex-row items-center justify-center rounded-xl py-3 mt-4 active:opacity-80 ${sharing ? "bg-navy-600 border border-navy-500" : "bg-orange-500"}`}
+            className={`flex-row items-center justify-center rounded-xl py-3 mt-4 active:opacity-80 ${sharing ? "bg-navy-600 border border-navy-500" : "bg-primary"}`}
           >
-            <Ionicons name={sharing ? "radio" : "navigate"} size={18} color={sharing ? colors.orange : colors.navy900} />
-            <Text className={`font-semibold ml-2 ${sharing ? "text-ink" : "text-navy-900"}`}>
+            <Ionicons name={sharing ? "radio" : "navigate"} size={18} color={sharing ? colors.primary : colors.onPrimary} />
+            <Text className={`font-semibold ml-2 ${sharing ? "text-ink" : "text-on-primary"}`}>
               {sharing ? "Sharing live location" : "Go live · share location"}
             </Text>
           </Pressable>
@@ -173,7 +173,7 @@ export default function Manifest() {
           <View className="flex-row items-center mt-4 pt-3 border-t border-navy-600/60">
             <Ionicons name="swap-horizontal" size={16} color={colors.orange} />
             <Text variant="label" className="ml-2 flex-1">Loaded both directions</Text>
-            <Text variant="body" className="text-orange-400 font-medium">{Math.round(day.loadedLegRatio * 100)}%</Text>
+            <Text variant="body" className="text-primary font-medium">{Math.round(day.loadedLegRatio * 100)}%</Text>
           </View>
         </Card>
 
@@ -184,8 +184,15 @@ export default function Manifest() {
             const isDone = s.status === "done";
             const isActive = s.status === "active";
             return (
-              <Pressable key={s.id} onPress={() => router.push(`/(app)/stop/${s.id}`)}>
-                <Card className={isActive ? "border-orange-500" : ""} style={{ opacity: isDone ? 0.5 : 1 }}>
+              <Pressable
+                key={s.id}
+                onPress={() => router.push(`/(app)/stop/${s.id}`)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={isDone ? `Done. ${m.text}. ${s.customerName}` : `${m.text}. ${s.customerName}`}
+                testID={`driver-stop-${s.id}`}
+              >
+                <Card className={isActive ? "border-accent" : ""}>
                   <View className="flex-row items-center">
                     <View className="w-10 h-10 rounded-xl items-center justify-center" style={{ backgroundColor: `${m.color}26` }}>
                       <Ionicons name={m.icon} size={19} color={m.color} />
@@ -195,11 +202,14 @@ export default function Manifest() {
                       <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
                     </View>
                     {s.exception ? (
-                      <Ionicons name="warning" size={22} color={colors.orange} />
+                      <Ionicons name="warning" size={22} color={colors.danger} />
                     ) : isDone ? (
-                      <Ionicons name="checkmark-circle" size={22} color={colors.success} />
+                      <View className="flex-row items-center">
+                        <Ionicons name="checkmark-circle" size={18} color={colors.success} />
+                        <Text className="text-success font-semibold ml-1">Done</Text>
+                      </View>
                     ) : isActive ? (
-                      <View className="bg-orange-500 px-3 py-1 rounded-full"><Text className="text-navy-900 text-xs font-bold">Next</Text></View>
+                      <View className="bg-accent px-3 py-1 rounded-full"><Text className="text-on-accent text-xs font-bold">Next</Text></View>
                     ) : (
                       <Text variant="caption">#{s.seq}</Text>
                     )}

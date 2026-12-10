@@ -1,51 +1,63 @@
+// Brand locked 2026-12-10: navy #1B365D primary, yellow #FFC61E accent (sparingly).
 import { useColorScheme } from "react-native";
+import paletteJson from "./palette.json";
 
-/**
- * Semantic colors for new screens. A later theme change can retarget these
- * names; address, pin, and waitlist screens should not hard-code hex values.
- * Yellow (`accent`) is not used for text on light surfaces. Navy text on yellow
- * is `onAccent` when a later screen needs it.
- */
-export const lightColors = {
-  bg: "#F5F7FA",
-  surface: "#FFFFFF",
-  surface2: "#EEF1F6",
-  line: "#D9DEE7",
-  ink: "#101828",
-  ink2: "#4A5568",
-  ink3: "#5F6B7A",
-  primary: "#1B365D",
-  primaryPressed: "#162B4A",
-  onPrimary: "#FFFFFF",
-  primarySoft: "#E8EBEF",
-  accent: "#FFC61E",
-  onAccent: "#1B365D",
-  danger: "#B3261E",
-  dangerSoft: "#FDECEC",
-  info: "#1F5FBF",
-} as const;
+const dangerSoft = { light: "#FDECEC", dark: "#3A1717" } as const;
 
+export const lightColors = { ...paletteJson.light, dangerSoft: dangerSoft.light };
 export const darkColors: Record<keyof typeof lightColors, string> = {
-  bg: "#0B1220",
-  surface: "#121C2E",
-  surface2: "#1A2740",
-  line: "#2A3A57",
-  ink: "#EEF2F8",
-  ink2: "#B4BFD1",
-  ink3: "#8C99AE",
-  primary: "#8FB3E8",
-  primaryPressed: "#A0BEEB",
-  onPrimary: "#1B365D",
-  primarySoft: "#162A4A",
-  accent: "#FFC61E",
-  onAccent: "#1B365D",
-  danger: "#F2817A",
-  dangerSoft: "#3A1717",
-  info: "#7AA7F0",
+  ...paletteJson.dark,
+  dangerSoft: dangerSoft.dark,
 };
 
 export type ThemeColors = Record<keyof typeof lightColors, string>;
+export type ColorScheme = "light" | "dark";
 
+export const palette: Record<ColorScheme, ThemeColors> = {
+  light: lightColors,
+  dark: darkColors,
+};
+
+/** Address and waitlist screens read the active scheme without the app ThemeProvider. */
 export function useThemeColors(): ThemeColors {
   return useColorScheme() === "dark" ? darkColors : lightColors;
 }
+
+/** 4-pt spacing grid. Screen gutter is 20 (driver screens use 16). */
+export const space = {
+  1: 4,
+  2: 8,
+  3: 12,
+  4: 16,
+  5: 20,
+  6: 24,
+  8: 32,
+  10: 40,
+  14: 56,
+} as const;
+
+export const radius = {
+  chip: 12,
+  card: 18,
+  hero: 24,
+  sheet: 28,
+} as const;
+
+/**
+ * SF Pro is the iOS system font. Sizes match Apple text styles at the default
+ * Dynamic Type size. Do not load a custom font and do not set allowFontScaling
+ * to false. Prices and ETAs cap scaling with maxFontSizeMultiplier 2. Body copy is never capped.
+ */
+export const typeScale = {
+  display: { fontSize: 34, lineHeight: 41, fontWeight: "700" as const },
+  title1: { fontSize: 28, lineHeight: 34, fontWeight: "700" as const },
+  title2: { fontSize: 22, lineHeight: 28, fontWeight: "700" as const },
+  headline: { fontSize: 17, lineHeight: 22, fontWeight: "600" as const },
+  body: { fontSize: 17, lineHeight: 22, fontWeight: "400" as const },
+  callout: { fontSize: 16, lineHeight: 21, fontWeight: "400" as const },
+  subhead: { fontSize: 15, lineHeight: 20, fontWeight: "400" as const },
+  footnote: { fontSize: 13, lineHeight: 18, fontWeight: "500" as const },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: "500" as const },
+  metric: { fontSize: 44, lineHeight: 48, fontWeight: "700" as const },
+  eta: { fontSize: 28, lineHeight: 32, fontWeight: "600" as const },
+} as const;
