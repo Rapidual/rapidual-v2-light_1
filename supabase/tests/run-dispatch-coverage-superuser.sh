@@ -17,10 +17,11 @@ ADMIN_URL="$(printf '%s' "$DB_URL" | sed -E 's#//[^:]+:[^@]*@#//supabase_admin:p
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
 
-psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -X -q \
-  -c "set search_path to public, extensions, net" \
-  -f supabase/tests/0012_dispatch_coverage.sql \
-  >"$OUT"
+psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -X -q >"$OUT" <<SQL
+create extension if not exists pgtap;
+set search_path to public, extensions, net;
+\i supabase/tests/0012_dispatch_coverage.sql
+SQL
 
 python3 - "$OUT" <<'PY'
 import re
