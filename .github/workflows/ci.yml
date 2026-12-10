@@ -94,11 +94,23 @@ jobs:
             bash scripts/apply-migrations.sh --check-only
       - name: pgTAP
         run: supabase test db --local
+      - name: psql client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Apply 0015 twice over the short guard
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/reapply-0015-guard.sql
+          echo "reapply-0015: short guard repaired"
       - name: One live charge under concurrent claims
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client
           supabase status -o env > /tmp/supabase-env
           grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
           set -a

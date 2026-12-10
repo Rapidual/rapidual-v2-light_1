@@ -62,33 +62,33 @@ begin
 end;
 $$;
 
-\ir ../migrations/0015_driver_tips.sql
-\ir ../migrations/0015_driver_tips.sql
+-- pg_prove runs in a container that does not mount supabase/migrations.
+-- This file is executed with psql from the repo root's scripts/ directory.
+\ir ../supabase/migrations/0015_driver_tips.sql
+\ir ../supabase/migrations/0015_driver_tips.sql
 
-select plan(2);
+do $$
+declare
+  v_missing text;
+  v_def text := pg_get_functiondef('public.protect_order_payment_fields()'::regprocedure);
+begin
+  select coalesce(string_agg(col, ',' order by col), '') into v_missing
+  from unnest(array[
+    'payment_failed_at',
+    'charge_retry_count',
+    'charge_last_attempt_at',
+    'laundry_charge_token',
+    'laundry_charge_locked_at',
+    'tip_status'
+  ]) as col
+  where position(col in v_def) = 0;
+  if v_missing <> '' then
+    raise exception 'short guard survived two applies, missing %', v_missing;
+  end if;
+  if position('new.laundry_charge_token := old.laundry_charge_token' in v_def) = 0
+     or position('new.tip_status := old.tip_status' in v_def) = 0 then
+    raise exception 'restored guard does not copy the charge token and tip_status';
+  end if;
+end $$;
 
-select is(
-  (
-    select coalesce(string_agg(col, ',' order by col), '')
-    from unnest(array[
-      'payment_failed_at',
-      'charge_retry_count',
-      'charge_last_attempt_at',
-      'laundry_charge_token',
-      'laundry_charge_locked_at',
-      'tip_status'
-    ]) as col
-    where position(col in pg_get_functiondef('public.protect_order_payment_fields()'::regprocedure)) = 0
-  ),
-  '',
-  'applying 0015 twice on a short guard restores every frozen column'
-);
-
-select ok(
-  position('new.laundry_charge_token := old.laundry_charge_token' in pg_get_functiondef('public.protect_order_payment_fields()'::regprocedure)) > 0
-  and position('new.tip_status := old.tip_status' in pg_get_functiondef('public.protect_order_payment_fields()'::regprocedure)) > 0,
-  'the restored guard copies the charge token and tip_status from the old row'
-);
-
-select * from finish();
 rollback;
