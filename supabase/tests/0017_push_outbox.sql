@@ -2,7 +2,7 @@
 -- and the fifth failure is a dead letter the run reports.
 
 begin;
-select plan(70);
+select plan(71);
 
 set local role anon;
 select throws_ok(
@@ -238,6 +238,11 @@ select is(
   (select schedule || ' ' || command from cron.job where jobname = 'flush-push-queue'),
   '* * * * * select public.flush_push_outbox_work()',
   'the push flush runs every minute and returns without committing inside the job'
+);
+select is(
+  (select count(*)::int from cron.job where jobname = 'flush-push-queue'),
+  1,
+  'the every-minute flush replaces the hosted 15-minute job instead of adding a second one'
 );
 select is(
   (select schedule || ' ' || command from cron.job where jobname = 'push-dead-letters'),

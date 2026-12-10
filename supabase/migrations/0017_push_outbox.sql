@@ -684,22 +684,24 @@ revoke all on function public.enqueue_retail_status_push() from public, anon, au
 revoke all on function public.enqueue_stop_assignment_push() from public, anon, authenticated;
 
 do $$
+declare
+  v_job record;
 begin
   if not exists (select 1 from pg_available_extensions where name = 'pg_cron') then
     return;
   end if;
-  begin
-    perform cron.unschedule('flush-push-queue');
-  exception
-    when others then
-      null;
-  end;
-  begin
-    perform cron.unschedule('push-dead-letters');
-  exception
-    when others then
-      null;
-  end;
+  -- Hosted flush-push-queue is */15. Remove every row with that name, then
+  -- schedule the one every-minute job. cron.schedule would otherwise add a second.
+  for v_job in
+    select jobid from cron.job where jobname = 'flush-push-queue'
+  loop
+    perform cron.unschedule(v_job.jobid);
+  end loop;
+  for v_job in
+    select jobid from cron.job where jobname = 'push-dead-letters'
+  loop
+    perform cron.unschedule(v_job.jobid);
+  end loop;
   begin
     -- Returns normally. pg_cron commits the dead letters with the job.
     perform cron.schedule('flush-push-queue', '* * * * *', 'select public.flush_push_outbox_work()');

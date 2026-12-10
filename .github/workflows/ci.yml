@@ -50,7 +50,7 @@ jobs:
       - name: Push signature
         env:
           DENO_NO_PACKAGE_JSON: "1"
-        run: deno test --config supabase/functions/deno.json --no-lock supabase/functions/_shared/pushPlan.test.ts
+        run: deno test --config supabase/functions/deno.json --no-lock supabase/functions/_shared/pushPlan.deno.ts
       - name: Bundle every edge function
         env:
           DENO_NO_PACKAGE_JSON: "1"

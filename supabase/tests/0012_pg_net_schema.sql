@@ -103,6 +103,9 @@ values (
 insert into private.push_dispatch (id, function_url, secret)
 values (1, 'https://example.test/functions/v1/send-push', 'pgnet-push-secret-7f3a');
 
+delete from vault.secrets where name = 'push_dispatch_secret';
+select vault.create_secret('pgnet-push-secret-7f3a', 'push_dispatch_secret', 'push dispatch');
+
 -- The pgTAP role is not a member of supabase_admin, so it cannot rename
 -- net.http_post. Reinstall the captured function bodies with that call
 -- pointed at a missing function. The source checks above already proved
