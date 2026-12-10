@@ -77,12 +77,12 @@ describe("booking quote", () => {
     expect(price.amountCents).toBe(1800);
     expect(nextBagLine(3)).not.toMatch(/rush/i);
     const view = await render(
-      <ThemeProvider>
+      <ThemeProvider scheme="light">
         <BookingFlow onClose={() => undefined} />
       </ThemeProvider>,
     );
     expect(view.queryByText(/rush/i)).toBeNull();
-    expect(view.queryByText(/\+\$5/)).toBeNull();
+    expect(view.queryByText(/same-day fee/i)).toBeNull();
     expect(view.getByTestId("wizard-confirm")).toBeOnTheScreen();
   });
 });

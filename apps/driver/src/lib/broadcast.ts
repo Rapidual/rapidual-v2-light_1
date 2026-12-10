@@ -14,7 +14,9 @@ export function useDriverBroadcast(routeIds: readonly string[], payload: DriverL
   const channelsRef = useRef<RealtimeChannel[]>([]);
   const subscribedRef = useRef<Set<RealtimeChannel>>(new Set());
   const payloadRef = useRef(payload);
-  payloadRef.current = payload;
+  useEffect(() => {
+    payloadRef.current = payload;
+  }, [payload]);
 
   useEffect(() => {
     const ids = key ? key.split("\n") : [];

@@ -139,7 +139,6 @@ export default function RateOrder() {
           placeholderTextColor={colors.ink3}
           accessibilityLabel="Additional comments, optional"
           accessibilityLabelledBy="rate-comments-label"
-          testID="rate-comments"
           multiline
           style={{ color: colors.ink, fontSize: 17, minHeight: 80, textAlignVertical: "top", borderWidth: 1.5, borderColor: colors.ink3, borderRadius: 12, padding: 12 }}
         />

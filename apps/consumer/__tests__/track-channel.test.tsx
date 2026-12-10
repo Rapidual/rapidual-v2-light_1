@@ -111,7 +111,9 @@ describe("private bags channel", () => {
       cb?.(joins === 1 ? "TIMED_OUT" : "SUBSCRIBED");
       return api;
     });
-    (supabase.channel as jest.Mock).mockImplementation(() => api);
+    const channel = supabase.channel as jest.Mock;
+    channel.mockClear();
+    channel.mockImplementation(() => api);
 
     function Bags() {
       useBagTags("a1111111-1111-4111-8111-111111111111", 1);
@@ -119,7 +121,7 @@ describe("private bags channel", () => {
     }
     const view = await render(<Bags />);
     await waitFor(() => expect(joins).toBe(2));
-    expect(supabase.channel).toHaveBeenCalledTimes(2);
+    expect(channel).toHaveBeenCalledTimes(2);
     view.unmount();
   });
 });

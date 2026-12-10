@@ -40,7 +40,6 @@ export function DeskBar({ current }: { current: Desk }) {
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             accessibilityLabel={item.label}
-            testID={`desk-${item.id}`}
             className={`flex-1 items-center justify-center rounded-full ${on ? "bg-primary" : ""}`}
             style={{ minHeight: 56 }}
           >

@@ -219,7 +219,9 @@ export function usePushRegistration(): void {
   const ready = useRef(false);
   const pending = useRef<string | null>(null);
   const handled = useRef(new Set<string>());
-  ready.current = userId != null;
+  useEffect(() => {
+    ready.current = userId != null;
+  }, [userId]);
 
   useEffect(() => {
     if (!userId) return;

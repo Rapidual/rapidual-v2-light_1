@@ -49,7 +49,6 @@ export default function Login() {
           autoComplete="email"
           keyboardType="email-address"
           inputMode="email"
-          testID="login-email"
           accessibilityLabel="Email"
         />
         <Input
@@ -60,7 +59,6 @@ export default function Login() {
           placeholder="••••••••"
           secureTextEntry
           autoComplete="current-password"
-          testID="login-password"
           accessibilityLabel="Password"
         />
 

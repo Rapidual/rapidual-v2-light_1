@@ -43,7 +43,7 @@ export function dateFromISO(isoDate: string): Date {
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
 }
 
-/** Rush is gone. Laundry comes back the day after pickup. */
+/** Laundry comes back the day after pickup. There is no same-day add-on. */
 export function returnLabel(isoDate: string): string {
   const pickup = dateFromISO(isoDate);
   const back = new Date(pickup.getFullYear(), pickup.getMonth(), pickup.getDate() + 1);

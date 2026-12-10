@@ -61,10 +61,9 @@ function TrackBody({ order: initial }: { order: Order }) {
   const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
   const [fixing, setFixing] = useState(false);
   useEffect(() => {
-    const id = typeof params.id === "string" ? params.id : order.id;
-    if (!id) return;
-    void fetchUnpaidCharge(id).then(setUnpaid);
-  }, [params.id, order.id]);
+    if (!order.id) return;
+    void fetchUnpaidCharge(order.id).then(setUnpaid);
+  }, [order.id]);
 
   const onCapture = async () => {
     setCapturing(true);
