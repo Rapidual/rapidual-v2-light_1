@@ -1,7 +1,7 @@
 -- pgTAP for migration 0011. Local database only (`supabase test db --local`).
 
 begin;
-select plan(73);
+select plan(77);
 
 create temp table deletion_slots as
 select (
