@@ -62,7 +62,7 @@ export default function WashHQ() {
           </Card>
         ) : (
           rows.map(([orderId, row]) => (
-            <Pressable key={orderId} onPress={() => router.push(`/(app)/washhq/${orderId}`)}>
+            <Pressable key={orderId} testID={`washhq-order-${orderId}`} onPress={() => router.push(`/(app)/washhq/${orderId}`)}>
               <Card className="mb-3 flex-row items-center">
                 <View className="w-10 h-10 rounded-xl bg-orange-500/15 items-center justify-center">
                   <Ionicons name="shirt" size={18} color={colors.orange} />

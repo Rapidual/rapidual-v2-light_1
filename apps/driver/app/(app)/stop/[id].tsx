@@ -221,12 +221,12 @@ export default function StopDetail() {
       {!finished ? (
         <View className="px-5 pb-4">
           {laundry ? (
-            <Button title={scanning ? "Scanner open" : "Scan bag"} variant="secondary" onPress={() => setScanning(true)} className="mb-2" />
+            <Button title={scanning ? "Scanner open" : "Scan bag"} testID="scan-bag" variant="secondary" onPress={() => setScanning(true)} className="mb-2" />
           ) : null}
           <Button title="Navigate" variant="secondary" onPress={navigate} className="mb-2" />
           <View className="flex-row gap-2.5">
             <Button title={busy === "capture" ? "Opening…" : "Capture"} variant="secondary" loading={busy === "capture"} onPress={onCapture} className="flex-1" />
-            <Button title={confirmLabel} loading={busy === "confirm"} onPress={onConfirm} className="flex-[1.4]" />
+            <Button title={confirmLabel} testID="stop-confirm" loading={busy === "confirm"} onPress={onConfirm} className="flex-[1.4]" />
           </View>
         </View>
       ) : null}

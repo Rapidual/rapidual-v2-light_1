@@ -23,7 +23,8 @@
     "driver:android": "pnpm --filter @rapidual/driver android",
     "driver:web": "pnpm --filter @rapidual/driver web",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "e2e": "node e2e/run.mjs"
   },
   "devDependencies": {
     "turbo": "^2.9.16",

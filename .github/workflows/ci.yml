@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Nightly hosted e2e. The other jobs run too. 07:15 UTC.
+  schedule:
+    - cron: "15 7 * * *"
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -19,12 +23,16 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
+      - name: Driver tests
+        run: pnpm --filter @rapidual/driver test -- --ci
 
   # Local Postgres only. Do not pass --linked and do not set SUPABASE_ACCESS_TOKEN:
   # this job must not touch the hosted project.
@@ -39,3 +47,53 @@ jobs:
         run: supabase db start
       - name: pgTAP
         run: supabase test db --local
+
+  # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hosted e2e
+        id: e2e
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          WASHHQ_FN_SECRET: ${{ secrets.WASHHQ_FN_SECRET }}
+        run: |
+          missing=()
+          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY STRIPE_SECRET_KEY WASHHQ_FN_SECRET; do
+            if [ -z "${!name}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::notice title=Hosted e2e skipped::Missing ${missing[*]}. This is expected on forks and before those secrets are set."
+            {
+              echo "### Hosted e2e"
+              echo ""
+              echo "Skipped. Required secrets were not available to this run."
+              echo ""
+              echo "Missing: ${missing[*]}"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node e2e/run.mjs
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f e2e-results/summary.md ]; then
+            cat e2e-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: e2e-results/
+          if-no-files-found: ignore

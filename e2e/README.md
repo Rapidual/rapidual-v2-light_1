@@ -1,0 +1,29 @@
+# Hosted end-to-end checks
+
+`node e2e/run.mjs` signs up a throwaway member on the hosted Supabase project, saves a Stripe test card, charges the bag-count ladder, and checks the tamper and cart guards. It prints `e2e summary: N passed, M failed` and exits non-zero when anything fails. Cleanup runs in a `finally` block: refund or cancel the test PaymentIntents, delete the Stripe test customer, and delete the auth user so orders cascade.
+
+The two flows share one in-memory session. They do not read or write a user file under a secrets directory.
+
+## Environment
+
+All of these are required. The script exits before any network call when one is missing, and it refuses to run unless `STRIPE_SECRET_KEY` starts with `sk_test_`.
+
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `STRIPE_SECRET_KEY`
+- `WASHHQ_FN_SECRET`
+
+```bash
+pnpm e2e
+```
+
+Results are written to `e2e-results/` (gitignored): `summary.md` and `results.json`. Logs redact the key values, JWTs, and Stripe client secrets.
+
+`payment_intent.succeeded` may keep `pending_webhooks` at 3 because the Stripe test account has other endpoints left on. The script asserts the order is paid. It does not assert `pending_webhooks == 0`.
+
+A client PATCH of `paid`, `amount_cents`, `payment_status`, or `stripe_payment_intent_id` returns 200 and the database value stays unchanged.
+
+## CI
+
+`.github/workflows/ci.yml` job `e2e` runs this on pull requests and on the nightly schedule (`15 7 * * *` UTC). When a secret is absent the job succeeds and writes a notice. It does not print secret values.

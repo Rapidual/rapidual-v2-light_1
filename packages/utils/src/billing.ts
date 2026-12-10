@@ -70,6 +70,23 @@ export function quoteLaundryCharge(bags: number, rush: boolean, promoCode?: stri
   };
 }
 
+/**
+ * Stripe idempotency key for the laundry bag charge.
+ * Retries must reuse this exact key so a second call cannot create a second PaymentIntent.
+ * The attempt number and the clock are intentionally absent.
+ */
+export function laundryChargeIdempotencyKey(input: {
+  orderId: string;
+  bagCount: number;
+  rush: boolean;
+  promoCode: string | null;
+  paymentMethodId: string;
+}): string {
+  const pace = input.rush ? "rush" : "std";
+  const promo = input.promoCode ?? "none";
+  return `laundry-${input.orderId}-${input.bagCount}-${pace}-${promo}-${input.paymentMethodId}`;
+}
+
 export interface CatalogProduct {
   id: string;
   retailerId: string;

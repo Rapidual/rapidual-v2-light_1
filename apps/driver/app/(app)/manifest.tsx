@@ -137,6 +137,7 @@ export default function Manifest() {
             </View>
           </View>
           <Pressable
+            testID="go-live"
             onPress={toggleSharing}
             className={`flex-row items-center justify-center rounded-xl py-3 mt-4 active:opacity-80 ${sharing ? "bg-navy-600 border border-navy-500" : "bg-orange-500"}`}
           >
@@ -184,7 +185,7 @@ export default function Manifest() {
             const isDone = s.status === "done";
             const isActive = s.status === "active";
             return (
-              <Pressable key={s.id} onPress={() => router.push(`/(app)/stop/${s.id}`)}>
+              <Pressable key={s.id} testID={`stop-card-${s.id}`} onPress={() => router.push(`/(app)/stop/${s.id}`)}>
                 <Card className={isActive ? "border-orange-500" : ""} style={{ opacity: isDone ? 0.5 : 1 }}>
                   <View className="flex-row items-center">
                     <View className="w-10 h-10 rounded-xl items-center justify-center" style={{ backgroundColor: `${m.color}26` }}>
