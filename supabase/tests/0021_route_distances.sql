@@ -2,7 +2,7 @@
 -- SYNTHETIC TEST DATA. Coordinates below are fixtures, not a WashHQ address.
 
 begin;
-select plan(35);
+select plan(42);
 
 select is(
   public.stops_have_coord_source(),
@@ -259,6 +259,86 @@ select is(
   'deleting a distance row removes its legs'
 );
 
+-- SYNTHETIC TEST DATA depot point so mileage can be read. Not a WashHQ address.
+update public.depots set lat = 11.11, lng = 22.22, address_line = 'fixture only' where id = 'washhq';
+
+select ok(
+  public.impact_day_saved_m('44444444-4444-4444-8444-444444444444', '2026-07-02') is null,
+  'B-78: a failed day is not a measured zero'
+);
+
+insert into public.route_day_distances (
+  driver_id, service_date, combined_m, laundry_only_m, retail_only_m,
+  stops_with_coords, stops_total, stops_excluded, status
+) values (
+  '44444444-4444-4444-8444-444444444444', '2026-07-08', 5000, 1000, 1000,
+  2, 2, 0, 'ok'
+);
+
+select is(
+  public.impact_day_saved_m('44444444-4444-4444-8444-444444444444', '2026-07-08'),
+  -3000,
+  'B-79: negative savings stay negative'
+);
+
+insert into public.route_day_distances (
+  driver_id, service_date, combined_m, laundry_only_m, retail_only_m,
+  stops_with_coords, stops_total, stops_excluded, status
+) values (
+  '44444444-4444-4444-8444-444444444444', '2026-07-09', 100, 80, 70,
+  1, 2, 1, 'partial'
+);
+
+select ok(
+  public.impact_day_saved_m('44444444-4444-4444-8444-444444444444', '2026-07-09') is null,
+  'B-79: a partial day is excluded from measured totals'
+);
+
+update public.profiles
+set is_driver = true, is_admin = true
+where id = '44444444-4444-4444-8444-444444444444';
+
+select is(
+  (select count(*)::int from public.drivers where id = '44444444-4444-4444-8444-444444444444'),
+  1,
+  'B-80: a driver profile gets a drivers row'
+);
+
+update public.drivers
+set deleted_at = now()
+where id = '44444444-4444-4444-8444-444444444444';
+
+select is(
+  (
+    select p.full_name
+    from public.route_day_distances d
+    join public.profiles p on p.id = d.driver_id
+    where d.driver_id = '44444444-4444-4444-8444-444444444444'
+      and d.service_date = '2026-07-02'
+  ),
+  'Distance Driver',
+  'B-80: a soft-deleted driver still resolves on a distance row'
+);
+
+insert into public.orders (id, user_id, stage, bag_count, scheduled_for)
+values (
+  'd4444444-4444-4444-8444-444444444444',
+  '44444444-4444-4444-8444-444444444444',
+  'scheduled',
+  1,
+  '2026-07-10T15:00:00Z'
+);
+
+select throws_ok(
+  $$ update public.stops
+     set assigned_driver_id = '44444444-4444-4444-8444-444444444444'
+     where order_id = 'd4444444-4444-4444-8444-444444444444'
+       and kind = 'laundry_pickup' $$,
+  'P0001',
+  'That driver is no longer on the roster',
+  'B-80: a soft-deleted driver cannot be assigned'
+);
+
 set local role authenticated;
 
 select throws_ok(
@@ -277,6 +357,23 @@ select throws_ok(
   '42501',
   'permission denied for function stops_have_coord_source',
   'clients cannot probe coord_source'
+);
+
+do $$
+begin
+  perform set_config('request.jwt.claim.sub', '44444444-4444-4444-8444-444444444444', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', '44444444-4444-4444-8444-444444444444', 'role', 'authenticated')::text,
+    true
+  );
+end $$;
+
+select is(
+  (select count(*)::int from public.drivers where id = '44444444-4444-4444-8444-444444444444'),
+  0,
+  'B-80: roster RLS hides a soft-deleted driver'
 );
 
 select * from finish();

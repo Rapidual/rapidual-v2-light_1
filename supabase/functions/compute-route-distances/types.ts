@@ -47,7 +47,7 @@ export type DayWrite = {
   depotLat: number;
   depotLng: number;
   stopsHash: string;
-  status: "ok" | "failed";
+  status: "ok" | "partial" | "failed";
   error: string | null;
   legs: LegWrite[];
 };

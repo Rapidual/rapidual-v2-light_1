@@ -155,7 +155,7 @@ Deno.test("excluded stops are counted and the sentinel is not sent to directions
   assertEquals(day.stopsExcluded, 2);
   assertEquals(day.stopsWithCoords, 1);
   assertEquals(day.stopsTotal, 3);
-  assertEquals(day.status, "ok");
+  assertEquals(day.status, "partial");
   const flat = calls.flat();
   assertEquals(flat.some((point) => point.lat === PLACEHOLDER_LAT && point.lng === PLACEHOLDER_LNG), false);
   assertEquals(calls[0]?.[0], { lat: 10.25, lng: 20.5 });

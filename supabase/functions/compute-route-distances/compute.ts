@@ -13,7 +13,7 @@ export type DayOutcome = {
   driverId: string;
   serviceDate: string;
   action: "computed" | "skipped";
-  status?: "ok" | "failed";
+  status?: "ok" | "partial" | "failed";
   stopsExcluded?: number;
   stopsWithCoords?: number;
   stopsTotal?: number;
@@ -111,7 +111,7 @@ async function buildDay(input: {
   if (!retail.ok) return fail(`retail:${retail.code}`);
   return {
     ...base,
-    status: "ok",
+    status: input.excluded > 0 ? "partial" : "ok",
     error: null,
     combinedM: combined.meters,
     laundryM: laundry.meters,
