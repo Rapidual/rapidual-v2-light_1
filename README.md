@@ -10,7 +10,7 @@ This monorepo contains the **Consumer App** (iOS / Android / Web).
 
 **Per-bag, no subscription.** Introductory rate of **$7 / bag**, stepping down by
 $0.50 per bag to a **$5** floor at 5+ bags (wash · dry · fold, pickup + return
-included). Same-day rush is a flat $5. Customers are **not charged when they
+included). Pickup and return are included in the bag price. Customers are **not charged when they
 schedule**. Scheduling saves a card (`stripe-setup-laundry`, a SetupIntent).
 WashHQ counts the bags that actually went out and `stripe-record-bag-count`
 charges that ladder amount. The webhook marks the order paid only after the

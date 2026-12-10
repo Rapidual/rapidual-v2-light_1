@@ -12,6 +12,9 @@ import { TrackMap } from "@/components/map/TrackMap";
 import { CustodyTimeline } from "@/components/track/CustodyTimeline";
 import { pickCustodyPhoto, uploadCustodyPhoto } from "@/lib/photos";
 import { fetchTrackedOrder } from "@/lib/orders";
+import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
+import { PaymentNeededBanner } from "@/components/PaymentNeeded";
+import { fixUnpaidCharge } from "@/lib/payments";
 import { useBagTags } from "@/hooks/useBagTags";
 
 const ACTIVE = ["driver_enroute_pickup", "driver_enroute_delivery"];
@@ -55,6 +58,13 @@ function TrackBody({ order: initial }: { order: Order }) {
   const { order, path, driver, destination, etaMinutes, isLive, addPhoto } = useTrackedOrder(initial);
   const tags = useBagTags(order.id, order.bagCount);
   const [capturing, setCapturing] = useState(false);
+  const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
+  const [fixing, setFixing] = useState(false);
+  useEffect(() => {
+    const id = typeof params.id === "string" ? params.id : order.id;
+    if (!id) return;
+    void fetchUnpaidCharge(id).then(setUnpaid);
+  }, [params.id, order.id]);
 
   const onCapture = async () => {
     setCapturing(true);
@@ -71,6 +81,21 @@ function TrackBody({ order: initial }: { order: Order }) {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <ScrollView className="flex-1 px-5" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
+        {unpaid ? (
+          <View className="pt-2">
+            <PaymentNeededBanner
+              charge={unpaid}
+              busy={fixing}
+              onUpdateCard={() => {
+                setFixing(true);
+                void fixUnpaidCharge(unpaid.orderId).finally(() => {
+                  setFixing(false);
+                  void fetchUnpaidCharge(unpaid.orderId).then(setUnpaid);
+                });
+              }}
+            />
+          </View>
+        ) : null}
         <View className="flex-row items-center justify-between pt-2 pb-4">
           <View>
             <Text variant="label">Order #{order.id.slice(-4)}</Text>
@@ -142,7 +167,12 @@ function TrackBody({ order: initial }: { order: Order }) {
         </Card>
 
         <Text variant="heading" className="mb-4">Chain of custody</Text>
-        <CustodyTimeline order={order} capturing={capturing} onCapture={onCapture} />
+        <CustodyTimeline
+          order={order}
+          capturing={capturing}
+          onCapture={onCapture}
+          paymentNeeded={unpaid ? { bagCount: unpaid.bagCount, onReceipt: () => router.push(`/receipt/${order.id}`) } : null}
+        />
       </ScrollView>
     </SafeAreaView>
   );

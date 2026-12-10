@@ -1,4 +1,5 @@
 import {
+  applyChargeFailure,
   decideSetupIntent,
   decideSucceededCharge,
   laundryChargeIdempotencyKey,
@@ -89,7 +90,7 @@ export async function handleRecordBagCount(
     return { status: 409, body: { ok: false, message: "This order has no saved payment method yet" } };
   }
 
-  const quote = quoteLaundryCharge(count, order.rush === true, order.promo_code);
+  const quote = quoteLaundryCharge(count, order.promo_code);
   if (quote.amountCents < MIN_CHARGE_CENTS) {
     return { status: 400, body: { ok: false, message: "Computed charge is below the minimum" } };
   }
@@ -161,7 +162,7 @@ export async function handleRecordBagCount(
     if (current.status === "succeeded" || current.status === "processing") {
       confirmed = current;
     } else {
-      await deps.updateOrder(order.id, { payment_status: "failed" }, intent.id);
+      await deps.updateOrder(order.id, { payment_status: applyChargeFailure(current.status).paymentStatus }, intent.id);
       return {
         status: 402,
         body: {
@@ -174,7 +175,7 @@ export async function handleRecordBagCount(
   }
 
   if (confirmed.status !== "succeeded" && confirmed.status !== "processing") {
-    await deps.updateOrder(order.id, { payment_status: "failed" }, intent.id);
+    await deps.updateOrder(order.id, { payment_status: applyChargeFailure(confirmed.status).paymentStatus }, intent.id);
     return {
       status: 402,
       body: {

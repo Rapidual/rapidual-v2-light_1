@@ -32,6 +32,8 @@ export function Button({
   const off = disabled || loading;
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
       className={`${BASE} ${VARIANT[variant]} ${off ? "opacity-50" : ""} ${className}`}
       disabled={off}
       {...rest}

@@ -4,13 +4,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Text, Card, Button, Input, Badge } from "@rapidual/ui";
-import { currency, shortDate, pickupQuote, quoteLaundryCharge, RUSH_FEE } from "@rapidual/utils";
+import { currency, shortDate, pickupQuote, quoteLaundryCharge } from "@rapidual/utils";
 import type { Address, LaundryPreferences, Order } from "@rapidual/shared";
 import { isInServiceArea } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
-import { presentSavePaymentMethod } from "@/lib/payments";
-import { createLaundryOrder, cancelOrder } from "@/data/repo";
+import { presentSavePaymentMethod, fixUnpaidCharge } from "@/lib/payments";
+import { createLaundryOrder, cancelOrder, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
+import { BlockedBooking } from "@/components/PaymentNeeded";
 import { fetchAddresses, persistAddress } from "@/lib/addresses";
 import { checkServiceArea } from "@/lib/serviceAreaCheck";
 import { fetchPickupSlots, fetchServiceWindows, type PickupSlot } from "@/lib/pickupDays";
@@ -34,7 +35,6 @@ export function ScheduleWizard() {
   const [bagCount, setBagCount] = useState(1);
   const [prefs, setPrefs] = useState<LaundryPreferences>(DEFAULT_PREFERENCES);
 
-  const [rush, setRush] = useState(false);
   const [addons, setAddons] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
@@ -114,7 +114,7 @@ export function ScheduleWizard() {
 
   const quote = pickupQuote(bagCount);
   // Same cents formula the server charges after the bag count. This number is an estimate.
-  const charge = quoteLaundryCharge(bagCount, rush, appliedPromoCode);
+  const charge = quoteLaundryCharge(bagCount, appliedPromoCode);
   const discount = charge.discountCents / 100;
   const estimated = charge.amountCents / 100;
   const pointsToEarn = Math.round(estimated * 10);
@@ -134,6 +134,12 @@ export function ScheduleWizard() {
 
   const confirm = async () => {
     if (!selectedSlot || !selectedDate) return;
+    const held = await fetchUnpaidCharge();
+    if (held?.blockBooking) {
+      setUnpaid(held);
+      setPayError("Payment needed before another pickup can be scheduled.");
+      return;
+    }
     setSubmitting(true);
     setPayError(null);
     // Save the pickup first, then a card. The bag charge happens after WashHQ
@@ -169,8 +175,7 @@ export function ScheduleWizard() {
       scheduledForISO: selectedDate,
       routeId: selectedSlot.routeId,
       addressId: idForOrder,
-      preferences: { ...(prefs as unknown as Record<string, unknown>), rush, addons },
-      rush,
+      preferences: { ...(prefs as unknown as Record<string, unknown>), addons },
       promoCode: charge.promoCode,
     });
     if (!liveOrderId) {
@@ -218,6 +223,32 @@ export function ScheduleWizard() {
     setSelectedDate(null);
   };
 
+  const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
+  const [fixing, setFixing] = useState(false);
+  useEffect(() => {
+    let on = true;
+    void fetchUnpaidCharge().then((row) => { if (on) setUnpaid(row); });
+    return () => { on = false; };
+  }, []);
+
+  if (unpaid?.blockBooking) {
+    return (
+      <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
+        <BlockedBooking
+          charge={unpaid}
+          busy={fixing}
+          onFix={() => {
+            setFixing(true);
+            void fixUnpaidCharge(unpaid.orderId).finally(() => {
+              setFixing(false);
+              void fetchUnpaidCharge().then(setUnpaid);
+            });
+          }}
+        />
+      </SafeAreaView>
+    );
+  }
+
   // ── Success ──────────────────────────────────────────────
   if (step === 5 && created) {
     return (
@@ -252,7 +283,7 @@ export function ScheduleWizard() {
       <View className="px-5 pt-2 pb-4">
         <View className="flex-row items-center justify-between">
           {step > 0 ? (
-            <Pressable onPress={() => setStep((s) => s - 1)} hitSlop={12}>
+            <Pressable testID="booking-back" onPress={() => setStep((s) => s - 1)} hitSlop={12}>
               <Ionicons name="chevron-back" size={26} color={colors.ink} />
             </Pressable>
           ) : (
@@ -418,6 +449,9 @@ export function ScheduleWizard() {
               <Text variant="label">Bags this pickup</Text>
               <View className="flex-row items-center mt-4">
                 <Pressable
+                  testID="booking-bags-less"
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove a bag"
                   onPress={() => setBagCount((b) => Math.max(1, b - 1))}
                   className="w-12 h-12 rounded-full bg-navy-600 border border-navy-500 items-center justify-center active:opacity-80"
                 >
@@ -427,6 +461,9 @@ export function ScheduleWizard() {
                   {bagCount}
                 </Text>
                 <Pressable
+                  testID="booking-bags-more"
+                  accessibilityRole="button"
+                  accessibilityLabel="Add a bag"
                   onPress={() => setBagCount((b) => b + 1)}
                   className="w-12 h-12 rounded-full bg-orange-500 items-center justify-center active:opacity-80"
                 >
@@ -481,21 +518,6 @@ export function ScheduleWizard() {
               <Text variant="caption" className="text-ink-faint mt-3">
                 A standard bag holds ~12 lb — about 1.5 machine loads. 3 bags = $18, 5 bags = $25.
               </Text>
-            </Card>
-
-            <Card className="mt-3">
-              <Pressable onPress={() => setRush((r) => !r)} className="flex-row items-center active:opacity-80">
-                <View className={`w-11 h-11 rounded-2xl items-center justify-center ${rush ? "bg-orange-500" : "bg-navy-600"}`}>
-                  <Ionicons name="flash" size={20} color={rush ? "#FFFFFF" : colors.inkMuted} />
-                </View>
-                <View className="flex-1 ml-3">
-                  <Text variant="body" className="font-semibold">Same-day rush return</Text>
-                  <Text variant="caption" className="text-ink-muted mt-0.5">Back tonight where capacity allows · +{currency(RUSH_FEE)}</Text>
-                </View>
-                <View className={`w-6 h-6 rounded-full border-2 items-center justify-center ${rush ? "bg-orange-500 border-orange-500" : "border-navy-400"}`}>
-                  {rush ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : null}
-                </View>
-              </Pressable>
             </Card>
 
             <Card className="mt-3">
@@ -568,7 +590,7 @@ export function ScheduleWizard() {
 
         {/* ── Step 4: Review ── */}
         {step === 4 && (
-          <View className="gap-3">
+          <View testID="booking-review" className="gap-3">
             <Card>
               <Row icon="location" label="Address" value={`${selectedAddress?.label} · ${selectedAddress?.line1}`} />
               <Divider />
@@ -580,7 +602,7 @@ export function ScheduleWizard() {
               <Divider />
               <Row icon="water" label="Wash" value={`${labelOf(DETERGENTS, prefs.detergent)} · ${labelOf(TEMPS, prefs.waterTemp)} · ${labelOf(FOLDS, prefs.fold)}`} />
             </Card>
-            <Pressable onPress={() => setRepeatWeekly((v) => !v)}>
+            <Pressable testID="booking-review-repeat" onPress={() => setRepeatWeekly((v) => !v)}>
               <Card className="flex-row items-center">
                 <View className="w-10 h-10 rounded-full bg-orange-500/15 items-center justify-center"><Ionicons name="repeat" size={18} color={colors.orange} /></View>
                 <View className="flex-1 ml-3">
@@ -611,8 +633,8 @@ export function ScheduleWizard() {
           {payError ? <Text className="text-danger text-sm mb-2 text-center">{payError}</Text> : null}
           {step >= 2 ? (
             <View className="flex-row items-center justify-between mb-2">
-              <Text variant="caption" className="text-ink-muted">
-                {quote.bags} bag{quote.bags === 1 ? "" : "s"} · {currency(quote.effectivePerBag)}/bag{rush ? " · rush" : ""} · charged after count
+              <Text testID="booking-review-estimate" variant="caption" className="text-ink-muted">
+                {quote.bags} bag{quote.bags === 1 ? "" : "s"} · {currency(quote.effectivePerBag)}/bag · charged after count
               </Text>
               <Text variant="body" className="font-bold">Est. {currency(estimated)}</Text>
             </View>
@@ -620,7 +642,7 @@ export function ScheduleWizard() {
           {step < 4 ? (
             <Button title="Continue" testID="schedule-continue" accessibilityRole="button" accessibilityLabel="Continue" disabled={!canContinue} onPress={() => setStep((s) => s + 1)} />
           ) : (
-            <Button title="Schedule pickup" loading={submitting} onPress={confirm} />
+            <Button title="Schedule pickup" testID="wizard-confirm" accessibilityLabel="Schedule pickup" loading={submitting} onPress={confirm} />
           )}
         </View>
       ) : null}
