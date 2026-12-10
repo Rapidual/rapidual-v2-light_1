@@ -1,34 +1,51 @@
+import { forwardRef } from "react";
 import { View, TextInput, type TextInputProps } from "react-native";
 import { Text } from "./Text";
 import { useTheme } from "./theme/ThemeProvider";
 
-export function Input({
-  label,
-  error,
-  className = "",
-  ...rest
-}: TextInputProps & { label?: string; error?: string }) {
-  const { colors } = useTheme();
-  return (
-    <View className={`mb-4 ${className}`}>
-      {label ? (
-        <Text variant="label" className="mb-2">
-          {label}
-        </Text>
-      ) : null}
-      <TextInput
-        placeholderTextColor={colors.ink3}
-        selectionColor={colors.primary}
-        accessibilityLabel={rest.accessibilityLabel ?? label}
-        className={`bg-surface-2 border px-4 text-ink ${error ? "border-danger" : "border-line"}`}
-        style={{ borderRadius: 12, minHeight: 56, fontSize: 17, lineHeight: 22 }}
-        {...rest}
-      />
-      {error ? (
-        <Text variant="footnote" className="text-danger mt-1" accessibilityRole="alert">
-          {error}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
+export const Input = forwardRef<TextInput, TextInputProps & { label?: string; error?: string; className?: string }>(
+  function Input({ label, error, className = "", ...rest }, ref) {
+    const { colors } = useTheme();
+    const labelId = rest.testID ? `${rest.testID}-label` : undefined;
+    return (
+      <View className={`mb-4 ${className}`}>
+        {label ? (
+          <Text variant="label" nativeID={labelId} className="mb-2">
+            {label}
+          </Text>
+        ) : null}
+        <TextInput
+          ref={ref}
+          placeholderTextColor={colors.ink3}
+          selectionColor={colors.primary}
+          accessibilityLabel={rest.accessibilityLabel ?? label}
+          accessibilityLabelledBy={labelId}
+          accessibilityState={{ disabled: rest.editable === false }}
+          className="bg-surface-2 px-4 text-ink"
+          style={{
+            borderRadius: 12,
+            minHeight: 56,
+            fontSize: 17,
+            lineHeight: 22,
+            borderWidth: 1.5,
+            borderColor: error ? colors.danger : colors.ink3,
+          }}
+          {...rest}
+        />
+        {error ? (
+          <View accessibilityRole="alert" className="flex-row items-center mt-1">
+            <View
+              className="items-center justify-center"
+              style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: colors.danger }}
+            >
+              <Text style={{ color: colors.onPrimary, fontSize: 11, lineHeight: 14, fontWeight: "700" }}>!</Text>
+            </View>
+            <Text variant="footnote" className="text-danger ml-1 flex-1">
+              {error}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  },
+);

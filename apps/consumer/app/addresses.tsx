@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { View, Pressable } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { View, Pressable, AccessibilityInfo, type TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Button, Input, Screen, Text } from "@rapidual/ui";
@@ -28,8 +28,22 @@ export default function Addresses() {
   const [line1, setLine1] = useState("");
   const [city, setCity] = useState("");
   const [zip, setZip] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [streetError, setStreetError] = useState<string | null>(null);
+  const [cityError, setCityError] = useState<string | null>(null);
+  const [zipError, setZipError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const streetRef = useRef<TextInput>(null);
+  const cityRef = useRef<TextInput>(null);
+  const zipRef = useRef<TextInput>(null);
+
+  const showFieldError = (which: "street" | "city" | "zip", message: string) => {
+    setStreetError(which === "street" ? message : null);
+    setCityError(which === "city" ? message : null);
+    setZipError(which === "zip" ? message : null);
+    AccessibilityInfo.announceForAccessibility(message);
+    const field = which === "street" ? streetRef : which === "city" ? cityRef : zipRef;
+    setTimeout(() => field.current?.focus(), 50);
+  };
 
   const load = async () => {
     setFailed(false);
@@ -45,16 +59,26 @@ export default function Addresses() {
   useEffect(() => { void load(); }, []);
 
   const save = async () => {
-    if (!line1 || !city || !zip) {
-      setError("Enter a street, city, and ZIP.");
+    if (!line1.trim()) {
+      showFieldError("street", "Enter a street address.");
+      return;
+    }
+    if (!city.trim()) {
+      showFieldError("city", "Enter a city.");
+      return;
+    }
+    if (!zip.trim()) {
+      showFieldError("zip", "Enter a ZIP code.");
       return;
     }
     if (granted !== true) {
-      setError("Turn on location so this address can be placed. Street search isn't in this build.");
+      showFieldError("street", "Turn on location so this address can be placed. Street search isn't in this build.");
       return;
     }
     setSaving(true);
-    setError(null);
+    setStreetError(null);
+    setCityError(null);
+    setZipError(null);
     const matched = matchRoutes(coords, OC_ROUTES, 100)[0]?.route;
     const addr: Address = {
       id: `addr_${Date.now().toString(36)}`,
@@ -70,8 +94,8 @@ export default function Addresses() {
     const live = await isLive();
     const savedId = await persistAddress(addr);
     if (live && !savedId) {
-      setError("Couldn't save that address. Check the street, city, and ZIP, then try again.");
       setSaving(false);
+      showFieldError("street", "Couldn't save that address. Check the street, city, and ZIP, then try again.");
       return;
     }
     setSaving(false);
@@ -127,16 +151,15 @@ export default function Addresses() {
                 accessibilityLabel={item}
                 testID={`address-label-${item.toLowerCase()}`}
                 className={`px-4 rounded-full ${label === item ? "bg-primary" : "bg-surface-2"}`}
-                style={{ minHeight: 44, justifyContent: "center" }}
+                style={{ minHeight: 44, minWidth: 44, justifyContent: "center" }}
               >
                 <Text className={label === item ? "text-on-primary font-semibold" : "text-ink font-semibold"}>{item}</Text>
               </Pressable>
             ))}
           </View>
-          <Input label="Street" value={line1} onChangeText={setLine1} testID="address-street" accessibilityLabel="Street address" />
-          <Input label="City" value={city} onChangeText={setCity} testID="address-city" accessibilityLabel="City" />
-          <Input label="ZIP" value={zip} onChangeText={setZip} keyboardType="number-pad" testID="address-zip" accessibilityLabel="ZIP code" />
-          {error ? <Text variant="footnote" className="text-danger mb-3" accessibilityRole="alert">{error}</Text> : null}
+          <Input ref={streetRef} label="Street" value={line1} onChangeText={setLine1} error={streetError ?? undefined} testID="address-street" accessibilityLabel="Street address" />
+          <Input ref={cityRef} label="City" value={city} onChangeText={setCity} error={cityError ?? undefined} testID="address-city" accessibilityLabel="City" />
+          <Input ref={zipRef} label="ZIP" value={zip} onChangeText={setZip} error={zipError ?? undefined} keyboardType="number-pad" testID="address-zip" accessibilityLabel="ZIP code" />
           <Button title="Save address" loading={saving} testID="address-save" accessibilityLabel="Save address" onPress={() => void save()} />
           <Button title="Cancel" variant="ghost" className="mt-2" testID="address-cancel" accessibilityLabel="Cancel" onPress={() => setAdding(false)} />
         </View>

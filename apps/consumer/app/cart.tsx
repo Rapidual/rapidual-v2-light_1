@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { View, ScrollView, Pressable } from "react-native";
+import { View, ScrollView, Pressable, AccessibilityInfo } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Card, Button } from "@rapidual/ui";
@@ -50,6 +50,7 @@ export default function Cart() {
     setPaying(false);
     if (!res.ok) {
       setPayError(res.message);
+      AccessibilityInfo.announceForAccessibility(res.message);
       return;
     }
     earn(Math.round(subtotal * 10), "retail order");
@@ -124,12 +125,17 @@ export default function Cart() {
           </ScrollView>
 
           <View className="absolute left-0 right-0 bottom-0 px-5 pb-7 pt-3 bg-navy-900 border-t border-navy-700">
-            <View className="flex-row justify-between mb-3">
+            <View className="flex-row flex-wrap items-baseline justify-between mb-3" style={{ gap: 4 }}>
               <Text variant="heading">Subtotal</Text>
-              <Text variant="heading" maxFontSizeMultiplier={2}>{currency(subtotal)}</Text>
+              <Text variant="heading">{currency(subtotal)}</Text>
             </View>
-            {payError ? <Text variant="caption" className="text-danger mb-2 text-center">{payError}</Text> : null}
-            <Button title={paying ? "Processing…" : "Pay"} testID="cart-pay" accessibilityLabel="Pay" labelMaxFontSizeMultiplier={2} disabled={paying} loading={paying} onPress={checkout} />
+            {payError ? (
+              <View accessibilityRole="alert" className="flex-row items-center mb-2">
+                <Ionicons name="alert-circle" size={16} color={colors.danger} />
+                <Text variant="caption" className="text-danger ml-1 flex-1">{payError}</Text>
+              </View>
+            ) : null}
+            <Button title={paying ? "Processing…" : "Pay"} testID="cart-pay" accessibilityLabel="Pay" disabled={paying} loading={paying} onPress={checkout} />
           </View>
         </>
       )}

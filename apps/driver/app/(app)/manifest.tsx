@@ -20,19 +20,46 @@ import { useState } from "react";
 
 const PARCEL_BLUE = "#85B7EB";
 
+function LoadMark({ letter, shape }: { letter: "L" | "S" | "D"; shape: "circle" | "square" | "diamond" }) {
+  const frame = {
+    width: 28,
+    height: 28,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  };
+  if (shape === "diamond") {
+    return (
+      <View accessibilityElementsHidden style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+        <View style={[frame, { transform: [{ rotate: "45deg" }] }]}>
+          <Text style={{ color: colors.primary, fontWeight: "700", transform: [{ rotate: "-45deg" }] }}>{letter}</Text>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View accessibilityElementsHidden style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+      <View style={[frame, { borderRadius: shape === "circle" ? 14 : 8 }]}>
+        <Text style={{ color: colors.primary, fontWeight: "700" }}>{letter}</Text>
+      </View>
+    </View>
+  );
+}
+
 function meta(s: ManifestStop) {
   const bags = s.bagCount ?? 0;
   const parcels = s.parcelCount ?? 1;
   if (s.kind === "retail_store_pickup") {
-    return { icon: "storefront" as const, color: PARCEL_BLUE, text: `Store pickup · ${s.partner ?? "Retail"} · ${parcels}` };
+    return { letter: "S" as const, shape: "square" as const, text: `Store pickup · ${s.partner ?? "Retail"} · ${parcels}` };
   }
   if (s.kind === "parcel" || s.kind === "retail_dropoff") {
-    return { icon: "cube" as const, color: PARCEL_BLUE, text: `Retail drop-off · ${parcels} parcel${parcels === 1 ? "" : "s"}` };
+    return { letter: "D" as const, shape: "diamond" as const, text: `Retail drop-off · ${parcels} parcel${parcels === 1 ? "" : "s"}` };
   }
   const returning = s.kind === "redeliver" || s.kind === "laundry_return";
-  const icon = returning ? ("home" as const) : ("briefcase" as const);
   const verb = returning ? "Laundry return" : "Laundry pickup";
-  return { icon, color: returning ? "#8FB3E8" : colors.orange, text: `${verb} · ${bags} bag${bags === 1 ? "" : "s"}` };
+  return { letter: "L" as const, shape: "circle" as const, text: `${verb} · ${bags} bag${bags === 1 ? "" : "s"}` };
 }
 
 export default function Manifest() {
@@ -191,18 +218,20 @@ export default function Manifest() {
                 accessibilityState={{ selected: isActive }}
                 accessibilityLabel={isDone ? `Done. ${m.text}. ${s.customerName}` : `${m.text}. ${s.customerName}`}
                 testID={`driver-stop-${s.id}`}
+                style={{ minHeight: 56 }}
               >
                 <Card className={isActive ? "border-accent" : ""}>
                   <View className="flex-row items-center">
-                    <View className="w-10 h-10 rounded-xl items-center justify-center" style={{ backgroundColor: `${m.color}26` }}>
-                      <Ionicons name={m.icon} size={19} color={m.color} />
-                    </View>
+                    <LoadMark letter={m.letter} shape={m.shape} />
                     <View className="flex-1 ml-3">
                       <Text variant="heading" className="text-sm">{m.text}</Text>
                       <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
                     </View>
                     {s.exception ? (
-                      <Ionicons name="warning" size={22} color={colors.danger} />
+                      <View className="flex-row items-center">
+                        <Ionicons name="warning" size={18} color={colors.danger} />
+                        <Text className="text-danger font-semibold ml-1">Exception</Text>
+                      </View>
                     ) : isDone ? (
                       <View className="flex-row items-center">
                         <Ionicons name="checkmark-circle" size={18} color={colors.success} />

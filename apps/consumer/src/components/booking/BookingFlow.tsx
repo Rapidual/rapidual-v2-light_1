@@ -210,7 +210,6 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
           title={label}
           testID="book-window-use"
           accessibilityLabel={label}
-          labelMaxFontSizeMultiplier={2}
           disabled={!draftDate || !draftWindow}
           onPress={() => {
             if (draftDate && draftWindow) setWhen(draftDate, draftWindow);
@@ -227,7 +226,6 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
           title={`Update · ${total} est.`}
           testID="book-bags-update"
           accessibilityLabel={`Update, estimated ${spokenMoney(priceView(count).amountCents)}`}
-          labelMaxFontSizeMultiplier={2}
           onPress={() => {
             setBags(count);
             setStep("review");
@@ -254,7 +252,6 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         testID="book-confirm"
         accessibilityLabel={price ? `Confirm pickup, estimated ${spokenMoney(price.amountCents)}` : "Confirm pickup"}
         accessibilityHint={address && window && dateISO && bagCount ? `Pickup ${dayA11y(dateISO)}, ${window.label}, ${bagCount} bags, ${address.label}` : undefined}
-        labelMaxFontSizeMultiplier={2}
         disabled={!ready || load !== "ready"}
         loading={submitting}
         onPress={() => void confirm()}
@@ -275,8 +272,8 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
             accessibilityRole="button"
             accessibilityLabel="Back"
             testID="book-back"
-            hitSlop={8}
-            className="w-11 h-11 items-center justify-center"
+            className="items-center justify-center"
+            style={{ width: 44, height: 44 }}
           >
             <Ionicons name="chevron-back" size={26} color={colors.ink} />
           </Pressable>
@@ -296,8 +293,8 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
           accessibilityRole="button"
           accessibilityLabel="Close"
           testID="book-close"
-          hitSlop={8}
-          className="w-11 h-11 rounded-full bg-surface-2 items-center justify-center"
+          className="rounded-full bg-surface-2 items-center justify-center"
+          style={{ width: 44, height: 44 }}
         >
           <Ionicons name="close" size={22} color={colors.ink} />
         </Pressable>
@@ -506,22 +503,22 @@ function PriceCard({ bags }: { bags: number }) {
       className="mt-4 p-4 rounded-[20px] bg-bg border border-line"
     >
       <Text variant="eyebrow">Price</Text>
-      <View accessibilityElementsHidden className="flex-row mt-3 gap-1">
+      <View accessibilityElementsHidden className="flex-row flex-wrap mt-3" style={{ gap: 8 }}>
         {price.tiers.map((tier) => (
-          <View key={tier.label} className="flex-1 items-center">
-            <Text variant="caption" className={tier.current ? "text-primary" : "text-ink-3"} maxFontSizeMultiplier={2}>{money(tier.cents)}</Text>
-            <View className={`h-8 w-full mt-1 rounded-md ${tier.current ? "bg-primary" : "bg-surface-2"}`} />
-            <Text variant="caption" className={tier.current ? "text-on-primary" : "text-ink-3"}>{tier.label}</Text>
+          <View key={tier.label} className="items-center" style={{ minWidth: 64 }}>
+            <Text variant="caption" className={tier.current ? "text-primary" : "text-ink-3"}>{money(tier.cents)}</Text>
+            <View className={`h-8 mt-1 rounded-md ${tier.current ? "bg-primary" : "bg-surface-2"}`} style={{ width: 56 }} />
+            <Text variant="caption" className="text-ink">{tier.label}</Text>
           </View>
         ))}
       </View>
-      <View className="flex-row items-center justify-between mt-4">
+      <View className="flex-row flex-wrap items-baseline justify-between mt-4" style={{ gap: 4 }}>
         <Text variant="body">{bags} bags × {money(price.tierCents)}</Text>
-        <Text variant="headline" maxFontSizeMultiplier={2}>{money(price.amountCents)}</Text>
+        <Text variant="headline">{money(price.amountCents)}</Text>
       </View>
-      <View className="flex-row items-center justify-between mt-3 pt-3 border-t border-line">
+      <View className="flex-row flex-wrap items-baseline justify-between mt-3 pt-3 border-t border-line" style={{ gap: 4 }}>
         <Text variant="headline">Estimated total</Text>
-        <Text variant="title2" maxFontSizeMultiplier={2}>{money(price.amountCents)}</Text>
+        <Text variant="title2">{money(price.amountCents)}</Text>
       </View>
       {hint ? <Text variant="footnote" className="mt-3" style={{ color: colors.ink2 }}>{hint}</Text> : null}
     </View>
@@ -656,8 +653,8 @@ function Done({ line, back, leaveBy, total }: { line: string; back: string; leav
         <Ionicons name="checkmark" size={48} color={colors.onPrimary} />
       </View>
       <Text variant="title1" className="mt-6">You're booked</Text>
-      <Text variant="body" className="mt-2 text-center" maxFontSizeMultiplier={2}>{line}</Text>
-      <Text variant="headline" className="mt-1" maxFontSizeMultiplier={2}>{back}</Text>
+      <Text variant="body" className="mt-2 text-center">{line}</Text>
+      <Text variant="headline" className="mt-1">{back}</Text>
       <View className="w-full mt-6 p-4 rounded-2xl bg-surface-2 flex-row">
         <Ionicons name="bag-handle" size={18} color={colors.primary} />
         <Text variant="body" className="flex-1 ml-3">Leave your bags out by {leaveBy}.</Text>

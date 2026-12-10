@@ -58,15 +58,12 @@ export function Text({
   variant = "body",
   className = "",
   style,
-  maxFontSizeMultiplier,
   ...rest
 }: TextProps & { variant?: Variant }) {
-  const cap = variant === "metric" || variant === "eta" ? 2 : maxFontSizeMultiplier;
   return (
     <RNText
       className={`${COLOR[variant]} ${variant === "eyebrow" ? "uppercase" : ""} ${className}`}
       style={[STYLE[variant], style]}
-      maxFontSizeMultiplier={cap}
       {...rest}
     />
   );

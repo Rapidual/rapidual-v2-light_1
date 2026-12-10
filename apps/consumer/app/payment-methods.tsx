@@ -32,7 +32,18 @@ export default function PaymentMethods() {
           ) : (
             <Pressable onPress={() => makeDefault(c.id)} className="mr-3"><Text variant="caption" className="text-primary">Default</Text></Pressable>
           )}
-          {!c.isDefault ? <Pressable onPress={() => remove(c.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove ${c.brand} ending in ${c.last4}`} testID={`payment-remove-${c.id}`}><Ionicons name="trash-outline" size={20} color={colors.ink3} /></Pressable> : null}
+          {!c.isDefault ? (
+            <Pressable
+              onPress={() => remove(c.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${c.brand} card ending in ${c.last4}`}
+              testID={`payment-remove-${c.id}`}
+              className="items-center justify-center"
+              style={{ width: 44, height: 44 }}
+            >
+              <Ionicons name="trash-outline" size={20} color={colors.ink3} />
+            </Pressable>
+          ) : null}
         </Card>
       ))}
 
