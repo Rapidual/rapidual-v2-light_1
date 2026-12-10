@@ -25,6 +25,13 @@ jobs:
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
+      - name: Driver broadcast tests
+        run: pnpm --filter @rapidual/driver test -- --ci
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - name: Stripe webhook edge tests
+        run: deno test --no-check --node-modules-dir=none --allow-env --allow-net --allow-read --no-lock supabase/functions/stripe-webhook/index.test.ts
 
   # Local Postgres only. Do not pass --linked and do not set SUPABASE_ACCESS_TOKEN:
   # this job must not touch the hosted project.
@@ -39,3 +46,7 @@ jobs:
         run: supabase db start
       - name: pgTAP
         run: supabase test db --local
+      - name: Order and bag writes survive a raising realtime.send
+        run: |
+          cid=$(docker ps -qf name=supabase_db_)
+          docker exec -i "$cid" psql -U supabase_admin -d postgres -h 127.0.0.1 -v ON_ERROR_STOP=1 < scripts/broadcast-send-failure.sql
