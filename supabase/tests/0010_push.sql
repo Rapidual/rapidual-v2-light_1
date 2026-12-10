@@ -345,6 +345,7 @@ set local role authenticated;
 select throws_ok(
   $$insert into public.push_tokens (user_id, token, platform, app) values ('c3111111-1111-4111-8111-111111111111', 'ExponentPushToken[direct]', 'ios', 'consumer')$$,
   '42501',
+  'permission denied for table push_tokens',
   'members cannot insert push tokens directly'
 );
 select lives_ok(
@@ -373,6 +374,11 @@ select is(
 );
 
 -- B-45: a push failure must not roll back the status change.
+-- Clear the member JWT so provisioning is not treated as that member.
+select set_config('request.jwt.claims', '', true);
+select set_config('request.jwt.claim.sub', '', true);
+select set_config('request.jwt.claim.role', '', true);
+
 create or replace function public.dispatch_push(
   p_user uuid,
   p_dedupe text,
