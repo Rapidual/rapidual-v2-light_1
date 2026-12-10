@@ -31,7 +31,11 @@
 -- owner and that statement aborts the migration.
 --
 -- Rollback (run by hand; Supabase does not apply down migrations):
---   set role supabase_realtime_admin;
+--   do $$ begin
+--     if pg_has_role(current_user, 'supabase_realtime_admin', 'MEMBER') then
+--       execute 'set role supabase_realtime_admin';
+--     end if;
+--   end $$;
 --   drop policy if exists "assigned driver sends route location" on realtime.messages;
 --   drop policy if exists "route members receive location" on realtime.messages;
 --   drop policy if exists "order members receive order channels" on realtime.messages;
@@ -339,8 +343,14 @@ create trigger bags_broadcast_change
   for each row execute procedure public.broadcast_bag_change();
 
 -- Read: join and receive. Write: publish. Realtime checks each separately.
--- postgres is a member of supabase_realtime_admin, which owns this table.
-set role supabase_realtime_admin;
+-- Local and CI postgres can assume supabase_realtime_admin, which owns this
+-- table. Hosted postgres is not a member and can create the policies directly.
+-- A bare SET ROLE there fails with "permission denied to set role".
+do $$ begin
+  if pg_has_role(current_user, 'supabase_realtime_admin', 'MEMBER') then
+    execute 'set role supabase_realtime_admin';
+  end if;
+end $$;
 
 create policy "route members receive location"
 on realtime.messages

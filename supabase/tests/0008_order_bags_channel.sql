@@ -17,7 +17,9 @@ begin
         to_char(((now() at time zone 'utc') + interval '1 day'), 'YYYY-MM-DD')
       );
     exception when insufficient_privilege then
-      execute 'set local role supabase_realtime_admin';
+      if pg_has_role(current_user, 'supabase_realtime_admin', 'MEMBER') then
+        execute 'set local role supabase_realtime_admin';
+      end if;
       execute format(
         'create table realtime.%I partition of realtime.messages for values from (%L) to (%L)',
         part,
