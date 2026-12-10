@@ -7,12 +7,11 @@
 -- cart-<user>-<attempt>, plus a suffix only after that PaymentIntent is
 -- canceled. A malformed id is rejected and nothing is inserted.
 --
--- Build 6 omits the id. The edge function stores legacy:<sha256> of the user,
--- the priced cart, and the previous settled order for that cart (or 0). That
--- same string is the Stripe idempotency key. REQUIRE_CHECKOUT_ATTEMPT_ID is
--- off unless set to 1 or true; only then is a missing id a 400.
--- Each legacy call inserts private.legacy_checkout_uses so we can see when
--- those builds stop calling.
+-- Build 6 omits the id. claim_retail_checkout derives drv:<sha256> inside an
+-- advisory lock from the user, the hashed cart, the route, and the last
+-- terminal or expired order. The Stripe key is cart-<user>-<that id>.
+-- REQUIRE_CHECKOUT_ATTEMPT_ID defaults off. Remove the compat path on
+-- 2026-06-01. Each derived call inserts private.legacy_checkout_uses.
 --
 -- Rollback: supabase/rollbacks/0014_cart_checkout_attempt.sql
 
@@ -83,6 +82,9 @@ begin
 end;
 $$;
 
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+
 drop function if exists public.claim_retail_checkout(uuid, uuid, text, integer, text, jsonb);
 
 create or replace function public.claim_retail_checkout(
@@ -103,17 +105,27 @@ declare
   v_sum bigint := 0;
   v_count int := 0;
   v_item record;
+  v_route text;
+  v_fp text;
+  v_gen text;
+  v_prev uuid;
+  v_found boolean := false;
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'retail checkout is service-role only' using errcode = '42501';
   end if;
-  if p_user is null or p_attempt is null or btrim(p_attempt) = '' or length(p_attempt) > 80
-     or p_fingerprint is null or btrim(p_fingerprint) = '' then
+  if p_user is null or p_fingerprint is null or btrim(p_fingerprint) = '' then
     return jsonb_build_object('outcome', 'invalid');
   end if;
   if p_subtotal is null or p_subtotal < 50 or jsonb_typeof(p_items) <> 'array' then
     return jsonb_build_object('outcome', 'invalid');
   end if;
+  v_route := nullif(btrim(coalesce(p_route, '')), '');
+  if v_route is not null and not exists (select 1 from public.routes where id = v_route) then
+    return jsonb_build_object('outcome', 'route_invalid');
+  end if;
+  -- Hash the full canonical string. Do not truncate it first.
+  v_fp := encode(extensions.digest(convert_to(p_fingerprint, 'UTF8'), 'sha256'), 'hex');
 
   for v_item in
     select * from jsonb_to_recordset(p_items) as x(
@@ -133,11 +145,66 @@ begin
     return jsonb_build_object('outcome', 'invalid');
   end if;
 
+  if p_attempt is null or btrim(p_attempt) = '' then
+    -- Generation is resolved here, under the user lock. No time bucket outside.
+    perform pg_advisory_xact_lock(hashtextextended('drv-checkout:' || p_user::text, 0));
+    select * into v_row
+    from public.retail_orders
+    where user_id = p_user
+      and checkout_fingerprint = v_fp
+      and route_id is not distinct from v_route
+      and checkout_attempt_id like 'drv:%'
+      and status = 'pending_payment'
+      and created_at > now() - interval '30 minutes'
+    order by created_at desc
+    limit 1
+    for update;
+    v_found := found;
+
+    if v_found then
+      if v_row.subtotal_cents is distinct from p_subtotal then
+        return jsonb_build_object('outcome', 'conflict', 'order_id', v_row.id);
+      end if;
+      insert into private.legacy_checkout_uses (user_id, attempt_id)
+      values (p_user, v_row.checkout_attempt_id);
+      return jsonb_build_object(
+        'outcome', 'existing',
+        'order_id', v_row.id,
+        'status', v_row.status,
+        'subtotal_cents', v_row.subtotal_cents,
+        'stripe_payment_intent_id', v_row.stripe_payment_intent_id,
+        'checkout_pi_attempt', v_row.checkout_pi_attempt,
+        'attempt_id', v_row.checkout_attempt_id,
+        'route_id', v_row.route_id
+      );
+    end if;
+
+    select id into v_prev
+    from public.retail_orders
+    where user_id = p_user
+      and checkout_fingerprint = v_fp
+      and route_id is not distinct from v_route
+      and checkout_attempt_id like 'drv:%'
+    order by created_at desc
+    limit 1;
+    v_gen := coalesce(v_prev::text, '0');
+    p_attempt := 'drv:' || encode(extensions.digest(convert_to(
+      p_user::text || '|' || v_fp || '|' || coalesce(v_route, '') || '|' || v_gen,
+      'UTF8'
+    ), 'sha256'), 'hex');
+    insert into private.legacy_checkout_uses (user_id, attempt_id)
+    values (p_user, p_attempt);
+  elsif lower(p_attempt) !~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
+    return jsonb_build_object('outcome', 'invalid');
+  else
+    p_attempt := lower(p_attempt);
+  end if;
+
   insert into public.retail_orders (
     user_id, route_id, subtotal_cents, checkout_attempt_id, checkout_fingerprint, checkout_pi_attempt
   )
   values (
-    p_user, nullif(btrim(coalesce(p_route, '')), ''), p_subtotal, p_attempt, left(p_fingerprint, 2000), 1
+    p_user, v_route, p_subtotal, p_attempt, v_fp, 1
   )
   on conflict (user_id, checkout_attempt_id) where checkout_attempt_id is not null
   do nothing
@@ -152,8 +219,9 @@ begin
       return jsonb_build_object('outcome', 'invalid');
     end if;
     if v_row.subtotal_cents is distinct from p_subtotal
-       or v_row.checkout_fingerprint is distinct from left(p_fingerprint, 2000) then
-      return jsonb_build_object('outcome', 'conflict', 'order_id', v_row.id);
+       or v_row.checkout_fingerprint is distinct from v_fp
+       or v_row.route_id is distinct from v_route then
+      return jsonb_build_object('outcome', 'conflict', 'order_id', v_row.id, 'attempt_id', v_row.checkout_attempt_id);
     end if;
     return jsonb_build_object(
       'outcome', 'existing',
@@ -161,7 +229,9 @@ begin
       'status', v_row.status,
       'subtotal_cents', v_row.subtotal_cents,
       'stripe_payment_intent_id', v_row.stripe_payment_intent_id,
-      'checkout_pi_attempt', v_row.checkout_pi_attempt
+      'checkout_pi_attempt', v_row.checkout_pi_attempt,
+      'attempt_id', v_row.checkout_attempt_id,
+      'route_id', v_row.route_id
     );
   end if;
 
@@ -185,7 +255,9 @@ begin
     'status', 'pending_payment',
     'subtotal_cents', p_subtotal,
     'stripe_payment_intent_id', null,
-    'checkout_pi_attempt', 1
+    'checkout_pi_attempt', 1,
+    'attempt_id', p_attempt,
+    'route_id', v_route
   );
 end;
 $$;

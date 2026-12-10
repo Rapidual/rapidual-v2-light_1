@@ -2,10 +2,19 @@
  * One checkout attempt, one retail order, one live PaymentIntent.
  * A current client generates the attempt id and reuses it on every retry.
  * It is not derived from the order id, because that id does not exist yet.
- * A build-6 client omits the id. The server then derives one sha256 from the
- * user, the priced cart, and a version, and uses that same string as the
- * unique checkout key and the Stripe idempotency key.
+ *
+ * A build-6 client omits the id. claim_retail_checkout then derives drv:<sha256>
+ * inside its lock from the user, the cart fingerprint, the route, and the last
+ * terminal or expired order. That string is the unique key. The Stripe key is
+ * cart-<user id>-<attempt id>. Remove this path on 2026-06-01, when
+ * REQUIRE_CHECKOUT_ATTEMPT_ID is turned on.
  */
+
+/** Compat path is removed on this date. The flag stays off until then. */
+export const CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE = "2026-06-01";
+
+/** A pending derived checkout is reused only inside this window. */
+export const DERIVED_CHECKOUT_WINDOW_MS = 30 * 60 * 1000;
 
 import type { PricedCartLine } from "./billing";
 import { redactSensitiveText } from "./redact";
@@ -53,37 +62,47 @@ export function checkoutAttemptRequired(flag: string | undefined | null): boolea
   return value === "1" || value === "true";
 }
 
-/**
- * Deterministic key for a client that does not send checkoutAttemptId.
- * The same user, cart, route, and version always hash to the same legacy:sha256.
- * That string is the unique checkout value and the Stripe idempotency key.
- * `version` is the previous settled order for this cart, or "0" when there is none.
- * Build 6 has no cart row, so there is no cart updated_at to include.
- */
-export async function legacyCheckoutKey(
+/** drv: + sha256. The prefix cannot equal a client UUID v4. userId is inside the hash. */
+export async function derivedCheckoutKey(
   userId: string,
-  items: readonly PricedCartLine[],
-  version: string,
+  fingerprint: string,
   routeId: string | null,
+  generation: string,
 ): Promise<string> {
-  const payload = `${userId}\n${routeId ?? ""}\n${cartCheckoutFingerprint(items)}\n${version}`;
+  const payload = `${userId}|${fingerprint}|${routeId ?? ""}|${generation}`;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
   const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `legacy:${hex}`;
+  return `drv:${hex}`;
 }
 
-/** Stable Stripe idempotency key. The suffix changes only after a canceled PaymentIntent. */
+/** Stable Stripe idempotency key. userId is always in it. The suffix changes only after a cancel. */
 export function cartStripeIdempotencyKey(userId: string, attemptId: string, piAttempt: number): string {
-  const base = attemptId.startsWith("legacy:") ? attemptId : `cart-${userId}-${attemptId}`;
+  const base = `cart-${userId}-${attemptId}`;
   return piAttempt > 1 ? `${base}-${piAttempt}` : base;
 }
 
+/** Full canonical cart. Not truncated. The database stores sha256 of this string. */
 export function cartCheckoutFingerprint(items: readonly PricedCartLine[]): string {
   return items
     .map((line) => `${line.productId}:${line.qty}:${line.unitPriceCents}`)
     .sort()
-    .join("|")
-    .slice(0, 2000);
+    .join("|");
+}
+
+const RETRYABLE_CLAIM = new Set([
+  "40001", "40P01", "55P03",
+  "08000", "08001", "08003", "08004", "08006",
+  "57P01", "57P02", "57P03",
+  "53300", "53400",
+  "PGRST000", "PGRST504",
+]);
+
+/** Claim RPC failures are not all invalid keys. */
+export function classifyClaimError(code: string | null | undefined): "conflict" | "route_invalid" | "unavailable" | "failed" {
+  if (code === "23505") return "conflict";
+  if (code === "23503") return "route_invalid";
+  if (code && RETRYABLE_CLAIM.has(code)) return "unavailable";
+  return "failed";
 }
 
 export interface CartPaymentIntent {
@@ -99,12 +118,14 @@ export interface CheckoutOrder {
   subtotalCents: number;
   paymentIntentId: string | null;
   piAttempt: number;
+  attemptId: string;
+  routeId: string | null;
 }
 
 export interface CartCheckoutIo {
   claim(input: {
     userId: string;
-    attemptId: string;
+    attemptId: string | null;
     routeId: string | null;
     subtotalCents: number;
     fingerprint: string;
@@ -113,6 +134,9 @@ export interface CartCheckoutIo {
     | { outcome: "created" | "existing"; order: CheckoutOrder }
     | { outcome: "conflict" }
     | { outcome: "invalid" }
+    | { outcome: "route_invalid" }
+    | { outcome: "unavailable"; message: string }
+    | { outcome: "failed"; message: string }
   >;
   createPaymentIntent(input: {
     amount: number;
@@ -136,7 +160,7 @@ export type CartCheckoutResult =
 export async function runCartCheckout(
   input: {
     userId: string;
-    attemptId: string;
+    attemptId: string | null;
     customerId: string;
     routeId: string | null;
     subtotalCents: number;
@@ -147,7 +171,18 @@ export async function runCartCheckout(
   const fingerprint = cartCheckoutFingerprint(input.items);
   const claim = await io.claim({ ...input, fingerprint });
   if (claim.outcome === "invalid") {
-    return { ok: false, status: 400, code: "idempotency_key_invalid", message: "Send a UUID checkoutAttemptId." };
+    return { ok: false, status: 400, code: "checkout_invalid", message: "This checkout could not be started." };
+  }
+  if (claim.outcome === "route_invalid") {
+    return { ok: false, status: 400, code: "route_invalid", message: "That route is not available." };
+  }
+  if (claim.outcome === "unavailable") {
+    await io.recordError(claim.message, { user_id: input.userId, claim: "unavailable" });
+    return { ok: false, status: 503, code: "checkout_unavailable", message: "Checkout is temporarily unavailable. Retry this checkout." };
+  }
+  if (claim.outcome === "failed") {
+    await io.recordError(claim.message, { user_id: input.userId, claim: "failed" });
+    return { ok: false, status: 500, code: "checkout_failed", message: "Could not start the checkout. Retry." };
   }
   if (claim.outcome === "conflict") {
     return {
@@ -156,6 +191,9 @@ export async function runCartCheckout(
       code: "checkout_conflict",
       message: "That checkout id was already used for a different cart. Start a new checkout.",
     };
+  }
+  if (claim.order.status === "paid" || claim.order.status === "out_for_delivery" || claim.order.status === "delivered") {
+    return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid." };
   }
   if (claim.order.status === "canceled") {
     return {
@@ -183,6 +221,9 @@ async function resume(
     await log(io, error, order.id, order.paymentIntentId);
     return { ok: false, status: 500, code: "payment_retrieve_failed", message: "Could not load the payment. Retry this checkout." };
   }
+  if (intent.status === "succeeded") {
+    return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid." };
+  }
   if (intent.status === "canceled" || !intent.clientSecret) {
     const cleared = await clearCanceled(order, intent, io);
     if (!("cleared" in cleared)) return cleared;
@@ -204,7 +245,7 @@ async function createAndLink(
   order: CheckoutOrder,
   io: CartCheckoutIo,
 ): Promise<CartCheckoutResult> {
-  const idempotencyKey = cartStripeIdempotencyKey(input.userId, input.attemptId, order.piAttempt);
+  const idempotencyKey = cartStripeIdempotencyKey(input.userId, order.attemptId, order.piAttempt);
   let intent: CartPaymentIntent;
   try {
     intent = await io.createPaymentIntent({
@@ -285,16 +326,46 @@ async function clearCanceled(
       message: "The payment could not be canceled. Nothing new was charged.",
     };
   }
-  await io.noteCanceledPaymentIntent(order.id);
+  let noted = 0;
+  try {
+    noted = await io.noteCanceledPaymentIntent(order.id);
+  } catch (error) {
+    await log(io, error, order.id, intent.id);
+    return cancelNotRecorded();
+  }
+  if (!noted) {
+    await log(io, "canceled payment was not cleared from the order", order.id, intent.id);
+    return cancelNotRecorded();
+  }
   return { cleared: true };
 }
 
+function cancelNotRecorded(): CartCheckoutResult {
+  return {
+    ok: false,
+    status: 500,
+    code: "cancel_not_recorded",
+    paymentCancelled: true,
+    message: "The payment was canceled and could not be cleared. Retry this checkout.",
+  };
+}
+
 function ok(order: CheckoutOrder, intent: CartPaymentIntent): CartCheckoutResult {
+  if (intent.status === "canceled" || intent.status === "succeeded" || !intent.clientSecret) {
+    return {
+      ok: false,
+      status: intent.status === "succeeded" ? 409 : 500,
+      code: intent.status === "succeeded" ? "already_paid" : "checkout_restart",
+      message: intent.status === "succeeded"
+        ? "This checkout is already paid."
+        : "The payment was canceled before it could be saved. Retry this checkout.",
+    };
+  }
   return {
     ok: true,
     status: 200,
     retailOrderId: order.id,
-    clientSecret: intent.clientSecret as string,
+    clientSecret: intent.clientSecret,
     amountCents: order.subtotalCents,
     paymentIntentId: intent.id,
   };

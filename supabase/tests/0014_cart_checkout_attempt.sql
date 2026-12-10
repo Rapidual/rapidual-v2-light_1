@@ -1,7 +1,7 @@
 -- pgTAP for migration 0014. One (user, checkout attempt) pair, one retail order.
 
 begin;
-select plan(19);
+select plan(28);
 
 select has_column('public', 'retail_orders', 'checkout_attempt_id', 'checkout attempt id is stored');
 select ok(
@@ -99,33 +99,119 @@ select is(
 select is(
   (public.claim_retail_checkout(
     'c1411111-1111-4111-8111-111111111111',
-    'legacy:abc123',
-    null, 696, 'wm1:2:348',
+    null, null, 696, 'wm1:2:348',
     '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
   )->>'outcome'),
   'created',
-  'a legacy server key creates one order'
+  'a missing id derives one order inside the claim'
 );
 select is(
   (public.claim_retail_checkout(
     'c1411111-1111-4111-8111-111111111111',
-    'legacy:abc123',
-    null, 696, 'wm1:2:348',
+    null, null, 696, 'wm1:2:348',
     '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
   )->>'outcome'),
   'existing',
-  'the same legacy key returns that order'
+  'a second missing id reuses that derived order'
 );
-select public.note_legacy_checkout('c1411111-1111-4111-8111-111111111111', 'legacy:abc123');
-select public.note_legacy_checkout('c1411111-1111-4111-8111-111111111111', 'legacy:abc123');
+select ok(
+  (public.claim_retail_checkout(
+    'c1411111-1111-4111-8111-111111111111',
+    null, null, 696, 'wm1:2:348',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'attempt_id') ~ '^drv:[0-9a-f]{64}$',
+  'a derived key is drv: plus a sha256 and cannot be a client uuid'
+);
+select is(
+  (select count(*)::int from public.retail_orders
+    where user_id = 'c1411111-1111-4111-8111-111111111111'
+      and checkout_attempt_id like 'drv:%'),
+  1,
+  'eight-style replay of a missing id is still one order'
+);
 select is(
   (select count(*)::int from private.legacy_checkout_uses),
-  2,
-  'each legacy checkout is counted'
+  3,
+  'each derived checkout is counted'
+);
+select is(
+  (public.claim_retail_checkout(
+    'c1411111-1111-4111-8111-111111111111',
+    null, null, 348, 'wm1:1:348',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":1,"unit_price_cents":348}]'::jsonb
+  )->>'outcome'),
+  'created',
+  'a quantity change derives a new order'
+);
+
+insert into public.routes (id, name, city, service_day) values ('route-a', 'Route A', 'Austin', 1);
+select is(
+  (public.claim_retail_checkout(
+    'c1422222-2222-4222-8222-222222222222',
+    '44444444-4444-4444-8444-444444444444',
+    'route-a', 696, 'wm1:2:348',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'outcome'),
+  'created',
+  'a known route is accepted'
+);
+select is(
+  (public.claim_retail_checkout(
+    'c1422222-2222-4222-8222-222222222222',
+    '44444444-4444-4444-8444-444444444444',
+    null, 696, 'wm1:2:348',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'outcome'),
+  'conflict',
+  'a replay with a different route is refused'
+);
+select is(
+  (public.claim_retail_checkout(
+    'c1422222-2222-4222-8222-222222222222',
+    '55555555-5555-4555-8555-555555555555',
+    'no-such-route', 696, 'wm1:2:348',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'outcome'),
+  'route_invalid',
+  'an unknown route is not an idempotency error'
+);
+select is(
+  (public.claim_retail_checkout(
+    'c1422222-2222-4222-8222-222222222222',
+    '66666666-6666-4666-8666-666666666666',
+    null, 696, repeat('a', 2000) || 'x',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'outcome'),
+  'created',
+  'a long fingerprint is stored as a hash'
+);
+select is(
+  (public.claim_retail_checkout(
+    'c1422222-2222-4222-8222-222222222222',
+    '66666666-6666-4666-8666-666666666666',
+    null, 696, repeat('a', 2000) || 'y',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'outcome'),
+  'conflict',
+  'a fingerprint that differs past 2000 characters is a different cart'
+);
+update public.retail_orders
+  set status = 'paid'
+  where user_id = 'c1411111-1111-4111-8111-111111111111'
+    and subtotal_cents = 696
+    and checkout_attempt_id like 'drv:%';
+select is(
+  (public.claim_retail_checkout(
+    'c1411111-1111-4111-8111-111111111111',
+    null, null, 696, 'wm1:2:348',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'outcome'),
+  'created',
+  'the same cart can be checked out again after it is paid'
 );
 set local role authenticated;
 select throws_ok(
-  $$select public.note_legacy_checkout('c1411111-1111-4111-8111-111111111111', 'legacy:abc123')$$,
+  $$select public.note_legacy_checkout('c1411111-1111-4111-8111-111111111111', 'drv:abc')$$,
   '42501',
   'permission denied for function note_legacy_checkout',
   'a member cannot record a legacy checkout'

@@ -87,7 +87,7 @@ export async function runTamperFlow(ctx) {
     body: legacyBody,
   });
   ctx.assert(
-    "legacy cart double submit is one charge",
+    "missing checkoutAttemptId is one charge",
     legacy.status === 200 && legacyRetry.status === 200
       && legacy.body?.retailOrderId
       && legacy.body.retailOrderId === legacyRetry.body?.retailOrderId,

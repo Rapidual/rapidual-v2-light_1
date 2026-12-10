@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { PricedCartLine } from "./billing";
 import {
+  CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE,
+  DERIVED_CHECKOUT_WINDOW_MS,
   cartCheckoutFingerprint,
   cartStripeIdempotencyKey,
   checkoutAttemptRequired,
+  classifyClaimError,
   decideCheckoutAttempt,
-  legacyCheckoutKey,
+  derivedCheckoutKey,
   parseCheckoutAttemptId,
   runCartCheckout,
   type CartCheckoutIo,
@@ -24,18 +27,38 @@ const LINE: PricedCartLine = {
 };
 
 function memoryIo() {
-  const orders = new Map<string, CheckoutOrder & { fingerprint: string; userId: string }>();
+  const orders = new Map<string, CheckoutOrder & { fingerprint: string; userId: string; createdAt: number }>();
   const byKey = new Map<string, CartPaymentIntent>();
   let creates = 0;
   let seq = 0;
   const errors: { message: string; context: Record<string, string> }[] = [];
   let linkFailures = 0;
+  let noteFailures = 0;
   const io: CartCheckoutIo = {
     async claim(input) {
-      const key = `${input.userId}:${input.attemptId}`;
+      if (input.routeId === "bad-route") return { outcome: "route_invalid" };
+      let attemptId = input.attemptId;
+      if (!attemptId) {
+        const sameCart = [...orders.values()]
+          .filter((order) => order.userId === input.userId
+            && order.fingerprint === input.fingerprint
+            && order.routeId === input.routeId
+            && order.attemptId.startsWith("drv:"))
+          .sort((a, b) => b.createdAt - a.createdAt);
+        const open = sameCart.find((order) => order.status === "pending_payment"
+          && Date.now() - order.createdAt < DERIVED_CHECKOUT_WINDOW_MS);
+        if (open) {
+          attemptId = open.attemptId;
+        } else {
+          attemptId = await derivedCheckoutKey(input.userId, input.fingerprint, input.routeId, sameCart[0]?.id ?? "0");
+        }
+      }
+      const key = `${input.userId}:${attemptId}`;
       const existing = orders.get(key);
       if (existing) {
-        if (existing.fingerprint !== input.fingerprint || existing.subtotalCents !== input.subtotalCents) {
+        if (existing.fingerprint !== input.fingerprint
+          || existing.subtotalCents !== input.subtotalCents
+          || existing.routeId !== input.routeId) {
           return { outcome: "conflict" };
         }
         return { outcome: "existing", order: existing };
@@ -46,8 +69,11 @@ function memoryIo() {
         subtotalCents: input.subtotalCents,
         paymentIntentId: null,
         piAttempt: 1,
+        attemptId,
+        routeId: input.routeId,
         fingerprint: input.fingerprint,
         userId: input.userId,
+        createdAt: Date.now() + seq,
       };
       orders.set(key, order);
       return { outcome: "created", order };
@@ -84,6 +110,10 @@ function memoryIo() {
       return null;
     },
     async noteCanceledPaymentIntent(orderId) {
+      if (noteFailures > 0) {
+        noteFailures -= 1;
+        return 0;
+      }
       for (const order of orders.values()) {
         if (order.id === orderId) {
           order.paymentIntentId = null;
@@ -91,7 +121,7 @@ function memoryIo() {
           return order.piAttempt;
         }
       }
-      return 1;
+      return 0;
     },
     async cancelPaymentIntent(id) {
       for (const pi of byKey.values()) {
@@ -114,6 +144,15 @@ function memoryIo() {
     creates: () => creates,
     failLinkOnce() {
       linkFailures = 1;
+    },
+    failNoteOnce() {
+      noteFailures = 1;
+    },
+    markSucceeded() {
+      for (const pi of byKey.values()) {
+        pi.status = "succeeded";
+        pi.clientSecret = `${pi.id}_secret_test`;
+      }
     },
   };
 }
@@ -147,7 +186,7 @@ describe("parseCheckoutAttemptId", () => {
   });
 });
 
-describe("legacy checkout key", () => {
+describe("derived checkout key", () => {
   it("turns the flag on only when it is set", () => {
     expect(checkoutAttemptRequired(undefined)).toBe(false);
     expect(checkoutAttemptRequired("")).toBe(false);
@@ -170,35 +209,84 @@ describe("legacy checkout key", () => {
     });
   });
 
-  it("derives one key from the user, the cart, and the version", async () => {
-    const first = await legacyCheckoutKey(USER, [LINE], "0", null);
-    const again = await legacyCheckoutKey(USER, [LINE], "0", null);
-    const nextPurchase = await legacyCheckoutKey(USER, [LINE], "ord_paid", null);
-    expect(first).toBe(again);
-    expect(first.startsWith("legacy:")).toBe(true);
-    expect(nextPurchase).not.toBe(first);
-    expect(cartStripeIdempotencyKey(USER, first, 1)).toBe(first);
+  it("puts the user in both keys and cannot look like a client uuid", async () => {
+    expect(CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE).toBe("2026-06-01");
+    const key = await derivedCheckoutKey(USER, cartCheckoutFingerprint([LINE]), null, "0");
+    const other = await derivedCheckoutKey("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", cartCheckoutFingerprint([LINE]), null, "0");
+    expect(key.startsWith("drv:")).toBe(true);
+    expect(key).not.toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/);
+    expect(other).not.toBe(key);
+    const stripeKey = cartStripeIdempotencyKey(USER, key, 1);
+    expect(stripeKey).toBe(`cart-${USER}-${key}`);
+    expect(stripeKey).toContain(USER);
   });
 
-  it("charges a legacy double submit once and a client retry once", async () => {
-    const mem = memoryIo();
-    const legacyId = await legacyCheckoutKey(USER, [LINE], "0", null);
-    const legacyInput = { ...base, attemptId: legacyId };
-    const first = await runCartCheckout(legacyInput, mem.io);
-    const second = await runCartCheckout(legacyInput, mem.io);
-    expect(first.ok && second.ok).toBe(true);
-    if (!first.ok || !second.ok) return;
-    expect(second.retailOrderId).toBe(first.retailOrderId);
-    expect(second.paymentIntentId).toBe(first.paymentIntentId);
-    expect(mem.creates()).toBe(1);
+  it("keeps the full fingerprint instead of cutting it at 2000 characters", () => {
+    const productId = "p".repeat(2500);
+    const fingerprint = cartCheckoutFingerprint([{ ...LINE, productId }]);
+    expect(fingerprint.length).toBeGreaterThan(2000);
+    expect(fingerprint).not.toBe(cartCheckoutFingerprint([{ ...LINE, productId: `${productId}x` }]));
+  });
 
-    const client = await runCartCheckout(base, mem.io);
-    const clientRetry = await runCartCheckout(base, mem.io);
-    expect(client.ok && clientRetry.ok).toBe(true);
-    if (!client.ok || !clientRetry.ok) return;
-    expect(clientRetry.paymentIntentId).toBe(client.paymentIntentId);
-    expect(mem.creates()).toBe(2);
-    expect(mem.orders.size).toBe(2);
+  it("maps claim failures by error code", () => {
+    expect(classifyClaimError("23505")).toBe("conflict");
+    expect(classifyClaimError("23503")).toBe("route_invalid");
+    expect(classifyClaimError("08006")).toBe("unavailable");
+    expect(classifyClaimError("42501")).toBe("failed");
+  });
+
+  it("gives eight concurrent missing ids one order and one PaymentIntent", async () => {
+    const mem = memoryIo();
+    const input = { ...base, attemptId: null };
+    const calls = await Promise.all(Array.from({ length: 8 }, () => runCartCheckout(input, mem.io)));
+    expect(calls.every((call) => call.ok && call.retailOrderId === "ord_1")).toBe(true);
+    expect(new Set(calls.map((call) => (call.ok ? call.paymentIntentId : ""))).size).toBe(1);
+    expect(mem.orders.size).toBe(1);
+    expect(mem.creates()).toBe(1);
+    const stored = [...mem.orders.values()][0];
+    expect(stored.attemptId.startsWith("drv:")).toBe(true);
+    expect(stored.attemptId).not.toMatch(/^[0-9a-f]{8}-/);
+  });
+
+  it("starts a new order after payment, cancel, expiry, or a cart change", async () => {
+    const mem = memoryIo();
+    const input = { ...base, attemptId: null };
+    const first = await runCartCheckout(input, mem.io);
+    expect(first.ok).toBe(true);
+    const paid = [...mem.orders.values()][0];
+    paid.status = "paid";
+    const again = await runCartCheckout(input, mem.io);
+    expect(again.ok).toBe(true);
+    if (!again.ok || !first.ok) return;
+    expect(again.retailOrderId).not.toBe(first.retailOrderId);
+
+    const canceled = [...mem.orders.values()].find((order) => order.id === again.retailOrderId);
+    if (!canceled) throw new Error("missing order");
+    canceled.status = "canceled";
+    const afterCancel = await runCartCheckout(input, mem.io);
+    expect(afterCancel.ok).toBe(true);
+    if (!afterCancel.ok) return;
+    expect(afterCancel.retailOrderId).not.toBe(again.retailOrderId);
+
+    const aged = memoryIo();
+    const agedFirst = await runCartCheckout(input, aged.io);
+    expect(agedFirst.ok).toBe(true);
+    const agedOrder = [...aged.orders.values()][0];
+    agedOrder.createdAt = Date.now() - DERIVED_CHECKOUT_WINDOW_MS - 1000;
+    const expired = await runCartCheckout(input, aged.io);
+    expect(expired.ok).toBe(true);
+    if (!expired.ok || !agedFirst.ok) return;
+    expect(expired.retailOrderId).not.toBe(agedFirst.retailOrderId);
+
+    const changed = await runCartCheckout({
+      ...input,
+      subtotalCents: 348,
+      items: [{ ...LINE, qty: 1 }],
+    }, mem.io);
+    expect(changed.ok).toBe(true);
+    if (!changed.ok) return;
+    expect(changed.retailOrderId).not.toBe(afterCancel.retailOrderId);
+    expect(mem.orders.size).toBe(4);
   });
 });
 
@@ -231,6 +319,58 @@ describe("runCartCheckout", () => {
     expect(second.clientSecret).not.toContain("pi_1");
     expect(mem.creates()).toBe(2);
     expect(mem.orders.size).toBe(1);
+  });
+
+  it("H1 does not return a canceled secret when the link and the note both fail", async () => {
+    const mem = memoryIo();
+    mem.failLinkOnce();
+    mem.failNoteOnce();
+    const result = await runCartCheckout(base, mem.io);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.status).toBe(500);
+    expect(result.code).toBe("cancel_not_recorded");
+    expect("clientSecret" in result).toBe(false);
+    expect(JSON.stringify(result)).not.toContain("secret");
+    expect(mem.errors.length).toBe(1);
+  });
+
+  it("returns 409 already_paid instead of a succeeded secret", async () => {
+    const mem = memoryIo();
+    const first = await runCartCheckout(base, mem.io);
+    expect(first.ok).toBe(true);
+    for (const order of mem.orders.values()) order.status = "pending_payment";
+    const replay = await runCartCheckout(base, mem.io);
+    expect(replay.ok).toBe(true);
+    const stored = [...mem.orders.values()][0];
+    stored.status = "paid";
+    const paid = await runCartCheckout(base, mem.io);
+    expect(paid).toMatchObject({ ok: false, status: 409, code: "already_paid" });
+    expect(JSON.stringify(paid)).not.toContain("secret");
+
+    const open = memoryIo();
+    await runCartCheckout(base, open.io);
+    open.markSucceeded();
+    const succeeded = await runCartCheckout(base, open.io);
+    expect(succeeded).toMatchObject({ ok: false, status: 409, code: "already_paid" });
+    expect(JSON.stringify(succeeded)).not.toContain("secret");
+  });
+
+  it("returns 503 for a database outage and 400 for a bad route", async () => {
+    const outage = memoryIo();
+    const original = outage.io.claim.bind(outage.io);
+    outage.io.claim = async (input) => {
+      if (input.attemptId === ATTEMPT) return { outcome: "unavailable", message: "connection refused" };
+      return original(input);
+    };
+    const down = await runCartCheckout(base, outage.io);
+    expect(down).toMatchObject({ ok: false, status: 503, code: "checkout_unavailable" });
+    expect(outage.errors).toHaveLength(1);
+
+    const routed = memoryIo();
+    const bad = await runCartCheckout({ ...base, routeId: "bad-route" }, routed.io);
+    expect(bad).toMatchObject({ ok: false, status: 400, code: "route_invalid" });
+    expect(routed.orders.size).toBe(0);
   });
 
   it("refuses the same attempt id for a different cart and allows another user", async () => {

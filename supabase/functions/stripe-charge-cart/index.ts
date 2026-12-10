@@ -1,9 +1,8 @@
 import { priceCartLines, type CartRequestLine, type PricedCartLine } from "../../../packages/utils/src/billing.ts";
 import {
-  cartCheckoutFingerprint,
   checkoutAttemptRequired,
+  classifyClaimError,
   decideCheckoutAttempt,
-  legacyCheckoutKey,
   parseCheckoutAttemptId,
   runCartCheckout,
   type CheckoutOrder,
@@ -15,11 +14,12 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 
 // One checkoutAttemptId, one retail order, one PaymentIntent. The id is a
 // UUID the client creates once and sends again on every retry. Build 6 omits
-// it. Unless REQUIRE_CHECKOUT_ATTEMPT_ID is 1 or true, a missing id becomes
-// legacy:<sha256> of the user, the priced cart, and the previous settled order
-// for that cart (or 0). That string is the unique key and the Stripe
-// idempotency key, so a double tap still creates one PaymentIntent.
-// Each legacy call is counted in private.legacy_checkout_uses.
+// it. REQUIRE_CHECKOUT_ATTEMPT_ID is read on every request and defaults off.
+// While it is off, a missing id is derived inside claim_retail_checkout as
+// drv:<sha256> (user, cart, route, and the last terminal or expired order).
+// That string is the unique key. The Stripe key is cart-<user>-<attempt>.
+// Remove the compat path on 2026-06-01. A malformed id is always 400.
+// Each derived call is counted in private.legacy_checkout_uses.
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
@@ -55,22 +55,9 @@ Deno.serve(async (req) => {
 
     const customer = await ensureCustomer(user.id, user.email ?? undefined);
     const routeId = typeof body.routeId === "string" ? body.routeId : null;
-    let attemptId: string;
-    if (decision.mode === "client") {
-      attemptId = decision.id;
-    } else {
-      const version = await legacyCartVersion(user.id, cartCheckoutFingerprint(priced.items));
-      if (version === null) return json({ ok: false, message: "Could not start the checkout. Retry." }, 500);
-      attemptId = await legacyCheckoutKey(user.id, priced.items, version, routeId);
-      const { error: noted } = await adminClient.rpc("note_legacy_checkout", {
-        p_user: user.id,
-        p_attempt: attemptId,
-      });
-      if (noted) console.error("legacy checkout was not recorded", noted);
-    }
     const result = await runCartCheckout({
       userId: user.id,
-      attemptId,
+      attemptId: decision.mode === "client" ? decision.id : null,
       customerId: customer,
       routeId,
       subtotalCents: priced.subtotalCents,
@@ -91,24 +78,11 @@ Deno.serve(async (req) => {
   }
 });
 
-async function legacyCartVersion(userId: string, fingerprint: string): Promise<string | null> {
-  const { data, error } = await adminClient.from("retail_orders")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("checkout_fingerprint", fingerprint)
-    .neq("status", "pending_payment")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) return null;
-  return typeof data?.id === "string" ? data.id : "0";
-}
-
 function checkoutIo(userId: string) {
   return {
     async claim(input: {
       userId: string;
-      attemptId: string;
+      attemptId: string | null;
       routeId: string | null;
       subtotalCents: number;
       fingerprint: string;
@@ -128,7 +102,15 @@ function checkoutIo(userId: string) {
           unit_price_cents: line.unitPriceCents,
         })),
       });
-      if (error || !data || typeof data !== "object") return { outcome: "invalid" as const };
+      if (error) {
+        const kind = classifyClaimError(error.code);
+        const message = error.message || "checkout claim failed";
+        if (kind === "conflict") return { outcome: "conflict" as const };
+        if (kind === "route_invalid") return { outcome: "route_invalid" as const };
+        if (kind === "unavailable") return { outcome: "unavailable" as const, message };
+        return { outcome: "failed" as const, message };
+      }
+      if (!data || typeof data !== "object") return { outcome: "failed" as const, message: "checkout claim returned nothing" };
       const row = data as {
         outcome?: string;
         order_id?: string;
@@ -136,10 +118,16 @@ function checkoutIo(userId: string) {
         subtotal_cents?: number;
         stripe_payment_intent_id?: string | null;
         checkout_pi_attempt?: number;
+        attempt_id?: string;
+        route_id?: string | null;
       };
       if (row.outcome === "conflict") return { outcome: "conflict" as const };
-      if (row.outcome !== "created" && row.outcome !== "existing") return { outcome: "invalid" as const };
-      return { outcome: row.outcome, order: readOrder(row) };
+      if (row.outcome === "route_invalid") return { outcome: "route_invalid" as const };
+      if (row.outcome === "invalid") return { outcome: "invalid" as const };
+      if (row.outcome !== "created" && row.outcome !== "existing") {
+        return { outcome: "failed" as const, message: "checkout claim returned an unknown result" };
+      }
+      return { outcome: row.outcome, order: readOrder(row, input.attemptId) };
     },
     async createPaymentIntent(input: {
       amount: number;
@@ -172,7 +160,7 @@ function checkoutIo(userId: string) {
     },
     async readCheckout(orderId: string) {
       const { data, error } = await adminClient.from("retail_orders")
-        .select("id, status, subtotal_cents, stripe_payment_intent_id, checkout_pi_attempt")
+        .select("id, status, subtotal_cents, stripe_payment_intent_id, checkout_pi_attempt, checkout_attempt_id, route_id")
         .eq("id", orderId)
         .maybeSingle();
       if (error || !data) return null;
@@ -182,6 +170,8 @@ function checkoutIo(userId: string) {
         subtotal_cents: data.subtotal_cents as number,
         stripe_payment_intent_id: data.stripe_payment_intent_id as string | null,
         checkout_pi_attempt: data.checkout_pi_attempt as number,
+        attempt_id: data.checkout_attempt_id as string,
+        route_id: data.route_id as string | null,
       });
     },
     async noteCanceledPaymentIntent(orderId: string) {
@@ -215,12 +205,16 @@ function readOrder(row: {
   subtotal_cents?: number;
   stripe_payment_intent_id?: string | null;
   checkout_pi_attempt?: number;
-}): CheckoutOrder {
+  attempt_id?: string;
+  route_id?: string | null;
+}, fallbackAttempt: string | null = null): CheckoutOrder {
   return {
     id: row.order_id ?? "",
     status: row.status ?? "pending_payment",
     subtotalCents: row.subtotal_cents ?? 0,
     paymentIntentId: row.stripe_payment_intent_id ?? null,
     piAttempt: row.checkout_pi_attempt ?? 1,
+    attemptId: row.attempt_id || fallbackAttempt || "",
+    routeId: row.route_id ?? null,
   };
 }
