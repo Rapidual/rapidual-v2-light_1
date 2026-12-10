@@ -35,8 +35,11 @@ export const radius = {
 /**
  * SF Pro is the iOS system font. Sizes match Apple text styles at the default
  * Dynamic Type size. Do not load a custom font and do not set allowFontScaling
- * to false. Do not set maxFontSizeMultiplier. Prices, ETAs, and metrics scale fully and reflow.
+ * to false. Body copy is never capped. Prices and ETAs use PRICE_ETA_MAX_FONT_SIZE.
  */
+/** Cap for prices, ETAs, return dates, and time windows. Everything else stays uncapped. */
+export const PRICE_ETA_MAX_FONT_SIZE = 2;
+
 export const typeScale = {
   display: { fontSize: 34, lineHeight: 41, fontWeight: "700" as const },
   title1: { fontSize: 28, lineHeight: 34, fontWeight: "700" as const },

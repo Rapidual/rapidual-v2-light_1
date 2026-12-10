@@ -1,5 +1,7 @@
 export { Screen } from "./Screen";
 export { Text } from "./Text";
+export { PriceText, EtaText } from "./PriceText";
+export { PRICE_ETA_MAX_FONT_SIZE } from "./theme/tokens";
 export { Card } from "./Card";
 export { Button } from "./Button";
 export { Badge } from "./Badge";

@@ -4,7 +4,7 @@ import BottomSheet, { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bo
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Button, Text, useTheme } from "@rapidual/ui";
+import { Button, EtaText, Text, useTheme } from "@rapidual/ui";
 import { useSession } from "@/store/session";
 import { useNotifications } from "@/store/notifications";
 import { useImpact } from "@/store/impact";
@@ -101,14 +101,18 @@ export default function Home() {
       >
       <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}>
         <Text variant="title2">{isNew ? `Welcome${first ? `, ${first}` : ""}` : `${greeting(hour)}${first ? `, ${first}` : ""}`}</Text>
-        <Text variant="subhead" className="mt-1">
-          {isNew
-            ? address ? "Your address is saved. Book your first pickup." : "Add an address to book your first pickup."
-            : dateISO && window ? `Next pickup window: ${dayLabel(dateISO)} · ${window.label}` : "Choose a pickup window"}
-        </Text>
+        {dateISO && window && !isNew ? (
+          <EtaText variant="subhead" className="mt-1">Next pickup window: {dayLabel(dateISO)} · {window.label}</EtaText>
+        ) : (
+          <Text variant="subhead" className="mt-1">
+            {isNew
+              ? address ? "Your address is saved. Book your first pickup." : "Add an address to book your first pickup."
+              : "Choose a pickup window"}
+          </Text>
+        )}
         <View className="flex-row flex-wrap gap-2 mt-4">
           <Chip testID="home-chip-address" icon="location" label={address?.label ?? "Choose"} accessibilityLabel={address ? `Pickup address, ${address.label}` : "Pickup address, choose"} onPress={() => open("address")} />
-          <Chip testID="home-chip-window" icon="calendar" label={dateISO && window ? `${dayLabel(dateISO).split(",")[0]} ${window.label}` : "Choose"} accessibilityLabel={dateISO && window ? `Pickup window, ${dayLabel(dateISO)}, ${window.label}` : "Pickup window, choose"} onPress={() => open("window")} />
+          <Chip testID="home-chip-window" icon="calendar" eta label={dateISO && window ? `${dayLabel(dateISO).split(",")[0]} ${window.label}` : "Choose"} accessibilityLabel={dateISO && window ? `Pickup window, ${dayLabel(dateISO)}, ${window.label}` : "Pickup window, choose"} onPress={() => open("window")} />
           <Chip testID="home-chip-bags" icon="bag-handle" label={bagCount ? `${bagCount} bags` : "Choose"} accessibilityLabel={bagCount ? `Bags, ${bagCount}` : "Bags, choose"} onPress={() => open("bags")} />
         </View>
         <Button
@@ -116,6 +120,7 @@ export default function Home() {
           className="mt-4"
           testID="home-book-pickup"
           accessibilityLabel={price ? `Book pickup, estimated ${spokenMoney(price.amountCents)}` : "Book pickup"}
+          priceOrEta={price != null}
           onPress={() => open("review")}
         />
         <ImpactCard
@@ -137,13 +142,14 @@ export default function Home() {
 }
 
 function Chip({
-  testID, icon, label, accessibilityLabel, onPress,
+  testID, icon, label, accessibilityLabel, onPress, eta = false,
 }: {
   testID: string;
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   accessibilityLabel: string;
   onPress: () => void;
+  eta?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -156,7 +162,11 @@ function Chip({
       style={{ minHeight: 44 }}
     >
       <Ionicons name={icon} size={14} color={colors.primary} />
-      <Text variant="footnote" className="ml-1" numberOfLines={1}>{label}</Text>
+      {eta ? (
+        <EtaText variant="footnote" className="ml-1">{label}</EtaText>
+      ) : (
+        <Text variant="footnote" className="ml-1">{label}</Text>
+      )}
     </Pressable>
   );
 }
