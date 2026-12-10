@@ -1,6 +1,7 @@
 import {
   acknowledgeChargeReject,
   chargeRejectArgs,
+  bagAckEnqueuesCountedPush,
   bagSettleNeedsMismatch,
   chargeRejectWasRecorded,
   type ChargeRejectInput,
@@ -22,7 +23,7 @@ import {
   type StripeEventOutcome,
 } from "../../../packages/utils/src/stripeEvents.ts";
 import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
-import { notifyCountedCharge, postCustomerPush } from "../../../packages/utils/src/charges.ts";
+import { countedChargeNotice } from "../../../packages/utils/src/charges.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
@@ -209,6 +210,49 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
   return { ok: false, outcome: "ignored" };
 }
 
+async function enqueueCountedCharge(
+  orderId: string,
+  intentId: string,
+  row?: Record<string, unknown>,
+): Promise<{ retry: boolean }> {
+  const loaded = row ?? queryData(await adminClient.from("orders").select(
+    "user_id, bag_count, estimated_bag_count, amount_cents, scheduled_for, stripe_payment_method_id",
+  ).eq("id", orderId).maybeSingle()) ?? undefined;
+  if (!loaded || typeof loaded.user_id !== "string" || typeof loaded.bag_count !== "number" || typeof loaded.amount_cents !== "number") {
+    return { retry: false };
+  }
+  const card = await loadPushCard(typeof loaded.stripe_payment_method_id === "string" ? loaded.stripe_payment_method_id : "");
+  const notice = countedChargeNotice({
+    bagCount: loaded.bag_count,
+    bookedBagCount: typeof loaded.estimated_bag_count === "number" ? loaded.estimated_bag_count : null,
+    amountCents: loaded.amount_cents,
+    brand: card?.brand ?? "",
+    last4: card?.last4 ?? "",
+    scheduledFor: typeof loaded.scheduled_for === "string" ? loaded.scheduled_for : "",
+  });
+  if (!notice) return { retry: false };
+  const dedupeKey = `laundry:${orderId}:counted:${intentId}`;
+  const queued = await adminClient.rpc("enqueue_customer_push", {
+    p_user: loaded.user_id,
+    p_dedupe: dedupeKey,
+    p_title: notice.title,
+    p_body: notice.body,
+    p_url: `/orders/${orderId}`,
+    p_event: null,
+  });
+  if (queued.error) {
+    console.log(JSON.stringify({
+      component: "stripe-webhook",
+      event: "push_enqueue_failed",
+      orderId,
+      dedupeKey,
+      message: queued.error.message,
+    }));
+    return { retry: true };
+  }
+  return { retry: false };
+}
+
 function chargeOrderId(kind: string, view: ReturnType<typeof chargeView>): string | null {
   const raw = kind === "cart" ? view.metadata.retail_order_id : view.metadata.order_id;
   const trimmed = (raw || "").trim();
@@ -238,7 +282,13 @@ async function settle(
       classified.expectedAmountCents,
     );
   }
-  if (classified.action === "already_settled") return { ok: true, outcome: "settled" };
+  if (classified.action === "already_settled") {
+    if (bagAckEnqueuesCountedPush({ kind, action: "already_settled" }) && orderId) {
+      const push = await enqueueCountedCharge(orderId, view.id);
+      if (push.retry) return { ok: false, retry: true };
+    }
+    return { ok: true, outcome: "settled" };
+  }
 
   if (kind === "cart") {
     if (expected && expected.status === "pending_payment") {
@@ -265,7 +315,13 @@ async function settle(
       return { ok: false, retry: true };
     }
     const settled = isRecord(data) ? data : {};
-    if (settled.already_settled === true) return { ok: true, outcome: "settled" };
+    if (settled.already_settled === true) {
+      if (bagAckEnqueuesCountedPush({ kind: "bags", alreadySettled: true })) {
+        const push = await enqueueCountedCharge(expected.orderId, view.id);
+        if (push.retry) return { ok: false, retry: true };
+      }
+      return { ok: true, outcome: "settled" };
+    }
     if (bagSettleNeedsMismatch(settled)) {
       return rejectCharge(
         eventId,
@@ -285,26 +341,9 @@ async function settle(
       });
       return { ok: false, retry: true };
     }
-    const row = settled;
-    if (row && typeof row.user_id === "string" && typeof row.bag_count === "number" && typeof row.amount_cents === "number") {
-      const card = await loadPushCard(typeof row.stripe_payment_method_id === "string" ? row.stripe_payment_method_id : "");
-      await notifyCountedCharge(
-        {
-          transitioned: true,
-          userId: row.user_id,
-          orderId: expected.orderId,
-          bagCount: row.bag_count,
-          bookedBagCount: typeof row.estimated_bag_count === "number" ? row.estimated_bag_count : null,
-          amountCents: row.amount_cents,
-          brand: card?.brand ?? "",
-          last4: card?.last4 ?? "",
-          scheduledFor: typeof row.scheduled_for === "string" ? row.scheduled_for : "",
-        },
-        (payload) => postCustomerPush(fetch, {
-          supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "",
-          pushSecret: Deno.env.get("PUSH_FN_SECRET"),
-        }, payload),
-      );
+    if (bagAckEnqueuesCountedPush({ kind: "bags", action: "settle" })) {
+      const push = await enqueueCountedCharge(expected.orderId, view.id, settled);
+      if (push.retry) return { ok: false, retry: true };
     }
     return { ok: true, outcome: "settled" };
   }

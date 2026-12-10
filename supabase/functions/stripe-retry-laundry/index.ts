@@ -238,7 +238,6 @@ async function retryOrder(
       }
       return { status: 409, body: { ok: false, message: "A charge for this order is already in progress." }, attempted: false };
     }
-
     if (plan.action === "confirm_existing") {
       intentId = plan.paymentIntentId;
     } else if (plan.action === "create") {
@@ -347,6 +346,7 @@ async function retryOrder(
         await adminClient.from("orders").update({ payment_status: status === "charging" ? "payment_needed" : status }).eq("id", order.id).eq("stripe_payment_intent_id", intentId);
         await close(decision.status, decision.reason);
         logPayment("stripe-retry-laundry", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+        await enqueuePaymentNeeded(order.id as string, order.user_id as string, amountCents);
         return { status: 402, body: { ok: false, code: "payment_needed", message: e instanceof Error ? e.message : "Card was declined" }, attempted: true };
       }
     }
@@ -361,6 +361,7 @@ async function retryOrder(
       if (decision.cancelIntent) await cancelIfOpen(intentId);
       await adminClient.from("orders").update({ payment_status: "payment_needed" }).eq("id", order.id).eq("stripe_payment_intent_id", intentId);
       await close(decision.status, decision.reason);
+      await enqueuePaymentNeeded(order.id as string, order.user_id as string, amountCents);
       return { status: 402, body: { ok: false, code: "payment_needed", message: "The card still needs attention." }, attempted: true };
     }
 
@@ -386,6 +387,29 @@ async function retryOrder(
       await recordBackendError("stripe-retry-laundry", "claim closed on the way out", { orderId, paymentId, intentId });
     }
     if (token) await releaseCharge(order.id as string, token);
+  }
+}
+
+async function enqueuePaymentNeeded(orderId: string, userId: string, amountCents: number): Promise<void> {
+  const dedupeKey = `laundry:${orderId}:payment_needed`;
+  const dollars = (amountCents / 100).toFixed(2);
+  const { error } = await adminClient.rpc("enqueue_customer_push", {
+    p_user: userId,
+    p_dedupe: dedupeKey,
+    p_title: "Payment needed",
+    p_body: `Your laundry charge of $${dollars} did not go through.`,
+    p_url: `/orders/${orderId}`,
+    p_event: "charge.failed",
+  });
+  if (error) {
+    console.log(JSON.stringify({
+      component: "stripe-retry-laundry",
+      event: "push_enqueue_failed",
+      orderId,
+      dedupeKey,
+      message: error.message,
+    }));
+    throw new Error(error.message);
   }
 }
 

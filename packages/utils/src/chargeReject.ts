@@ -103,6 +103,20 @@ export function bagSettleNeedsMismatch(settled: {
   return settled.already_settled !== true && settled.applied !== true && settled.reason === "missing";
 }
 
+/**
+ * A bag charge that is already settled still gets the counted-charge push.
+ * Stripe redelivers after a failed enqueue, and the dedupe key makes the
+ * second enqueue safe. A mismatch does not send that push.
+ */
+export function bagAckEnqueuesCountedPush(input: {
+  kind: string;
+  action?: string;
+  alreadySettled?: boolean;
+}): boolean {
+  if (input.kind !== "bags") return false;
+  return input.action === "settle" || input.action === "already_settled" || input.alreadySettled === true;
+}
+
 /** A committed row may be acknowledged as mismatch. A failed write must be retried and must not be processed. */
 export function acknowledgeChargeReject(recorded: boolean): { ok: false; retry?: true; outcome?: "mismatch" } {
   if (!recorded) return { ok: false, retry: true };
