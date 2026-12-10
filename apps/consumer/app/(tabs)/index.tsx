@@ -101,12 +101,12 @@ export default function Home() {
       >
       <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}>
         <Text variant="title2">{isNew ? `Welcome${first ? `, ${first}` : ""}` : `${greeting(hour)}${first ? `, ${first}` : ""}`}</Text>
-        <Text variant="subhead" className="mt-1" maxFontSizeMultiplier={2}>
+        <Text variant="subhead" className="mt-1">
           {isNew
             ? address ? "Your address is saved. Book your first pickup." : "Add an address to book your first pickup."
             : dateISO && window ? `Next pickup window: ${dayLabel(dateISO)} · ${window.label}` : "Choose a pickup window"}
         </Text>
-        <View className="flex-row gap-2 mt-4">
+        <View className="flex-row flex-wrap gap-2 mt-4">
           <Chip testID="home-chip-address" icon="location" label={address?.label ?? "Choose"} accessibilityLabel={address ? `Pickup address, ${address.label}` : "Pickup address, choose"} onPress={() => open("address")} />
           <Chip testID="home-chip-window" icon="calendar" label={dateISO && window ? `${dayLabel(dateISO).split(",")[0]} ${window.label}` : "Choose"} accessibilityLabel={dateISO && window ? `Pickup window, ${dayLabel(dateISO)}, ${window.label}` : "Pickup window, choose"} onPress={() => open("window")} />
           <Chip testID="home-chip-bags" icon="bag-handle" label={bagCount ? `${bagCount} bags` : "Choose"} accessibilityLabel={bagCount ? `Bags, ${bagCount}` : "Bags, choose"} onPress={() => open("bags")} />
@@ -116,7 +116,6 @@ export default function Home() {
           className="mt-4"
           testID="home-book-pickup"
           accessibilityLabel={price ? `Book pickup, estimated ${spokenMoney(price.amountCents)}` : "Book pickup"}
-          labelMaxFontSizeMultiplier={2}
           onPress={() => open("review")}
         />
         <ImpactCard
@@ -148,7 +147,7 @@ function Chip({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       testID={testID}
-      className="flex-1 flex-row items-center bg-surface-2 rounded-full px-3"
+      className="flex-row items-center bg-surface-2 rounded-full px-3"
       style={{ minHeight: 44 }}
     >
       <Ionicons name={icon} size={14} color={colors.primary} />

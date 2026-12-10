@@ -19,7 +19,6 @@ export function Button({
   loading = false,
   disabled = false,
   className = "",
-  labelMaxFontSizeMultiplier,
   ...rest
 }: PressableProps & {
   title: string;
@@ -28,12 +27,10 @@ export function Button({
   loading?: boolean;
   disabled?: boolean;
   className?: string;
-  /** Cap scaling on buttons whose label is a price or ETA. Body copy stays uncapped. */
-  labelMaxFontSizeMultiplier?: number;
 }) {
   const { colors, scheme } = useTheme();
   const off = disabled || loading;
-  const minHeight = size === "md" ? 44 : scheme === "dark" ? 64 : 56;
+  const minHeight = scheme === "dark" ? (size === "md" ? 56 : 64) : size === "md" ? 44 : 56;
   const fill =
     variant === "primary" ? colors.primary : variant === "destructive" ? colors.danger : variant === "secondary" ? colors.surface2 : "transparent";
   const pressedFill =
@@ -64,7 +61,6 @@ export function Button({
             fontVariant: ["tabular-nums"],
             color: variant === "ghost" ? colors.primary : variant === "secondary" ? colors.ink : colors.onPrimary,
           }}
-          maxFontSizeMultiplier={labelMaxFontSizeMultiplier}
         >
           {title}
         </Text>

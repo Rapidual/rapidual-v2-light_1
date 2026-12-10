@@ -112,7 +112,7 @@ function Metric({ value, label, source }: { value: string; label: string; source
   const { colors } = useTheme();
   return (
     <View className="flex-1 p-3" style={{ borderRadius: 16, backgroundColor: "rgba(255,255,255,0.09)" }}>
-      <Text style={{ color: colors.onPrimary, fontSize: 34, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }} maxFontSizeMultiplier={2}>{value}</Text>
+      <Text style={{ color: colors.onPrimary, fontSize: 34, lineHeight: 40, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{value}</Text>
       <Text variant="footnote" style={{ color: colors.onPrimary }}>{label}</Text>
       <Text variant="caption" style={{ color: colors.onPrimary }}>{source}</Text>
     </View>
