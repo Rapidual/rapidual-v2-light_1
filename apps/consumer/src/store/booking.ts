@@ -2,15 +2,14 @@ import { create } from "zustand";
 import type { Address } from "@rapidual/shared";
 import { fetchAddresses } from "@/lib/addresses";
 import { listSavedCards, type StripeCard } from "@/lib/payments";
+import { slotStatus } from "@rapidual/logistics-engine";
 import { cancelOrder, committedBagsFor, fetchLastBagCount } from "@/data/repo";
-import { OC_ROUTES } from "@/mock/routes";
+import { fetchPickupSlots } from "@/lib/pickupDays";
 import {
   addressInArea,
   MAX_BAGS,
   PICKUP_WINDOWS,
-  routeForAddress,
-  serviceDays,
-  upcomingDays,
+  type DayOption,
   type WindowId,
 } from "@/components/booking/model";
 
@@ -25,6 +24,7 @@ interface BookingState {
   windowId: WindowId | null;
   bagCount: number | null;
   bagsMatchLast: boolean;
+  days: DayOption[];
   card: StripeCard | null;
   step: BookingStep;
   pendingOrderId: string | null;
@@ -48,6 +48,7 @@ export const useBooking = create<BookingState>((set, get) => ({
   windowId: null,
   bagCount: null,
   bagsMatchLast: false,
+  days: [],
   card: null,
   step: "review",
   pendingOrderId: null,
@@ -57,11 +58,8 @@ export const useBooking = create<BookingState>((set, get) => ({
     if (!address || !addressInArea(address)) return;
     const pending = get().pendingOrderId;
     if (pending) void cancelOrder(pending);
-    const route = routeForAddress(address, OC_ROUTES);
-    const days = route ? serviceDays(route.serviceDay, null) : upcomingDays();
-    const current = get().dateISO;
-    const dateISO = current && days.some((d) => d.isoDate === current && !d.full) ? current : firstOpen(days);
-    set({ addressId: id, dateISO, pendingOrderId: null });
+    set({ addressId: id, pendingOrderId: null });
+    void get().refresh();
   },
   setWhen: (dateISO, windowId) => {
     const pending = get().pendingOrderId;
@@ -93,22 +91,29 @@ export const useBooking = create<BookingState>((set, get) => ({
     const previous = get().addressId;
     const addressId = bookable.some((a) => a.id === previous) ? previous : bookable[0]?.id ?? null;
     const address = addresses.find((a) => a.id === addressId) ?? null;
-    const route = address ? routeForAddress(address, OC_ROUTES) : null;
-    let committed: Record<string, number> | null = null;
-    const seedDays = route ? serviceDays(route.serviceDay, null) : upcomingDays();
-    if (route) {
-      const rows = await Promise.all(seedDays.map(async (day) => {
-        const bags = await committedBagsFor(route.id, day.isoDate);
-        return [day.isoDate, bags] as const;
-      }));
-      if (rows.some(([, bags]) => bags != null)) {
-        committed = {};
-        for (const [iso, bags] of rows) {
-          if (bags != null) committed[iso] = bags;
+    let days: DayOption[] = [];
+    if (address) {
+      const slots = await fetchPickupSlots(address.id);
+      const dates = [...new Set((slots ?? []).map((slot) => slot.serviceDate))];
+      const routeId = slots?.find((slot) => slot.routeId)?.routeId ?? address.routeId ?? null;
+      let committed: Record<string, number> | null = null;
+      if (routeId && dates.length > 0) {
+        const rows = await Promise.all(dates.map(async (isoDate) => {
+          const bags = await committedBagsFor(routeId, isoDate);
+          return [isoDate, bags] as const;
+        }));
+        if (rows.some(([, bags]) => bags != null)) {
+          committed = {};
+          for (const [iso, bags] of rows) {
+            if (bags != null) committed[iso] = bags;
+          }
         }
       }
+      days = dates.map((isoDate) => ({
+        isoDate,
+        full: committed?.[isoDate] == null ? false : slotStatus(committed[isoDate]).full,
+      }));
     }
-    const days = route ? serviceDays(route.serviceDay, committed) : upcomingDays();
     const keptDate = get().dateISO;
     const dateISO = keptDate && days.some((d) => d.isoDate === keptDate && !d.full) ? keptDate : firstOpen(days);
     const windowId = get().windowId ?? PICKUP_WINDOWS[0].id;
@@ -123,6 +128,7 @@ export const useBooking = create<BookingState>((set, get) => ({
       windowId,
       bagCount,
       bagsMatchLast: bagCount != null && bagCount === lastBags,
+      days,
       card,
     });
   },

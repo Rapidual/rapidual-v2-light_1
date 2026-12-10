@@ -2,14 +2,13 @@ import { useEffect, useState } from "react";
 import { View, Pressable, ScrollView, AccessibilityInfo, Platform } from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter, type Href } from "expo-router";
+import { useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
 import { Button, EtaText, PriceText, Text } from "@rapidual/ui";
 import { quoteLaundryCharge } from "@rapidual/utils";
 import { useTheme } from "@rapidual/ui";
 import { useBooking } from "@/store/booking";
-import { OC_ROUTES } from "@/mock/routes";
 import { createLaundryOrder, cancelOrder } from "@/data/repo";
 import { presentAddCard, presentSavePaymentMethod, saveKnownCard } from "@/lib/payments";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
@@ -24,11 +23,8 @@ import {
   PICKUP_WINDOWS,
   priceView,
   returnLabel,
-  routeForAddress,
   scheduledISO,
-  serviceDays,
   spokenMoney,
-  upcomingDays,
   windowById,
   windowStartLabel,
   type WindowId,
@@ -90,14 +86,13 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     setConfirmError(null);
     const quote = quoteLaundryCharge(bagCount, false, null);
     const when = scheduledISO(dateISO, window.startHour);
-    const route = routeForAddress(address, OC_ROUTES);
     let orderId = pendingOrderId;
     if (!orderId) {
       const liveId = await createLaundryOrder({
         bagCount,
         perBag: quote.tierCents / 100,
         scheduledForISO: when,
-        routeId: route?.id ?? null,
+        routeId: address.routeId ?? null,
         addressId: address.id,
         preferences: { ...DEFAULT_PREFERENCES },
         rush: false,
@@ -119,7 +114,21 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
       ? await saveKnownCard(orderId, card.id)
       : await presentSavePaymentMethod(orderId);
     if (!pay.ok) {
-      void cancelOrder(orderId);
+      let removed = false;
+      try {
+        removed = await cancelOrder(orderId);
+      } catch {
+        removed = false;
+      }
+      if (!removed) {
+        setConfirmError({
+          title: "This pickup is still in Upcoming",
+          body: "Your card wasn't saved, and we couldn't remove the pickup. Try again.",
+        });
+        setSubmitting(false);
+        AccessibilityInfo.announceForAccessibility("This pickup is still in Upcoming. Try again.");
+        return;
+      }
       setPendingOrderId(null);
       const canceled = /cancel/i.test(pay.message);
       const title = canceled ? "Card wasn't saved" : "Couldn't save your card";
@@ -192,7 +201,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
       return (
         <Button
           title="Use this address"
-          testID="book-address-use"
+          testID="wizard-continue"
           accessibilityLabel="Use this address"
           disabled={blocked}
           onPress={() => {
@@ -207,7 +216,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
       return (
         <Button
           title={label}
-          testID="book-window-use"
+          testID="wizard-continue"
           accessibilityLabel={label}
           priceOrEta
           disabled={!draftDate || !draftWindow}
@@ -224,7 +233,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
       return (
         <Button
           title={`Update · ${total} est.`}
-          testID="book-bags-update"
+          testID="wizard-continue"
           accessibilityLabel={`Update, estimated ${spokenMoney(priceView(count).amountCents)}`}
           priceOrEta
           onPress={() => {
@@ -250,7 +259,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     return (
       <Button
         title={title}
-        testID="book-confirm"
+        testID="wizard-confirm"
         accessibilityLabel={price ? `Confirm pickup, estimated ${spokenMoney(price.amountCents)}` : "Confirm pickup"}
         accessibilityHint={address && window && dateISO && bagCount ? `Pickup ${dayA11y(dateISO)}, ${window.label}, ${bagCount} bags, ${address.label}` : undefined}
         priceOrEta={price != null}
@@ -317,7 +326,9 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
           <ErrorBanner title="We couldn't load your pickup" body="Check your connection and try again. You haven't been charged." />
         ) : null}
         {step === "review" && confirmError ? (
-          <ErrorBanner title={confirmError.title} body={confirmError.body} />
+          <View testID="schedule-pay-error">
+            <ErrorBanner title={confirmError.title} body={confirmError.body} />
+          </View>
         ) : null}
 
         {step === "review" && load === "ready" ? (
@@ -397,7 +408,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
                   accessibilityRole="radio"
                   accessibilityState={{ selected, disabled: outside }}
                   accessibilityLabel={`${item.label}, ${item.line1}, ${item.city} ${item.zip}. ${outside ? "Outside our service area. Not available for pickup." : selected ? "Selected." : ""}`}
-                  testID={`book-address-${item.id}`}
+                  testID={`address-${item.id}`}
                   className={`mb-3 p-4 rounded-2xl border-2 ${selected ? "border-primary bg-primary-soft" : "border-line bg-surface"} ${outside ? "opacity-100" : ""}`}
                 >
                   <View className="flex-row items-center">
@@ -419,10 +430,10 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
               );
             })}
             <Pressable
-              onPress={() => router.push("/address/search" as Href)}
+              onPress={() => router.push("/address/search")}
               accessibilityRole="button"
               accessibilityLabel="Add a new address"
-              testID="book-add-address"
+              testID="address-add"
               className="p-4 rounded-2xl border border-dashed border-line flex-row items-center"
               style={{ minHeight: 62 }}
             >
@@ -435,7 +446,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
           </View>
         ) : null}
 
-        {step === "window" ? <WindowEditor dateISO={draftDate} windowId={draftWindow} addressId={addressId} onDate={setDraftDate} onWindow={setDraftWindow} /> : null}
+        {step === "window" ? <WindowEditor dateISO={draftDate} windowId={draftWindow} onDate={setDraftDate} onWindow={setDraftWindow} /> : null}
         {step === "bags" ? <BagEditor /> : null}
         {load === "loading" && step === "review" && !showSkeleton ? (
           <Text variant="footnote" className="mt-2">Loading your saved details…</Text>
@@ -444,7 +455,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
 
       <View className="px-5 pt-3 border-t border-line bg-surface" style={{ paddingBottom: 16 }}>
         {step === "review" && load === "loading" ? (
-          <Button title="Confirm pickup" disabled accessibilityLabel="Loading your pickup details" accessibilityState={{ busy: true, disabled: true }} testID="book-confirm" />
+          <Button title="Confirm pickup" disabled accessibilityLabel="Loading your pickup details" accessibilityState={{ busy: true, disabled: true }} testID="wizard-confirm" />
         ) : load === "error" && step === "review" && !confirmError ? (
           <Button title="Try again" testID="book-retry" accessibilityLabel="Try again" onPress={() => void refresh()} />
         ) : footer}
@@ -531,19 +542,16 @@ function PriceCard({ bags }: { bags: number }) {
 }
 
 function WindowEditor({
-  dateISO, windowId, addressId, onDate, onWindow,
+  dateISO, windowId, onDate, onWindow,
 }: {
   dateISO: string | null;
   windowId: WindowId | null;
-  addressId: string | null;
   onDate: (iso: string) => void;
   onWindow: (id: WindowId) => void;
 }) {
   const { colors } = useTheme();
-  const addresses = useBooking((s) => s.addresses);
-  const address = addresses.find((a) => a.id === addressId) ?? null;
-  const route = address ? routeForAddress(address, OC_ROUTES) : null;
-  const days = route ? serviceDays(route.serviceDay, null) : upcomingDays();
+  const days = useBooking((s) => s.days);
+  const firstOpen = days.find((day) => !day.full)?.isoDate ?? null;
   return (
     <View>
       <Text variant="eyebrow" className="mb-2">Day</Text>
@@ -559,12 +567,12 @@ function WindowEditor({
               accessibilityRole="button"
               accessibilityState={{ selected, disabled: day.full }}
               accessibilityLabel={day.full ? `${dayA11y(day.isoDate)}, full, unavailable` : `${dayA11y(day.isoDate)}${selected ? ", selected" : ""}`}
-              testID={`book-day-${day.isoDate}`}
+              testID={day.isoDate === firstOpen ? "schedule-date-open" : `book-day-${day.isoDate}`}
               className={`items-center justify-center rounded-2xl ${selected ? "bg-primary" : "bg-surface-2"}`}
               style={{ width: 74, minHeight: 78, opacity: day.full ? 1 : 1 }}
             >
-              <EtaText variant="body" className={selected ? "text-on-primary font-semibold" : "text-ink font-semibold"} style={day.full ? { textDecorationLine: "line-through" } : undefined}>{date.split(",")[0]}</EtaText>
-              <EtaText className={selected ? "text-on-primary" : "text-ink-2"} variant="footnote">{date.split(" ").slice(-1)[0]}</EtaText>
+              <Text variant="body" className={selected ? "text-on-primary font-semibold" : "text-ink font-semibold"} style={day.full ? { textDecorationLine: "line-through" } : undefined}>{date.split(",")[0]}</Text>
+              <Text className={selected ? "text-on-primary" : "text-ink-2"} variant="footnote">{date.split(" ").slice(-1)[0]}</Text>
               {day.full ? <Text variant="caption" className={selected ? "text-on-primary" : "text-ink-3"}>Full</Text> : null}
             </Pressable>
           );
@@ -653,7 +661,7 @@ function BagEditor() {
 function Done({ line, back, leaveBy, total }: { line: string; back: string; leaveBy: string; total: string }) {
   const { colors } = useTheme();
   return (
-    <View className="items-center pt-6">
+    <View testID="schedule-success" className="items-center pt-6">
       <View className="w-24 h-24 rounded-full bg-primary items-center justify-center">
         <Ionicons name="checkmark" size={48} color={colors.onPrimary} />
       </View>
@@ -666,7 +674,10 @@ function Done({ line, back, leaveBy, total }: { line: string; back: string; leav
       </View>
       <View className="w-full mt-3 p-4 rounded-2xl bg-surface-2 flex-row flex-wrap">
         <Ionicons name="card" size={18} color={colors.primary} />
-        <PriceText variant="body" className="flex-1 ml-3">Estimated {total}. You're charged after WashHQ counts your bags.</PriceText>
+        <View className="flex-1 ml-3">
+          <PriceText variant="body">Estimated {total}.</PriceText>
+          <Text variant="body">You're charged after WashHQ counts your bags.</Text>
+        </View>
       </View>
     </View>
   );

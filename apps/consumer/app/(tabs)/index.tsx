@@ -118,7 +118,7 @@ export default function Home() {
         <Button
           title={bookTitle}
           className="mt-4"
-          testID="home-book-pickup"
+          testID="home-laundry"
           accessibilityLabel={price ? `Book pickup, estimated ${spokenMoney(price.amountCents)}` : "Book pickup"}
           priceOrEta={price != null}
           onPress={() => open("review")}

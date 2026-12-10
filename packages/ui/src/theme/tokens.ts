@@ -1,5 +1,4 @@
 // Brand locked 2026-12-10: navy #1B365D primary, yellow #FFC61E accent (sparingly).
-import { useColorScheme } from "react-native";
 import paletteJson from "./palette.json";
 
 const dangerSoft = { light: "#FDECEC", dark: "#3A1717" } as const;
@@ -17,11 +16,6 @@ export const palette: Record<ColorScheme, ThemeColors> = {
   light: lightColors,
   dark: darkColors,
 };
-
-/** Address and waitlist screens read the active scheme without the app ThemeProvider. */
-export function useThemeColors(): ThemeColors {
-  return useColorScheme() === "dark" ? darkColors : lightColors;
-}
 
 /** 4-pt spacing grid. Screen gutter is 20 (driver screens use 16). */
 export const space = {

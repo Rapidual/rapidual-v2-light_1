@@ -2,7 +2,19 @@ import type { Address, Route } from "@rapidual/shared";
 import { isInServiceArea } from "@rapidual/shared";
 import { matchRoutes, slotStatus } from "@rapidual/logistics-engine";
 import { currency, quoteLaundryCharge } from "@rapidual/utils";
-import { nextServiceDates } from "../schedule/dates";
+/** Next N calendar occurrences of a weekday (0 = Sunday), starting tomorrow. */
+function nextServiceDates(serviceDay: number, count = 4): Date[] {
+  const out: Date[] = [];
+  const cursor = new Date();
+  cursor.setHours(8, 0, 0, 0);
+  let guard = 0;
+  while (out.length < count && guard < 60) {
+    guard += 1;
+    cursor.setDate(cursor.getDate() + 1);
+    if (cursor.getDay() === serviceDay) out.push(new Date(cursor));
+  }
+  return out;
+}
 
 export const MAX_BAGS = 40;
 

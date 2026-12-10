@@ -54,6 +54,7 @@ jest.mock("@/store/booking", () => {
     windowId: "am-8",
     bagCount: 2,
     bagsMatchLast: false,
+    days: [],
     card: null,
     step: "review",
     pendingOrderId: null,
@@ -71,7 +72,13 @@ const payments = jest.requireMock("@/lib/payments") as {
   presentSavePaymentMethod: jest.Mock;
   saveKnownCard: jest.Mock;
 };
-const repo = jest.requireMock("@/data/repo") as { createLaundryOrder: jest.Mock };
+const repo = jest.requireMock("@/data/repo") as {
+  createLaundryOrder: jest.Mock;
+  cancelOrder: jest.Mock;
+};
+const booking = jest.requireMock("@/store/booking") as {
+  useBooking: { setState: (partial: Record<string, unknown>) => void };
+};
 
 function renderSheet() {
   return render(
@@ -87,20 +94,49 @@ describe("card save before the booked screen", () => {
     payments.saveKnownCard.mockReset();
     repo.createLaundryOrder.mockReset();
     repo.createLaundryOrder.mockResolvedValue("order-1");
+    repo.cancelOrder.mockReset();
+    repo.cancelOrder.mockResolvedValue(true);
+    booking.useBooking.setState({ pendingOrderId: null, step: "review", load: "ready" });
   });
 
   it.each([
     ["canceled", { ok: false, message: "Card save was canceled." }, "Card wasn't saved"],
     ["failed", { ok: false, message: "Your card was declined." }, "Couldn't save your card"],
-  ])("a %s card save never shows You're booked", async (_name, result, title) => {
+  ])("a %s card save never shows You're booked and removes the pending order", async (_name, result, title) => {
     payments.presentSavePaymentMethod.mockResolvedValue(result);
     const view = await renderSheet();
-    fireEvent.press(view.getByTestId("book-confirm"));
+    fireEvent.press(view.getByTestId("wizard-confirm"));
     await waitFor(() => {
       expect(view.getByText(title)).toBeTruthy();
     });
     expect(view.queryByText("You're booked")).toBeNull();
     expect(view.getByTestId("book-retry")).toBeTruthy();
     expect(view.getByText("Try again")).toBeTruthy();
+    expect(repo.cancelOrder).toHaveBeenCalledWith("order-1");
+  });
+
+  it("keeps the pickup out of the booked screen when the pending order cannot be removed", async () => {
+    payments.presentSavePaymentMethod.mockResolvedValue({ ok: false, message: "Card save was canceled." });
+    repo.cancelOrder.mockResolvedValue(false);
+    const view = await renderSheet();
+    fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => {
+      expect(view.getByText("This pickup is still in Upcoming")).toBeTruthy();
+    });
+    expect(view.queryByText("You're booked")).toBeNull();
+    expect(view.getByTestId("book-retry")).toBeTruthy();
+  });
+
+  it("does not show You're booked when the order is not created", async () => {
+    repo.createLaundryOrder.mockResolvedValue(null);
+    const view = await renderSheet();
+    fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => {
+      expect(view.getByText("We couldn't book that pickup")).toBeTruthy();
+    });
+    expect(view.queryByText("You're booked")).toBeNull();
+    expect(view.getByText("Nothing was booked. Try again.")).toBeTruthy();
+    expect(payments.presentSavePaymentMethod).not.toHaveBeenCalled();
+    expect(repo.cancelOrder).not.toHaveBeenCalled();
   });
 });

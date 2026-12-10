@@ -120,7 +120,7 @@ export function AddressSearch({
       >
         <Text style={{ color: colors.ink3, fontSize: 18 }}>⌕</Text>
         <TextInput
-          testID="address-search-input"
+          testID="address-street"
           accessibilityRole="search"
           accessibilityLabel="Street address"
           accessibilityHint="Start typing a street address"

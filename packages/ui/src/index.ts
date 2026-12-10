@@ -11,5 +11,6 @@ export { Input } from "./Input";
 export { Divider } from "./Divider";
 export { Sheet } from "./Sheet";
 export { ThemeProvider, useTheme } from "./theme/ThemeProvider";
-export { palette, lightColors, darkColors, space, radius, typeScale, useThemeColors } from "./theme/tokens";
+export { palette, lightColors, darkColors, space, radius, typeScale } from "./theme/tokens";
+export { useThemeColors } from "./theme/useThemeColors";
 export type { ThemeColors, ColorScheme } from "./theme/tokens";

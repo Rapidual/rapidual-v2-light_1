@@ -201,7 +201,7 @@ export function PinConfirm({
           <FlowButton
             title="Save address"
             loading={saving}
-            testID="pin-save"
+            testID="address-save"
             colors={colors}
             onPress={() => {
               setSaving(true);

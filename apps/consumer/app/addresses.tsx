@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter, type Href } from "expo-router";
+import { useRouter } from "expo-router";
 import { Button, Screen, Text } from "@rapidual/ui";
 import type { Address } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
 import { fetchAddresses } from "@/lib/addresses";
 import { addressInArea } from "@/components/booking/model";
-
-const SEARCH: Href = "/address/search" as Href;
 
 /**
  * Saved pickup addresses. New ones come from the address search flow.
@@ -68,7 +66,7 @@ export default function Addresses() {
         title="Add a new address"
         testID="address-add"
         accessibilityLabel="Add a new address"
-        onPress={() => router.push(SEARCH)}
+        onPress={() => router.push("/address/search")}
       />
     </Screen>
   );
