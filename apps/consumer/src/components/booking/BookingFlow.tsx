@@ -602,7 +602,7 @@ function WindowEditor({
           </Pressable>
         );
       })}
-      <Text variant="footnote">Windows come from your route. A day is marked full only when the route reports no room left.</Text>
+      <Text variant="footnote">Pick a pickup window. A day is marked full only when the route reports no room left.</Text>
     </View>
   );
 }
