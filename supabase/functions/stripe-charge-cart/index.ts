@@ -1,17 +1,33 @@
-import { priceCartLines, type CartRequestLine } from "../../../packages/utils/src/billing.ts";
+import { priceCartLines, type CartRequestLine, type PricedCartLine } from "../../../packages/utils/src/billing.ts";
+import {
+  parseCheckoutAttemptId,
+  runCartCheckout,
+  type CheckoutOrder,
+} from "../../../packages/utils/src/cartCheckout.ts";
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
-// Creates the retail order server-side (pending_payment) and a PaymentIntent
-// for the catalog subtotal. Client unit prices are ignored. The webhook flips
-// the order to 'paid' only when the PaymentIntent matches this row.
+// One checkoutAttemptId, one retail order, one PaymentIntent. The id is a
+// UUID the client creates once and sends again on every retry. Missing ids
+// are rejected so an old client cannot open two PaymentIntents.
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" });
 
-    const { items, routeId } = (await req.json()) as { items?: CartRequestLine[]; routeId?: string };
+    const body = await req.json() as { items?: CartRequestLine[]; routeId?: string; checkoutAttemptId?: unknown };
+    const { data: { user } } = await userClient(req).auth.getUser();
+    if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
+    const attempt = parseCheckoutAttemptId(body.checkoutAttemptId, req.headers.get("Idempotency-Key"));
+    if (!attempt.ok) {
+      const message = attempt.code === "idempotency_key_required"
+        ? "Send checkoutAttemptId, a UUID you reuse if this checkout is retried."
+        : "checkoutAttemptId must be one UUID for this checkout.";
+      return json({ ok: false, code: attempt.code, message }, 400);
+    }
+
+    const items = body.items;
     const ids = [...new Set((items ?? []).map((l) => l?.productId).filter((id): id is string => typeof id === "string" && id.length > 0))];
     const { data: products, error: catalogError } = ids.length
       ? await adminClient.from("retail_products").select("id, retailer_id, name, unit_price_cents, active").in("id", ids)
@@ -27,56 +43,154 @@ Deno.serve(async (req) => {
     })));
     if (!priced.ok) return json({ ok: false, message: priced.message }, 400);
 
-    const { data: { user } } = await userClient(req).auth.getUser();
-    if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
     const pending = await refuseIfDeletionPending(user.id);
     if (pending) return pending;
 
-    const { data: order, error } = await adminClient
-      .from("retail_orders")
-      .insert({ user_id: user.id, route_id: routeId ?? null, subtotal_cents: priced.subtotalCents })
-      .select("id").single();
-    if (error || !order) return json({ ok: false, message: error?.message ?? "Order create failed" }, 500);
-
-    const { error: itemError } = await adminClient.from("retail_order_items").insert(
-      priced.items.map((l) => ({
-        retail_order_id: order.id,
-        retailer_id: l.retailerId,
-        product_id: l.productId,
-        name: l.name,
-        qty: l.qty,
-        unit_price_cents: l.unitPriceCents,
-      })),
-    );
-    if (itemError) {
-      await adminClient.from("retail_orders").delete().eq("id", order.id);
-      return json({ ok: false, message: itemError.message }, 500);
-    }
-
     const customer = await ensureCustomer(user.id, user.email ?? undefined);
-    const intent = await stripe.paymentIntents.create({
-      amount: priced.subtotalCents,
-      currency: "usd",
-      customer,
-      metadata: { kind: "cart", user_id: user.id, retail_order_id: order.id, amount_cents: String(priced.subtotalCents) },
-      automatic_payment_methods: { enabled: true },
-    });
+    const result = await runCartCheckout({
+      userId: user.id,
+      attemptId: attempt.id,
+      customerId: customer,
+      routeId: typeof body.routeId === "string" ? body.routeId : null,
+      subtotalCents: priced.subtotalCents,
+      items: priced.items,
+    }, checkoutIo(user.id));
 
-    const { error: linkError } = await adminClient.from("retail_orders")
-      .update({ stripe_payment_intent_id: intent.id })
-      .eq("id", order.id);
-    if (linkError || !intent.client_secret) {
-      await stripe.paymentIntents.cancel(intent.id);
-      return json({ ok: false, message: linkError?.message ?? "Could not link payment" }, 500);
+    if (!result.ok) {
+      return json({ ok: false, code: result.code, message: result.message, paymentCancelled: result.paymentCancelled }, result.status);
     }
-
     return json({
       ok: true,
-      retailOrderId: order.id,
-      clientSecret: intent.client_secret,
-      amountCents: priced.subtotalCents,
+      retailOrderId: result.retailOrderId,
+      clientSecret: result.clientSecret,
+      amountCents: result.amountCents,
     });
   } catch (e) {
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });
+
+function checkoutIo(userId: string) {
+  return {
+    async claim(input: {
+      userId: string;
+      attemptId: string;
+      routeId: string | null;
+      subtotalCents: number;
+      fingerprint: string;
+      items: PricedCartLine[];
+    }) {
+      const { data, error } = await adminClient.rpc("claim_retail_checkout", {
+        p_user: input.userId,
+        p_attempt: input.attemptId,
+        p_route: input.routeId,
+        p_subtotal: input.subtotalCents,
+        p_fingerprint: input.fingerprint,
+        p_items: input.items.map((line) => ({
+          product_id: line.productId,
+          retailer_id: line.retailerId,
+          name: line.name,
+          qty: line.qty,
+          unit_price_cents: line.unitPriceCents,
+        })),
+      });
+      if (error || !data || typeof data !== "object") return { outcome: "invalid" as const };
+      const row = data as {
+        outcome?: string;
+        order_id?: string;
+        status?: string;
+        subtotal_cents?: number;
+        stripe_payment_intent_id?: string | null;
+        checkout_pi_attempt?: number;
+      };
+      if (row.outcome === "conflict") return { outcome: "conflict" as const };
+      if (row.outcome !== "created" && row.outcome !== "existing") return { outcome: "invalid" as const };
+      return { outcome: row.outcome, order: readOrder(row) };
+    },
+    async createPaymentIntent(input: {
+      amount: number;
+      customerId: string;
+      metadata: Record<string, string>;
+      idempotencyKey: string;
+    }) {
+      const pi = await stripe.paymentIntents.create({
+        amount: input.amount,
+        currency: "usd",
+        customer: input.customerId,
+        metadata: input.metadata,
+        automatic_payment_methods: { enabled: true },
+      }, { idempotencyKey: input.idempotencyKey });
+      return { id: pi.id, clientSecret: pi.client_secret, status: pi.status, amount: pi.amount };
+    },
+    async retrievePaymentIntent(id: string) {
+      const pi = await stripe.paymentIntents.retrieve(id);
+      return { id: pi.id, clientSecret: pi.client_secret, status: pi.status, amount: pi.amount };
+    },
+    async linkPaymentIntent(orderId: string, paymentIntentId: string) {
+      const { data, error } = await adminClient.rpc("attach_retail_payment_intent", {
+        p_order: orderId,
+        p_user: userId,
+        p_intent: paymentIntentId,
+      });
+      if (error) return { error: error.message };
+      if (data !== true) return { error: "payment was not linked" };
+      return { error: null };
+    },
+    async readCheckout(orderId: string) {
+      const { data, error } = await adminClient.from("retail_orders")
+        .select("id, status, subtotal_cents, stripe_payment_intent_id, checkout_pi_attempt")
+        .eq("id", orderId)
+        .maybeSingle();
+      if (error || !data) return null;
+      return readOrder({
+        order_id: data.id as string,
+        status: data.status as string,
+        subtotal_cents: data.subtotal_cents as number,
+        stripe_payment_intent_id: data.stripe_payment_intent_id as string | null,
+        checkout_pi_attempt: data.checkout_pi_attempt as number,
+      });
+    },
+    async noteCanceledPaymentIntent(orderId: string) {
+      const { data, error } = await adminClient.rpc("note_canceled_retail_payment", {
+        p_order: orderId,
+        p_user: userId,
+      });
+      if (error || typeof data !== "number") return 0;
+      return data;
+    },
+    async cancelPaymentIntent(id: string) {
+      const canceled = await stripe.paymentIntents.cancel(id);
+      if (canceled.status !== "canceled") {
+        await adminClient.rpc("record_backend_error", {
+          p_source: "stripe-charge-cart",
+          p_message: `cancel returned ${canceled.status}`,
+          p_context: { order_user_id: userId, payment_intent_id: id, cancel_status: canceled.status },
+        });
+      }
+      return { status: canceled.status };
+    },
+    async recordError(message: string, context: Record<string, string>) {
+      await adminClient.rpc("record_backend_error", {
+        p_source: "stripe-charge-cart",
+        p_message: message,
+        p_context: context,
+      });
+    },
+  };
+}
+
+function readOrder(row: {
+  order_id?: string;
+  status?: string;
+  subtotal_cents?: number;
+  stripe_payment_intent_id?: string | null;
+  checkout_pi_attempt?: number;
+}): CheckoutOrder {
+  return {
+    id: row.order_id ?? "",
+    status: row.status ?? "pending_payment",
+    subtotalCents: row.subtotal_cents ?? 0,
+    paymentIntentId: row.stripe_payment_intent_id ?? null,
+    piAttempt: row.checkout_pi_attempt ?? 1,
+  };
+}

@@ -74,10 +74,22 @@ export async function runTamperFlow(ctx) {
   );
   if (milk?.unit_price_cents !== 348) return;
 
+  const checkoutAttemptId = "11111111-1111-4111-8111-111111111111";
+  const missingKey = await request(fnUrl(env, "stripe-charge-cart"), {
+    method: "POST",
+    headers: user,
+    body: { items: [{ productId: "wm1", qty: 1 }] },
+  });
+  ctx.assert(
+    "cart without checkoutAttemptId is rejected",
+    missingKey.status === 400 && missingKey.body?.code === "idempotency_key_required",
+    describeResponse(missingKey),
+  );
+
   const cart = await request(fnUrl(env, "stripe-charge-cart"), {
     method: "POST",
     headers: user,
-    body: { items: [{ productId: "wm1", qty: 2, unitPriceCents: 1, price: 0.01 }] },
+    body: { checkoutAttemptId, items: [{ productId: "wm1", qty: 2, unitPriceCents: 1, price: 0.01 }] },
   });
   const expectedCents = 348 * 2;
   ctx.assert(
@@ -97,6 +109,16 @@ export async function runTamperFlow(ctx) {
       describeResponse(retail),
     );
     if (retailRow?.stripe_payment_intent_id) ctx.cancelIds.push(retailRow.stripe_payment_intent_id);
+    const replay = await request(fnUrl(env, "stripe-charge-cart"), {
+      method: "POST",
+      headers: user,
+      body: { checkoutAttemptId, items: [{ productId: "wm1", qty: 2, unitPriceCents: 1 }] },
+    });
+    ctx.assert(
+      "cart retry reuses the order",
+      replay.status === 200 && replay.body?.retailOrderId === cart.body.retailOrderId,
+      describeResponse(replay),
+    );
   } else if (cart.status === 200) {
     ctx.assert("retail order stores the catalog subtotal", false, "no retailOrderId");
   }
@@ -104,7 +126,7 @@ export async function runTamperFlow(ctx) {
   const unknown = await request(fnUrl(env, "stripe-charge-cart"), {
     method: "POST",
     headers: user,
-    body: { items: [{ productId: "nonexistent", qty: 1, unitPriceCents: 1 }] },
+    body: { checkoutAttemptId: "22222222-2222-4222-8222-222222222222", items: [{ productId: "nonexistent", qty: 1, unitPriceCents: 1 }] },
   });
   ctx.assert("unknown product is rejected", unknown.status === 400, describeResponse(unknown));
 
