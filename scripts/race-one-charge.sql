@@ -44,7 +44,9 @@ end $$;
 
 select dblink_connect('race_admin', current_setting('test.charge_conn'));
 select dblink_exec('race_admin', $c$
-  delete from auth.users where id = 'c15f0000-0000-4000-8000-0000000000f1'
+  delete from public.payments where order_id = 'c15f0000-0000-4000-8000-0000000000e2';
+  delete from public.orders where id = 'c15f0000-0000-4000-8000-0000000000e2';
+  delete from auth.users where id = 'c15f0000-0000-4000-8000-0000000000f1';
 $c$);
 
 select dblink_exec(
@@ -188,7 +190,9 @@ begin
 end $$;
 
 select dblink_exec('race_admin', $c$
-  delete from auth.users where id = 'c15f0000-0000-4000-8000-0000000000f1'
+  delete from public.payments where order_id = 'c15f0000-0000-4000-8000-0000000000e2';
+  delete from public.orders where id = 'c15f0000-0000-4000-8000-0000000000e2';
+  delete from auth.users where id = 'c15f0000-0000-4000-8000-0000000000f1';
 $c$);
 select dblink_disconnect('race_a');
 select dblink_disconnect('race_b');

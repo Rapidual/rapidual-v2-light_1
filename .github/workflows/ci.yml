@@ -90,8 +90,15 @@ jobs:
             echo "0015 was allowed onto a target that lacks 0013 and 0014" >&2
             exit 1
           fi
+          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009 \
+              python3 scripts/apply_migs.py --check-only; then
+            echo "hosted apply_migs.py allowed 0015 without 0013 and 0014" >&2
+            exit 1
+          fi
           APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009,0013,0014 \
             bash scripts/apply-migrations.sh --check-only
+          APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009,0013,0014 \
+            python3 scripts/apply_migs.py --check-only
       - name: pgTAP
         run: supabase test db --local
       - name: psql client

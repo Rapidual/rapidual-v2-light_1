@@ -46,10 +46,11 @@ fi
 : "${PGDATABASE:?Set PGDATABASE or DATABASE_URL}"
 
 RACE_USER="c15f0000-0000-4000-8000-0000000000f1"
+RACE_ORDER="c15f0000-0000-4000-8000-0000000000e2"
 export PGPASSWORD PGHOST PGPORT PGUSER PGDATABASE
 
 cleanup() {
-  psql -v ON_ERROR_STOP=1 -q -c "delete from auth.users where id = '${RACE_USER}'" >/dev/null || true
+  psql -v ON_ERROR_STOP=1 -q -c "delete from public.payments where order_id = '${RACE_ORDER}'; delete from public.orders where id = '${RACE_ORDER}'; delete from auth.users where id = '${RACE_USER}';" >/dev/null || true
 }
 trap cleanup EXIT
 
