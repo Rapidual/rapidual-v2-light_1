@@ -22,6 +22,11 @@ export interface SequenceStop {
   retailerId?: string;
   /** Where lat/lng came from. `legacy_default` is the old mock depot pin and is not routable. */
   coordSource?: string | null;
+  /** Booked window, clock time such as "8:00 AM". Absent means unconstrained. */
+  windowStart?: string | null;
+  windowEnd?: string | null;
+  /** done/completed/active/enroute/in_progress stay a fixed prefix. */
+  status?: string | null;
 }
 
 /** Caller-supplied van limits. Omit a dimension to skip that check. No numeric default. */
@@ -55,6 +60,10 @@ export interface OptimizeInput {
   vehicleCapacity?: number;
   avgSpeedMph?: number;
   serviceMinutesPerStop?: number;
+  /** Driver GPS. The free stops start here; otherwise the last locked stop, then the depot. */
+  origin?: LatLng | null;
+  /** Minutes from midnight the van is free to leave. Omitted: earliest booked window, else 0. */
+  departAtMinutes?: number;
 }
 
 export interface LegLoad {
@@ -72,7 +81,8 @@ export type RouteViolationCode =
   | "precedence"
   | "negative_load"
   | "over_capacity"
-  | "depot";
+  | "depot"
+  | "window";
 
 export type LoadDimension = "bags" | "parcels" | "units";
 
@@ -85,6 +95,8 @@ export interface RouteViolation {
   load?: number;
   capacity?: number;
   dimension?: LoadDimension;
+  /** Minutes after window end. Present on window violations. */
+  latenessMinutes?: number;
 }
 
 export interface OptimizedRoute {

@@ -107,7 +107,7 @@ export default function Manifest() {
     if (sharing) setActiveRoutes(routeIds);
   }, [sharing, routeIds]);
 
-  const day = useMemo(() => planFullDay(manifest), [manifest]);
+  const day = useMemo(() => planFullDay(manifest, null, driver), [manifest, driver]);
   const orderedStops = useMemo(() => {
     const byId = new Map(stops.map((s) => [s.id, s]));
     const seen = new Set<string>();
@@ -232,6 +232,11 @@ export default function Manifest() {
               <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
             ) : null}
           </View>
+          {day.violations.some((v) => v.code === "window") ? (
+            <Text variant="caption" className="mt-3">
+              {day.violations.filter((v) => v.code === "window").map((v) => v.message).join(" · ")}
+            </Text>
+          ) : null}
           <View className="flex-row mt-4">
             <View className="flex-1">
               <Text variant="caption">REMAINING</Text>

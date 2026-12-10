@@ -10,7 +10,20 @@ import {
   validateRoute,
   walkLoad,
 } from "./invariants";
+import {
+  ASSUMED_SERVICE_MINUTES_PER_STOP,
+  ASSUMED_TRAVEL_SPEED_MPH,
+  assessSchedule,
+  assumedDepartureMinute,
+  hasTimeWindow,
+  isLockedStop,
+} from "./schedule";
 import type { DepotEnds, LatLng, OptimizeInput, OptimizedRoute, SequenceStop } from "./types";
+
+export {
+  ASSUMED_SERVICE_MINUTES_PER_STOP,
+  ASSUMED_TRAVEL_SPEED_MPH,
+} from "./schedule";
 
 export type {
   CapacityConfig,
@@ -36,13 +49,22 @@ function isPlaced(stop: SequenceStop): stop is PlacedStop {
   return isRoutableCoordinate(stop.lat, stop.lng, stop.coordSource);
 }
 
-/** Closed tour when a depot is known. Otherwise the hops between real stops only. */
-function tourDistance(ends: DepotEnds | null, order: PlacedStop[]): number {
+/** Closed tour when a depot is known. `from` is the leg start when it is not the depot. */
+function tourDistance(ends: DepotEnds | null, order: PlacedStop[], from?: LatLng | null): number {
   if (order.length === 0) return 0;
-  let total = ends ? dist(ends.start, order[0]!) : 0;
+  const begin = from ?? ends?.start ?? null;
+  let total = begin ? dist(begin, order[0]!) : 0;
   for (let i = 0; i < order.length - 1; i++) total += dist(order[i]!, order[i + 1]!);
   if (ends) total += dist(order[order.length - 1]!, ends.end);
   return total;
+}
+
+interface Timing {
+  departAt: number;
+  service: number;
+  speed: number;
+  useWindows: boolean;
+  start: LatLng | null;
 }
 
 /**
@@ -50,15 +72,24 @@ function tourDistance(ends: DepotEnds | null, order: PlacedStop[]): number {
  * for that order is placed. With no depot, the first stop is the eligible one
  * with the lowest id. Distance ties break by stop id.
  */
-function nearestNeighbor(start: LatLng | null, stops: PlacedStop[]): PlacedStop[] {
+function betterTimed(distance: number, id: string, lateness: number, bestD: number, bestId: string, bestLateness: number): boolean {
+  if (lateness < bestLateness) return true;
+  if (lateness > bestLateness) return false;
+  return prefersStop(distance, id, bestD, bestId);
+}
+
+function nearestNeighbor(start: LatLng | null, stops: PlacedStop[], timing: Timing | null): PlacedStop[] {
   const remaining = stops.slice();
   const waiting = pickupCountByOrder(stops);
   const order: PlacedStop[] = [];
   let cur: LatLng | null = start;
+  let clock = timing?.departAt ?? 0;
+  const useWindows = timing?.useWindows === true;
   while (remaining.length) {
     let bestI = -1;
     let bestD = Infinity;
     let bestId = "";
+    let bestLateness = Infinity;
     for (let i = 0; i < remaining.length; i++) {
       const stop = remaining[i]!;
       if (dropoffWaiting(stop, waiting)) continue;
@@ -70,10 +101,15 @@ function nearestNeighbor(start: LatLng | null, stops: PlacedStop[]): PlacedStop[
         continue;
       }
       const d = dist(cur, stop);
-      if (bestI < 0 || prefersStop(d, stop.id, bestD, bestId)) {
+      const lateness = useWindows ? assessSchedule([stop], cur, clock, timing!.service, timing!.speed).totalLateness : 0;
+      const better = useWindows
+        ? bestI < 0 || betterTimed(d, stop.id, lateness, bestD, bestId, bestLateness)
+        : bestI < 0 || prefersStop(d, stop.id, bestD, bestId);
+      if (better) {
         bestI = i;
         bestD = d;
         bestId = stop.id;
+        bestLateness = lateness;
       }
     }
     if (bestI < 0) {
@@ -89,16 +125,28 @@ function nearestNeighbor(start: LatLng | null, stops: PlacedStop[]): PlacedStop[
       else waiting.set(next.retailOrderId, left);
     }
     order.push(next);
+    if (useWindows && timing) {
+      clock = assessSchedule([next], cur, clock, timing.service, timing.speed).finishMinute;
+    }
     cur = next;
   }
   return order;
 }
 
-/** 2-opt. A reversal that puts a drop-off before its store pickup is rejected. */
-function twoOpt(ends: DepotEnds | null, initial: PlacedStop[]): PlacedStop[] {
+/**
+ * 2-opt on the free routable stops. Reversals that break precedence are rejected.
+ * With windows, a feasible tour beats a shorter late one.
+ * Each pass is O(n^2) candidates and each candidate rechecks the clock in O(n),
+ * so a day with 10x stops (about 100) stays within the 60-pass guard.
+ */
+function twoOpt(ends: DepotEnds | null, initial: PlacedStop[], timing: Timing | null, from: LatLng | null): PlacedStop[] {
   const required = pickupCountByOrder(initial);
+  const scoreOf = (order: PlacedStop[]) => ({
+    lateness: timing?.useWindows ? assessSchedule(order, from, timing.departAt, timing.service, timing.speed).totalLateness : 0,
+    dist: tourDistance(ends, order, from),
+  });
   let best = initial.slice();
-  let bestDist = tourDistance(ends, best);
+  let bestScore = scoreOf(best);
   let improved = true;
   let guard = 0;
   while (improved && guard < 60) {
@@ -108,10 +156,12 @@ function twoOpt(ends: DepotEnds | null, initial: PlacedStop[]): PlacedStop[] {
       for (let k = i + 1; k < best.length; k++) {
         const candidate = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1));
         if (!respectsPrecedence(candidate, required)) continue;
-        const d = tourDistance(ends, candidate);
-        if (d + 1e-9 < bestDist) {
+        const score = scoreOf(candidate);
+        const betterLateness = score.lateness < bestScore.lateness;
+        const tighter = score.lateness === bestScore.lateness && score.dist + 1e-9 < bestScore.dist;
+        if (betterLateness || tighter) {
           best = candidate;
-          bestDist = d;
+          bestScore = score;
           improved = true;
         }
       }
@@ -179,24 +229,94 @@ function fillRatio(peak: number, unitsCap: number | null): number | null {
   return Number(Math.min(1, peak / unitsCap).toFixed(3));
 }
 
+function legacySeat(seated: SequenceStop[], stop: SequenceStop): number {
+  if (stop.kind === "retail_store_pickup" && stop.retailOrderId) {
+    const dropAt = seated.findIndex((item) => item.kind === "retail_dropoff" && item.retailOrderId === stop.retailOrderId);
+    if (dropAt >= 0) return dropAt;
+  }
+  if (stop.kind === "retail_dropoff" && stop.retailOrderId) {
+    let after = 0;
+    seated.forEach((item, index) => {
+      if (item.kind === "retail_store_pickup" && item.retailOrderId === stop.retailOrderId) after = index + 1;
+    });
+    return Math.max(after, 0);
+  }
+  return seated.length;
+}
+
+function seatLegal(seated: SequenceStop[], stop: SequenceStop, index: number): boolean {
+  if (stop.kind === "retail_dropoff" && stop.retailOrderId) {
+    const pickupAt = seated.findIndex((item) => item.kind === "retail_store_pickup" && item.retailOrderId === stop.retailOrderId);
+    if (pickupAt >= 0 && index <= pickupAt) return false;
+  }
+  if (stop.kind === "retail_store_pickup" && stop.retailOrderId) {
+    const dropAt = seated.findIndex((item) => item.kind === "retail_dropoff" && item.retailOrderId === stop.retailOrderId);
+    if (dropAt >= 0 && index > dropAt) return false;
+  }
+  return true;
+}
+
+/** Move unroutable stops only when that is the only way to honor a window. */
+function seatUnroutable(order: SequenceStop[], timing: Timing): SequenceStop[] {
+  if (!timing.useWindows) return order;
+  const placed = order.filter(isPlaced);
+  const loose = order.filter((stop) => !isPlaced(stop)).sort(byId);
+  let seated: SequenceStop[] = placed.slice();
+  for (const stop of loose) {
+    const legacy = legacySeat(seated, stop);
+    let bestLate = Infinity;
+    const ties: number[] = [];
+    for (let index = 0; index <= seated.length; index++) {
+      if (!seatLegal(seated, stop, index)) continue;
+      const next = seated.slice();
+      next.splice(index, 0, stop);
+      const late = assessSchedule(next, timing.start, timing.departAt, timing.service, timing.speed).totalLateness;
+      if (late < bestLate) {
+        bestLate = late;
+        ties.length = 0;
+        ties.push(index);
+      } else if (late === bestLate) ties.push(index);
+    }
+    const chosen = ties.includes(legacy) ? legacy : (ties[0] ?? seated.length);
+    seated.splice(chosen, 0, stop);
+  }
+  return seated;
+}
+
 export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
   const capacity = resolveCapacity(input);
   const unitsCap = capacity.units ?? null;
-  const speed = input.avgSpeedMph ?? 18;
-  const service = input.serviceMinutesPerStop ?? 4;
+  const speed = input.avgSpeedMph ?? ASSUMED_TRAVEL_SPEED_MPH;
+  const service = input.serviceMinutesPerStop ?? ASSUMED_SERVICE_MINUTES_PER_STOP;
   const ends = input.depot == null ? null : resolveDepot(input.depot);
+  const locked = input.stops.filter((stop) => isLockedStop(stop.status));
+  const free = input.stops.filter((stop) => !isLockedStop(stop.status));
+  const origin = input.origin && isRoutableCoordinate(input.origin.lat, input.origin.lng) ? input.origin : null;
+  const lastLocked = [...locked].reverse().find(isPlaced) ?? null;
+  const start = origin ?? (lastLocked ? { lat: lastLocked.lat, lng: lastLocked.lng } : (ends?.start ?? null));
+  const departAt = assumedDepartureMinute(free, input.departAtMinutes);
+  const timing: Timing = {
+    departAt,
+    service,
+    speed,
+    useWindows: free.some(hasTimeWindow),
+    start,
+  };
 
-  const placed = input.stops.filter(isPlaced);
-  const unroutable = input.stops.filter((stop) => !isPlaced(stop));
-  const placedOrder = twoOpt(ends, nearestNeighbor(ends ? ends.start : null, placed));
-  const sequence = displayOrder(placedOrder, unroutable, input.stops);
-  const miles = tourDistance(ends, placedOrder);
+  const placed = free.filter(isPlaced);
+  const unroutable = free.filter((stop) => !isPlaced(stop));
+  const placedOrder = twoOpt(ends, nearestNeighbor(start, placed, timing), timing, start);
+  const mixed = displayOrder(placedOrder, unroutable, free);
+  const freeSequence = seatUnroutable(mixed, timing);
+  const sequence = [...locked, ...freeSequence];
+  const miles = tourDistance(ends, placedOrder, start);
+  const windowPlan = assessSchedule(freeSequence, start, departAt, service, speed);
   const walked = walkLoad(sequence, capacity);
   const check = validateRoute(sequence, input.stops, {
     depot: input.depot == null ? undefined : input.depot,
     capacity,
   });
-  const durationMinutes = Math.round((miles / speed) * 60 + service * placedOrder.length);
+  const durationMinutes = Math.round((miles / speed) * 60 + service * placedOrder.length + windowPlan.waitMinutes);
 
   return {
     sequence,
@@ -211,8 +331,8 @@ export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
     fill: fillRatio(walked.peakLoad, unitsCap),
     utilization: Number(Math.min(0.99, walked.peakLoad ? walked.averageLoad / walked.peakLoad : 0).toFixed(3)),
     loadedLegRatio: Number((walked.totalLegs ? walked.loadedLegs / walked.totalLegs : 0).toFixed(3)),
-    feasible: check.ok,
-    violations: check.violations,
+    feasible: check.ok && windowPlan.violations.length === 0,
+    violations: [...check.violations, ...windowPlan.violations],
     laundryLegs: sequence.filter((s) => !isRetailKind(s.kind)).length,
     parcelLegs: sequence.filter((s) => isRetailKind(s.kind)).length,
     loadProfile: walked.profile,

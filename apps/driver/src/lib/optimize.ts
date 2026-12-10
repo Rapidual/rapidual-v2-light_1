@@ -12,7 +12,14 @@ function toSequence(stops: ManifestStop[]): SequenceStop[] {
     // Retail stops carry the retail order on `orderId` (see project.toStop).
     retailOrderId: s.kind === "retail_store_pickup" || s.kind === "retail_dropoff" ? s.orderId : undefined,
     coordSource: s.coordSource,
+    windowStart: s.windowStart,
+    windowEnd: s.windowEnd,
+    status: s.status === "done" || s.stopStatus === "completed" ? "done" : s.status === "active" || s.stopStatus === "enroute" ? "active" : s.status,
   }));
+}
+
+function clockMinutes(now = new Date()): number {
+  return now.getHours() * 60 + now.getMinutes();
 }
 
 function usableDepot(depot: { lat: number; lng: number } | null | undefined): { lat: number; lng: number } | null {
@@ -24,18 +31,27 @@ function usableDepot(depot: { lat: number; lng: number } | null | undefined): { 
  * A missing depot does not fall back to a mock coordinate.
  * Capacity comes from driver_vehicles in server dispatch, not from this app.
  */
-export function planFullDay(m: DriverManifest, depot?: { lat: number; lng: number } | null): OptimizedRoute {
+export function planFullDay(
+  m: DriverManifest,
+  depot?: { lat: number; lng: number } | null,
+  origin?: { lat: number; lng: number } | null,
+): OptimizedRoute {
   return optimizeManifest({
     depot: usableDepot(depot),
+    origin: usableDepot(origin),
+    departAtMinutes: clockMinutes(),
     stops: toSequence(m.stops),
   });
 }
 
-/** Optimize the remaining stops from the driver's current GPS fix. */
+/**
+ * Re-plan from the driver's fix. Completed and in-progress stops stay a locked prefix.
+ * The fix is the start, not a stand-in depot.
+ */
 export function planRemaining(m: DriverManifest, from: { lat: number; lng: number } | null): OptimizedRoute {
-  const remaining = m.stops.filter((s) => s.status !== "done");
   return optimizeManifest({
-    depot: usableDepot(from),
-    stops: toSequence(remaining),
+    origin: usableDepot(from),
+    departAtMinutes: clockMinutes(),
+    stops: toSequence(m.stops),
   });
 }

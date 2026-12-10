@@ -437,6 +437,122 @@ describe(`route invariants (${SYNTHETIC})`, () => {
   });
 });
 
+describe(`windows and locked stops (${SYNTHETIC})`, () => {
+  const depot = { lat: 0, lng: 0 };
+  const departAtMinutes = 8 * 60;
+
+  it("waits for a window and prefers a feasible order over the shorter late one", () => {
+    const near: SequenceStop = {
+      id: "near",
+      kind: "laundry_pickup",
+      lat: 0.01,
+      lng: 0,
+      units: 1,
+      windowStart: "8:00 AM",
+      windowEnd: "8:05 AM",
+    };
+    const closer: SequenceStop = {
+      id: "closer",
+      kind: "laundry_pickup",
+      lat: 0.002,
+      lng: 0,
+      units: 1,
+      windowStart: "8:00 AM",
+      windowEnd: "12:00 PM",
+    };
+    const route = optimizeManifest({
+      depot,
+      stops: [closer, near],
+      departAtMinutes,
+      serviceMinutesPerStop: 4,
+      avgSpeedMph: 18,
+    });
+    expect(route.sequence.map((s) => s.id)).toEqual(["near", "closer"]);
+    expect(route.violations.filter((v) => v.code === "window")).toEqual([]);
+    expect(route.feasible).toBe(true);
+  });
+
+  it("keeps an impossible stop and reports how late it is", () => {
+    const late: SequenceStop = {
+      id: "late",
+      kind: "laundry_pickup",
+      lat: 0.2,
+      lng: 0,
+      units: 1,
+      windowStart: "8:00 AM",
+      windowEnd: "8:10 AM",
+    };
+    const route = optimizeManifest({
+      depot,
+      stops: [late],
+      departAtMinutes,
+      serviceMinutesPerStop: 4,
+      avgSpeedMph: 18,
+    });
+    expect(route.sequence.map((s) => s.id)).toEqual(["late"]);
+    const violation = route.violations.find((v) => v.code === "window");
+    expect(violation?.stopId).toBe("late");
+    expect(violation?.latenessMinutes).toBeGreaterThan(0);
+    expect(route.feasible).toBe(false);
+  });
+
+  it("does not move completed stops when re-planning from a new position", () => {
+    const doneB: SequenceStop = { id: "done-b", kind: "laundry_return", lat: 0.5, lng: 0, units: 1, status: "done" };
+    const doneA: SequenceStop = { id: "done-a", kind: "laundry_pickup", lat: 0.4, lng: 0, units: 1, status: "done" };
+    const later: SequenceStop = { id: "later", kind: "laundry_pickup", lat: 0.2, lng: 0, units: 1, status: "upcoming" };
+    const sooner: SequenceStop = { id: "sooner", kind: "laundry_pickup", lat: 0.01, lng: 0, units: 1, status: "upcoming" };
+    const stops = [doneB, doneA, later, sooner];
+    const origin = { lat: 0.001, lng: 0 };
+    const route = optimizeManifest({ depot, origin, stops, departAtMinutes });
+    const again = optimizeManifest({ depot, origin, stops, departAtMinutes });
+    expect(route.sequence.map((s) => s.id)).toEqual(["done-b", "done-a", "sooner", "later"]);
+    expect(again.sequence.map((s) => s.id)).toEqual(route.sequence.map((s) => s.id));
+    expect(route.violations.filter((v) => v.code === "window")).toEqual([]);
+  });
+
+  it("holds wide windows, a locked prefix, and precedence across seeded days", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const rnd = mulberry32(20_000 + seed);
+      const locked: SequenceStop[] = [
+        { id: `lock-${seed}`, kind: "laundry_return", lat: rnd(), lng: rnd(), units: 1, status: "done" },
+      ];
+      const retailOrderId = `ord-win-${seed}`;
+      const store: SequenceStop = {
+        id: `store-${seed}`,
+        kind: "retail_store_pickup",
+        lat: rnd(),
+        lng: rnd(),
+        units: 1,
+        status: "upcoming",
+        retailOrderId,
+        retailerId: "synth-a",
+        windowStart: "12:00 AM",
+        windowEnd: "11:59 PM",
+      };
+      const drop: SequenceStop = {
+        id: `drop-${seed}`,
+        kind: "retail_dropoff",
+        lat: rnd() < 0.3 ? 0 : rnd(),
+        lng: rnd() < 0.3 ? 0 : rnd(),
+        units: 1,
+        status: "upcoming",
+        retailOrderId,
+        windowStart: "12:00 AM",
+        windowEnd: "11:59 PM",
+      };
+      const stops = [locked[0]!, drop, store];
+      const route = optimizeManifest({ depot, stops, departAtMinutes, capacity: undefined });
+      const again = optimizeManifest({ depot, stops, departAtMinutes, capacity: undefined });
+      expect(route.sequence.map((s) => s.id), `seed ${seed}`).toEqual(again.sequence.map((s) => s.id));
+      expect(route.sequence[0]?.id).toBe(locked[0]!.id);
+      const ids = route.sequence.map((s) => s.id);
+      expect(ids.indexOf(store.id)).toBeLessThan(ids.indexOf(drop.id));
+      expect(route.violations.filter((v) => v.code === "window")).toEqual([]);
+      expect(route.sequence).toHaveLength(stops.length);
+    }
+  });
+});
+
 describe(`unroutable stops (${SYNTHETIC})`, () => {
   const depot = { lat: 0, lng: 0 };
 
