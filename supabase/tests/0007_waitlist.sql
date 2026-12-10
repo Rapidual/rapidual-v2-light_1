@@ -38,6 +38,7 @@ select throws_ok(
   $$ insert into public.waitlist (user_id, email, zip, consent)
      values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'other@rapidual.test', '90210', true) $$,
   '42501',
+  'new row violates row-level security policy for table "waitlist"',
   'a member cannot insert a waitlist row for someone else'
 );
 
@@ -45,6 +46,7 @@ select throws_ok(
   $$ insert into public.waitlist (user_id, email, zip, consent)
      values (auth.uid(), 'a@rapidual.test', '92701', true) $$,
   '23505',
+  'duplicate key value violates unique constraint "waitlist_email_zip_uidx"',
   'the same email and ZIP cannot be inserted twice'
 );
 
@@ -58,6 +60,7 @@ select throws_ok(
   $$ insert into public.waitlist (user_id, email, zip, consent)
      values (auth.uid(), 'bad', '92705', true) $$,
   '23514',
+  'new row for relation "waitlist" violates check constraint "waitlist_email_format"',
   'a malformed email is rejected'
 );
 
@@ -65,6 +68,7 @@ select throws_ok(
   $$ insert into public.waitlist (user_id, email, zip, consent)
      values (auth.uid(), 'c@rapidual.test', '9266', true) $$,
   '23514',
+  'new row for relation "waitlist" violates check constraint "waitlist_zip_format"',
   'a short ZIP is rejected'
 );
 
@@ -100,6 +104,7 @@ select throws_ok(
   $$ insert into public.waitlist (user_id, email, zip, consent)
      values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'stolen@rapidual.test', '92706', true) $$,
   '42501',
+  'new row violates row-level security policy for table "waitlist"',
   'anon cannot attach a waitlist row to a user'
 );
 

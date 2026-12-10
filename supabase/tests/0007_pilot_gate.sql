@@ -210,6 +210,7 @@ select throws_ok(
   $$ insert into public.addresses (user_id, label, line1, city, state, zip, lat, lng, verified_source)
      values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Home', 'Anon St', 'Irvine', 'CA', '92612', 33.6846, -117.8265, 'mapbox_search') $$,
   '42501',
+  'new row violates row-level security policy for table "addresses"',
   'anon cannot insert addresses'
 );
 
