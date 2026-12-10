@@ -103,38 +103,27 @@ values (
 insert into private.push_dispatch (id, function_url, secret)
 values (1, 'https://example.test/functions/v1/send-push', 'pgnet-push-secret-7f3a');
 
--- The test role does not own net.http_post. Assume the owner for the
--- rename only. The rename survives the block; the role change does not.
+-- The pgTAP role is not a member of supabase_admin, so it cannot rename
+-- net.http_post. Reinstall the captured function bodies with that call
+-- pointed at a missing function. The source checks above already proved
+-- the installed bodies call net.http_post and do not catch the error.
 do $$
 declare
-  r record;
-  i int := 0;
-  v_owner name;
+  push_def text;
+  retry_def text;
 begin
-  select ro.rolname into v_owner
-  from pg_proc p
-  join pg_namespace n on n.oid = p.pronamespace
-  join pg_roles ro on ro.oid = p.proowner
-  where n.nspname = 'net' and p.proname = 'http_post'
-  limit 1;
-  if v_owner is null then
-    raise exception 'net.http_post is not installed';
-  end if;
-  if v_owner <> current_user then
-    if not pg_has_role(current_user, v_owner, 'MEMBER') then
-      raise exception 'cannot assume % to hide http_post', v_owner;
-    end if;
-    execute format('set role %I', v_owner);
-  end if;
-  for r in
-    select p.oid::regprocedure as sig
-    from pg_proc p
-    join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'net' and p.proname = 'http_post'
-  loop
-    i := i + 1;
-    execute format('alter function %s rename to http_post_hidden_%s', r.sig, i);
-  end loop;
+  push_def := replace(
+    pg_get_functiondef('public.post_push_http(jsonb)'::regprocedure),
+    'net.http_post',
+    'net.http_post_missing'
+  );
+  retry_def := replace(
+    pg_get_functiondef('public.run_laundry_charge_retries()'::regprocedure),
+    'net.http_post',
+    'net.http_post_missing'
+  );
+  execute push_def;
+  execute retry_def;
 end $$;
 
 update public.bags
