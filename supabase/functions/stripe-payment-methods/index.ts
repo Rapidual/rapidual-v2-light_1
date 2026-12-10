@@ -1,4 +1,5 @@
-import { stripe, userClient, ensureCustomer, stripeConfigured } from "../_shared/clients.ts";
+import { useOwnedCard } from "../../../packages/utils/src/paymentMethodAccess.ts";
+import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
@@ -41,15 +42,36 @@ Deno.serve(async (req) => {
       return json({ ok: true, setupIntent: intent.client_secret, ephemeralKey: key.secret, customer });
     }
 
-    if (action === "detach") {
-      if (!paymentMethodId) return json({ ok: false, message: "Missing paymentMethodId" }, 400);
-      await stripe.paymentMethods.detach(paymentMethodId);
-      return json({ ok: true });
-    }
-
-    if (action === "set_default") {
-      if (!paymentMethodId) return json({ ok: false, message: "Missing paymentMethodId" }, 400);
-      await stripe.customers.update(customer, { invoice_settings: { default_payment_method: paymentMethodId } });
+    if (action === "detach" || action === "set_default") {
+      if (!paymentMethodId || typeof paymentMethodId !== "string") {
+        return json({ ok: false, message: "Missing paymentMethodId" }, 400);
+      }
+      const owned = await useOwnedCard({
+        callerCustomerId: customer,
+        paymentMethodId,
+        userId: user.id,
+        action,
+        retrieve: async (id) => {
+          const pm = await stripe.paymentMethods.retrieve(id);
+          const owner = typeof pm.customer === "string" ? pm.customer : null;
+          return { customer: owner };
+        },
+        act: async () => {
+          if (action === "detach") {
+            await stripe.paymentMethods.detach(paymentMethodId);
+            return;
+          }
+          await stripe.customers.update(customer, { invoice_settings: { default_payment_method: paymentMethodId } });
+        },
+        recordError: async (message, context) => {
+          await adminClient.rpc("record_backend_error", {
+            p_source: "stripe-payment-methods",
+            p_message: message,
+            p_context: context,
+          });
+        },
+      });
+      if (!owned.ok) return json({ ok: false, message: owned.message }, owned.status);
       return json({ ok: true });
     }
 
