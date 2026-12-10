@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { createClient } from "@supabase/supabase-js";
 import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { AUTH_BOOTSTRAP_TIMEOUT_MS, withTimeout } from "@rapidual/utils";
 import { env } from "./env";
 
 /** Empty keys used to crash createClient. A placeholder lets the demo boot; requests stay gated on real keys. */
@@ -14,7 +15,7 @@ const anonKey = env.supabaseAnonKey || "demo-anon-key";
  * Web: SecureStore is unavailable, fall back to AsyncStorage (localStorage).
  */
 const SecureStoreAdapter = {
-  getItem: (key: string) => SecureStore.getItemAsync(key),
+  getItem: (key: string) => withTimeout(SecureStore.getItemAsync(key), AUTH_BOOTSTRAP_TIMEOUT_MS),
   setItem: (key: string, value: string) => SecureStore.setItemAsync(key, value),
   removeItem: (key: string) => SecureStore.deleteItemAsync(key),
 };
@@ -33,6 +34,6 @@ export const supabase = createClient(url, anonKey, {
 
 supabase.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") {
-    void supabase.realtime.setAuth(session?.access_token ?? null);
+    void supabase.realtime.setAuth(session?.access_token ?? null).catch(() => undefined);
   }
 });
