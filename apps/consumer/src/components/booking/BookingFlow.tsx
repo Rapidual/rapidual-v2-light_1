@@ -2,18 +2,16 @@ import { useEffect, useState } from "react";
 import { View, Pressable, ScrollView, AccessibilityInfo, Platform } from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
-import { Button, Text } from "@rapidual/ui";
+import { Button, EtaText, PriceText, Text } from "@rapidual/ui";
 import { quoteLaundryCharge } from "@rapidual/utils";
 import { useTheme } from "@rapidual/ui";
 import { useBooking } from "@/store/booking";
 import { OC_ROUTES } from "@/mock/routes";
 import { createLaundryOrder, cancelOrder } from "@/data/repo";
 import { presentAddCard, presentSavePaymentMethod, saveKnownCard } from "@/lib/payments";
-import { isLive } from "@/lib/live";
-import { createOrder } from "@/lib/orders";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
 import { useImpact } from "@/store/impact";
 import {
@@ -59,7 +57,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
   const [draftDate, setDraftDate] = useState<string | null>(dateISO);
   const [draftWindow, setDraftWindow] = useState<WindowId | null>(windowId);
   const [submitting, setSubmitting] = useState(false);
-  const [confirmError, setConfirmError] = useState(false);
+  const [confirmError, setConfirmError] = useState<{ title: string; body: string } | null>(null);
   const [calendarNote, setCalendarNote] = useState<string | null>(null);
   const [showSkeleton, setShowSkeleton] = useState(false);
 
@@ -89,7 +87,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
   const confirm = async () => {
     if (!address || !dateISO || !window || !bagCount || !addressInArea(address)) return;
     setSubmitting(true);
-    setConfirmError(false);
+    setConfirmError(null);
     const quote = quoteLaundryCharge(bagCount, false, null);
     const when = scheduledISO(dateISO, window.startHour);
     const route = routeForAddress(address, OC_ROUTES);
@@ -105,31 +103,32 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         rush: false,
         promoCode: null,
       });
-      if (liveId) orderId = liveId;
-      else if (await isLive()) {
-        setConfirmError(true);
+      if (!liveId) {
+        setConfirmError({
+          title: "We couldn't book that pickup",
+          body: "Nothing was booked. Try again.",
+        });
         setSubmitting(false);
         AccessibilityInfo.announceForAccessibility("We couldn't book that pickup");
         return;
-      } else {
-        const local = await createOrder({
-          addressId: address.id,
-          routeId: route?.id ?? "",
-          scheduledFor: when,
-          bagCount,
-          preferences: DEFAULT_PREFERENCES,
-        });
-        orderId = local.id;
       }
+      orderId = liveId;
       setPendingOrderId(orderId);
     }
     const pay = card
       ? await saveKnownCard(orderId, card.id)
       : await presentSavePaymentMethod(orderId);
     if (!pay.ok) {
-      setConfirmError(true);
+      void cancelOrder(orderId);
+      setPendingOrderId(null);
+      const canceled = /cancel/i.test(pay.message);
+      const title = canceled ? "Card wasn't saved" : "Couldn't save your card";
+      const body = canceled
+        ? "You canceled card setup. This pickup isn't booked."
+        : `${pay.message} This pickup isn't booked.`;
+      setConfirmError({ title, body });
       setSubmitting(false);
-      AccessibilityInfo.announceForAccessibility("We couldn't book that pickup");
+      AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
       return;
     }
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -210,6 +209,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
           title={label}
           testID="book-window-use"
           accessibilityLabel={label}
+          priceOrEta
           disabled={!draftDate || !draftWindow}
           onPress={() => {
             if (draftDate && draftWindow) setWhen(draftDate, draftWindow);
@@ -226,6 +226,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
           title={`Update · ${total} est.`}
           testID="book-bags-update"
           accessibilityLabel={`Update, estimated ${spokenMoney(priceView(count).amountCents)}`}
+          priceOrEta
           onPress={() => {
             setBags(count);
             setStep("review");
@@ -252,6 +253,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         testID="book-confirm"
         accessibilityLabel={price ? `Confirm pickup, estimated ${spokenMoney(price.amountCents)}` : "Confirm pickup"}
         accessibilityHint={address && window && dateISO && bagCount ? `Pickup ${dayA11y(dateISO)}, ${window.label}, ${bagCount} bags, ${address.label}` : undefined}
+        priceOrEta={price != null}
         disabled={!ready || load !== "ready"}
         loading={submitting}
         onPress={() => void confirm()}
@@ -315,7 +317,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
           <ErrorBanner title="We couldn't load your pickup" body="Check your connection and try again. You haven't been charged." />
         ) : null}
         {step === "review" && confirmError ? (
-          <ErrorBanner title="We couldn't book that pickup" body="Check your connection and try again. You haven't been charged." />
+          <ErrorBanner title={confirmError.title} body={confirmError.body} />
         ) : null}
 
         {step === "review" && load === "ready" ? (
@@ -336,6 +338,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
               eyebrow="When"
               title={dateISO && window ? `${dayLabel(dateISO)} · ${window.label}` : "Choose"}
               sub={back ?? "Choose a window"}
+              eta={Boolean(dateISO && window)}
               label={dateISO && window ? `Pickup window, ${dayA11y(dateISO)}, ${window.label}. ${back ?? ""}. Button.` : "Pickup window, choose. Button."}
               onPress={() => setStep("window")}
             />
@@ -416,7 +419,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
               );
             })}
             <Pressable
-              onPress={() => router.push("/addresses")}
+              onPress={() => router.push("/address/search" as Href)}
               accessibilityRole="button"
               accessibilityLabel="Add a new address"
               testID="book-add-address"
@@ -451,7 +454,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
 }
 
 function Row({
-  testID, icon, eyebrow, title, sub, pill, label, onPress,
+  testID, icon, eyebrow, title, sub, pill, label, onPress, eta = false,
 }: {
   testID: string;
   icon: keyof typeof Ionicons.glyphMap;
@@ -461,6 +464,7 @@ function Row({
   pill?: string;
   label: string;
   onPress: () => void;
+  eta?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -477,9 +481,9 @@ function Row({
       </View>
       <View className="flex-1 ml-3">
         <Text variant="eyebrow">{eyebrow}</Text>
-        <Text variant="headline">{title}</Text>
+        {eta ? <EtaText variant="headline">{title}</EtaText> : <Text variant="headline">{title}</Text>}
         <View className="flex-row items-center flex-wrap mt-0.5">
-          <Text variant="footnote">{sub}</Text>
+          {eta ? <EtaText variant="footnote">{sub}</EtaText> : <Text variant="footnote">{sub}</Text>}
           {pill ? (
             <View className="ml-2 px-2 rounded-full bg-primary-soft" style={{ minHeight: 24, justifyContent: "center" }}>
               <Text variant="eyebrow" className="text-primary">{pill}</Text>
@@ -506,21 +510,22 @@ function PriceCard({ bags }: { bags: number }) {
       <View accessibilityElementsHidden className="flex-row flex-wrap mt-3" style={{ gap: 8 }}>
         {price.tiers.map((tier) => (
           <View key={tier.label} className="items-center" style={{ minWidth: 64 }}>
-            <Text variant="caption" className={tier.current ? "text-primary" : "text-ink-3"}>{money(tier.cents)}</Text>
+            <PriceText variant="caption" className={tier.current ? "text-primary" : "text-ink-3"}>{money(tier.cents)}</PriceText>
             <View className={`h-8 mt-1 rounded-md ${tier.current ? "bg-primary" : "bg-surface-2"}`} style={{ width: 56 }} />
             <Text variant="caption" className="text-ink">{tier.label}</Text>
           </View>
         ))}
       </View>
       <View className="flex-row flex-wrap items-baseline justify-between mt-4" style={{ gap: 4 }}>
-        <Text variant="body">{bags} bags × {money(price.tierCents)}</Text>
-        <Text variant="headline">{money(price.amountCents)}</Text>
+        <Text variant="body">{bags} bags × </Text>
+        <PriceText variant="body">{money(price.tierCents)}</PriceText>
+        <PriceText variant="headline">{money(price.amountCents)}</PriceText>
       </View>
       <View className="flex-row flex-wrap items-baseline justify-between mt-3 pt-3 border-t border-line" style={{ gap: 4 }}>
         <Text variant="headline">Estimated total</Text>
-        <Text variant="title2">{money(price.amountCents)}</Text>
+        <PriceText variant="title2">{money(price.amountCents)}</PriceText>
       </View>
-      {hint ? <Text variant="footnote" className="mt-3" style={{ color: colors.ink2 }}>{hint}</Text> : null}
+      {hint ? <PriceText variant="footnote" className="mt-3" style={{ color: colors.ink2 }}>{hint}</PriceText> : null}
     </View>
   );
 }
@@ -558,8 +563,8 @@ function WindowEditor({
               className={`items-center justify-center rounded-2xl ${selected ? "bg-primary" : "bg-surface-2"}`}
               style={{ width: 74, minHeight: 78, opacity: day.full ? 1 : 1 }}
             >
-              <Text className={selected ? "text-on-primary font-semibold" : "text-ink font-semibold"} style={day.full ? { textDecorationLine: "line-through" } : undefined}>{date.split(",")[0]}</Text>
-              <Text className={selected ? "text-on-primary" : "text-ink-2"} variant="footnote">{date.split(" ").slice(-1)[0]}</Text>
+              <EtaText variant="body" className={selected ? "text-on-primary font-semibold" : "text-ink font-semibold"} style={day.full ? { textDecorationLine: "line-through" } : undefined}>{date.split(",")[0]}</EtaText>
+              <EtaText className={selected ? "text-on-primary" : "text-ink-2"} variant="footnote">{date.split(" ").slice(-1)[0]}</EtaText>
               {day.full ? <Text variant="caption" className={selected ? "text-on-primary" : "text-ink-3"}>Full</Text> : null}
             </Pressable>
           );
@@ -580,7 +585,7 @@ function WindowEditor({
             style={{ minHeight: 60 }}
           >
             <View className="flex-1">
-              <Text variant="headline">{item.label}</Text>
+              <EtaText variant="headline">{item.label}</EtaText>
               <Text variant="footnote">{index === 0 ? "Earliest available" : "Open"}</Text>
             </View>
             <View className={`w-6 h-6 rounded-full items-center justify-center ${selected ? "bg-primary" : "border border-line"}`}>
@@ -653,15 +658,15 @@ function Done({ line, back, leaveBy, total }: { line: string; back: string; leav
         <Ionicons name="checkmark" size={48} color={colors.onPrimary} />
       </View>
       <Text variant="title1" className="mt-6">You're booked</Text>
-      <Text variant="body" className="mt-2 text-center">{line}</Text>
-      <Text variant="headline" className="mt-1">{back}</Text>
-      <View className="w-full mt-6 p-4 rounded-2xl bg-surface-2 flex-row">
+      <EtaText variant="body" className="mt-2 text-center">{line}</EtaText>
+      <EtaText variant="headline" className="mt-1">{back}</EtaText>
+      <View className="w-full mt-6 p-4 rounded-2xl bg-surface-2 flex-row flex-wrap">
         <Ionicons name="bag-handle" size={18} color={colors.primary} />
-        <Text variant="body" className="flex-1 ml-3">Leave your bags out by {leaveBy}.</Text>
+        <EtaText variant="body" className="flex-1 ml-3">Leave your bags out by {leaveBy}.</EtaText>
       </View>
-      <View className="w-full mt-3 p-4 rounded-2xl bg-surface-2 flex-row">
+      <View className="w-full mt-3 p-4 rounded-2xl bg-surface-2 flex-row flex-wrap">
         <Ionicons name="card" size={18} color={colors.primary} />
-        <Text variant="body" className="flex-1 ml-3">Estimated {total}. You're charged after WashHQ counts your bags.</Text>
+        <PriceText variant="body" className="flex-1 ml-3">Estimated {total}. You're charged after WashHQ counts your bags.</PriceText>
       </View>
     </View>
   );
