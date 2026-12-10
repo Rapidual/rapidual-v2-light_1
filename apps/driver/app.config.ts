@@ -25,7 +25,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: "com.rapidual.driver",
     adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#0A1124" },
-    permissions: ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "CAMERA"],
+    permissions: ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "CAMERA", "POST_NOTIFICATIONS"],
   },
   web: { bundler: "metro", output: "static", favicon: "./assets/favicon.png" },
   runtimeVersion: { policy: "appVersion" },
@@ -45,6 +45,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         isAndroidForegroundServiceEnabled: true,
       },
     ],
+    ["expo-notifications", { color: "#FF6B2C", defaultChannel: "default" }],
     ["@rnmapbox/maps", { RNMapboxMapsDownloadToken: process.env.MAPBOX_DOWNLOAD_TOKEN ?? "" }],
   ],
   experiments: { typedRoutes: true, tsconfigPaths: true },

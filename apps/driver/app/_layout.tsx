@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { supabaseConfigured } from "@/data/ops";
 import { useSession } from "@/store/session";
 import { useOps } from "@/store/manifest";
+import { usePushRegistration } from "@/lib/push";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -53,6 +54,7 @@ function useProtectedRoute() {
 export default function RootLayout() {
   useAuthBootstrap();
   useProtectedRoute();
+  usePushRegistration();
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.navy900 }}>
       <SafeAreaProvider>

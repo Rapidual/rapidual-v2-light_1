@@ -164,7 +164,19 @@ export async function markInboxRead(): Promise<void> {
 export async function savePushToken(token: string, platform: "ios" | "android" | "web"): Promise<void> {
   const uid = await currentUserId();
   if (!uid || !(await isLive())) return;
-  await supabase.from("push_tokens").upsert({ token, user_id: uid, platform, updated_at: new Date().toISOString() });
+  const { error } = await supabase.rpc("register_push_token", {
+    p_token: token,
+    p_platform: platform,
+    p_app: "consumer",
+  });
+  if (error) throw error;
+}
+
+export async function removePushToken(token: string): Promise<void> {
+  const uid = await currentUserId();
+  if (!uid || !(await isLive()) || token.length === 0) return;
+  const { error } = await supabase.rpc("unregister_push_token", { p_token: token });
+  if (error) throw error;
 }
 
 // ── History / impact / capacity ─────────────────────────────
