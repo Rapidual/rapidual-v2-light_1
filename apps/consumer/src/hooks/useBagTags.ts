@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { displayBagTags, fetchBagTags, type BagTag } from "@/lib/bags";
+import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,21 +18,28 @@ export function useBagTags(orderId: string, fallbackCount: number): BagTag[] {
     });
     if (!UUID.test(orderId)) return () => { cancelled = true; };
 
-    const channel: RealtimeChannel = supabase
-      .channel(`bags-${orderId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "bags", filter: `order_id=eq.${orderId}` },
-        () => {
+    let channel: RealtimeChannel | null = null;
+    void (async () => {
+      await authorizeRealtime();
+      if (cancelled) return;
+      // Private channels do not receive postgres_changes when public access is
+      // off. A trigger broadcasts { order_id } and this hook refetches the tags.
+      channel = supabase
+        .channel(`bags-${orderId}`, { config: { private: true } })
+        .on("broadcast", { event: "change" }, () => {
           void fetchBagTags(orderId).then((rows) => {
             if (rows && rows.length > 0) setTags(rows);
           });
-        },
-      )
-      .subscribe();
+        })
+        .subscribe();
+      if (cancelled) {
+        void supabase.removeChannel(channel);
+        channel = null;
+      }
+    })();
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [orderId, fallbackCount]);
 

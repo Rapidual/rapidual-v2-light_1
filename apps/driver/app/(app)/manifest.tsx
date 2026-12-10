@@ -1,13 +1,12 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Text, Card, Badge } from "@rapidual/ui";
-import { daysOfWeek, isRetailKind, timeOfDay } from "@rapidual/utils";
+import { daysOfWeek, isRetailKind, openRouteIdsForDriver, timeOfDay } from "@rapidual/utils";
 import type { ManifestStop } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
-import { useEffect } from "react";
 import { useManifest } from "@/store/manifest";
 import { signOut } from "@/lib/auth";
 import { DeskBar } from "@/components/DeskBar";
@@ -15,8 +14,8 @@ import { WASHHQ } from "@/mock/manifest";
 import { ManifestMap } from "@/components/map/ManifestMap";
 import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
-import { useDriverPosition, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
-import { useState } from "react";
+import { useDriverPosition, setActiveRoutes, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
+import { ocToday } from "@/lib/ocDate";
 
 const PARCEL_BLUE = "#85B7EB";
 
@@ -38,8 +37,9 @@ function meta(s: ManifestStop) {
 export default function Manifest() {
   const router = useRouter();
   const manifest = useManifest((s) => s.manifest);
+  const world = useManifest((s) => s.world);
+  const userId = useManifest((s) => s.userId);
   const hydrate = useManifest((s) => s.hydrate);
-  const live = useManifest((s) => s.live);
   const sample = useManifest((s) => s.sample);
   const setDesk = useManifest((s) => s.setDesk);
   useEffect(() => { setDesk("driver"); }, [setDesk]);
@@ -58,23 +58,31 @@ export default function Manifest() {
   const livePos = useDriverPosition();
   const driver = livePos ?? simulated;
   const [sharing, setSharing] = useState(false);
+  const routeIds = useMemo(
+    () => openRouteIdsForDriver(world.stops, userId, ocToday()),
+    [world.stops, userId],
+  );
 
   const toggleSharing = async () => {
     if (sharing) {
       await stopBackgroundLocation();
       setSharing(false);
     } else {
-      const ok = await startBackgroundLocation(manifest.routeId);
+      const ok = await startBackgroundLocation(routeIds);
       setSharing(ok);
     }
   };
+
+  useEffect(() => {
+    if (sharing) setActiveRoutes(routeIds);
+  }, [sharing, routeIds]);
 
   const day = useMemo(() => planFullDay(manifest), [manifest]);
   const remaining = useMemo(() => planRemaining(manifest, driver), [manifest, driver.lat, driver.lng]);
   const finishIso = new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString();
 
   // Publish live location so the customer's tracking screen moves in real time.
-  useDriverBroadcast(manifest.routeId, {
+  useDriverBroadcast(routeIds, {
     lat: driver.lat,
     lng: driver.lng,
     etaMinutes: remaining.durationMinutes,

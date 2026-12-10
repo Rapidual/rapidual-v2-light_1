@@ -106,12 +106,21 @@ timeline already renders that stage. Custody photos still upload to
 
 ## Live driver location (Realtime broadcast)
 
-The driver app publishes its position to a per-route **broadcast** channel
-(`route:{routeId}`); the consumer's tracking screen subscribes and moves the van
-marker live, showing a "Live GPS" badge + live ETA. Contract lives in
+The driver app publishes its position on a per-route **private** broadcast
+channel (`route:{routeId}`); the consumer's tracking screen subscribes and moves
+the van marker live, showing a "Live GPS" badge + live ETA. Contract lives in
 `@rapidual/shared` (`driverChannel`, `DRIVER_LOCATION_EVENT`,
-`DriverLocationPayload`). With no driver online, the consumer falls back to the
-local motion simulation automatically.
+`DriverLocationPayload`). Both apps set `config.private: true` and send the
+user access token. Realtime Authorization on `realtime.messages` lets only the
+assigned driver publish, and only that driver, customers with an active stop
+on the route, and admin or WashHQ staff receive. Order stage (`order-{orderId}`) and bag tags (`bags-{orderId}`) are private
+broadcasts published by database triggers. postgres_changes does not arrive on
+a private channel after public access is turned off. The customer, an assigned
+driver, and admin or WashHQ staff can join. Direct reads of `orders` and
+`bags` stay behind those tables' RLS. The apps do not publish on those topics. After migration `0008` is applied, turn off **Allow public
+access** under Realtime → Settings so a client that omits `private: true` is
+rejected. With no driver online, or if the join is denied, the consumer falls
+back to the local motion simulation.
 
 ## Closed-Loop Commerce (wardrobe)
 
