@@ -196,7 +196,7 @@ $$;
 
 -- One open row per PaymentIntent. A cleared row drops out of the index, so a
 -- later miss can be logged again.
-create unique index if not exists private.backend_errors_open_sweep_intent_uidx
+create unique index if not exists backend_errors_open_sweep_intent_uidx
   on private.backend_errors (intent_id)
   where source = 'stripe-sweep-abandoned-carts'
     and acknowledged_at is null;
