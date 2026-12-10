@@ -119,9 +119,14 @@ export default function Home() {
           onPress={() => open("review")}
         />
         <ImpactCard
-          status={impactStatus}
-          snapshot={impactStatus === "ready" ? snapshot : null}
-          onRetry={() => void hydrateImpact()}
+          state={
+            impactStatus === "ready" && snapshot
+              ? { status: "ok", data: snapshot }
+              : impactStatus === "error"
+                ? { status: "error" }
+                : { status: "loading" }
+          }
+          onRetry={() => void hydrateImpact(true)}
           onDetails={() => router.push("/impact")}
         />
       </BottomSheetScrollView>
