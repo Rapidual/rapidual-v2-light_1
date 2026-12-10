@@ -315,7 +315,7 @@ select is(
     from jsonb_array_elements(public.driver_earnings(public.oc_today(), public.oc_today())->'days') d,
          jsonb_array_elements(d->'tips') t
     where t->>'status' = 'charged'
-  ), 0),
+  ), 0)::int,
   700,
   'driver B sees only the return they delivered'
 );
