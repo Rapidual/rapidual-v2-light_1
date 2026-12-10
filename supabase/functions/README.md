@@ -56,7 +56,20 @@ Completed stops are ordered by `completed_at`, then `seq`. Store pickups with no
 
 Each of the combined, laundry-only, and retail-only routes starts and ends at the depot. Directions uses `mapbox/driving`, at most 25 coordinates per request, and the legs are summed. `NoRoute`, `NoSegment`, and any other Directions error mark the day `failed` with null meters. A zero is stored only when that route kind has no routable stops. `driver_id` is part of the primary key, so deleting a driver is `ON DELETE RESTRICT` (B-25). Drivers must be soft-deleted; a hard delete would be rejected rather than erase the measured miles.
 
-`pg_cron` is not installed in this repo, so migration 0021 does not schedule the job. Call it at 23:30 America/Los_Angeles with the service-role key:
+Migration 0022 schedules `compute-route-distances-nightly` for 23:30 America/Los_Angeles. pg_cron runs in GMT and hosted Supabase does not let a migration set `cron.timezone`, so the job is registered at both 06:30 and 07:30 UTC. `route_distances_cron_tick` posts only when the Los Angeles hour is 23, and the HTTP timeout is 60 seconds. A missing Vault secret or a null WashHQ depot inserts `route_distance_job_runs` with status `failed` and raises `compute-route-distances-nightly failed: <reason>`. Create the secrets once (placeholders shown; use the real project URL and the service-role key):
+
+```sql
+select vault.create_secret('https://YOUR_PROJECT.supabase.co', 'project_url');
+select vault.create_secret('YOUR_SERVICE_ROLE_KEY', 'route_distances_cron_key');
+```
+
+Rollback:
+
+```sql
+select cron.unschedule('compute-route-distances-nightly');
+```
+
+A manual call is the same empty POST:
 
 ```bash
 curl -X POST "$SUPABASE_URL/functions/v1/compute-route-distances" \

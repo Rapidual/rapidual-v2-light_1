@@ -122,7 +122,7 @@ What each one does:
 | `stripe-payment-methods` | Saved cards. |
 | `stripe-webhook` | Marks an order paid only when the event matches that order. |
 | `send-push`, `delete-account` | Push and account deletion. `send-push` refuses every call until the `PUSH_FN_SECRET` function secret is set. |
-| `compute-route-distances` | Measures one driver-day from completed stops. Needs `MAPBOX_SERVER_TOKEN`. Writes nothing until the WashHQ depot coordinates are set. Schedule it at 23:30 America/Los_Angeles; pg_cron is not installed here. |
+| `compute-route-distances` | Measures one driver-day from completed stops. Needs `MAPBOX_SERVER_TOKEN`. Writes nothing until the WashHQ depot coordinates are set. Migration 0022 schedules 23:30 America/Los_Angeles via two UTC ticks and a Los Angeles hour guard. Vault names: `project_url`, `route_distances_cron_key`. |
 
 `stripe-charge-bag` is retired (it returns 410). `stripe-subscribe` and `stripe-portal` are not deployed.
 
