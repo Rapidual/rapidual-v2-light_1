@@ -2,7 +2,7 @@
 -- mismatch rather than processed, and an unacknowledged row fails the cron check.
 
 begin;
-select plan(36);
+select plan(40);
 
 select has_table('private', 'backend_errors', 'backend_errors exists');
 select has_column('private', 'backend_errors', 'stripe_event_id', 'event id is stored');
@@ -64,22 +64,16 @@ select lives_ok(
   $test$
     do $guard$
     begin
-      if not exists (
-        select 1 from pg_policy
-        where polname = 'backend_errors_service_role'
-          and polrelid = 'private.backend_errors'::regclass
-      ) then
-        create policy backend_errors_service_role
-          on private.backend_errors
-          for all
-          to service_role
-          using (true)
-          with check (true);
-      end if;
+      drop policy if exists backend_errors_service_role on private.backend_errors;
+      create policy backend_errors_service_role
+        on private.backend_errors for all to service_role using (true) with check (true);
+      drop policy if exists backend_errors_service_role on private.backend_errors;
+      create policy backend_errors_service_role
+        on private.backend_errors for all to service_role using (true) with check (true);
     end
     $guard$
   $test$,
-  'the service_role policy can be created again'
+  'the service_role policy can be applied twice'
 );
 
 select is(public.raise_if_unacknowledged_backend_errors(), 0, 'an empty log does not fail the check');
@@ -245,6 +239,22 @@ begin
   insert into backend_cron_ok values (v_ok);
 end $$;
 select ok((select ok from backend_cron_ok), 'pg_cron raises when backend errors are unacknowledged');
+
+select is(public.requeue_stripe_event('evt_mismatch', 'ada'), true, 'a mismatch can be requeued by name');
+select is(
+  (select status from public.stripe_events where id = 'evt_mismatch'),
+  'failed',
+  'requeue makes the event replayable'
+);
+select is(
+  (select context->>'actor' from private.backend_errors where source = 'requeue_stripe_event'),
+  'ada',
+  'requeue logs who did it'
+);
+select ok(
+  (select acknowledged_at is not null from private.backend_errors where source = 'requeue_stripe_event'),
+  'a requeue audit row does not raise a new alert'
+);
 
 set local role authenticated;
 select throws_ok(

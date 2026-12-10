@@ -110,6 +110,12 @@ jobs:
           version: 2.72.7
       - name: Start local database
         run: supabase db start
+      - name: Migration 0013 applies a second time
+        run: |
+          db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -1)
+          test -n "$db"
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < supabase/migrations/0013_stripe_charge_rejects.sql
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc

@@ -75,21 +75,15 @@ revoke all on table private.backend_errors from public, anon, authenticated;
 grant select, insert, update, delete on table private.backend_errors to service_role;
 grant usage on schema private to service_role;
 
-do $$
-begin
-  if not exists (
-    select 1 from pg_policy
-    where polname = 'backend_errors_service_role'
-      and polrelid = 'private.backend_errors'::regclass
-  ) then
-    create policy backend_errors_service_role
-      on private.backend_errors
-      for all
-      to service_role
-      using (true)
-      with check (true);
-  end if;
-end $$;
+-- Drop then create so 0013 can be applied again. CREATE POLICY IF NOT EXISTS
+-- is not available on this Postgres.
+drop policy if exists backend_errors_service_role on private.backend_errors;
+create policy backend_errors_service_role
+  on private.backend_errors
+  for all
+  to service_role
+  using (true)
+  with check (true);
 
 create or replace function private.redact_sensitive(p_text text)
 returns text
@@ -379,6 +373,48 @@ $$;
 
 revoke all on function public.complete_stripe_event(text, uuid, text) from public, anon, authenticated;
 grant execute on function public.complete_stripe_event(text, uuid, text) to service_role;
+
+-- Service role only. Sets a mismatch event back to failed so the next Stripe
+-- delivery can claim it. The audit row is acknowledged so it does not page.
+create or replace function public.requeue_stripe_event(p_event_id text, p_actor text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id text;
+  v_actor text;
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'stripe events are service-role only' using errcode = '42501';
+  end if;
+  v_id := left(btrim(coalesce(p_event_id, '')), 255);
+  v_actor := left(btrim(private.redact_sensitive(coalesce(p_actor, ''))), 200);
+  if v_id = '' or v_actor = '' then
+    raise exception 'event id and actor are required' using errcode = '22023';
+  end if;
+
+  update public.stripe_events
+    set status = 'failed', updated_at = now()
+    where id = v_id and status = 'mismatch';
+  if not found then
+    return false;
+  end if;
+
+  insert into private.backend_errors (source, message, context, acknowledged_at)
+  values (
+    'requeue_stripe_event',
+    'mismatch requeued',
+    jsonb_build_object('stripe_event_id', v_id, 'actor', v_actor),
+    now()
+  );
+  return true;
+end;
+$$;
+
+revoke all on function public.requeue_stripe_event(text, text) from public, anon, authenticated;
+grant execute on function public.requeue_stripe_event(text, text) to service_role;
 
 create or replace function public.raise_if_unacknowledged_backend_errors()
 returns integer

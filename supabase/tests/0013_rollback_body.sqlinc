@@ -16,13 +16,12 @@ exception
     null;
 end $$;
 
-drop function if exists public.raise_if_unacknowledged_backend_errors();
+-- Leave private.backend_errors, record_backend_error, redact_sensitive, and
+-- raise_if_unacknowledged_backend_errors. 0016 and 0017 depend on the table
+-- and the writer. This rollback only removes the mismatch-specific objects.
+drop function if exists public.requeue_stripe_event(text, text);
 drop function if exists public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text);
-drop function if exists public.record_backend_error(text, text, text, jsonb);
-drop function if exists public.record_backend_error(text, text, jsonb);
 drop function if exists public.complete_stripe_event(text, uuid, text);
-drop function if exists private.redact_sensitive(text);
-drop table if exists private.backend_errors;
 
 update public.stripe_events set status = 'failed' where status = 'mismatch';
 

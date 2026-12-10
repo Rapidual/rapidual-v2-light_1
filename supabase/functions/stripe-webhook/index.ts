@@ -5,17 +5,24 @@ import {
   type ChargeRejectInput,
 } from "../../../packages/utils/src/chargeReject.ts";
 import { classifySucceededCharge } from "../../../packages/utils/src/webhookMismatch.ts";
-import { redactSensitiveText } from "../../../packages/utils/src/redact.ts";
 import {
+  MigrationNotAppliedError,
+  isRetryableQueryError,
+  noteCaughtWebhookError,
+  rpcMeansMigrationMissing,
+  walletSetupRecordsMismatch,
+} from "../../../packages/utils/src/webhookFailure.ts";
+import {
+  deliverStripeEvent,
   livemodeMatchesKey,
   parseStripeClaim,
   queryData,
-  webhookDelivery,
   type HandlerResult,
   type StripeEventOutcome,
 } from "../../../packages/utils/src/stripeEvents.ts";
 import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
 import { notifyCountedCharge, postCustomerPush } from "../../../packages/utils/src/charges.ts";
+import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
 
@@ -30,6 +37,11 @@ import { chargeView, setupView } from "../_shared/stripeView.ts";
 // mismatch is a duplicate and does not insert a second row. The order
 // update below is unchanged: a mismatch never marks it paid.
 // pg_cron raises while any backend error is unacknowledged.
+//
+// Deploy migration 0013_stripe_charge_rejects before this function. If that
+// migration is missing, the response is HTTP 500 and the body names 0013.
+// Stripe retries. A wallet SetupIntent with no laundry_setup kind is ignored
+// and writes no backend_errors row. RetryableQueryError is not logged.
 //
 // A card update does not clear payment_needed. Only a succeeded bag charge does.
 
@@ -53,11 +65,19 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const delivery = await webhookDelivery(event.id, event.type, stripeEventGate(), () => applyEventLogged(event));
+    const delivery = await deliverStripeEvent(event.id, event.type, stripeEventGate(), () => applyEventLogged(event));
     return jsonDelivery(delivery);
   } catch (e) {
-    console.error("stripe webhook failed", event.id);
-    await recordBackendError("stripe-webhook", e, { stripe_event_id: event.id, event_type: event.type });
+    if (e instanceof MigrationNotAppliedError) {
+      return jsonDelivery({ httpStatus: 500, applied: false, duplicate: false }, e.message);
+    }
+    if (!isRetryableQueryError(e)) {
+      console.error("stripe webhook failed", event.id);
+      await noteCaughtWebhookError(e, (message) => recordBackendError("stripe-webhook", message, {
+        stripe_event_id: event.id,
+        event_type: event.type,
+      }));
+    }
     return jsonDelivery({ httpStatus: 500, applied: false, duplicate: false });
   }
 });
@@ -85,11 +105,15 @@ function stripeEventGate() {
   };
 }
 
-function jsonDelivery(delivery: { httpStatus: 200 | 500; applied: boolean; duplicate: boolean }) {
+function jsonDelivery(
+  delivery: { httpStatus: 200 | 500; applied: boolean; duplicate: boolean },
+  error?: string,
+) {
   return new Response(JSON.stringify({
     received: true,
     applied: delivery.applied,
     duplicate: delivery.duplicate,
+    ...(error ? { error } : {}),
   }), {
     status: delivery.httpStatus,
     headers: { "Content-Type": "application/json" },
@@ -100,10 +124,10 @@ async function applyEventLogged(event: { id: string; type: string; data: { objec
   try {
     return await applyEvent(event);
   } catch (error) {
-    await recordBackendError("stripe-webhook", error, {
+    await noteCaughtWebhookError(error, (message) => recordBackendError("stripe-webhook", message, {
       stripe_event_id: event.id,
       event_type: event.type,
-    });
+    }));
     throw error;
   }
 }
@@ -115,8 +139,12 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
       metadata?: Record<string, string> | null;
     };
     const view = setupView(si);
-    if (view.metadata.kind !== "laundry_setup" || !view.metadata.order_id) {
-      return rejectCharge(event.id, "setup_intent.succeeded", view, "setup", view.metadata.order_id ?? null, "Unexpected setup", null);
+    // Wallet card saves create a SetupIntent with no metadata. They are not mismatches.
+    if (!walletSetupRecordsMismatch(view.metadata)) {
+      return { ok: false, outcome: "ignored" };
+    }
+    if (!view.metadata.order_id) {
+      return rejectCharge(event.id, "setup_intent.succeeded", view, "setup", null, "Missing order id", null);
     }
     const expected = await loadSetup(view.metadata.order_id);
     const decision = decideSetupIntent(view, expected);
@@ -157,7 +185,7 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
       customer: unknown; metadata?: Record<string, string> | null;
     };
     const view = chargeView(pi);
-    const kind = view.metadata.kind || "bags";
+    const kind = (view.metadata.kind || "").trim();
     return settle(event.id, kind, view);
   }
 
@@ -279,6 +307,7 @@ async function rejectCharge(
   try {
     const args = chargeRejectArgs(input);
     const { data, error } = await adminClient.rpc("record_stripe_mismatch", args);
+    if (rpcMeansMigrationMissing(error)) throw new MigrationNotAppliedError();
     if (error || !chargeRejectWasRecorded(data)) {
       console.error("stripe charge reject was not recorded", eventId);
       return acknowledgeChargeReject(false);
@@ -288,24 +317,6 @@ async function rejectCharge(
   } catch {
     console.error("stripe charge reject was not recorded", eventId);
     return acknowledgeChargeReject(false);
-  }
-}
-
-async function recordBackendError(
-  source: string,
-  error: unknown,
-  context: Record<string, string>,
-): Promise<void> {
-  try {
-    const message = redactSensitiveText(error instanceof Error ? error.message : "webhook failed");
-    const { error: writeError } = await adminClient.rpc("record_backend_error", {
-      p_source: source,
-      p_message: message,
-      p_context: context,
-    });
-    if (writeError) console.error("backend error was not recorded", source);
-  } catch {
-    console.error("backend error was not recorded", source);
   }
 }
 
