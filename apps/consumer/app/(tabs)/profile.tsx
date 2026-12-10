@@ -6,7 +6,6 @@ import { useRouter, type Href } from "expo-router";
 import { useSession } from "@/store/session";
 import { useLoyalty } from "@/store/loyalty";
 import { useImpact } from "@/store/impact";
-import { lifetimeSavings, currency } from "@rapidual/utils";
 import { signOut } from "@/lib/auth";
 
 const ROWS: { icon: keyof typeof Ionicons.glyphMap; label: string; href?: Href }[] = [
@@ -25,8 +24,16 @@ export default function Profile() {
   const router = useRouter();
   const user = useSession((s) => s.user);
   const points = useLoyalty((s) => s.points);
-  const impact = lifetimeSavings(useImpact((s) => s.bags));
+  const status = useImpact((s) => s.status);
+  const bagsWashed = useImpact((s) => s.snapshot?.bagsWashed);
   const name = (user?.user_metadata?.full_name as string | undefined) ?? user?.email ?? "Your account";
+  let impactLine = "Couldn't load your impact.";
+  if (status === "loading") impactLine = "Loading your impact.";
+  else if (status === "ready" && bagsWashed != null) {
+    impactLine = bagsWashed > 0
+      ? `${bagsWashed} bag${bagsWashed === 1 ? "" : "s"} washed at WashHQ`
+      : "No counted bags yet";
+  }
 
   return (
     <Screen scroll>
@@ -53,7 +60,7 @@ export default function Profile() {
           </View>
           <View className="flex-1 ml-3">
             <Text variant="heading" className="text-base">Your impact</Text>
-            <Text variant="caption" className="mt-0.5">{currency(impact.value)} saved · {impact.gallons.toLocaleString()} gal water</Text>
+            <Text variant="caption" className="mt-0.5">{impactLine}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
         </Card>

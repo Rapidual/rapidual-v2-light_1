@@ -58,12 +58,14 @@ Fill `apps/consumer/.env` (driver needs the Mapbox + Supabase values too):
 ```bash
 supabase login
 supabase link --project-ref <YOUR_PROJECT_REF>   # ref is in your project URL
-supabase db push   # applies migrations 0001 through 0005 (dispatch + bag custody)
+supabase db push   # applies migrations 0001 through 0006 (impact factors + null WashHQ depot)
 # optional starter data (demo OC route geometry — no plans, no fake utilization):
 psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQL editor
 ```
 
-`supabase db push` needs a direct Postgres connection (the database host and password from Project Settings → Database). If that port is blocked, run the migration SQL through the Management API SQL endpoint instead, in order from `0001` through `0005`.
+`supabase db push` needs a direct Postgres connection (the database host and password from Project Settings → Database). If that port is blocked, run the migration SQL through the Management API SQL endpoint instead, in order from `0001` through `0006`.
+
+`0006_impact.sql` inserts the WashHQ depot with null coordinates. Set `lat` and `lng` only after the real address is confirmed. Miles saved stay empty until then.
 
 `db push` creates `profiles` (auto-populated on signup via trigger), `routes`,
 `orders`, the retail catalog (`retail_products`), RLS policies, and the payment

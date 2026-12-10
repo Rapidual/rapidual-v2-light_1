@@ -15,6 +15,8 @@ import { createOrder } from "@/lib/orders";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
 import { presentSavePaymentMethod } from "@/lib/payments";
 import { createLaundryOrder, committedBagsFor, cancelOrder } from "@/data/repo";
+import { fetchAddresses, persistAddress } from "@/lib/addresses";
+import { isLive } from "@/lib/live";
 import { SavingsPanel } from "@/components/SavingsPanel";
 import { useRecurring } from "@/store/recurring";
 import { useLoyalty } from "@/store/loyalty";
@@ -31,6 +33,7 @@ export function ScheduleWizard() {
   const [addresses, setAddresses] = useState<Address[]>(MOCK_ADDRESSES);
   const [addressId, setAddressId] = useState<string | null>(MOCK_ADDRESSES[0]?.id ?? null);
   const [adding, setAdding] = useState(false);
+  const [addressError, setAddressError] = useState<string | null>(null);
   const [draft, setDraft] = useState({ label: "Home", line1: "", city: "", zip: "" });
 
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -53,6 +56,17 @@ export function ScheduleWizard() {
   const earnPoints = useLoyalty((s) => s.earn);
 
   const selectedAddress = addresses.find((a) => a.id === addressId) ?? null;
+
+  useEffect(() => {
+    let on = true;
+    (async () => {
+      const rows = await fetchAddresses();
+      if (!on || rows === null) return;
+      setAddresses(rows);
+      setAddressId((current) => (rows.some((a) => a.id === current) ? current : rows[0]?.id ?? null));
+    })();
+    return () => { on = false; };
+  }, []);
 
   const route = useMemo(() => {
     if (!selectedAddress) return null;
@@ -111,8 +125,9 @@ export function ScheduleWizard() {
     step === 2 ||
     step === 3;
 
-  const saveNewAddress = () => {
+  const saveNewAddress = async () => {
     if (!draft.line1 || !draft.city || !draft.zip) return;
+    setAddressError(null);
     const matched = matchRoutes(coords, OC_ROUTES, 100)[0]?.route;
     const addr: Address = {
       id: `addr_${Math.random().toString(36).slice(2, 7)}`,
@@ -125,8 +140,15 @@ export function ScheduleWizard() {
       lng: coords.lng,
       routeId: matched?.id,
     };
-    setAddresses((prev) => [...prev, addr]);
-    setAddressId(addr.id);
+    const live = await isLive();
+    const savedId = await persistAddress(addr);
+    if (live && !savedId) {
+      setAddressError("Couldn't save that address. Check the street, city, and ZIP, then try again.");
+      return;
+    }
+    const stored = savedId ? { ...addr, id: savedId } : addr;
+    setAddresses((prev) => [...prev, stored]);
+    setAddressId(stored.id);
     setAdding(false);
     setDraft({ label: "Home", line1: "", city: "", zip: "" });
   };
@@ -137,12 +159,26 @@ export function ScheduleWizard() {
     setPayError(null);
     // Save the pickup first, then a card. The bag charge happens after WashHQ
     // counts what actually went out — nothing is captured here.
+    let idForOrder = addressId;
+    if (selectedAddress && (await isLive())) {
+      const savedId = await persistAddress(selectedAddress);
+      if (!savedId) {
+        setPayError("Save a pickup address before scheduling.");
+        setSubmitting(false);
+        return;
+      }
+      idForOrder = savedId;
+      if (savedId !== selectedAddress.id) {
+        setAddresses((prev) => prev.map((a) => (a.id === selectedAddress.id ? { ...a, id: savedId } : a)));
+        setAddressId(savedId);
+      }
+    }
     const liveOrderId = await createLaundryOrder({
       bagCount,
       perBag: quote.effectivePerBag,
       scheduledForISO: selectedDate,
       routeId: route.id,
-      addressId: addressId ?? null,
+      addressId: idForOrder,
       preferences: { ...(prefs as unknown as Record<string, unknown>), rush, addons },
       rush,
       promoCode: charge.promoCode,
@@ -159,7 +195,7 @@ export function ScheduleWizard() {
       ? {
           id: liveOrderId,
           userId: "local",
-          addressId: addressId ?? "",
+          addressId: idForOrder ?? "",
           routeId: route.id,
           stage: "scheduled" as const,
           bagCount,
@@ -170,8 +206,8 @@ export function ScheduleWizard() {
           createdAt: now,
           updatedAt: now,
         }
-      : await createOrder({
-          addressId: addressId!,
+        : await createOrder({
+          addressId: idForOrder!,
           routeId: route.id,
           scheduledFor: selectedDate,
           bagCount,
@@ -304,7 +340,8 @@ export function ScheduleWizard() {
             <Text variant="caption" className="mb-4">
               We'll match this address to the nearest Rapidual route automatically.
             </Text>
-            <Button title="Save address" onPress={saveNewAddress} />
+            {addressError ? <Text className="text-danger text-sm mb-3">{addressError}</Text> : null}
+            <Button title="Save address" onPress={() => void saveNewAddress()} />
             <Button title="Cancel" variant="ghost" className="mt-1" onPress={() => setAdding(false)} />
           </View>
         )}
@@ -539,8 +576,6 @@ export function ScheduleWizard() {
             </Pressable>
 
             <SavingsPanel
-              bagCount={bagCount}
-              orderTotal={quote.total}
               promoCode={promoCode}
               setPromoCode={setPromoCode}
               applyPromo={applyPromo}

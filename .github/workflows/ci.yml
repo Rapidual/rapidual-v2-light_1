@@ -25,3 +25,17 @@ jobs:
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
+
+  # Local Postgres only. Do not pass --linked and do not set SUPABASE_ACCESS_TOKEN:
+  # this job must not touch the hosted project.
+  pgtap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.72.7
+      - name: Start local database
+        run: supabase db start
+      - name: pgTAP
+        run: supabase test db --local
