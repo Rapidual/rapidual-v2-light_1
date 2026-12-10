@@ -10,6 +10,8 @@
  * can both load it.
  */
 
+import { redactSensitiveText } from "./redact";
+
 export type StripeClaimOutcome = "claimed" | "duplicate" | "inflight";
 
 export interface StripeClaim {
@@ -18,10 +20,21 @@ export interface StripeClaim {
   lease: string | null;
 }
 
+/**
+ * settled: money is on the order. The event becomes processed.
+ * mismatch: the mismatch row is committed. The event becomes mismatch, not processed.
+ * ignored: not a charge we settle. The event becomes processed.
+ */
+export type StripeEventOutcome = "settled" | "mismatch" | "ignored";
+
 export interface StripeEventGate {
   claim(eventId: string, eventType: string): Promise<StripeClaim>;
-  /** Mark the lease processed. False means this caller no longer owns it. */
-  complete(eventId: string, lease: string): Promise<boolean>;
+  /**
+   * Mark the lease processed. False means this caller no longer owns it,
+   * or a rejected charge has no committed mismatch row.
+   * `outcome` is optional so an older gate still compiles. The webhook passes it.
+   */
+  complete(eventId: string, lease: string, outcome?: StripeEventOutcome): Promise<boolean>;
   /** Drop the lease so a later delivery can claim the same event id. */
   release(eventId: string, lease: string): Promise<void>;
 }
@@ -30,6 +43,12 @@ export interface HandlerResult {
   ok: boolean;
   /** Ask Stripe to retry. The lease is released and the event is not processed. */
   retry?: boolean;
+  /**
+   * Omitted on success means settled. Omitted on failure means ignored.
+   * payment_intent.succeeded and setup_intent.succeeded may be acknowledged
+   * only as settled or mismatch. A mismatch is not status processed.
+   */
+  outcome?: StripeEventOutcome;
 }
 
 export interface IdempotentDelivery {
@@ -78,7 +97,8 @@ export async function webhookDelivery(
   try {
     return await deliverStripeEvent(eventId, eventType, gate, handle);
   } catch (error) {
-    console.error("stripe webhook failed", eventId, error instanceof Error ? error.message : error);
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error("stripe webhook failed", eventId, redactSensitiveText(detail));
     return { httpStatus: 500, applied: false, duplicate: false };
   }
 }
@@ -104,6 +124,8 @@ export function parseStripeClaim(value: unknown): StripeClaim {
  * Duplicate (already processed) deliveries return 200 and do not call `handle`.
  * A lease still held by another worker returns 500 so Stripe retries later.
  * `handle` throwing, or returning `{ ok: false, retry: true }`, releases the lease.
+ * A succeeded charge that is neither settled nor a recorded mismatch releases
+ * the lease. A wallet setup acknowledged as ignored is processed.
  */
 export async function deliverStripeEvent(
   eventId: string,
@@ -125,8 +147,26 @@ export async function deliverStripeEvent(
       await gate.release(eventId, claim.lease);
       return { httpStatus: 500, applied: false, duplicate: false };
     }
-    const settled = await gate.complete(eventId, claim.lease);
+    const outcome: StripeEventOutcome = result.outcome ?? (result.ok ? "settled" : "ignored");
+    // A charge is processed only when it settled or the mismatch row is committed.
+    // A wallet SetupIntent is not a charge. ok + ignored marks that event processed.
+    const walletIgnored = eventType === "setup_intent.succeeded" && result.ok && outcome === "ignored";
+    if (
+      (eventType === "payment_intent.succeeded" || eventType === "setup_intent.succeeded") &&
+      outcome !== "settled" &&
+      outcome !== "mismatch" &&
+      !walletIgnored
+    ) {
+      await gate.release(eventId, claim.lease);
+      return { httpStatus: 500, applied: false, duplicate: false };
+    }
+    const settled = await gate.complete(eventId, claim.lease, outcome);
     if (!settled) {
+      try {
+        await gate.release(eventId, claim.lease);
+      } catch {
+        // The processing lease expires, so a later Stripe retry can claim it.
+      }
       return { httpStatus: 500, applied: false, duplicate: false };
     }
     return { httpStatus: 200, applied: result.ok, duplicate: false };

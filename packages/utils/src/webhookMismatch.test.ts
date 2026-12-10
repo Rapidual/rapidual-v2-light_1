@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import type { ExpectedOrderPayment, StripeChargeView } from "./billing";
+import { classifySucceededCharge } from "./webhookMismatch";
+
+function view(overrides: Partial<StripeChargeView> = {}): StripeChargeView {
+  return {
+    id: "pi_stored",
+    amount: 1800,
+    amountReceived: 1800,
+    currency: "usd",
+    customerId: "cus_owner",
+    metadata: { kind: "bags", order_id: "ord_1", user_id: "user_1" },
+    ...overrides,
+  };
+}
+
+function expected(overrides: Partial<ExpectedOrderPayment> = {}): ExpectedOrderPayment {
+  return {
+    orderId: "ord_1",
+    userId: "user_1",
+    expectedAmountCents: 1800,
+    paymentIntentId: "pi_stored",
+    stripeCustomerId: "cus_owner",
+    alreadySettled: false,
+    ...overrides,
+  };
+}
+
+describe("classifySucceededCharge", () => {
+  it("W1 settles a matching charge and does not call it a mismatch", () => {
+    expect(classifySucceededCharge({
+      kind: "bags",
+      orderId: "ord_1",
+      view: view(),
+      expected: expected(),
+    }).action).toBe("settle");
+  });
+
+  it("W2 records an amount mismatch and does not settle", () => {
+    const result = classifySucceededCharge({
+      kind: "bags",
+      orderId: "ord_1",
+      view: view({ amount: 1552, amountReceived: 1552 }),
+      expected: expected(),
+    });
+    expect(result).toMatchObject({
+      action: "mismatch",
+      reason: "Charge amount does not match the order",
+      expectedAmountCents: 1800,
+    });
+  });
+
+  it("W3 records an amount_received mismatch", () => {
+    const result = classifySucceededCharge({
+      kind: "cart",
+      orderId: "ord_1",
+      view: view({ amountReceived: 100, metadata: { kind: "cart", retail_order_id: "ord_1", user_id: "user_1" } }),
+      expected: expected(),
+    });
+    expect(result.reason).toBe("Amount received does not match the order");
+  });
+
+  it("W4 records a currency mismatch", () => {
+    const result = classifySucceededCharge({
+      kind: "bags",
+      orderId: "ord_1",
+      view: view({ currency: "eur" }),
+      expected: expected(),
+    });
+    expect(result.reason).toBe("Unexpected currency");
+  });
+
+  it("W5 records an unknown order", () => {
+    const result = classifySucceededCharge({
+      kind: "bags",
+      orderId: "ord_missing",
+      view: view(),
+      expected: null,
+    });
+    expect(result).toMatchObject({ action: "mismatch", reason: "Order not found", orderId: "ord_missing" });
+  });
+
+  it("W6 records a PaymentIntent id mismatch", () => {
+    const result = classifySucceededCharge({
+      kind: "tip",
+      orderId: "ord_1",
+      view: view({ id: "pi_other", amount: 500, amountReceived: 500, metadata: { kind: "tip", order_id: "ord_1", user_id: "user_1" } }),
+      expected: expected({ expectedAmountCents: 500, paymentIntentId: "pi_stored" }),
+    });
+    expect(result.reason).toBe("PaymentIntent does not match the one stored for this order");
+  });
+
+  it("W7 records a customer mismatch", () => {
+    const result = classifySucceededCharge({
+      kind: "bags",
+      orderId: "ord_1",
+      view: view({ customerId: "cus_other" }),
+      expected: expected(),
+    });
+    expect(result.reason).toBe("Charge customer does not match the order's Stripe customer");
+  });
+
+  it("W8 records a cart event with no retail order id", () => {
+    const result = classifySucceededCharge({
+      kind: "cart",
+      orderId: null,
+      view: view({ metadata: { kind: "cart" } }),
+      expected: null,
+    });
+    expect(result).toMatchObject({ action: "mismatch", kind: "cart", reason: "Missing retail order id" });
+  });
+
+  it("does not open a mismatch row for an already settled charge", () => {
+    expect(classifySucceededCharge({
+      kind: "bags",
+      orderId: "ord_1",
+      view: view(),
+      expected: expected({ alreadySettled: true }),
+    }).action).toBe("already_settled");
+  });
+
+  it("records an unknown payment kind instead of settling", () => {
+    const result = classifySucceededCharge({
+      kind: "subscription",
+      orderId: "ord_1",
+      view: view({ metadata: { kind: "subscription", order_id: "ord_1" } }),
+      expected: expected(),
+    });
+    expect(result).toMatchObject({ action: "mismatch", kind: "unknown", reason: "Unknown payment kind" });
+  });
+});
