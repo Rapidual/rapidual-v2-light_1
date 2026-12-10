@@ -141,7 +141,7 @@ set local search_path = public, extensions;
 
 select dblink_connect(
   'holder',
-  format('host=127.0.0.1 dbname=%s user=%s password=postgres', current_database(), current_user)
+  'dbname=' || current_database() || ' user=supabase_admin password=postgres'
 );
 select locked from dblink('holder', 'select pg_try_advisory_lock(4815162342)') as t(locked boolean);
 
