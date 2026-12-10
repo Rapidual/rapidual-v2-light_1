@@ -81,6 +81,8 @@ begin
 end;
 $$;
 
+revoke all on function public.post_push_http(jsonb) from public, anon, authenticated;
+
 -- The insert is outside the exception block, so a failed post does not
 -- discard the row. The trigger sets push.source before calling this.
 create or replace function public.dispatch_push(
@@ -100,6 +102,7 @@ declare
   v_state text;
   v_msg text;
   v_source text;
+  v_id bigint;
 begin
   insert into public.push_dispatches (dedupe_key, user_id, event, facts, icon, url)
   values (p_dedupe, p_user, p_event, p_facts, p_icon, p_url)
@@ -110,16 +113,25 @@ begin
   end if;
 
   begin
-    update public.push_dispatches
-      set request_id = public.post_push_http(jsonb_build_object(
-        'userId', p_user,
-        'dedupeKey', p_dedupe,
-        'event', p_event,
-        'facts', coalesce(p_facts, '{}'::jsonb),
-        'icon', p_icon,
-        'url', p_url
-      ))
-      where dedupe_key = p_dedupe;
+    v_id := public.post_push_http(jsonb_build_object(
+      'userId', p_user,
+      'dedupeKey', p_dedupe,
+      'event', p_event,
+      'facts', coalesce(p_facts, '{}'::jsonb),
+      'icon', p_icon,
+      'url', p_url
+    ));
+    if v_id is null then
+      update public.push_dispatches
+        set attempt_count = 1,
+            next_attempt_at = now() + interval '1 minute',
+            last_error = 'push target is not configured'
+        where dedupe_key = p_dedupe;
+    else
+      update public.push_dispatches
+        set request_id = v_id
+        where dedupe_key = p_dedupe;
+    end if;
   exception
     when others then
       v_state := sqlstate;
@@ -188,6 +200,14 @@ begin
       'icon', 'notifications',
       'url', p_url
     ));
+    if v_id is null then
+      update public.push_dispatches
+        set attempt_count = 1,
+            next_attempt_at = now() + interval '1 minute',
+            last_error = 'push target is not configured'
+        where dedupe_key = p_dedupe;
+      return jsonb_build_object('ok', true, 'queued', true, 'retry', true, 'dedupe_key', p_dedupe);
+    end if;
     update public.push_dispatches
       set request_id = v_id
       where dedupe_key = p_dedupe;
@@ -209,6 +229,58 @@ $$;
 revoke all on function public.enqueue_customer_push(uuid, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.enqueue_customer_push(uuid, text, text, text, text, text) to service_role;
 
+-- One place writes the dead-letter row and acknowledges it. Operators
+-- acknowledge push_dispatches.dead_acknowledged_at, not this row.
+create or replace function private.fail_push_attempt(
+  p_dedupe text,
+  p_attempt int,
+  p_message text,
+  p_sqlstate text,
+  p_nonretry boolean
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_msg text := left(coalesce(nullif(btrim(p_message), ''), 'push failed'), 500);
+  v_err bigint;
+begin
+  if p_nonretry or p_attempt >= 5 then
+    update public.push_dispatches
+      set attempt_count = p_attempt,
+          dead_at = now(),
+          next_attempt_at = null,
+          request_id = null,
+          last_error = v_msg
+      where dedupe_key = p_dedupe
+        and dead_at is null;
+    if not found then
+      return;
+    end if;
+    v_err := public.record_backend_error(
+      'flush_push_outbox', v_msg, nullif(left(coalesce(p_sqlstate, ''), 16), ''),
+      jsonb_build_object('dedupe_key', p_dedupe, 'dead', true)
+    );
+    update private.backend_errors
+      set acknowledged_at = now()
+      where id = v_err;
+    return;
+  end if;
+
+  update public.push_dispatches
+    set attempt_count = p_attempt,
+        next_attempt_at = now() + (interval '1 minute' * power(2, greatest(p_attempt - 1, 0))),
+        request_id = null,
+        last_error = v_msg
+    where dedupe_key = p_dedupe
+      and dead_at is null;
+end;
+$$;
+
+revoke all on function private.fail_push_attempt(text, integer, text, text, boolean)
+  from public, anon, authenticated, service_role;
+
 -- -1 means another run holds the lock and this one did nothing.
 create or replace function public.flush_push_outbox_work()
 returns integer
@@ -223,24 +295,101 @@ declare
   v_state text;
   v_msg text;
   v_next int;
-  v_err bigint;
+  v_status int;
+  v_timed_out boolean;
+  v_http_error text;
 begin
   if not pg_try_advisory_lock(4815162342) then
     return -1;
   end if;
 
   begin
+    -- A queued request is not done until send-push answers. 4xx stops, except
+    -- 408 and 429. 5xx and a timeout use the same backoff as a thrown post.
     for v_row in
       select *
       from public.push_dispatches
       where dead_at is null
         and delivered_at is null
+        and request_id is not null
+        and push_attempted_at is null
+      order by created_at
+      for update skip locked
+    loop
+      select r.status_code, r.timed_out, r.error_msg
+        into v_status, v_timed_out, v_http_error
+      from net._http_response r
+      where r.id = v_row.request_id
+      order by r.created desc
+      limit 1;
+      if not found then
+        continue;
+      end if;
+
+      if coalesce(v_timed_out, false) then
+        if v_row.attempt_count > 0 and v_row.next_attempt_at is not null then
+          update public.push_dispatches
+            set request_id = null,
+                last_error = 'send-push timed out'
+            where dedupe_key = v_row.dedupe_key
+              and dead_at is null;
+        else
+          perform private.fail_push_attempt(v_row.dedupe_key, v_row.attempt_count + 1, 'send-push timed out', null, false);
+        end if;
+      elsif v_status >= 400 and v_status < 500 and v_status not in (408, 429) then
+        perform private.fail_push_attempt(
+          v_row.dedupe_key,
+          greatest(v_row.attempt_count, 1),
+          'send-push HTTP ' || v_status::text,
+          null,
+          true
+        );
+      elsif v_status >= 200 and v_status < 300 then
+        if v_row.attempt_count = 0
+           and v_row.push_attempted_at is null
+           and v_row.not_before is not null
+           and v_row.not_before <= now() then
+          update public.push_dispatches
+            set attempt_count = 1,
+                next_attempt_at = now() + interval '1 minute',
+                request_id = null
+            where dedupe_key = v_row.dedupe_key
+              and dead_at is null;
+        else
+          update public.push_dispatches
+            set request_id = null
+            where dedupe_key = v_row.dedupe_key
+              and dead_at is null;
+        end if;
+      elsif v_row.attempt_count > 0 and v_row.next_attempt_at is not null then
+        update public.push_dispatches
+          set request_id = null,
+              last_error = left(coalesce(nullif(btrim(v_http_error), ''), 'send-push HTTP ' || coalesce(v_status::text, 'none')), 500)
+          where dedupe_key = v_row.dedupe_key
+            and dead_at is null;
+      else
+        perform private.fail_push_attempt(
+          v_row.dedupe_key,
+          v_row.attempt_count + 1,
+          coalesce(nullif(btrim(v_http_error), ''), 'send-push HTTP ' || coalesce(v_status::text, 'none')),
+          null,
+          false
+        );
+      end if;
+    end loop;
+
+    for v_row in
+      select *
+      from public.push_dispatches
+      where dead_at is null
+        and delivered_at is null
+        and push_attempted_at is null
+        and request_id is null
         and (
           (next_attempt_at is not null and next_attempt_at <= now())
           or (
             not_before is not null
             and not_before <= now()
-            and push_attempted_at is null
             and next_attempt_at is null
           )
         )
@@ -258,38 +407,26 @@ begin
           'icon', v_row.icon,
           'url', v_row.url
         ));
-        update public.push_dispatches
-          set request_id = coalesce(v_id, request_id),
-              next_attempt_at = null
-          where dedupe_key = v_row.dedupe_key;
-        v_count := v_count + 1;
+        v_next := v_row.attempt_count + 1;
+        if v_id is null then
+          perform private.fail_push_attempt(v_row.dedupe_key, v_next, 'push target is not configured', null, false);
+        elsif v_next >= 5 then
+          perform private.fail_push_attempt(v_row.dedupe_key, v_next, 'push was not accepted after 5 attempts', null, true);
+        else
+          -- Count the post and wait out the backoff. A released quiet-hours
+          -- row is not eligible again on the next minute.
+          update public.push_dispatches
+            set request_id = v_id,
+                attempt_count = v_next,
+                next_attempt_at = now() + (interval '1 minute' * power(2, greatest(v_next - 1, 0)))
+            where dedupe_key = v_row.dedupe_key;
+          v_count := v_count + 1;
+        end if;
       exception
         when others then
           v_state := sqlstate;
           v_msg := left(sqlerrm, 500);
-          v_next := v_row.attempt_count + 1;
-          if v_next >= 5 then
-            update public.push_dispatches
-              set attempt_count = v_next,
-                  dead_at = now(),
-                  next_attempt_at = null,
-                  last_error = v_msg
-              where dedupe_key = v_row.dedupe_key;
-            v_err := public.record_backend_error(
-              'flush_push_outbox', v_msg, v_state,
-              jsonb_build_object('dedupe_key', v_row.dedupe_key, 'dead', true)
-            );
-            -- Already acknowledged. The open alert is dead_acknowledged_at.
-            update private.backend_errors
-              set acknowledged_at = now()
-              where id = v_err;
-          else
-            update public.push_dispatches
-              set attempt_count = v_next,
-                  next_attempt_at = now() + (interval '1 minute' * power(2, greatest(v_next - 1, 0))),
-                  last_error = v_msg
-              where dedupe_key = v_row.dedupe_key;
-          end if;
+          perform private.fail_push_attempt(v_row.dedupe_key, v_row.attempt_count + 1, v_msg, v_state, false);
       end;
     end loop;
 
@@ -335,7 +472,9 @@ end;
 $$;
 
 revoke all on function public.flush_push_outbox_work() from public, anon, authenticated;
+revoke all on function public.flush_queued_pushes() from public, anon, authenticated;
 revoke all on function public.raise_if_push_dead() from public, anon, authenticated;
+revoke all on function public.dispatch_push(uuid, text, text, jsonb, text, text) from public, anon, authenticated;
 
 -- Name the trigger on the error row. The insert in dispatch_push is already
 -- outside the post's exception block, so this setting is not rolled back.
@@ -486,6 +625,10 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.enqueue_laundry_status_push() from public, anon, authenticated;
+revoke all on function public.enqueue_retail_status_push() from public, anon, authenticated;
+revoke all on function public.enqueue_stop_assignment_push() from public, anon, authenticated;
 
 do $$
 begin

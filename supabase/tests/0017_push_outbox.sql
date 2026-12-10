@@ -2,7 +2,51 @@
 -- and the fifth failure is a dead letter the run reports.
 
 begin;
-select plan(19);
+select plan(55);
+
+set local role anon;
+select throws_ok(
+  $$ select public.post_push_http('{}'::jsonb) $$,
+  '42501',
+  'permission denied for function post_push_http',
+  'anon cannot call post_push_http'
+);
+reset role;
+set local role authenticated;
+select throws_ok(
+  $$ select public.post_push_http('{}'::jsonb) $$,
+  '42501',
+  'permission denied for function post_push_http',
+  'authenticated cannot call post_push_http'
+);
+reset role;
+
+select ok(not has_function_privilege('anon', 'public.dispatch_push(uuid, text, text, jsonb, text, text)', 'execute') and not has_function_privilege('authenticated', 'public.dispatch_push(uuid, text, text, jsonb, text, text)', 'execute'), 'anon and authenticated cannot call dispatch_push');
+select ok(not has_function_privilege('anon', 'public.enqueue_customer_push(uuid, text, text, text, text, text)', 'execute') and not has_function_privilege('authenticated', 'public.enqueue_customer_push(uuid, text, text, text, text, text)', 'execute'), 'anon and authenticated cannot call enqueue_customer_push');
+select ok(not has_function_privilege('anon', 'public.flush_push_outbox_work()', 'execute') and not has_function_privilege('authenticated', 'public.flush_push_outbox_work()', 'execute'), 'anon and authenticated cannot call flush_push_outbox_work');
+select ok(not has_function_privilege('anon', 'public.flush_queued_pushes()', 'execute') and not has_function_privilege('authenticated', 'public.flush_queued_pushes()', 'execute'), 'anon and authenticated cannot call flush_queued_pushes');
+select ok(not has_function_privilege('anon', 'public.raise_if_push_dead()', 'execute') and not has_function_privilege('authenticated', 'public.raise_if_push_dead()', 'execute'), 'anon and authenticated cannot call raise_if_push_dead');
+select ok(not has_function_privilege('anon', 'public.enqueue_laundry_status_push()', 'execute') and not has_function_privilege('authenticated', 'public.enqueue_laundry_status_push()', 'execute'), 'anon and authenticated cannot call enqueue_laundry_status_push');
+select ok(not has_function_privilege('anon', 'public.enqueue_retail_status_push()', 'execute') and not has_function_privilege('authenticated', 'public.enqueue_retail_status_push()', 'execute'), 'anon and authenticated cannot call enqueue_retail_status_push');
+select ok(not has_function_privilege('anon', 'public.enqueue_stop_assignment_push()', 'execute') and not has_function_privilege('authenticated', 'public.enqueue_stop_assignment_push()', 'execute'), 'anon and authenticated cannot call enqueue_stop_assignment_push');
+select ok(not has_function_privilege('anon', 'private.fail_push_attempt(text, integer, text, text, boolean)', 'execute') and not has_function_privilege('authenticated', 'private.fail_push_attempt(text, integer, text, text, boolean)', 'execute'), 'anon and authenticated cannot call fail_push_attempt');
+select ok(not has_function_privilege('anon', 'public.record_backend_error(text, text, text, jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.record_backend_error(text, text, text, jsonb)', 'execute'), 'anon and authenticated cannot call record_backend_error');
+select ok(not has_function_privilege('anon', 'public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text)', 'execute') and not has_function_privilege('authenticated', 'public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text)', 'execute'), 'anon and authenticated cannot call record_stripe_mismatch');
+select ok(not has_function_privilege('anon', 'public.claim_stripe_event(text, text)', 'execute') and not has_function_privilege('authenticated', 'public.claim_stripe_event(text, text)', 'execute'), 'anon and authenticated cannot call claim_stripe_event');
+select ok(not has_function_privilege('anon', 'public.complete_stripe_event(text, uuid, text)', 'execute') and not has_function_privilege('authenticated', 'public.complete_stripe_event(text, uuid, text)', 'execute'), 'anon and authenticated cannot call complete_stripe_event');
+select ok(not has_function_privilege('anon', 'public.requeue_stripe_event(text, text)', 'execute') and not has_function_privilege('authenticated', 'public.requeue_stripe_event(text, text)', 'execute'), 'anon and authenticated cannot call requeue_stripe_event');
+select ok(not has_function_privilege('anon', 'public.raise_if_unacknowledged_backend_errors()', 'execute') and not has_function_privilege('authenticated', 'public.raise_if_unacknowledged_backend_errors()', 'execute'), 'anon and authenticated cannot call raise_if_unacknowledged_backend_errors');
+select ok(not has_function_privilege('anon', 'private.redact_sensitive(text)', 'execute') and not has_function_privilege('authenticated', 'private.redact_sensitive(text)', 'execute'), 'anon and authenticated cannot call redact_sensitive');
+select ok(not has_function_privilege('anon', 'public.transition_laundry_payment(uuid, text, text)', 'execute') and not has_function_privilege('authenticated', 'public.transition_laundry_payment(uuid, text, text)', 'execute'), 'anon and authenticated cannot call transition_laundry_payment');
+select ok(not has_function_privilege('anon', 'public.settle_bag_charge(uuid, text, text, uuid)', 'execute') and not has_function_privilege('authenticated', 'public.settle_bag_charge(uuid, text, text, uuid)', 'execute'), 'anon and authenticated cannot call settle_bag_charge');
+select ok(not has_function_privilege('anon', 'public.claim_due_laundry_retry(timestamp with time zone, text)', 'execute') and not has_function_privilege('authenticated', 'public.claim_due_laundry_retry(timestamp with time zone, text)', 'execute'), 'anon and authenticated cannot call claim_due_laundry_retry');
+select ok(not has_function_privilege('anon', 'public.claim_due_laundry_retry(timestamp with time zone)', 'execute') and not has_function_privilege('authenticated', 'public.claim_due_laundry_retry(timestamp with time zone)', 'execute'), 'anon and authenticated cannot call the old claim_due_laundry_retry');
+select ok(not has_function_privilege('anon', 'public.commit_laundry_retry_attempt(uuid)', 'execute') and not has_function_privilege('authenticated', 'public.commit_laundry_retry_attempt(uuid)', 'execute'), 'anon and authenticated cannot call commit_laundry_retry_attempt');
+select ok(not has_function_privilege('anon', 'public.release_laundry_retry_lease(uuid)', 'execute') and not has_function_privilege('authenticated', 'public.release_laundry_retry_lease(uuid)', 'execute'), 'anon and authenticated cannot call release_laundry_retry_lease');
+select ok(not has_function_privilege('anon', 'public.claim_laundry_payment(uuid, integer, integer)', 'execute') and not has_function_privilege('authenticated', 'public.claim_laundry_payment(uuid, integer, integer)', 'execute'), 'anon and authenticated cannot call claim_laundry_payment');
+select ok(not has_function_privilege('anon', 'public.due_laundry_charge_retries(timestamp with time zone)', 'execute') and not has_function_privilege('authenticated', 'public.due_laundry_charge_retries(timestamp with time zone)', 'execute'), 'anon and authenticated cannot call due_laundry_charge_retries');
+select ok(not has_function_privilege('anon', 'public.payments_enforce_transition()', 'execute') and not has_function_privilege('authenticated', 'public.payments_enforce_transition()', 'execute'), 'anon and authenticated cannot call payments_enforce_transition');
+select ok(not has_function_privilege('anon', 'public.protect_laundry_retry_lease()', 'execute') and not has_function_privilege('authenticated', 'public.protect_laundry_retry_lease()', 'execute'), 'anon and authenticated cannot call protect_laundry_retry_lease');
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -156,6 +200,104 @@ select is(
   (select schedule || ' ' || command from cron.job where jobname = 'push-dead-letters'),
   '* * * * * select public.raise_if_push_dead()',
   'a second cron job raises when a dead letter is already stored'
+);
+
+create temp table push_posts (n int);
+insert into push_posts values (0);
+delete from net._http_response where id in (77001, 88101, 88102, 88103, 88104, 88105, 88106);
+create or replace function public.post_push_http(p_body jsonb)
+returns bigint
+language plpgsql
+as $$
+begin
+  update push_posts set n = n + 1;
+  if p_body->>'dedupeKey' like '%:null-target' then
+    return null;
+  end if;
+  return 77001;
+end;
+$$;
+
+insert into public.push_dispatches (dedupe_key, user_id, event, not_before, attempt_count)
+values (
+  'laundry:quiet:released',
+  'f17f17f1-7f17-4171-8171-171717171717',
+  'laundry.picked_up',
+  now() - interval '1 hour',
+  0
+);
+select public.flush_push_outbox_work();
+select public.flush_push_outbox_work();
+select ok(
+  (select n = 1 from push_posts)
+    and (select attempt_count = 1 and next_attempt_at > now() and request_id = 77001
+         from public.push_dispatches where dedupe_key = 'laundry:quiet:released'),
+  'a released quiet-hours row is counted and is not posted again the next minute'
+);
+
+insert into public.push_dispatches (dedupe_key, user_id, event, next_attempt_at, attempt_count)
+values (
+  'laundry:null-target',
+  'f17f17f1-7f17-4171-8171-171717171717',
+  'laundry.picked_up',
+  now() - interval '1 minute',
+  0
+);
+select public.flush_push_outbox_work();
+select ok(
+  (select attempt_count = 1 and next_attempt_at > now() and request_id is null and dead_at is null
+     from public.push_dispatches where dedupe_key = 'laundry:null-target'),
+  'a push with no target is a failed attempt, not a dropped retry'
+);
+
+insert into net._http_response (id, status_code, timed_out) values
+  (88101, 500, false),
+  (88102, 400, false),
+  (88103, 408, false),
+  (88104, 429, false),
+  (88105, null, true),
+  (88106, 200, false);
+insert into public.push_dispatches (dedupe_key, user_id, event, request_id, attempt_count, not_before) values
+  ('laundry:http-500', 'f17f17f1-7f17-4171-8171-171717171717', 'laundry.picked_up', 88101, 0, null),
+  ('laundry:http-400', 'f17f17f1-7f17-4171-8171-171717171717', 'laundry.picked_up', 88102, 0, null),
+  ('laundry:http-408', 'f17f17f1-7f17-4171-8171-171717171717', 'laundry.picked_up', 88103, 0, null),
+  ('laundry:http-429', 'f17f17f1-7f17-4171-8171-171717171717', 'laundry.picked_up', 88104, 0, null),
+  ('laundry:http-timeout', 'f17f17f1-7f17-4171-8171-171717171717', 'laundry.picked_up', 88105, 0, null),
+  ('laundry:http-200', 'f17f17f1-7f17-4171-8171-171717171717', 'laundry.picked_up', 88106, 0, now() - interval '1 hour');
+select public.flush_push_outbox_work();
+select ok(
+  (select attempt_count = 1 and next_attempt_at > now() and dead_at is null and request_id is null
+     from public.push_dispatches where dedupe_key = 'laundry:http-500'),
+  'a send-push 500 is retried with backoff'
+);
+select ok(
+  (select dead_at is not null
+     and (select count(*)::int from private.backend_errors
+            where source = 'flush_push_outbox'
+              and context->>'dedupe_key' = 'laundry:http-400'
+              and acknowledged_at is not null) = 1
+     from public.push_dispatches where dedupe_key = 'laundry:http-400'),
+  'a send-push 400 is dead-lettered once and not retried'
+);
+select ok(
+  (select attempt_count = 1 and next_attempt_at > now() and dead_at is null
+     from public.push_dispatches where dedupe_key = 'laundry:http-408'),
+  'a send-push 408 is retried'
+);
+select ok(
+  (select attempt_count = 1 and next_attempt_at > now() and dead_at is null
+     from public.push_dispatches where dedupe_key = 'laundry:http-429'),
+  'a send-push 429 is retried'
+);
+select ok(
+  (select attempt_count = 1 and next_attempt_at > now() and dead_at is null
+     from public.push_dispatches where dedupe_key = 'laundry:http-timeout'),
+  'a send-push timeout is retried with backoff'
+);
+select ok(
+  (select attempt_count = 1 and next_attempt_at > now() and dead_at is null and request_id is null
+     from public.push_dispatches where dedupe_key = 'laundry:http-200'),
+  'an accepted quiet-hours response is counted and backed off'
 );
 
 select lives_ok($$ create extension if not exists dblink $$, 'dblink is available for the overlap test');

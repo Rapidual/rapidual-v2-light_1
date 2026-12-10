@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   acknowledgeChargeReject,
+  bagAckEnqueuesCountedPush,
   bagSettleNeedsMismatch,
   chargeRejectArgs,
   chargeRejectWasRecorded,
@@ -171,6 +172,30 @@ describe("a succeeded-charge reject", () => {
     expect(recorded).toEqual(["evt_race"]);
     expect(deliveries.filter((delivery) => delivery.duplicate || delivery.httpStatus === 500)).toHaveLength(7);
     expect(gate.rows.get("evt_race")?.status).toBe("mismatch");
+  });
+
+  it("enqueues the counted-charge push when a settled bag charge is redelivered", async () => {
+    expect(bagAckEnqueuesCountedPush({ kind: "bags", action: "already_settled" })).toBe(true);
+    expect(bagAckEnqueuesCountedPush({ kind: "bags", alreadySettled: true })).toBe(true);
+    expect(bagAckEnqueuesCountedPush({ kind: "bags", action: "settle" })).toBe(true);
+    expect(bagAckEnqueuesCountedPush({ kind: "tip", action: "already_settled" })).toBe(false);
+    expect(bagAckEnqueuesCountedPush({ kind: "bags", action: "mismatch" })).toBe(false);
+    const gate = memoryGate();
+    const enqueued: string[] = [];
+    const delivery = await deliverStripeEvent(
+      "evt_recount",
+      "payment_intent.succeeded",
+      gate,
+      async () => {
+        if (bagAckEnqueuesCountedPush({ kind: "bags", action: "already_settled" })) {
+          enqueued.push("laundry:order:counted:pi_recount");
+        }
+        return { ok: true, outcome: "settled" };
+      },
+    );
+    expect(enqueued).toEqual(["laundry:order:counted:pi_recount"]);
+    expect(delivery).toEqual({ httpStatus: 200, applied: true, duplicate: false });
+    expect(gate.rows.get("evt_recount")?.status).toBe("processed");
   });
 
   it("records a missing laundry order as a mismatch instead of asking Stripe to retry", async () => {

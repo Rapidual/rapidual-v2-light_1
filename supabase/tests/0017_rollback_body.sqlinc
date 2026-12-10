@@ -9,6 +9,7 @@ drop function if exists public.raise_if_push_dead();
 drop function if exists public.flush_push_outbox_work();
 drop function if exists public.enqueue_customer_push(uuid, text, text, text, text, text);
 drop function if exists public.post_push_http(jsonb);
+drop function if exists private.fail_push_attempt(text, integer, text, text, boolean);
 
 alter table public.push_dispatches drop column if exists attempt_count;
 alter table public.push_dispatches drop column if exists next_attempt_at;
@@ -68,6 +69,8 @@ begin
   into v_request_id;
 end;
 $$;
+
+revoke all on function public.post_push_http(jsonb) from public, anon, authenticated;
 
 create or replace function public.enqueue_laundry_status_push()
 returns trigger
