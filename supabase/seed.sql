@@ -15,7 +15,16 @@ insert into routes (id, name, city, service_day, load_type, utilization, active_
   ('oc-newport-coast','OC · Newport Coast','Newport Beach',5,'dual',0,0,0,
     '[{"lat":33.6189,"lng":-117.9298},{"lat":33.6102,"lng":-117.9081},{"lat":33.6024,"lng":-117.8889}]'),
   ('oc-costamesa-westside','OC · Costa Mesa Westside','Costa Mesa',1,'dual',0,0,0,
-    '[{"lat":33.6411,"lng":-117.9187},{"lat":33.6498,"lng":-117.9043},{"lat":33.6359,"lng":-117.8966}]');
+    '[{"lat":33.6411,"lng":-117.9187},{"lat":33.6498,"lng":-117.9043},{"lat":33.6359,"lng":-117.8966}]')
+on conflict (id) do update set
+  name = excluded.name,
+  city = excluded.city,
+  service_day = excluded.service_day,
+  load_type = excluded.load_type,
+  utilization = excluded.utilization,
+  active_subscribers = excluded.active_subscribers,
+  parcel_stops = excluded.parcel_stops,
+  path = excluded.path;
 
 -- Demo wardrobe suggestions (not a live catalog and not a subscription perk).
 insert into wardrobe_items (title, reason, category, partner, price_from) values
