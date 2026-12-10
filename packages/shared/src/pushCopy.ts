@@ -97,12 +97,6 @@ function firstNameOf(value: string | null | undefined): string | null {
   return first;
 }
 
-function customerOf(value: string | null | undefined): string | null {
-  const cleaned = cleanClause(value);
-  if (!cleaned || PLACEHOLDER_NAMES.has(cleaned.toLowerCase())) return null;
-  return cleaned;
-}
-
 export function serviceLabel(isoDate: string | null | undefined): string | null {
   const cleaned = cleanClause(isoDate);
   if (!cleaned) return null;
@@ -143,15 +137,12 @@ function stopKindLabel(kind: string | null | undefined): string | null {
   }
 }
 
+/** Lock screen copy. Never includes the customer's full name. */
 function assignmentBody(facts: PushFacts): string {
   const kind = stopKindLabel(facts.kind) ?? "New stop";
-  const name = customerOf(facts.customerName);
   const when = serviceLabel(facts.serviceDate);
-  const withName = name ? `${kind} for ${name}` : kind;
-  const full = `${when ? `${withName} on ${when}` : withName}.`;
-  if (pushTextLength(full) <= PUSH_BODY_MAX) return full;
-  const noName = `${when ? `${kind} on ${when}` : kind}.`;
-  if (pushTextLength(noName) <= PUSH_BODY_MAX) return noName;
+  const body = when ? `${kind} on ${when}.` : `${kind}.`;
+  if (pushTextLength(body) <= PUSH_BODY_MAX) return body;
   return `${kind}.`;
 }
 

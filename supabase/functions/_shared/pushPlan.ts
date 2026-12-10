@@ -2,6 +2,7 @@
  * Pure send-push decisions. The edge function applies them after it has read
  * tokens and the dedupe row. Kept free of Deno and Supabase so unit tests can import it.
  */
+import { timingSafeEqual } from "node:crypto";
 
 export interface ExpoTicket {
   status: string;
@@ -61,6 +62,15 @@ export function tokensToPrune(tokens: readonly string[], tickets: readonly ExpoT
     if (ticket.status === "error" && ticket.detailsError === "DeviceNotRegistered") doomed.push(token);
   }
   return doomed;
+}
+
+/** Constant-time secret compare. Different lengths never call timingSafeEqual. */
+export function secretsMatch(provided: string | null, expected: string | null | undefined): boolean {
+  if (!expected || !provided) return false;
+  const actual = Buffer.from(provided);
+  const wanted = Buffer.from(expected);
+  if (actual.length !== wanted.length) return false;
+  return timingSafeEqual(actual, wanted);
 }
 
 export function countDeliveredTickets(tickets: readonly ExpoTicket[]): number {

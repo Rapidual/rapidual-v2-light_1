@@ -264,6 +264,7 @@ export {
 export {
   normalizePermission,
   planPushSync,
+  pushAlertsAllowed,
   runPushSync,
   shouldRefreshPush,
   unregisterPushToken,

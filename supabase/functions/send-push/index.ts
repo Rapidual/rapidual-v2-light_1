@@ -8,8 +8,12 @@ import {
   expoPushMessages,
   pushDataUrl,
   readExpoTickets,
+  secretsMatch,
   tokensToPrune,
 } from "../_shared/pushPlan.ts";
+
+// Crash reporting from the Sentry PR stays out of this function. Do not import
+// ../_shared/sentry.ts or call captureFunctionError here.
 
 // Sends a push to a user's devices via Expo and mirrors it into the in-app inbox.
 // Call it from the status trigger (pg_net), another function, or ops tooling.
@@ -254,7 +258,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const secret = Deno.env.get("PUSH_FN_SECRET");
-    if (!secret || req.headers.get("x-push-secret") !== secret) {
+    if (!secretsMatch(req.headers.get("x-push-secret"), secret)) {
       return json({ ok: false, message: "Forbidden" }, 403);
     }
 

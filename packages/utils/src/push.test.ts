@@ -5,6 +5,7 @@ import {
   runPushSync,
   shouldRefreshPush,
   unregisterPushToken,
+  pushAlertsAllowed,
   type PushDeps,
 } from "./push";
 
@@ -61,6 +62,15 @@ describe("planPushSync", () => {
 
   it("registers without prompting when permission is already granted", () => {
     expect(planPushSync({ ...base, permission: "granted", mode: "refresh" })).toEqual({ type: "register" });
+  });
+});
+
+describe("pushAlertsAllowed", () => {
+  it("stays off after the member disables push, including on the next foreground", () => {
+    expect(pushAlertsAllowed("0")).toBe(false);
+    expect(pushAlertsAllowed("1")).toBe(true);
+    expect(pushAlertsAllowed(null)).toBe(true);
+    expect(pushAlertsAllowed(undefined)).toBe(true);
   });
 });
 

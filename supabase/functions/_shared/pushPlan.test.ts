@@ -6,8 +6,20 @@ import {
   expoPushMessages,
   pushDataUrl,
   readExpoTickets,
+  secretsMatch,
   tokensToPrune,
 } from "./pushPlan";
+
+describe("secretsMatch", () => {
+  it("accepts only an equal-length match", () => {
+    expect(secretsMatch("same-secret", "same-secret")).toBe(true);
+    expect(secretsMatch("same-secret", "same-secreT")).toBe(false);
+    expect(secretsMatch("short", "same-secret")).toBe(false);
+    expect(secretsMatch(null, "same-secret")).toBe(false);
+    expect(secretsMatch("same-secret", "")).toBe(false);
+    expect(secretsMatch("same-secret", null)).toBe(false);
+  });
+});
 
 describe("deliveryPlan", () => {
   it("does not insert an inbox row or send when the user has no tokens", () => {

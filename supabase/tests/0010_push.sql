@@ -1,7 +1,7 @@
 -- pgTAP for migration 0010. Local database only (`supabase test db --local`).
 
 begin;
-select plan(34);
+select plan(46);
 
 select ok(
   (select c.relrowsecurity
@@ -177,17 +177,17 @@ update public.stops set
 where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup';
 
 select is(
-  (select event || '|' || (facts->>'kind') || '|' || (facts->>'customerName') || '|' || (facts->>'serviceDate') || '|' || url
+  (select event || '|' || (facts->>'kind') || '|' || coalesce(facts->>'customerName', '') || '|' || (facts->>'serviceDate') || '|' || url
    from public.push_dispatches
    where dedupe_key = 'assign:' || (
      select id::text from public.stops
      where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup'
    ) || ':c3222222-2222-4222-8222-222222222222'),
-  'driver.stop_assigned|laundry_pickup|Alex Member|2026-07-01|/stop/' || (
+  'driver.stop_assigned|laundry_pickup||2026-07-01|/stop/' || (
      select id::text from public.stops
      where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup'
    ),
-  'assignment records the stop, the customer, the date, and the stop link'
+  'assignment records the stop and the date, not the customer name'
 );
 
 update public.stops set notes = 'gate code'
@@ -248,16 +248,16 @@ insert into public.stops (
 );
 
 select is(
-  (select (facts->>'kind') || '|' || (facts->>'customerName') || '|' || (facts->>'serviceDate') || '|' || url
+  (select (facts->>'kind') || '|' || coalesce(facts->>'customerName', '') || '|' || (facts->>'serviceDate') || '|' || url
    from public.push_dispatches
    where user_id = 'c3222222-2222-4222-8222-222222222222'
      and dedupe_key like 'assign:%:c3222222-2222-4222-8222-222222222222'
      and facts->>'kind' = 'retail_store_pickup'),
-  'retail_store_pickup|CVS|2026-07-02|/stop/' || (
+  'retail_store_pickup||2026-07-02|/stop/' || (
     select id::text from public.stops
     where retail_order_id = 'd3222222-2222-4222-8222-222222222222' and kind = 'retail_store_pickup'
   ),
-  'inserting an assigned store pickup notifies the driver'
+  'inserting an assigned store pickup notifies the driver without a customer name'
 );
 
 update public.stops set status = 'completed'
@@ -302,6 +302,113 @@ select is(
 );
 
 select is(public.flush_queued_pushes(), 0, 'an empty quiet-hours queue flushes nothing');
+
+-- B-42: the same phone token follows whoever is signed in.
+select set_config('request.jwt.claims', '{"sub":"c3111111-1111-4111-8111-111111111111","role":"authenticated"}', true);
+select set_config('request.jwt.claim.sub', 'c3111111-1111-4111-8111-111111111111', true);
+set local role authenticated;
+select lives_ok(
+  $$select public.register_push_token('ExponentPushToken[same-phone]', 'ios', 'consumer')$$,
+  'member A registers this phone'
+);
+reset role;
+
+select is(
+  (select user_id::text from public.push_tokens where token = 'ExponentPushToken[same-phone]'),
+  'c3111111-1111-4111-8111-111111111111',
+  'the token starts on member A'
+);
+
+select set_config('request.jwt.claims', '{"sub":"c3222222-2222-4222-8222-222222222222","role":"authenticated"}', true);
+select set_config('request.jwt.claim.sub', 'c3222222-2222-4222-8222-222222222222', true);
+set local role authenticated;
+select lives_ok(
+  $$select public.register_push_token('ExponentPushToken[same-phone]', 'ios', 'driver')$$,
+  'member B registers the same phone'
+);
+reset role;
+
+select is(
+  (select count(*)::int from public.push_tokens where token = 'ExponentPushToken[same-phone]'),
+  1,
+  'the phone has one token row'
+);
+select is(
+  (select user_id::text || '|' || app from public.push_tokens where token = 'ExponentPushToken[same-phone]'),
+  'c3222222-2222-4222-8222-222222222222|driver',
+  'the token moved to member B'
+);
+
+select set_config('request.jwt.claims', '{"sub":"c3111111-1111-4111-8111-111111111111","role":"authenticated"}', true);
+select set_config('request.jwt.claim.sub', 'c3111111-1111-4111-8111-111111111111', true);
+set local role authenticated;
+select throws_ok(
+  $$insert into public.push_tokens (user_id, token, platform, app) values ('c3111111-1111-4111-8111-111111111111', 'ExponentPushToken[direct]', 'ios', 'consumer')$$,
+  '42501',
+  'members cannot insert push tokens directly'
+);
+select lives_ok(
+  $$select public.unregister_push_token('ExponentPushToken[same-phone]')$$,
+  'member A cannot see member B through unregister'
+);
+reset role;
+select is(
+  (select count(*)::int from public.push_tokens where token = 'ExponentPushToken[same-phone]'),
+  1,
+  'member A did not remove member B''s token'
+);
+
+select set_config('request.jwt.claims', '{"sub":"c3222222-2222-4222-8222-222222222222","role":"authenticated"}', true);
+select set_config('request.jwt.claim.sub', 'c3222222-2222-4222-8222-222222222222', true);
+set local role authenticated;
+select lives_ok(
+  $$select public.unregister_push_token('ExponentPushToken[same-phone]')$$,
+  'member B unregisters on sign-out'
+);
+reset role;
+select is(
+  (select count(*)::int from public.push_tokens where token = 'ExponentPushToken[same-phone]'),
+  0,
+  'sign-out removes this phone token'
+);
+
+-- B-45: a push failure must not roll back the status change.
+create or replace function public.dispatch_push(
+  p_user uuid,
+  p_dedupe text,
+  p_event text,
+  p_facts jsonb,
+  p_icon text,
+  p_url text
+) returns void
+language plpgsql
+as $$
+begin
+  raise exception 'forced dedupe failure';
+end;
+$$;
+
+insert into public.orders (id, user_id, stage, bag_count, estimated_bag_count, scheduled_for)
+values (
+  'd3333333-3333-4333-8333-333333333333',
+  'c3111111-1111-4111-8111-111111111111',
+  'scheduled',
+  1,
+  1,
+  '2026-07-04T18:00:00Z'
+);
+update public.bags set custody = 'picked_up' where order_id = 'd3333333-3333-4333-8333-333333333333';
+
+select is(
+  (select stage::text from public.orders where id = 'd3333333-3333-4333-8333-333333333333'),
+  'picked_up',
+  'a failed push enqueue does not roll back pickup'
+);
+select is(
+  (select count(*)::int from public.push_dispatches where dedupe_key like 'laundry:d3333333-3333-4333-8333-333333333333:%'),
+  0,
+  'the failed push did not leave a dispatch row'
+);
 
 select * from finish();
 rollback;

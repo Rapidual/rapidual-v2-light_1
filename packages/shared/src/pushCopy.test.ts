@@ -78,13 +78,14 @@ describe("push copy", () => {
   it("keeps the retail sentences and builds the driver assignment from real stop fields", () => {
     expect(renderPush("retail.out_for_delivery")?.body).toBe("Your order is on the way.");
     expect(renderPush("retail.delivered")?.body).toBe("Your order was dropped off.");
-    expect(
-      renderPush("driver.stop_assigned", {
-        kind: "laundry_pickup",
-        customerName: "Alex Member",
-        serviceDate: "2026-07-01",
-      })?.body,
-    ).toBe("Laundry pickup for Alex Member on Jul 1.");
+    const assigned = renderPush("driver.stop_assigned", {
+      kind: "laundry_pickup",
+      customerName: "Alex Member",
+      serviceDate: "2026-07-01",
+    });
+    expect(assigned?.body).toBe("Laundry pickup on Jul 1.");
+    expect(assigned?.body).not.toContain("Alex");
+    expect(assigned?.body).not.toContain("Member");
     expect(
       renderPush("driver.stop_assigned", {
         kind: "retail_store_pickup",
@@ -114,6 +115,8 @@ describe("quiet hours", () => {
     expect(isQuietHours(sevenAm)).toBe(false);
     expect(nextPushAt(sevenAm, "laundry.delivered").toISOString()).toBe(sevenAm.toISOString());
     expect(isQuietHours(afternoon)).toBe(false);
+    const tenPm = new Date("2026-07-02T05:00:00.000Z"); // 10:00 PM PDT
+    expect(nextPushAt(tenPm, "laundry.delivered").toISOString()).toBe("2026-07-02T14:00:00.000Z");
 
     const ninePmPst = new Date("2026-01-16T05:00:00.000Z"); // 9:00 PM PST
     expect(isQuietHours(ninePmPst)).toBe(true);

@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import {
   DRIVER_PUSH_ROUTES,
   normalizePermission,
+  pushAlertsAllowed,
   notificationResponseId,
   readNotificationUrl,
   resolveNotificationUrl,
@@ -23,6 +24,7 @@ import { useSession } from "@/store/session";
 
 const TOKEN_KEY = "rapidual.driver.pushToken";
 const RESPONSE_KEY = "rapidual.driver.notificationResponse";
+const PREF_KEY = "rapidual.pushEnabled";
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 type NotificationsModule = typeof import("expo-notifications");
@@ -30,6 +32,21 @@ type NotificationsModule = typeof import("expo-notifications");
 let activeToken: string | null = null;
 let configured = false;
 let chain: Promise<unknown> = Promise.resolve();
+let alertsEnabled: boolean | null = null;
+
+async function alertsAllowed(): Promise<boolean> {
+  if (alertsEnabled != null) return alertsEnabled;
+  let stored: string | null = null;
+  if (Platform.OS !== "web") {
+    try {
+      stored = await SecureStore.getItemAsync(PREF_KEY);
+    } catch {
+      stored = null;
+    }
+  }
+  alertsEnabled = pushAlertsAllowed(stored);
+  return alertsEnabled;
+}
 
 function loadNotifications(): NotificationsModule | null {
   if (isExpoGo) return null;
@@ -58,17 +75,18 @@ async function currentUserId(): Promise<string | null> {
 async function savePushToken(token: string, platform: "ios" | "android"): Promise<void> {
   const uid = await currentUserId();
   if (!uid) return;
-  const { error } = await supabase.from("push_tokens").upsert(
-    { token, user_id: uid, platform, updated_at: new Date().toISOString() },
-    { onConflict: "token" },
-  );
+  const { error } = await supabase.rpc("register_push_token", {
+    p_token: token,
+    p_platform: platform,
+    p_app: "driver",
+  });
   if (error) throw error;
 }
 
 async function removePushToken(token: string): Promise<void> {
   const uid = await currentUserId();
   if (!uid || token.length === 0) return;
-  const { error } = await supabase.from("push_tokens").delete().eq("token", token).eq("user_id", uid);
+  const { error } = await supabase.rpc("unregister_push_token", { p_token: token });
   if (error) throw error;
 }
 
@@ -125,6 +143,7 @@ async function readExpoToken(notifications: NotificationsModule): Promise<string
 }
 
 async function performSync(mode: PushSyncMode): Promise<PushSyncResult> {
+  if (!(await alertsAllowed())) return { ok: false, reason: "opted_out" };
   const signedIn = (await currentUserId()) != null;
   const platform = platformOf(Platform.OS);
   const notifications = loadNotifications();

@@ -38,6 +38,16 @@
 --   drop function if exists public.flush_queued_pushes();
 --   drop function if exists public.post_push_http(jsonb);
 --   drop function if exists public.dispatch_push(uuid, text, text, jsonb, text, text);
+--   drop function if exists public.register_push_token(text, text, text);
+--   drop function if exists public.unregister_push_token(text);
+--   drop policy if exists "read own tokens" on public.push_tokens;
+--   alter table public.push_tokens drop constraint if exists push_tokens_token_key;
+--   alter table public.push_tokens drop constraint if exists push_tokens_pkey;
+--   alter table public.push_tokens drop column if exists id;
+--   alter table public.push_tokens drop column if exists app;
+--   alter table public.push_tokens add primary key (token);
+--   create policy "own tokens" on public.push_tokens for all
+--     using (auth.uid() = user_id) with check (auth.uid() = user_id);
 --   alter table public.notifications drop column if exists dedupe_key;
 --   drop table if exists public.push_dispatches;
 --   drop table if exists private.push_dispatch;
@@ -261,17 +271,22 @@ begin
     return new;
   end if;
 
-  perform public.dispatch_push(
-    new.user_id,
-    'laundry:' || new.id::text || ':' || v_key,
-    v_event,
-    jsonb_strip_nulls(jsonb_build_object(
-      'bagCount', new.bag_count,
-      'driverName', v_driver
-    )),
-    v_icon,
-    '/orders/' || new.id::text
-  );
+  begin
+    perform public.dispatch_push(
+      new.user_id,
+      'laundry:' || new.id::text || ':' || v_key,
+      v_event,
+      jsonb_strip_nulls(jsonb_build_object(
+        'bagCount', new.bag_count,
+        'driverName', v_driver
+      )),
+      v_icon,
+      '/orders/' || new.id::text
+    );
+  exception
+    when others then
+      raise warning 'push enqueue failed for order %: %', new.id, sqlerrm;
+  end;
   return new;
 end;
 $$;
@@ -303,14 +318,19 @@ begin
     return new;
   end if;
 
-  perform public.dispatch_push(
-    new.user_id,
-    'retail:' || new.id::text || ':' || v_key,
-    v_event,
-    '{}'::jsonb,
-    v_icon,
-    '/orders/' || new.id::text
-  );
+  begin
+    perform public.dispatch_push(
+      new.user_id,
+      'retail:' || new.id::text || ':' || v_key,
+      v_event,
+      '{}'::jsonb,
+      v_icon,
+      '/orders/' || new.id::text
+    );
+  exception
+    when others then
+      raise warning 'push enqueue failed for retail order %: %', new.id, sqlerrm;
+  end;
   return new;
 end;
 $$;
@@ -329,18 +349,22 @@ begin
     return new;
   end if;
 
-  perform public.dispatch_push(
-    new.assigned_driver_id,
-    'assign:' || new.id::text || ':' || new.assigned_driver_id::text,
-    'driver.stop_assigned',
-    jsonb_strip_nulls(jsonb_build_object(
-      'kind', new.kind,
-      'customerName', nullif(btrim(new.customer_name), ''),
-      'serviceDate', to_char(new.service_date, 'YYYY-MM-DD')
-    )),
-    'map',
-    '/stop/' || new.id::text
-  );
+  begin
+    perform public.dispatch_push(
+      new.assigned_driver_id,
+      'assign:' || new.id::text || ':' || new.assigned_driver_id::text,
+      'driver.stop_assigned',
+      jsonb_strip_nulls(jsonb_build_object(
+        'kind', new.kind,
+        'serviceDate', to_char(new.service_date, 'YYYY-MM-DD')
+      )),
+      'map',
+      '/stop/' || new.id::text
+    );
+  exception
+    when others then
+      raise warning 'push enqueue failed for stop %: %', new.id, sqlerrm;
+  end;
   return new;
 end;
 $$;
@@ -359,6 +383,79 @@ drop trigger if exists stops_assignment_push on public.stops;
 create trigger stops_assignment_push
   after insert or update on public.stops
   for each row execute procedure public.enqueue_stop_assignment_push();
+
+-- ── Device tokens. One row per device, reassigned by the signed-in user. ──
+alter table public.push_tokens add column id uuid not null default gen_random_uuid();
+alter table public.push_tokens add column app text not null default 'consumer'
+  check (app in ('consumer', 'driver'));
+alter table public.push_tokens drop constraint push_tokens_pkey;
+alter table public.push_tokens add primary key (id);
+alter table public.push_tokens add constraint push_tokens_token_key unique (token);
+
+drop policy if exists "own tokens" on public.push_tokens;
+create policy "read own tokens" on public.push_tokens
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+revoke insert, update, delete on public.push_tokens from public, anon, authenticated;
+grant select on public.push_tokens to authenticated;
+grant select, insert, update, delete on public.push_tokens to service_role;
+
+create or replace function public.register_push_token(p_token text, p_platform text, p_app text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+  if p_token is null or btrim(p_token) = '' then
+    raise exception 'token required';
+  end if;
+  if p_platform not in ('ios', 'android', 'web') then
+    raise exception 'platform must be ios, android, or web';
+  end if;
+  if p_app not in ('consumer', 'driver') then
+    raise exception 'app must be consumer or driver';
+  end if;
+
+  delete from public.push_tokens
+  where token = p_token and user_id is distinct from auth.uid();
+
+  insert into public.push_tokens (user_id, token, platform, app, updated_at)
+  values (auth.uid(), p_token, p_platform, p_app, now())
+  on conflict (token) do update
+    set user_id = excluded.user_id,
+        platform = excluded.platform,
+        app = excluded.app,
+        updated_at = now();
+end;
+$$;
+
+create or replace function public.unregister_push_token(p_token text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+  if p_token is null or btrim(p_token) = '' then
+    return;
+  end if;
+  delete from public.push_tokens
+  where token = p_token and user_id = auth.uid();
+end;
+$$;
+
+revoke all on function public.register_push_token(text, text, text) from public, anon;
+revoke all on function public.unregister_push_token(text) from public, anon;
+grant execute on function public.register_push_token(text, text, text) to authenticated;
+grant execute on function public.unregister_push_token(text) to authenticated;
 
 revoke all on function public.post_push_http(jsonb) from public, anon, authenticated;
 revoke all on function public.dispatch_push(uuid, text, text, jsonb, text, text) from public, anon, authenticated;

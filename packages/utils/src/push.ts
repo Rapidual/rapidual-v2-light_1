@@ -7,7 +7,7 @@ export type PushPermission = "undetermined" | "granted" | "denied";
 export type PushPlatform = "ios" | "android" | "web";
 export type PushSyncMode = "sign_in" | "refresh";
 
-export type PushSkipReason = "signed_out" | "expo_go" | "web" | "denied" | "undetermined";
+export type PushSkipReason = "signed_out" | "expo_go" | "web" | "denied" | "undetermined" | "opted_out";
 
 export type PushPlan =
   | { type: "skip"; reason: PushSkipReason }
@@ -53,6 +53,11 @@ export function planPushSync(input: {
   if (input.permission === "granted") return { type: "register" };
   if (input.mode === "refresh") return { type: "skip", reason: "undetermined" };
   return { type: "prompt" };
+}
+
+/** `0` is the in-app off switch. Foreground and sign-in must not turn push back on. */
+export function pushAlertsAllowed(stored: string | null | undefined): boolean {
+  return stored !== "0";
 }
 
 /** Auth events that should register or refresh a token. Sign-out is handled by the caller. */

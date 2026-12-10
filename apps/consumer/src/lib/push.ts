@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import {
   CONSUMER_PUSH_ROUTES,
   normalizePermission,
+  pushAlertsAllowed,
   notificationResponseId,
   readNotificationUrl,
   resolveNotificationUrl,
@@ -25,6 +26,7 @@ import { useSession } from "@/store/session";
 
 const TOKEN_KEY = "rapidual.pushToken";
 const RESPONSE_KEY = "rapidual.notificationResponse";
+const PREF_KEY = "rapidual.pushEnabled";
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 type NotificationsModule = typeof import("expo-notifications");
@@ -32,6 +34,31 @@ type NotificationsModule = typeof import("expo-notifications");
 let activeToken: string | null = null;
 let configured = false;
 let chain: Promise<unknown> = Promise.resolve();
+let alertsEnabled: boolean | null = null;
+
+async function alertsAllowed(): Promise<boolean> {
+  if (alertsEnabled != null) return alertsEnabled;
+  let stored: string | null = null;
+  if (Platform.OS !== "web") {
+    try {
+      stored = await SecureStore.getItemAsync(PREF_KEY);
+    } catch {
+      stored = null;
+    }
+  }
+  alertsEnabled = pushAlertsAllowed(stored);
+  return alertsEnabled;
+}
+
+async function setAlertsAllowed(enabled: boolean): Promise<void> {
+  alertsEnabled = enabled;
+  if (Platform.OS === "web") return;
+  try {
+    await SecureStore.setItemAsync(PREF_KEY, enabled ? "1" : "0");
+  } catch {
+    // The in-memory flag still blocks a foreground refresh.
+  }
+}
 
 function loadNotifications(): NotificationsModule | null {
   if (isExpoGo) return null;
@@ -100,6 +127,7 @@ async function readExpoToken(notifications: NotificationsModule): Promise<string
 }
 
 async function performSync(mode: PushSyncMode): Promise<PushSyncResult> {
+  if (!(await alertsAllowed())) return { ok: false, reason: "opted_out" };
   const signedIn = (await currentUserId()) != null;
   const platform = platformOf(Platform.OS);
   const notifications = loadNotifications();
@@ -175,8 +203,9 @@ export async function readPushStatus(): Promise<PushStatus> {
   if (!notifications || Platform.OS === "web") return { kind: "unavailable" };
   try {
     const permission = normalizePermission((await notifications.getPermissionsAsync()).status);
-    if (permission === "granted") await syncPushRegistration("refresh");
-    const registered = permission === "granted" && (await readStoredToken()) != null;
+    const allowed = await alertsAllowed();
+    if (permission === "granted" && allowed) await syncPushRegistration("refresh");
+    const registered = allowed && permission === "granted" && (await readStoredToken()) != null;
     return { kind: "permission", permission, registered, error: null };
   } catch {
     return { kind: "unavailable" };
@@ -185,10 +214,12 @@ export async function readPushStatus(): Promise<PushStatus> {
 
 /** Asks only when the member turns notifications on. A missing APNs key does not surface as an error. */
 export async function enablePushFromUser(): Promise<PushSyncResult> {
+  await setAlertsAllowed(true);
   return syncPushRegistration("sign_in");
 }
 
 export async function disablePushFromUser(): Promise<void> {
+  await setAlertsAllowed(false);
   await unregisterCurrentPushToken();
 }
 
