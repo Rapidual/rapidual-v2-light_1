@@ -418,3 +418,191 @@ create policy "users insert own waitlist" on public.waitlist
 create policy "users read own waitlist" on public.waitlist
   for select to authenticated
   using (user_id = auth.uid());
+
+-- ── Pickup days and windows ────────────────────────────────
+-- routes.service_day is one weekday per route. service_area_zips.route_id
+-- can point a ZIP at a route, but no pilot ZIP is linked yet.
+-- Until Routing sets those route ids, available_pickup_days uses
+-- pickup_schedule_defaults: Monday–Saturday, four windows.
+-- Weekday numbers match routes.service_day (0 = Sunday … 6 = Saturday).
+
+create table public.pickup_schedule_defaults (
+  id           int generated always as identity primary key,
+  weekday      smallint not null check (weekday between 0 and 6),
+  window_start time not null,
+  window_end   time not null,
+  label        text not null,
+  sort         smallint not null,
+  unique (weekday, window_start)
+);
+
+comment on table public.pickup_schedule_defaults is
+  'Default pickup weekdays and windows. Used when a pilot ZIP has no service_area_zips.route_id. Not a client constant.';
+
+insert into public.pickup_schedule_defaults (weekday, window_start, window_end, label, sort)
+select day.weekday, win.window_start, win.window_end, win.label, win.sort
+from (values (1), (2), (3), (4), (5), (6)) as day (weekday)
+cross join (
+  values
+    (time '08:00', time '11:00', '8–11 AM', 1),
+    (time '11:00', time '14:00', '11 AM–2 PM', 2),
+    (time '14:00', time '17:00', '2–5 PM', 3),
+    (time '17:00', time '20:00', '5–8 PM', 4)
+) as win (window_start, window_end, label, sort);
+
+create index pickup_schedule_defaults_weekday_idx
+  on public.pickup_schedule_defaults (weekday, sort);
+
+alter table public.pickup_schedule_defaults enable row level security;
+revoke all on table public.pickup_schedule_defaults from public, anon, authenticated;
+grant select on table public.pickup_schedule_defaults to authenticated, service_role;
+
+create policy "read pickup schedule defaults" on public.pickup_schedule_defaults
+  for select to authenticated
+  using (true);
+
+create or replace function public.available_pickup_days(p_address uuid, p_count int default 6)
+returns table (
+  service_date    date,
+  window_label    text,
+  starts_at       timestamptz,
+  ends_at         timestamptz,
+  route_id        text,
+  route_name      text,
+  schedule_source text
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_owner uuid;
+  v_zip text;
+  v_route text;
+  v_route_name text;
+  v_service_day int;
+  v_source text;
+  v_today date;
+  v_date date;
+  v_found int := 0;
+  v_limit int;
+begin
+  if coalesce(auth.role(), '') = 'anon'
+     or (coalesce(auth.role(), '') = 'authenticated' and auth.uid() is null) then
+    raise exception 'Sign in to see pickup days' using errcode = '42501';
+  end if;
+
+  select a.user_id, a.zip into v_owner, v_zip
+  from public.addresses a
+  where a.id = p_address;
+
+  if v_owner is null then
+    raise exception 'Address not found' using errcode = '42501';
+  end if;
+
+  if coalesce(auth.role(), '') = 'authenticated'
+     and v_owner is distinct from auth.uid()
+     and not public.is_admin() then
+    raise exception 'Cannot read another member address' using errcode = '42501';
+  end if;
+
+  if not exists (
+    select 1 from public.service_area_zips z
+    where z.zip = v_zip and z.active
+  ) then
+    return;
+  end if;
+
+  select z.route_id, r.name, r.service_day
+    into v_route, v_route_name, v_service_day
+  from public.service_area_zips z
+  left join public.routes r on r.id = z.route_id
+  where z.zip = v_zip and z.active;
+
+  if v_route is not null and v_service_day is not null then
+    v_source := 'route';
+  else
+    v_route := null;
+    v_route_name := null;
+    v_service_day := null;
+    v_source := 'default';
+  end if;
+
+  v_limit := least(greatest(coalesce(p_count, 6), 1), 14);
+  v_today := (now() at time zone 'America/Los_Angeles')::date;
+  v_date := v_today;
+
+  while v_found < v_limit and v_date < v_today + 70 loop
+    v_date := v_date + 1;
+    if v_source = 'route' and extract(dow from v_date)::int is distinct from v_service_day then
+      continue;
+    end if;
+    if not exists (
+      select 1 from public.pickup_schedule_defaults d
+      where d.weekday = extract(dow from v_date)::int
+    ) then
+      continue;
+    end if;
+
+    return query
+      select
+        v_date,
+        d.label,
+        ((v_date + d.window_start) at time zone 'America/Los_Angeles'),
+        ((v_date + d.window_end) at time zone 'America/Los_Angeles'),
+        v_route,
+        v_route_name,
+        v_source
+      from public.pickup_schedule_defaults d
+      where d.weekday = extract(dow from v_date)::int
+      order by d.sort, d.window_start;
+
+    v_found := v_found + 1;
+  end loop;
+end;
+$$;
+
+revoke all on function public.available_pickup_days(uuid, int) from public, anon;
+grant execute on function public.available_pickup_days(uuid, int) to authenticated, service_role;
+
+comment on function public.available_pickup_days(uuid, int) is
+  'Next pickup days and windows for an address. Uses the route service day when service_area_zips.route_id is set; otherwise Monday–Saturday from pickup_schedule_defaults.';
+
+-- B-24: a driver may read only the address on an order they are assigned
+-- right now. Completed and delivered work does not keep that access.
+-- Retail assignment no longer exposes every address for that customer.
+create index if not exists orders_address_id_idx on public.orders (address_id);
+create index if not exists stops_driver_order_active_idx
+  on public.stops (assigned_driver_id, order_id)
+  where status in ('pending', 'enroute', 'exception');
+
+create or replace function public.driver_can_read_address(p_address uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.is_admin()
+    or exists (
+      select 1
+      from public.orders o
+      join public.stops s on s.order_id = o.id
+      where o.address_id = p_address
+        and s.assigned_driver_id = auth.uid()
+        and s.status is distinct from 'completed'
+        and o.stage is distinct from 'delivered'
+    );
+$$;
+
+revoke all on function public.driver_can_read_address(uuid) from public, anon;
+grant execute on function public.driver_can_read_address(uuid) to authenticated;
+
+drop policy if exists "assigned driver reads addresses" on public.addresses;
+create policy "assigned driver reads addresses" on public.addresses
+  for select to authenticated
+  using (public.driver_can_read_address(id));
+
+comment on function public.driver_can_read_address(uuid) is
+  'B-24. True for an admin, or for a driver with a non-completed stop on a non-delivered order that references this address.';

@@ -1,20 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { View, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Text, Card, Button, Input, Badge } from "@rapidual/ui";
-import { currency, shortDate, timeOfDay, pickupQuote, quoteLaundryCharge, RUSH_FEE } from "@rapidual/utils";
-import { matchRoutes, slotStatus } from "@rapidual/logistics-engine";
+import { currency, shortDate, pickupQuote, quoteLaundryCharge, RUSH_FEE } from "@rapidual/utils";
 import type { Address, LaundryPreferences, Order } from "@rapidual/shared";
 import { isInServiceArea } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
-import { OC_ROUTES } from "@/mock/routes";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
 import { presentSavePaymentMethod } from "@/lib/payments";
-import { createLaundryOrder, committedBagsFor, cancelOrder } from "@/data/repo";
+import { createLaundryOrder, cancelOrder } from "@/data/repo";
 import { fetchAddresses, persistAddress } from "@/lib/addresses";
 import { checkServiceArea } from "@/lib/serviceAreaCheck";
+import { fetchPickupSlots, type PickupSlot } from "@/lib/pickupDays";
 import { useAddressDraft } from "@/store/addressDraft";
 import { isLive } from "@/lib/live";
 import { SavingsPanel } from "@/components/SavingsPanel";
@@ -22,7 +21,6 @@ import { useRecurring } from "@/store/recurring";
 import { useLoyalty } from "@/store/loyalty";
 import { DETERGENTS, FOLDS, TEMPS, labelOf } from "@/lib/preferences";
 import { Chip } from "./Chip";
-import { nextServiceDates } from "./dates";
 
 const STEPS = ["Address", "Date", "Bags", "Preferences", "Review"] as const;
 
@@ -72,42 +70,34 @@ export function ScheduleWizard() {
     return () => { on = false; };
   }, []));
 
-  const route = useMemo(() => {
-    if (!selectedAddress) return null;
-    return (
-      OC_ROUTES.find((r) => r.id === selectedAddress.routeId) ??
-      matchRoutes(selectedAddress, OC_ROUTES, 100)[0]?.route ??
-      null
-    );
-  }, [selectedAddress]);
+  const [slots, setSlots] = useState<PickupSlot[]>([]);
+  const [slotsStatus, setSlotsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [slotsRetry, setSlotsRetry] = useState(0);
+  const selectedSlot = slots.find((slot) => slot.startsAt === selectedDate) ?? null;
+  const pickupAddressId = selectedAddress && bookable(selectedAddress) ? selectedAddress.id : null;
 
-  const dates = useMemo(() => (route ? nextServiceDates(route.serviceDay) : []), [route]);
-  const committedFor = (iso: string) => {
-    let h = 0;
-    for (let i = 0; i < iso.length; i++) h = (h * 31 + iso.charCodeAt(i)) >>> 0;
-    return h % 66;
-  };
-  // Real committed bags per slot when the backend is live; hash fallback otherwise.
-  const [committed, setCommitted] = useState<Record<string, number>>({});
   useEffect(() => {
-    if (!route) return;
+    if (!pickupAddressId) {
+      setSlots([]);
+      setSlotsStatus("idle");
+      setSelectedDate(null);
+      return;
+    }
     let on = true;
-    (async () => {
-      const out: Record<string, number> = {};
-      for (const d of dates) {
-        const iso = d.toISOString();
-        const n = await committedBagsFor(route.id, iso);
-        if (n !== null) out[iso] = n;
+    setSlotsStatus("loading");
+    void fetchPickupSlots(pickupAddressId).then((rows) => {
+      if (!on) return;
+      if (!rows) {
+        setSlots([]);
+        setSlotsStatus("error");
+        return;
       }
-      if (on && Object.keys(out).length) setCommitted(out);
-    })();
+      setSlots(rows);
+      setSlotsStatus("ready");
+      setSelectedDate((current) => (current && rows.some((slot) => slot.startsAt === current) ? current : null));
+    });
     return () => { on = false; };
-  }, [route, dates]);
-
-  // Reset the chosen date whenever the route (and thus the service day) changes.
-  useEffect(() => {
-    setSelectedDate(null);
-  }, [route?.id]);
+  }, [pickupAddressId, slotsRetry]);
 
   const quote = pickupQuote(bagCount);
   // Same cents formula the server charges after the bag count. This number is an estimate.
@@ -130,7 +120,7 @@ export function ScheduleWizard() {
     step === 3;
 
   const confirm = async () => {
-    if (!route || !selectedDate) return;
+    if (!selectedSlot || !selectedDate) return;
     setSubmitting(true);
     setPayError(null);
     // Save the pickup first, then a card. The bag charge happens after WashHQ
@@ -164,7 +154,7 @@ export function ScheduleWizard() {
       bagCount,
       perBag: quote.effectivePerBag,
       scheduledForISO: selectedDate,
-      routeId: route.id,
+      routeId: selectedSlot.routeId,
       addressId: idForOrder,
       preferences: { ...(prefs as unknown as Record<string, unknown>), rush, addons },
       rush,
@@ -187,7 +177,7 @@ export function ScheduleWizard() {
       id: liveOrderId,
       userId: "local",
       addressId: idForOrder,
-      routeId: route.id,
+      routeId: selectedSlot.routeId ?? "",
       stage: "scheduled" as const,
       bagCount,
       perBagPrice: quote.effectivePerBag,
@@ -347,50 +337,60 @@ export function ScheduleWizard() {
 
         {/* ── Step 1: Date ── */}
         {step === 1 && (
-          <View>
-            {addressId && !route ? (
-              <Card className="mb-4 flex-row items-center" style={{ borderColor: colors.orange }}>
-                <Ionicons name="alert-circle" size={20} color={colors.orange} />
-                <Text variant="label" className="ml-3 flex-1">We're not on your street yet — join the waitlist and we'll route to you soon.</Text>
-              </Card>
-            ) : null}
-            {route ? (
-              <Card className="mb-4 flex-row items-center">
+          <View className="gap-3">
+            {selectedSlot?.routeName ? (
+              <Card className="flex-row items-center">
                 <Ionicons name="map" size={20} color={colors.orange} />
-                <Text variant="label" className="ml-3 flex-1">
-                  {route.name} runs on {dates.length ? shortDate(dates[0]!.toISOString()).split(",")[0] : ""}s
-                </Text>
+                <Text variant="label" className="ml-3 flex-1">{selectedSlot.routeName}</Text>
               </Card>
+            ) : (
+              <Text variant="label">Pickup windows come from the current schedule. A route day is added when this ZIP is linked.</Text>
+            )}
+            {slotsStatus === "loading" ? (
+              <Text testID="schedule-days-loading" accessibilityRole="text">Loading pickup days.</Text>
             ) : null}
-            <View className="gap-3">
-              {dates.map((d) => {
-                const iso = d.toISOString();
-                const selected = iso === selectedDate;
-                const slot = slotStatus(committed[iso] ?? committedFor(iso));
-                return (
-                  <Pressable key={iso} disabled={slot.full} onPress={() => setSelectedDate(iso)} style={{ opacity: slot.full ? 0.5 : 1 }}>
-                    <Card elevated={selected} className={selected ? "border-orange-500" : ""}>
-                      <View className="flex-row items-center">
-                        <Ionicons
-                          name={selected ? "radio-button-on" : "radio-button-off"}
-                          size={22}
-                          color={selected ? colors.orange : colors.inkFaint}
-                        />
-                        <View className="ml-3 flex-1">
-                          <Text variant="heading" className="text-base">{shortDate(iso)}</Text>
-                          <Text variant="caption" className="mt-0.5">Pickup window from {timeOfDay(iso)}</Text>
-                        </View>
-                        {slot.full ? (
-                          <View className="rounded-full bg-navy-600 border border-navy-500 px-3 py-1"><Text className="text-ink-faint text-xs font-semibold">Full</Text></View>
-                        ) : (
-                          <Text variant="caption" className={slot.almostFull ? "text-orange-400" : "text-ink-muted"}>{slot.remaining} slots left</Text>
-                        )}
+            {slotsStatus === "error" ? (
+              <View testID="schedule-days-error" accessibilityRole="alert">
+                <Text className="text-danger">We couldn't load pickup days.</Text>
+                <Button
+                  title="Try again"
+                  accessibilityRole="button"
+                  accessibilityLabel="Try again"
+                  className="mt-3"
+                  onPress={() => setSlotsRetry((n) => n + 1)}
+                />
+              </View>
+            ) : null}
+            {slotsStatus === "ready" && slots.length === 0 ? (
+              <Text testID="schedule-days-empty">No pickup days are open for this address.</Text>
+            ) : null}
+            {slots.map((slot) => {
+              const selected = slot.startsAt === selectedDate;
+              return (
+                <Pressable
+                  key={slot.startsAt}
+                  testID={`schedule-window-${slot.startsAt}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`${shortDate(slot.startsAt)}, ${slot.windowLabel}`}
+                  onPress={() => setSelectedDate(slot.startsAt)}
+                >
+                  <Card elevated={selected} className={selected ? "border-orange-500" : ""}>
+                    <View className="flex-row items-center">
+                      <Ionicons
+                        name={selected ? "radio-button-on" : "radio-button-off"}
+                        size={22}
+                        color={selected ? colors.orange : colors.inkFaint}
+                      />
+                      <View className="ml-3 flex-1">
+                        <Text variant="heading" className="text-base">{shortDate(slot.startsAt)}</Text>
+                        <Text variant="caption" className="mt-0.5">{slot.windowLabel}</Text>
                       </View>
-                    </Card>
-                  </Pressable>
-                );
-              })}
-            </View>
+                    </View>
+                  </Card>
+                </Pressable>
+              );
+            })}
           </View>
         )}
 
@@ -555,9 +555,9 @@ export function ScheduleWizard() {
             <Card>
               <Row icon="location" label="Address" value={`${selectedAddress?.label} · ${selectedAddress?.line1}`} />
               <Divider />
-              <Row icon="map" label="Route" value={route?.name ?? "—"} />
+              <Row icon="map" label="Route" value={selectedSlot?.routeName ?? "Not assigned yet"} />
               <Divider />
-              <Row icon="calendar" label="Pickup" value={selectedDate ? shortDate(selectedDate) : "—"} />
+              <Row icon="calendar" label="Pickup" value={selectedSlot ? `${shortDate(selectedSlot.startsAt)} · ${selectedSlot.windowLabel}` : "—"} />
               <Divider />
               <Row icon="bag-handle" label="Bags" value={String(bagCount)} />
               <Divider />

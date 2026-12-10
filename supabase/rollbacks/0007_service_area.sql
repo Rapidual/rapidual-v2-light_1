@@ -3,6 +3,24 @@
 -- that has 0007 applied and that you intend to revert.
 -- Does not edit 0005. Routing still owns that migration's coordinate fallback.
 
+drop policy if exists "assigned driver reads addresses" on public.addresses;
+create policy "assigned driver reads addresses" on public.addresses
+  for select using (
+    public.is_admin()
+    or exists (
+      select 1 from public.orders o
+      where o.address_id = addresses.id and public.driver_assigned_to_order(o.id)
+    )
+    or exists (
+      select 1 from public.retail_orders r
+      where r.user_id = addresses.user_id and public.driver_assigned_to_retail(r.id)
+    )
+  );
+
+drop function if exists public.driver_can_read_address(uuid);
+drop index if exists public.stops_driver_order_active_idx;
+drop index if exists public.orders_address_id_idx;
+
 drop trigger if exists orders_require_service_area on public.orders;
 drop trigger if exists stops_require_service_area on public.stops;
 drop trigger if exists addresses_enforce_service_area on public.addresses;
@@ -12,6 +30,7 @@ drop function if exists public.enforce_stop_service_area();
 drop function if exists public.enforce_address_service_area();
 drop function if exists public.join_waitlist(text, text, text, text, double precision, double precision);
 drop function if exists public.check_service_area(text, double precision, double precision);
+drop function if exists public.available_pickup_days(uuid, int);
 
 alter table public.addresses drop constraint if exists addresses_zip_format;
 alter table public.addresses drop column if exists verified_source;
@@ -24,4 +43,5 @@ drop index if exists public.addresses_zip_idx;
 drop index if exists public.addresses_route_id_idx;
 
 drop table if exists public.waitlist;
+drop table if exists public.pickup_schedule_defaults;
 drop table if exists public.service_area_zips;

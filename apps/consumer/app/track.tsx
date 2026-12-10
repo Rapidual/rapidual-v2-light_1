@@ -79,7 +79,14 @@ function TrackBody({ order: initial }: { order: Order }) {
           <Badge label={`${order.bagCount} bags`} tone="navy" />
         </View>
 
-        <TrackMap path={path} driver={driver} destination={destination} height={220} />
+        {driver && destination ? (
+          <TrackMap path={path} driver={driver} destination={destination} height={220} />
+        ) : (
+          <Card>
+            <Text variant="heading" className="text-base">No live map yet</Text>
+            <Text variant="caption" className="mt-1">The map appears when your driver shares a location.</Text>
+          </Card>
+        )}
 
         {/* Driver / ETA */}
         <Card elevated className="mt-4 flex-row items-center">
@@ -93,7 +100,7 @@ function TrackBody({ order: initial }: { order: Order }) {
           <View className="items-end">
             <Text variant="caption">{isLive ? "Live ETA" : enRoute ? "ETA" : "Update"}</Text>
             <Text variant="heading" className="text-orange-400">
-              {isLive || enRoute ? etaText(etaMinutes) : "Soon"}
+              {isLive ? etaText(etaMinutes) : "No live location yet"}
             </Text>
             {isLive ? (
               <View className="flex-row items-center mt-1">
