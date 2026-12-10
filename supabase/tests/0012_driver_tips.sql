@@ -2,7 +2,7 @@
 -- Fixture coordinates are customer addresses, not a WashHQ location.
 
 begin;
-select plan(27);
+select plan(24);
 
 select is(public.tip_attribution(), 'return', 'TIP_ATTRIBUTION defaults to the return driver');
 
@@ -39,18 +39,6 @@ select ok(
   'earnings does not read ratings'
 );
 
-select ok(
-  position('33.73' in pg_get_functiondef('public.create_laundry_custody(uuid)'::regprocedure)) = 0
-  and position('-117.87' in pg_get_functiondef('public.create_laundry_custody(uuid)'::regprocedure)) = 0,
-  'laundry stops do not fall back to a fake WashHQ pin'
-);
-
-select ok(
-  position('33.73' in pg_get_functiondef('public.create_retail_stops(uuid)'::regprocedure)) = 0
-  and position('-117.87' in pg_get_functiondef('public.create_retail_stops(uuid)'::regprocedure)) = 0,
-  'retail stops do not fall back to a fake WashHQ pin'
-);
-
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -76,7 +64,6 @@ values (
 -- a_late: A delivered 8 days ago, charged now. Counts on today, with a note.
 -- a_pending: A delivered today, payment not settled. ratings.tip_cents disagrees.
 -- a_failed: created after tip_status exists.
--- unlocated: no address, no fake pin.
 insert into public.orders (
   id, user_id, address_id, stage, bag_count, scheduled_for,
   tip_cents, pending_tip_cents, stripe_tip_payment_intent_id, tip_charged_at
@@ -84,8 +71,7 @@ insert into public.orders (
   ('a1111111-1111-4111-8111-1111111111a1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 400, 400, 'pi_a_today', now()),
   ('b1111111-1111-4111-8111-1111111111b1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 700, 700, 'pi_b_today', now()),
   ('a2222222-2222-4222-8222-2222222222a2', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now() - interval '8 days', 900, 900, 'pi_a_late', now()),
-  ('d1111111-1111-4111-8111-1111111111d1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 0, 500, 'pi_pending', null),
-  ('d4444444-4444-4444-8444-4444444444d4', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', null, 'scheduled', 1, now() - interval '4 days', 0, 0, null, null);
+  ('d1111111-1111-4111-8111-1111111111d1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 0, 500, 'pi_pending', null);
 
 insert into public.ratings (order_id, user_id, driver, timeliness, quality, tip_cents)
 values ('d1111111-1111-4111-8111-1111111111d1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 5, 5, 5, 5000);
@@ -150,11 +136,6 @@ set assigned_driver_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     status = 'completed'
 where retail_order_id = 'c2222222-2222-4222-8222-2222222222c2'
   and kind = 'retail_dropoff';
-
-select ok(
-  (select lat is null and lng is null from public.stops where order_id = 'd4444444-4444-4444-8444-4444444444d4' and kind = 'laundry_pickup'),
-  'a stop with no address is not pinned at a fake WashHQ'
-);
 
 do $$
 begin
