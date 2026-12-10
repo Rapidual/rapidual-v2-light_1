@@ -10,6 +10,7 @@ import {
 } from "@rapidual/shared";
 import { OC_ROUTES } from "@/mock/routes";
 import { pointAlongPath } from "@/components/map/geo";
+import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,17 +39,35 @@ export function useTrackedOrder(initial: Order) {
     return () => clearInterval(id);
   }, []);
 
-  // Live driver location over the route broadcast channel.
+  // Live driver location on the private route channel. A denied or timed-out
+  // join leaves `live` null, so the map keeps the simulated van. Do not retry
+  // in a loop; the effect runs again only when the route changes.
   useEffect(() => {
     if (!order.routeId) return;
-    const ch: RealtimeChannel = supabase
-      .channel(driverChannel(order.routeId), { config: { broadcast: { self: false } } })
-      .on("broadcast", { event: DRIVER_LOCATION_EVENT }, ({ payload }) => {
-        setLive(payload as DriverLocationPayload);
-      })
-      .subscribe();
+    let cancelled = false;
+    let ch: RealtimeChannel | null = null;
+    let logged = false;
+    void (async () => {
+      await authorizeRealtime();
+      if (cancelled) return;
+      ch = supabase
+        .channel(driverChannel(order.routeId), { config: { private: true, broadcast: { self: false } } })
+        .on("broadcast", { event: DRIVER_LOCATION_EVENT }, ({ payload }) => {
+          setLive(payload as DriverLocationPayload);
+        })
+        .subscribe((status) => {
+          if (logged || (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT")) return;
+          logged = true;
+          console.warn("Route location channel closed; showing the simulated van.");
+        });
+      if (cancelled) {
+        void supabase.removeChannel(ch);
+        ch = null;
+      }
+    })();
     return () => {
-      supabase.removeChannel(ch);
+      cancelled = true;
+      if (ch) void supabase.removeChannel(ch);
     };
   }, [order.routeId]);
 

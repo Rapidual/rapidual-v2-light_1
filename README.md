@@ -106,12 +106,15 @@ timeline already renders that stage. Custody photos still upload to
 
 ## Live driver location (Realtime broadcast)
 
-The driver app publishes its position to a per-route **broadcast** channel
-(`route:{routeId}`); the consumer's tracking screen subscribes and moves the van
-marker live, showing a "Live GPS" badge + live ETA. Contract lives in
+The driver app publishes its position on a per-route **private** broadcast
+channel (`route:{routeId}`); the consumer's tracking screen subscribes and moves
+the van marker live, showing a "Live GPS" badge + live ETA. Contract lives in
 `@rapidual/shared` (`driverChannel`, `DRIVER_LOCATION_EVENT`,
-`DriverLocationPayload`). With no driver online, the consumer falls back to the
-local motion simulation automatically.
+`DriverLocationPayload`). Both apps set `config.private: true` and send the
+user access token. Realtime Authorization on `realtime.messages` lets only the
+assigned driver publish, and only that driver, customers with an active stop
+on the route, and admin or WashHQ staff receive. With no driver online, or if
+the join is denied, the consumer falls back to the local motion simulation.
 
 ## Closed-Loop Commerce (wardrobe)
 

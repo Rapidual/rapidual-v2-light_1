@@ -229,8 +229,17 @@ export interface DriverManifest {
 }
 
 // ── Realtime: driver live-location broadcast ───────────────
-/** Broadcast channel a driver publishes to and consumers subscribe to. */
+/**
+ * Private broadcast channel. Clients pass `{ config: { private: true } }`.
+ * Keep the pattern in sync with `public.route_channel_id`.
+ */
+const ROUTE_CHANNEL = /^route:([A-Za-z0-9][A-Za-z0-9_-]*)$/;
 export const driverChannel = (routeId: string) => `route:${routeId}`;
+/** Route id from a channel topic, or null when the topic is not a single route id. */
+export function parseDriverChannel(topic: string): string | null {
+  const match = ROUTE_CHANNEL.exec(topic);
+  return match?.[1] ?? null;
+}
 export const DRIVER_LOCATION_EVENT = "driver_location";
 
 export interface DriverLocationPayload {

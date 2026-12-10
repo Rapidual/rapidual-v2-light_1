@@ -1,12 +1,18 @@
+import { deliverStripeEvent, parseStripeClaim } from "../../../packages/utils/src/stripeEvents.ts";
 import { decideSetupIntent, decideSucceededCharge, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
 
 // Stripe is the source of truth for settlement. The signature is checked
-// first. A succeeded PaymentIntent marks an order paid only when its id,
-// amount received, currency, and customer match the row our server wrote
-// before the customer paid. Metadata alone is not enough: a $1 charge cannot
-// point itself at a different order.
+// first, before any event id is claimed. A succeeded PaymentIntent marks an
+// order paid only when its id, amount received, currency, and customer match
+// the row our server wrote before the customer paid. Metadata alone is not
+// enough: a $1 charge cannot point itself at a different order.
+//
+// The event id is claimed as 'processing' and marked 'processed' only after
+// the handler finishes. A retryable failure releases the lease so Stripe can
+// deliver the same id again. A second delivery of a processed id does not
+// run the handler.
 
 Deno.serve(async (req) => {
   const signature = req.headers.get("stripe-signature");
@@ -22,6 +28,46 @@ Deno.serve(async (req) => {
     return new Response(`Signature verification failed: ${e instanceof Error ? e.message : e}`, { status: 400 });
   }
 
+  try {
+    const delivery = await deliverStripeEvent(event.id, event.type, stripeEventGate(), () => applyEvent(event));
+    return jsonDelivery(delivery);
+  } catch (e) {
+    console.error("stripe webhook failed", event.id, e instanceof Error ? e.message : e);
+    return jsonDelivery({ httpStatus: 500, applied: false, duplicate: false });
+  }
+});
+
+function stripeEventGate() {
+  return {
+    async claim(eventId: string, eventType: string) {
+      const { data, error } = await adminClient.rpc("claim_stripe_event", { p_id: eventId, p_type: eventType });
+      if (error) throw new Error(error.message);
+      return parseStripeClaim(data);
+    },
+    async complete(eventId: string, lease: string) {
+      const { data, error } = await adminClient.rpc("complete_stripe_event", { p_id: eventId, p_lease: lease });
+      if (error) throw new Error(error.message);
+      return data === true;
+    },
+    async release(eventId: string, lease: string) {
+      const { error } = await adminClient.rpc("release_stripe_event", { p_id: eventId, p_lease: lease });
+      if (error) throw new Error(error.message);
+    },
+  };
+}
+
+function jsonDelivery(delivery: { httpStatus: 200 | 500; applied: boolean; duplicate: boolean }) {
+  return new Response(JSON.stringify({
+    received: true,
+    applied: delivery.applied,
+    duplicate: delivery.duplicate,
+  }), {
+    status: delivery.httpStatus,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function applyEvent(event: { type: string; data: { object: unknown } }): Promise<{ ok: boolean; retry?: boolean }> {
   if (event.type === "setup_intent.succeeded") {
     const si = event.data.object as {
       id: string; status: string; customer: unknown; payment_method: unknown;
@@ -29,7 +75,7 @@ Deno.serve(async (req) => {
     };
     const view = setupView(si);
     if (view.metadata.kind !== "laundry_setup" || !view.metadata.order_id) {
-      return jsonReceived(false);
+      return { ok: false };
     }
     const expected = await loadSetup(view.metadata.order_id);
     const decision = decideSetupIntent(view, expected);
@@ -40,12 +86,12 @@ Deno.serve(async (req) => {
       }).eq("id", expected.orderId).eq("user_id", expected.userId).neq("payment_status", "charged");
       if (error) {
         console.error("setup_intent save failed", error.message, si.id);
-        return new Response(JSON.stringify({ received: true, applied: false }), { status: 500, headers: { "Content-Type": "application/json" } });
+        return { ok: false, retry: true };
       }
-      return jsonReceived(true);
+      return { ok: true };
     }
     console.error("setup_intent not applied", decision.action === "reject" ? decision.reason : decision.action, si.id);
-    return jsonReceived(false);
+    return { ok: false };
   }
 
   if (event.type === "payment_intent.succeeded") {
@@ -58,20 +104,14 @@ Deno.serve(async (req) => {
     const applied = await settle(kind, view);
     if (!applied.ok) {
       console.error("payment_intent not applied", applied.reason, pi.id);
-      if (applied.retry) {
-        return new Response(JSON.stringify({ received: true, applied: false }), { status: 500, headers: { "Content-Type": "application/json" } });
-      }
+      if (applied.retry) return { ok: false, retry: true };
     }
-    return jsonReceived(applied.ok);
+    return { ok: applied.ok };
   }
 
-  return jsonReceived(false);
-});
-
-function jsonReceived(applied: boolean) {
-  return new Response(JSON.stringify({ received: true, applied }), {
-    headers: { "Content-Type": "application/json" },
-  });
+  // Unknown types (refunds, failures, customer.created) are acknowledged and
+  // recorded so Stripe does not retry them. They do not change an order.
+  return { ok: false };
 }
 
 async function settle(
@@ -85,6 +125,7 @@ async function settle(
     if (expected?.blocked) return { ok: false, reason: "Retail order is canceled" };
     const decision = decideSucceededCharge(view, expected);
     if (decision.action === "reject") return { ok: false, reason: decision.reason };
+    if (decision.action === "already_settled") return { ok: true };
     if (expected && expected.status === "pending_payment") {
       const { error } = await adminClient.from("retail_orders")
         .update({ status: "paid", stripe_payment_intent_id: view.id })
@@ -101,6 +142,7 @@ async function settle(
   const expected = await loadLaundry(orderId, kind);
   const decision = decideSucceededCharge(view, expected);
   if (decision.action === "reject") return { ok: false, reason: decision.reason };
+  if (decision.action === "already_settled") return { ok: true };
   if (!expected) return { ok: false, reason: "Order not found" };
 
   if (kind === "bags") {
