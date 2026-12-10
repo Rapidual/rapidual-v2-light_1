@@ -26,7 +26,7 @@ export function DeskBar({ current }: { current: Desk }) {
   if (items.length < 2) return null;
 
   return (
-    <View className="flex-row bg-navy-800 rounded-full p-1 mb-4">
+    <View className="flex-row bg-surface rounded-full p-1 mb-4 border border-line">
       {items.map((item) => {
         const on = item.id === current;
         return (
@@ -37,9 +37,14 @@ export function DeskBar({ current }: { current: Desk }) {
               setDesk(item.id);
               if (item.id !== current) router.push(DEST[item.id]);
             }}
-            className={`flex-1 items-center rounded-full py-2 ${on ? "bg-orange-500" : ""}`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={item.label}
+            testID={`desk-${item.id}`}
+            className={`flex-1 items-center justify-center rounded-full ${on ? "bg-primary" : ""}`}
+            style={{ minHeight: 56 }}
           >
-            <Text className={`text-sm font-semibold ${on ? "text-navy-900" : "text-ink-muted"}`}>{item.label}</Text>
+            <Text className={`text-sm font-semibold ${on ? "text-on-primary" : "text-ink-2"}`}>{item.label}</Text>
           </Pressable>
         );
       })}

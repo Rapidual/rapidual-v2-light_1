@@ -49,6 +49,8 @@ export default function Login() {
           autoComplete="email"
           keyboardType="email-address"
           inputMode="email"
+          testID="login-email"
+          accessibilityLabel="Email"
         />
         <Input
           label="Password"
@@ -58,11 +60,13 @@ export default function Login() {
           placeholder="••••••••"
           secureTextEntry
           autoComplete="current-password"
+          testID="login-password"
+          accessibilityLabel="Password"
         />
 
         {error ? <Text testID="login-error" className="text-danger text-sm mb-3">{error}</Text> : null}
 
-        <Button title="Log in" testID="login-submit" loading={loading} onPress={onSubmit} />
+        <Button title="Log in" loading={loading} testID="login-submit" accessibilityLabel="Log in" onPress={onSubmit} />
         <Button
           title="New here? Create an account"
           variant="ghost"

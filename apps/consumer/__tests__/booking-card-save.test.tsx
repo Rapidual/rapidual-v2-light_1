@@ -1,0 +1,142 @@
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { ThemeProvider } from "@rapidual/ui";
+import { BookingFlow } from "../src/components/booking/BookingFlow";
+
+jest.mock("@gorhom/bottom-sheet", () => {
+  const { ScrollView } = require("react-native");
+  return { BottomSheetScrollView: ScrollView };
+});
+
+jest.mock("expo-haptics", () => ({
+  notificationAsync: jest.fn(),
+  NotificationFeedbackType: { Success: "success" },
+}));
+
+jest.mock("expo-calendar", () => ({
+  requestCalendarPermissions: jest.fn(),
+  getDefaultCalendarSync: jest.fn(),
+  getCalendars: jest.fn(),
+  EntityTypes: { EVENT: "event" },
+}));
+
+jest.mock("@/lib/payments", () => ({
+  presentSavePaymentMethod: jest.fn(),
+  saveKnownCard: jest.fn(),
+  presentAddCard: jest.fn(),
+}));
+
+jest.mock("@/data/repo", () => ({
+  createLaundryOrder: jest.fn(),
+  cancelOrder: jest.fn().mockResolvedValue(true),
+}));
+
+jest.mock("@/store/impact", () => ({
+  useImpact: { getState: () => ({ hydrate: jest.fn() }) },
+}));
+
+jest.mock("@/store/booking", () => {
+  const { create } = require("zustand");
+  const address = {
+    id: "addr_home",
+    label: "Home",
+    line1: "100 Fixture Ave",
+    city: "Irvine",
+    state: "CA",
+    zip: "92618",
+    lat: 33.68,
+    lng: -117.8,
+  };
+  const useBooking = create((set: (partial: Record<string, unknown>) => void) => ({
+    load: "ready",
+    addresses: [address],
+    addressId: "addr_home",
+    dateISO: "2026-12-15",
+    windowId: "am-8",
+    bagCount: 2,
+    bagsMatchLast: false,
+    days: [],
+    card: null,
+    step: "review",
+    pendingOrderId: null,
+    setStep: (step: string) => set({ step }),
+    setAddress: (addressId: string) => set({ addressId }),
+    setWhen: (dateISO: string, windowId: string) => set({ dateISO, windowId }),
+    setBags: (bagCount: number) => set({ bagCount }),
+    setPendingOrderId: (pendingOrderId: string | null) => set({ pendingOrderId }),
+    refresh: async () => {},
+  }));
+  return { useBooking };
+});
+
+const payments = jest.requireMock("@/lib/payments") as {
+  presentSavePaymentMethod: jest.Mock;
+  saveKnownCard: jest.Mock;
+};
+const repo = jest.requireMock("@/data/repo") as {
+  createLaundryOrder: jest.Mock;
+  cancelOrder: jest.Mock;
+};
+const booking = jest.requireMock("@/store/booking") as {
+  useBooking: { setState: (partial: Record<string, unknown>) => void };
+};
+
+function renderSheet() {
+  return render(
+    <ThemeProvider scheme="light">
+      <BookingFlow onClose={jest.fn()} />
+    </ThemeProvider>,
+  );
+}
+
+describe("card save before the booked screen", () => {
+  beforeEach(() => {
+    payments.presentSavePaymentMethod.mockReset();
+    payments.saveKnownCard.mockReset();
+    repo.createLaundryOrder.mockReset();
+    repo.createLaundryOrder.mockResolvedValue("order-1");
+    repo.cancelOrder.mockReset();
+    repo.cancelOrder.mockResolvedValue(true);
+    booking.useBooking.setState({ pendingOrderId: null, step: "review", load: "ready" });
+  });
+
+  it.each([
+    ["canceled", { ok: false, message: "Card save was canceled." }, "Card wasn't saved"],
+    ["failed", { ok: false, message: "Your card was declined." }, "Couldn't save your card"],
+  ])("a %s card save never shows You're booked and removes the pending order", async (_name, result, title) => {
+    payments.presentSavePaymentMethod.mockResolvedValue(result);
+    const view = await renderSheet();
+    fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => {
+      expect(view.getByText(title)).toBeTruthy();
+    });
+    expect(view.queryByText("You're booked")).toBeNull();
+    expect(view.getByTestId("book-retry")).toBeTruthy();
+    expect(view.getByText("Try again")).toBeTruthy();
+    expect(repo.cancelOrder).toHaveBeenCalledWith("order-1");
+  });
+
+  it("keeps the pickup out of the booked screen when the pending order cannot be removed", async () => {
+    payments.presentSavePaymentMethod.mockResolvedValue({ ok: false, message: "Card save was canceled." });
+    repo.cancelOrder.mockResolvedValue(false);
+    const view = await renderSheet();
+    fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => {
+      expect(view.getByText("This pickup is still in Upcoming")).toBeTruthy();
+    });
+    expect(view.queryByText("You're booked")).toBeNull();
+    expect(view.getByTestId("book-retry")).toBeTruthy();
+  });
+
+  it("does not show You're booked when the order is not created", async () => {
+    repo.createLaundryOrder.mockResolvedValue(null);
+    const view = await renderSheet();
+    fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => {
+      expect(view.getByText("We couldn't book that pickup")).toBeTruthy();
+    });
+    expect(view.queryByText("You're booked")).toBeNull();
+    expect(view.getByText("Nothing was booked. Try again.")).toBeTruthy();
+    expect(payments.presentSavePaymentMethod).not.toHaveBeenCalled();
+    expect(repo.cancelOrder).not.toHaveBeenCalled();
+  });
+});

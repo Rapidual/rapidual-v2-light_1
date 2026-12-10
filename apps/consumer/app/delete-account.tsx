@@ -28,7 +28,7 @@ export default function DeleteAccount() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Delete account</Text>
       </View>
 
@@ -53,7 +53,7 @@ export default function DeleteAccount() {
         />
       </Card>
 
-      {err ? <Text variant="caption" className="text-orange-400 mt-3 text-center">{err}</Text> : null}
+      {err ? <Text variant="caption" className="text-danger mt-3 text-center">{err}</Text> : null}
       <Button
         title={busy ? "Deleting…" : "Permanently delete my account"}
         className="mt-4"

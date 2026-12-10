@@ -202,7 +202,10 @@ export interface ImpactSnapshot {
   factor: { value: number; unit: string; source: string; sourceUrl: string } | null;
 }
 
-/** Member impact from `impact_for_user`. Null when offline or the RPC fails. */
+/**
+ * Member impact from `impact_for_user`. `store_stops_shared` counts store pickups only.
+ * Null when offline or the RPC fails. Callers must not treat null as zero.
+ */
 export async function fetchImpact(): Promise<ImpactSnapshot | null> {
   if (!(await isLive())) return null;
   const { data, error } = await supabase.rpc("impact_for_user");
@@ -230,6 +233,21 @@ export async function fetchImpact(): Promise<ImpactSnapshot | null> {
         }
       : null,
   };
+}
+
+/** Bag count of the last order WashHQ counted. Null when there isn't one. */
+export async function fetchLastBagCount(): Promise<number | null> {
+  if (!(await isLive())) return null;
+  const { data, error } = await supabase
+    .from("orders")
+    .select("bag_count")
+    .not("counted_at", "is", null)
+    .order("counted_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  const bags = data.bag_count;
+  return typeof bags === "number" && bags >= 1 ? bags : null;
 }
 
 export async function committedBagsFor(routeId: string, isoDate: string): Promise<number | null> {

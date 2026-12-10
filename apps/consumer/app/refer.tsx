@@ -27,12 +27,12 @@ export default function Refer() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Refer Friends & Earn</Text>
       </View>
 
       <Card elevated className="items-center py-6">
-        <View className="w-14 h-14 rounded-full bg-orange-500/15 items-center justify-center">
+        <View className="w-14 h-14 rounded-full bg-primary/15 items-center justify-center">
           <Ionicons name="gift" size={28} color={colors.orange} />
         </View>
         <Text variant="heading" className="mt-3 text-center">Give $7, get $7</Text>
@@ -51,22 +51,22 @@ export default function Refer() {
 
       <View className="flex-row gap-3 mt-3">
         <Card className="flex-1 items-center py-4">
-          <Text variant="title" className="text-orange-400">{REFERRAL.friendsReferred}</Text>
+          <Text variant="title" className="text-primary">{REFERRAL.friendsReferred}</Text>
           <Text variant="caption" className="mt-1">Friends Referred</Text>
         </Card>
         <Card className="flex-1 items-center py-4">
-          <Text variant="title" className="text-orange-400">{`$${REFERRAL.creditEarned}`}</Text>
+          <Text variant="title" className="text-primary">{`$${REFERRAL.creditEarned}`}</Text>
           <Text variant="caption" className="mt-1">Free-bag credit</Text>
         </Card>
         <Card className="flex-1 items-center py-4">
-          <Text variant="title" className="text-orange-400">{REFERRAL.pendingInvites}</Text>
+          <Text variant="title" className="text-primary">{REFERRAL.pendingInvites}</Text>
           <Text variant="caption" className="mt-1">Pending</Text>
         </Card>
       </View>
 
       <Pressable onPress={share}>
         <Card elevated className="mt-3 flex-row items-center">
-          <View className="w-11 h-11 rounded-full bg-orange-500/15 items-center justify-center"><Ionicons name="business" size={20} color={colors.orange} /></View>
+          <View className="w-11 h-11 rounded-full bg-primary/15 items-center justify-center"><Ionicons name="business" size={20} color={colors.orange} /></View>
           <View className="flex-1 ml-3">
             <Text variant="heading" className="text-base">Get your building on Rapidual</Text>
             <Text variant="caption" className="mt-0.5">14 neighbors already on your route — denser routes mean faster pickups for everyone.</Text>
@@ -79,7 +79,7 @@ export default function Refer() {
       <Card>
         {STEPS.map((s, i) => (
           <View key={s.text} className={`flex-row items-center py-3 ${i > 0 ? "border-t border-navy-600/60" : ""}`}>
-            <View className="w-8 h-8 rounded-full bg-orange-500/15 items-center justify-center">
+            <View className="w-8 h-8 rounded-full bg-primary/15 items-center justify-center">
               <Ionicons name={s.icon as keyof typeof Ionicons.glyphMap} size={16} color={colors.orange} />
             </View>
             <Text variant="body" className="flex-1 ml-3 text-sm">{s.text}</Text>

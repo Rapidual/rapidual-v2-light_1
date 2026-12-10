@@ -14,7 +14,7 @@ export default function Welcome() {
         <Badge label="Orange County · Now serving" tone="orange" />
         <Text variant="display" className="mt-5">
           Laundry that{"\n"}rides the{" "}
-          <Text variant="display" className="text-orange-500">
+          <Text variant="display" className="text-primary">
             same route.
           </Text>
         </Text>
@@ -32,7 +32,7 @@ export default function Welcome() {
           ].map((s) => (
             <View key={s.k} className="flex-1 rounded-2xl bg-navy-700 border border-navy-600/60 p-4">
               <Text variant="caption">{s.k.toUpperCase()}</Text>
-              <Text variant="heading" className="text-orange-400 mt-1">
+              <Text variant="heading" className="text-primary mt-1">
                 {s.v}
               </Text>
             </View>
@@ -47,6 +47,7 @@ export default function Welcome() {
           variant="ghost"
           className="mt-1"
           testID="welcome-login"
+          accessibilityLabel="I already have an account"
           onPress={() => router.push("/(auth)/login")}
         />
 

@@ -22,14 +22,14 @@ export default function Earnings() {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="flex-row items-center px-5 py-3">
-        <Pressable onPress={() => router.back()} hitSlop={12}><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title" className="ml-2">Earnings</Text>
       </View>
 
       <ScrollView className="flex-1 px-5" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
         <Card elevated className="items-center py-6">
           <Text variant="caption">TODAY</Text>
-          <Text variant="display" className="text-orange-400 mt-1">{currency(today.total)}</Text>
+          <Text variant="display" className="text-primary mt-1">{currency(today.total)}</Text>
           <Text variant="label" className="mt-1">{today.stops} stops · {currency(today.tips)} tips</Text>
         </Card>
 
@@ -42,7 +42,7 @@ export default function Earnings() {
             <Text variant="body" className="text-success">{currency(today.tips)}</Text>
           </View>
           <View className="h-px bg-navy-600 my-2" />
-          <View className="flex-row justify-between"><Text variant="heading">Total</Text><Text variant="heading" className="text-orange-400">{currency(today.total)}</Text></View>
+          <View className="flex-row justify-between"><Text variant="heading">Total</Text><Text variant="heading" className="text-primary">{currency(today.total)}</Text></View>
         </Card>
 
         <Card elevated className="mt-3 flex-row items-center">

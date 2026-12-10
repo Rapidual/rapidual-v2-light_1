@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { View, Pressable, TextInput } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { View, Pressable, TextInput, AccessibilityInfo } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
@@ -9,20 +9,12 @@ import { useLoyalty } from "@/store/loyalty";
 import { submitRating } from "@/data/repo";
 import { presentTipPayment } from "@/lib/payments";
 
-function Stars({
-  value,
-  onChange,
-  testIDPrefix,
-}: {
-  value: number;
-  onChange: (n: number) => void;
-  testIDPrefix: string;
-}) {
+function Stars({ value, onChange, testID }: { value: number; onChange: (n: number) => void; testID: string }) {
   return (
     <View className="flex-row gap-2 mt-3">
       {[1, 2, 3, 4, 5].map((n) => (
-        <Pressable key={n} testID={`${testIDPrefix}-${n}`} onPress={() => onChange(n)}>
-          <Ionicons name={n <= value ? "star" : "star-outline"} size={36} color={n <= value ? colors.orange : colors.inkFaint} />
+        <Pressable key={n} onPress={() => onChange(n)} accessibilityRole="button" accessibilityLabel={`${n} star${n === 1 ? "" : "s"}`} accessibilityState={{ selected: n <= value }} testID={`${testID}-${n}`} className="items-center justify-center" style={{ width: 44, height: 44 }}>
+          <Ionicons name={n <= value ? "star" : "star-outline"} size={36} color={n <= value ? colors.primary : colors.ink3} />
         </Pressable>
       ))}
     </View>
@@ -42,6 +34,10 @@ export default function RateOrder() {
   const [err, setErr] = useState<string | null>(null);
   const [errCode, setErrCode] = useState<TipClientCode | null>(null);
   const inflight = useRef(false);
+
+  useEffect(() => {
+    if (err) AccessibilityInfo.announceForAccessibility(err);
+  }, [err]);
 
   const submit = async () => {
     if (inflight.current) return;
@@ -104,18 +100,18 @@ export default function RateOrder() {
     <Screen scroll>
       <View testID="rating-screen" className="flex-row items-center justify-between pt-2 mb-4">
         <Text variant="title">Rate Your Experience</Text>
-        <Pressable testID="rating-close" onPress={() => router.back()}><Ionicons name="close" size={26} color={colors.inkMuted} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" testID="rating-close"><Ionicons name="close" size={26} color={colors.ink2} /></Pressable>
       </View>
       {id ? <Text variant="caption" className="-mt-2 mb-4">Order {String(id)}</Text> : null}
 
       <Card>
         <Text variant="heading" className="text-base">How was your driver's service?</Text>
-        <Stars testIDPrefix="rating-driver-star" value={driver} onChange={setDriver} />
+        <Stars value={driver} onChange={setDriver} testID="rating-driver-star" />
       </Card>
 
       <Card className="mt-3">
         <Text variant="heading" className="text-base">How was your experience with Rapidual?</Text>
-        <Stars testIDPrefix="rating-experience-star" value={experience} onChange={setExperience} />
+        <Stars value={experience} onChange={setExperience} testID="rating-experience-star" />
       </Card>
 
       <Card className="mt-3">
@@ -123,31 +119,34 @@ export default function RateOrder() {
         <Text variant="caption" className="mt-1">100% goes to your driver. Charged to your saved card.</Text>
         <View className="flex-row gap-2 mt-3">
           {[3, 5, 8].map((t) => (
-            <Pressable key={t} testID={`tip-option-${t}`} accessibilityRole="button" accessibilityLabel={`Tip ${t} dollars`} onPress={() => setTip(t)} className={`flex-1 rounded-xl py-2.5 items-center ${tip === t ? "bg-orange-500" : "bg-navy-600 border border-navy-500"}`}>
-              <Text className={tip === t ? "text-white font-bold" : "text-ink font-semibold"}>${t}</Text>
+            <Pressable key={t} onPress={() => setTip(t)} accessibilityRole="button" accessibilityLabel={`Tip ${t} dollars`} accessibilityState={{ selected: tip === t }} testID={`tip-option-${t}`} className={`flex-1 rounded-xl items-center justify-center ${tip === t ? "bg-primary" : "bg-surface-2 border border-line"}`} style={{ minHeight: 44, minWidth: 44 }}>
+              <Text className={tip === t ? "text-on-primary font-bold" : "text-ink font-semibold"}>${t}</Text>
             </Pressable>
           ))}
-          <Pressable testID="tip-option-none" accessibilityRole="button" accessibilityLabel="No tip" onPress={() => setTip(0)} className={`flex-1 rounded-xl py-2.5 items-center ${tip === 0 ? "bg-navy-500 border border-navy-400" : "bg-navy-600 border border-navy-500"}`}>
-            <Text className="text-ink-muted font-semibold">No tip</Text>
+          <Pressable onPress={() => setTip(0)} accessibilityRole="button" accessibilityLabel="No tip" accessibilityState={{ selected: tip === 0 }} testID="tip-option-none" className={`flex-1 rounded-xl items-center justify-center ${tip === 0 ? "bg-primary-soft border border-primary" : "bg-surface-2 border border-line"}`} style={{ minHeight: 44, minWidth: 44 }}>
+            <Text className="text-ink font-semibold">No tip</Text>
           </Pressable>
         </View>
       </Card>
 
       <Card className="mt-3">
-        <Text variant="label" className="mb-2">Additional Comments (Optional)</Text>
+        <Text variant="label" nativeID="rate-comments-label" className="mb-2">Additional comments, optional</Text>
         <TextInput
           testID="rating-comments"
           value={comments}
           onChangeText={setComments}
-          placeholder="Tell us more…"
-          placeholderTextColor={colors.inkFaint}
+          placeholder="Tell us more"
+          placeholderTextColor={colors.ink3}
+          accessibilityLabel="Additional comments, optional"
+          accessibilityLabelledBy="rate-comments-label"
+          testID="rate-comments"
           multiline
-          style={{ color: colors.ink, fontSize: 15, minHeight: 80, textAlignVertical: "top" }}
+          style={{ color: colors.ink, fontSize: 17, minHeight: 80, textAlignVertical: "top", borderWidth: 1.5, borderColor: colors.ink3, borderRadius: 12, padding: 12 }}
         />
       </Card>
 
       {err && failure ? (
-        <View testID={`tip-result-${errCode}`} className="mt-3">
+        <View testID={`tip-result-${errCode}`} accessibilityRole="alert" className="mt-3">
           <Card>
             <Text variant="heading" className="text-base">{failure.title}</Text>
             <Text variant="caption" className="mt-1">{err}</Text>
@@ -156,9 +155,11 @@ export default function RateOrder() {
       ) : null}
       <Button
         testID="rating-submit"
-        title={busy ? "Processing…" : tip > 0 ? `Submit · Tip $${tip} & Earn 50 Points` : "Submit Rating & Earn 50 Points"}
+        title={busy ? "Processing…" : tip > 0 ? `Pay · Tip $${tip}` : "Submit rating"}
         className="mt-6"
+        accessibilityLabel={tip > 0 ? `Pay, tip ${tip} dollars` : "Submit rating"}
         disabled={busy || (driver === 0 && experience === 0)}
+        loading={busy}
         onPress={submit}
       />
     </Screen>

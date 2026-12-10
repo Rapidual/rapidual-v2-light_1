@@ -46,7 +46,7 @@ describe("address gate", () => {
       mapboxId: "pilot",
     });
     const view = await render(<AddressSearch geocode={geocode} onSelect={onSelect} onBack={jest.fn()} />);
-    fireEvent.changeText(view.getByTestId("address-search-input"), "1 Pilot St");
+    fireEvent.changeText(view.getByTestId("address-street"), "1 Pilot St");
     const row = await view.findByTestId("address-suggestion-0");
     fireEvent.press(row);
     expect(onSelect).toHaveBeenCalledTimes(1);
@@ -77,7 +77,7 @@ describe("address gate", () => {
     expect(view.getByLabelText("Move pin right 10 meters")).toBeOnTheScreen();
     fireEvent.press(view.getByLabelText("Use this location"));
     await waitFor(() => expect(view.getByTestId("pin-waitlist")).toBeOnTheScreen());
-    expect(view.queryByTestId("pin-save")).toBeNull();
+    expect(view.queryByTestId("address-save")).toBeNull();
     fireEvent.press(view.getByLabelText("Join the waitlist"));
     expect(onOut).toHaveBeenCalledTimes(1);
     expect(onSave).not.toHaveBeenCalled();
@@ -109,8 +109,8 @@ describe("address gate", () => {
     const view = await render(<Harness />);
     fireEvent.press(view.getByLabelText("Move pin up 10 meters"));
     fireEvent.press(view.getByLabelText("Use this location"));
-    await waitFor(() => expect(view.getByTestId("pin-save")).toBeOnTheScreen());
-    fireEvent.press(view.getByTestId("pin-save"));
+    await waitFor(() => expect(view.getByTestId("address-save")).toBeOnTheScreen());
+    fireEvent.press(view.getByTestId("address-save"));
     const nudged = nudgePin(start, "north", 10);
     expect(saved[0]?.lat).toBeCloseTo(nudged.lat, 5);
     expect(saved[0]?.lng).toBeCloseTo(nudged.lng, 5);
