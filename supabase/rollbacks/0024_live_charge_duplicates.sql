@@ -1,4 +1,4 @@
--- Drops only the duplicate-charge check added by 0023.
+-- Drops only the duplicate-charge check added by 0024.
 -- Leaves protect_order_payment_fields and payments_one_live_charge in place.
 
 begin;

@@ -9,8 +9,8 @@
 -- already has two live charges and raises before it drops the index, so that
 -- failure does not remove the index or leave the short guard.
 --
--- 0023 is the next free prefix. 0016–0019 and 0020–0022 are used on other
--- open branches. If one of those lands on 0023, renumber this file.
+-- 0023 is reserved for the Shop hold-then-capture migration. This file is 0024.
+-- 0016–0019 and 0020–0022 are used on other open branches.
 
 create or replace function public.protect_order_payment_fields()
 returns trigger
