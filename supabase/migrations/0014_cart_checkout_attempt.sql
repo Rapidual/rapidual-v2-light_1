@@ -13,6 +13,7 @@
 -- REQUIRE_CHECKOUT_ATTEMPT_ID defaults off. Remove the compat path on
 -- 2027-02-01. Each derived call inserts private.legacy_checkout_uses.
 --
+-- File order is 0013, then this 0014, then 0015. 0015 is not this migration.
 -- Rollback: supabase/rollbacks/0014_cart_checkout_attempt.sql
 
 alter table public.retail_orders

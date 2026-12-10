@@ -2,6 +2,7 @@ import { priceCartLines, type CartRequestLine, type PricedCartLine } from "../..
 import {
   classifyClaimError,
   readCheckoutAttemptFlag,
+  cartCheckoutHttpBody,
   decideCheckoutAttempt,
   parseCheckoutAttemptId,
   runCartCheckout,
@@ -74,15 +75,7 @@ Deno.serve(async (req) => {
       items: priced.items,
     }, checkoutIo(user.id));
 
-    if (!result.ok) {
-      return json({ ok: false, code: result.code, message: result.message, paymentCancelled: result.paymentCancelled }, result.status);
-    }
-    return json({
-      ok: true,
-      retailOrderId: result.retailOrderId,
-      clientSecret: result.clientSecret,
-      amountCents: result.amountCents,
-    });
+    return json(cartCheckoutHttpBody(result), result.status);
   } catch (e) {
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }

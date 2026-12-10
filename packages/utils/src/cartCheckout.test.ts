@@ -4,6 +4,7 @@ import {
   CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE,
   DERIVED_CHECKOUT_WINDOW_MS,
   cartCheckoutFingerprint,
+  cartCheckoutHttpBody,
   cartStripeIdempotencyKey,
   checkoutAttemptRequired,
   readCheckoutAttemptFlag,
@@ -386,8 +387,9 @@ describe("runCartCheckout", () => {
     if (!stored) throw new Error("missing order");
     stored.status = "paid";
     const paid = await runCartCheckout(base, mem.io);
-    expect(paid).toMatchObject({ ok: false, status: 409, code: "already_paid" });
-    expect(JSON.stringify(paid)).not.toContain("secret");
+    expect(paid).toMatchObject({ ok: false, status: 409, code: "already_paid", retailOrderId: stored.id });
+    expect(cartCheckoutHttpBody(paid)).toEqual({ code: "already_paid", retailOrderId: stored.id });
+    expect(JSON.stringify(cartCheckoutHttpBody(paid))).not.toContain("clientSecret");
 
     const open = memoryIo();
     await runCartCheckout(base, open.io);
@@ -423,6 +425,7 @@ describe("runCartCheckout", () => {
       items: [{ ...LINE, qty: 1 }],
     }, mem.io);
     expect(changed).toMatchObject({ ok: false, code: "checkout_conflict" });
+    expect(cartCheckoutHttpBody(changed)).toEqual({ code: "checkout_conflict" });
     const other = await runCartCheckout({ ...base, userId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }, mem.io);
     expect(other.ok).toBe(true);
     expect(mem.orders.size).toBe(2);

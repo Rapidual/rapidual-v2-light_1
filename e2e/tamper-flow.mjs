@@ -152,7 +152,10 @@ export async function runTamperFlow(ctx) {
   });
   ctx.assert(
     "same checkout id with a different cart is 409",
-    conflictFirst.status === 200 && conflict.status === 409 && conflict.body?.code === "checkout_conflict",
+    conflictFirst.status === 200
+      && conflict.status === 409
+      && conflict.body?.code === "checkout_conflict"
+      && !Object.prototype.hasOwnProperty.call(conflict.body ?? {}, "clientSecret"),
     describeResponse(conflict),
   );
   if (conflictFirst.body?.retailOrderId) {
@@ -185,6 +188,55 @@ export async function runTamperFlow(ctx) {
     const concurrentPi = Array.isArray(concurrentRow.body) ? concurrentRow.body[0]?.stripe_payment_intent_id : null;
     if (concurrentPi) ctx.cancelIds.push(concurrentPi);
   }
+
+  const paidId = "55555555-5555-4555-8555-555555555555";
+  const paidFirst = await request(fnUrl(env, "stripe-charge-cart"), {
+    method: "POST",
+    headers: { ...user, "Idempotency-Key": paidId },
+    body: { checkoutAttemptId: paidId, items: [{ productId: "wm1", qty: 1 }] },
+  });
+  if (paidFirst.status === 200 && paidFirst.body?.retailOrderId) {
+    const marked = await request(`${env.url}/rest/v1/retail_orders?id=eq.${paidFirst.body.retailOrderId}`, {
+      method: "PATCH",
+      headers: { ...svcHeaders(env), Prefer: "return=minimal" },
+      body: { status: "paid" },
+    });
+    const paidAgain = await request(fnUrl(env, "stripe-charge-cart"), {
+      method: "POST",
+      headers: { ...user, "Idempotency-Key": paidId },
+      body: { checkoutAttemptId: paidId, items: [{ productId: "wm1", qty: 1 }] },
+    });
+    ctx.assert(
+      "already paid returns the order id and no client secret",
+      marked.status < 300
+        && paidAgain.status === 409
+        && paidAgain.body?.code === "already_paid"
+        && paidAgain.body?.retailOrderId === paidFirst.body.retailOrderId
+        && !Object.prototype.hasOwnProperty.call(paidAgain.body, "clientSecret"),
+      describeResponse(paidAgain),
+    );
+    const paidRow = await request(
+      `${env.url}/rest/v1/retail_orders?id=eq.${paidFirst.body.retailOrderId}&select=stripe_payment_intent_id`,
+      { headers: svcHeaders(env) },
+    );
+    const paidPi = Array.isArray(paidRow.body) ? paidRow.body[0]?.stripe_payment_intent_id : null;
+    if (paidPi) ctx.cancelIds.push(paidPi);
+  } else if (paidFirst.status === 200) {
+    ctx.assert("already paid returns the order id and no client secret", false, "no retailOrderId");
+  }
+
+  const mismatchBodyId = "66666666-6666-4666-8666-666666666666";
+  const mismatchHeaderId = "77777777-7777-4777-8777-777777777777";
+  const mismatch = await request(fnUrl(env, "stripe-charge-cart"), {
+    method: "POST",
+    headers: { ...user, "Idempotency-Key": mismatchHeaderId },
+    body: { checkoutAttemptId: mismatchBodyId, items: [{ productId: "wm1", qty: 1 }] },
+  });
+  ctx.assert(
+    "different Idempotency-Key and checkoutAttemptId is 400",
+    mismatch.status === 400 && mismatch.body?.code === "idempotency_key_mismatch",
+    describeResponse(mismatch),
+  );
 
   const requireFlag = (process.env.REQUIRE_CHECKOUT_ATTEMPT_ID ?? "").trim().toLowerCase();
   if (requireFlag === "1" || requireFlag === "true") {

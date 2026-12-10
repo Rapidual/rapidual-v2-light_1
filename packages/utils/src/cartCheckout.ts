@@ -174,7 +174,31 @@ export interface CartCheckoutIo {
 
 export type CartCheckoutResult =
   | { ok: true; status: 200; retailOrderId: string; clientSecret: string; amountCents: number; paymentIntentId: string }
-  | { ok: false; status: number; code: string; message: string; paymentCancelled?: boolean };
+  | { ok: false; status: number; code: string; message: string; paymentCancelled?: boolean; retailOrderId?: string };
+
+/** HTTP body for stripe-charge-cart. Matches the client contract in PR #39. */
+export function cartCheckoutHttpBody(result: CartCheckoutResult): Record<string, unknown> {
+  if (result.ok) {
+    return {
+      ok: true,
+      retailOrderId: result.retailOrderId,
+      clientSecret: result.clientSecret,
+      amountCents: result.amountCents,
+    };
+  }
+  if (result.code === "already_paid") {
+    return { code: "already_paid", retailOrderId: result.retailOrderId };
+  }
+  if (result.code === "checkout_conflict") {
+    return { code: "checkout_conflict" };
+  }
+  return {
+    ok: false,
+    code: result.code,
+    message: result.message,
+    ...(result.paymentCancelled !== undefined ? { paymentCancelled: result.paymentCancelled } : {}),
+  };
+}
 
 export async function runCartCheckout(
   input: {
@@ -212,7 +236,7 @@ export async function runCartCheckout(
     };
   }
   if (claim.order.status === "paid" || claim.order.status === "out_for_delivery" || claim.order.status === "delivered") {
-    return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid." };
+    return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid.", retailOrderId: claim.order.id };
   }
   if (claim.order.status === "canceled") {
     return {
@@ -241,7 +265,7 @@ async function resume(
     return { ok: false, status: 500, code: "payment_retrieve_failed", message: "Could not load the payment. Retry this checkout." };
   }
   if (intent.status === "succeeded") {
-    return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid." };
+    return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid.", retailOrderId: order.id };
   }
   if (intent.status === "canceled" || !intent.clientSecret) {
     const cleared = await clearCanceled(order, intent, io);
@@ -293,7 +317,7 @@ async function createAndLink(
     return { ok: false, status: 500, code: "payment_retrieve_failed", message: "Could not load the payment. Retry this checkout." };
   }
   if (intent.status === "succeeded") {
-    return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid." };
+    return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid.", retailOrderId: order.id };
   }
   if (intent.status === "canceled" || !intent.clientSecret) {
     if (rolls >= 1) {
@@ -407,6 +431,7 @@ function ok(order: CheckoutOrder, intent: CartPaymentIntent): CartCheckoutResult
       ok: false,
       status: intent.status === "succeeded" ? 409 : 500,
       code: intent.status === "succeeded" ? "already_paid" : "checkout_restart",
+      retailOrderId: order.id,
       message: intent.status === "succeeded"
         ? "This checkout is already paid."
         : "The payment was canceled before it could be saved. Retry this checkout.",
