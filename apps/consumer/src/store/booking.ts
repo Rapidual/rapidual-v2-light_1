@@ -6,7 +6,7 @@ import { slotStatus } from "@rapidual/logistics-engine";
 import { cancelOrder, committedBagsFor, fetchLastBagCount } from "@/data/repo";
 import { fetchPickupSlots } from "@/lib/pickupDays";
 import {
-  addressInArea,
+  canBookAddress,
   MAX_BAGS,
   PICKUP_WINDOWS,
   type DayOption,
@@ -55,7 +55,7 @@ export const useBooking = create<BookingState>((set, get) => ({
   setStep: (step) => set({ step }),
   setAddress: (id) => {
     const address = get().addresses.find((a) => a.id === id);
-    if (!address || !addressInArea(address)) return;
+    if (!address || !canBookAddress(address)) return;
     const pending = get().pendingOrderId;
     if (pending) void cancelOrder(pending);
     set({ addressId: id, pendingOrderId: null });
@@ -87,7 +87,7 @@ export const useBooking = create<BookingState>((set, get) => ({
       set({ load: "error", addresses: [], card: null });
       return;
     }
-    const bookable = addresses.filter(addressInArea);
+    const bookable = addresses.filter(canBookAddress);
     const previous = get().addressId;
     const addressId = bookable.some((a) => a.id === previous) ? previous : bookable[0]?.id ?? null;
     const address = addresses.find((a) => a.id === addressId) ?? null;

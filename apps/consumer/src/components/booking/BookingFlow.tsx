@@ -13,9 +13,11 @@ import { createLaundryOrder, cancelOrder, fetchUnpaidCharge, type UnpaidCharge }
 import { presentAddCard, presentSavePaymentMethod, saveKnownCard, fixUnpaidCharge } from "@/lib/payments";
 import { BlockedBooking } from "@/components/PaymentNeeded";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
+import { checkServiceArea } from "@/lib/serviceAreaCheck";
 import { useImpact } from "@/store/impact";
 import {
   addressInArea,
+  canBookAddress,
   dayA11y,
   dayLabel,
   MAX_BAGS,
@@ -43,6 +45,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
   const dateISO = useBooking((s) => s.dateISO);
   const windowId = useBooking((s) => s.windowId);
   const bagCount = useBooking((s) => s.bagCount);
+  const days = useBooking((s) => s.days);
   const bagsMatchLast = useBooking((s) => s.bagsMatchLast);
   const card = useBooking((s) => s.card);
   const setAddress = useBooking((s) => s.setAddress);
@@ -83,12 +86,13 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
 
   const address = addresses.find((a) => a.id === addressId) ?? null;
   const window = windowById(windowId);
-  const ready = Boolean(address && addressInArea(address) && dateISO && window && bagCount);
+  const dateOpen = Boolean(dateISO && days.some((day) => day.isoDate === dateISO && !day.full));
+  const ready = Boolean(address && canBookAddress(address) && dateOpen && window && bagCount);
   const price = bagCount ? priceView(bagCount) : null;
   const back = dateISO ? returnLabel(dateISO) : null;
 
   const confirm = async () => {
-    if (!address || !dateISO || !window || !bagCount || !addressInArea(address)) return;
+    if (!address || !dateISO || !window || !bagCount || !canBookAddress(address) || !dateOpen) return;
     const held = await fetchUnpaidCharge();
     if (held?.blockBooking) {
       setUnpaid(held);
@@ -100,6 +104,15 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     }
     setSubmitting(true);
     setConfirmError(null);
+    const area = await checkServiceArea(address.zip, address.lat, address.lng);
+    if (!area.ok || !area.inServiceArea) {
+      setConfirmError({
+        title: "We couldn't book that pickup",
+        body: area.ok ? "This address isn't in our service area yet." : "We couldn't check your area. Try again.",
+      });
+      setSubmitting(false);
+      return;
+    }
     const quote = quoteLaundryCharge(bagCount);
     const when = scheduledISO(dateISO, window.startHour);
     let orderId = pendingOrderId;
@@ -212,7 +225,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     }
     if (step === "address") {
       const chosen = addresses.find((a) => a.id === draftAddress);
-      const blocked = !chosen || !addressInArea(chosen);
+      const blocked = !chosen || !canBookAddress(chosen);
       return (
         <Button
           title="Use this address"
@@ -370,7 +383,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
               eyebrow="Pickup address"
               title={address ? `${address.label} · ${address.line1}` : "Choose"}
               sub={address ? `${address.city}, ${address.state} ${address.zip}` : "Add an address to book"}
-              pill={address ? (addressInArea(address) ? "In service area" : "Outside service area") : undefined}
+              pill={address ? (canBookAddress(address) ? "In service area" : addressInArea(address) ? "Verify this address" : "Outside service area") : undefined}
               label={address ? `Pickup address, ${address.label}, ${address.line1}, ${address.city}. ${addressInArea(address) ? "In service area" : "Outside our service area"}. Button. Double tap to change.` : "Pickup address, choose. Button."}
               onPress={() => setStep("address")}
             />
@@ -430,7 +443,8 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
           <View>
             {addresses.map((item) => {
               const selected = item.id === draftAddress;
-              const outside = !addressInArea(item);
+              const outside = !canBookAddress(item);
+              const unverified = addressInArea(item) && item.verifiedSource !== "mapbox_search";
               return (
                 <Pressable
                   key={item.id}
@@ -438,7 +452,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
                   onPress={() => setDraftAddress(item.id)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected, disabled: outside }}
-                  accessibilityLabel={`${item.label}, ${item.line1}, ${item.city} ${item.zip}. ${outside ? "Outside our service area. Not available for pickup." : selected ? "Selected." : ""}`}
+                  accessibilityLabel={`${item.label}, ${item.line1}, ${item.city} ${item.zip}. ${outside ? (unverified ? "Verify this address before pickup." : "Outside our service area. Not available for pickup.") : selected ? "Selected." : ""}`}
                   testID={`address-${item.id}`}
                   className={`mb-3 p-4 rounded-2xl border-2 ${selected ? "border-primary bg-primary-soft" : "border-line bg-surface"} ${outside ? "opacity-100" : ""}`}
                 >
@@ -450,7 +464,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
                       <Text variant="headline">{item.label} · {item.line1}</Text>
                       <Text variant="footnote">{item.city}, {item.state} {item.zip}</Text>
                       <Text variant="eyebrow" className={outside ? "text-ink-2 mt-1" : "text-primary mt-1"}>
-                        {outside ? "Outside service area" : "In service area"}
+                        {unverified ? "Verify this address" : outside ? "Outside service area" : "In service area"}
                       </Text>
                     </View>
                     <View className={`w-6 h-6 rounded-full items-center justify-center ${selected ? "bg-primary" : "border border-line"}`}>

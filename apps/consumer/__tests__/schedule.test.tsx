@@ -33,6 +33,10 @@ jest.mock("@/data/repo", () => ({
   fetchUnpaidCharge: jest.fn(async () => null),
 }));
 
+jest.mock("@/lib/serviceAreaCheck", () => ({
+  checkServiceArea: jest.fn(async () => ({ ok: true, inServiceArea: true, zip: "92618", city: "Irvine", reason: "in_area" })),
+}));
+
 jest.mock("@/store/impact", () => ({
   useImpact: { getState: () => ({ hydrate: jest.fn() }) },
 }));
@@ -48,6 +52,7 @@ jest.mock("@/store/booking", () => {
     zip: "92618",
     lat: 33.68,
     lng: -117.8,
+    verifiedSource: "mapbox_search",
   };
   const useBooking = create(() => ({
     load: "ready",
@@ -57,7 +62,7 @@ jest.mock("@/store/booking", () => {
     windowId: "am-8",
     bagCount: 2,
     bagsMatchLast: false,
-    days: [],
+    days: [{ isoDate: "2026-12-15", full: false }],
     card: null,
     step: "review",
     pendingOrderId: null,

@@ -94,6 +94,11 @@ export function addressInArea(address: Address): boolean {
   return isInServiceArea(address.zip);
 }
 
+/** A saved Mapbox pin in a pilot ZIP. The route day still comes from the server. */
+export function canBookAddress(address: Address): boolean {
+  return address.verifiedSource === "mapbox_search" && addressInArea(address);
+}
+
 export function routeForAddress(address: Address, routes: Route[]): Route | null {
   if (address.routeId) {
     const named = routes.find((r) => r.id === address.routeId);

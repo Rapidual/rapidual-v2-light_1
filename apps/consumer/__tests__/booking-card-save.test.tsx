@@ -32,6 +32,10 @@ jest.mock("@/data/repo", () => ({
   fetchUnpaidCharge: jest.fn(async () => null),
 }));
 
+jest.mock("@/lib/serviceAreaCheck", () => ({
+  checkServiceArea: jest.fn(async () => ({ ok: true, inServiceArea: true, zip: "92618", city: "Irvine", reason: "in_area" })),
+}));
+
 jest.mock("@/store/impact", () => ({
   useImpact: { getState: () => ({ hydrate: jest.fn() }) },
 }));
@@ -47,6 +51,7 @@ jest.mock("@/store/booking", () => {
     zip: "92618",
     lat: 33.68,
     lng: -117.8,
+    verifiedSource: "mapbox_search",
   };
   const useBooking = create((set: (partial: Record<string, unknown>) => void) => ({
     load: "ready",
@@ -56,7 +61,7 @@ jest.mock("@/store/booking", () => {
     windowId: "am-8",
     bagCount: 2,
     bagsMatchLast: false,
-    days: [],
+    days: [{ isoDate: "2026-12-15", full: false }],
     card: null,
     step: "review",
     pendingOrderId: null,
@@ -79,8 +84,9 @@ const repo = jest.requireMock("@/data/repo") as {
   cancelOrder: jest.Mock;
 };
 const booking = jest.requireMock("@/store/booking") as {
-  useBooking: { setState: (partial: Record<string, unknown>) => void };
+  useBooking: { setState: (partial: Record<string, unknown>) => void; getState: () => { addresses: Array<Record<string, unknown>> } };
 };
+const area = jest.requireMock("@/lib/serviceAreaCheck") as { checkServiceArea: jest.Mock };
 
 function renderSheet() {
   return render(
@@ -140,5 +146,33 @@ describe("card save before the booked screen", () => {
     expect(view.getByText("Nothing was booked. Try again.")).toBeTruthy();
     expect(payments.presentSavePaymentMethod).not.toHaveBeenCalled();
     expect(repo.cancelOrder).not.toHaveBeenCalled();
+  });
+
+  it("does not book when the server says the pin is outside the service area", async () => {
+    area.checkServiceArea.mockResolvedValueOnce({
+      ok: true,
+      inServiceArea: false,
+      zip: "92618",
+      city: "Irvine",
+      reason: "outside_bounds",
+    });
+    const view = await renderSheet();
+    fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => {
+      expect(view.getByText("This address isn't in our service area yet.")).toBeTruthy();
+    });
+    expect(repo.createLaundryOrder).not.toHaveBeenCalled();
+  });
+
+  it("does not offer an unverified address", async () => {
+    const current = booking.useBooking.getState().addresses[0];
+    booking.useBooking.setState({
+      addresses: [{ ...current, verifiedSource: undefined }],
+      step: "address",
+      draftAddress: current?.id,
+    });
+    const view = await renderSheet();
+    expect(view.getByText("Verify this address")).toBeTruthy();
+    expect(view.getByTestId("wizard-continue")).toBeDisabled();
   });
 });

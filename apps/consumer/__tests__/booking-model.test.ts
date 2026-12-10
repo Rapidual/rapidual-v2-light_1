@@ -1,4 +1,18 @@
-import { nextBagLine, priceView, returnLabel } from "../src/components/booking/model";
+import type { Address } from "@rapidual/shared";
+import { addressInArea, canBookAddress, nextBagLine, priceView, returnLabel } from "../src/components/booking/model";
+
+const irvine: Address = {
+  id: "addr_home",
+  label: "Home",
+  line1: "100 Fixture Ave",
+  city: "Irvine",
+  state: "CA",
+  zip: "92618",
+  lat: 33.68,
+  lng: -117.8,
+  routeId: "oc-irvine-north",
+  verifiedSource: "mapbox_search",
+};
 
 describe("booking price and return date", () => {
   it("prices 3 bags at $6 from the server ladder and shows the 4th-bag step", () => {
@@ -12,5 +26,15 @@ describe("booking price and return date", () => {
 
   it("formats the return as the day after pickup", () => {
     expect(returnLabel("2026-12-11")).toBe("Back Sat, Dec 12");
+  });
+
+  it("books only a verified pin in a pilot ZIP", () => {
+    expect(canBookAddress(irvine)).toBe(true);
+    expect(canBookAddress({ ...irvine, verifiedSource: undefined })).toBe(false);
+    expect(addressInArea({ ...irvine, zip: "92701", verifiedSource: undefined })).toBe(false);
+    expect(canBookAddress({ ...irvine, zip: "92701" })).toBe(false);
+    expect(canBookAddress({ ...irvine, zip: "92660" })).toBe(true);
+    expect(canBookAddress({ ...irvine, zip: "92626" })).toBe(true);
+    expect(canBookAddress({ ...irvine, zip: "92648" })).toBe(true);
   });
 });
