@@ -38,6 +38,51 @@ export interface IdempotentDelivery {
   duplicate: boolean;
 }
 
+export interface QueryResult<T> {
+  data: T | null;
+  error: { message: string } | null;
+}
+
+/** A lookup failed. The webhook releases the claim and returns 500. */
+export class RetryableQueryError extends Error {
+  readonly retry = true;
+  constructor(message: string) {
+    super(message);
+    this.name = "RetryableQueryError";
+  }
+}
+
+/** Null data with no error is a missing row. An error must be retried, not treated as missing. */
+export function queryData<T>(result: QueryResult<T>): T | null {
+  if (result.error) throw new RetryableQueryError(result.error.message);
+  return result.data;
+}
+
+/**
+ * True when the event's livemode matches the secret key.
+ * sk_test_ handles test events. sk_live_ handles live events. Anything else does not process.
+ */
+export function livemodeMatchesKey(livemode: boolean, secretKey: string): boolean {
+  if (secretKey.startsWith("sk_live")) return livemode === true;
+  if (secretKey.startsWith("sk_test")) return livemode === false;
+  return false;
+}
+
+/** Map a thrown handler (including a database read error) to HTTP 500 after the lease is released. */
+export async function webhookDelivery(
+  eventId: string,
+  eventType: string,
+  gate: StripeEventGate,
+  handle: () => Promise<HandlerResult>,
+): Promise<IdempotentDelivery> {
+  try {
+    return await deliverStripeEvent(eventId, eventType, gate, handle);
+  } catch (error) {
+    console.error("stripe webhook failed", eventId, error instanceof Error ? error.message : error);
+    return { httpStatus: 500, applied: false, duplicate: false };
+  }
+}
+
 export function parseStripeClaim(value: unknown): StripeClaim {
   if (!value || typeof value !== "object") {
     throw new Error("Unexpected stripe event claim");

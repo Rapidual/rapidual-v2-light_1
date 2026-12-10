@@ -63,11 +63,10 @@ comment on table public.stripe_events is
 alter table public.stripe_events enable row level security;
 
 revoke all on table public.stripe_events from public, anon, authenticated;
-grant select, insert on table public.stripe_events to anon, authenticated;
 grant select, insert, update, delete on table public.stripe_events to service_role;
 
--- No policies. anon and authenticated therefore see nothing and cannot insert.
--- service_role bypasses RLS. The claim functions below are the API.
+-- No policies, and anon/authenticated have no grants. service_role bypasses RLS.
+-- The claim functions below are the API.
 
 create or replace function public.claim_stripe_event(p_id text, p_type text)
 returns jsonb

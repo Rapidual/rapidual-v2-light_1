@@ -12,6 +12,7 @@ import { supabase } from "./supabase";
 export function useDriverBroadcast(routeIds: readonly string[], payload: DriverLocationPayload) {
   const key = routeIds.join("\n");
   const channelsRef = useRef<RealtimeChannel[]>([]);
+  const subscribedRef = useRef<Set<RealtimeChannel>>(new Set());
   const payloadRef = useRef(payload);
   payloadRef.current = payload;
 
@@ -30,7 +31,11 @@ export function useDriverBroadcast(routeIds: readonly string[], payload: DriverL
         });
         channels.push(ch);
         ch.subscribe((status) => {
-          if (cancelled || status !== "SUBSCRIBED") return;
+          if (cancelled || status !== "SUBSCRIBED") {
+            subscribedRef.current.delete(ch);
+            return;
+          }
+          subscribedRef.current.add(ch);
           void ch.send({
             type: "broadcast",
             event: DRIVER_LOCATION_EVENT,
@@ -47,6 +52,7 @@ export function useDriverBroadcast(routeIds: readonly string[], payload: DriverL
 
     return () => {
       cancelled = true;
+      subscribedRef.current.clear();
       for (const ch of channels) void supabase.removeChannel(ch);
       channelsRef.current = [];
     };
@@ -54,6 +60,7 @@ export function useDriverBroadcast(routeIds: readonly string[], payload: DriverL
 
   useEffect(() => {
     for (const ch of channelsRef.current) {
+      if (!subscribedRef.current.has(ch)) continue;
       void ch.send({ type: "broadcast", event: DRIVER_LOCATION_EVENT, payload });
     }
   }, [payload.lat, payload.lng, payload.etaMinutes, payload.stage]);

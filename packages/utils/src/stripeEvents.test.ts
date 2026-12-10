@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   deliverStripeEvent,
+  livemodeMatchesKey,
   parseStripeClaim,
+  queryData,
+  webhookDelivery,
   type StripeEventGate,
   type HandlerResult,
 } from "./stripeEvents";
@@ -178,6 +181,39 @@ describe("deliverStripeEvent", () => {
       complete: async () => false,
     }, async () => ({ ok: true }));
     expect(lost).toEqual({ httpStatus: 500, applied: false, duplicate: false });
+  });
+});
+
+describe("database lookup errors", () => {
+  it("releases the claim and returns 5xx when a lookup hits a database error", async () => {
+    const gate = memoryGate();
+    const delivery = await webhookDelivery("evt_db", "payment_intent.succeeded", gate, async () => {
+      queryData<{ id: string }>({
+        data: null,
+        error: { message: "canceling statement due to statement timeout" },
+      });
+      return { ok: true };
+    });
+    expect(delivery).toEqual({ httpStatus: 500, applied: false, duplicate: false });
+    expect(gate.rows.get("evt_db")?.status).toBe("failed");
+    const retried = await webhookDelivery("evt_db", "payment_intent.succeeded", gate, async () => ({ ok: true }));
+    expect(retried).toEqual({ httpStatus: 200, applied: true, duplicate: false });
+  });
+
+  it("treats a missing row as empty and a database error as retryable", () => {
+    expect(queryData({ data: null, error: null })).toBeNull();
+    expect(() => queryData({ data: null, error: { message: "connection reset" } })).toThrow(/connection reset/);
+  });
+});
+
+describe("livemodeMatchesKey", () => {
+  it("accepts a test event on a test key and a live event on a live key", () => {
+    expect(livemodeMatchesKey(false, "sk_test_51")).toBe(true);
+    expect(livemodeMatchesKey(true, "sk_live_51")).toBe(true);
+    expect(livemodeMatchesKey(true, "sk_test_51")).toBe(false);
+    expect(livemodeMatchesKey(false, "sk_live_51")).toBe(false);
+    expect(livemodeMatchesKey(false, "")).toBe(false);
+    expect(livemodeMatchesKey(false, "rk_test_51")).toBe(false);
   });
 });
 

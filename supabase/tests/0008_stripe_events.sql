@@ -1,7 +1,7 @@
 -- pgTAP for stripe_events (migration 0008). Local database only.
 
 begin;
-select plan(22);
+select plan(25);
 
 select has_table('public', 'stripe_events', 'stripe_events exists');
 select col_is_pk('public', 'stripe_events', 'id', 'event id is the primary key');
@@ -105,17 +105,35 @@ select set_config(
   '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}',
   true
 );
+select ok(
+  not has_table_privilege('anon', 'public.stripe_events', 'select,insert,update,delete'),
+  'anon has no privileges on stripe_events'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.stripe_events', 'select,insert,update,delete'),
+  'authenticated has no privileges on stripe_events'
+);
+select ok(
+  has_table_privilege('service_role', 'public.stripe_events', 'select')
+    and has_table_privilege('service_role', 'public.stripe_events', 'insert')
+    and has_table_privilege('service_role', 'public.stripe_events', 'update')
+    and has_table_privilege('service_role', 'public.stripe_events', 'delete'),
+  'service_role can read and write stripe_events'
+);
+
 set local role authenticated;
 
-select is_empty(
+select throws_ok(
   'select id from public.stripe_events',
+  '42501',
+  'permission denied for table stripe_events',
   'authenticated clients cannot read stripe events'
 );
 select throws_ok(
   $$ insert into public.stripe_events (id, event_type, status, lease)
      values ('evt_client', 'payment_intent.succeeded', 'processed', gen_random_uuid()) $$,
   '42501',
-  'new row violates row-level security policy for table "stripe_events"',
+  'permission denied for table stripe_events',
   'authenticated clients cannot insert stripe events'
 );
 select throws_ok(
@@ -130,15 +148,17 @@ select set_config('request.jwt.claim.sub', '', true);
 select set_config('request.jwt.claim.role', 'anon', true);
 set local role anon;
 
-select is_empty(
+select throws_ok(
   'select id from public.stripe_events',
+  '42501',
+  'permission denied for table stripe_events',
   'anon cannot read stripe events'
 );
 select throws_ok(
   $$ insert into public.stripe_events (id, event_type, status, lease)
      values ('evt_anon', 'customer.created', 'processed', gen_random_uuid()) $$,
   '42501',
-  'new row violates row-level security policy for table "stripe_events"',
+  'permission denied for table stripe_events',
   'anon cannot insert stripe events'
 );
 

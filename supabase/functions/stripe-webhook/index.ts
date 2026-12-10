@@ -1,4 +1,9 @@
-import { deliverStripeEvent, parseStripeClaim } from "../../../packages/utils/src/stripeEvents.ts";
+import {
+  livemodeMatchesKey,
+  parseStripeClaim,
+  queryData,
+  webhookDelivery,
+} from "../../../packages/utils/src/stripeEvents.ts";
 import { decideSetupIntent, decideSucceededCharge, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
@@ -28,8 +33,13 @@ Deno.serve(async (req) => {
     return new Response(`Signature verification failed: ${e instanceof Error ? e.message : e}`, { status: 400 });
   }
 
+  const secretKey = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
+  if (!livemodeMatchesKey(event.livemode === true, secretKey)) {
+    return new Response("Livemode does not match the API key", { status: 400 });
+  }
+
   try {
-    const delivery = await deliverStripeEvent(event.id, event.type, stripeEventGate(), () => applyEvent(event));
+    const delivery = await webhookDelivery(event.id, event.type, stripeEventGate(), () => applyEvent(event));
     return jsonDelivery(delivery);
   } catch (e) {
     console.error("stripe webhook failed", event.id, e instanceof Error ? e.message : e);
@@ -162,14 +172,16 @@ async function settle(
 }
 
 async function customerFor(userId: string): Promise<string | null> {
-  const { data } = await adminClient.from("profiles").select("stripe_customer_id").eq("id", userId).maybeSingle();
+  const data = queryData(
+    await adminClient.from("profiles").select("stripe_customer_id").eq("id", userId).maybeSingle(),
+  );
   return (data?.stripe_customer_id as string | null) ?? null;
 }
 
 async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrderPayment | null> {
-  const { data: order } = await adminClient.from("orders").select(
+  const order = queryData(await adminClient.from("orders").select(
     "id, user_id, amount_cents, stripe_payment_intent_id, stripe_tip_payment_intent_id, pending_tip_cents, paid, tip_cents",
-  ).eq("id", orderId).maybeSingle();
+  ).eq("id", orderId).maybeSingle());
   if (!order) return null;
   const stripeCustomerId = await customerFor(order.user_id as string);
   if (kind === "tip") {
@@ -194,9 +206,9 @@ async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrder
 }
 
 async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { status: string; blocked: boolean }) | null> {
-  const { data: order } = await adminClient.from("retail_orders").select(
+  const order = queryData(await adminClient.from("retail_orders").select(
     "id, user_id, subtotal_cents, stripe_payment_intent_id, status",
-  ).eq("id", orderId).maybeSingle();
+  ).eq("id", orderId).maybeSingle());
   if (!order) return null;
   const status = order.status as string;
   return {
@@ -212,9 +224,9 @@ async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { st
 }
 
 async function loadSetup(orderId: string) {
-  const { data: order } = await adminClient.from("orders").select(
+  const order = queryData(await adminClient.from("orders").select(
     "id, user_id, payment_status, paid",
-  ).eq("id", orderId).maybeSingle();
+  ).eq("id", orderId).maybeSingle());
   if (!order) return null;
   return {
     orderId: order.id as string,

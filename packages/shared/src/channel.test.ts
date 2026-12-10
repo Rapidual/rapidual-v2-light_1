@@ -39,5 +39,7 @@ describe("private route channel call sites", () => {
     const location = readFileSync(path.join(root, "apps/driver/src/lib/location.ts"), "utf8");
     expect(location).toMatch(/CHANNEL_ERROR/);
     expect(location).toMatch(/TIMED_OUT/);
+    const broadcast = readFileSync(path.join(root, "apps/driver/src/lib/broadcast.ts"), "utf8");
+    expect(broadcast).toMatch(/subscribedRef\.current\.has\(ch\)/);
   });
 });
