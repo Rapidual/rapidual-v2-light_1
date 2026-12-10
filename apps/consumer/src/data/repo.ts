@@ -18,6 +18,7 @@ export interface UnpaidCharge {
   blockBooking: boolean;
 }
 import type { ActivityItem, ActivityStatus } from "@/mock/activity";
+import { retailActivityItem } from "@/lib/retailActivity";
 
 // ── Loyalty ────────────────────────────────────────────────
 export async function fetchPoints(): Promise<number | null> {
@@ -69,16 +70,15 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
     });
   }
   for (const r of retail.data ?? []) {
-    const st = r.status as string;
-    const status: ActivityStatus = st === "delivered" ? "completed" : st === "out_for_delivery" ? "in_progress" : "upcoming";
     const count = ((r.retail_order_items as { qty: number }[] | null) ?? []).reduce((s, i) => s + i.qty, 0);
-    items.push({
-      id: r.id as string, kind: "retail", title: "Marketplace order",
-      subtitle: `${count} item${count === 1 ? "" : "s"} · ${st.replace(/_/g, " ")}`,
-      date: fmtDate(r.created_at as string),
-      amount: (r.subtotal_cents as number) / 100,
-      status, icon: "basket",
-    });
+    const row = retailActivityItem({
+      id: r.id as string,
+      status: r.status as string,
+      subtotalCents: r.subtotal_cents as number,
+      createdAt: r.created_at as string,
+      itemCount: count,
+    }, Date.now());
+    if (row) items.push(row);
   }
   return items;
 }

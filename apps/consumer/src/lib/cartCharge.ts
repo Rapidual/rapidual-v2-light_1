@@ -192,10 +192,37 @@ export async function chargeCart(items: readonly CartChargeLine[]): Promise<Cart
   return outcomeFrom(first);
 }
 
-export function paymentSheetFailure(error: { code?: string; message?: string } | undefined): string {
+const CHECKOUT_TIMED_OUT = "Your checkout timed out. Tap to try again.";
+const SHEET_CANCELED = "Payment canceled. You have not been charged.";
+const SHEET_TIMEOUT = "The payment didn't finish. Try again. You have not been charged.";
+
+export interface SheetError {
+  code?: string;
+  message?: string;
+}
+
+/** The sweep canceled the PaymentIntent while the customer still held its secret. */
+export function isCanceledPaymentIntent(error: SheetError | undefined): boolean {
+  const code = (error?.code ?? "").toLowerCase();
+  const message = (error?.message ?? "").toLowerCase();
+  if (code === "canceled") return false;
+  return code === "payment_intent_unexpected_state"
+    || message.includes("status of canceled")
+    || (message.includes("canceled") && (message.includes("payment_method") || message.includes("payment_intent") || message.includes("could not be updated")));
+}
+
+export function paymentSheetFailure(error: SheetError | undefined): string {
+  if (isCanceledPaymentIntent(error)) return CHECKOUT_TIMED_OUT;
+  if (error?.code === "Canceled") return SHEET_CANCELED;
   const message = error?.message ?? "";
-  if (error?.code === "Canceled" || /cancel/i.test(message)) return "Payment canceled. You have not been charged.";
   if (error?.code === "Failed" || /declin/i.test(message)) return DECLINED;
-  if (error?.code === "Timeout") return "The payment didn't finish. Try again. You have not been charged.";
-  return message || FAILED;
+  if (error?.code === "Timeout") return SHEET_TIMEOUT;
+  return FAILED;
+}
+
+/** Friendly copy only. A swept or dismissed sheet finishes the attempt so the retry is a new id. */
+export function applyPaymentSheetError(error: SheetError | undefined): { message: string; finished: boolean } {
+  const finished = isCanceledPaymentIntent(error) || error?.code === "Canceled" || error?.code === "Failed" || /declin/i.test(error?.message ?? "");
+  if (finished) finishCheckoutAttempt();
+  return { message: paymentSheetFailure(error), finished };
 }

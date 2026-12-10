@@ -34,7 +34,10 @@ export default function Activity() {
   const [status, setStatus] = useState<ActivityStatus>("in_progress");
   const [editing, setEditing] = useState<string | null>(null);
 
-  const list = useMemo(() => items.filter((a) => a.status === status), [items, status]);
+  const list = useMemo(
+    () => items.filter((a) => a.status === status || (status === "completed" && a.status === "canceled")),
+    [items, status],
+  );
 
   return (
     <Screen scroll>
@@ -71,7 +74,7 @@ export default function Activity() {
                 <Text variant="body" className="font-semibold">{currency(a.amount)}</Text>
               </View>
 
-              {/* Per-status actions */}
+              {a.status === "canceled" ? null : (
               <View className="flex-row flex-wrap gap-2 mt-3 pt-3 border-t border-navy-600/60">
                 {a.status === "in_progress" && a.kind === "laundry" ? (
                   <>
@@ -104,6 +107,7 @@ export default function Activity() {
                   </>
                 ) : null}
               </View>
+              )}
 
               {editing === a.id ? (
                 <View className="flex-row flex-wrap gap-2 mt-3">

@@ -1,6 +1,6 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
-import { chargeCart, paymentSheetFailure, type CartChargeLine } from "./cartCharge";
+import { applyPaymentSheetError, chargeCart, type CartChargeLine } from "./cartCharge";
 import { finishCheckoutAttempt } from "./checkoutAttempt";
 import { supabase } from "./supabase";
 
@@ -170,11 +170,6 @@ interface PaymentSheetApi {
   presentPaymentSheet: () => Promise<{ error?: { code?: string; message?: string } }>;
 }
 
-function sheetEndsAttempt(error: { code?: string; message?: string } | undefined): boolean {
-  const message = error?.message ?? "";
-  return error?.code === "Canceled" || error?.code === "Failed" || /cancel|declin/i.test(message);
-}
-
 /** Server creates the retail order + PaymentIntent from catalog prices; webhook marks it paid. */
 export async function presentCartPayment(
   items: CartChargeLine[],
@@ -191,18 +186,17 @@ export async function presentCartPayment(
     }
     const init = await Stripe.initPaymentSheet({ paymentIntentClientSecret: res.clientSecret, merchantDisplayName: "Rapidual" });
     if (init.error) {
-      if (sheetEndsAttempt(init.error)) finishCheckoutAttempt();
-      return { ok: false, message: paymentSheetFailure(init.error), retailOrderId: res.retailOrderId };
+      return { ok: false, message: applyPaymentSheetError(init.error).message, retailOrderId: res.retailOrderId };
     }
     const presented = await Stripe.presentPaymentSheet();
     if (presented.error) {
-      if (sheetEndsAttempt(presented.error)) finishCheckoutAttempt();
-      return { ok: false, message: paymentSheetFailure(presented.error), retailOrderId: res.retailOrderId };
+      return { ok: false, message: applyPaymentSheetError(presented.error).message, retailOrderId: res.retailOrderId };
     }
     finishCheckoutAttempt();
     return { ok: true, message: "Payment complete.", amountCents: res.amountCents, retailOrderId: res.retailOrderId };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "The payment didn't go through. Nothing was charged. Try again.", retailOrderId: res.retailOrderId };
+    const message = e instanceof Error ? e.message : "";
+    return { ok: false, message: applyPaymentSheetError({ message }).message, retailOrderId: res.retailOrderId };
   }
 }
 
