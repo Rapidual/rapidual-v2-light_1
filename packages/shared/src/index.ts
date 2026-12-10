@@ -70,7 +70,7 @@ export interface Address {
   mapboxId?: string;
 }
 
-export { normalizeZip } from "./zip";
+export { normalizeZip } from "./zip.ts";
 export {
   SERVICE_AREA_ZIPS,
   PILOT_ZIPS,
@@ -79,7 +79,7 @@ export {
   serviceAreaCity,
   serviceAreaCityList,
   type ServiceAreaCity,
-} from "./serviceArea";
+} from "./serviceArea.ts";
 
 // ── Orders / chain-of-custody ──────────────────────────────
 export type OrderStage =
@@ -268,7 +268,7 @@ export {
   cardBullets,
   laundryReturnLabel,
   type PushCopy,
-} from "./pushCopy";
+} from "./pushCopy.ts";
 
 export interface DriverLocationPayload {
   lat: number;

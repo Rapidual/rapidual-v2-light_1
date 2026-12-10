@@ -7,7 +7,7 @@ import {
   quoteLaundryCharge,
   type ExpectedOrderPayment,
   type ExpectedSetup,
-} from "../billing";
+} from "../billing.ts";
 import {
   ACTIVE_ORDER_MESSAGE,
   isStripeCustomerAlreadyGone,
@@ -15,7 +15,7 @@ import {
   runAccountDeletion,
   type MarkDeletionPendingResult,
   type StripeCustomerDeleteError,
-} from "../accountDeletion";
+} from "../accountDeletion.ts";
 
 /** JSON result from an edge handler. `text` is a non-JSON body (webhook signature errors). */
 export interface HandlerResult {

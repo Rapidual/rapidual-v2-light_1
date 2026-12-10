@@ -35,6 +35,41 @@ jobs:
       - name: Driver tests
         run: pnpm --filter @rapidual/driver test -- --ci
 
+  # Deploy-equivalent bundle. `supabase functions deploy` has no --dry-run
+  # (CLI 2.72.7 and 3.5.0). This job does not install node_modules and does
+  # not deploy. deno bundle uses the same deno.json the functions ship with.
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - name: No Node globals in the edge graph
+        run: python3 scripts/check-edge-globals.py
+      - name: Bundle every edge function
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/edge-bundles
+          found=0
+          for entry in supabase/functions/*/index.ts; do
+            found=$((found + 1))
+            name="$(basename "$(dirname "$entry")")"
+            echo "bundling ${name}"
+            deno bundle \
+              --config supabase/functions/deno.json \
+              --no-lock \
+              --node-modules-dir=none \
+              --output "/tmp/edge-bundles/${name}.js" \
+              "$entry"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "no edge function entries found" >&2
+            exit 1
+          fi
+
   # Local Postgres only. Do not pass --linked and do not set SUPABASE_ACCESS_TOKEN:
   # this job must not touch the hosted project.
   pgtap:

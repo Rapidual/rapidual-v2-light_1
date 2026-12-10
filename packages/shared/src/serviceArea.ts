@@ -1,4 +1,4 @@
-import { normalizeZip } from "./zip";
+import { normalizeZip } from "./zip.ts";
 
 /**
  * Pilot service area, set by Thomas 2026-12-10: 21 residential ZIPs, six cities.
