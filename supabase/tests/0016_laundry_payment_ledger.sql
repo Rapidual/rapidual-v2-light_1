@@ -2,7 +2,7 @@
 -- and two overlapping claims cannot insert two live charges.
 
 begin;
-select plan(47);
+select plan(48);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -27,6 +27,11 @@ insert into public.orders (
   now() - interval '2 hours', 'pm_ledger', 1800
 );
 
+select ok(
+  position('redact_sensitive' in pg_get_functiondef('public.record_backend_error(text, text, text, jsonb)'::regprocedure)) > 0
+    and position('whsec_' in pg_get_functiondef('public.record_backend_error(text, text, text, jsonb)'::regprocedure)) > 0,
+  '0016 does not replace 0013 redaction'
+);
 select ok(
   public.record_backend_error('0016-test', 'claim closed', 'P0001', '{"order":"16161616"}'::jsonb) > 0,
   'a caught failure is stored for an operator'

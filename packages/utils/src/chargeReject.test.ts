@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   acknowledgeChargeReject,
+  bagSettleNeedsMismatch,
   chargeRejectArgs,
   chargeRejectWasRecorded,
 } from "./chargeReject";
@@ -170,6 +171,24 @@ describe("a succeeded-charge reject", () => {
     expect(recorded).toEqual(["evt_race"]);
     expect(deliveries.filter((delivery) => delivery.duplicate || delivery.httpStatus === 500)).toHaveLength(7);
     expect(gate.rows.get("evt_race")?.status).toBe("mismatch");
+  });
+
+  it("records a missing laundry order as a mismatch instead of asking Stripe to retry", async () => {
+    expect(bagSettleNeedsMismatch({ applied: false, reason: "missing" })).toBe(true);
+    expect(bagSettleNeedsMismatch({ applied: true, reason: "missing" })).toBe(false);
+    const gate = memoryGate();
+    const delivery = await deliverStripeEvent(
+      "evt_missing_order",
+      "payment_intent.succeeded",
+      gate,
+      async () => {
+        const settled = { applied: false, reason: "missing" };
+        if (bagSettleNeedsMismatch(settled)) return acknowledgeChargeReject(true);
+        return { ok: false, retry: false as const };
+      },
+    );
+    expect(delivery).toEqual({ httpStatus: 200, applied: false, duplicate: false });
+    expect(gate.rows.get("evt_missing_order")?.status).toBe("mismatch");
   });
 
   it("does not acknowledge a bare failure of payment_intent.succeeded", async () => {

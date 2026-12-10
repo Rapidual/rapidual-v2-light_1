@@ -9,7 +9,8 @@ import {
 } from "../../../packages/utils/src/laundryLedger.ts";
 import { stripe, userClient, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
-import { intentIdFromStripeError, logPayment, recordBackendError, transitionLaundryPayment } from "../_shared/ledger.ts";
+import { recordBackendError } from "../_shared/backendErrors.ts";
+import { intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 
 // Customer retry after updating the card, and the scheduled retry batch.
@@ -100,7 +101,7 @@ async function runDueRetries(): Promise<{ claimed: number; failures: string[] }>
       if (result.status >= 500) {
         const message = typeof result.body.message === "string" ? result.body.message : `retry failed (${result.status})`;
         failures.push(message);
-        await recordBackendError("stripe-retry-laundry", message, { orderId: row.orderId, status: result.status });
+        await recordBackendError("stripe-retry-laundry", message, { orderId: row.orderId, status: String(result.status) });
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : "retry failed";

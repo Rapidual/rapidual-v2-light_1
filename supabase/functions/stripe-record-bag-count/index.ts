@@ -9,7 +9,8 @@ import {
 } from "../../../packages/utils/src/laundryLedger.ts";
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
-import { intentIdFromStripeError, logPayment, recordBackendError, transitionLaundryPayment } from "../_shared/ledger.ts";
+import { recordBackendError } from "../_shared/backendErrors.ts";
+import { intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
 import { authorizeWashhq } from "../_shared/staff.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 

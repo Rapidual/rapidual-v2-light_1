@@ -1,6 +1,7 @@
 import {
   acknowledgeChargeReject,
   chargeRejectArgs,
+  bagSettleNeedsMismatch,
   chargeRejectWasRecorded,
   type ChargeRejectInput,
 } from "../../../packages/utils/src/chargeReject.ts";
@@ -264,14 +265,25 @@ async function settle(
       return { ok: false, retry: true };
     }
     const settled = isRecord(data) ? data : {};
-    if (settled.already_settled === true) return { ok: true };
+    if (settled.already_settled === true) return { ok: true, outcome: "settled" };
+    if (bagSettleNeedsMismatch(settled)) {
+      return rejectCharge(
+        eventId,
+        "payment_intent.succeeded",
+        view,
+        "bags",
+        expected.orderId,
+        "Laundry order missing for a succeeded charge",
+        typeof expected.expectedAmountCents === "number" ? expected.expectedAmountCents : null,
+      );
+    }
     if (settled.applied !== true) {
       await recordBackendError("stripe-webhook", typeof settled.reason === "string" ? settled.reason : "bag settlement was not applied", {
         orderId: expected.orderId,
         intentId: view.id,
         outcome: "succeeded",
       });
-      return { ok: false, retry: settled.reason === "missing" ? false : true };
+      return { ok: false, retry: true };
     }
     const row = settled;
     if (row && typeof row.user_id === "string" && typeof row.bag_count === "number" && typeof row.amount_cents === "number") {

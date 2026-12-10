@@ -22,30 +22,6 @@ export function logPayment(component: string, event: string, fields: Record<stri
   console.log(JSON.stringify(row));
 }
 
-/** Records a caught failure. Throws when the row cannot be stored, so the caller cannot report success. */
-export async function recordBackendError(
-  source: string,
-  message: string,
-  context: Record<string, unknown> = {},
-  sqlstate: string | null = null,
-): Promise<void> {
-  const safe: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(context)) {
-    if (SECRET_KEY.test(key)) continue;
-    safe[key] = value;
-  }
-  const { error } = await adminClient.rpc("record_backend_error", {
-    p_source: source.slice(0, 200),
-    p_message: message.slice(0, 500),
-    p_sqlstate: sqlstate,
-    p_context: safe,
-  });
-  if (error) {
-    logPayment(source, "backend_error_record_failed", { message: error.message });
-    throw new Error(`failure was not recorded: ${message.slice(0, 200)}`);
-  }
-}
-
 export async function transitionLaundryPayment(
   paymentId: string,
   status: LedgerStatus,

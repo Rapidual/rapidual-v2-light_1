@@ -1,137 +1,24 @@
 -- B-155. A claimed payments row was left 'processing' on most early exits, so
--- the unique live-charge index blocked every later recount. 0009 and 0012 are
--- already applied; this migration only adds the ledger.
+-- the unique live-charge index blocked every later recount. 0009, 0012, and
+-- 0013 are already applied; this migration only adds the ledger.
 --
--- 0013 (PR #31) owns private.backend_errors and record_backend_error.
--- This file only keeps a guard: the same pinned columns, and the same
--- function body 0013 installs. It does not add columns and it does not
--- schedule the unacknowledged-row cron. Do not store secrets, headers,
--- or card numbers.
---
--- Ordering: 0013, 0014, and 0015 are reserved and are not in this branch.
--- Apply those first when they exist. This file does not depend on their
--- objects beyond the shared error table.
+-- 0013 owns private.backend_errors and record_backend_error. This file does
+-- not create or replace either object. Replacing the function drops 0013's
+-- redaction. Apply 0013 first.
 --
 -- Rollback: supabase/rollbacks/0016_laundry_payment_ledger.sql
 
-create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
-
-create table if not exists private.backend_errors (
-  id bigint generated always as identity primary key,
-  at timestamptz not null default now(),
-  source text not null,
-  sqlstate text,
-  message text not null,
-  context jsonb not null default '{}'::jsonb,
-  acknowledged_at timestamptz
-);
-
-alter table private.backend_errors add column if not exists sqlstate text;
-alter table private.backend_errors add column if not exists context jsonb not null default '{}'::jsonb;
-alter table private.backend_errors add column if not exists acknowledged_at timestamptz;
-
-alter table private.backend_errors enable row level security;
-revoke all on table private.backend_errors from public, anon, authenticated;
-
-comment on table private.backend_errors is
-  'Caught failures an operator must see. 0013 owns the table and the unacknowledged-row cron. message is sqlerrm or a function error. Do not store secrets or request headers.';
-
-create index if not exists backend_errors_unacked_idx
-  on private.backend_errors (id)
-  where acknowledged_at is null;
-
--- Same helper and function body as 0013. CREATE OR REPLACE so either
--- migration can land first and the result is one function.
-create or replace function private.redact_sensitive(p_text text)
-returns text
-language sql
-immutable
-as $$
-  select left(
-    regexp_replace(
-      regexp_replace(
-        regexp_replace(
-          regexp_replace(
-            coalesce(p_text, ''),
-            '(sk|rk)_(test|live)_[A-Za-z0-9]+',
-            '[redacted]',
-            'gi'
-          ),
-          'whsec_[A-Za-z0-9]+',
-          '[redacted]',
-          'gi'
-        ),
-        'pi_[A-Za-z0-9]+_secret_[A-Za-z0-9]+',
-        '[redacted]',
-        'gi'
-      ),
-      '[0-9]{13,19}',
-      '[redacted]',
-      'g'
-    ),
-    500
-  );
-$$;
-
-revoke all on function private.redact_sensitive(text) from public, anon, authenticated, service_role;
-
--- Same signature as 0013: (source, message, sqlstate, context) returns bigint.
-create or replace function public.record_backend_error(
-  p_source text,
-  p_message text,
-  p_sqlstate text default null,
-  p_context jsonb default '{}'::jsonb
-) returns bigint
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_id bigint;
-  v_context jsonb := '{}'::jsonb;
-  v_key text;
-  v_val jsonb;
+do $$
 begin
-  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
-    raise exception 'backend errors are service-role only' using errcode = '42501';
+  if to_regclass('private.backend_errors') is null then
+    raise exception 'migration 0013_stripe_charge_rejects is not applied: private.backend_errors is missing'
+      using errcode = 'P0001';
   end if;
-  if p_source is null or btrim(p_source) = '' or p_message is null or btrim(p_message) = '' then
-    raise exception 'source and message are required' using errcode = '22023';
+  if to_regprocedure('public.record_backend_error(text, text, text, jsonb)') is null then
+    raise exception 'migration 0013_stripe_charge_rejects is not applied: public.record_backend_error is missing'
+      using errcode = 'P0001';
   end if;
-
-  if p_context is not null and jsonb_typeof(p_context) = 'object' then
-    for v_key, v_val in select * from jsonb_each(p_context)
-    loop
-      if lower(v_key) in (
-        'secret', 'password', 'authorization', 'apikey', 'api_key', 'stripe-signature',
-        'client_secret', 'clientsecret', 'cvc', 'cvv', 'pan', 'card_number', 'card',
-        'payment_method', 'stripe_signature'
-      ) then
-        continue;
-      end if;
-      if jsonb_typeof(v_val) = 'string' then
-        v_context := v_context || jsonb_build_object(left(v_key, 80), to_jsonb(private.redact_sensitive(v_val #>> '{}')));
-      elsif jsonb_typeof(v_val) in ('number', 'boolean') then
-        v_context := v_context || jsonb_build_object(left(v_key, 80), v_val);
-      end if;
-    end loop;
-  end if;
-
-  insert into private.backend_errors (source, sqlstate, message, context)
-  values (
-    left(btrim(p_source), 200),
-    nullif(left(coalesce(p_sqlstate, ''), 16), ''),
-    left(private.redact_sensitive(p_message), 500),
-    v_context
-  )
-  returning id into v_id;
-  return v_id;
-end;
-$$;
-
-revoke all on function public.record_backend_error(text, text, text, jsonb) from public, anon, authenticated;
-grant execute on function public.record_backend_error(text, text, text, jsonb) to service_role;
+end $$;
 
 -- ── Payment state machine ──────────────────────────────────
 alter table public.payments
