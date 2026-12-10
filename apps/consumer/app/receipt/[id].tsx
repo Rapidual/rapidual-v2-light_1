@@ -1,30 +1,40 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
-import { currency, pickupQuote, savingsFor } from "@rapidual/utils";
+import { currency, pickupQuote } from "@rapidual/utils";
+import { useEffect, useState } from "react";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
+import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
+import { cardMark } from "@/components/PaymentNeeded";
 
-function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+function Row({ label, value, strong, testID }: { label: string; value: string; strong?: boolean; testID?: string }) {
   return (
-    <View className="flex-row justify-between py-1.5">
+    <View testID={testID} className="flex-row justify-between py-1.5">
       <Text variant={strong ? "heading" : "label"} className={strong ? "" : ""}>{label}</Text>
-      <Text variant={strong ? "heading" : "body"} className={strong ? "text-orange-400" : ""}>{value}</Text>
+      <Text variant={strong ? "heading" : "body"} className={strong ? "text-primary" : ""}>{value}</Text>
     </View>
   );
 }
 
 export default function Receipt() {
   const router = useRouter();
-  const { id, bags } = useLocalSearchParams<{ id: string; bags?: string }>();
+  const { id, bags, tipCents } = useLocalSearchParams<{ id: string; bags?: string; tipCents?: string }>();
   const n = Math.max(1, Number(bags ?? 3));
   const q = pickupQuote(n);
-  const s = savingsFor(n);
+  const tip = Number(tipCents ?? 0);
+  const tipAmount = Number.isInteger(tip) && tip > 0 ? tip / 100 : 0;
+  const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    void fetchUnpaidCharge(String(id)).then(setUnpaid);
+  }, [id]);
+  const due = unpaid && unpaid.orderId === String(id) ? unpaid : null;
 
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Receipt</Text>
       </View>
 
@@ -41,20 +51,19 @@ export default function Receipt() {
           <Row key={i} label={`Bag ${i + 1}`} value={currency(p)} />
         ))}
         <View className="h-px bg-navy-600 my-2" />
-        <Row label="Subtotal" value={currency(q.total)} />
+        <Row testID="receipt-subtotal" label="Subtotal" value={currency(q.total)} />
         <Row label="Promo" value="—" />
+        {tipAmount > 0 ? <Row testID="receipt-tip" label="Tip" value={currency(tipAmount)} /> : null}
         <View className="h-px bg-navy-600 my-2" />
-        <Row label="Total paid" value={currency(q.total)} strong />
+        <Row testID="receipt-total" label={due ? "Payment due" : "Total paid"} value={currency(due ? due.amountCents / 100 : q.total + tipAmount)} strong />
       </Card>
-
-      <Card className="mt-3 flex-row items-center">
-        <Ionicons name="leaf" size={20} color={colors.success} />
-        <Text variant="caption" className="ml-3 flex-1 leading-5">
-          This order saved ~{s.gallons} gal water, {s.kwh} kWh, and {s.minutes} min — about {currency(s.value.total)} in value.
+      {due ? (
+        <Text variant="body" className="mt-4" style={{ color: "#17181C" }}>
+          {`We couldn't charge ${cardMark(due.brand, due.last4)}. We'll return your bags anyway. We'll retry automatically.`}
         </Text>
-      </Card>
+      ) : null}
 
-      <Button title="Report a problem" variant="ghost" className="mt-4" onPress={() => router.push(`/report/${id}`)} />
+      <Button testID="receipt-report" title="Report a problem" variant="ghost" className="mt-4" onPress={() => router.push(`/report/${id}`)} />
     </Screen>
   );
 }

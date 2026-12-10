@@ -58,12 +58,14 @@ Fill `apps/consumer/.env` (driver needs the Mapbox + Supabase values too):
 ```bash
 supabase login
 supabase link --project-ref <YOUR_PROJECT_REF>   # ref is in your project URL
-supabase db push   # applies migrations 0001 through 0005 (dispatch + bag custody)
+supabase db push   # applies migrations 0001 through 0006 (impact factors + null WashHQ depot)
 # optional starter data (demo OC route geometry — no plans, no fake utilization):
 psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQL editor
 ```
 
-`supabase db push` needs a direct Postgres connection (the database host and password from Project Settings → Database). If that port is blocked, run the migration SQL through the Management API SQL endpoint instead, in order from `0001` through `0005`.
+`supabase db push` needs a direct Postgres connection (the database host and password from Project Settings → Database). If that port is blocked, run the migration SQL through the Management API SQL endpoint instead, in order from `0001` through `0006`.
+
+`0006_impact.sql` inserts the WashHQ depot with null coordinates. Set `lat` and `lng` only after the real address is confirmed. Miles saved stay empty until then.
 
 `db push` creates `profiles` (auto-populated on signup via trigger), `routes`,
 `orders`, the retail catalog (`retail_products`), RLS policies, and the payment
@@ -157,8 +159,16 @@ Marketplace prices live in `retail_products`. Change them there; the app's catal
 
 ### 3d. Drivers & push
 - Driver, WashHQ, and admin flags are set in step 2b. `is_driver` alone does not reveal every order.
-- Remote push needs APNs/FCM credentials in your Expo project (`eas credentials`); tokens are saved automatically on first launch.
-- `send-push` requires the `PUSH_FN_SECRET` function secret from step 3. Trigger pushes from ops tooling or DB webhooks by POSTing to `https://<project-ref>.supabase.co/functions/v1/send-push` with header `x-push-secret: $PUSH_FN_SECRET`.
+- Remote push needs APNs/FCM credentials in the Expo project (`eas credentials`). Until that key exists, the apps stay quiet: token registration is a no-op and `send-push` does not drop the device row. Do not commit the key.
+- Tokens are saved after sign-in (and refreshed with the session), and removed on sign-out. The permission prompt is not shown before sign-in.
+- `send-push` requires the `PUSH_FN_SECRET` function secret from step 3. Status changes call it only after this row exists (same secret, not committed):
+
+```sql
+insert into private.push_dispatch (id, function_url, secret)
+values (1, 'https://<project-ref>.supabase.co/functions/v1/send-push', '<PUSH_FN_SECRET>')
+on conflict (id) do update
+  set function_url = excluded.function_url, secret = excluded.secret, updated_at = now();
+```
 - Optional crash reporting: set `EXPO_PUBLIC_SENTRY_DSN` and `pnpm add @sentry/react-native` in each app.
 
 ## 4. EAS: build a dev client
@@ -182,11 +192,11 @@ eas build --profile development --platform android
 
 Then repeat in `apps/driver` (its own `eas init` + build).
 
-> **Push notes:** the in-app pickup reminders are *local* notifications and work
-> on any dev build once you grant permission. Server-sent (remote) push also
-> needs an APNs key (iOS) / FCM (Android) — run `eas credentials` and wire a
-> sender when you want that. The app is configured (`expo-notifications` plugin,
-> `POST_NOTIFICATIONS`) and ready for both.
+> **Push notes:** local pickup reminders work on a dev build once permission is
+> granted. Remote push needs an APNs key (iOS) / FCM (Android) via `eas credentials`.
+> Both apps include the `expo-notifications` plugin. Until that key exists,
+> registration and delivery stay a no-op. A new driver build is required before
+> TestFlight can show the permission prompt.
 
 ---
 

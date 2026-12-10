@@ -2,34 +2,68 @@ import { useEffect, useState } from "react";
 import { View, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, Card, Badge } from "@rapidual/ui";
+import { EtaText, Text, Card, Badge } from "@rapidual/ui";
+import type { Order } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, stageLabel, etaText } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
-import { SAMPLE_ORDER } from "@/mock/order";
 import { useTrackedOrder } from "@/hooks/useTrackedOrder";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { TrackMap } from "@/components/map/TrackMap";
 import { CustodyTimeline } from "@/components/track/CustodyTimeline";
 import { pickCustodyPhoto, uploadCustodyPhoto } from "@/lib/photos";
 import { fetchTrackedOrder } from "@/lib/orders";
+import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
+import { PaymentNeededBanner } from "@/components/PaymentNeeded";
+import { fixUnpaidCharge } from "@/lib/payments";
 import { useBagTags } from "@/hooks/useBagTags";
 
 const ACTIVE = ["driver_enroute_pickup", "driver_enroute_delivery"];
 
 export default function Track() {
-  const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
-  const [initial, setInitial] = useState(SAMPLE_ORDER);
+  const id = typeof params.id === "string" ? params.id : "";
+  const [order, setOrder] = useState<Order | null>(null);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    const id = typeof params.id === "string" ? params.id : "";
-    if (!id) return;
-    void fetchTrackedOrder(id).then((order) => {
-      if (order) setInitial(order);
+    if (!id) {
+      setOrder(null);
+      setReady(true);
+      return;
+    }
+    void fetchTrackedOrder(id).then((row) => {
+      setOrder(row);
+      setReady(true);
     });
-  }, [params.id]);
+  }, [id]);
+  if (!ready) {
+    return (
+      <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
+        <Text variant="label" className="px-5 pt-6">Loading this order.</Text>
+      </SafeAreaView>
+    );
+  }
+  if (!order) {
+    return (
+      <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
+        <Text variant="title" className="px-5 pt-6">No order to track</Text>
+        <Text variant="label" className="px-5 mt-2">Open an order from your activity to follow it.</Text>
+      </SafeAreaView>
+    );
+  }
+  return <TrackBody order={order} />;
+}
+
+function TrackBody({ order: initial }: { order: Order }) {
+  const router = useRouter();
   const { order, path, driver, destination, etaMinutes, isLive, addPhoto } = useTrackedOrder(initial);
   const tags = useBagTags(order.id, order.bagCount);
   const [capturing, setCapturing] = useState(false);
+  const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
+  const [fixing, setFixing] = useState(false);
+  useEffect(() => {
+    if (!order.id) return;
+    void fetchUnpaidCharge(order.id).then(setUnpaid);
+  }, [order.id]);
 
   const onCapture = async () => {
     setCapturing(true);
@@ -46,6 +80,21 @@ export default function Track() {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <ScrollView className="flex-1 px-5" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
+        {unpaid ? (
+          <View className="pt-2">
+            <PaymentNeededBanner
+              charge={unpaid}
+              busy={fixing}
+              onUpdateCard={() => {
+                setFixing(true);
+                void fixUnpaidCharge(unpaid.orderId).finally(() => {
+                  setFixing(false);
+                  void fetchUnpaidCharge(unpaid.orderId).then(setUnpaid);
+                });
+              }}
+            />
+          </View>
+        ) : null}
         <View className="flex-row items-center justify-between pt-2 pb-4">
           <View>
             <Text variant="label">Order #{order.id.slice(-4)}</Text>
@@ -54,22 +103,31 @@ export default function Track() {
           <Badge label={`${order.bagCount} bags`} tone="navy" />
         </View>
 
-        <TrackMap path={path} driver={driver} destination={destination} height={220} />
+        {driver && destination ? (
+          <TrackMap path={path} driver={driver} destination={destination} height={220} />
+        ) : (
+          <Card>
+            <Text variant="heading" className="text-base">No live map yet</Text>
+            <Text variant="caption" className="mt-1">The map appears when your driver shares a location.</Text>
+          </Card>
+        )}
 
         {/* Driver / ETA */}
         <Card elevated className="mt-4 flex-row items-center">
-          <View className="w-12 h-12 rounded-full bg-orange-500/15 items-center justify-center">
+          <View className="w-12 h-12 rounded-full bg-primary/15 items-center justify-center">
             <Ionicons name="car" size={22} color={colors.orange} />
           </View>
           <View className="flex-1 ml-4">
-            <Text variant="heading">{order.driver?.name ?? "Your driver"}</Text>
+            <Text variant="heading">{order.driver?.name ?? "Driver"}</Text>
             <Text variant="caption" className="mt-0.5">{order.driver?.vehicle}</Text>
           </View>
           <View className="items-end">
             <Text variant="caption">{isLive ? "Live ETA" : enRoute ? "ETA" : "Update"}</Text>
-            <Text variant="heading" className="text-orange-400">
-              {isLive || enRoute ? etaText(etaMinutes) : "Soon"}
-            </Text>
+            {isLive ? (
+              <EtaText variant="heading" className="text-primary">{etaText(etaMinutes)}</EtaText>
+            ) : (
+              <Text variant="heading" className="text-primary">No live location yet</Text>
+            )}
             {isLive ? (
               <View className="flex-row items-center mt-1">
                 <View className="w-1.5 h-1.5 rounded-full bg-success mr-1" />
@@ -110,7 +168,12 @@ export default function Track() {
         </Card>
 
         <Text variant="heading" className="mb-4">Chain of custody</Text>
-        <CustodyTimeline order={order} capturing={capturing} onCapture={onCapture} />
+        <CustodyTimeline
+          order={order}
+          capturing={capturing}
+          onCapture={onCapture}
+          paymentNeeded={unpaid ? { bagCount: unpaid.bagCount, onReceipt: () => router.push(`/receipt/${order.id}`) } : null}
+        />
       </ScrollView>
     </SafeAreaView>
   );

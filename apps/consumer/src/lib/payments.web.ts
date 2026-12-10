@@ -1,27 +1,36 @@
+import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
 import { supabase } from "./supabase";
 
 export interface PayResult {
   ok: boolean;
   message: string;
+  code?: TipClientCode;
+  amountCents?: number;
 }
 
-/**
- * Web has no PaymentSheet. Ask the server to start a SetupIntent when it can,
- * then let the schedule flow finish. The native app is what actually saves the card.
- */
-export async function presentSavePaymentMethod(orderId?: string): Promise<PayResult> {
-  if (orderId) {
-    try {
-      await supabase.functions.invoke("stripe-setup-laundry", { body: { orderId } });
-    } catch {
-      // no backend yet
-    }
+/** Web has no PaymentSheet. A card is saved only in the native SetupIntent flow. */
+export async function saveKnownCard(_orderId: string, _paymentMethodId: string): Promise<PayResult> {
+  return presentSavePaymentMethod(_orderId);
+}
+
+export async function presentSavePaymentMethod(_orderId?: string): Promise<PayResult> {
+  return { ok: false, message: "Saving a card needs the Rapidual app. This pickup isn't booked." };
+}
+
+export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
+  try {
+    const saved = await presentSavePaymentMethod(orderId);
+    if (!saved.ok) return saved;
+    const { data, error } = await supabase.functions.invoke("stripe-retry-laundry", { body: { orderId, cardUpdated: true } });
+    if (error) return { ok: false, message: "We couldn't reach payments. Nothing else was charged." };
+    const payload = data as { ok?: boolean; message?: string } | null;
+    return { ok: payload?.ok === true, message: payload?.message || "Card updated. We'll retry this charge." };
+  } catch {
+    return { ok: false, message: "We couldn't reach payments. Nothing else was charged." };
   }
-  await new Promise((r) => setTimeout(r, 300));
-  return { ok: true, message: "Card save simulated on web. You'll be charged after we count the bags." };
 }
 
-export async function presentBagPayment(_bags: number, orderId?: string, _rush?: boolean): Promise<PayResult> {
+export async function presentBagPayment(_bags: number, orderId?: string): Promise<PayResult> {
   return presentSavePaymentMethod(orderId);
 }
 
@@ -44,12 +53,27 @@ export async function presentCartPayment(items: CartChargeLine[]): Promise<PayRe
 export async function presentTipPayment(orderId: string, tipCents: number): Promise<PayResult> {
   if (tipCents < 50) return { ok: true, message: "No tip." };
   try {
-    await supabase.functions.invoke("stripe-charge-tip", { body: { orderId, tipCents } });
+    const { data, error } = await supabase.functions.invoke("stripe-charge-tip", { body: { orderId, tipCents } });
+    const payload = (data ?? null) as { ok?: boolean; code?: string; message?: string; amountCents?: number; alreadyCharged?: boolean } | null;
+    if (error) {
+      return { ok: false, code: "network", message: payload?.message || tipFailureCopy("network").message };
+    }
+    if (payload?.ok) {
+      return {
+        ok: true,
+        code: payload.alreadyCharged ? "already_charged" : undefined,
+        amountCents: payload.amountCents,
+        message: payload.message || "Tip sent — 100% goes to your driver.",
+      };
+    }
+    const code = payload?.code;
+    if (code === "declined" || code === "authentication_required" || code === "network" || code === "no_card" || code === "not_delivered" || code === "unpaid" || code === "invalid" || code === "in_progress") {
+      return { ok: false, code, message: tipFailureCopy(code).message };
+    }
+    return { ok: false, code: "network", message: payload?.message || tipFailureCopy("network").message };
   } catch {
-    // no backend yet
+    return { ok: false, code: "network", message: tipFailureCopy("network").message };
   }
-  await new Promise((r) => setTimeout(r, 300));
-  return { ok: true, message: "Tip simulated (needs a dev build + Stripe)." };
 }
 
 export interface StripeCard { id: string; brand: string; last4: string; exp: string; isDefault: boolean }

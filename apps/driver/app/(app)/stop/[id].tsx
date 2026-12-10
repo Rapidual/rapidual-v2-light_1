@@ -38,7 +38,7 @@ export default function StopDetail() {
     return (
       <SafeAreaView className="flex-1 bg-navy-900 items-center justify-center px-6" edges={["top"]}>
         <Text variant="label">This stop isn't on your route.</Text>
-        <Button title="Back to route" variant="secondary" className="mt-4" onPress={() => router.back()} />
+        <Button title="Back to route" variant="secondary" className="mt-4" testID="driver-back-route" accessibilityLabel="Back to route" onPress={() => router.back()} />
       </SafeAreaView>
     );
   }
@@ -112,7 +112,7 @@ export default function StopDetail() {
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="px-5 pt-2">
         <View className="flex-row items-center justify-between">
-          <Pressable onPress={() => router.back()} hitSlop={12}>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}>
             <Ionicons name="chevron-back" size={26} color={colors.ink} />
           </Pressable>
           <Text variant="label">Stop {stop.seq} of {total}</Text>
@@ -191,7 +191,7 @@ export default function StopDetail() {
           </Card>
         ) : null}
 
-        {message ? <Text className="text-orange-400 text-sm mt-4">{message}</Text> : null}
+        {message ? <Text className="text-primary text-sm mt-4">{message}</Text> : null}
 
         {!finished && laundry && scanning ? (
           <View className="mt-4">
@@ -221,12 +221,12 @@ export default function StopDetail() {
       {!finished ? (
         <View className="px-5 pb-4">
           {laundry ? (
-            <Button title={scanning ? "Scanner open" : "Scan bag"} variant="secondary" onPress={() => setScanning(true)} className="mb-2" />
+            <Button title={scanning ? "Scanner open" : "Scan bag"} testID="scan-bag" variant="secondary" onPress={() => setScanning(true)} className="mb-2" />
           ) : null}
           <Button title="Navigate" variant="secondary" onPress={navigate} className="mb-2" />
           <View className="flex-row gap-2.5">
             <Button title={busy === "capture" ? "Opening…" : "Capture"} variant="secondary" loading={busy === "capture"} onPress={onCapture} className="flex-1" />
-            <Button title={confirmLabel} loading={busy === "confirm"} onPress={onConfirm} className="flex-[1.4]" />
+            <Button title={confirmLabel} testID="stop-confirm" accessibilityLabel={confirmLabel} loading={busy === "confirm"} onPress={onConfirm} className="flex-[1.4]" />
           </View>
         </View>
       ) : null}

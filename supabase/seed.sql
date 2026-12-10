@@ -2,6 +2,8 @@
 -- Geography for the Orange County map, plus sample wardrobe suggestions.
 -- There are no subscription plans. Route utilization, subscriber counts, and
 -- parcel stops are left at 0 — these rows are not live operations data.
+-- Impact is not seeded. Bags, miles, and CO2 come from counted orders and
+-- route_day_distances. Migration 0006 inserts the WashHQ depot with null coordinates.
 
 insert into routes (id, name, city, service_day, load_type, utilization, active_subscribers, parcel_stops, path) values
   ('oc-irvine-north','OC · Irvine North','Irvine',2,'dual',0,0,0,
@@ -13,7 +15,12 @@ insert into routes (id, name, city, service_day, load_type, utilization, active_
   ('oc-newport-coast','OC · Newport Coast','Newport Beach',5,'dual',0,0,0,
     '[{"lat":33.6189,"lng":-117.9298},{"lat":33.6102,"lng":-117.9081},{"lat":33.6024,"lng":-117.8889}]'),
   ('oc-costamesa-westside','OC · Costa Mesa Westside','Costa Mesa',1,'dual',0,0,0,
-    '[{"lat":33.6411,"lng":-117.9187},{"lat":33.6498,"lng":-117.9043},{"lat":33.6359,"lng":-117.8966}]');
+    '[{"lat":33.6411,"lng":-117.9187},{"lat":33.6498,"lng":-117.9043},{"lat":33.6359,"lng":-117.8966}]')
+on conflict (id) do update set
+  path = excluded.path,
+  name = excluded.name,
+  city = excluded.city,
+  service_day = excluded.service_day;
 
 -- Demo wardrobe suggestions (not a live catalog and not a subscription perk).
 insert into wardrobe_items (title, reason, category, partner, price_from) values

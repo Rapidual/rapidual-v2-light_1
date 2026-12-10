@@ -10,7 +10,7 @@ This monorepo contains the **Consumer App** (iOS / Android / Web).
 
 **Per-bag, no subscription.** Introductory rate of **$7 / bag**, stepping down by
 $0.50 per bag to a **$5** floor at 5+ bags (wash · dry · fold, pickup + return
-included). Same-day rush is a flat $5. Customers are **not charged when they
+included). Pickup and return are included in the bag price. Customers are **not charged when they
 schedule**. Scheduling saves a card (`stripe-setup-laundry`, a SetupIntent).
 WashHQ counts the bags that actually went out and `stripe-record-bag-count`
 charges that ladder amount. The webhook marks the order paid only after the
@@ -57,7 +57,7 @@ Run the driver app instead with `pnpm driver`.
 ### Database
 ```bash
 supabase start          # local stack
-supabase db reset       # applies migrations 0001–0005 + seed.sql (demo OC route geometry)
+supabase db reset       # applies migrations 0001–0006 + seed.sql (demo OC route geometry)
 ```
 
 ## MVP status
@@ -74,8 +74,7 @@ Consumer app, all six deliverables built:
 ### Stubbed / needs a backend to go fully live
 - **Stripe** — `src/lib/payments.ts` calls the edge functions and falls back to a simulated success when Stripe or the backend is absent.
 - **Geocoding** — new addresses use device coords; add a geocoder for real lat/lng.
-- **Order persistence** — writes are best-effort and fall back to local state until the
-  DB is connected and addresses are persisted (mock IDs aren't real FKs).
+- **Order persistence** — scheduling saves the pickup address, then the order. Offline, the wizard keeps the order on the device.
 - **Closed-Loop Commerce** — `WardrobeItem` type + seed exist; the wardrobe UI is a future surface.
 
 ### Runs in Expo Go vs. dev build
@@ -107,12 +106,21 @@ timeline already renders that stage. Custody photos still upload to
 
 ## Live driver location (Realtime broadcast)
 
-The driver app publishes its position to a per-route **broadcast** channel
-(`route:{routeId}`); the consumer's tracking screen subscribes and moves the van
-marker live, showing a "Live GPS" badge + live ETA. Contract lives in
+The driver app publishes its position on a per-route **private** broadcast
+channel (`route:{routeId}`); the consumer's tracking screen subscribes and moves
+the van marker live, showing a "Live GPS" badge + live ETA. Contract lives in
 `@rapidual/shared` (`driverChannel`, `DRIVER_LOCATION_EVENT`,
-`DriverLocationPayload`). With no driver online, the consumer falls back to the
-local motion simulation automatically.
+`DriverLocationPayload`). Both apps set `config.private: true` and send the
+user access token. Realtime Authorization on `realtime.messages` lets only the
+assigned driver publish, and only that driver, customers with an active stop
+on the route, and admin or WashHQ staff receive. Order stage (`order-{orderId}`) and bag tags (`bags-{orderId}`) are private
+broadcasts published by database triggers. postgres_changes does not arrive on
+a private channel after public access is turned off. The customer, an assigned
+driver, and admin or WashHQ staff can join. Direct reads of `orders` and
+`bags` stay behind those tables' RLS. The apps do not publish on those topics. After migration `0008` is applied, turn off **Allow public
+access** under Realtime → Settings so a client that omits `private: true` is
+rejected. With no driver online, or if the join is denied, the consumer falls
+back to the local motion simulation.
 
 ## Closed-Loop Commerce (wardrobe)
 
@@ -124,15 +132,19 @@ stub pending the commerce/Stripe wiring.
 
 ## Tests & CI
 
-Vitest covers the pure packages (the dual-load optimizer, utils, route matching).
-
 ```bash
-pnpm test                              # vitest — 46 tests, including payment rules
-pnpm --filter @rapidual/consumer test  # Jest smoke tests for the consumer app
+pnpm lint                              # ESLint 9 flat config in both apps
 pnpm typecheck                         # turbo: shared packages and both apps
+pnpm test                              # vitest, including payment rules
+pnpm --filter @rapidual/consumer test  # Jest smoke tests for the consumer app
+pnpm --filter @rapidual/driver test    # Jest tests for the driver app
+supabase test db --local               # pgTAP in supabase/tests (local database only)
+pnpm e2e                               # hosted Supabase + Stripe test mode; see e2e/README.md
+maestro test maestro/customer-core.yaml
+maestro test maestro/driver-core.yaml  # simulator builds; see maestro/README.md
 ```
 
-`.github/workflows/ci.yml` runs `pnpm install`, `pnpm typecheck`, Vitest, and the consumer Jest smoke tests on every pull request.
+`.github/workflows/ci.yml` runs lint, typecheck, Vitest, and the consumer Jest smoke tests on every pull request. A pgTAP job starts a local database and does not link the hosted project. The hosted e2e job runs the same script nightly (`15 7 * * *` UTC) and on pull requests, and skips with a notice when its secrets are absent. Maestro is not in CI.
 
 ## Live driver location tracking
 

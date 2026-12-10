@@ -1,18 +1,40 @@
 import { create } from "zustand";
-import { fetchImpactBags } from "@/data/repo";
+import { fetchImpact, type ImpactSnapshot } from "@/data/repo";
+
+export type ImpactStatus = "loading" | "ready" | "error";
+
+/** Successful reads are reused for five minutes. Try again passes force. */
+export const IMPACT_STALE_MS = 5 * 60 * 1000;
 
 interface ImpactState {
-  bags: number[]; // bag count per past order
-  hydrate: () => Promise<void>;
-  add: (bags: number) => void;
+  /** Null until a successful read. A failed or offline fetch does not become zeros. */
+  snapshot: ImpactSnapshot | null;
+  status: ImpactStatus;
+  fetchedAt: number | null;
+  hydrate: (force?: boolean) => Promise<void>;
 }
 
-// Seeded with a few past orders so the lifetime stat reads non-zero.
-export const useImpact = create<ImpactState>((set) => ({
-  bags: [4, 3, 2, 3, 2, 3],
-  hydrate: async () => {
-    const live = await fetchImpactBags();
-    if (live) set({ bags: live });
+export const useImpact = create<ImpactState>((set, get) => ({
+  snapshot: null,
+  status: "loading",
+  fetchedAt: null,
+  hydrate: async (force = false) => {
+    const current = get();
+    if (
+      !force &&
+      current.status === "ready" &&
+      current.snapshot &&
+      current.fetchedAt != null &&
+      Date.now() - current.fetchedAt < IMPACT_STALE_MS
+    ) {
+      return;
+    }
+    const live = await fetchImpact();
+    if (live) {
+      set({ snapshot: live, status: "ready", fetchedAt: Date.now() });
+      return;
+    }
+    // Keep the last successful read. Only the first failure is an error.
+    set((s) => (s.status === "ready" ? s : { status: "error" }));
   },
-  add: (b) => set((s) => ({ bags: [...s.bags, b] })),
 }));

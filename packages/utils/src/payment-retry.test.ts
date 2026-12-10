@@ -1,0 +1,134 @@
+import { describe, it, expect } from "vitest";
+import { laundryChargeIdempotencyKey } from "./billing";
+import {
+  DEFAULT_LAUNDRY_PAYMENT,
+  laundryRetryDue,
+  parseLaundryPaymentConfig,
+  paymentNeededNotice,
+  planLaundryRetry,
+  readLaundryChargeGate,
+  unpaidChargeBlocksBooking,
+} from "./charges";
+
+const hour = 60 * 60 * 1000;
+
+const base = {
+  orderId: "ord_1",
+  bagCount: 3,
+  amountCents: 1800,
+  promoCode: null as string | null,
+  paymentMethodId: "pm_old",
+  rush: false,
+  storedBagCount: 3,
+  paid: false,
+  cardUpdated: false,
+};
+
+describe("laundry retry", () => {
+  it("confirms the open charge after a decline, then does not charge again once it succeeds", () => {
+    const declined = planLaundryRetry({
+      ...base,
+      existing: { id: "pi_1", status: "requires_payment_method", amount: 1800 },
+    });
+    expect(declined).toEqual({ action: "confirm_existing", paymentIntentId: "pi_1" });
+
+    const paid = planLaundryRetry({
+      ...base,
+      paid: true,
+      existing: { id: "pi_1", status: "succeeded", amount: 1800 },
+    });
+    expect(paid.action).toBe("already_charged");
+    if (paid.action === "already_charged") expect(paid.paymentIntentId).toBe("pi_1");
+  });
+
+  it("keeps one PaymentIntent when the card changes, and a paid order is not charged again", () => {
+    const oldKey = laundryChargeIdempotencyKey({
+      orderId: "ord_1",
+      bagCount: 3,
+      rush: false,
+      promoCode: null,
+      paymentMethodId: "pm_old",
+    });
+    const newKey = laundryChargeIdempotencyKey({
+      orderId: "ord_1",
+      bagCount: 4,
+      rush: true,
+      promoCode: "welcome15",
+      paymentMethodId: "pm_new",
+    });
+    expect(newKey).toBe(oldKey);
+    expect(newKey).toBe("laundry-ord_1");
+
+    const updated = planLaundryRetry({
+      ...base,
+      paymentMethodId: "pm_new",
+      cardUpdated: true,
+      existing: { id: "pi_1", status: "requires_payment_method", amount: 1800 },
+    });
+    expect(updated).toEqual({ action: "confirm_existing", paymentIntentId: "pi_1" });
+
+    const paid = planLaundryRetry({
+      ...base,
+      paid: true,
+      paymentMethodId: "pm_new",
+      cardUpdated: true,
+      existing: { id: "pi_2", status: "succeeded", amount: 1800 },
+    });
+    expect(paid.action).toBe("already_charged");
+
+    const blocked = readLaundryChargeGate({
+      allowed: false,
+      reason: "already_paid",
+      payment_intent_id: "pi_1",
+    });
+    expect(blocked).toEqual({
+      allowed: false,
+      reason: "already_paid",
+      token: null,
+      cancelIntentId: null,
+      paymentIntentId: "pi_1",
+    });
+  });
+
+  it("sends bank verification back to the customer instead of charging off-session again", () => {
+    const plan = planLaundryRetry({
+      ...base,
+      existing: { id: "pi_3ds", status: "requires_action", amount: 1800 },
+    });
+    expect(plan).toEqual({ action: "needs_authentication", paymentIntentId: "pi_3ds" });
+  });
+});
+
+describe("laundry payment config", () => {
+  it("defaults the retry slots and the booking block", () => {
+    expect(parseLaundryPaymentConfig(null)).toEqual(DEFAULT_LAUNDRY_PAYMENT);
+    expect(DEFAULT_LAUNDRY_PAYMENT.retryAfterHours).toEqual([1, 24, 72]);
+    expect(DEFAULT_LAUNDRY_PAYMENT.blockBookingWhenUnpaid).toBe(true);
+    const parsed = parseLaundryPaymentConfig({ retry_after_hours: [2, 48], block_booking_when_unpaid: false });
+    expect(parsed).toEqual({ retryAfterHours: [2, 48], blockBookingWhenUnpaid: false });
+  });
+
+  it("blocks another booking only when the flag is on and a counted charge is unpaid", () => {
+    expect(unpaidChargeBlocksBooking(DEFAULT_LAUNDRY_PAYMENT, true)).toBe(true);
+    expect(unpaidChargeBlocksBooking(DEFAULT_LAUNDRY_PAYMENT, false)).toBe(false);
+    expect(unpaidChargeBlocksBooking({ ...DEFAULT_LAUNDRY_PAYMENT, blockBookingWhenUnpaid: false }, true)).toBe(false);
+  });
+
+  it("is due at 1h, 24h, and 72h from the first failure and then stops", () => {
+    const schedule = [1, 24, 72];
+    expect(laundryRetryDue({ failedAtMs: 0, nowMs: hour - 1, attemptsUsed: 0, retryAfterHours: schedule })).toBe(false);
+    expect(laundryRetryDue({ failedAtMs: 0, nowMs: hour, attemptsUsed: 0, retryAfterHours: schedule })).toBe(true);
+    expect(laundryRetryDue({ failedAtMs: 0, nowMs: 24 * hour, attemptsUsed: 1, retryAfterHours: schedule })).toBe(true);
+    expect(laundryRetryDue({ failedAtMs: 0, nowMs: 72 * hour, attemptsUsed: 2, retryAfterHours: schedule })).toBe(true);
+    expect(laundryRetryDue({ failedAtMs: 0, nowMs: 1000 * hour, attemptsUsed: 3, retryAfterHours: schedule })).toBe(false);
+  });
+
+  it("points the payment notice at the order", () => {
+    expect(paymentNeededNotice({ orderId: "ord_9", amountCents: 1800, brand: "visa", last4: "4242" })).toEqual({
+      title: "Payment needed",
+      body: "We couldn't charge Visa ••4242 for $18.00. Update your card.",
+      url: "/orders/ord_9",
+    });
+    expect(paymentNeededNotice({ orderId: "ord_9", amountCents: 1800, brand: "", last4: "" })).toBeNull();
+  });
+});

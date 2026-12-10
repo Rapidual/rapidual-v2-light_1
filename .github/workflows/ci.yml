@@ -2,8 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   pull_request:
+  # Nightly hosted e2e. The other jobs run too. 07:15 UTC.
+  schedule:
+    - cron: "15 7 * * *"
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -19,9 +24,145 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
+      - name: Driver tests
+        run: pnpm --filter @rapidual/driver test -- --ci
+
+  # Deploy-equivalent bundle. `supabase functions deploy` has no --dry-run
+  # (CLI 2.72.7 and 3.5.0). This job does not install node_modules and does
+  # not deploy. deno bundle uses the same deno.json the functions ship with.
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - name: No Node globals in the edge graph
+        run: python3 scripts/check-edge-globals.py
+      - name: Bundle every edge function
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/edge-bundles
+          found=0
+          for entry in supabase/functions/*/index.ts; do
+            found=$((found + 1))
+            name="$(basename "$(dirname "$entry")")"
+            echo "bundling ${name}"
+            deno bundle \
+              --config supabase/functions/deno.json \
+              --no-lock \
+              --node-modules-dir=none \
+              --output "/tmp/edge-bundles/${name}.js" \
+              "$entry"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "no edge function entries found" >&2
+            exit 1
+          fi
+
+  # Local Postgres only. Do not pass --linked and do not set SUPABASE_ACCESS_TOKEN:
+  # this job must not touch the hosted project.
+  pgtap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No SQL delete of storage.objects
+        run: |
+          python3 - <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          pattern = re.compile(r"delete\s+from\s+storage\.objects", re.IGNORECASE)
+          block = re.compile(r"/\*.*?\*/", re.DOTALL)
+          hits = []
+          for root in (Path("supabase/migrations"), Path("supabase/functions")):
+              for path in root.rglob("*"):
+                  if not path.is_file() or path.suffix.lower() not in {".sql", ".ts", ".js"}:
+                      continue
+                  text = block.sub("", path.read_text())
+                  kept = []
+                  for line in text.splitlines():
+                      stripped = line.strip()
+                      if stripped.startswith("--") or stripped.startswith("//"):
+                          continue
+                      code = re.split(r"--|//", line, maxsplit=1)[0]
+                      kept.append(code)
+                  if pattern.search("\n".join(kept)):
+                      hits.append(str(path))
+          if hits:
+              print("delete from storage.objects is not allowed:", file=sys.stderr)
+              print("\n".join(hits), file=sys.stderr)
+              sys.exit(1)
+          PY
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.72.7
+      - name: Start local database
+        run: supabase db start
+      - name: Rollback copy matches
+        run: |
+          diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0012_pg_net_schema_fix.sql supabase/tests/0012_rollback_body.sqlinc
+      - name: pgTAP
+        run: supabase test db --local
+
+  # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hosted e2e
+        id: e2e
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          WASHHQ_FN_SECRET: ${{ secrets.WASHHQ_FN_SECRET }}
+        run: |
+          missing=()
+          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY STRIPE_SECRET_KEY WASHHQ_FN_SECRET; do
+            if [ -z "${!name}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::notice title=Hosted e2e skipped::Missing ${missing[*]}. This is expected on forks and before those secrets are set."
+            {
+              echo "### Hosted e2e"
+              echo ""
+              echo "Skipped. Required secrets were not available to this run."
+              echo ""
+              echo "Missing: ${missing[*]}"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node e2e/run.mjs
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f e2e-results/summary.md ]; then
+            cat e2e-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: e2e-results/
+          if-no-files-found: ignore

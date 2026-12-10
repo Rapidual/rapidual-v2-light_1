@@ -1,0 +1,87 @@
+import { fireEvent, render } from "@testing-library/react-native";
+import type { DriverManifest } from "@rapidual/shared";
+
+const mockStartBackgroundLocation = jest.fn(async (_routeIds: readonly string[]) => false);
+const mockStopBackgroundLocation = jest.fn(async () => {});
+
+const manifest: DriverManifest = {
+  routeId: "oc-santaana-central",
+  routeName: "Santa Ana Central",
+  serviceDay: 3,
+  driver: { name: "Marisol R.", vehicle: "Van 7C" },
+  utilization: 0,
+  stops: [
+    {
+      id: "stop-priya",
+      seq: 2,
+      kind: "laundry_pickup",
+      customerName: "Priya S.",
+      address: "612 N Flower St",
+      lat: 33.74,
+      lng: -117.84,
+      status: "active",
+      stopStatus: "pending",
+      bagCount: 2,
+    },
+  ],
+};
+
+const mockOps = {
+  manifest,
+  world: {
+    stops: [
+      {
+        assignedDriverId: "driver-1",
+        serviceDate: "2099-01-01",
+        status: "pending",
+        routeId: "oc-santaana-central",
+      },
+    ],
+    bags: [],
+  },
+  userId: "driver-1",
+  hydrate: jest.fn(),
+  live: false,
+  sample: true,
+  setDesk: jest.fn(),
+  error: null,
+  roles: { driver: true, washhq: true, admin: true },
+};
+
+jest.mock("@/store/manifest", () => ({
+  useManifest: (select: (state: typeof mockOps) => unknown) => select(mockOps),
+  useOps: (select: (state: typeof mockOps) => unknown) => select(mockOps),
+}));
+
+jest.mock("@/lib/ocDate", () => ({ ocToday: () => "2099-01-01" }));
+
+jest.mock("@/lib/location", () => ({
+  useDriverPosition: () => null,
+  setActiveRoutes: () => undefined,
+  startBackgroundLocation: (routeIds: readonly string[]) => mockStartBackgroundLocation(routeIds),
+  stopBackgroundLocation: () => mockStopBackgroundLocation(),
+}));
+
+jest.mock("@/lib/broadcast", () => ({ useDriverBroadcast: () => {} }));
+jest.mock("@/components/map/ManifestMap", () => ({ ManifestMap: () => null }));
+jest.mock("@/lib/optimize", () => ({
+  planFullDay: () => ({ distanceMiles: 4, feasible: true, peakLoad: 2, capacity: 24, fill: 0.1, loadedLegRatio: 0.5 }),
+  planRemaining: () => ({ durationMinutes: 20, distanceMiles: 2 }),
+}));
+jest.mock("@/lib/auth", () => ({ signOut: jest.fn() }));
+
+import Manifest from "../app/(app)/manifest";
+
+describe("driver manifest", () => {
+  it("lists today's stop", async () => {
+    const view = await render(<Manifest />);
+    expect(view.getByTestId("stop-card-stop-priya")).toBeOnTheScreen();
+    expect(view.getByText("Priya S. · 612 N Flower St")).toBeOnTheScreen();
+  });
+
+  it("go online asks to share location", async () => {
+    const view = await render(<Manifest />);
+    fireEvent.press(view.getByTestId("go-live"));
+    expect(mockStartBackgroundLocation).toHaveBeenCalledWith(["oc-santaana-central"]);
+  });
+});

@@ -3,20 +3,21 @@
 | Function | Called by | Purpose |
 |---|---|---|
 | `stripe-setup-laundry` | consumer schedule flow | SetupIntent (`usage: off_session`) so the pickup can be charged later. Returns a PaymentSheet setup secret. `action: "confirm"` stores the payment method on the order after Stripe says the setup succeeded. |
-| `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. |
+| `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. A decline sets `payment_needed`. |
+| `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
 | `stripe-charge-cart` | consumer cart | Creates the retail order and a PaymentIntent from `retail_products`. Client prices are ignored. |
-| `stripe-charge-tip` | consumer rating | PaymentIntent for a tip. Webhook writes `tip_cents` only if it matches the stored amount and customer. |
+| `stripe-charge-tip` | consumer rating | Off-session charge on the saved card. One tip per delivered, paid order. `tip_cents` is written from the PaymentIntent that succeeded. |
 | `stripe-payment-methods` | consumer wallet | List, save, detach, or default a card. |
-| `stripe-webhook` | Stripe | Signature-verified. Endpoint: `https://<ref>.supabase.co/functions/v1/stripe-webhook`. Marks laundry/cart paid, or records a tip, only when the PaymentIntent matches the row. Also saves a laundry card on `setup_intent.succeeded`. |
-| `send-push` | ops / DB webhook | Push + inbox. Requires the `PUSH_FN_SECRET` function secret, sent as `x-push-secret`. |
-| `delete-account` | consumer profile | Deletes the auth user. |
+| `stripe-webhook` | Stripe | Signature-verified, then claims `event.id` in `stripe_events` before any order write. A duplicate processed id is a no-op. A handler failure releases the claim so Stripe can retry. Endpoint: `https://<ref>.supabase.co/functions/v1/stripe-webhook`. Marks laundry/cart paid, or records a tip, only when the PaymentIntent matches the row. Also saves a laundry card on `setup_intent.succeeded`. |
+| `send-push` | status trigger / ops | Push + inbox. Requires the `PUSH_FN_SECRET` function secret, sent as `x-push-secret`. A title and body, or an event name, is enough. A `dedupeKey` claims `push_dispatches` so a retry does not send twice. During quiet hours the inbox row is written and only the device push waits until 7 AM PT. `DeviceNotRegistered` tokens are pruned, and the expo-router path goes in `data.url`. A missing APNs key is a no-op. |
+| `delete-account` | consumer profile | Refuses while an order is active (`We'll finish returning your bags first`). Otherwise deletes the Stripe customer, revokes Sign in with Apple when a token is stored, deletes personal data and custody photos, anonymizes order and tax rows, then deletes the auth user. |
 | `stripe-charge-bag` | nothing | Retired. Returns 410. Do not charge from a client bag count. |
 
 `stripe-subscribe` and `stripe-portal` are not part of this app.
 
 ## Why a SetupIntent, not a 7-day authorization
 
-The bag count happens at WashHQ after the route runs, and a pickup can be scheduled more than a week out. A manual-capture PaymentIntent expires in about 7 days and would hold an estimate that may be wrong. A SetupIntent saves the card with `usage: off_session` and does not expire. The tradeoff: funds are not held, so the later charge can be declined. `stripe-record-bag-count` leaves `payment_status = failed` in that case and can be retried after the customer updates the card.
+The bag count happens at WashHQ after the route runs, and a pickup can be scheduled more than a week out. A manual-capture PaymentIntent expires in about 7 days and would hold an estimate that may be wrong. A SetupIntent saves the card with `usage: off_session` and does not expire. The tradeoff: funds are not held, so the later charge can be declined. `stripe-record-bag-count` leaves `payment_status = payment_needed` in that case. The bags still go back. `stripe-retry-laundry` retries after the customer updates the card, and on the schedule in `app_settings.laundry_payment`.
 
 ## Required secrets
 
@@ -25,6 +26,7 @@ supabase secrets set STRIPE_SECRET_KEY=sk_test_...
 supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
 supabase secrets set PUSH_FN_SECRET=...     # required. send-push rejects calls without it.
+supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
@@ -37,10 +39,14 @@ There are no Stripe Price IDs to create. Laundry amounts are computed in code. M
 ## Deploy
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
 ```
 
-`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, and `stripe-record-bag-count`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user). `send-push` does not run until `PUSH_FN_SECRET` is set.
+`config.toml` sets `import_map = "./functions/deno.json"` on every function. That path is relative to `supabase/config.toml`. CLI 2.72.7 keeps a configured import map ahead of a per-function `deno.json`, and because this map is not inside the function directory it passes `--import-map` to the bundler. A plain `supabase functions deploy <name>` therefore uses the map without the flag.
+
+Verified locally without uploading: `deno bundle --import-map supabase/functions/deno.json` (the flag the CLI adds) bundled `stripe-webhook`, `stripe-retry-laundry`, `stripe-record-bag-count`, `stripe-charge-tip`, and `delete-account` with `node_modules` absent. `supabase functions deploy` itself stops first on this machine because there is no access token, and `functions serve` stops because Docker is not running. Neither was given credentials.
+
+`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, `stripe-record-bag-count`, and `stripe-retry-laundry`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user, or `x-retry-secret`). `send-push` does not run until `PUSH_FN_SECRET` is set.
 
 ## WashHQ bag count
 

@@ -25,16 +25,26 @@ with measured facility data) before being used in public marketing claims.
 | CO₂ value | $0.05 / lb | Nominal internal carbon value (≈$110/ton) |
 | Time value | $0.176 / min (~$10.6/hr) | Conservative fraction of median US wage |
 
-## What this means in-app
-Per bag, the app currently credits ~23 gal water, ~3.0 kWh, ~2.4 lb CO₂, and
-38 minutes — consistent with Business Plan v4 §10's per-load figures (15 gal, 2.0 kWh). The "Total Cost Savings / Real Order Price" reframe additionally
-caps applied savings so a token real price (`REAL_PRICE_FLOOR`) stays visible —
-that cap is a **marketing presentation choice** (`CAP_REAL_PRICE` flag), not a
-physical claim, and the checkout CTA always shows the true charge.
+## What the app shows
+Customer-facing impact comes from Supabase, not from the per-bag constants above.
+
+| Shown | Formula | Source |
+|---|---|---|
+| Bags washed | Sum of `orders.bag_count` where `counted_at` is set | WashHQ count |
+| Store stops on your routes | Completed `retail_store_pickup` stops on a driver-day that also completed at least one of your laundry stops. A `retail_dropoff` does not count. | `stops` |
+| Miles saved | `max(0, laundry_only_m + retail_only_m − combined_m)` per dual day, your share by completed stops, ÷ 1609.344 | `route_day_distances`, once the WashHQ depot has coordinates |
+| CO₂ | miles × `impact_factors.co2_g_per_vehicle_mile` ÷ 1000 | 400 g CO₂ / vehicle mile, US EPA, EPA-420-F-23-014 (June 2023), https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle |
+
+`SAVINGS_PER_BAG`, the dollar-equivalence rates, and `lifetimeSavings` stay in
+`packages/utils` so the unit tests still describe the old model. The welcome
+screen, impact page, profile line, receipt, and schedule review do not render them.
+
+The WashHQ depot row (`depots.id = 'washhq'`) is inserted with null `lat` and
+`lng`. Miles and CO₂ stay unmeasured until both coordinates are set to the real
+address. Water and energy are not shown; they need measured WashHQ loads.
 
 ## Before launch
-1. Replace the two facility-efficiency assumptions with measured water/energy
-   per pound from your actual wash facility.
-2. Localize the grid-carbon factor by eGRID subregion (EPA Power Profiler) —
-   California's grid is ~4× cleaner than the US average.
-3. Have marketing/legal review any customer-facing dollar-equivalence claims.
+1. Set `depots.lat` and `depots.lng` for `washhq` only after the street address is confirmed. Do not guess.
+2. Replace the two facility-efficiency assumptions with measured water/energy per pound before showing either number.
+3. Localize the grid-carbon factor by eGRID subregion (EPA Power Profiler) if home-energy CO₂ is ever shown. The route CO₂ factor above is the EPA vehicle figure, not the grid figure.
+4. Have marketing/legal review any customer-facing dollar-equivalence claim before it returns to the UI.

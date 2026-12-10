@@ -53,6 +53,7 @@ export function BagScanner({
         </Text>
       )}
       <Input
+        testID="bag-tag-input"
         label="Bag tag"
         value={manual}
         onChangeText={setManual}
@@ -60,8 +61,8 @@ export function BagScanner({
         autoCapitalize="characters"
         autoCorrect={false}
       />
-      <Button title="Use this tag" variant="secondary" onPress={() => submit(manual)} className="mb-2" />
-      <Button title="Close scanner" variant="ghost" onPress={onClose} />
+      <Button title="Use this tag" testID="bag-tag-submit" variant="secondary" onPress={() => submit(manual)} className="mb-2" />
+      <Button title="Close scanner" testID="scan-close" variant="ghost" onPress={onClose} />
     </View>
   );
 }

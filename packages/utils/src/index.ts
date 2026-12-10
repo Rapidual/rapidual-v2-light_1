@@ -60,8 +60,6 @@ export const BASE_BAG_PRICE = 7;
 export const BAG_STEP = 0.5;
 /** Per-bag floor, reached at 5+ bags. */
 export const BAG_FLOOR = 5;
-/** Same-day rush return, flat per-order upgrade. */
-export const RUSH_FEE = 5;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -212,9 +210,50 @@ export {
   LAUNDRY_PROMOS,
   BAG_BASE_CENTS,
   BAG_FLOOR_CENTS,
-  RUSH_CENTS,
   type LaundryQuote,
 } from "./billing";
+export {
+  validateTip,
+  tipIdempotencyKey,
+  planTipCharge,
+  classifyStripeTipError,
+  tipFailureCopy,
+  laundryChargeIdempotencyKey,
+  planBagCharge,
+  countedChargeNotice,
+  formatUsdFromCents,
+  notifyCountedCharge,
+  postCustomerPush,
+  parseLaundryPaymentConfig,
+  unpaidChargeBlocksBooking,
+  laundryRetryDue,
+  planLaundryRetry,
+  paymentNeededNotice,
+  readLaundryChargeGate,
+  chargedTipCents,
+  isTipPending,
+  DEFAULT_LAUNDRY_PAYMENT,
+  DEFAULT_RETRY_AFTER_HOURS,
+  TIP_MIN_CENTS,
+  TIP_MAX_CENTS,
+  type TipValidation,
+  type TipPlan,
+  type TipClientCode,
+  type BagChargePlan,
+  type LaundryPaymentConfig,
+  type LaundryRetryPlan,
+  type TipStatus,
+} from "./charges";
+
+export {
+  ACTIVE_ORDER_CODE,
+  ACTIVE_ORDER_MESSAGE,
+  DELETION_PENDING_MESSAGE,
+  DELETE_ERROR_BODY,
+  DELETE_ERROR_TITLE,
+  activeDeletionBody,
+  orderIsActive,
+} from "./accountDeletion";
 
 export {
   BAG_CUSTODY_LABEL,
@@ -261,6 +300,43 @@ export {
   type VisibilityOrder,
 } from "./custody";
 
+export { normalizeZip } from "./zip";
+export {
+  PIN_DRIFT_WARN_METERS,
+  geocodeResultFromFailure,
+  geocodeResultFromHttp,
+  isPoBox,
+  metersBetween,
+  nudgePin,
+  parseGeocodeBody,
+  pinIsFar,
+  type GeocodeCandidate,
+  type GeocodeResult,
+} from "./geocode";
+
+export {
+  normalizePermission,
+  planPushSync,
+  pushAlertsAllowed,
+  runPushSync,
+  shouldRefreshPush,
+  unregisterPushToken,
+  type PushDeps,
+  type PushPermission,
+  type PushPlatform,
+  type PushSyncMode,
+  type PushSyncResult,
+} from "./push";
+
+export {
+  CONSUMER_PUSH_ROUTES,
+  DRIVER_PUSH_ROUTES,
+  notificationResponseId,
+  readNotificationUrl,
+  resolveNotificationUrl,
+  type PushRoute,
+} from "./pushRoutes";
+
 export function driverPayout(stops: number, tips: number, opts?: { base?: number; perStop?: number }): PayoutSummary {
   const base = opts?.base ?? 18;
   const per = opts?.perStop ?? 3.5;
@@ -276,6 +352,8 @@ export interface LifetimeImpact {
   minutes: number;
   value: number;
 }
+
+export { openRouteIdsForDriver, type RouteBroadcastStop } from "./routeBroadcast";
 
 export function lifetimeSavings(bagCounts: number[]): LifetimeImpact {
   return bagCounts.reduce<LifetimeImpact>(

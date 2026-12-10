@@ -44,7 +44,7 @@ export default function Report() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Report a problem</Text>
       </View>
 
@@ -52,7 +52,7 @@ export default function Report() {
       <View className="gap-2.5">
         {ISSUES.map((o) => (
           <Pressable key={o.k} onPress={() => setIssue(o.k)}>
-            <Card className={`flex-row items-center ${issue === o.k ? "border-orange-500" : ""}`}>
+            <Card className={`flex-row items-center ${issue === o.k ? "border-primary" : ""}`}>
               <Ionicons name={o.icon as keyof typeof Ionicons.glyphMap} size={20} color={issue === o.k ? colors.orange : colors.inkMuted} />
               <Text variant="body" className="flex-1 ml-3 text-sm">{o.label}</Text>
               {issue === o.k ? <Ionicons name="checkmark-circle" size={20} color={colors.orange} /> : null}
