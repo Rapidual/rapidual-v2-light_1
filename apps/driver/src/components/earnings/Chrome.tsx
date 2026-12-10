@@ -45,7 +45,7 @@ export function EarningsHeader({ title = "Earnings", onBack }: { title?: string;
             <Ionicons name="chevron-back" size={26} color={earn.ink} />
           </Pressable>
         ) : null}
-        <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={1.4}>{title}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       </View>
       {onBack ? null : online == null ? <View style={styles.pill} /> : (
         <View testID="earnings-online" accessibilityLabel={online ? "Online" : "Offline"} style={styles.pill}>
@@ -103,7 +103,7 @@ export function HeroCard({
   return (
     <View testID={testID} accessible accessibilityLabel={label} style={styles.card}>
       <Text style={styles.eyebrow}>{eyebrow}</Text>
-      <Text testID={`${testID}-amount`} style={[styles.hero, muted && { color: earn.ink2 }]} maxFontSizeMultiplier={1.4}>
+      <Text testID={`${testID}-amount`} style={[styles.hero, muted && { color: earn.ink2 }]} maxFontSizeMultiplier={2}>
         {formatUsd(cents)}
       </Text>
       <Text style={styles.subhead}>{subhead}</Text>
@@ -117,7 +117,7 @@ export function PendingStrip({ cents, count }: { cents: number; count: number })
     <View testID="tips-pending" accessible accessibilityLabel={pendingAccessibilityLabel(cents, count)} style={styles.pending}>
       <Ionicons name="time-outline" size={18} color={earn.accent} importantForAccessibility="no" accessibilityElementsHidden />
       <View style={styles.pendingCopy}>
-        <Text style={styles.pendingTitle}>{formatUsd(cents)} pending · {count === 1 ? "1 tip" : `${count} tips`}</Text>
+        <Text style={styles.pendingTitle} maxFontSizeMultiplier={2}>{formatUsd(cents)} pending · {count === 1 ? "1 tip" : `${count} tips`}</Text>
         <Text style={styles.pendingBody}>Not charged yet. Counts once the customer's tip payment goes through.</Text>
       </View>
     </View>
@@ -216,7 +216,7 @@ export function TipRow({ tip }: { tip: EarningTip }) {
         <Text testID={`tip-row-${tip.orderId}-status`} style={styles.notCharged}>Not charged</Text>
       ) : (
         <View style={styles.amountCol}>
-          <Text testID={`tip-row-${tip.orderId}-status`} style={[styles.amount, pending && { color: earn.accent }]} maxFontSizeMultiplier={1.6}>
+          <Text testID={`tip-row-${tip.orderId}-status`} style={[styles.amount, pending && { color: earn.accent }]} maxFontSizeMultiplier={2}>
             {formatUsd(pending ? tip.pendingCents : tip.chargedCents)}
           </Text>
           <View style={[styles.chip, pending ? styles.chipPending : styles.chipCharged]}>
@@ -246,7 +246,7 @@ export function StopRow({ stop }: { stop: EarningStop }) {
       ) : none ? (
         <Text style={styles.noTip}>No tip</Text>
       ) : (
-        <Text testID={`stop-row-${stop.stopId}-status`} style={[styles.amount, pending && { color: earn.accent }]} maxFontSizeMultiplier={1.6}>
+        <Text testID={`stop-row-${stop.stopId}-status`} style={[styles.amount, pending && { color: earn.accent }]} maxFontSizeMultiplier={2}>
           {formatUsd(stop.amountCents)}
         </Text>
       )}

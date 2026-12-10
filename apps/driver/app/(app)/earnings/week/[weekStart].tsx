@@ -63,10 +63,10 @@ export default function PastWeekDetail() {
                 <Text style={styles.title}>{formatWeekdayDate(item.serviceDate)}</Text>
                 <Text style={styles.meta}>{item.stopsCompleted} stops completed</Text>
                 {tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted) ? (
-                  <Text style={styles.meta}>{tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted)}</Text>
+                  <Text style={styles.meta} maxFontSizeMultiplier={2}>{tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted)}</Text>
                 ) : null}
               </View>
-              <Text style={styles.amount}>{formatUsd(item.tipsChargedCents)}</Text>
+              <Text style={styles.amount} maxFontSizeMultiplier={2}>{formatUsd(item.tipsChargedCents)}</Text>
               <Ionicons name="chevron-forward" size={18} color={earn.ink3} importantForAccessibility="no" accessibilityElementsHidden />
             </Pressable>
           )}

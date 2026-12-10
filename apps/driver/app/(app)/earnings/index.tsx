@@ -149,13 +149,13 @@ function WeekList({ today, days, refresh }: { today: string; days: EarningDay[];
             </View>
             <Text style={styles.rowMeta}>{item.stopsCompleted} stops completed</Text>
             {tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted) ? (
-              <Text style={styles.rowMeta}>{tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted)}</Text>
+              <Text style={styles.rowMeta} maxFontSizeMultiplier={2}>{tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted)}</Text>
             ) : null}
           </View>
           <View style={styles.amountCol}>
-            <Text style={styles.amount}>{formatUsd(item.tipsChargedCents)}</Text>
+            <Text style={styles.amount} maxFontSizeMultiplier={2}>{formatUsd(item.tipsChargedCents)}</Text>
             <Text style={styles.rowMeta}>charged</Text>
-            {item.tipsPendingCents > 0 ? <Text style={styles.pendingAmt}>+{formatUsd(item.tipsPendingCents)} pending</Text> : null}
+            {item.tipsPendingCents > 0 ? <Text style={styles.pendingAmt} maxFontSizeMultiplier={2}>+{formatUsd(item.tipsPendingCents)} pending</Text> : null}
           </View>
           <Ionicons name="chevron-forward" size={18} color={earn.ink3} importantForAccessibility="no" accessibilityElementsHidden />
         </Pressable>
@@ -220,7 +220,7 @@ function PastList({ days, refresh }: { days: EarningDay[]; refresh: ReactElement
             <Text style={styles.rowMeta}>{item.stops} stops completed</Text>
           </View>
           <View style={styles.amountCol}>
-            <Text style={styles.amount}>{formatUsd(item.charged)}</Text>
+            <Text style={styles.amount} maxFontSizeMultiplier={2}>{formatUsd(item.charged)}</Text>
             <Text style={styles.rowMeta}>charged</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={earn.ink3} importantForAccessibility="no" accessibilityElementsHidden />

@@ -3,8 +3,7 @@ import * as Network from "expo-network";
 import { supabaseConfigured } from "@/data/ops";
 import { supabase } from "@/lib/supabase";
 import { parseEarnings, type EarningsReport } from "@/lib/earnings";
-
-const CACHE_PREFIX = "rapidual.driver.earnings.";
+import { clearEarningsCache, earningsCacheKey } from "@/lib/earningsCache";
 
 export interface CachedEarnings {
   report: EarningsReport;
@@ -17,7 +16,7 @@ export type EarningsLoad =
 
 async function readCache(key: string): Promise<CachedEarnings | null> {
   try {
-    const raw = await AsyncStorage.getItem(CACHE_PREFIX + key);
+    const raw = await AsyncStorage.getItem(key);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
@@ -32,7 +31,7 @@ async function readCache(key: string): Promise<CachedEarnings | null> {
 
 async function writeCache(key: string, payload: unknown, fetchedAt: string): Promise<void> {
   try {
-    await AsyncStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ payload, fetchedAt }));
+    await AsyncStorage.setItem(key, JSON.stringify({ payload, fetchedAt }));
   } catch {
     // The screen still shows the fresh result.
   }
@@ -47,10 +46,17 @@ export async function deviceOffline(): Promise<boolean> {
   }
 }
 
-/** One range of driver_earnings. Cached per from/to so a period is not refetched as history. */
+/** Drop this driver's saved earnings. Sign-out passes null and clears every driver. */
+export async function forgetEarningsCache(userId: string | null): Promise<void> {
+  await clearEarningsCache(AsyncStorage, userId);
+}
+
+/** One range of driver_earnings. The cache key includes the signed-in user. */
 export async function loadEarnings(from: string, to: string): Promise<EarningsLoad> {
-  const key = `${from}:${to}`;
-  const cached = await readCache(key);
+  const { data: auth } = await supabase.auth.getUser();
+  const userId = auth.user?.id ?? null;
+  const key = userId ? earningsCacheKey(userId, from, to) : null;
+  const cached = key ? await readCache(key) : null;
   const offline = await deviceOffline();
   if (!supabaseConfigured()) {
     return { ok: false, message: "Supabase isn't configured.", offline: true, cached };
@@ -67,6 +73,6 @@ export async function loadEarnings(from: string, to: string): Promise<EarningsLo
     return { ok: false, message: "Earnings came back in an unexpected shape.", offline: false, cached };
   }
   const fetchedAt = new Date().toISOString();
-  await writeCache(key, data, fetchedAt);
+  if (key) await writeCache(key, data, fetchedAt);
   return { ok: true, report, fetchedAt, offline: false };
 }

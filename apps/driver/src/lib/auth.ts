@@ -1,3 +1,4 @@
+import { forgetEarningsCache } from "@/data/earnings";
 import { supabase } from "./supabase";
 
 export async function signInWithEmail(email: string, password: string) {
@@ -6,5 +7,11 @@ export async function signInWithEmail(email: string, password: string) {
 }
 
 export async function signOut() {
+  try {
+    const { data } = await supabase.auth.getUser();
+    await forgetEarningsCache(data.user?.id ?? null);
+  } catch {
+    await forgetEarningsCache(null);
+  }
   await supabase.auth.signOut();
 }

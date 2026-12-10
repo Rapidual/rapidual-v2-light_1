@@ -2,10 +2,12 @@
 --
 -- ratings.tip_cents is client-written and is never read (QA B-11).
 --
--- orders.tip_status and orders.tip_charged_at are added by the tips migration
--- 0009 ('none', 'pending', 'charged', 'failed'). This migration does not add
--- tip_status, so it can land before or after 0009. When the column is present,
--- to_jsonb(orders) contains tip_status and that value wins:
+-- orders.tip_status and orders.tip_charged_at are added by migration 0009
+-- ('none', 'pending', 'charged', 'failed'). 0009 also owns
+-- protect_order_payment_fields. This file does not replace that function:
+-- doing so drops the freeze on tip_status, payment_failed_at,
+-- charge_retry_count, and laundry_charge_token.
+-- When tip_status is present, to_jsonb(orders) contains it and that value wins:
 --   charged     -> orders.tip_cents, counted in totals, bucketed by tip_charged_at
 --   pending     -> orders.pending_tip_cents, pending total only
 --   failed      -> shown as not_charged, excluded from every total
@@ -40,66 +42,6 @@ update public.orders
 set tip_charged_at = updated_at
 where tip_cents > 0
   and tip_charged_at is null;
-
-create or replace function public.protect_order_payment_fields()
-returns trigger
-language plpgsql
-as $$
-declare
-  v_status text;
-  v_charged boolean;
-begin
-  -- End-user JWTs cannot write payment columns. service_role (edge functions)
-  -- and direct SQL (no JWT) can. auth.role() is null outside an API request.
-  if coalesce(auth.role(), '') not in ('authenticated', 'anon') then
-    if to_jsonb(new) ? 'tip_status' and to_jsonb(new)->>'tip_status' is not null then
-      v_status := to_jsonb(new)->>'tip_status';
-      v_charged := v_status = 'charged';
-    else
-      v_status := null;
-      v_charged := new.tip_cents > 0;
-    end if;
-    if v_charged then
-      if new.tip_charged_at is null then
-        new.tip_charged_at := now();
-      end if;
-    else
-      new.tip_charged_at := null;
-    end if;
-    return new;
-  end if;
-
-  if tg_op = 'INSERT' then
-    new.paid := false;
-    new.amount_cents := null;
-    new.stripe_payment_intent_id := null;
-    new.stripe_payment_method_id := null;
-    new.stripe_tip_payment_intent_id := null;
-    new.pending_tip_cents := 0;
-    new.tip_cents := 0;
-    new.tip_charged_at := null;
-    new.payment_status := 'unpaid';
-    new.counted_at := null;
-    return new;
-  end if;
-
-  new.paid := old.paid;
-  new.amount_cents := old.amount_cents;
-  new.stripe_payment_intent_id := old.stripe_payment_intent_id;
-  new.stripe_payment_method_id := old.stripe_payment_method_id;
-  new.stripe_tip_payment_intent_id := old.stripe_tip_payment_intent_id;
-  new.pending_tip_cents := old.pending_tip_cents;
-  new.tip_cents := old.tip_cents;
-  new.tip_charged_at := old.tip_charged_at;
-  new.payment_status := old.payment_status;
-  new.counted_at := old.counted_at;
-  if old.counted_at is not null then
-    new.bag_count := old.bag_count;
-    new.per_bag_price := old.per_bag_price;
-  end if;
-  return new;
-end;
-$$;
 
 -- TIP_ATTRIBUTION. Change only this function.
 -- 'return' (default): laundry_return driver.

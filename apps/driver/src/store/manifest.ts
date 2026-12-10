@@ -1,6 +1,5 @@
 import { create } from "zustand";
-import type { DriverManifest, StopException } from "@rapidual/shared";
-import type { BagCustody } from "@rapidual/shared";
+import type { BagCustody, DriverManifest, StopException } from "@rapidual/shared";
 import {
   NEXT_BAG_CUSTODY,
   applyAdvanceMatching,

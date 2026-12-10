@@ -2,7 +2,7 @@
 -- Fixture coordinates are customer addresses, not a WashHQ location.
 
 begin;
-select plan(24);
+select plan(26);
 
 select is(public.tip_attribution(), 'return', 'TIP_ATTRIBUTION defaults to the return driver');
 
@@ -66,12 +66,13 @@ values (
 -- a_failed: created after tip_status exists.
 insert into public.orders (
   id, user_id, address_id, stage, bag_count, scheduled_for,
-  tip_cents, pending_tip_cents, stripe_tip_payment_intent_id, tip_charged_at
+  tip_cents, pending_tip_cents, stripe_tip_payment_intent_id, tip_charged_at, tip_status,
+  payment_failed_at, charge_retry_count, laundry_charge_token
 ) values
-  ('a1111111-1111-4111-8111-1111111111a1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 400, 400, 'pi_a_today', now()),
-  ('b1111111-1111-4111-8111-1111111111b1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 700, 700, 'pi_b_today', now()),
-  ('a2222222-2222-4222-8222-2222222222a2', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now() - interval '8 days', 900, 900, 'pi_a_late', now()),
-  ('d1111111-1111-4111-8111-1111111111d1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 0, 500, 'pi_pending', null);
+  ('a1111111-1111-4111-8111-1111111111a1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 400, 400, 'pi_a_today', now(), 'charged', '2026-12-01 12:00:00+00', 2, 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'),
+  ('b1111111-1111-4111-8111-1111111111b1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 700, 700, 'pi_b_today', now(), 'charged', null, 0, null),
+  ('a2222222-2222-4222-8222-2222222222a2', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now() - interval '8 days', 900, 900, 'pi_a_late', now(), 'charged', null, 0, null),
+  ('d1111111-1111-4111-8111-1111111111d1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c1111111-1111-4111-8111-1111111111c1', 'delivered', 1, now(), 0, 500, 'pi_pending', null, 'pending', null, 0, null);
 
 insert into public.ratings (order_id, user_id, driver, timeliness, quality, tip_cents)
 values ('d1111111-1111-4111-8111-1111111111d1', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 5, 5, 5, 5000);
@@ -136,6 +137,69 @@ set assigned_driver_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     status = 'completed'
 where retail_order_id = 'c2222222-2222-4222-8222-2222222222c2'
   and kind = 'retail_dropoff';
+
+-- Customer and driver JWTs cannot reset the charge lock. 0009's
+-- protect_order_payment_fields keeps these four columns.
+do $$
+begin
+  perform set_config('request.jwt.claim.sub', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'role', 'authenticated')::text,
+    true
+  );
+end $$;
+set local role authenticated;
+update public.orders set
+  tip_status = 'failed',
+  payment_failed_at = null,
+  charge_retry_count = 0,
+  laundry_charge_token = null
+where id = 'a1111111-1111-4111-8111-1111111111a1';
+reset role;
+
+select ok(
+  (
+    select tip_status = 'charged'
+      and payment_failed_at = '2026-12-01 12:00:00+00'
+      and charge_retry_count = 2
+      and laundry_charge_token = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    from public.orders
+    where id = 'a1111111-1111-4111-8111-1111111111a1'
+  ),
+  'a customer login cannot change tip_status, payment_failed_at, charge_retry_count, or laundry_charge_token'
+);
+
+do $$
+begin
+  perform set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true);
+  perform set_config('request.jwt.claim.role', 'authenticated', true);
+  perform set_config(
+    'request.jwt.claims',
+    json_build_object('sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'role', 'authenticated')::text,
+    true
+  );
+end $$;
+set local role authenticated;
+update public.orders set
+  tip_status = 'none',
+  payment_failed_at = null,
+  charge_retry_count = 9,
+  laundry_charge_token = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+where id = 'a1111111-1111-4111-8111-1111111111a1';
+reset role;
+
+select ok(
+  (
+    select tip_status = 'charged'
+      and charge_retry_count = 2
+      and laundry_charge_token = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    from public.orders
+    where id = 'a1111111-1111-4111-8111-1111111111a1'
+  ),
+  'a driver login cannot change tip_status, payment_failed_at, charge_retry_count, or laundry_charge_token'
+);
 
 do $$
 begin
@@ -256,10 +320,8 @@ select ok(
   'stops completed includes the store drop-off'
 );
 
--- Failed tips need orders.tip_status, which migration 0009 adds. The function
--- reads it through to_jsonb when the column exists.
+-- Failed is tip_status from 0009, not a column this test adds.
 reset role;
-alter table public.orders add column tip_status text;
 update public.orders
 set tip_status = 'failed', tip_cents = 0, pending_tip_cents = 600, tip_charged_at = null
 where id = 'd1111111-1111-4111-8111-1111111111d1';
