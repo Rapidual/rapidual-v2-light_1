@@ -17,10 +17,10 @@ const chargeKey = {
 describe("T-PAY-FAIL", () => {
   it("T-PAY-FAIL: the idempotency key is stable across retries", () => {
     const first = laundryChargeIdempotencyKey(chargeKey);
-    const retry = laundryChargeIdempotencyKey({ ...chargeKey });
+    const retry = laundryChargeIdempotencyKey({ ...chargeKey, bagCount: 4, paymentMethodId: "pm_other" });
     expect(retry).toBe(first);
-    expect(first).toBe("laundry-ord_test_laundry-3-std-none-pm_test_placeholder");
-    expect(first).not.toMatch(/attempt|retry/i);
+    expect(first).toBe("laundry-ord_test_laundry");
+    expect(first).not.toMatch(/attempt|retry|pm_|-3-|-4-/);
   });
 
   it("T-PAY-FAIL: a failed PaymentIntent sets payment_needed", () => {
@@ -37,10 +37,16 @@ describe("T-PAY-FAIL", () => {
 
   it("T-PAY-FAIL: a successful retry clears payment_needed and does not double-charge", () => {
     const key = laundryChargeIdempotencyKey(chargeKey);
-    const result = settleLaundryRetry({ idempotencyKey: key });
-    expect(result.idempotencyKey).toBe(key);
-    expect(result.paymentIntentsCreated).toBe(1);
-    expect(result.paymentStatus).toBe("charged");
+    const otherCount = laundryChargeIdempotencyKey({ ...chargeKey, bagCount: 4 });
+    expect(otherCount).toBe(key);
+    const first = settleLaundryRetry({ idempotencyKey: key, succeededKeys: [] });
+    expect(first.createdNew).toBe(true);
+    expect(first.paymentIntentsCreated).toBe(1);
+    expect(first.paymentStatus).toBe("charged");
+    const second = settleLaundryRetry({ idempotencyKey: otherCount, succeededKeys: [key] });
+    expect(second.createdNew).toBe(false);
+    expect(second.paymentIntentsCreated).toBe(1);
+    expect(second.paymentStatus).toBe("charged");
   });
 
   it("T-PAY-FAIL: the customer sees a Payment needed banner", () => {

@@ -41,7 +41,7 @@ describe("laundry retry", () => {
     if (paid.action === "already_charged") expect(paid.paymentIntentId).toBe("pi_1");
   });
 
-  it("cancels the open intent when a new card changes the idempotency key, and a paid order is not charged again", () => {
+  it("keeps one PaymentIntent when the card changes, and a paid order is not charged again", () => {
     const oldKey = laundryChargeIdempotencyKey({
       orderId: "ord_1",
       bagCount: 3,
@@ -51,12 +51,13 @@ describe("laundry retry", () => {
     });
     const newKey = laundryChargeIdempotencyKey({
       orderId: "ord_1",
-      bagCount: 3,
-      rush: false,
-      promoCode: null,
+      bagCount: 4,
+      rush: true,
+      promoCode: "welcome15",
       paymentMethodId: "pm_new",
     });
-    expect(newKey).not.toBe(oldKey);
+    expect(newKey).toBe(oldKey);
+    expect(newKey).toBe("laundry-ord_1");
 
     const updated = planLaundryRetry({
       ...base,
@@ -64,11 +65,7 @@ describe("laundry retry", () => {
       cardUpdated: true,
       existing: { id: "pi_1", status: "requires_payment_method", amount: 1800 },
     });
-    expect(updated).toEqual({
-      action: "create",
-      cancelPaymentIntentId: "pi_1",
-      idempotencyKey: newKey,
-    });
+    expect(updated).toEqual({ action: "confirm_existing", paymentIntentId: "pi_1" });
 
     const paid = planLaundryRetry({
       ...base,

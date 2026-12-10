@@ -303,6 +303,29 @@ alter table public.orders
   add column if not exists laundry_charge_token uuid,
   add column if not exists laundry_charge_locked_at timestamptz;
 
+-- One live bag charge per order. processing and succeeded cannot both exist,
+-- and a second processing row cannot be inserted while the first is open.
+create table if not exists public.payments (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders (id) on delete cascade,
+  stripe_payment_intent_id text,
+  status text not null check (status in ('processing', 'succeeded', 'failed', 'canceled')),
+  amount_cents integer,
+  bag_count integer,
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists payments_one_live_charge
+  on public.payments (order_id)
+  where status in ('processing', 'succeeded');
+
+alter table public.payments enable row level security;
+revoke all on table public.payments from public, anon, authenticated;
+grant select, insert, update, delete on table public.payments to service_role;
+
+comment on table public.payments is
+  'Bag charges. At most one row per order may be processing or succeeded.';
+
 -- Explicit tip outcome. pending_tip_cents alone stays set after a decline,
 -- which made driver earnings look pending forever.
 alter table public.orders
@@ -682,6 +705,104 @@ exception
     return 0;
 end;
 $$;
+
+-- Claim the single live charge before Stripe is called. The order row is locked,
+-- so two bag counts cannot both insert a processing payment.
+create or replace function public.claim_laundry_payment(p_order uuid, p_amount integer, p_bags integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public as $$
+declare
+  v orders%rowtype;
+  existing public.payments%rowtype;
+  new_id uuid;
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'laundry payments are service-role only' using errcode = '42501';
+  end if;
+
+  select * into v from orders where id = p_order for update;
+  if not found then
+    return jsonb_build_object('action', 'missing');
+  end if;
+  if v.paid is true or v.payment_status = 'charged' then
+    return jsonb_build_object(
+      'action', 'already_paid',
+      'payment_intent_id', v.stripe_payment_intent_id
+    );
+  end if;
+
+  select * into existing
+  from payments
+  where order_id = p_order
+    and status in ('processing', 'succeeded')
+  order by created_at desc
+  limit 1;
+  if found then
+    return jsonb_build_object(
+      'action', case when existing.status = 'succeeded' then 'already_paid' else 'in_flight' end,
+      'payment_id', existing.id,
+      'payment_intent_id', existing.stripe_payment_intent_id,
+      'bag_count', existing.bag_count
+    );
+  end if;
+
+  insert into payments (order_id, status, amount_cents, bag_count)
+  values (p_order, 'processing', p_amount, p_bags)
+  returning id into new_id;
+
+  return jsonb_build_object('action', 'claimed', 'payment_id', new_id);
+end;
+$$;
+
+create or replace function public.attach_laundry_payment_intent(p_payment uuid, p_intent text)
+returns void
+language plpgsql
+security definer
+set search_path = public as $$
+declare
+  v_order uuid;
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'laundry payments are service-role only' using errcode = '42501';
+  end if;
+  update payments
+    set stripe_payment_intent_id = p_intent
+    where id = p_payment
+      and status = 'processing'
+    returning order_id into v_order;
+  if v_order is not null then
+    update orders set stripe_payment_intent_id = p_intent where id = v_order;
+  end if;
+end;
+$$;
+
+create or replace function public.finish_laundry_payment(p_payment uuid, p_status text)
+returns void
+language plpgsql
+security definer
+set search_path = public as $$
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'laundry payments are service-role only' using errcode = '42501';
+  end if;
+  if p_status not in ('succeeded', 'failed', 'canceled') then
+    raise exception 'invalid payment status' using errcode = '22023';
+  end if;
+  update payments
+    set status = p_status
+    where id = p_payment
+      and status = 'processing';
+end;
+$$;
+
+revoke all on function public.claim_laundry_payment(uuid, integer, integer) from public, anon, authenticated;
+revoke all on function public.attach_laundry_payment_intent(uuid, text) from public, anon, authenticated;
+revoke all on function public.finish_laundry_payment(uuid, text) from public, anon, authenticated;
+grant execute on function public.claim_laundry_payment(uuid, integer, integer) to service_role;
+grant execute on function public.attach_laundry_payment_intent(uuid, text) to service_role;
+grant execute on function public.finish_laundry_payment(uuid, text) to service_role;
 
 revoke all on function public.claim_due_laundry_retry(timestamptz) from public, anon, authenticated;
 revoke all on function public.prepare_laundry_charge(uuid) from public, anon, authenticated;

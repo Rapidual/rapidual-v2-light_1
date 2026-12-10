@@ -400,17 +400,8 @@ export function planLaundryRetry(input: {
     return { action: "needs_authentication", paymentIntentId: existing.id };
   }
   if (input.cardUpdated && existing && RETRY_OPEN.has(existing.status)) {
-    return {
-      action: "create",
-      idempotencyKey: laundryChargeIdempotencyKey({
-        orderId: input.orderId,
-        bagCount: input.bagCount,
-        rush: input.rush,
-        promoCode: input.promoCode,
-        paymentMethodId: input.paymentMethodId,
-      }),
-      cancelPaymentIntentId: existing.id,
-    };
+    // Same PaymentIntent. Confirm passes the new card. A new key would be a second charge.
+    return { action: "confirm_existing", paymentIntentId: existing.id };
   }
   return planBagCharge(input);
 }

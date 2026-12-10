@@ -16,6 +16,10 @@ exception
     null;
 end $$;
 
+drop function if exists public.finish_laundry_payment(uuid, text);
+drop function if exists public.attach_laundry_payment_intent(uuid, text);
+drop function if exists public.claim_laundry_payment(uuid, integer, integer);
+drop table if exists public.payments;
 drop function if exists public.run_laundry_charge_retries();
 drop function if exists public.claim_due_laundry_retry(timestamptz);
 drop function if exists public.release_laundry_charge(uuid, uuid);

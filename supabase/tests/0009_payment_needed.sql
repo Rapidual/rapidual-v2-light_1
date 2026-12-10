@@ -1,7 +1,7 @@
 -- Unpaid counted charges can block the next booking, and retries follow the settings row.
 
 begin;
-select plan(32);
+select plan(37);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -144,6 +144,29 @@ select is(
   (select charge_retry_count from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
   0,
   'a runner with no secret does not burn a retry slot'
+);
+
+select is(
+  public.claim_laundry_payment('e1111111-1111-4111-8111-111111111111', 1800, 3)->>'action',
+  'claimed',
+  'the first bag count claims the only live charge'
+);
+select is(
+  public.claim_laundry_payment('e1111111-1111-4111-8111-111111111111', 2200, 4)->>'action',
+  'in_flight',
+  'a second bag count does not open another charge'
+);
+select is(
+  (select count(*)::int from public.payments where order_id = 'e1111111-1111-4111-8111-111111111111' and status = 'processing'),
+  1,
+  'one processing payment is recorded for the order'
+);
+select throws_ok(
+  $$ insert into public.payments (order_id, status, amount_cents, bag_count)
+     values ('e1111111-1111-4111-8111-111111111111', 'processing', 2500, 5) $$,
+  '23505',
+  'duplicate key value violates unique constraint "payments_one_live_charge"',
+  'the unique index rejects a second live charge'
 );
 
 create temporary table laundry_gate (result jsonb);
@@ -303,6 +326,12 @@ select is(
   'a customer cannot write tip_status'
 );
 
+select throws_ok(
+  $$ select public.claim_laundry_payment('e1111111-1111-4111-8111-111111111111', 1800, 3) $$,
+  '42501',
+  'permission denied for function claim_laundry_payment',
+  'members cannot claim a laundry charge'
+);
 select throws_ok(
   $$ select public.prepare_laundry_charge('e1111111-1111-4111-8111-111111111111') $$,
   '42501',

@@ -135,13 +135,13 @@ describe("planBagCharge", () => {
       promoCode: null,
       paymentMethodId: "pm_1",
     });
-    expect(key).toBe("laundry-ord_1-3-std-none-pm_1");
+    expect(key).toBe("laundry-ord_1");
     expect(key).toBe(laundryChargeIdempotencyKey({
       orderId: "ord_1",
-      bagCount: 3,
-      rush: false,
-      promoCode: null,
-      paymentMethodId: "pm_1",
+      bagCount: 8,
+      rush: true,
+      promoCode: "welcome15",
+      paymentMethodId: "pm_other",
     }));
     expect(key).not.toMatch(/attempt|retry/i);
   });

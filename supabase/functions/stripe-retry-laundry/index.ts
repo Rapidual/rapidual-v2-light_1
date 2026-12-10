@@ -121,6 +121,16 @@ async function retryOrder(
   }
   if (plan.action === "reject_recount") return { status: 409, body: { ok: false, message: plan.message } };
 
+  const claim = await claimLaundryPayment(order.id as string, amountCents, count);
+  if (!claim) return { status: 503, body: { ok: false, message: "Could not claim the charge" } };
+  if (claim.action === "missing") return { status: 404, body: { ok: false, message: "Order not found" } };
+  if (claim.action === "already_paid") {
+    return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: claim.paymentIntentId, message: "This order is already paid." } };
+  }
+  if (claim.action === "in_flight" && plan.action === "create") {
+    return { status: 409, body: { ok: false, paymentIntentId: claim.paymentIntentId, message: "A charge for this order is already in progress." } };
+  }
+
   const gate = await prepareCharge(order.id as string);
   if ("error" in gate) return { status: 503, body: { ok: false, message: gate.error } };
   if (!gate.allowed) {
@@ -162,16 +172,14 @@ async function retryOrder(
     }, {
       idempotencyKey: laundryChargeIdempotencyKey({
         orderId: order.id as string,
-        bagCount: count,
-        rush: order.rush === true,
-        promoCode: quote.promoCode,
-        paymentMethodId,
+        paymentId: claim.paymentId,
       }),
     });
     intentId = created.id;
     createdNew = true;
   }
 
+  if (claim.paymentId && claim.action === "claimed") await attachLaundryPayment(claim.paymentId, intentId);
   const committed = await commitCharge(order.id as string, gate.token, intentId);
   if (!committed?.allowed) {
     if (createdNew) await cancelIfOpen(intentId);
@@ -188,6 +196,9 @@ async function retryOrder(
       error_on_requires_action: true,
     });
     if (confirmed.status === "succeeded" || confirmed.status === "processing") {
+      if (confirmed.status === "succeeded" && claim.paymentId) {
+        await adminClient.rpc("finish_laundry_payment", { p_payment: claim.paymentId, p_status: "succeeded" });
+      }
       return { status: 200, body: { ok: true, status: confirmed.status, paymentIntentId: intentId, message: "Card updated. We'll retry this charge." } };
     }
   } catch (e) {
@@ -197,11 +208,38 @@ async function retryOrder(
     }
     const status = applyChargeFailure(current.status).paymentStatus;
     await adminClient.from("orders").update({ payment_status: status }).eq("id", order.id).eq("stripe_payment_intent_id", intentId);
+    if (claim.paymentId) await adminClient.rpc("finish_laundry_payment", { p_payment: claim.paymentId, p_status: "failed" });
     return { status: 402, body: { ok: false, code: "payment_needed", message: e instanceof Error ? e.message : "Card was declined" } };
   }
 
   await adminClient.from("orders").update({ payment_status: "payment_needed" }).eq("id", order.id);
+  if (claim.paymentId) await adminClient.rpc("finish_laundry_payment", { p_payment: claim.paymentId, p_status: "failed" });
   return { status: 402, body: { ok: false, code: "payment_needed", message: "The card still needs attention." } };
+}
+
+async function claimLaundryPayment(orderId: string, amountCents: number, bagCount: number): Promise<{
+  action: "claimed" | "in_flight" | "already_paid" | "missing";
+  paymentId: string | null;
+  paymentIntentId: string | null;
+} | null> {
+  const { data, error } = await adminClient.rpc("claim_laundry_payment", {
+    p_order: orderId,
+    p_amount: amountCents,
+    p_bags: bagCount,
+  });
+  if (error || !data || typeof data !== "object") return null;
+  const row = data as Record<string, unknown>;
+  const action = row.action;
+  if (action !== "claimed" && action !== "in_flight" && action !== "already_paid" && action !== "missing") return null;
+  return {
+    action,
+    paymentId: typeof row.payment_id === "string" ? row.payment_id : null,
+    paymentIntentId: typeof row.payment_intent_id === "string" ? row.payment_intent_id : null,
+  };
+}
+
+async function attachLaundryPayment(paymentId: string, intentId: string): Promise<void> {
+  await adminClient.rpc("attach_laundry_payment_intent", { p_payment: paymentId, p_intent: intentId });
 }
 
 async function prepareCharge(orderId: string): Promise<LaundryChargeGate | { error: string }> {

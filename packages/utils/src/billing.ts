@@ -68,19 +68,26 @@ export function quoteLaundryCharge(bags: number, promoCode?: string | null): Lau
 
 /**
  * Stripe idempotency key for the laundry bag charge.
- * Retries must reuse this exact key so a second call cannot create a second PaymentIntent.
+ * It is derived from the order (and the claimed payment row), never from the bag count.
+ * Two counts of one order therefore cannot create two PaymentIntents.
  * The attempt number and the clock are intentionally absent.
  */
 export function laundryChargeIdempotencyKey(input: {
   orderId: string;
-  bagCount: number;
-  rush: boolean;
-  promoCode: string | null;
-  paymentMethodId: string;
+  /** Ignored. Present so a caller cannot put the count back into the key by accident. */
+  bagCount?: number;
+  rush?: boolean;
+  promoCode?: string | null;
+  paymentMethodId?: string;
+  /** The payments row claimed under the order lock. Not the bag count. */
+  paymentId?: string | null;
 }): string {
-  const pace = input.rush ? "rush" : "std";
-  const promo = input.promoCode ?? "none";
-  return `laundry-${input.orderId}-${input.bagCount}-${pace}-${promo}-${input.paymentMethodId}`;
+  void input.bagCount;
+  void input.rush;
+  void input.promoCode;
+  void input.paymentMethodId;
+  if (input.paymentId) return `laundry-${input.orderId}-${input.paymentId}`;
+  return `laundry-${input.orderId}`;
 }
 
 export interface CatalogProduct {
@@ -273,15 +280,32 @@ export function nextRetryAt(input: { attempt: number; delaysMinutes: number[]; n
 }
 
 /**
- * A successful retry sends the same idempotency key, so Stripe returns the original PaymentIntent.
+ * A retry reuses the order key. A key that already succeeded does not create another PaymentIntent.
  * payment_needed is cleared only after that one charge succeeds.
  */
-export function settleLaundryRetry(input: { idempotencyKey: string }): {
+export function settleLaundryRetry(input: {
+  idempotencyKey: string;
+  succeededKeys: readonly string[];
+}): {
   paymentIntentsCreated: number;
   paymentStatus: "charged";
   idempotencyKey: string;
+  createdNew: boolean;
 } {
-  return { paymentIntentsCreated: 1, paymentStatus: "charged", idempotencyKey: input.idempotencyKey };
+  if (input.succeededKeys.includes(input.idempotencyKey)) {
+    return {
+      paymentIntentsCreated: input.succeededKeys.length,
+      paymentStatus: "charged",
+      idempotencyKey: input.idempotencyKey,
+      createdNew: false,
+    };
+  }
+  return {
+    paymentIntentsCreated: input.succeededKeys.length + 1,
+    paymentStatus: "charged",
+    idempotencyKey: input.idempotencyKey,
+    createdNew: true,
+  };
 }
 
 export function secretsEqual(provided: string | null | undefined, expected: string | null | undefined): boolean {
