@@ -32,6 +32,8 @@ jobs:
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
+      - name: Cart checkout J1
+        run: pnpm --filter @rapidual/consumer test:j1
       - name: Driver tests
         run: pnpm --filter @rapidual/driver test -- --ci
 

@@ -44,6 +44,11 @@ jest.mock("expo-linking", () => ({
   createURL: jest.fn(() => "rapidual://"),
   parse: jest.fn(() => ({ queryParams: {} })),
 }));
+// jest-expo's expo-crypto mock returns undefined. Use the platform UUID.
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => globalThis.crypto.randomUUID(),
+}));
+
 jest.mock("expo-location", () => ({
   requestForegroundPermissionsAsync: jest.fn().mockResolvedValue({ status: "denied", granted: false }),
   getCurrentPositionAsync: jest.fn(),

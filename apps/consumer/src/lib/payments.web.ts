@@ -1,4 +1,5 @@
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
+import { chargeCart, type CartChargeLine } from "./cartCharge";
 import { supabase } from "./supabase";
 
 export interface PayResult {
@@ -34,20 +35,19 @@ export async function presentBagPayment(_bags: number, orderId?: string): Promis
   return presentSavePaymentMethod(orderId);
 }
 
-export interface CartChargeLine {
-  productId: string; retailerId: string; name: string; qty: number; unitPriceCents: number;
-}
+export type { CartChargeLine };
 
-export async function presentCartPayment(items: CartChargeLine[]): Promise<PayResult & { retailOrderId?: string }> {
-  let retailOrderId: string | undefined;
-  try {
-    const { data, error } = await supabase.functions.invoke("stripe-charge-cart", { body: { items } });
-    if (!error) retailOrderId = (data as { retailOrderId?: string })?.retailOrderId;
-  } catch {
-    // no backend yet
-  }
-  await new Promise((r) => setTimeout(r, 400));
-  return { ok: true, message: "Checkout simulated (needs a dev build + Stripe).", retailOrderId };
+export async function presentCartPayment(
+  items: CartChargeLine[],
+): Promise<PayResult & { retailOrderId?: string; checkoutCode?: "route_invalid" }> {
+  const res = await chargeCart(items);
+  if (!res.ok) return { ok: false, message: res.message, retailOrderId: res.retailOrderId, checkoutCode: res.code };
+  if (res.kind === "already_paid") return { ok: true, message: res.message, retailOrderId: res.retailOrderId };
+  return {
+    ok: false,
+    message: "Finish this payment in the Rapidual app. You have not been charged.",
+    retailOrderId: res.retailOrderId,
+  };
 }
 
 export async function presentTipPayment(orderId: string, tipCents: number): Promise<PayResult> {
