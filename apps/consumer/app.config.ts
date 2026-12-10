@@ -7,6 +7,7 @@ import type { ExpoConfig, ConfigContext } from "expo/config";
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "Rapidual",
+  owner: "rapidual",
   slug: "rapidual-consumer",
   scheme: "rapidual",
   version: "0.1.0",
@@ -60,11 +61,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     [
       "@stripe/stripe-react-native",
-      { merchantIdentifier: "merchant.com.rapidual", enableGooglePay: true },
+      // Apple Pay merchant (merchant.com.rapidual) is registered but not yet linked to the bundle ID;
+      // add merchantIdentifier back once it is linked in the Apple Developer portal.
+      { enableGooglePay: true },
     ],
   ],
   experiments: { typedRoutes: true, tsconfigPaths: true },
   extra: {
-    eas: { projectId: "00000000-0000-0000-0000-000000000000" },
+    eas: { projectId: "f30c6904-3812-4f8d-be4e-e50764703162" },
   },
 });
