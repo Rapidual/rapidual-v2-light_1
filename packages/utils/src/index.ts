@@ -337,6 +337,16 @@ export {
   type PushRoute,
 } from "./pushRoutes";
 
+export {
+  AUTH_BOOTSTRAP_TIMEOUT_MS,
+  isInvalidRefreshToken,
+  loadLaunchSession,
+  parseStoredAuthSession,
+  supabaseAuthStorageKey,
+  withTimeout,
+  type CachedAuthSession,
+} from "./launchSession";
+
 export function driverPayout(stops: number, tips: number, opts?: { base?: number; perStop?: number }): PayoutSummary {
   const base = opts?.base ?? 18;
   const per = opts?.perStop ?? 3.5;

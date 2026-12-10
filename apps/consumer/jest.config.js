@@ -1,5 +1,10 @@
 module.exports = {
   preset: "jest-expo",
+  // The B-211 harness shares one React act scope across cases and the later
+  // cases then never mount. CI runs it one case per process (B211_ISOLATED).
+  testPathIgnorePatterns: process.env.B211_ISOLATED
+    ? ["/node_modules/"]
+    : ["/node_modules/", "<rootDir>/__tests__/b211-launch.test.tsx"],
   setupFilesAfterEnv: ["<rootDir>/jest.setup.js"],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
