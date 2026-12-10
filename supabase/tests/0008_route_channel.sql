@@ -90,7 +90,7 @@ insert into public.orders (id, user_id, stage, bag_count, scheduled_for, route_i
   ('a3333333-3333-4333-8333-333333333333', '33333333-3333-4333-8333-333333333333', 'delivered', 1, '2026-06-01T18:00:00Z', 'r1');
 
 insert into public.addresses (user_id, line1, city, state, zip, lat, lng, route_id) values
-  ('44444444-4444-4444-8444-444444444444', '1 Fixture St', 'Santa Ana', 'CA', '92701', 33.75, -117.87, 'r1');
+  ('44444444-4444-4444-8444-444444444444', '1 Fixture St', 'Newport Beach', 'CA', '92660', 33.75, -117.87, 'r1');
 
 update public.stops
   set assigned_driver_id = '55555555-5555-4555-8555-555555555555'

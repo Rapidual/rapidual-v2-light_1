@@ -8,7 +8,11 @@
 
 begin;
 
+drop trigger if exists on_auth_user_deleted_storage on auth.users;
 drop function if exists public.anonymize_deleted_account(uuid);
+drop function if exists public.purge_customer_name(uuid);
+drop function if exists public.delete_custody_storage_for_auth_user();
+drop function if exists public.delete_custody_storage(uuid);
 drop function if exists public.account_deletion_block_reason(uuid);
 drop function if exists public.redact_optional_user_table(text, uuid);
 

@@ -40,17 +40,34 @@ describe("Delete account", () => {
     expect(view.queryByTestId("delete-account-delete")).toBeNull();
   });
 
+  it("does not delete until DELETE is typed", async () => {
+    const submit = jest.fn(async () => ({ ok: true }));
+    const view = await screen(async () => null, submit);
+    await fireEvent.press(await view.findByTestId("delete-account-delete"));
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it("shows the nothing-deleted error", async () => {
     const submit = jest.fn(async () => ({ ok: false, nothingDeleted: true }));
     const view = await screen(async () => null, submit);
-    await act(async () => {
-      fireEvent.changeText(await view.findByTestId("delete-account-confirm-input"), "DELETE");
-    fireEvent.press(view.getByTestId("delete-account-delete"));
-    });
+    await fireEvent.changeText(await view.findByTestId("delete-account-confirm-input"), "DELETE");
+    await fireEvent.press(view.getByTestId("delete-account-delete"));
     expect(await view.findByText("We couldn't delete your account")).toBeOnTheScreen();
     expect(view.getByText("Nothing was deleted…")).toBeOnTheScreen();
     expect(view.getByTestId("delete-account-try-again")).toBeOnTheScreen();
     expect(view.getByTestId("delete-account-contact-support")).toBeOnTheScreen();
+  });
+
+  it("shows Checking… when the response is lost", async () => {
+    const submit = jest.fn(async () => {
+      throw new Error("network");
+    });
+    const view = await screen(async () => null, submit);
+    await fireEvent.changeText(await view.findByTestId("delete-account-confirm-input"), "DELETE");
+    await fireEvent.press(view.getByTestId("delete-account-delete"));
+    expect(await view.findByTestId("delete-account-checking")).toBeOnTheScreen();
+    expect(view.getByText("Checking…")).toBeOnTheScreen();
+    expect(view.queryByText("Nothing was deleted…")).toBeNull();
   });
 
   it("shows Deleting… and the success screen", async () => {
@@ -59,10 +76,8 @@ describe("Delete account", () => {
       resolveSubmit = resolve;
     }));
     const view = await screen(async () => null, submit);
-    await act(async () => {
-      fireEvent.changeText(await view.findByTestId("delete-account-confirm-input"), "DELETE");
-    fireEvent.press(view.getByTestId("delete-account-delete"));
-    });
+    await fireEvent.changeText(await view.findByTestId("delete-account-confirm-input"), "DELETE");
+    await fireEvent.press(view.getByTestId("delete-account-delete"));
     expect(await view.findByText("Deleting…")).toBeOnTheScreen();
     await act(async () => {
       resolveSubmit({ ok: true });

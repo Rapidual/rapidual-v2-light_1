@@ -10,6 +10,12 @@
 begin;
 select plan(31);
 
+create temp table deletion_slots as
+select (
+  (date_trunc('week', (now() at time zone 'America/Los_Angeles') + interval '7 days')::date + 4)::timestamp
+  + time '09:00'
+) at time zone 'America/Los_Angeles' as friday;
+
 create temp table ids (
   a uuid, b uuid, a_order uuid, b_order uuid, a_addr uuid, b_addr uuid,
   retail uuid, event uuid
@@ -58,8 +64,8 @@ insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, 
   ((select b_addr from ids), (select b from ids), 'Home', '11 Keep St', 'Santa Ana', 'CA', '92660', 33.75, -117.86);
 
 insert into public.orders (id, user_id, address_id, bag_count, scheduled_for) values
-  ((select a_order from ids), (select a from ids), (select a_addr from ids), 1, '2026-05-01T16:00:00Z'),
-  ((select b_order from ids), (select b from ids), (select b_addr from ids), 1, '2026-05-08T16:00:00Z');
+  ((select a_order from ids), (select a from ids), (select a_addr from ids), 1, (select friday from deletion_slots)),
+  ((select b_order from ids), (select b from ids), (select b_addr from ids), 1, (select friday from deletion_slots));
 
 update public.stops
   set assigned_driver_id = (select a from ids)

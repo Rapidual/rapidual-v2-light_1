@@ -1,7 +1,13 @@
 -- pgTAP for migration 0011. Local database only (`supabase test db --local`).
 
 begin;
-select plan(74);
+select plan(70);
+
+create temp table deletion_slots as
+select (
+  (date_trunc('week', (now() at time zone 'America/Los_Angeles') + interval '7 days')::date + 4)::timestamp
+  + time '09:00'
+) at time zone 'America/Los_Angeles' as friday;
 
 select has_function(
   'public', 'anonymize_deleted_account', array['uuid'],
@@ -36,7 +42,7 @@ where id = 'd1000000-0000-4000-8000-000000000002';
 insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values
   ('d4000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000001', 'Home', '123 Main St', 'Santa Ana', 'CA', '92660', 33.7455123, -117.8677123),
   ('d4000000-0000-4000-8000-000000000002', 'd1000000-0000-4000-8000-000000000002', 'Home', '9 Other Ave', 'Irvine', 'CA', '92660', 33.68, -117.82),
-  ('d4000000-0000-4000-8000-000000000003', 'd1000000-0000-4000-8000-000000000003', 'Home', '99 Active St', 'Tustin', 'CA', '92626', 33.74, -117.82);
+  ('d4000000-0000-4000-8000-000000000003', 'd1000000-0000-4000-8000-000000000003', 'Home', '99 Active St', 'Tustin', 'CA', '92660', 33.74, -117.82);
 
 insert into public.orders (
   id, user_id, address_id, stage, bag_count, scheduled_for, preferences, driver, promo_code,
@@ -46,18 +52,18 @@ insert into public.orders (
   'd2111111-1111-4111-8111-111111111111',
   'd1000000-0000-4000-8000-000000000001',
   'd4000000-0000-4000-8000-000000000001',
-  'delivered', 2, '2026-05-01T16:00:00Z',
+  'delivered', 2, (select friday from deletion_slots),
   '{"detergent":"eco","notes":"Gate code 1234, call 714-555-0199"}'::jsonb,
   '{"name":"Driver Dan","lat":33.7455123,"lng":-117.8677123}'::jsonb,
   'JANECODE',
   true, 'charged', 2100, 500, 500,
-  'pi_laundry_kept', 'pm_card_gone', '2026-05-01T16:00:00Z'
+  'pi_laundry_kept', 'pm_card_gone', (select friday from deletion_slots)
 );
 
 insert into public.orders (id, user_id, address_id, stage, bag_count, scheduled_for, paid, payment_status, amount_cents) values
-  ('d2222222-2222-4222-8222-222222222222', 'd1000000-0000-4000-8000-000000000002', 'd4000000-0000-4000-8000-000000000002', 'delivered', 1, '2026-05-08T16:00:00Z', true, 'charged', 800),
-  ('d2333333-3333-4333-8333-333333333333', 'd1000000-0000-4000-8000-000000000003', 'd4000000-0000-4000-8000-000000000003', 'picked_up', 1, '2026-05-15T16:00:00Z', false, 'method_saved', 700),
-  ('d2444444-4444-4444-8444-444444444444', 'd1000000-0000-4000-8000-000000000004', null, 'delivered', 1, '2026-05-22T16:00:00Z', false, 'failed', 999);
+  ('d2222222-2222-4222-8222-222222222222', 'd1000000-0000-4000-8000-000000000002', 'd4000000-0000-4000-8000-000000000002', 'delivered', 1, (select friday from deletion_slots), true, 'charged', 800),
+  ('d2333333-3333-4333-8333-333333333333', 'd1000000-0000-4000-8000-000000000003', 'd4000000-0000-4000-8000-000000000003', 'picked_up', 1, (select friday from deletion_slots), false, 'method_saved', 700),
+  ('d2444444-4444-4444-8444-444444444444', 'd1000000-0000-4000-8000-000000000004', null, 'delivered', 1, (select friday from deletion_slots), false, 'failed', 999);
 
 insert into public.retail_orders (id, user_id, status, subtotal_cents) values
   ('d3000000-0000-4000-8000-000000000001', 'd1000000-0000-4000-8000-000000000001', 'pending_payment', 3498);
@@ -234,7 +240,7 @@ select is((select stripe_payment_intent_id from public.orders where id = 'd21111
 select ok((select stripe_payment_method_id is null from public.orders where id = 'd2111111-1111-4111-8111-111111111111'), 'saved card id is removed');
 select ok((select paid from public.orders where id = 'd2111111-1111-4111-8111-111111111111'), 'paid flag is kept');
 select ok(
-  (select scheduled_for = '2026-05-01T16:00:00Z'::timestamptz from public.orders where id = 'd2111111-1111-4111-8111-111111111111'),
+  (select scheduled_for = (select friday from deletion_slots) from public.orders where id = 'd2111111-1111-4111-8111-111111111111'),
   'order date is kept'
 );
 select is((select preferences::text from public.orders where id = 'd2111111-1111-4111-8111-111111111111'), '{}', 'preference notes are cleared');
