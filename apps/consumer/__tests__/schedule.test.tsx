@@ -44,7 +44,7 @@ jest.mock("@/store/impact", () => ({
 jest.mock("@/store/booking", () => {
   const { create } = require("zustand");
   const address = {
-    id: "addr_home",
+    id: "a1111111-1111-4111-8111-111111111111",
     label: "Home",
     line1: "100 Fixture Ave",
     city: "Irvine",
@@ -57,12 +57,21 @@ jest.mock("@/store/booking", () => {
   const useBooking = create(() => ({
     load: "ready",
     addresses: [address],
-    addressId: "addr_home",
+    addressId: "a1111111-1111-4111-8111-111111111111",
     dateISO: "2026-12-15",
     windowId: "am-8",
     bagCount: 2,
     bagsMatchLast: false,
     days: [{ isoDate: "2026-12-15", full: false }],
+    slots: [{
+      serviceDate: "2026-12-15",
+      windowLabel: "8–11 AM",
+      startsAt: "2026-12-15T16:00:00.000Z",
+      endsAt: "2026-12-15T19:00:00.000Z",
+      routeId: "oc-irvine-north",
+      routeName: "OC · Irvine North",
+      scheduleSource: "route" as const,
+    }],
     card: null,
     step: "review",
     pendingOrderId: null,

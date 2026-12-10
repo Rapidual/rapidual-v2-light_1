@@ -99,6 +99,33 @@ export function canBookAddress(address: Address): boolean {
   return address.verifiedSource === "mapbox_search" && addressInArea(address);
 }
 
+const SAVED_ADDRESS = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A row already stored for this member. Local drafts are not bookable. */
+export function isSavedAddressId(id: string): boolean {
+  return SAVED_ADDRESS.test(id);
+}
+
+/** Calendar date in Pacific time, matching the booking trigger. */
+export function pacificToday(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(now);
+}
+
+/** Drop today and anything earlier. The server list already starts tomorrow. */
+export function futureServiceDates(dates: readonly string[], today = pacificToday()): string[] {
+  return dates.filter((iso) => iso > today);
+}
+
+export function matchingSlot<T extends { serviceDate: string; windowLabel: string; startsAt: string }>(
+  slots: readonly T[],
+  dateISO: string,
+  windowLabel: string,
+  today = pacificToday(),
+): T | null {
+  if (dateISO <= today) return null;
+  return slots.find((slot) => slot.serviceDate === dateISO && slot.windowLabel === windowLabel) ?? null;
+}
+
 export function routeForAddress(address: Address, routes: Route[]): Route | null {
   if (address.routeId) {
     const named = routes.find((r) => r.id === address.routeId);

@@ -14,10 +14,13 @@ import { presentAddCard, presentSavePaymentMethod, saveKnownCard, fixUnpaidCharg
 import { BlockedBooking } from "@/components/PaymentNeeded";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
 import { checkServiceArea } from "@/lib/serviceAreaCheck";
+import { useAddressDraft } from "@/store/addressDraft";
 import { useImpact } from "@/store/impact";
 import {
   addressInArea,
   canBookAddress,
+  isSavedAddressId,
+  matchingSlot,
   dayA11y,
   dayLabel,
   MAX_BAGS,
@@ -26,7 +29,6 @@ import {
   PICKUP_WINDOWS,
   priceView,
   returnLabel,
-  scheduledISO,
   spokenMoney,
   windowById,
   windowStartLabel,
@@ -46,6 +48,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
   const windowId = useBooking((s) => s.windowId);
   const bagCount = useBooking((s) => s.bagCount);
   const days = useBooking((s) => s.days);
+  const slots = useBooking((s) => s.slots);
   const bagsMatchLast = useBooking((s) => s.bagsMatchLast);
   const card = useBooking((s) => s.card);
   const setAddress = useBooking((s) => s.setAddress);
@@ -86,13 +89,18 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
 
   const address = addresses.find((a) => a.id === addressId) ?? null;
   const window = windowById(windowId);
-  const dateOpen = Boolean(dateISO && days.some((day) => day.isoDate === dateISO && !day.full));
-  const ready = Boolean(address && canBookAddress(address) && dateOpen && window && bagCount);
+  const chosenSlot = address && dateISO && window
+    ? matchingSlot(slots, dateISO, window.label)
+    : null;
+  const dateOpen = Boolean(dateISO && days.some((day) => day.isoDate === dateISO && !day.full) && chosenSlot);
+  const ready = Boolean(
+    address && isSavedAddressId(address.id) && canBookAddress(address) && dateOpen && window && bagCount,
+  );
   const price = bagCount ? priceView(bagCount) : null;
   const back = dateISO ? returnLabel(dateISO) : null;
 
   const confirm = async () => {
-    if (!address || !dateISO || !window || !bagCount || !canBookAddress(address) || !dateOpen) return;
+    if (!address || !dateISO || !window || !bagCount || !isSavedAddressId(address.id) || !canBookAddress(address) || !chosenSlot) return;
     const held = await fetchUnpaidCharge();
     if (held?.blockBooking) {
       setUnpaid(held);
@@ -114,14 +122,14 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
       return;
     }
     const quote = quoteLaundryCharge(bagCount);
-    const when = scheduledISO(dateISO, window.startHour);
+    const when = chosenSlot.startsAt;
     let orderId = pendingOrderId;
     if (!orderId) {
       const booked = await createLaundryOrder({
         bagCount,
         perBag: quote.tierCents / 100,
         scheduledForISO: when,
-        routeId: address.routeId ?? null,
+        routeId: chosenSlot.routeId ?? address.routeId ?? null,
         addressId: address.id,
         preferences: { ...DEFAULT_PREFERENCES },
         promoCode: null,
@@ -175,7 +183,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
   };
 
   const addToCalendar = async () => {
-    if (!address || !dateISO || !window) return;
+    if (!address || !chosenSlot) return;
     setCalendarNote(null);
     try {
       const perm = await Calendar.requestCalendarPermissions(true);
@@ -190,8 +198,8 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         setCalendarNote("No calendar is available on this device.");
         return;
       }
-      const start = new Date(scheduledISO(dateISO, window.startHour));
-      const end = new Date(scheduledISO(dateISO, window.endHour));
+      const start = new Date(chosenSlot.startsAt);
+      const end = new Date(chosenSlot.endsAt);
       await calendar.addEventWithForm({
         title: "Rapidual pickup",
         startDate: start,
@@ -225,18 +233,44 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     }
     if (step === "address") {
       const chosen = addresses.find((a) => a.id === draftAddress);
-      const blocked = !chosen || !canBookAddress(chosen);
+      const blocked = !chosen || !canBookAddress(chosen) || !isSavedAddressId(chosen.id);
+      const outside = Boolean(chosen && !addressInArea(chosen));
       return (
-        <Button
-          title="Use this address"
-          testID="wizard-continue"
-          accessibilityLabel="Use this address"
-          disabled={blocked}
-          onPress={() => {
-            if (draftAddress) setAddress(draftAddress);
-            setStep("review");
-          }}
-        />
+        <View>
+          <Button
+            title="Use this address"
+            testID="wizard-continue"
+            accessibilityLabel="Use this address"
+            disabled={blocked}
+            onPress={() => {
+              if (draftAddress) setAddress(draftAddress);
+              setStep("review");
+            }}
+          />
+          {outside && chosen ? (
+            <Button
+              title="Join the waitlist"
+              variant="ghost"
+              className="mt-2"
+              testID="schedule-waitlist"
+              accessibilityLabel="Join the waitlist"
+              onPress={() => {
+                useAddressDraft.getState().begin("book");
+                useAddressDraft.getState().selectCandidate({
+                  lat: chosen.lat,
+                  lng: chosen.lng,
+                  zip: chosen.zip,
+                  line1: chosen.line1,
+                  city: chosen.city,
+                  state: chosen.state,
+                  fullAddress: `${chosen.line1}, ${chosen.city}`,
+                  mapboxId: chosen.mapboxId ?? null,
+                });
+                router.push("/address/waitlist");
+              }}
+            />
+          ) : null}
+        </View>
       );
     }
     if (step === "window") {
@@ -596,7 +630,11 @@ function WindowEditor({
 }) {
   const { colors } = useTheme();
   const days = useBooking((s) => s.days);
+  const slots = useBooking((s) => s.slots);
   const firstOpen = days.find((day) => !day.full)?.isoDate ?? null;
+  const windows = PICKUP_WINDOWS.filter((item) =>
+    slots.some((slot) => slot.serviceDate === dateISO && slot.windowLabel === item.label),
+  );
   return (
     <View>
       <Text variant="eyebrow" className="mb-2">Day</Text>
@@ -624,7 +662,7 @@ function WindowEditor({
         })}
       </ScrollView>
       <Text variant="eyebrow" className="mt-5 mb-2">Window</Text>
-      {PICKUP_WINDOWS.map((item, index) => {
+      {windows.map((item, index) => {
         const selected = item.id === windowId;
         return (
           <Pressable

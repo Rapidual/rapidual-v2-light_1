@@ -4,9 +4,10 @@ import { fetchAddresses } from "@/lib/addresses";
 import { listSavedCards, type StripeCard } from "@/lib/payments";
 import { slotStatus } from "@rapidual/logistics-engine";
 import { cancelOrder, committedBagsFor, fetchLastBagCount } from "@/data/repo";
-import { fetchPickupSlots } from "@/lib/pickupDays";
+import { fetchPickupSlots, type PickupSlot } from "@/lib/pickupDays";
 import {
   canBookAddress,
+  futureServiceDates,
   MAX_BAGS,
   PICKUP_WINDOWS,
   type DayOption,
@@ -25,6 +26,8 @@ interface BookingState {
   bagCount: number | null;
   bagsMatchLast: boolean;
   days: DayOption[];
+  /** Windows the server returned. The sheet cannot offer a time that is not here. */
+  slots: PickupSlot[];
   card: StripeCard | null;
   step: BookingStep;
   pendingOrderId: string | null;
@@ -49,6 +52,7 @@ export const useBooking = create<BookingState>((set, get) => ({
   bagCount: null,
   bagsMatchLast: false,
   days: [],
+  slots: [],
   card: null,
   step: "review",
   pendingOrderId: null,
@@ -92,9 +96,11 @@ export const useBooking = create<BookingState>((set, get) => ({
     const addressId = bookable.some((a) => a.id === previous) ? previous : bookable[0]?.id ?? null;
     const address = addresses.find((a) => a.id === addressId) ?? null;
     let days: DayOption[] = [];
+    let slots: PickupSlot[] = [];
     if (address) {
-      const slots = await fetchPickupSlots(address.id);
-      const dates = [...new Set((slots ?? []).map((slot) => slot.serviceDate))];
+      const loaded = await fetchPickupSlots(address.id);
+      slots = (loaded ?? []).filter((slot) => futureServiceDates([slot.serviceDate]).length === 1);
+      const dates = [...new Set(slots.map((slot) => slot.serviceDate))];
       const routeId = slots?.find((slot) => slot.routeId)?.routeId ?? address.routeId ?? null;
       let committed: Record<string, number> | null = null;
       if (routeId && dates.length > 0) {
@@ -129,6 +135,7 @@ export const useBooking = create<BookingState>((set, get) => ({
       bagCount,
       bagsMatchLast: bagCount != null && bagCount === lastBags,
       days,
+      slots,
       card,
     });
   },

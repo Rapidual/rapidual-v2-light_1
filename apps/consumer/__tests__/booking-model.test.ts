@@ -1,5 +1,14 @@
 import type { Address } from "@rapidual/shared";
-import { addressInArea, canBookAddress, nextBagLine, priceView, returnLabel } from "../src/components/booking/model";
+import {
+  addressInArea,
+  canBookAddress,
+  futureServiceDates,
+  isSavedAddressId,
+  matchingSlot,
+  nextBagLine,
+  priceView,
+  returnLabel,
+} from "../src/components/booking/model";
 
 const irvine: Address = {
   id: "addr_home",
@@ -26,6 +35,21 @@ describe("booking price and return date", () => {
 
   it("formats the return as the day after pickup", () => {
     expect(returnLabel("2026-12-11")).toBe("Back Sat, Dec 12");
+  });
+
+  it("keeps only a future server window on a saved address", () => {
+    const today = "2026-12-10";
+    expect(futureServiceDates(["2026-12-10", "2026-12-09", "2026-12-15"], today)).toEqual(["2026-12-15"]);
+    expect(isSavedAddressId("a1111111-1111-4111-8111-111111111111")).toBe(true);
+    expect(isSavedAddressId("pending_local")).toBe(false);
+    const slot = {
+      serviceDate: "2026-12-15",
+      windowLabel: "8–11 AM",
+      startsAt: "2026-12-15T16:00:00.000Z",
+    };
+    expect(matchingSlot([slot], "2026-12-15", "8–11 AM", today)?.startsAt).toBe(slot.startsAt);
+    expect(matchingSlot([slot], "2026-12-15", "5–8 PM", today)).toBeNull();
+    expect(matchingSlot([slot], "2026-12-09", "8–11 AM", today)).toBeNull();
   });
 
   it("books only a verified pin in a pilot ZIP", () => {
