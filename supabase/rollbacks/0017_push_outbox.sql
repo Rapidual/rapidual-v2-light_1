@@ -4,6 +4,8 @@
 -- dispatch_push and flush_queued_pushes are restored from 0010; post_push_http
 -- and the three triggers are restored from 0012.
 
+drop trigger if exists push_dispatches_acknowledge_error on public.push_dispatches;
+drop function if exists public.acknowledge_push_dead_error();
 drop procedure if exists public.flush_push_outbox();
 drop function if exists public.raise_if_push_dead();
 drop function if exists public.flush_push_outbox_work();

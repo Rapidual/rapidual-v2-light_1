@@ -6,8 +6,8 @@
 -- 0013 owns private.backend_errors and record_backend_error. This file does
 -- not create or replace either object. A push retry is not an operator
 -- alert. One backend_errors row is written when the row is dead-lettered,
--- and that row is stored already acknowledged. Operators acknowledge the
--- dead letter on push_dispatches.dead_acknowledged_at.
+-- and it stays unacknowledged until the dead letter is acknowledged.
+-- Setting push_dispatches.dead_acknowledged_at acknowledges that row too.
 --
 -- Flush schedule becomes every minute. Runs take pg_try_advisory_lock and
 -- FOR UPDATE SKIP LOCKED so two ticks cannot drain the same row.
@@ -229,8 +229,8 @@ $$;
 revoke all on function public.enqueue_customer_push(uuid, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.enqueue_customer_push(uuid, text, text, text, text, text) to service_role;
 
--- One place writes the dead-letter row and acknowledges it. Operators
--- acknowledge push_dispatches.dead_acknowledged_at, not this row.
+-- One backend_errors row, written only when the dispatch becomes a dead
+-- letter. Acknowledging the dead letter acknowledges this row.
 create or replace function private.fail_push_attempt(
   p_dedupe text,
   p_attempt int,
@@ -244,7 +244,6 @@ set search_path = public
 as $$
 declare
   v_msg text := left(coalesce(nullif(btrim(p_message), ''), 'push failed'), 500);
-  v_err bigint;
 begin
   if p_nonretry or p_attempt >= 5 then
     update public.push_dispatches
@@ -258,13 +257,10 @@ begin
     if not found then
       return;
     end if;
-    v_err := public.record_backend_error(
+    perform public.record_backend_error(
       'flush_push_outbox', v_msg, nullif(left(coalesce(p_sqlstate, ''), 16), ''),
       jsonb_build_object('dedupe_key', p_dedupe, 'dead', true)
     );
-    update private.backend_errors
-      set acknowledged_at = now()
-      where id = v_err;
     return;
   end if;
 
@@ -280,6 +276,33 @@ $$;
 
 revoke all on function private.fail_push_attempt(text, integer, text, text, boolean)
   from public, anon, authenticated, service_role;
+
+create or replace function public.acknowledge_push_dead_error()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.dead_acknowledged_at is null or old.dead_acknowledged_at is not null then
+    return new;
+  end if;
+  update private.backend_errors
+    set acknowledged_at = coalesce(acknowledged_at, now())
+    where source = 'flush_push_outbox'
+      and context->>'dedupe_key' = new.dedupe_key
+      and acknowledged_at is null;
+  return new;
+end;
+$$;
+
+revoke all on function public.acknowledge_push_dead_error() from public, anon, authenticated;
+
+drop trigger if exists push_dispatches_acknowledge_error on public.push_dispatches;
+create trigger push_dispatches_acknowledge_error
+  after update of dead_acknowledged_at on public.push_dispatches
+  for each row
+  execute procedure public.acknowledge_push_dead_error();
 
 -- -1 means another run holds the lock and this one did nothing.
 create or replace function public.flush_push_outbox_work()

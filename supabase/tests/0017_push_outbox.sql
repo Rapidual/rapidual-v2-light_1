@@ -2,7 +2,7 @@
 -- and the fifth failure is a dead letter the run reports.
 
 begin;
-select plan(55);
+select plan(65);
 
 set local role anon;
 select throws_ok(
@@ -30,6 +30,7 @@ select ok(not has_function_privilege('anon', 'public.enqueue_laundry_status_push
 select ok(not has_function_privilege('anon', 'public.enqueue_retail_status_push()', 'execute') and not has_function_privilege('authenticated', 'public.enqueue_retail_status_push()', 'execute'), 'anon and authenticated cannot call enqueue_retail_status_push');
 select ok(not has_function_privilege('anon', 'public.enqueue_stop_assignment_push()', 'execute') and not has_function_privilege('authenticated', 'public.enqueue_stop_assignment_push()', 'execute'), 'anon and authenticated cannot call enqueue_stop_assignment_push');
 select ok(not has_function_privilege('anon', 'private.fail_push_attempt(text, integer, text, text, boolean)', 'execute') and not has_function_privilege('authenticated', 'private.fail_push_attempt(text, integer, text, text, boolean)', 'execute'), 'anon and authenticated cannot call fail_push_attempt');
+select ok(not has_function_privilege('anon', 'public.acknowledge_push_dead_error()', 'execute') and not has_function_privilege('authenticated', 'public.acknowledge_push_dead_error()', 'execute'), 'anon and authenticated cannot call acknowledge_push_dead_error');
 select ok(not has_function_privilege('anon', 'public.record_backend_error(text, text, text, jsonb)', 'execute') and not has_function_privilege('authenticated', 'public.record_backend_error(text, text, text, jsonb)', 'execute'), 'anon and authenticated cannot call record_backend_error');
 select ok(not has_function_privilege('anon', 'public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text)', 'execute') and not has_function_privilege('authenticated', 'public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text)', 'execute'), 'anon and authenticated cannot call record_stripe_mismatch');
 select ok(not has_function_privilege('anon', 'public.claim_stripe_event(text, text)', 'execute') and not has_function_privilege('authenticated', 'public.claim_stripe_event(text, text)', 'execute'), 'anon and authenticated cannot call claim_stripe_event');
@@ -174,16 +175,33 @@ select is(
   (select count(*)::int from private.backend_errors
     where source = 'flush_push_outbox'
       and context->>'dedupe_key' = 'laundry:a17a17a1-7a17-4171-8171-171717171717:picked_up'
-      and acknowledged_at is not null),
+      and acknowledged_at is null),
   1,
-  'the dead letter writes one already-acknowledged backend error'
+  'the dead letter writes one unacknowledged backend error'
+);
+select throws_ok(
+  $$ select public.raise_if_unacknowledged_backend_errors() $$,
+  'P0001',
+  'unacknowledged backend errors: 1',
+  'the dead-letter row is the open backend error'
 );
 update public.push_dispatches
   set dead_acknowledged_at = now()
   where dedupe_key = 'laundry:a17a17a1-7a17-4171-8171-171717171717:picked_up';
+select is(
+  (select acknowledged_at is not null from private.backend_errors
+    where source = 'flush_push_outbox'
+      and context->>'dedupe_key' = 'laundry:a17a17a1-7a17-4171-8171-171717171717:picked_up'),
+  true,
+  'acknowledging the dead letter acknowledges its backend error'
+);
+select lives_ok(
+  $$ select public.raise_if_unacknowledged_backend_errors() $$,
+  'acknowledging the dead letter clears the backend error alert'
+);
 select lives_ok(
   $$ select public.raise_if_push_dead() $$,
-  'acknowledging the dead-letter row is the only alert to clear'
+  'acknowledging the dead letter clears the push alert'
 );
 
 select ok(
@@ -200,6 +218,68 @@ select is(
   (select schedule || ' ' || command from cron.job where jobname = 'push-dead-letters'),
   '* * * * * select public.raise_if_push_dead()',
   'a second cron job raises when a dead letter is already stored'
+);
+
+insert into public.push_dispatches (dedupe_key, user_id, event, next_attempt_at, attempt_count)
+values (
+  'laundry:five-fails',
+  'f17f17f1-7f17-4171-8171-171717171717',
+  'laundry.picked_up',
+  now() - interval '1 minute',
+  0
+);
+do $$
+declare
+  i int;
+begin
+  for i in 1..4 loop
+    update public.push_dispatches
+      set next_attempt_at = now() - interval '1 minute'
+      where dedupe_key = 'laundry:five-fails'
+        and dead_at is null;
+    perform public.flush_push_outbox_work();
+  end loop;
+end $$;
+select is(
+  (select count(*)::int from private.backend_errors
+    where context->>'dedupe_key' = 'laundry:five-fails'),
+  0,
+  'four push failures do not write a backend error'
+);
+update public.push_dispatches
+  set next_attempt_at = now() - interval '1 minute'
+  where dedupe_key = 'laundry:five-fails';
+select public.flush_push_outbox_work();
+select is(
+  (select count(*)::int from private.backend_errors
+    where source = 'flush_push_outbox'
+      and context->>'dedupe_key' = 'laundry:five-fails'
+      and acknowledged_at is null),
+  1,
+  'five push failures write one unacknowledged backend error'
+);
+select throws_ok(
+  $$ select public.raise_if_unacknowledged_backend_errors() $$,
+  'P0001',
+  'unacknowledged backend errors: 1',
+  'the fifth failure is the only open backend error'
+);
+update public.push_dispatches
+  set dead_acknowledged_at = now()
+  where dedupe_key = 'laundry:five-fails';
+select ok(
+  (select acknowledged_at is not null
+     from private.backend_errors
+    where context->>'dedupe_key' = 'laundry:five-fails'),
+  'acknowledging that dead letter clears its backend error'
+);
+select lives_ok(
+  $$ select public.raise_if_unacknowledged_backend_errors() $$,
+  'the backend error alert is clear after the dead letter is acknowledged'
+);
+select lives_ok(
+  $$ select public.raise_if_push_dead() $$,
+  'the push alert is clear after the dead letter is acknowledged'
 );
 
 create temp table push_posts (n int);
@@ -275,7 +355,7 @@ select ok(
      and (select count(*)::int from private.backend_errors
             where source = 'flush_push_outbox'
               and context->>'dedupe_key' = 'laundry:http-400'
-              and acknowledged_at is not null) = 1
+              and acknowledged_at is null) = 1
      from public.push_dispatches where dedupe_key = 'laundry:http-400'),
   'a send-push 400 is dead-lettered once and not retried'
 );
