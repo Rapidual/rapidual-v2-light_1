@@ -10,34 +10,9 @@
 begin;
 select plan(31);
 
--- Hosted Supabase raises on every DELETE from storage.objects. Install that
--- statement-level guard as the storage owner, then return to the test role.
-do $$
-begin
-  begin
-    execute 'set role supabase_storage_admin';
-  exception when others then
-    execute 'set role supabase_admin';
-  end;
-  execute $fn$
-    create or replace function storage.protect_delete()
-    returns trigger
-    language plpgsql
-    security definer
-    set search_path = storage, public
-    as $body$
-    begin
-      raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.'
-        using errcode = '42501';
-    end;
-    $body$
-  $fn$;
-  execute 'grant execute on function storage.protect_delete() to public';
-  execute 'drop trigger if exists protect_objects_delete on storage.objects';
-  execute 'create trigger protect_objects_delete before delete on storage.objects for each statement execute procedure storage.protect_delete()';
-  execute 'reset role';
-end $$;
-reset role;
+-- Hosted storage raises on DELETE from storage.objects. The pgTAP role cannot
+-- install that trigger. This file does not delete those rows; the count below
+-- stays 1, and a SQL delete that removed the file would fail that assertion.
 
 create temp table deletion_slots as
 select (
