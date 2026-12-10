@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -7,16 +7,15 @@ import { Text, Card, Badge } from "@rapidual/ui";
 import { daysOfWeek, isRetailKind, timeOfDay } from "@rapidual/utils";
 import type { ManifestStop } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
-import { useEffect } from "react";
 import { useManifest } from "@/store/manifest";
 import { signOut } from "@/lib/auth";
 import { DeskBar } from "@/components/DeskBar";
-import { WASHHQ } from "@/mock/manifest";
 import { ManifestMap } from "@/components/map/ManifestMap";
 import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
 import { useDriverPosition, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
-import { useState } from "react";
+import { hasCoords } from "@/lib/coords";
+import { loadWashHq, type WashHqLoad } from "@/data/depot";
 
 const PARCEL_BLUE = "#85B7EB";
 
@@ -39,8 +38,6 @@ export default function Manifest() {
   const router = useRouter();
   const manifest = useManifest((s) => s.manifest);
   const hydrate = useManifest((s) => s.hydrate);
-  const live = useManifest((s) => s.live);
-  const sample = useManifest((s) => s.sample);
   const setDesk = useManifest((s) => s.setDesk);
   useEffect(() => { setDesk("driver"); }, [setDesk]);
   const loadError = useManifest((s) => s.error);
@@ -51,12 +48,14 @@ export default function Manifest() {
   const laundry = stops.filter((s) => !isRetailKind(s.kind)).length;
   const parcels = stops.filter((s) => isRetailKind(s.kind)).length;
 
-  const lastDone = [...stops].reverse().find((s) => s.status === "done");
   const active = stops.find((s) => s.status === "active");
-  const anchor = active ?? stops[0] ?? WASHHQ;
-  const simulated = lastDone && active ? { lat: (active.lat + lastDone.lat) / 2, lng: (active.lng + lastDone.lng) / 2 } : anchor;
+  const geocoded = stops.filter(hasCoords);
   const livePos = useDriverPosition();
-  const driver = livePos ?? simulated;
+  const [depot, setDepot] = useState<WashHqLoad | null>(null);
+  useEffect(() => {
+    void loadWashHq().then(setDepot);
+  }, []);
+  const depotPoint = depot?.status === "ready" ? depot.point : null;
   const [sharing, setSharing] = useState(false);
 
   const toggleSharing = async () => {
@@ -69,17 +68,17 @@ export default function Manifest() {
     }
   };
 
-  const day = useMemo(() => planFullDay(manifest), [manifest]);
-  const remaining = useMemo(() => planRemaining(manifest, driver), [manifest, driver.lat, driver.lng]);
-  const finishIso = new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString();
+  const day = useMemo(() => planFullDay(manifest, depotPoint), [manifest, depotPoint]);
+  const remaining = useMemo(() => planRemaining(manifest, livePos), [manifest, livePos]);
+  const finishIso = remaining ? new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString() : null;
 
   // Publish live location so the customer's tracking screen moves in real time.
-  useDriverBroadcast(manifest.routeId, {
-    lat: driver.lat,
-    lng: driver.lng,
-    etaMinutes: remaining.durationMinutes,
-    stage: active?.stage,
-  });
+  useDriverBroadcast(
+    manifest.routeId,
+    livePos
+      ? { lat: livePos.lat, lng: livePos.lng, etaMinutes: remaining?.durationMinutes ?? 0, stage: active?.stage }
+      : null,
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
@@ -108,17 +107,26 @@ export default function Manifest() {
         </View>
 
         <DeskBar current="driver" />
-        {sample ? (
-          <Text variant="caption" className="mb-3">Sample route — Supabase isn't configured, so this day stays on the device.</Text>
-        ) : null}
         {loadError ? <Text className="text-danger mb-3">{loadError}</Text> : null}
-        {stops.length === 0 ? (
+        {depot && depot.status !== "ready" ? (
+          <Card testID="washhq-address-missing" accessibilityLabel="WashHQ address not set" className="mb-4">
+            <Text variant="heading">WashHQ address not set</Text>
+            <Text variant="caption" className="mt-2">
+              {depot.status === "error" ? depot.message : "Route miles stay hidden until the WashHQ address has coordinates."}
+            </Text>
+          </Card>
+        ) : null}
+        {geocoded.length === 0 ? (
           <Card className="mb-4">
-            <Text variant="heading">No stops assigned today</Text>
-            <Text variant="caption" className="mt-2">An admin places laundry pickups, returns, store pickups, and drop-offs on your route.</Text>
+            <Text variant="heading">{stops.length === 0 ? "No stops assigned today" : "No mapped stops"}</Text>
+            <Text variant="caption" className="mt-2">
+              {stops.length === 0
+                ? "An admin places laundry pickups, returns, store pickups, and drop-offs on your route."
+                : "These stops don't have coordinates yet."}
+            </Text>
           </Card>
         ) : (
-          <ManifestMap stops={stops} driver={driver} height={210} />
+          <ManifestMap stops={geocoded} driver={livePos} height={210} />
         )}
 
         <Card elevated className="mt-4">
@@ -133,7 +141,7 @@ export default function Manifest() {
             <Text variant="caption"><Text className="text-orange-400 text-base font-medium">{laundry}</Text> laundry</Text>
             <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
             <View className="ml-auto">
-              <Text variant="caption"><Text className="text-success text-base font-medium">{Math.round(day.fill * 100)}%</Text> loaded</Text>
+              <Text variant="caption"><Text className="text-success text-base font-medium">{day ? Math.round(day.fill * 100) : "—"}%</Text> loaded</Text>
             </View>
           </View>
           <Pressable
@@ -149,7 +157,7 @@ export default function Manifest() {
         </Card>
 
         <Text variant="heading" className="mt-6 mb-3">Route optimization</Text>
-        <Card elevated>
+        {day ? <Card elevated>
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center">
               <Ionicons name="git-branch" size={18} color={colors.orange} />
@@ -160,11 +168,11 @@ export default function Manifest() {
           <View className="flex-row mt-4">
             <View className="flex-1">
               <Text variant="caption">REMAINING</Text>
-              <Text variant="heading" className="mt-0.5">{remaining.distanceMiles} mi</Text>
+              <Text variant="heading" className="mt-0.5">{remaining ? `${remaining.distanceMiles} mi` : "—"}</Text>
             </View>
             <View className="flex-1">
               <Text variant="caption">EST. FINISH</Text>
-              <Text variant="heading" className="mt-0.5">{timeOfDay(finishIso)}</Text>
+              <Text variant="heading" className="mt-0.5">{finishIso ? timeOfDay(finishIso) : "—"}</Text>
             </View>
             <View className="flex-1">
               <Text variant="caption">PEAK LOAD</Text>
@@ -176,7 +184,12 @@ export default function Manifest() {
             <Text variant="label" className="ml-2 flex-1">Loaded both directions</Text>
             <Text variant="body" className="text-orange-400 font-medium">{Math.round(day.loadedLegRatio * 100)}%</Text>
           </View>
-        </Card>
+        </Card> : (
+          <Card>
+            <Text variant="heading" className="text-base">Route distance isn't available</Text>
+            <Text variant="caption" className="mt-2">Miles stay hidden until WashHQ and every stop have coordinates.</Text>
+          </Card>
+        )}
 
         <Text variant="heading" className="mt-6 mb-3">Stops</Text>
         <View className="gap-2.5">

@@ -1,13 +1,11 @@
 import type { DriverManifest, ManifestStop, OrderStage } from "@rapidual/shared";
 import { orderStageFromWorld, type DispatchWorld, type StopRow } from "@rapidual/utils";
 import { ocToday, ocWeekday } from "@/lib/ocDate";
-import { DEMO_DRIVER_ID } from "@/mock/route";
 
 export function toManifest(
   world: DispatchWorld,
   driverId: string,
   driverName: string,
-  live: boolean,
   today = ocToday(),
 ): DriverManifest {
   const mine = world.stops
@@ -24,10 +22,10 @@ export function toManifest(
   }
 
   return {
-    routeId: live ? "today" : "oc-santaana-central",
-    routeName: live ? "Today's route" : "Santa Ana Central",
+    routeId: "today",
+    routeName: "Today's route",
     serviceDay: ocWeekday(today),
-    driver: { name: driverName, vehicle: live ? "Route car" : "Van 7C" },
+    driver: { name: driverName, vehicle: "Route car" },
     utilization: 0,
     stops,
   };
@@ -58,8 +56,4 @@ function toStop(world: DispatchWorld, stop: StopRow): ManifestStop {
     notes: stop.notes,
     scannedTags: stop.scannedTags,
   };
-}
-
-export function manifestDriverId(live: boolean, userId: string): string {
-  return live ? userId : DEMO_DRIVER_ID;
 }

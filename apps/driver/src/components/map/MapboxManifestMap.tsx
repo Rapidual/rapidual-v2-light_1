@@ -22,24 +22,30 @@ export function MapboxManifestMap({ stops, driver, height = 220 }: ManifestMapPr
       geometry: { type: "Point" as const, coordinates: [s.lng, s.lat] },
     })),
   };
-  const driverPoint = {
-    type: "FeatureCollection" as const,
-    features: [{ type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: [driver.lng, driver.lat] } }],
-  };
+  const camera = driver ?? stops[0];
+  if (!camera) return null;
+  const driverPoint = driver
+    ? {
+        type: "FeatureCollection" as const,
+        features: [{ type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: [driver.lng, driver.lat] } }],
+      }
+    : null;
 
   return (
     <View className="rounded-2xl overflow-hidden border border-navy-600/60" style={{ height }}>
       <MapView style={{ flex: 1 }} styleURL={MAP_STYLE_URL} scaleBarEnabled={false} logoEnabled={false} attributionEnabled={false}>
-        <Camera centerCoordinate={[driver.lng, driver.lat]} zoomLevel={12.5} animationMode="easeTo" animationDuration={600} />
+        <Camera centerCoordinate={[camera.lng, camera.lat]} zoomLevel={12.5} animationMode="easeTo" animationDuration={600} />
         <ShapeSource id="m-line" shape={line}>
           <LineLayer id="m-line-layer" style={{ lineColor: "#27365F", lineWidth: 3, lineCap: "round", lineJoin: "round" }} />
         </ShapeSource>
         <ShapeSource id="m-stops" shape={stopFeatures}>
           <CircleLayer id="m-stops-layer" style={{ circleRadius: 6, circleColor: ["get", "color"], circleOpacity: ["get", "opacity"], circleStrokeColor: "#FFFFFF", circleStrokeWidth: 1.5 }} />
         </ShapeSource>
-        <ShapeSource id="m-driver" shape={driverPoint}>
-          <CircleLayer id="m-driver-dot" style={{ circleRadius: 7, circleColor: "#0A1124", circleStrokeColor: "#FF6B2C", circleStrokeWidth: 2 }} />
-        </ShapeSource>
+        {driverPoint ? (
+          <ShapeSource id="m-driver" shape={driverPoint}>
+            <CircleLayer id="m-driver-dot" style={{ circleRadius: 7, circleColor: "#0A1124", circleStrokeColor: "#FF6B2C", circleStrokeWidth: 2 }} />
+          </ShapeSource>
+        ) : null}
       </MapView>
     </View>
   );

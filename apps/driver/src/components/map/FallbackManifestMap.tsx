@@ -9,9 +9,11 @@ const W = 360;
 
 export function FallbackManifestMap({ stops, driver, height = 220 }: ManifestMapProps) {
   const H = height;
-  const project = makeProjector([...stops, driver], W, H);
+  const points = driver ? [...stops, driver] : stops;
+  if (points.length === 0) return null;
+  const project = makeProjector(points, W, H);
   const d = stops.map((s, i) => `${i === 0 ? "M" : "L"}${project(s).x},${project(s).y}`).join(" ");
-  const dr = project(driver);
+  const dr = driver ? project(driver) : null;
   const activeIdx = stops.findIndex((s) => s.status === "active");
 
   return (
@@ -35,9 +37,11 @@ export function FallbackManifestMap({ stops, driver, height = 220 }: ManifestMap
             </G>
           );
         })}
-        <G>
-          <Circle cx={dr.x} cy={dr.y} r={9} fill={colors.navy900} stroke={colors.orange} strokeWidth={2} />
-        </G>
+        {dr ? (
+          <G>
+            <Circle cx={dr.x} cy={dr.y} r={9} fill={colors.navy900} stroke={colors.orange} strokeWidth={2} />
+          </G>
+        ) : null}
       </Svg>
       <View className="absolute top-3 left-3 flex-row gap-2">
         <Badge label="Laundry" tone="orange" />

@@ -14,10 +14,9 @@ import { useOps } from "@/store/manifest";
 SplashScreen.preventAutoHideAsync();
 
 function useAuthBootstrap() {
-  const { setSession, setInitializing, setDemo } = useSession();
+  const { setSession, setInitializing } = useSession();
   useEffect(() => {
     if (!supabaseConfigured()) {
-      setDemo(true);
       setSession(null);
       setInitializing(false);
       SplashScreen.hideAsync();
@@ -34,20 +33,20 @@ function useAuthBootstrap() {
       void useOps.getState().hydrate();
     });
     return () => sub.subscription.unsubscribe();
-  }, [setSession, setInitializing, setDemo]);
+  }, [setSession, setInitializing]);
 }
 
 function useProtectedRoute() {
   const segments = useSegments();
   const router = useRouter();
-  const { session, initializing, demo } = useSession();
+  const { session, initializing } = useSession();
   useEffect(() => {
     if (initializing) return;
     const inAuth = segments[0] === "(auth)";
-    const signedIn = Boolean(session) || demo;
+    const signedIn = Boolean(session);
     if (!signedIn && !inAuth) router.replace("/(auth)/login");
     else if (signedIn && inAuth) router.replace("/(app)/manifest");
-  }, [session, initializing, demo, segments, router]);
+  }, [session, initializing, segments, router]);
 }
 
 export default function RootLayout() {

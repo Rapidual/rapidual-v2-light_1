@@ -17,9 +17,8 @@ import {
 } from "@rapidual/utils";
 import { dbError, loadLiveOps, submitBagCount, supabaseConfigured } from "@/data/ops";
 import { ocToday } from "@/lib/ocDate";
-import { manifestDriverId, toManifest } from "@/lib/project";
+import { toManifest } from "@/lib/project";
 import { supabase } from "@/lib/supabase";
-import { DEMO_DRIVER_ID, DEMO_DRIVERS, demoWorld } from "@/mock/route";
 
 export type Desk = "driver" | "washhq" | "admin";
 
@@ -33,8 +32,6 @@ interface OpsState {
   world: DispatchWorld;
   manifest: DriverManifest;
   live: boolean;
-  /** On-device sample day. Never true once Supabase keys are set. */
-  sample: boolean;
   ready: boolean;
   error: string | null;
   userId: string;
@@ -55,12 +52,7 @@ interface OpsState {
   assignStop: (stopId: string, driverId: string, serviceDate?: string) => Promise<string | null>;
 }
 
-function actorOf(state: Pick<OpsState, "live" | "desk" | "userId" | "roles">): Actor {
-  if (!state.live) {
-    if (state.desk === "admin") return { userId: "ops_demo", isAdmin: true, isDriver: false, isWashhq: false };
-    if (state.desk === "washhq") return { userId: "plant_demo", isAdmin: false, isDriver: false, isWashhq: true };
-    return { userId: DEMO_DRIVER_ID, isAdmin: false, isDriver: true, isWashhq: false };
-  }
+function actorOf(state: Pick<OpsState, "userId" | "roles">): Actor {
   return {
     userId: state.userId,
     isDriver: state.roles.driver,
@@ -70,69 +62,63 @@ function actorOf(state: Pick<OpsState, "live" | "desk" | "userId" | "roles">): A
 }
 
 function withWorld(
-  state: Pick<OpsState, "live" | "userId" | "driverName">,
+  state: Pick<OpsState, "userId" | "driverName">,
   world: DispatchWorld,
 ): Pick<OpsState, "world" | "manifest"> {
   return {
     world,
-    manifest: toManifest(world, manifestDriverId(state.live, state.userId), state.driverName, state.live),
+    manifest: toManifest(world, state.userId, state.driverName),
   };
 }
 
-const configured = supabaseConfigured();
-const seed = configured ? { stops: [], bags: [] } : demoWorld();
+const emptyWorld = { stops: [], bags: [] };
 let hydrateTicket = 0;
 
 export const useOps = create<OpsState>((set, get) => ({
-  world: seed,
-  manifest: toManifest(seed, DEMO_DRIVER_ID, configured ? "Driver" : "Marisol R.", configured),
+  world: emptyWorld,
+  manifest: toManifest(emptyWorld, "", "Driver"),
   live: false,
-  sample: !configured,
   ready: false,
   error: null,
-  userId: DEMO_DRIVER_ID,
-  driverName: "Marisol R.",
-  roles: { driver: true, washhq: true, admin: true },
+  userId: "",
+  driverName: "Driver",
+  roles: { driver: false, washhq: false, admin: false },
   desk: "driver",
-  drivers: DEMO_DRIVERS,
+  drivers: [],
 
   hydrate: async () => {
     const ticket = ++hydrateTicket;
     const stale = () => ticket !== hydrateTicket;
     if (!supabaseConfigured()) {
-      if (get().ready) return;
-      const world = demoWorld();
       const base = {
         live: false,
-        sample: true,
         ready: true,
-        error: null,
-        userId: DEMO_DRIVER_ID,
-        driverName: "Marisol R.",
-        roles: { driver: true, washhq: true, admin: true },
-        drivers: DEMO_DRIVERS,
+        error: "Supabase isn't configured.",
+        userId: "",
+        driverName: "Driver",
+        roles: { driver: false, washhq: false, admin: false },
+        drivers: [] as { id: string; name: string }[],
       };
-      set({ ...base, ...withWorld({ ...get(), ...base }, world) });
+      set({ ...base, ...withWorld(base, emptyWorld) });
       return;
     }
     const loaded = await loadLiveOps();
     if (stale()) return;
     if (loaded.mode === "offline") {
       const empty = { stops: [], bags: [] };
-      const base = { ...get(), ready: true, live: false, sample: false, error: null };
+      const base = { ...get(), ready: true, live: false, error: null };
       set({ ...base, ...withWorld(base, empty) });
       return;
     }
     if (loaded.mode === "error") {
       const world = { stops: [], bags: [] };
-      const base = { ...get(), live: true, sample: false, ready: true, error: loaded.message, world };
+      const base = { ...get(), live: true, ready: true, error: loaded.message, world };
       set({ ...base, ...withWorld(base, world) });
       return;
     }
     const desk: Desk = loaded.roles.driver ? "driver" : loaded.roles.washhq ? "washhq" : "admin";
     const base = {
       live: true,
-      sample: false,
       ready: true,
       error: null,
       userId: loaded.userId,

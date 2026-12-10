@@ -1,0 +1,257 @@
+import { useMemo, useState, type ReactElement } from "react";
+import { Pressable, RefreshControl, StyleSheet, View, type RefreshControlProps } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { FlashList } from "@shopify/flash-list";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { Text } from "@rapidual/ui";
+import { useEarningsReport } from "@/data/useEarningsReport";
+import {
+  BasePayRow,
+  EarningsHeader,
+  EarningsSkeleton,
+  EarningsTabBar,
+  EmptyEarnings,
+  ErrorCard,
+  HeroCard,
+  OfflineBanner,
+  PendingStrip,
+  PeriodControl,
+  TipRow,
+  tipsPerStopLabel,
+} from "@/components/earnings/Chrome";
+import { heroAccessibilityLabel, routeDayAccessibilityLabel, sumCharged, sumPending, sumStops, tipsInReport, type EarningDay } from "@/lib/earnings";
+import { formatUsd } from "@/lib/money";
+import { ocToday } from "@/lib/ocDate";
+import { addIsoDays, formatWeekdayDate, formatWeekSpan, PAST_WEEK_COUNT, weekEndOn, weekStartOn } from "@/lib/earningsWeek";
+import { earn } from "@/theme/earnings";
+
+type Period = "today" | "week" | "past";
+
+export default function EarningsScreen() {
+  const [period, setPeriod] = useState<Period>("today");
+  const today = ocToday();
+  const thisStart = weekStartOn(today);
+  const range = useMemo(() => {
+    if (period === "today") return { from: today, to: today };
+    if (period === "week") return { from: thisStart, to: weekEndOn(thisStart) };
+    return { from: addIsoDays(thisStart, -7 * PAST_WEEK_COUNT), to: addIsoDays(thisStart, -1) };
+  }, [period, today, thisStart]);
+  const state = useEarningsReport(range.from, range.to);
+
+  return (
+    <SafeAreaView testID="earnings-screen" style={styles.screen} edges={["top"]}>
+      <EarningsHeader />
+      {state.offline && state.report ? <OfflineBanner fetchedAt={state.fetchedAt} /> : null}
+      <PeriodControl value={period} onChange={setPeriod} />
+      {state.skeleton && !state.report ? (
+        <View style={styles.pad}><EarningsSkeleton /></View>
+      ) : state.phase === "error" && !state.report ? (
+        <View style={styles.pad}><ErrorCard offline={state.offline} onRetry={() => void state.reload()} /></View>
+      ) : state.report ? (
+        <PeriodList period={period} today={today} days={state.report.days} refreshing={state.refreshing} onRefresh={() => void state.reload()} />
+      ) : (
+        <View style={styles.flex} />
+      )}
+      <EarningsTabBar current="earnings" />
+    </SafeAreaView>
+  );
+}
+
+function PeriodList({
+  period,
+  today,
+  days,
+  refreshing,
+  onRefresh,
+}: {
+  period: Period;
+  today: string;
+  days: EarningDay[];
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  const refresh = (<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={earn.ink} />) as ReactElement<RefreshControlProps>;
+  if (period === "today") return <TodayList today={today} days={days} refresh={refresh} />;
+  if (period === "week") return <WeekList today={today} days={days} refresh={refresh} />;
+  return <PastList days={days} refresh={refresh} />;
+}
+
+function TodayList({ today, days, refresh }: { today: string; days: EarningDay[]; refresh: ReactElement<RefreshControlProps> }) {
+  const day = days.find((item) => item.serviceDate === today) ?? days[0];
+  const tips = tipsInReport({ attribution: "return", from: today, to: today, days });
+  const charged = day?.tipsChargedCents ?? sumCharged({ attribution: "return", from: today, to: today, days });
+  const pending = day?.tipsPendingCents ?? sumPending({ attribution: "return", from: today, to: today, days });
+  const pendingCount = day?.tipsPendingCount ?? tips.filter((tip) => tip.status === "pending").length;
+  const chargedCount = day?.tipsChargedCount ?? tips.filter((tip) => tip.status === "charged").length;
+  const stops = day?.stopsCompleted ?? sumStops({ attribution: "return", from: today, to: today, days });
+  const empty = tips.length === 0;
+  return (
+    <FlashList
+      testID="tips-list"
+      data={tips}
+      keyExtractor={(item) => item.orderId}
+      renderItem={({ item }) => <TipRow tip={item} />}
+      refreshControl={refresh}
+      contentContainerStyle={styles.list}
+      ListHeaderComponent={
+        <View>
+          <HeroCard
+            testID="tips-today"
+            eyebrow="TIPS CHARGED TODAY"
+            cents={charged}
+            muted={charged === 0}
+            subhead={`${chargedCount === 1 ? "1 tip charged" : `${chargedCount} tips charged`} · ${formatWeekdayDate(today)}`}
+            label={`${heroAccessibilityLabel("Tips charged today", charged, chargedCount)}. ${stops} stops completed`}
+          />
+          <PendingStrip cents={pending} count={pendingCount} />
+          <BasePayRow />
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>TIPS</Text>
+            <Text style={styles.sectionMeta}>{stops} stops completed today</Text>
+          </View>
+        </View>
+      }
+      ListEmptyComponent={
+        empty ? (
+          <EmptyEarnings title="No tips yet" body="Tips from customers show up here after your first route day." />
+        ) : null
+      }
+    />
+  );
+}
+
+function WeekList({ today, days, refresh }: { today: string; days: EarningDay[]; refresh: ReactElement<RefreshControlProps> }) {
+  const router = useRouter();
+  const start = weekStartOn(today);
+  const charged = days.reduce((sum, day) => sum + day.tipsChargedCents, 0);
+  const pending = days.reduce((sum, day) => sum + day.tipsPendingCents, 0);
+  const pendingCount = days.reduce((sum, day) => sum + day.tipsPendingCount, 0);
+  const stops = days.reduce((sum, day) => sum + day.stopsCompleted, 0);
+  const ordered = [...days].sort((a, b) => b.serviceDate.localeCompare(a.serviceDate));
+  return (
+    <FlashList
+      testID="route-days-list"
+      data={ordered}
+      keyExtractor={(item) => item.serviceDate}
+      renderItem={({ item }) => (
+        <Pressable
+          testID={`route-day-${item.serviceDate}`}
+          accessibilityRole="button"
+          accessibilityLabel={routeDayAccessibilityLabel(item, today)}
+          onPress={() => router.push(`/(app)/earnings/day/${item.serviceDate}`)}
+          style={styles.dayRow}
+        >
+          <View style={styles.flex}>
+            <View style={styles.dayTitle}>
+              <Text style={styles.rowTitle}>{formatWeekdayDate(item.serviceDate)}</Text>
+              {item.serviceDate === today ? <Text style={styles.todayTag}>TODAY</Text> : null}
+            </View>
+            <Text style={styles.rowMeta}>{item.stopsCompleted} stops completed</Text>
+            {tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted) ? (
+              <Text style={styles.rowMeta}>{tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted)}</Text>
+            ) : null}
+          </View>
+          <View style={styles.amountCol}>
+            <Text style={styles.amount}>{formatUsd(item.tipsChargedCents)}</Text>
+            <Text style={styles.rowMeta}>charged</Text>
+            {item.tipsPendingCents > 0 ? <Text style={styles.pendingAmt}>+{formatUsd(item.tipsPendingCents)} pending</Text> : null}
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={earn.ink3} importantForAccessibility="no" accessibilityElementsHidden />
+        </Pressable>
+      )}
+      refreshControl={refresh}
+      contentContainerStyle={styles.list}
+      ListHeaderComponent={
+        <View>
+          <HeroCard
+            testID="tips-week"
+            eyebrow="TIPS CHARGED THIS WEEK"
+            cents={charged}
+            muted={charged === 0}
+            subhead={`${formatWeekSpan(start, weekEndOn(start))} · ${stops} stops completed`}
+            label={`${heroAccessibilityLabel("Tips charged this week", charged, days.reduce((sum, day) => sum + day.tipsChargedCount, 0))}. ${stops} stops completed`}
+          />
+          <PendingStrip cents={pending} count={pendingCount} />
+          <BasePayRow />
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>ROUTE DAYS</Text>
+            <Text style={styles.sectionMeta}>Week starts Monday</Text>
+          </View>
+        </View>
+      }
+      ListEmptyComponent={<EmptyEarnings title="No route days yet" body="Completed stops and charged tips show up here after a route day." />}
+    />
+  );
+}
+
+function PastList({ days, refresh }: { days: EarningDay[]; refresh: ReactElement<RefreshControlProps> }) {
+  const router = useRouter();
+  const weeks = new Map<string, EarningDay[]>();
+  for (const day of days) {
+    const start = weekStartOn(day.serviceDate);
+    const list = weeks.get(start) ?? [];
+    list.push(day);
+    weeks.set(start, list);
+  }
+  const rows = [...weeks.entries()]
+    .map(([start, list]) => ({
+      start,
+      end: weekEndOn(start),
+      charged: list.reduce((sum, day) => sum + day.tipsChargedCents, 0),
+      stops: list.reduce((sum, day) => sum + day.stopsCompleted, 0),
+    }))
+    .sort((a, b) => b.start.localeCompare(a.start));
+  return (
+    <FlashList
+      testID="past-weeks-list"
+      data={rows}
+      keyExtractor={(item) => item.start}
+      renderItem={({ item }) => (
+        <Pressable
+          testID={`past-week-${item.start}`}
+          accessibilityRole="button"
+          accessibilityLabel={`${formatWeekSpan(item.start, item.end)}, ${item.stops} stops completed, ${formatUsd(item.charged)} charged`}
+          onPress={() => router.push(`/(app)/earnings/week/${item.start}`)}
+          style={styles.weekRow}
+        >
+          <View style={styles.flex}>
+            <Text style={styles.rowTitle}>{formatWeekSpan(item.start, item.end)}</Text>
+            <Text style={styles.rowMeta}>{item.stops} stops completed</Text>
+          </View>
+          <View style={styles.amountCol}>
+            <Text style={styles.amount}>{formatUsd(item.charged)}</Text>
+            <Text style={styles.rowMeta}>charged</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={earn.ink3} importantForAccessibility="no" accessibilityElementsHidden />
+        </Pressable>
+      )}
+      refreshControl={refresh}
+      contentContainerStyle={styles.list}
+      ListHeaderComponent={
+        <Text style={styles.pastIntro}>Each week shows charged tips and completed stops. Tap a week for its route days.</Text>
+      }
+      ListEmptyComponent={<EmptyEarnings testID="earnings-empty-past" title="No past weeks yet" body="Older weeks show up here after you finish a route." />}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: earn.bg },
+  flex: { flex: 1 },
+  pad: { flex: 1, paddingHorizontal: 20 },
+  list: { paddingHorizontal: 20, paddingBottom: 24 },
+  section: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4, marginTop: 4 },
+  sectionLabel: { color: earn.ink3, fontSize: 12, fontWeight: "700", letterSpacing: 0.6 },
+  sectionMeta: { color: earn.ink3, fontSize: 12 },
+  dayRow: { minHeight: 72, flexDirection: "row", alignItems: "center", paddingVertical: 8 },
+  dayTitle: { flexDirection: "row", alignItems: "center", gap: 8 },
+  todayTag: { color: earn.accent, fontSize: 12, fontWeight: "700" },
+  weekRow: { minHeight: 76, flexDirection: "row", alignItems: "center", backgroundColor: earn.surface, borderRadius: 16, paddingHorizontal: 14, marginBottom: 8 },
+  rowTitle: { color: earn.ink, fontSize: 17, fontWeight: "600" },
+  rowMeta: { color: earn.ink2, fontSize: 13, marginTop: 2 },
+  amountCol: { alignItems: "flex-end", marginRight: 6 },
+  amount: { color: earn.ink, fontSize: 19, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  pendingAmt: { color: earn.accent, fontSize: 13, fontWeight: "600", marginTop: 2 },
+  pastIntro: { color: earn.ink2, fontSize: 15, marginBottom: 16 },
+});

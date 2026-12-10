@@ -9,5 +9,5 @@ export default defineConfig({
       "@rapidual/logistics-engine": path.resolve(__dirname, "packages/logistics-engine/src"),
     },
   },
-  test: { include: ["packages/**/*.test.ts"] },
+  test: { include: ["packages/**/*.test.ts", "apps/driver/src/**/*.test.ts"] },
 });

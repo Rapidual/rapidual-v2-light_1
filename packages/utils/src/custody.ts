@@ -124,8 +124,9 @@ export interface StopRow {
   retailOrderId: string | null;
   customerName: string;
   address: string;
-  lat: number;
-  lng: number;
+  /** Null when the stop has no geocoded point. Never substitute a depot coordinate. */
+  lat: number | null;
+  lng: number | null;
   expectedBagCount?: number;
   parcelCount?: number;
   partner?: string;

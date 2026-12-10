@@ -198,8 +198,9 @@ export interface ManifestStop {
   kind: StopKind;
   customerName: string; // or partner name for parcels
   address: string;
-  lat: number;
-  lng: number;
+  /** Null when the stop has no geocoded point. Never substitute a depot coordinate. */
+  lat: number | null;
+  lng: number | null;
   /** View status for the route list. Database status is `stopStatus`. */
   status: "done" | "active" | "upcoming";
   stopStatus?: RouteStopStatus;

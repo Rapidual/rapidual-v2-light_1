@@ -14,8 +14,6 @@ export default function Dispatch() {
   const setDesk = useOps((s) => s.setDesk);
   useEffect(() => { setDesk("admin"); }, [setDesk]);
   const ready = useOps((s) => s.ready);
-  const live = useOps((s) => s.live);
-  const sample = useOps((s) => s.sample);
   const error = useOps((s) => s.error);
   const roles = useOps((s) => s.roles);
   const drivers = useOps((s) => s.drivers);
@@ -25,7 +23,7 @@ export default function Dispatch() {
   useEffect(() => { if (!ready) void hydrate(); }, [hydrate, ready]);
 
   const today = ocToday();
-  const canAssign = !live || roles.admin;
+  const canAssign = roles.admin;
   const todays = stops.filter((s) => s.serviceDate === today);
   const later = stops.filter((s) => s.serviceDate > today);
   const unassigned = todays.filter((s) => !s.assignedDriverId);
@@ -52,9 +50,6 @@ export default function Dispatch() {
         <Text variant="title" className="mt-1 mb-4">Assign stops</Text>
         <DeskBar current="admin" />
 
-        {sample ? (
-          <Text variant="caption" className="mb-4">Demo board. Assignments stay on this device until a profile with is_admin signs in.</Text>
-        ) : null}
         {error ? <Text className="text-danger mb-4">{error}</Text> : null}
         {!canAssign ? (
           <Text variant="caption" className="mb-4">You can see today's stops. Only an admin can assign them.</Text>
