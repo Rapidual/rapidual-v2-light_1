@@ -51,16 +51,35 @@ export interface Subscription {
 // ── Addresses ──────────────────────────────────────────────
 export interface Address {
   id: string;
-  label: string; // "Home", "Office"
+  label: string; // "Home", "Work"
   line1: string;
   line2?: string;
   city: string;
   state: string;
+  /** Normalized 5-digit ZIP. */
   zip: string;
+  /** Confirmed pickup pin. Never a device GPS fix or a fixed fallback. */
   lat: number;
   lng: number;
   routeId?: string;
+  /** `mapbox_search` when lat/lng were confirmed from a Mapbox geocode. */
+  verifiedSource?: "mapbox_search";
+  /** Geocoder point before the customer moved the pin. */
+  geocodedLat?: number;
+  geocodedLng?: number;
+  mapboxId?: string;
 }
+
+export { normalizeZip } from "./zip";
+export {
+  SERVICE_AREA_ZIPS,
+  PILOT_ZIPS,
+  isPilotZip,
+  isInServiceArea,
+  serviceAreaCity,
+  serviceAreaCityList,
+  type ServiceAreaCity,
+} from "./serviceArea";
 
 // ── Orders / chain-of-custody ──────────────────────────────
 export type OrderStage =
