@@ -25,6 +25,10 @@ begin
     exception when others then null;
     end;
     begin
+      perform cron.unschedule('push-dead-letters');
+    exception when others then null;
+    end;
+    begin
       perform cron.schedule('flush-push-queue', '*/15 * * * *', 'select public.flush_queued_pushes()');
     exception when others then
       raise warning 'push queue was not restored: %', sqlerrm;

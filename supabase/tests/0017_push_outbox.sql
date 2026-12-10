@@ -2,7 +2,7 @@
 -- and the fifth failure is a dead letter the run reports.
 
 begin;
-select plan(15);
+select plan(16);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -113,6 +113,12 @@ select throws_ok(
   'push flush has 1 unacknowledged dead letter(s)',
   'a dead letter makes the run fail visibly'
 );
+select ok(
+  (select dead_at is not null
+     from public.push_dispatches
+    where dedupe_key = 'laundry:a17a17a1-7a17-4171-8171-171717171717:picked_up'),
+  'the dead letter is still there after the failure is reported'
+);
 
 select ok(
   position('for update skip locked' in lower(pg_get_functiondef('public.flush_push_outbox_work()'::regprocedure))) > 0
@@ -121,13 +127,13 @@ select ok(
 );
 select is(
   (select schedule || ' ' || command from cron.job where jobname = 'flush-push-queue'),
-  '* * * * * call public.flush_push_outbox()',
-  'the push flush runs every minute and commits before it raises'
+  '* * * * * select public.flush_push_outbox_work()',
+  'the push flush runs every minute and returns without committing inside the job'
 );
-select ok(
-  position('commit' in lower(pg_get_functiondef('public.flush_push_outbox()'::regprocedure))) > 0
-    and position('raise_if_push_dead' in pg_get_functiondef('public.flush_push_outbox()'::regprocedure)) > 0,
-  'the cron procedure commits dead letters and then raises'
+select is(
+  (select schedule || ' ' || command from cron.job where jobname = 'push-dead-letters'),
+  '* * * * * select public.raise_if_push_dead()',
+  'a second cron job raises when a dead letter is already stored'
 );
 
 select lives_ok($$ create extension if not exists dblink $$, 'dblink is available for the overlap test');

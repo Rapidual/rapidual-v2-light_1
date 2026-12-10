@@ -8,7 +8,9 @@
 --
 -- Flush schedule becomes every minute. Runs take pg_try_advisory_lock and
 -- FOR UPDATE SKIP LOCKED so two ticks cannot drain the same row.
--- The procedure commits the dead letters, then raises so cron shows the failure.
+-- flush-push-queue only records retries and dead letters, then returns, so
+-- pg_cron commits that work. push-dead-letters is a second job that raises
+-- when an unacknowledged dead letter already exists. No COMMIT inside a job.
 --
 -- Rollback: supabase/rollbacks/0017_push_outbox.sql
 
@@ -379,23 +381,8 @@ begin
 end;
 $$;
 
--- Commits the dead letters, then raises. Do not call this inside a test
--- transaction: the commit would end that transaction.
-create or replace procedure public.flush_push_outbox()
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  perform public.flush_push_outbox_work();
-  commit;
-  perform public.raise_if_push_dead();
-end;
-$$;
-
 revoke all on function public.flush_push_outbox_work() from public, anon, authenticated;
 revoke all on function public.raise_if_push_dead() from public, anon, authenticated;
-revoke all on procedure public.flush_push_outbox() from public, anon, authenticated;
 
 -- Name the trigger on the error row. The insert in dispatch_push is already
 -- outside the post's exception block, so this setting is not rolled back.
@@ -559,9 +546,24 @@ begin
       null;
   end;
   begin
-    perform cron.schedule('flush-push-queue', '* * * * *', 'call public.flush_push_outbox()');
+    perform cron.unschedule('push-dead-letters');
+  exception
+    when others then
+      null;
+  end;
+  begin
+    -- Returns normally. pg_cron commits the dead letters with the job.
+    perform cron.schedule('flush-push-queue', '* * * * *', 'select public.flush_push_outbox_work()');
   exception
     when others then
       raise warning 'push queue was not rescheduled: %', sqlerrm;
+  end;
+  begin
+    -- Separate job, separate transaction. A dead letter written by an earlier
+    -- flush is already committed, so this raise does not erase it.
+    perform cron.schedule('push-dead-letters', '* * * * *', 'select public.raise_if_push_dead()');
+  exception
+    when others then
+      raise warning 'push dead-letter check was not scheduled: %', sqlerrm;
   end;
 end $$;
