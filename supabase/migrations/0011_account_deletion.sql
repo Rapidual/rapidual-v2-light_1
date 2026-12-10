@@ -1,6 +1,11 @@
 -- Account deletion (App Store 5.1.1(v)).
 --
--- Migration 0011 is reserved for this change. 0007–0010 belong to other work.
+-- This migration is 0011. Do not renumber it.
+-- Other PRs own 0007 addresses, 0008 webhooks, 0009 tips, 0010 push,
+-- 0012 earnings, and 0013 theme.
+--
+-- push_tokens may be created by 0003 on this branch or by 0010 on an
+-- integration branch. The delete below runs only when the table exists.
 --
 -- While any order is active, deletion is refused. The only member-facing
 -- sentence is "We'll finish returning your bags first".
@@ -441,7 +446,10 @@ begin
   where user_id = p_user;
 
   delete from public.addresses where user_id = p_user;
-  delete from public.push_tokens where user_id = p_user;
+  -- 0010 may introduce push_tokens later. Skip the delete when it is absent.
+  if to_regclass('public.push_tokens') is not null then
+    delete from public.push_tokens where user_id = p_user;
+  end if;
   delete from public.standing_pickups where user_id = p_user;
   delete from public.subscriptions where user_id = p_user;
   update public.referrals set referred_by = null where referred_by = p_user;

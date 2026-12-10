@@ -245,8 +245,9 @@ Deno.serve(async (req) => {
             idempotencyKey: stripeCustomerDeleteIdempotencyKey(userId),
           });
         } catch (error) {
-          if (isStripeCustomerAlreadyGone(stripeErrorShape(error))) return;
-          throw error;
+          // A retry after a successful delete sees resource_missing. That is success.
+          if (isStripeCustomerAlreadyGone(stripeErrorShape(error))) return "already_gone";
+          return "error";
         }
       },
       photos,

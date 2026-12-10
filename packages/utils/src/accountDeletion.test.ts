@@ -252,7 +252,42 @@ describe("runAccountDeletion retry", () => {
     });
     const result = await runAccountDeletion("DELETE", io);
     expect(result.message).toBe(ANONYMIZE_FAILED_AFTER_STRIPE_MESSAGE);
+    expect(result.nothingDeleted).toBe(false);
     expect(steps).not.toContain("deleteAuthUser");
+  });
+
+  it("retries after Stripe deleted the customer and the database step failed", async () => {
+    // resource_missing is what Stripe returns once the customer is already gone.
+    expect(isStripeCustomerAlreadyGone({ code: "resource_missing", statusCode: 404 })).toBe(true);
+
+    let stripeCalls = 0;
+    let dbCalls = 0;
+    const { io, steps } = recording({
+      stripeCustomerId: async () => "cus_123",
+      deleteStripeCustomer: async () => {
+        stripeCalls += 1;
+        // First call deletes the customer. The retry sees resource_missing.
+        return stripeCalls === 1 ? "deleted" : "already_gone";
+      },
+      anonymize: async () => {
+        dbCalls += 1;
+        if (dbCalls === 1) throw new Error("db down");
+        return { ok: true };
+      },
+    });
+
+    const first = await runAccountDeletion("DELETE", io);
+    expect(first.ok).toBe(false);
+    expect(first.nothingDeleted).toBe(false);
+    expect(first.message).toBe(ANONYMIZE_FAILED_AFTER_STRIPE_MESSAGE);
+    expect(steps.filter((step) => step === "deleteAuthUser")).toHaveLength(0);
+
+    const second = await runAccountDeletion("DELETE", io);
+    expect(second).toEqual({ ok: true, status: 200 });
+    expect(stripeCalls).toBe(2);
+    expect(dbCalls).toBe(2);
+    expect(steps.filter((step) => step === "anonymize")).toHaveLength(2);
+    expect(steps.filter((step) => step === "deleteAuthUser")).toHaveLength(1);
   });
 
   it("does not mention Stripe when there was no customer to delete", async () => {
