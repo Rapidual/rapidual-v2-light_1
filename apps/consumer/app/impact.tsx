@@ -36,26 +36,23 @@ export default function Impact() {
         </Pressable>
         <Text variant="title">Your impact</Text>
       </View>
-      {status === "loading" ? <Text variant="body">Loading your impact…</Text> : null}
+      {status === "loading" ? <Text variant="body">Loading your impact.</Text> : null}
       {status === "error" ? (
         <View accessibilityRole="alert">
-          <Text variant="headline" className="text-danger">Couldn't load your impact</Text>
+          <Text variant="headline" className="text-danger">Couldn't load your impact.</Text>
           <Text variant="footnote" className="mt-1">Check your connection and try again. Your bags and orders aren't affected.</Text>
           <Pressable onPress={() => void hydrate()} accessibilityRole="button" accessibilityLabel="Try again" testID="impact-retry" className="mt-4 rounded-full bg-primary items-center justify-center" style={{ minHeight: 44 }}>
             <Text className="text-on-primary font-semibold">Try again</Text>
           </Pressable>
         </View>
       ) : null}
-      {ready ? <ImpactReady snapshot={snapshot} /> : null}
+      {ready ? <ImpactNumbers snapshot={snapshot} /> : null}
+      <HowCalculated snapshot={snapshot} />
     </Screen>
   );
 }
 
-function ImpactReady({ snapshot }: { snapshot: ImpactSnapshot }) {
-  const source = snapshot.factor?.source ?? "US EPA, EPA-420-F-23-014 (June 2023)";
-  const sourceUrl = snapshot.factor?.sourceUrl || EPA_URL;
-  const grams = snapshot.factor?.value ?? 400;
-
+function ImpactNumbers({ snapshot }: { snapshot: ImpactSnapshot }) {
   return (
     <View>
       <Card elevated className="items-center py-6">
@@ -85,11 +82,20 @@ function ImpactReady({ snapshot }: { snapshot: ImpactSnapshot }) {
         <Ionicons name="navigate" size={20} color={colors.primary} />
         <Text variant="caption" className="ml-3 flex-1 leading-5">{milesCopy(snapshot)}</Text>
       </Card>
+    </View>
+  );
+}
 
+function HowCalculated({ snapshot }: { snapshot: ImpactSnapshot | null }) {
+  const source = snapshot?.factor?.source ?? "US EPA, EPA-420-F-23-014 (June 2023)";
+  const sourceUrl = snapshot?.factor?.sourceUrl || EPA_URL;
+  const grams = snapshot?.factor?.value ?? 400;
+  return (
+    <View>
       <Card className="mt-2">
         <Text variant="heading" className="text-base">How this is calculated</Text>
         <Text variant="caption" className="mt-2 leading-5">
-          Bags are the count WashHQ recorded. Store stops on your routes are completed store pickups on a day you also had a completed laundry stop. Drop-offs are not included. Miles saved compare one combined route with the laundry stops and the retail stops driven separately, using the same stops in the same order, starting and ending at WashHQ. Your share is your completed stops divided by every completed stop that day.
+          Bags are the count WashHQ recorded. Store stops count store pickups on routes that also carried your laundry. Miles saved compare one combined route with the laundry stops and the retail stops driven separately, using the same stops in the same order, starting and ending at WashHQ. Your share is your completed stops divided by every completed stop that day.
         </Text>
         <Text variant="caption" className="mt-2 leading-5">
           CO₂ is those miles times {grams} g per vehicle mile ({source}). Water and energy at WashHQ are not shown.
