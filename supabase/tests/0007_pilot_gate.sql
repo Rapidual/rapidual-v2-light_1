@@ -1,7 +1,83 @@
 -- pgTAP for the pilot ZIP gate. Local database only.
 
 begin;
-select plan(28);
+select plan(31);
+
+create function pg_temp.pilot_slot(p_dow int, p_extra_weeks int default 0)
+returns timestamptz
+language sql
+stable
+as $$
+  with la as (
+    select (now() at time zone 'America/Los_Angeles') as local_now
+  ),
+  first_day as (
+    select local_now,
+           local_now::date + ((p_dow - extract(dow from local_now)::int + 7) % 7) as day
+    from la
+  ),
+  upcoming as (
+    select case
+      when day > local_now::date
+        or (day = local_now::date and local_now::time < time '08:00')
+      then day
+      else day + 7
+    end as day
+    from first_day
+  )
+  select ((day + (p_extra_weeks * 7) + time '08:00') at time zone 'America/Los_Angeles')
+  from upcoming
+$$;
+
+create function pg_temp.pilot_today_slot()
+returns timestamptz
+language sql
+stable
+as $$
+  with la as (
+    select (now() at time zone 'America/Los_Angeles') as local_now
+  ),
+  wins as (
+    select (elem ->> 'start')::time as start_at,
+           (elem ->> 'end')::time as end_at,
+           coalesce((elem ->> 'sort')::int, 0) as sort
+    from public.app_settings,
+         jsonb_array_elements(value -> 'windows') elem
+    where key = 'pickup_windows'
+  ),
+  upcoming_start as (
+    select la.local_now::date + w.start_at as slot
+    from la
+    join wins w on (la.local_now::date + w.start_at) > la.local_now
+    order by w.sort
+    limit 1
+  ),
+  inside as (
+    select la.local_now + interval '1 minute' as slot
+    from la
+    join wins w
+      on la.local_now::time >= w.start_at
+     and (la.local_now + interval '1 minute')::time < w.end_at
+    order by w.sort
+    limit 1
+  )
+  select (coalesce(
+    (select slot from upcoming_start),
+    (select slot from inside)
+  ) at time zone 'America/Los_Angeles')
+$$;
+
+create function pg_temp.pilot_past_slot(p_dow int)
+returns timestamptz
+language sql
+stable
+as $$
+  select ((
+    ((now() at time zone 'America/Los_Angeles')::date - 14)
+    + ((p_dow - extract(dow from ((now() at time zone 'America/Los_Angeles')::date - 14))::int + 7) % 7)
+    + time '08:00'
+  ) at time zone 'America/Los_Angeles')
+$$;
 
 select ok(
   (select pg_get_constraintdef(oid) from pg_constraint where conname = 'addresses_zip_format')
@@ -146,9 +222,12 @@ select ok(
 );
 
 select lives_ok(
-  $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
-     select auth.uid(), id, '2026-08-04T15:00:00Z', 1
-     from public.addresses where line1 = '1 Pilot 92618' $$,
+  format(
+    $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
+       select auth.uid(), id, %L, 1
+       from public.addresses where line1 = '1 Pilot 92618' $$,
+    pg_temp.pilot_slot(2, 0)
+  ),
   'an in-area address can be booked on its route day'
 );
 
@@ -161,9 +240,12 @@ select is(
 );
 
 select throws_ok(
-  $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
-     select auth.uid(), id, '2026-08-05T15:00:00Z', 1
-     from public.addresses where line1 = '1 Pilot 92618' $$,
+  format(
+    $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
+       select auth.uid(), id, %L, 1
+       from public.addresses where line1 = '1 Pilot 92618' $$,
+    pg_temp.pilot_slot(3, 1)
+  ),
   '23514',
   'That pickup day is not on this route',
   'a laundry order on a non-service day is rejected'
@@ -176,9 +258,12 @@ select lives_ok(
 );
 
 select lives_ok(
-  $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
-     select auth.uid(), id, '2026-08-05T15:00:00Z', 1
-     from public.addresses where line1 = '1 HB St' $$,
+  format(
+    $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
+       select auth.uid(), id, %L, 1
+       from public.addresses where line1 = '1 HB St' $$,
+    pg_temp.pilot_slot(3, 0)
+  ),
   'an HB laundry order on Wednesday is accepted'
 );
 
@@ -207,6 +292,48 @@ select throws_ok(
   'A pickup address in the pilot service area is required',
   'an order without an address cannot be booked'
 );
+
+select throws_ok(
+  format(
+    $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
+       select auth.uid(), id, %L, 1
+       from public.addresses where line1 = '1 Pilot 92618' $$,
+    pg_temp.pilot_past_slot(2)
+  ),
+  '23514',
+  'That pickup date is in the past',
+  'a laundry pickup dated before today in Los Angeles is rejected'
+);
+
+select lives_ok(
+  format(
+    $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
+       select auth.uid(), id, %L, 1
+       from public.addresses where line1 = '1 Pilot 92618' $$,
+    pg_temp.pilot_slot(2, 1)
+  ),
+  'a future laundry day on the route is accepted'
+);
+
+reset role;
+update public.routes
+set service_day = extract(dow from (now() at time zone 'America/Los_Angeles'))::int
+where id = 'oc-irvine-north';
+set local role authenticated;
+
+select lives_ok(
+  format(
+    $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
+       select auth.uid(), id, %L, 1
+       from public.addresses where line1 = '1 Pilot 92618' $$,
+    pg_temp.pilot_today_slot()
+  ),
+  'a laundry pickup today, in a window that has not passed, is accepted'
+);
+
+reset role;
+update public.routes set service_day = 2 where id = 'oc-irvine-north';
+set local role authenticated;
 
 reset role;
 update public.service_area_zips set active = false where zip = '92618';

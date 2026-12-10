@@ -254,6 +254,10 @@ begin
   v_dow := extract(dow from v_local)::int;
   v_tod := v_local::time;
 
+  if v_local::date < (now() at time zone 'America/Los_Angeles')::date then
+    raise exception 'That pickup date is in the past' using errcode = '23514';
+  end if;
+
   if v_dow is distinct from v_service_day then
     raise exception 'That pickup day is not on this route' using errcode = '23514';
   end if;
@@ -265,6 +269,10 @@ begin
       and v_tod < (w ->> 'end')::time
   ) then
     raise exception 'That pickup time is outside service hours' using errcode = '23514';
+  end if;
+
+  if v_local < (now() at time zone 'America/Los_Angeles') then
+    raise exception 'That pickup time is in the past' using errcode = '23514';
   end if;
 
   return new;
@@ -551,6 +559,7 @@ create table public.app_settings (
 comment on table public.app_settings is
   'Server configuration. pickup_windows holds the service hours used by available_pickup_days and order booking.';
 
+-- Pilot default pending founder confirmation; single row, change without a release.
 insert into public.app_settings (key, value) values (
   'pickup_windows',
   jsonb_build_object(

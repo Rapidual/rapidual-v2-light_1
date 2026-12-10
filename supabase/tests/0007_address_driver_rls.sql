@@ -4,6 +4,31 @@
 begin;
 select plan(6);
 
+create function pg_temp.pilot_slot(p_dow int)
+returns timestamptz
+language sql
+stable
+as $$
+  with la as (
+    select (now() at time zone 'America/Los_Angeles') as local_now
+  ),
+  first_day as (
+    select local_now,
+           local_now::date + ((p_dow - extract(dow from local_now)::int + 7) % 7) as day
+    from la
+  ),
+  upcoming as (
+    select case
+      when day > local_now::date
+        or (day = local_now::date and local_now::time < time '08:00')
+      then day
+      else day + 7
+    end as day
+    from first_day
+  )
+  select ((day + time '08:00') at time zone 'America/Los_Angeles') from upcoming
+$$;
+
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -23,9 +48,9 @@ insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, 
   ('a24a0003-0003-4003-8003-000000000003', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'Other', '3 Other Driver St', 'Newport Beach', 'CA', '92660', 33.6189, -117.9289);
 
 insert into public.orders (id, user_id, address_id, stage, bag_count, scheduled_for) values
-  ('b24a0001-0001-4001-8001-000000000001', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0001-0001-4001-8001-000000000001', 'scheduled', 1, '2026-08-04T15:00:00Z'),
-  ('b24a0002-0002-4002-8002-000000000002', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0002-0002-4002-8002-000000000002', 'delivered', 1, '2026-07-07T15:00:00Z'),
-  ('b24a0003-0003-4003-8003-000000000003', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0003-0003-4003-8003-000000000003', 'scheduled', 1, '2026-08-07T15:00:00Z');
+  ('b24a0001-0001-4001-8001-000000000001', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0001-0001-4001-8001-000000000001', 'scheduled', 1, (select pg_temp.pilot_slot(2))),
+  ('b24a0002-0002-4002-8002-000000000002', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0002-0002-4002-8002-000000000002', 'delivered', 1, (select pg_temp.pilot_slot(2))),
+  ('b24a0003-0003-4003-8003-000000000003', 'aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'a24a0003-0003-4003-8003-000000000003', 'scheduled', 1, (select pg_temp.pilot_slot(5)));
 
 update public.stops set
   assigned_driver_id = 'ddddddd1-dddd-4ddd-8ddd-ddddddddddd1',
