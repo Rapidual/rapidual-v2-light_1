@@ -1,12 +1,14 @@
--- Applies supabase/rollbacks/0011_account_deletion.sql, then asserts every
--- object that migration created is gone. The transaction rolls back, so the
--- rest of the suite still sees 0011.
+-- Applies the rollback, then asserts every object 0011 created is gone.
+-- The SQL is copied to 0011_rollback_body.sql because the database container
+-- only mounts supabase/tests. That copy must match
+-- supabase/rollbacks/0011_account_deletion.sql (CI diffs the two files).
+-- The transaction rolls back, so the rest of the suite still sees 0011.
 -- Local database only (`supabase test db --local`).
 
 begin;
-select plan(20);
+select plan(23);
 
-\ir ../rollbacks/0011_account_deletion.sql
+\ir 0011_rollback_body.sql
 
 select hasnt_function('public', 'anonymize_deleted_account', array['uuid'], 'anonymize_deleted_account is gone');
 select hasnt_function('public', 'purge_customer_name', array['uuid'], 'purge_customer_name is gone');
@@ -16,6 +18,7 @@ select hasnt_function('public', 'account_deletion_block_reason', array['uuid'], 
 select hasnt_function('public', 'redact_optional_user_table', array['text', 'uuid'], 'redact_optional_user_table is gone');
 select hasnt_function('public', 'begin_account_deletion', array['uuid'], 'begin_account_deletion is gone');
 select hasnt_function('public', 'reject_booking_while_deletion_pending', array[]::text[], 'booking guard function is gone');
+select hasnt_function('public', 'protect_deletion_pending_at', array[]::text[], 'pending-flag guard is gone');
 
 select is(
   (select count(*)::int from pg_proc p
@@ -29,7 +32,8 @@ select is(
         'account_deletion_block_reason',
         'redact_optional_user_table',
         'begin_account_deletion',
-        'reject_booking_while_deletion_pending'
+        'reject_booking_while_deletion_pending',
+        'protect_deletion_pending_at'
       )),
   0,
   'no 0011 function overload remains'
@@ -38,11 +42,13 @@ select is(
 select hasnt_trigger('auth', 'users', 'on_auth_user_deleted_storage', 'auth.users custody trigger is gone');
 select hasnt_trigger('public', 'orders', 'orders_reject_deletion_pending', 'laundry booking guard is gone');
 select hasnt_trigger('public', 'retail_orders', 'retail_orders_reject_deletion_pending', 'retail booking guard is gone');
+select hasnt_trigger('public', 'profiles', 'profiles_protect_deletion_pending', 'members cannot clear the pending flag');
 
 select hasnt_column('public', 'orders', 'zip', 'orders.zip is gone');
 select hasnt_column('public', 'retail_orders', 'zip', 'retail_orders.zip is gone');
 select hasnt_column('public', 'profiles', 'deletion_pending_at', 'deletion_pending_at is gone');
 select hasnt_table('public', 'apple_refresh_tokens', 'apple refresh token table is gone');
+select hasnt_table('public', 'deletion_stripe_customers', 'saved Stripe customer ids are gone');
 
 select is(
   (select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'apple_refresh_tokens'),

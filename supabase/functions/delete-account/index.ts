@@ -229,7 +229,17 @@ Deno.serve(async (req) => {
         adminClient.from("profiles").select("stripe_customer_id").eq("id", user.id).maybeSingle(),
       ])
       : [{ data: [] }, { data: [] }, { data: null }];
-    const stripeCustomerId = typeof profile?.stripe_customer_id === "string" ? profile.stripe_customer_id : null;
+    let stripeCustomerId = typeof profile?.stripe_customer_id === "string" ? profile.stripe_customer_id : null;
+    if (!stripeCustomerId && user) {
+      const { data: saved } = await adminClient
+        .from("deletion_stripe_customers")
+        .select("stripe_customer_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (typeof saved?.stripe_customer_id === "string" && saved.stripe_customer_id.length > 0) {
+        stripeCustomerId = saved.stripe_customer_id;
+      }
+    }
     const photos = user ? await photoPaths(user.id) : [];
     const result = await handleDeleteAccount({ confirm: body.confirm }, user ? { id: user.id } : null, {
       orders: (orders ?? []).map((row) => ({
@@ -258,9 +268,13 @@ Deno.serve(async (req) => {
         }
       },
       photos,
+      listPaymentIntentStatuses: async (customerId) => {
+        const listed = await stripe.paymentIntents.list({ customer: customerId, limit: 100 });
+        return listed.data.map((intent) => intent.status);
+      },
       removePhotos: async (files) => {
         const failures = await removeStoredPhotos(adminClient.storage, files);
-        if (failures.length > 0) console.warn(`delete-account: storage remove failed. ${failures.join("; ")}`);
+        if (failures.length > 0) throw new Error(failures.join("; "));
       },
       anonymize: async (id) => {
         await revokeApple(id);

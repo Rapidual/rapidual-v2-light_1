@@ -5,12 +5,12 @@
  * can both load it. The edge function checks the caller's JWT, then calls
  * `runAccountDeletion`. The user id always comes from that JWT.
  *
- * Order: refuse while any order is active, mark the account deletion_pending,
- * delete the Stripe customer, revoke Sign in with Apple when we can, anonymize
- * books and delete personal rows, then delete the auth user. The pending mark
- * is the only database write before Stripe. A retry repeats whichever step is
- * unfinished. Deleting a missing customer is success. Apple revoke is
- * best-effort: a missing client secret or token is logged and deletion continues.
+ * Order (PD-11): checks, mark deletion_pending, Storage API files, anonymize
+ * in one transaction, delete the Stripe customer, then delete the auth user
+ * last. The Stripe customer id is read before anonymize and kept on a
+ * server-only row so a retry can still delete it. A failure stops there and
+ * leaves the login in place. A missing Stripe customer is success. Apple
+ * revoke is best-effort and is not one of these steps.
  */
 
 /** Product copy. Do not reword. The database function returns this same sentence. */
@@ -35,6 +35,13 @@ export const ACTIVE_ORDER_CODE = "order_active";
 
 /** Bookings and PaymentSheet setup are refused while this is set. */
 export const DELETION_PENDING_MESSAGE = "This account is being deleted.";
+
+export const OPEN_PAYMENT_MESSAGE = "A payment is still open. You can delete your account after it finishes.";
+
+export const OPEN_PAYMENT_CODE = "payment_open";
+
+export const STORAGE_REMOVE_FAILED_MESSAGE =
+  "Photos could not be deleted. The login is still here. Try again.";
 
 export const CONFIRM_PHRASE = "DELETE";
 
@@ -147,8 +154,10 @@ export interface AccountDeletionIO {
   getUser(): Promise<{ id: string } | null>;
   /** Non-null when deletion must wait. The API still shows `ACTIVE_ORDER_MESSAGE`. */
   blockReason(userId: string): Promise<string | null>;
-  /** Step A. Idempotent. Runs before the Stripe customer is deleted. */
+  /** Idempotent. Runs after the checks and before any file or Stripe delete. */
   markDeletionPending(userId: string): Promise<MarkDeletionPendingResult>;
+  /** Storage API only. Throws when a file could not be removed. */
+  removeStoredFiles(userId: string): Promise<void>;
   stripeCustomerId(userId: string): Promise<string | null>;
   stripeConfigured(): boolean;
   listPaymentIntentStatuses(customerId: string): Promise<string[]>;
@@ -276,7 +285,9 @@ export async function runAccountDeletion(
     } catch {
       return retry(503, STRIPE_LIST_FAILED_MESSAGE);
     }
-    if (firstOpenPaymentIntent(statuses)) return activeOrder();
+    if (firstOpenPaymentIntent(statuses)) {
+      return retry(409, OPEN_PAYMENT_MESSAGE, OPEN_PAYMENT_CODE);
+    }
   }
 
   let marked: MarkDeletionPendingResult;
@@ -288,7 +299,20 @@ export async function runAccountDeletion(
   if (marked === "blocked") return activeOrder();
   if (marked !== "marked") return retry(503, PENDING_MARK_FAILED_MESSAGE);
 
-  let customerRemoved = false;
+  try {
+    await io.removeStoredFiles(user.id);
+  } catch {
+    return retry(503, STORAGE_REMOVE_FAILED_MESSAGE, undefined, false);
+  }
+
+  let anonymized: AnonymizeResult;
+  try {
+    anonymized = await io.anonymize(user.id);
+  } catch {
+    return retry(503, ANONYMIZE_FAILED_MESSAGE, undefined, false);
+  }
+  if (!anonymized.ok) return activeOrder();
+
   if (customerId) {
     let deleted: StripeCustomerDeleteResult;
     try {
@@ -297,7 +321,6 @@ export async function runAccountDeletion(
       return retry(503, STRIPE_RETRY_AFTER_PENDING_MESSAGE, undefined, false);
     }
     if (deleted === "error") return retry(503, STRIPE_RETRY_AFTER_PENDING_MESSAGE, undefined, false);
-    customerRemoved = true;
   }
 
   try {
@@ -315,19 +338,6 @@ export async function runAccountDeletion(
   } catch {
     io.recordAppleSkip("revoke_failed");
   }
-
-  let anonymized: AnonymizeResult;
-  try {
-    anonymized = await io.anonymize(user.id);
-  } catch {
-    return retry(
-      503,
-      customerRemoved ? ANONYMIZE_FAILED_AFTER_STRIPE_MESSAGE : ANONYMIZE_FAILED_MESSAGE,
-      undefined,
-      false,
-    );
-  }
-  if (!anonymized.ok) return activeOrder();
 
   let authResult: AuthUserDeleteResult;
   try {

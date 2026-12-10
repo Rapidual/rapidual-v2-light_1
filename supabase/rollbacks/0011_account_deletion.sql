@@ -14,6 +14,7 @@
 -- 0011 creates no policies. apple_refresh_tokens has RLS enabled and a
 -- service_role grant, and no client policy. Dropping the table removes both.
 
+drop trigger if exists profiles_protect_deletion_pending on public.profiles;
 drop trigger if exists on_auth_user_deleted_storage on auth.users;
 drop trigger if exists orders_reject_deletion_pending on public.orders;
 drop trigger if exists retail_orders_reject_deletion_pending on public.retail_orders;
@@ -45,8 +46,14 @@ begin
   if to_regprocedure('public.reject_booking_while_deletion_pending()') is not null then
     revoke all on function public.reject_booking_while_deletion_pending() from public, anon, authenticated, service_role;
   end if;
+  if to_regprocedure('public.protect_deletion_pending_at()') is not null then
+    revoke all on function public.protect_deletion_pending_at() from public, anon, authenticated, service_role;
+  end if;
   if to_regclass('public.apple_refresh_tokens') is not null then
     revoke all on table public.apple_refresh_tokens from public, anon, authenticated, service_role;
+  end if;
+  if to_regclass('public.deletion_stripe_customers') is not null then
+    revoke all on table public.deletion_stripe_customers from public, anon, authenticated, service_role;
   end if;
 end $$;
 
@@ -58,8 +65,10 @@ drop function if exists public.account_deletion_block_reason(uuid);
 drop function if exists public.redact_optional_user_table(text, uuid);
 drop function if exists public.begin_account_deletion(uuid);
 drop function if exists public.reject_booking_while_deletion_pending();
+drop function if exists public.protect_deletion_pending_at();
 
 drop table if exists public.apple_refresh_tokens;
+drop table if exists public.deletion_stripe_customers;
 
 do $$
 begin

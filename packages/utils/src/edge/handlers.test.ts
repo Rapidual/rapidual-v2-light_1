@@ -373,47 +373,126 @@ describe("delete-account", () => {
     expect(deleteUser).not.toHaveBeenCalled();
   });
 
-  it("B-121: a failed anonymize retries after the account is already pending", async () => {
-    const order: string[] = [];
-    let stripeCalls = 0;
-    let anonymizeCalls = 0;
+  it("B-167: an open PaymentIntent blocks before anything is deleted", async () => {
     const deleteUser = vi.fn(async () => null);
-    const deps = {
+    const deleteStripeCustomer = vi.fn(async () => undefined);
+    const markDeletionPending = vi.fn(async () => "marked" as const);
+    const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
+      deleteUser,
+      deleteStripeCustomer,
+      markDeletionPending,
+      stripeCustomerId: CUSTOMER,
+      orders: [],
+      listPaymentIntentStatuses: async () => ["requires_action", "processing", "requires_capture"],
+    });
+    expect(result.status).toBe(409);
+    expect(result.body?.message).toBe("A payment is still open. You can delete your account after it finishes.");
+    expect(result.body?.code).toBe("payment_open");
+    expect(markDeletionPending).not.toHaveBeenCalled();
+    expect(deleteStripeCustomer).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("keeps the auth user when photo removal fails", async () => {
+    const deleteUser = vi.fn(async () => null);
+    const deleteStripeCustomer = vi.fn(async () => undefined);
+    const anonymize = vi.fn(async () => null);
+    const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
+      deleteUser,
+      deleteStripeCustomer,
+      anonymize,
+      stripeCustomerId: CUSTOMER,
+      orders: [],
+      photos: [{ bucket: "custody-photos", path: "bag.jpg" }],
+      removePhotos: async () => {
+        throw new Error("storage down");
+      },
+    });
+    expect(result.status).toBe(503);
+    expect(anonymize).not.toHaveBeenCalled();
+    expect(deleteStripeCustomer).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("keeps the auth user when anonymize fails", async () => {
+    const deleteUser = vi.fn(async () => null);
+    const deleteStripeCustomer = vi.fn(async () => undefined);
+    const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
+      deleteUser,
+      deleteStripeCustomer,
+      stripeCustomerId: CUSTOMER,
+      orders: [],
+      anonymize: async () => "db down",
+    });
+    expect(result.status).toBe(503);
+    expect(deleteStripeCustomer).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("B-168: a blocked anonymize returns 409 and does not delete the login", async () => {
+    const deleteUser = vi.fn(async () => null);
+    const deleteStripeCustomer = vi.fn(async () => undefined);
+    const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
+      deleteUser,
+      deleteStripeCustomer,
+      stripeCustomerId: CUSTOMER,
+      orders: [],
+      anonymize: async () => "We'll finish returning your bags first",
+    });
+    expect(result.status).toBe(409);
+    expect(result.body?.message).toBe("We'll finish returning your bags first");
+    expect(deleteStripeCustomer).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("keeps the auth user when Stripe delete fails after the data is anonymized", async () => {
+    const deleteUser = vi.fn(async () => null);
+    const anonymize = vi.fn(async () => null);
+    const deleteStripeCustomer = vi.fn(async () => {
+      throw new Error("stripe down");
+    });
+    const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
+      deleteUser,
+      deleteStripeCustomer,
+      anonymize,
+      stripeCustomerId: CUSTOMER,
+      orders: [],
+    });
+    expect(result.status).toBe(503);
+    expect(anonymize).toHaveBeenCalledWith(USER);
+    expect(deleteStripeCustomer).toHaveBeenCalledWith(CUSTOMER);
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("deletes the auth user only after files, data, and Stripe succeed", async () => {
+    const order: string[] = [];
+    const deleteUser = vi.fn(async () => {
+      order.push("auth");
+      return null;
+    });
+    const result = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, {
       deleteUser,
       orders: [],
       stripeCustomerId: CUSTOMER,
+      photos: [{ bucket: "custody-photos", path: "bag.jpg" }],
       markDeletionPending: async () => {
         order.push("pending");
-        return "marked" as const;
+        return "marked";
+      },
+      removePhotos: async () => {
+        order.push("files");
+      },
+      anonymize: async () => {
+        order.push("data");
+        return null;
       },
       deleteStripeCustomer: async () => {
         order.push("stripe");
-        stripeCalls += 1;
-        if (stripeCalls > 1) {
-          const error = new Error("missing") as Error & { code: string; statusCode: number };
-          error.code = "resource_missing";
-          error.statusCode = 404;
-          throw error;
-        }
       },
-      anonymize: async () => {
-        anonymizeCalls += 1;
-        return anonymizeCalls === 1 ? "db down" : null;
-      },
-    };
-    const first = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, deps);
-    expect(first.status).toBe(503);
-    expect(first.body?.ok).toBe(false);
-    expect(first.body?.nothingDeleted).not.toBe(true);
-    expect(deleteUser).not.toHaveBeenCalled();
-    expect(order).toEqual(["pending", "stripe"]);
-
-    const second = await handleDeleteAccount({ confirm: "DELETE" }, { id: USER }, deps);
-    expect(second.status).toBe(200);
-    expect(second.body?.ok).toBe(true);
-    expect(deleteUser).toHaveBeenCalledWith(USER);
-    expect(order.indexOf("pending")).toBeLessThan(order.indexOf("stripe"));
-    expect(stripeCalls).toBe(2);
+    });
+    expect(result.status).toBe(200);
+    expect(result.body?.ok).toBe(true);
+    expect(order).toEqual(["pending", "files", "data", "stripe", "auth"]);
   });
 
   it("T-DEL-CASCADE: deletes the Stripe customer when the account is removed", async () => {

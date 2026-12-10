@@ -10,6 +10,18 @@
 begin;
 select plan(31);
 
+create or replace function storage.protect_delete()
+returns trigger language plpgsql as $$
+begin
+  raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.'
+    using errcode = '42501';
+end;
+$$;
+drop trigger if exists protect_objects_delete on storage.objects;
+create trigger protect_objects_delete
+  before delete on storage.objects
+  for each statement execute procedure storage.protect_delete();
+
 create temp table deletion_slots as
 select (
   (date_trunc('week', (now() at time zone 'America/Los_Angeles') + interval '7 days')::date + 4)::timestamp
@@ -202,8 +214,8 @@ select is(
 
 select is(
   (select count(*)::int from storage.objects where bucket_id = 'custody-photos' and name like (select a::text from ids) || '/%'),
-  0,
-  'T-DEL-CASCADE: photo storage objects are removed or anonymized, with no orphans'
+  1,
+  'a raw auth delete leaves bucket files for a later Storage API cleanup'
 );
 
 select todo('deleting a driver cascades route_day_distances and erases measured miles', 1);

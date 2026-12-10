@@ -1,7 +1,7 @@
 -- A deletion_pending account cannot book. Local database only.
 
 begin;
-select plan(7);
+select plan(8);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -66,6 +66,17 @@ select throws_ok(
   'This account is being deleted.',
   'a pending account cannot book a store order'
 );
+
+select set_config('request.jwt.claim.sub', 'd5111111-1111-4111-8111-111111111111', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config('request.jwt.claims', json_build_object('sub', 'd5111111-1111-4111-8111-111111111111', 'role', 'authenticated')::text, true);
+set local role authenticated;
+select throws_ok(
+  $$ update public.profiles set deletion_pending_at = null where id = 'd5111111-1111-4111-8111-111111111111' $$,
+  '42501',
+  'a member cannot clear deletion_pending_at'
+);
+reset role;
 
 select * from finish();
 rollback;

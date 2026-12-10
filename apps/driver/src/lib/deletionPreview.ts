@@ -48,15 +48,17 @@ export async function deleteAccount(): Promise<{ ok: boolean; code?: string; not
     const { data, error } = await supabase.functions.invoke("delete-account", { body: { confirm: "DELETE" } });
     if (error) {
       const parsed = await readFunctionBody(error);
+      if (!parsed.code) throw new Error("No response");
       return { ok: false, code: parsed.code, nothingDeleted: parsed.nothingDeleted !== false };
     }
     const body = data as { ok?: boolean; code?: string; nothingDeleted?: boolean } | null;
-    if (!body || body.ok !== true) {
-      return { ok: false, code: body?.code, nothingDeleted: body?.nothingDeleted !== false };
+    if (!body) throw new Error("No response");
+    if (body.ok !== true) {
+      return { ok: false, code: body.code, nothingDeleted: body.nothingDeleted !== false };
     }
     return { ok: true };
-  } catch {
-    return { ok: false, nothingDeleted: true };
+  } catch (e) {
+    throw e instanceof Error ? e : new Error("No response");
   }
 }
 

@@ -437,6 +437,7 @@ export interface DeleteAccountDeps {
   retail?: { status: string }[];
   stripeCustomerId?: string | null;
   markDeletionPending?: (userId: string) => Promise<MarkDeletionPendingResult>;
+  listPaymentIntentStatuses?: (customerId: string) => Promise<string[]>;
   deleteStripeCustomer?: (customerId: string) => Promise<void>;
   photos?: StoredPhoto[];
   removePhotos?: (files: StoredPhoto[]) => Promise<void>;
@@ -470,7 +471,15 @@ export async function handleDeleteAccount(
     },
     stripeCustomerId: async () => deps.stripeCustomerId ?? null,
     stripeConfigured: () => Boolean(deps.stripeCustomerId),
-    listPaymentIntentStatuses: async () => [],
+    removeStoredFiles: async () => {
+      if (deps.photos && deps.photos.length > 0 && deps.removePhotos) {
+        await deps.removePhotos(deps.photos);
+      }
+    },
+    listPaymentIntentStatuses: async (customerId) => {
+      if (!deps.listPaymentIntentStatuses) return [];
+      return deps.listPaymentIntentStatuses(customerId);
+    },
     deleteStripeCustomer: async (customerId) => {
       if (!deps.deleteStripeCustomer) return "deleted";
       try {
@@ -486,14 +495,14 @@ export async function handleDeleteAccount(
     revokeApple: async () => "revoked",
     recordAppleSkip: () => undefined,
     anonymize: async (id) => {
-      if (deps.photos && deps.photos.length > 0 && deps.removePhotos) {
-        await deps.removePhotos(deps.photos);
-      }
       if (deps.purgeNames) await deps.purgeNames(id);
       if (!deps.anonymize) return { ok: true };
       const error = await deps.anonymize(id);
-      if (error) throw new Error(error);
-      return { ok: true };
+      if (!error) return { ok: true };
+      if (error.includes(ACTIVE_ORDER_MESSAGE)) {
+        return { ok: false, blocked: true, message: ACTIVE_ORDER_MESSAGE };
+      }
+      throw new Error(error);
     },
     deleteAuthUser: async (id) => {
       const error = await deps.deleteUser(id);

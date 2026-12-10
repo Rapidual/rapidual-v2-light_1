@@ -3,7 +3,6 @@ import {
   ACTIVE_ORDER_CODE,
   ACTIVE_ORDER_MESSAGE,
   removeStoredPhotos,
-  ANONYMIZE_FAILED_AFTER_STRIPE_MESSAGE,
   ANONYMIZE_FAILED_MESSAGE,
   AUTH_DELETE_FAILED_MESSAGE,
   STRIPE_RETRY_AFTER_PENDING_MESSAGE,
@@ -47,6 +46,7 @@ function recording(overrides: Partial<AccountDeletionIO> = {}): {
     getUser: async () => ({ id: "user-1" }),
     blockReason: async () => null,
     markDeletionPending: async () => "marked",
+    removeStoredFiles: async () => undefined,
     stripeCustomerId: async () => "cus_123",
     stripeConfigured: () => true,
     listPaymentIntentStatuses: async () => ["succeeded", "requires_payment_method", "canceled"],
@@ -63,6 +63,11 @@ function recording(overrides: Partial<AccountDeletionIO> = {}): {
     markDeletionPending: track(
       "markDeletionPending",
       overrides.markDeletionPending ?? defaults.markDeletionPending,
+      steps,
+    ),
+    removeStoredFiles: track(
+      "removeStoredFiles",
+      overrides.removeStoredFiles ?? defaults.removeStoredFiles,
       steps,
     ),
     stripeCustomerId: track(
@@ -172,10 +177,11 @@ describe("runAccountDeletion ordering", () => {
       "stripeConfigured",
       "listPaymentIntentStatuses",
       "markDeletionPending",
+      "removeStoredFiles",
+      "anonymize",
       "deleteStripeCustomer",
       "applePlan",
       "revokeApple",
-      "anonymize",
       "deleteAuthUser",
     ]);
   });
@@ -201,9 +207,11 @@ describe("runAccountDeletion ordering", () => {
       listPaymentIntentStatuses: async () => ["succeeded", "requires_capture"],
     });
     const result = await runAccountDeletion("DELETE", io);
-    expect(result.message).toBe(ACTIVE_ORDER_MESSAGE);
-    expect(result.code).toBe(ACTIVE_ORDER_CODE);
+    expect(result.message).toBe("A payment is still open. You can delete your account after it finishes.");
+    expect(result.status).toBe(409);
+    expect(result.code).toBe("payment_open");
     expect(steps).not.toContain("markDeletionPending");
+    expect(steps).not.toContain("removeStoredFiles");
     expect(steps).not.toContain("deleteStripeCustomer");
     expect(steps).not.toContain("anonymize");
   });
@@ -224,7 +232,7 @@ describe("runAccountDeletion ordering", () => {
 });
 
 describe("runAccountDeletion retry", () => {
-  it("does not anonymize or revoke Apple when Stripe refuses", async () => {
+  it("does not delete the login when Stripe refuses after the data is anonymized", async () => {
     const { io, steps } = recording({ deleteStripeCustomer: async () => "error" });
     const result = await runAccountDeletion("DELETE", io);
     expect(result).toEqual({
@@ -234,10 +242,8 @@ describe("runAccountDeletion retry", () => {
       message: STRIPE_RETRY_AFTER_PENDING_MESSAGE,
       nothingDeleted: false,
     });
-    expect(steps).toContain("markDeletionPending");
-    expect(steps.indexOf("markDeletionPending")).toBeLessThan(steps.indexOf("deleteStripeCustomer"));
-    expect(steps).not.toContain("applePlan");
-    expect(steps).not.toContain("anonymize");
+    expect(steps).toContain("anonymize");
+    expect(steps.indexOf("anonymize")).toBeLessThan(steps.indexOf("deleteStripeCustomer"));
     expect(steps).not.toContain("deleteAuthUser");
   });
 
@@ -251,22 +257,36 @@ describe("runAccountDeletion retry", () => {
     });
     expect((await runAccountDeletion("DELETE", io)).ok).toBe(false);
     expect((await runAccountDeletion("DELETE", io)).ok).toBe(true);
-    expect(steps.filter((step) => step === "anonymize")).toHaveLength(1);
+    expect(steps.filter((step) => step === "anonymize")).toHaveLength(2);
   });
 
-  it("does not delete the login when anonymizing throws after Stripe succeeded", async () => {
+  it("does not delete the login when anonymizing throws", async () => {
     const { io, steps } = recording({
       anonymize: async () => {
         throw new Error("db down");
       },
     });
     const result = await runAccountDeletion("DELETE", io);
-    expect(result.message).toBe(ANONYMIZE_FAILED_AFTER_STRIPE_MESSAGE);
+    expect(result.message).toBe(ANONYMIZE_FAILED_MESSAGE);
     expect(result.nothingDeleted).toBe(false);
+    expect(steps).not.toContain("deleteStripeCustomer");
     expect(steps).not.toContain("deleteAuthUser");
   });
 
-  it("retries after Stripe deleted the customer and the database step failed", async () => {
+  it("does not delete the login when photo removal throws", async () => {
+    const { io, steps } = recording({
+      removeStoredFiles: async () => {
+        throw new Error("storage down");
+      },
+    });
+    const result = await runAccountDeletion("DELETE", io);
+    expect(result.message).toBe("Photos could not be deleted. The login is still here. Try again.");
+    expect(steps).not.toContain("anonymize");
+    expect(steps).not.toContain("deleteStripeCustomer");
+    expect(steps).not.toContain("deleteAuthUser");
+  });
+
+  it("retries after the database step failed and Stripe has not been called yet", async () => {
     // resource_missing is what Stripe returns once the customer is already gone.
     expect(isStripeCustomerAlreadyGone({ code: "resource_missing", statusCode: 404 })).toBe(true);
 
@@ -289,12 +309,13 @@ describe("runAccountDeletion retry", () => {
     const first = await runAccountDeletion("DELETE", io);
     expect(first.ok).toBe(false);
     expect(first.nothingDeleted).toBe(false);
-    expect(first.message).toBe(ANONYMIZE_FAILED_AFTER_STRIPE_MESSAGE);
+    expect(first.message).toBe(ANONYMIZE_FAILED_MESSAGE);
+    expect(steps.filter((step) => step === "deleteStripeCustomer")).toHaveLength(0);
     expect(steps.filter((step) => step === "deleteAuthUser")).toHaveLength(0);
 
     const second = await runAccountDeletion("DELETE", io);
     expect(second).toEqual({ ok: true, status: 200 });
-    expect(stripeCalls).toBe(2);
+    expect(stripeCalls).toBe(1);
     expect(dbCalls).toBe(2);
     expect(steps.filter((step) => step === "anonymize")).toHaveLength(2);
     expect(steps.filter((step) => step === "deleteAuthUser")).toHaveLength(1);
@@ -320,7 +341,7 @@ describe("runAccountDeletion retry", () => {
     const result = await runAccountDeletion("DELETE", io);
     expect(result.message).toBe(ACTIVE_ORDER_MESSAGE);
     expect(result.code).toBe(ACTIVE_ORDER_CODE);
-    expect(steps).toContain("deleteStripeCustomer");
+    expect(steps).not.toContain("deleteStripeCustomer");
     expect(steps).not.toContain("deleteAuthUser");
   });
 
@@ -373,7 +394,8 @@ describe("Sign in with Apple during deletion", () => {
     const result = await runAccountDeletion("DELETE", io);
     expect(result.ok).toBe(true);
     expect(reasons).toEqual(["revoke_failed"]);
-    expect(steps.indexOf("revokeApple")).toBeLessThan(steps.indexOf("anonymize"));
+    expect(steps.indexOf("anonymize")).toBeLessThan(steps.indexOf("revokeApple"));
+    expect(steps.indexOf("revokeApple")).toBeLessThan(steps.indexOf("deleteAuthUser"));
   });
 
   it("skips Apple entirely for an email login", async () => {

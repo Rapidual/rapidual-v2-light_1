@@ -10,10 +10,11 @@
 -- While any order is active, deletion is refused. The only member-facing
 -- sentence is "We'll finish returning your bags first".
 --
--- Deletion is three steps. A small transaction marks profiles.deletion_pending_at
--- first, which refuses new laundry and retail bookings. Stripe customer delete
--- is next. Anonymize and the auth delete are last. A retry repeats whichever
--- step is not finished. resource_missing on the Stripe customer is success.
+-- Order: checks, deletion_pending, Storage API files (edge function only),
+-- anonymize, Stripe customer delete, auth user last. The Stripe customer id
+-- is copied to deletion_stripe_customers before anonymize clears the profile.
+-- resource_missing on the Stripe customer is success. SQL never deletes
+-- storage.objects; hosted rejects that. A raw auth delete leaves the files.
 --
 -- Once nothing is active, personal rows are deleted and order / payment / tax
 -- rows are anonymized in this transaction. Orders are not cascade-deleted.
@@ -29,8 +30,43 @@ alter table public.orders add column if not exists zip text;
 alter table public.retail_orders add column if not exists zip text;
 alter table public.profiles add column if not exists deletion_pending_at timestamptz;
 
+-- Server-only copy of the Stripe customer id. Anonymize clears the profile
+-- column before the customer is deleted, and a retry still needs the id.
+create table if not exists public.deletion_stripe_customers (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  stripe_customer_id text not null
+);
+alter table public.deletion_stripe_customers enable row level security;
+revoke all on table public.deletion_stripe_customers from public, anon, authenticated;
+grant select, insert, update, delete on table public.deletion_stripe_customers to service_role;
+
 comment on column public.profiles.deletion_pending_at is
-  'Set when account deletion has started. New bookings and PaymentSheet setup are refused until the login is gone.';
+  'Set when account deletion has started. New bookings and PaymentSheet setup are refused until the login is gone. Members cannot clear it.';
+
+revoke update (deletion_pending_at) on table public.profiles from public, anon, authenticated;
+grant update (deletion_pending_at) on table public.profiles to service_role;
+
+create or replace function public.protect_deletion_pending_at()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.deletion_pending_at is distinct from old.deletion_pending_at
+     and coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'Forbidden' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_protect_deletion_pending on public.profiles;
+create trigger profiles_protect_deletion_pending
+  before update of deletion_pending_at on public.profiles
+  for each row execute procedure public.protect_deletion_pending_at();
+
+revoke all on function public.protect_deletion_pending_at() from public, anon, authenticated, service_role;
 
 comment on column public.orders.zip is
   'Postal code kept for tax after account deletion. Street address is not stored on the order.';
@@ -204,56 +240,11 @@ begin
 end;
 $$;
 
--- Idempotent. Removes every custody-photo object tied to this member,
--- their orders, or their bags. Missing rows are a no-op so retries are safe.
-create or replace function public.delete_custody_storage(p_user uuid)
-returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if p_user is null then
-    return;
-  end if;
-
-  delete from storage.objects o
-  where o.bucket_id = 'custody-photos'
-    and (
-      o.owner = p_user
-      or o.name like p_user::text || '/%'
-      or o.name in (
-        select cp.storage_path
-        from public.custody_photos cp
-        join public.orders ord on ord.id = cp.order_id
-        where ord.user_id = p_user and cp.storage_path is not null
-        union
-        select c.photo_path
-        from public.claims c
-        where c.user_id = p_user and c.photo_path is not null
-        union
-        select s.proof_photo_path
-        from public.stops s
-        where s.proof_photo_path is not null
-          and (
-            s.order_id in (select id from public.orders where user_id = p_user)
-            or s.retail_order_id in (select id from public.retail_orders where user_id = p_user)
-          )
-      )
-      or exists (
-        select 1 from public.orders ord
-        where ord.user_id = p_user
-          and position(ord.id::text in o.name) > 0
-      )
-      or exists (
-        select 1 from public.bags b
-        join public.orders ord on ord.id = b.order_id
-        where ord.user_id = p_user
-          and position(b.id::text in o.name) > 0
-      )
-    );
-end;
-$$;
+-- Hosted Supabase rejects every DELETE on storage.objects
+-- (protect_objects_delete, BEFORE DELETE FOR EACH STATEMENT).
+-- Bucket files are removed only by the edge function's Storage API call.
+-- A raw auth delete scrubs photo rows and street text, and leaves the
+-- bucket objects for a later Storage API cleanup.
 
 create or replace function public.delete_custody_storage_for_auth_user()
 returns trigger
@@ -263,10 +254,8 @@ set search_path = public
 as $$
 begin
   -- Direct removal of the login must not leave photo rows or street text.
-  -- The self-serve path still refuses while an order is active; this only
-  -- runs once the auth row is actually being deleted.
-  perform public.delete_custody_storage(old.id);
-
+  -- Bucket bytes stay; the Storage API is the only delete that hosted
+  -- storage allows. This runs only when the auth row is actually deleted.
   delete from public.custody_photos cp
   using public.orders ord
   where cp.order_id = ord.id and ord.user_id = old.id;
@@ -312,8 +301,9 @@ create trigger on_auth_user_deleted_storage
   before delete on auth.users
   for each row execute procedure public.delete_custody_storage_for_auth_user();
 
--- Replace the member's name on driver-facing push and inbox copies.
--- No-op when push_dispatches has not been created yet (migration 0010).
+-- Replace this member's name on their own notification rows only.
+-- Word boundaries, so "Sam" does not rewrite "Samantha". No-op when
+-- push_dispatches has not been created yet (migration 0010).
 create or replace function public.purge_customer_name(p_user uuid)
 returns void
 language plpgsql
@@ -322,6 +312,7 @@ set search_path = public
 as $$
 declare
   v_name text;
+  v_pattern text;
 begin
   if p_user is null then
     return;
@@ -330,13 +321,14 @@ begin
   if v_name is null or v_name = '' or v_name ~ '["\\]' then
     return;
   end if;
+  v_pattern := '\m' || regexp_replace(v_name, '([\.\^\$\*\+\?\(\)\[\]\{\}\|\\])', '\\\1', 'g') || '\M';
 
   update public.notifications
   set
-    title = replace(title, v_name, 'Customer'),
-    body = replace(body, v_name, 'Customer')
-  where title like '%' || v_name || '%'
-     or body like '%' || v_name || '%';
+    title = case when btrim(title) = v_name then 'Customer' else regexp_replace(title, v_pattern, 'Customer', 'g') end,
+    body = case when btrim(body) = v_name then 'Customer' else regexp_replace(body, v_pattern, 'Customer', 'g') end
+  where user_id = p_user
+    and (title ~ v_pattern or body ~ v_pattern);
 
   if to_regclass('public.push_dispatches') is null then
     return;
@@ -349,25 +341,28 @@ begin
     execute $sql$
       update public.push_dispatches
       set
-        title = replace(title, $1, 'Customer'),
-        body = replace(body, $1, 'Customer'),
+        title = case when btrim(title) = $1 then 'Customer' else regexp_replace(title, $2, 'Customer', 'g') end,
+        body = case when btrim(body) = $1 then 'Customer' else regexp_replace(body, $2, 'Customer', 'g') end,
         facts = case
           when facts is null then null
-          else replace(facts::text, $1, 'Customer')::jsonb
+          else regexp_replace(facts::text, $2, 'Customer', 'g')::jsonb
         end
-      where coalesce(title, '') like '%' || $1 || '%'
-         or coalesce(body, '') like '%' || $1 || '%'
-         or coalesce(facts::text, '') like '%' || $1 || '%'
-    $sql$ using v_name;
+      where user_id = $3
+        and (
+          coalesce(title, '') ~ $2
+          or coalesce(body, '') ~ $2
+          or coalesce(facts::text, '') ~ $2
+        )
+    $sql$ using v_name, v_pattern, p_user;
   else
     execute $sql$
       update public.push_dispatches
       set
-        title = replace(title, $1, 'Customer'),
-        body = replace(body, $1, 'Customer')
-      where coalesce(title, '') like '%' || $1 || '%'
-         or coalesce(body, '') like '%' || $1 || '%'
-    $sql$ using v_name;
+        title = case when btrim(title) = $1 then 'Customer' else regexp_replace(title, $2, 'Customer', 'g') end,
+        body = case when btrim(body) = $1 then 'Customer' else regexp_replace(body, $2, 'Customer', 'g') end
+      where user_id = $3
+        and (coalesce(title, '') ~ $2 or coalesce(body, '') ~ $2)
+    $sql$ using v_name, v_pattern, p_user;
   end if;
 end;
 $$;
@@ -393,10 +388,10 @@ begin
 
   v_reason := public.account_deletion_block_reason(p_user);
   if v_reason is not null then
-    return jsonb_build_object('ok', false, 'blocked', true, 'message', v_reason);
+    raise exception '%', v_reason using errcode = 'P0001';
   end if;
 
-  -- Driver copies of this member's name live on the driver's notification
+  -- This member's own copies only. Driver rows that belong to someone else stay.
   -- rows, so they are not removed by deleting this member's own inbox.
   perform public.purge_customer_name(p_user);
 
@@ -427,9 +422,9 @@ begin
   ))
   where r.user_id = p_user and r.zip is null;
 
-  -- Photos first, while the paths are still on the rows. Idempotent.
-  perform public.delete_custody_storage(p_user);
-
+  -- Photo rows go away here. Bucket files are removed by the Storage API
+  -- before this function runs; a SQL delete of storage.objects is rejected
+  -- on hosted Supabase.
   delete from public.custody_photos cp
   using public.orders ord
   where cp.order_id = ord.id and ord.user_id = p_user;
@@ -560,6 +555,16 @@ begin
     return jsonb_build_object('ok', false, 'message', 'Profile not found');
   end if;
 
+  -- Keep the Stripe customer id after anonymize clears profiles.stripe_customer_id,
+  -- so a retry can still delete the customer. The first id wins.
+  insert into public.deletion_stripe_customers (user_id, stripe_customer_id)
+  select p.id, p.stripe_customer_id
+  from public.profiles p
+  where p.id = p_user
+    and p.stripe_customer_id is not null
+    and length(btrim(p.stripe_customer_id)) > 0
+  on conflict (user_id) do nothing;
+
   return jsonb_build_object('ok', true, 'pending_at', v_pending);
 end;
 $$;
@@ -606,7 +611,6 @@ create trigger retail_orders_reject_deletion_pending
 revoke all on function public.account_deletion_block_reason(uuid) from public, anon, authenticated;
 revoke all on function public.anonymize_deleted_account(uuid) from public, anon, authenticated;
 revoke all on function public.redact_optional_user_table(text, uuid) from public, anon, authenticated, service_role;
-revoke all on function public.delete_custody_storage(uuid) from public, anon, authenticated;
 revoke all on function public.delete_custody_storage_for_auth_user() from public, anon, authenticated, service_role;
 revoke all on function public.purge_customer_name(uuid) from public, anon, authenticated, service_role;
 revoke all on function public.begin_account_deletion(uuid) from public, anon, authenticated;
@@ -616,7 +620,6 @@ revoke all on function public.reject_booking_while_deletion_pending() from publi
 grant execute on function public.account_deletion_block_reason(uuid) to current_user;
 grant execute on function public.anonymize_deleted_account(uuid) to current_user;
 grant execute on function public.redact_optional_user_table(text, uuid) to current_user;
-grant execute on function public.delete_custody_storage(uuid) to current_user;
 grant execute on function public.delete_custody_storage_for_auth_user() to current_user;
 grant execute on function public.purge_customer_name(uuid) to current_user;
 grant execute on function public.begin_account_deletion(uuid) to current_user;
@@ -624,5 +627,4 @@ grant execute on function public.reject_booking_while_deletion_pending() to curr
 
 grant execute on function public.account_deletion_block_reason(uuid) to service_role;
 grant execute on function public.anonymize_deleted_account(uuid) to service_role;
-grant execute on function public.delete_custody_storage(uuid) to service_role;
 grant execute on function public.begin_account_deletion(uuid) to service_role;

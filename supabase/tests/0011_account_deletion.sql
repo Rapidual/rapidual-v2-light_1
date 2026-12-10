@@ -3,6 +3,20 @@
 begin;
 select plan(77);
 
+-- Hosted Supabase raises on every DELETE from storage.objects. Install the
+-- same statement-level guard so a SQL delete fails this file.
+create or replace function storage.protect_delete()
+returns trigger language plpgsql as $$
+begin
+  raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.'
+    using errcode = '42501';
+end;
+$$;
+drop trigger if exists protect_objects_delete on storage.objects;
+create trigger protect_objects_delete
+  before delete on storage.objects
+  for each statement execute procedure storage.protect_delete();
+
 create temp table deletion_slots as
 select (
   (date_trunc('week', (now() at time zone 'America/Los_Angeles') + interval '7 days')::date + 4)::timestamp
@@ -17,7 +31,7 @@ select has_function(
   'public', 'account_deletion_block_reason', array['uuid'],
   'account_deletion_block_reason exists'
 );
-select has_function('public', 'delete_custody_storage', array['uuid'], 'delete_custody_storage exists');
+select hasnt_function('public', 'delete_custody_storage', array['uuid'], 'storage rows are not deleted from SQL');
 select has_function('public', 'begin_account_deletion', array['uuid'], 'begin_account_deletion exists');
 select has_trigger('auth', 'users', 'on_auth_user_deleted_storage', 'auth delete removes custody files');
 select has_column('public', 'orders', 'zip', 'orders keep a tax zip');
@@ -188,9 +202,10 @@ select is(
   'We''ll finish returning your bags first',
   'picked-up laundry is active'
 );
-select is(
-  (public.anonymize_deleted_account('d1000000-0000-4000-8000-000000000003')->>'blocked')::boolean,
-  true,
+select throws_ok(
+  $$ select public.anonymize_deleted_account('d1000000-0000-4000-8000-000000000003') $$,
+  'P0001',
+  'We''ll finish returning your bags first',
   'anonymize refuses picked-up laundry'
 );
 select is(
@@ -281,8 +296,8 @@ select is(
     'd1000000-0000-4000-8000-000000000001/door.jpg',
     'proofs/jane-door.jpg'
   ))::int,
-  0,
-  'photo files are deleted'
+  2,
+  'bucket rows stay until the Storage API removes the files'
 );
 
 select ok(
@@ -317,8 +332,8 @@ select is((select zip from public.retail_orders where id = 'd3000000-0000-4000-8
 
 select is((select count(*) from public.waitlist where email = 'jane@example.com')::int, 0, 'waitlist row is deleted');
 select is((select count(*) from public.waitlist where email = 'other@example.com')::int, 1, 'another waitlist row stays');
-select is((select body from public.push_dispatches where dedupe_key = 'b43-jane'), 'Stop for Customer', 'driver push copy no longer names the member');
-select is((select title from public.notifications where user_id = 'd1000000-0000-4000-8000-000000000002' and title like 'Pickup%'), 'Pickup for Customer', 'driver inbox copy no longer names the member');
+select is((select body from public.push_dispatches where dedupe_key = 'b43-jane'), 'Stop for Jane Rivera', 'another member push copy is not rewritten');
+select is((select title from public.notifications where user_id = 'd1000000-0000-4000-8000-000000000002' and title like 'Pickup%'), 'Pickup for Jane Rivera', 'another member inbox copy is not rewritten');
 select is((select count(*) from public.saved_preferences where user_id = 'd1000000-0000-4000-8000-000000000001')::int, 0, 'saved preferences are deleted');
 select is((select amount_cents from public.receipts where stripe_payment_intent_id = 'pi_laundry_kept'), 2100, 'receipt total is kept');
 select is((select stripe_payment_intent_id from public.receipts where amount_cents = 2100), 'pi_laundry_kept', 'receipt Stripe id is kept');

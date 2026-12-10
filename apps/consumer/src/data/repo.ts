@@ -269,6 +269,7 @@ export async function deleteAccount(): Promise<{ ok: boolean; message?: string; 
     const { data, error } = await supabase.functions.invoke("delete-account", { body: { confirm: "DELETE" } });
     if (error) {
       const parsed = await readFunctionBody(error);
+      if (!parsed.message && !parsed.code) throw new Error(error.message || "No response");
       return {
         ok: false,
         message: parsed.message ?? error.message,
@@ -277,17 +278,18 @@ export async function deleteAccount(): Promise<{ ok: boolean; message?: string; 
       };
     }
     const body = data as { ok?: boolean; message?: string; code?: string; nothingDeleted?: boolean } | null;
-    if (!body || body.ok !== true) {
+    if (!body) throw new Error("No response");
+    if (body.ok !== true) {
       return {
         ok: false,
-        message: body?.message ?? "No response",
-        code: body?.code,
-        nothingDeleted: body?.nothingDeleted !== false,
+        message: body.message ?? "No response",
+        code: body.code,
+        nothingDeleted: body.nothingDeleted !== false,
       };
     }
     return { ok: true };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Failed", nothingDeleted: true };
+    throw e instanceof Error ? e : new Error("No response");
   }
 }
 
