@@ -36,7 +36,7 @@ values
   ('oc-tustin-legacy', 'OC · Tustin Legacy', 'Tustin', 4, 'laundry', '[]'),
   ('oc-newport-coast', 'OC · Newport Coast', 'Newport Beach', 5, 'dual', '[]'),
   ('oc-costamesa-westside', 'OC · Costa Mesa Westside', 'Costa Mesa', 1, 'dual', '[]'),
-  ('oc-huntington-beach', 'OC · Huntington Beach', 'Huntington Beach', 6, 'dual', '[]')
+  ('oc-huntington-beach', 'OC · Huntington Beach', 'Huntington Beach', 3, 'dual', '[]')
 on conflict (id) do nothing;
 
 insert into public.service_area_zips (zip, city, active, label, route_id) values
@@ -202,6 +202,13 @@ declare
   v_tod time;
   v_windows jsonb;
 begin
+  -- Touching updated_at (a driver stop write does this) is not a new booking.
+  if tg_op = 'UPDATE'
+     and new.address_id is not distinct from old.address_id
+     and new.scheduled_for is not distinct from old.scheduled_for then
+    return new;
+  end if;
+
   if new.address_id is null then
     if coalesce(auth.role(), '') in ('authenticated', 'anon') then
       raise exception 'A pickup address in the pilot service area is required' using errcode = '23514';
@@ -217,14 +224,6 @@ begin
      and v_owner is distinct from auth.uid()
      and not public.is_admin() then
     raise exception 'You can only book your own address' using errcode = '42501';
-  end if;
-
-  -- New bookings only. A later ZIP deactivation must not rewrite an order
-  -- that already has this address.
-  if tg_op = 'UPDATE' and new.address_id is not distinct from old.address_id then
-    if new.scheduled_for is not distinct from old.scheduled_for then
-      return new;
-    end if;
   end if;
 
   if not exists (
@@ -243,7 +242,8 @@ begin
     raise exception 'This ZIP is not on a route yet' using errcode = '23514';
   end if;
 
-  -- 0005 copies orders.route_id onto the laundry stops. Set it here.
+  -- orders are laundry. 0005 copies orders.route_id onto the laundry stops.
+  -- Retail uses enforce_retail_service_area and does not use this day gate.
   new.route_id := v_route;
 
   select value -> 'windows' into v_windows
@@ -276,10 +276,87 @@ create trigger orders_require_service_area
   before insert or update on public.orders
   for each row execute procedure public.enforce_order_service_area();
 
--- B-55: do not re-check the pilot list on stop writes. Deactivating a ZIP
--- blocks new orders only. Stops already created keep moving.
+-- Retail is same-day on any weekday. The ZIP must be in the pilot.
+-- The weekday is never consulted here.
+create or replace function public.enforce_retail_service_area()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_route text;
+begin
+  if tg_op = 'UPDATE' and new.user_id is not distinct from old.user_id then
+    return new;
+  end if;
+
+  select z.route_id into v_route
+  from public.addresses a
+  join public.service_area_zips z on z.zip = a.zip and z.active
+  where a.user_id = new.user_id
+  order by a.created_at
+  limit 1;
+
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') and v_route is null then
+    raise exception 'This address is not in the Rapidual service area' using errcode = '23514';
+  end if;
+
+  if v_route is not null then
+    new.route_id := v_route;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists retail_orders_require_service_area on public.retail_orders;
+create trigger retail_orders_require_service_area
+  before insert or update on public.retail_orders
+  for each row execute procedure public.enforce_retail_service_area();
+
+-- New retail stops check the customer's ZIP only. Laundry day and hours
+-- were already checked on the order. Updates never re-check, so turning a
+-- ZIP off does not freeze a stop that is already on the road.
+create or replace function public.enforce_stop_service_area()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_zip text;
+begin
+  if tg_op = 'UPDATE' then
+    return new;
+  end if;
+
+  if new.kind in ('laundry_pickup', 'laundry_return') or new.retail_order_id is null then
+    return new;
+  end if;
+
+  select a.zip into v_zip
+  from public.retail_orders ro
+  join public.addresses a on a.user_id = ro.user_id
+  where ro.id = new.retail_order_id
+  order by a.created_at
+  limit 1;
+
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') and (
+    v_zip is null or not exists (
+      select 1 from public.service_area_zips z where z.zip = v_zip and z.active
+    )
+  ) then
+    raise exception 'Stop address is outside the pilot service area' using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$$;
+
 drop trigger if exists stops_require_service_area on public.stops;
-drop function if exists public.enforce_stop_service_area();
+create trigger stops_require_service_area
+  before insert or update on public.stops
+  for each row execute procedure public.enforce_stop_service_area();
 
 -- ── Read API. The table decides, not the client constant. ──
 create or replace function public.check_service_area(

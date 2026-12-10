@@ -1,7 +1,7 @@
 -- pgTAP for the pilot ZIP gate. Local database only.
 
 begin;
-select plan(25);
+select plan(28);
 
 select ok(
   (select pg_get_constraintdef(oid) from pg_constraint where conname = 'addresses_zip_format')
@@ -166,8 +166,29 @@ select throws_ok(
      from public.addresses where line1 = '1 Pilot 92618' $$,
   '23514',
   'That pickup day is not on this route',
-  'a scheduled_for off the route day is rejected'
+  'a laundry order on a non-service day is rejected'
 );
+
+select lives_ok(
+  $$ insert into public.addresses (user_id, label, line1, city, state, zip, lat, lng, verified_source)
+     values (auth.uid(), 'Home', '1 HB St', 'Huntington Beach', 'CA', '92649', 33.66, -117.99, 'mapbox_search') $$,
+  'Huntington Beach can be saved'
+);
+
+select lives_ok(
+  $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
+     select auth.uid(), id, '2026-08-05T15:00:00Z', 1
+     from public.addresses where line1 = '1 HB St' $$,
+  'an HB laundry order on Wednesday is accepted'
+);
+
+reset role;
+select lives_ok(
+  $$ insert into public.retail_orders (user_id, status, subtotal_cents, created_at)
+     values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'paid', 1000, '2026-08-05T15:00:00Z') $$,
+  'a retail order on a non-service day is accepted'
+);
+set local role authenticated;
 
 select is(
   (select s.lat = a.lat and s.lng = a.lng
@@ -213,6 +234,7 @@ select throws_ok(
 );
 
 reset role;
+select id as pilot_address from public.addresses where line1 = '1 Pilot 92618' \gset
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -231,9 +253,7 @@ select set_config('request.jwt.claim.role', 'authenticated', true) as role \gset
 set local role authenticated;
 
 select throws_ok(
-  $$ insert into public.orders (user_id, address_id, scheduled_for, bag_count)
-     select auth.uid(), id, '2026-08-04T15:00:00Z', 1
-     from public.addresses where line1 = '1 Pilot 92618' $$,
+  'insert into public.orders (user_id, address_id, scheduled_for, bag_count) values (''bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'', ' || :'pilot_address' || '::uuid, ''2026-08-04T15:00:00Z'', 1)',
   '42501',
   'You can only book your own address',
   'an order cannot use another member address'

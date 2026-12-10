@@ -24,10 +24,12 @@ drop index if exists public.orders_address_id_idx;
 drop policy if exists "book own address" on public.orders;
 
 drop trigger if exists orders_require_service_area on public.orders;
+drop trigger if exists retail_orders_require_service_area on public.retail_orders;
 drop trigger if exists stops_require_service_area on public.stops;
 drop trigger if exists addresses_enforce_service_area on public.addresses;
 
 drop function if exists public.enforce_order_service_area();
+drop function if exists public.enforce_retail_service_area();
 drop function if exists public.enforce_stop_service_area();
 drop function if exists public.enforce_address_service_area();
 drop function if exists public.join_waitlist(text, text, text, text, double precision, double precision);
@@ -48,5 +50,6 @@ drop table if exists public.waitlist;
 drop table if exists public.app_settings;
 drop table if exists public.service_area_zips;
 
--- oc-huntington-beach stays. Orders may reference it, and the other route
--- rows are shared with seed.sql.
+-- oc-huntington-beach stays (Wednesday, dual). Orders may reference it.
+-- Santa Ana and Tustin stay as well, with no pilot ZIPs. Their rows are
+-- shared with seed.sql.
