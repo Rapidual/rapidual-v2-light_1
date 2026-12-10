@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
+import { unregisterCurrentPushToken } from "./push";
 import { supabase } from "./supabase";
 
 // Dismisses the in-app browser automatically once auth completes.
@@ -63,6 +64,7 @@ export async function signInWithGoogle() {
 }
 
 export async function signOut() {
+  await unregisterCurrentPushToken();
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }

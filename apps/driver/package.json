@@ -28,6 +28,7 @@
     "expo-image": "~56.0.10",
     "expo-image-picker": "~56.0.16",
     "expo-location": "~56.0.16",
+    "expo-notifications": "~56.0.16",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.85.3",

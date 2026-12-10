@@ -11,6 +11,7 @@ import { initMonitoring } from "@/lib/monitoring";
 import { useLiveHydration } from "@/lib/hydrate";
 import { useSession } from "@/store/session";
 import { StripeGate } from "@/components/StripeGate";
+import { usePushRegistration } from "@/lib/push";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -56,6 +57,7 @@ export default function RootLayout() {
   useAuthBootstrap();
   useLiveHydration();
   useProtectedRoute();
+  usePushRegistration();
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.navy900 }}>
@@ -73,6 +75,7 @@ export default function RootLayout() {
           <Stack.Screen name="wardrobe" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="schedule" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="track" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="orders/[orderId]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="rewards" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="refer" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="link-accounts" options={{ animation: "slide_from_right" }} />

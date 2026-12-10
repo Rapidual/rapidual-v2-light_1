@@ -1,32 +1,303 @@
 import { adminClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import {
+  countDeliveredTickets,
+  credentialsMissing,
+  deliveryPlan,
+  expoPushMessages,
+  pushDataUrl,
+  readExpoTickets,
+  tokensToPrune,
+} from "../_shared/pushPlan.ts";
 
-// Sends a push to all of a user's devices via Expo's push API and mirrors it
-// into the in-app inbox. Call it from other functions, a DB webhook, or ops
-// tooling with the service-role key. Requires PUSH_FN_SECRET so the anon key
-// alone can't spam users.
+// Sends a push to a user's devices via Expo and mirrors it into the in-app inbox.
+// Call it from the status trigger (pg_net), another function, or ops tooling.
+// Requires PUSH_FN_SECRET so the anon key alone can't spam users.
+//
+// Tokens are checked before any inbox insert. A dedupeKey is claimed in
+// push_dispatches so a retry does not add a second inbox row or a second push
+// after Expo accepted the first one. DeviceNotRegistered tokens are deleted.
+
+const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+const STALE_ATTEMPT_MS = 2 * 60 * 1000;
+
+interface PushRequest {
+  userId: string;
+  title: string;
+  body: string;
+  icon: string;
+  dedupeKey: string | null;
+  url: string | null;
+}
+
+interface DispatchRow {
+  dedupe_key: string;
+  url: string | null;
+  inbox_at: string | null;
+  push_attempted_at: string | null;
+  delivered_at: string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function readRequest(payload: unknown): PushRequest | null {
+  if (!isRecord(payload)) return null;
+  const { userId, title, body, icon, dedupeKey, url } = payload;
+  if (typeof userId !== "string" || userId.length === 0) return null;
+  if (typeof title !== "string" || title.length === 0) return null;
+  if (typeof body !== "string" || body.length === 0) return null;
+  if (icon != null && typeof icon !== "string") return null;
+  if (dedupeKey != null && typeof dedupeKey !== "string") return null;
+  if (url != null && typeof url !== "string") return null;
+  return {
+    userId,
+    title,
+    body,
+    icon: typeof icon === "string" && icon.length > 0 ? icon : "notifications",
+    dedupeKey: typeof dedupeKey === "string" && dedupeKey.length > 0 ? dedupeKey : null,
+    url: pushDataUrl(typeof url === "string" ? url : null),
+  };
+}
+
+function tokenOf(row: unknown): string | null {
+  if (!isRecord(row)) return null;
+  return typeof row.token === "string" && row.token.length > 0 ? row.token : null;
+}
+
+function asDispatch(row: unknown): DispatchRow | null {
+  if (!isRecord(row) || typeof row.dedupe_key !== "string") return null;
+  return {
+    dedupe_key: row.dedupe_key,
+    url: pushDataUrl(typeof row.url === "string" ? row.url : null),
+    inbox_at: typeof row.inbox_at === "string" ? row.inbox_at : null,
+    push_attempted_at: typeof row.push_attempted_at === "string" ? row.push_attempted_at : null,
+    delivered_at: typeof row.delivered_at === "string" ? row.delivered_at : null,
+  };
+}
+
+function attemptIsFresh(row: DispatchRow): boolean {
+  if (!row.push_attempted_at) return false;
+  const at = Date.parse(row.push_attempted_at);
+  if (Number.isNaN(at)) return true;
+  return Date.now() - at < STALE_ATTEMPT_MS;
+}
+
+async function loadTokens(userId: string): Promise<{ tokens: string[] } | { error: string }> {
+  const { data, error } = await adminClient.from("push_tokens").select("token").eq("user_id", userId);
+  if (error) return { error: error.message };
+  const tokens: string[] = [];
+  for (const row of data ?? []) {
+    const token = tokenOf(row);
+    if (token) tokens.push(token);
+  }
+  return { tokens };
+}
+
+async function ensureDispatch(req: PushRequest): Promise<DispatchRow | { error: string }> {
+  if (!req.dedupeKey) return { error: "dedupeKey required" };
+  const inserted = await adminClient
+    .from("push_dispatches")
+    .insert({
+      dedupe_key: req.dedupeKey,
+      user_id: req.userId,
+      title: req.title,
+      body: req.body,
+      icon: req.icon,
+      url: req.url,
+    })
+    .select("dedupe_key, url, inbox_at, push_attempted_at, delivered_at")
+    .maybeSingle();
+
+  if (!inserted.error && inserted.data) {
+    const row = asDispatch(inserted.data);
+    if (row) return row;
+  }
+  if (inserted.error && inserted.error.code !== "23505") return { error: inserted.error.message };
+
+  const existing = await adminClient
+    .from("push_dispatches")
+    .select("dedupe_key, url, inbox_at, push_attempted_at, delivered_at")
+    .eq("dedupe_key", req.dedupeKey)
+    .maybeSingle();
+  if (existing.error) return { error: existing.error.message };
+  const row = asDispatch(existing.data);
+  return row ?? { error: "Missing dispatch" };
+}
+
+async function claimAttempt(dedupeKey: string, staleBefore: string): Promise<"claimed" | "deduped" | { error: string }> {
+  const now = new Date().toISOString();
+  const first = await adminClient
+    .from("push_dispatches")
+    .update({ push_attempted_at: now })
+    .eq("dedupe_key", dedupeKey)
+    .is("delivered_at", null)
+    .is("push_attempted_at", null)
+    .select("dedupe_key");
+  if (first.error) return { error: first.error.message };
+  if ((first.data ?? []).length > 0) return "claimed";
+
+  const stale = await adminClient
+    .from("push_dispatches")
+    .update({ push_attempted_at: now })
+    .eq("dedupe_key", dedupeKey)
+    .is("delivered_at", null)
+    .lt("push_attempted_at", staleBefore)
+    .select("dedupe_key");
+  if (stale.error) return { error: stale.error.message };
+  if ((stale.data ?? []).length > 0) return "claimed";
+  return "deduped";
+}
+
+async function releaseAttempt(dedupeKey: string): Promise<void> {
+  await adminClient
+    .from("push_dispatches")
+    .update({ push_attempted_at: null })
+    .eq("dedupe_key", dedupeKey)
+    .is("delivered_at", null);
+}
+
+async function insertInbox(req: PushRequest): Promise<{ ok: true } | { error: string }> {
+  const { error } = await adminClient.from("notifications").insert({
+    user_id: req.userId,
+    title: req.title,
+    body: req.body,
+    icon: req.icon,
+    dedupe_key: req.dedupeKey,
+  });
+  if (error) return { error: error.message };
+  if (req.dedupeKey) {
+    await adminClient
+      .from("push_dispatches")
+      .update({ inbox_at: new Date().toISOString() })
+      .eq("dedupe_key", req.dedupeKey)
+      .is("inbox_at", null);
+  }
+  return { ok: true };
+}
+
+async function sendAndPrune(
+  tokens: string[],
+  req: PushRequest,
+): Promise<
+  | { ok: true; delivered: number; pruned: number; expo: unknown; credentials: boolean }
+  | { error: string; expo?: unknown }
+> {
+  let res: Response;
+  try {
+    res = await fetch(EXPO_PUSH_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(expoPushMessages(tokens, req.title, req.body, req.url)),
+    });
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Expo push failed" };
+  }
+
+  const expo: unknown = await res.json().catch(() => null);
+  if (!res.ok) return { error: "Expo push failed", expo };
+
+  const tickets = readExpoTickets(expo);
+  // No APNs/FCM key yet. Leave the dedupe open and do not drop the device token.
+  if (credentialsMissing(tickets)) {
+    return { ok: true, delivered: 0, pruned: 0, expo, credentials: true };
+  }
+  const pruned = tokensToPrune(tokens, tickets);
+  if (pruned.length > 0) {
+    await adminClient.from("push_tokens").delete().in("token", pruned);
+  }
+  return { ok: true, delivered: countDeliveredTickets(tickets), pruned: pruned.length, expo, credentials: false };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    if (req.headers.get("x-push-secret") !== Deno.env.get("PUSH_FN_SECRET"))
+    const secret = Deno.env.get("PUSH_FN_SECRET");
+    if (!secret || req.headers.get("x-push-secret") !== secret) {
       return json({ ok: false, message: "Forbidden" }, 403);
+    }
 
-    const { userId, title, body, icon } = await req.json();
-    if (!userId || !title || !body) return json({ ok: false, message: "userId, title, body required" }, 400);
+    const parsed = readRequest(await req.json().catch(() => null));
+    if (!parsed) return json({ ok: false, message: "userId, title, body required" }, 400);
 
-    // Mirror into the in-app inbox regardless of device reachability.
-    await adminClient.from("notifications").insert({ user_id: userId, title, body, icon: icon ?? "notifications" });
+    const loaded = await loadTokens(parsed.userId);
+    if ("error" in loaded) return json({ ok: false, message: loaded.error }, 500);
 
-    const { data: tokens } = await adminClient.from("push_tokens").select("token").eq("user_id", userId);
-    if (!tokens || tokens.length === 0) return json({ ok: true, delivered: 0, note: "No registered devices" });
+    if (!parsed.dedupeKey) {
+      const plan = deliveryPlan({ alreadyAttempted: false, tokenCount: loaded.tokens.length, inboxRecorded: false });
+      if (plan.action === "no_devices") {
+        return json({ ok: true, delivered: 0, inbox: false, note: "No registered devices" });
+      }
+      const inbox = await insertInbox(parsed);
+      if ("error" in inbox) return json({ ok: false, message: inbox.error }, 500);
+      const sent = await sendAndPrune(loaded.tokens, parsed);
+      if ("error" in sent) return json({ ok: false, message: sent.error, expo: sent.expo ?? null }, 502);
+      if (sent.credentials) {
+        return json({ ok: true, delivered: 0, pruned: 0, inbox: true, deduped: false, note: "Push credentials are not configured", expo: sent.expo });
+      }
+      return json({ ok: true, delivered: sent.delivered, pruned: sent.pruned, inbox: true, deduped: false, expo: sent.expo });
+    }
 
-    const res = await fetch("https://exp.host/--/api/v2/push/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(tokens.map((t) => ({ to: t.token, title, body, sound: "default" }))),
+    const dispatch = await ensureDispatch(parsed);
+    if ("error" in dispatch) return json({ ok: false, message: dispatch.error }, 500);
+
+    parsed.url = parsed.url ?? dispatch.url;
+    const plan = deliveryPlan({
+      alreadyAttempted: dispatch.delivered_at != null || attemptIsFresh(dispatch),
+      tokenCount: loaded.tokens.length,
+      inboxRecorded: dispatch.inbox_at != null,
     });
-    const out = await res.json();
-    return json({ ok: true, delivered: tokens.length, expo: out });
+    if (plan.action === "deduped") return json({ ok: true, deduped: true, delivered: 0 });
+    if (plan.action === "no_devices") {
+      return json({ ok: true, delivered: 0, inbox: false, note: "No registered devices" });
+    }
+
+    const staleBefore = new Date(Date.now() - STALE_ATTEMPT_MS).toISOString();
+    const claim = await claimAttempt(parsed.dedupeKey, staleBefore);
+    if (typeof claim !== "string") return json({ ok: false, message: claim.error }, 500);
+    if (claim === "deduped") return json({ ok: true, deduped: true, delivered: 0 });
+
+    if (plan.insertInbox) {
+      const inbox = await insertInbox(parsed);
+      if ("error" in inbox) {
+        await releaseAttempt(parsed.dedupeKey);
+        return json({ ok: false, message: inbox.error }, 500);
+      }
+    }
+
+    const sent = await sendAndPrune(loaded.tokens, parsed);
+    if ("error" in sent) {
+      await releaseAttempt(parsed.dedupeKey);
+      return json({ ok: false, message: sent.error, expo: sent.expo ?? null }, 502);
+    }
+    if (sent.credentials) {
+      // The device token is still valid. A later call can deliver once a key exists.
+      await releaseAttempt(parsed.dedupeKey);
+      return json({
+        ok: true,
+        delivered: 0,
+        pruned: 0,
+        inbox: plan.insertInbox,
+        deduped: false,
+        note: "Push credentials are not configured",
+        expo: sent.expo,
+      });
+    }
+
+    await adminClient
+      .from("push_dispatches")
+      .update({ delivered_at: new Date().toISOString() })
+      .eq("dedupe_key", parsed.dedupeKey);
+
+    return json({
+      ok: true,
+      delivered: sent.delivered,
+      pruned: sent.pruned,
+      inbox: plan.insertInbox,
+      deduped: false,
+      expo: sent.expo,
+    });
   } catch (e) {
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }

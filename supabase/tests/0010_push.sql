@@ -1,0 +1,297 @@
+-- pgTAP for migration 0010. Local database only (`supabase test db --local`).
+
+begin;
+select plan(32);
+
+select ok(
+  (select c.relrowsecurity
+   from pg_class c
+   join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = 'push_dispatches'),
+  'push_dispatches enables row level security'
+);
+
+select is(
+  (select count(*)::int from pg_policies where schemaname = 'public' and tablename = 'push_dispatches'),
+  0,
+  'push_dispatches has no client policies'
+);
+
+select ok(
+  not has_table_privilege('authenticated', 'public.push_dispatches', 'select'),
+  'authenticated cannot read push_dispatches'
+);
+select ok(
+  not has_table_privilege('anon', 'public.push_dispatches', 'insert'),
+  'anon cannot insert push_dispatches'
+);
+select ok(
+  has_table_privilege('service_role', 'public.push_dispatches', 'select'),
+  'service role can read push_dispatches'
+);
+select ok(
+  has_table_privilege('service_role', 'public.push_dispatches', 'update'),
+  'service role can update push_dispatches'
+);
+
+select ok(
+  not has_schema_privilege('authenticated', 'private', 'usage'),
+  'authenticated cannot use the private schema'
+);
+select ok(
+  not has_table_privilege('authenticated', 'private.push_dispatch', 'select'),
+  'authenticated cannot read the push URL or secret'
+);
+
+select ok(
+  not has_function_privilege('authenticated', 'public.dispatch_push(uuid,text,text,text,text,text)', 'execute'),
+  'authenticated cannot call dispatch_push'
+);
+select ok(
+  not has_function_privilege('anon', 'public.dispatch_push(uuid,text,text,text,text,text)', 'execute'),
+  'anon cannot call dispatch_push'
+);
+select ok(
+  not has_function_privilege('authenticated', 'public.enqueue_laundry_status_push()', 'execute'),
+  'authenticated cannot call the laundry trigger function'
+);
+
+select has_column('public', 'notifications', 'dedupe_key', 'inbox rows can record the dedupe key');
+select ok(
+  exists (
+    select 1 from pg_indexes
+    where schemaname = 'public' and indexname = 'push_dispatches_user_idx'
+  ),
+  'push_dispatches.user_id is indexed'
+);
+
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, email_change, email_change_token_new, recovery_token,
+  is_sso_user, is_anonymous
+) values
+  ('00000000-0000-0000-0000-000000000000', 'c3111111-1111-4111-8111-111111111111', 'authenticated', 'authenticated', 'push-member@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Alex Member"}', now(), now(), '', '', '', '', false, false),
+  ('00000000-0000-0000-0000-000000000000', 'c3222222-2222-4222-8222-222222222222', 'authenticated', 'authenticated', 'push-driver-1@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Driver One"}', now(), now(), '', '', '', '', false, false),
+  ('00000000-0000-0000-0000-000000000000', 'c3333333-3333-4333-8333-333333333333', 'authenticated', 'authenticated', 'push-driver-2@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Driver Two"}', now(), now(), '', '', '', '', false, false);
+
+update public.profiles set is_driver = true
+where id in ('c3222222-2222-4222-8222-222222222222', 'c3333333-3333-4333-8333-333333333333');
+
+insert into public.orders (id, user_id, stage, bag_count, estimated_bag_count, scheduled_for)
+values (
+  'd3111111-1111-4111-8111-111111111111',
+  'c3111111-1111-4111-8111-111111111111',
+  'scheduled',
+  1,
+  1,
+  '2026-07-01T18:00:00Z'
+);
+
+select is(
+  (select count(*)::int from public.push_dispatches where dedupe_key like 'laundry:d3111111-1111-4111-8111-111111111111:%'),
+  0,
+  'scheduling an order does not send a status push'
+);
+
+update public.bags set custody = 'picked_up' where order_id = 'd3111111-1111-4111-8111-111111111111';
+
+select is(
+  (select stage::text from public.orders where id = 'd3111111-1111-4111-8111-111111111111'),
+  'picked_up',
+  'the last scanned bag moves the order to picked up'
+);
+select is(
+  (select title || '|' || body || '|' || icon || '|' || url
+   from public.push_dispatches
+   where dedupe_key = 'laundry:d3111111-1111-4111-8111-111111111111:pickup_completed'),
+  'Pickup complete|We have your laundry. It is on the way to WashHQ.|checkmark-circle|/orders/d3111111-1111-4111-8111-111111111111',
+  'pickup completed copy and order link'
+);
+
+update public.bags set custody = 'at_washhq' where order_id = 'd3111111-1111-4111-8111-111111111111';
+update public.bags set custody = 'counted' where order_id = 'd3111111-1111-4111-8111-111111111111';
+update public.bags set custody = 'washing' where order_id = 'd3111111-1111-4111-8111-111111111111';
+update public.bags set custody = 'ready' where order_id = 'd3111111-1111-4111-8111-111111111111';
+
+select is(
+  (select count(*)::int from public.push_dispatches where dedupe_key like 'laundry:d3111111-1111-4111-8111-111111111111:%'),
+  1,
+  'plant stages do not send another status push'
+);
+
+update public.bags set custody = 'out_for_delivery' where order_id = 'd3111111-1111-4111-8111-111111111111';
+
+select is(
+  (select title || '|' || body || '|' || icon || '|' || url
+   from public.push_dispatches
+   where dedupe_key = 'laundry:d3111111-1111-4111-8111-111111111111:out_for_delivery'),
+  'Out for delivery|Your laundry is on the way back to you.|car|/orders/d3111111-1111-4111-8111-111111111111',
+  'laundry out for delivery copy and order link'
+);
+
+update public.bags set custody = 'delivered' where order_id = 'd3111111-1111-4111-8111-111111111111';
+
+select is(
+  (select stage::text from public.orders where id = 'd3111111-1111-4111-8111-111111111111'),
+  'delivered',
+  'delivered custody closes the order'
+);
+select is(
+  (select title || '|' || body || '|' || icon || '|' || url
+   from public.push_dispatches
+   where dedupe_key = 'laundry:d3111111-1111-4111-8111-111111111111:delivered'),
+  'Delivered|Your laundry was dropped off.|home|/orders/d3111111-1111-4111-8111-111111111111',
+  'laundry delivered copy and order link'
+);
+
+select public.dispatch_push(
+  'c3111111-1111-4111-8111-111111111111',
+  'laundry:d3111111-1111-4111-8111-111111111111:delivered',
+  'Delivered',
+  'Your laundry was dropped off.',
+  'home',
+  '/orders/d3111111-1111-4111-8111-111111111111'
+);
+update public.bags set custody = 'delivered' where order_id = 'd3111111-1111-4111-8111-111111111111';
+
+select is(
+  (select count(*)::int from public.push_dispatches where dedupe_key like 'laundry:d3111111-1111-4111-8111-111111111111:%'),
+  3,
+  'each laundry status push is recorded once'
+);
+
+-- Driver assignment is the assigned_driver_id change on a stop.
+update public.stops set
+  assigned_driver_id = 'c3222222-2222-4222-8222-222222222222',
+  customer_name = 'Alex Member',
+  service_date = '2026-07-01',
+  seq = 1
+where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup';
+
+select is(
+  (select title || '|' || body || '|' || icon || '|' || url
+   from public.push_dispatches
+   where dedupe_key = 'assign:' || (
+     select id::text from public.stops
+     where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup'
+   ) || ':c3222222-2222-4222-8222-222222222222'),
+  'New stop assigned|Laundry pickup for Alex Member on Jul 1.|map|/stop/' || (
+     select id::text from public.stops
+     where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup'
+   ),
+  'new stop assignment copy and stop link'
+);
+
+update public.stops set notes = 'gate code'
+where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup';
+
+select is(
+  (select count(*)::int from public.push_dispatches where dedupe_key like 'assign:%:c3222222-2222-4222-8222-222222222222'),
+  1,
+  'saving a stop without changing the driver does not send again'
+);
+
+update public.stops set
+  assigned_driver_id = 'c3333333-3333-4333-8333-333333333333',
+  seq = 1
+where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup';
+
+select is(
+  (select count(*)::int from public.push_dispatches
+   where dedupe_key like 'assign:' || (
+     select id::text from public.stops
+     where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup'
+   ) || ':%'),
+  2,
+  'a different driver gets their own assignment push'
+);
+
+update public.stops set
+  assigned_driver_id = 'c3222222-2222-4222-8222-222222222222',
+  seq = 1
+where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup';
+
+select is(
+  (select count(*)::int from public.push_dispatches
+   where dedupe_key like 'assign:' || (
+     select id::text from public.stops
+     where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup'
+   ) || ':%'),
+  2,
+  'giving the stop back to the first driver does not duplicate their push'
+);
+
+insert into public.retail_orders (id, user_id, status, subtotal_cents)
+values ('d3222222-2222-4222-8222-222222222222', 'c3111111-1111-4111-8111-111111111111', 'paid', 1800);
+
+select is(
+  (select count(*)::int from public.push_dispatches where dedupe_key like 'retail:d3222222-2222-4222-8222-222222222222:%'),
+  0,
+  'a paid retail order does not push until the status changes'
+);
+
+insert into public.stops (
+  service_date, seq, kind, status, assigned_driver_id, retail_order_id, retailer_id,
+  customer_name, address_line, lat, lng
+) values (
+  '2026-07-02', 1, 'retail_store_pickup', 'pending', 'c3222222-2222-4222-8222-222222222222',
+  'd3222222-2222-4222-8222-222222222222', 'cvs',
+  'CVS', '1201 N Tustin Ave', 33.755, -117.835
+);
+
+select is(
+  (select body || '|' || url from public.push_dispatches
+   where user_id = 'c3222222-2222-4222-8222-222222222222'
+     and dedupe_key like 'assign:%:c3222222-2222-4222-8222-222222222222'
+     and body like 'Retail store pickup%'),
+  'Retail store pickup for CVS on Jul 2.|/stop/' || (
+    select id::text from public.stops
+    where retail_order_id = 'd3222222-2222-4222-8222-222222222222' and kind = 'retail_store_pickup'
+  ),
+  'inserting an assigned store pickup notifies the driver'
+);
+
+update public.stops set status = 'completed'
+where retail_order_id = 'd3222222-2222-4222-8222-222222222222' and kind = 'retail_store_pickup';
+
+select is(
+  (select status from public.retail_orders where id = 'd3222222-2222-4222-8222-222222222222'),
+  'out_for_delivery',
+  'completing the store pickup marks the order out for delivery'
+);
+select is(
+  (select title || '|' || body || '|' || icon || '|' || url
+   from public.push_dispatches
+   where dedupe_key = 'retail:d3222222-2222-4222-8222-222222222222:out_for_delivery'),
+  'Out for delivery|Your order is on the way.|car|/orders/d3222222-2222-4222-8222-222222222222',
+  'retail out for delivery copy and order link'
+);
+
+update public.stops set status = 'completed'
+where retail_order_id = 'd3222222-2222-4222-8222-222222222222' and kind = 'retail_dropoff';
+
+select is(
+  (select status from public.retail_orders where id = 'd3222222-2222-4222-8222-222222222222'),
+  'delivered',
+  'completing the drop-off marks the order delivered'
+);
+select is(
+  (select title || '|' || body || '|' || icon || '|' || url
+   from public.push_dispatches
+   where dedupe_key = 'retail:d3222222-2222-4222-8222-222222222222:delivered'),
+  'Delivered|Your order was dropped off.|home|/orders/d3222222-2222-4222-8222-222222222222',
+  'retail delivered copy and order link'
+);
+
+update public.retail_orders set status = 'out_for_delivery'
+where id = 'd3222222-2222-4222-8222-222222222222';
+
+select is(
+  (select count(*)::int from public.push_dispatches where dedupe_key like 'retail:d3222222-2222-4222-8222-222222222222:%'),
+  2,
+  'repeating a retail status does not send that push again'
+);
+
+select * from finish();
+rollback;
