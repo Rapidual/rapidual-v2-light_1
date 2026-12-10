@@ -5,3 +5,4 @@ export { Button } from "./Button";
 export { Badge } from "./Badge";
 export { Input } from "./Input";
 export { Divider } from "./Divider";
+export { lightColors, darkColors, useThemeColors, type ThemeColors } from "./theme/tokens";

@@ -8,36 +8,22 @@ import {
   type Order,
   type OrderStage,
 } from "@rapidual/shared";
-import { OC_ROUTES } from "@/mock/routes";
-import { pointAlongPath } from "@/components/map/geo";
 import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Tracks an order. Prefers a **live** driver position broadcast by the driver
- * app over the route channel; falls back to a local simulation so the map is
- * alive even when no driver is online. Also subscribes to order stage changes.
+ * Tracks an order from the driver location broadcast and order stage changes.
+ * There is no client-side route polyline and no simulated driver position.
  */
 export function useTrackedOrder(initial: Order) {
   const [order, setOrder] = useState<Order>(initial);
   useEffect(() => {
     setOrder(initial);
   }, [initial]);
-  const [t, setT] = useState(0.18);
   const [live, setLive] = useState<DriverLocationPayload | null>(null);
-
-  const route = OC_ROUTES.find((r) => r.id === order.routeId);
-  const path = useMemo(() => route?.path ?? [], [route]);
-
-  // Local driver-motion simulation (fallback).
-  useEffect(() => {
-    const id = setInterval(() => {
-      setT((prev) => (prev >= 0.97 ? 0.97 : Number((prev + 0.015).toFixed(3))));
-    }, 1200);
-    return () => clearInterval(id);
-  }, []);
+  const path = useMemo(() => [] as { lat: number; lng: number }[], []);
 
   // Live driver location on the private route channel. A denied or timed-out
   // join leaves `live` null, so the map keeps the simulated van. Do not retry
@@ -108,10 +94,10 @@ export function useTrackedOrder(initial: Order) {
     };
   }, [order.id]);
 
-  const isLive = live !== null;
-  const driver = isLive ? { lat: live.lat, lng: live.lng } : pointAlongPath(path, t);
-  const destination = path[path.length - 1] ?? driver;
-  const etaMinutes = isLive ? live.etaMinutes : Math.max(0, Math.round((1 - t) * 26));
+  const driver = live ? { lat: live.lat, lng: live.lng } : null;
+  const destination = driver;
+  const etaMinutes = live ? live.etaMinutes : 0;
+  const isLive = driver !== null;
 
   const addPhoto = (photo: CustodyPhoto) =>
     setOrder((o) => ({ ...o, photos: [...o.photos, photo] }));
