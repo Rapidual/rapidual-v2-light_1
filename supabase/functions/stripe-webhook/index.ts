@@ -73,10 +73,14 @@ Deno.serve(async (req) => {
     }
     if (!isRetryableQueryError(e)) {
       console.error("stripe webhook failed", event.id);
-      await noteCaughtWebhookError(e, (message) => recordBackendError("stripe-webhook", message, {
-        stripe_event_id: event.id,
-        event_type: event.type,
-      }));
+      try {
+        await noteCaughtWebhookError(e, (message) => recordBackendError("stripe-webhook", message, {
+          stripe_event_id: event.id,
+          event_type: event.type,
+        }));
+      } catch (writeError) {
+        console.error("record_backend_error", event.id, writeError);
+      }
     }
     return jsonDelivery({ httpStatus: 500, applied: false, duplicate: false });
   }
@@ -124,10 +128,14 @@ async function applyEventLogged(event: { id: string; type: string; data: { objec
   try {
     return await applyEvent(event);
   } catch (error) {
-    await noteCaughtWebhookError(error, (message) => recordBackendError("stripe-webhook", message, {
-      stripe_event_id: event.id,
-      event_type: event.type,
-    }));
+    try {
+      await noteCaughtWebhookError(error, (message) => recordBackendError("stripe-webhook", message, {
+        stripe_event_id: event.id,
+        event_type: event.type,
+      }));
+    } catch (writeError) {
+      console.error("record_backend_error", event.id, writeError);
+    }
     throw error;
   }
 }
@@ -141,7 +149,7 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
     const view = setupView(si);
     // Wallet card saves create a SetupIntent with no metadata. They are not mismatches.
     if (!walletSetupRecordsMismatch(view.metadata)) {
-      return { ok: false, outcome: "ignored" };
+      return { ok: true, outcome: "ignored" };
     }
     if (!view.metadata.order_id) {
       return rejectCharge(event.id, "setup_intent.succeeded", view, "setup", null, "Missing order id", null);
@@ -314,7 +322,8 @@ async function rejectCharge(
     }
     console.error("stripe charge rejected", eventId, args.p_reason);
     return acknowledgeChargeReject(true);
-  } catch {
+  } catch (error) {
+    if (error instanceof MigrationNotAppliedError) throw error;
     console.error("stripe charge reject was not recorded", eventId);
     return acknowledgeChargeReject(false);
   }

@@ -8,6 +8,7 @@ import {
   type StripeEventGate,
   type HandlerResult,
 } from "./stripeEvents";
+import { walletSetupRecordsMismatch } from "./webhookFailure";
 
 interface Row {
   status: "processing" | "processed" | "failed" | "mismatch";
@@ -172,6 +173,28 @@ describe("deliverStripeEvent", () => {
     expect(overlap.httpStatus).toBe(500);
     expect(ran).toBe(false);
     await first;
+  });
+
+  it("processes a wallet setup intent and does not record an error", async () => {
+    const gate = memoryGate();
+    const records: string[] = [];
+    const metadata = {};
+    const delivery = await deliverStripeEvent("evt_wallet", "setup_intent.succeeded", gate, async () => {
+      if (walletSetupRecordsMismatch(metadata)) {
+        records.push("unexpected setup");
+        return { ok: false, outcome: "mismatch" };
+      }
+      return { ok: true, outcome: "ignored" };
+    });
+    expect(delivery).toEqual({ httpStatus: 200, applied: true, duplicate: false });
+    expect(gate.rows.get("evt_wallet")?.status).toBe("processed");
+    expect(records).toEqual([]);
+    const again = await deliverStripeEvent("evt_wallet", "setup_intent.succeeded", gate, async () => ({
+      ok: true,
+      outcome: "ignored",
+    }));
+    expect(again).toEqual({ httpStatus: 200, applied: false, duplicate: true });
+    expect(gate.rows.get("evt_wallet")?.status).toBe("processed");
   });
 
   it("completes a mismatch as mismatch, not processed, and retries when the row was not recorded", async () => {

@@ -124,8 +124,8 @@ export function parseStripeClaim(value: unknown): StripeClaim {
  * Duplicate (already processed) deliveries return 200 and do not call `handle`.
  * A lease still held by another worker returns 500 so Stripe retries later.
  * `handle` throwing, or returning `{ ok: false, retry: true }`, releases the lease.
- * A succeeded charge or setup that is neither settled nor a recorded mismatch
- * releases the lease. That event must not be marked processed.
+ * A succeeded charge that is neither settled nor a recorded mismatch releases
+ * the lease. A wallet setup acknowledged as ignored is processed.
  */
 export async function deliverStripeEvent(
   eventId: string,
@@ -148,11 +148,14 @@ export async function deliverStripeEvent(
       return { httpStatus: 500, applied: false, duplicate: false };
     }
     const outcome: StripeEventOutcome = result.outcome ?? (result.ok ? "settled" : "ignored");
-    // Money or a saved card. Acknowledge only a settlement or a committed mismatch row.
+    // A charge is processed only when it settled or the mismatch row is committed.
+    // A wallet SetupIntent is not a charge. ok + ignored marks that event processed.
+    const walletIgnored = eventType === "setup_intent.succeeded" && result.ok && outcome === "ignored";
     if (
       (eventType === "payment_intent.succeeded" || eventType === "setup_intent.succeeded") &&
       outcome !== "settled" &&
-      outcome !== "mismatch"
+      outcome !== "mismatch" &&
+      !walletIgnored
     ) {
       await gate.release(eventId, claim.lease);
       return { httpStatus: 500, applied: false, duplicate: false };

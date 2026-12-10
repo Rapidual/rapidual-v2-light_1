@@ -1,6 +1,8 @@
 -- Manual rollback for 0013_stripe_charge_rejects. Not applied by Supabase.
--- This is the only rollback that drops private.backend_errors and
--- record_backend_error. 0016 and 0017 must not drop them.
+-- Leaves private.backend_errors, record_backend_error, redact_sensitive, and
+-- raise_if_unacknowledged_backend_errors in place. 0016 and 0017 depend on
+-- the table and the writer. This rollback removes only the mismatch objects:
+-- record_stripe_mismatch, requeue_stripe_event, and the mismatch status.
 -- Restores claim_stripe_event and the two-argument complete_stripe_event from 0008.
 -- Rows already marked mismatch become failed so the old status check can return.
 

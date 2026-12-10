@@ -402,6 +402,12 @@ begin
     return false;
   end if;
 
+  -- Stop the alert. The original mismatch row is what check-backend-errors sees.
+  update private.backend_errors
+    set acknowledged_at = now()
+    where stripe_event_id = v_id
+      and acknowledged_at is null;
+
   insert into private.backend_errors (source, message, context, acknowledged_at)
   values (
     'requeue_stripe_event',

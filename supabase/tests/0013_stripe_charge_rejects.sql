@@ -2,7 +2,7 @@
 -- mismatch rather than processed, and an unacknowledged row fails the cron check.
 
 begin;
-select plan(40);
+select plan(45);
 
 select has_table('private', 'backend_errors', 'backend_errors exists');
 select has_column('private', 'backend_errors', 'stripe_event_id', 'event id is stored');
@@ -254,6 +254,36 @@ select is(
 select ok(
   (select acknowledged_at is not null from private.backend_errors where source = 'requeue_stripe_event'),
   'a requeue audit row does not raise a new alert'
+);
+select is(
+  (public.claim_stripe_event('evt_requeue', 'payment_intent.succeeded')->>'outcome'),
+  'claimed',
+  'a fresh mismatch can be claimed'
+);
+select is(
+  (public.record_stripe_mismatch(
+    'evt_requeue', 'payment_intent.succeeded', 'pi_requeue', 'ord_requeue', 'bags',
+    'Charge amount does not match the order',
+    1800, 1552, 1552, 'usd', 'cus_owner'
+  )->>'recorded'),
+  'true',
+  'the fresh mismatch is recorded and still unacknowledged'
+);
+select is(
+  public.complete_stripe_event(
+    'evt_requeue',
+    (select lease from public.stripe_events where id = 'evt_requeue'),
+    'mismatch'
+  ),
+  true,
+  'the fresh mismatch is stored on the event'
+);
+select is(public.requeue_stripe_event('evt_requeue', 'ada'), true, 'requeue of that mismatch succeeds');
+select ok(
+  (select acknowledged_at is not null
+     from private.backend_errors
+    where stripe_event_id = 'evt_requeue' and source = 'stripe-webhook'),
+  'requeue acknowledges the original mismatch so the alert stops'
 );
 
 set local role authenticated;

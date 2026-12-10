@@ -333,6 +333,7 @@ export async function handleStripeWebhook(
   if (event.type === "payment_intent.succeeded") {
     const applied = await settleSucceeded(event, deps);
     if (!applied.ok && applied.retry) return { status: 500, body: { received: true, applied: false } };
+    if (!applied.ok) return { status: 200, body: { received: true, applied: false, reason: applied.reason } };
     return { status: 200, body: { received: true, applied: applied.ok } };
   }
 
@@ -359,7 +360,7 @@ async function settleSucceeded(
     customerId: idOf(pi.customer),
     metadata: pi.metadata ?? {},
   };
-  const kind = view.metadata.kind || "bags";
+  const kind = (view.metadata.kind || "").trim();
 
   if (kind === "cart") {
     const retailId = (view.metadata.retail_order_id || "").trim();
