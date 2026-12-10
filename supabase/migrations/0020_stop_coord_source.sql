@@ -483,6 +483,23 @@ $$;
 
 select public.backfill_stop_coord_source();
 
+-- 0009 schedules this only when pg_cron is already installed. 0010 creates the
+-- extension afterwards, so the laundry retry would never be registered.
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron')
+     and not exists (select 1 from cron.job where jobname = 'laundry-charge-retries') then
+    perform cron.schedule(
+      'laundry-charge-retries',
+      '*/15 * * * *',
+      'select public.run_laundry_charge_retries()'
+    );
+  end if;
+exception
+  when undefined_table or undefined_function or insufficient_privilege then
+    null;
+end $$;
+
 revoke all on function public.stop_zip5(text) from public, anon, authenticated;
 revoke all on function public.backfill_stop_coord_source() from public, anon, authenticated;
 -- Owner execute is not implicit once PUBLIC is revoked. Keep the migration

@@ -7,7 +7,7 @@
 -- Other members' saved miles for that day should survive the driver leaving.
 
 begin;
-select plan(31);
+select plan(32);
 
 create temp table ids (
   a uuid, b uuid, a_order uuid, b_order uuid, a_addr uuid, b_addr uuid,
@@ -123,8 +123,14 @@ select is((select count(*)::int from auth.users where id = (select a from ids)),
 select is((select count(*)::int from public.profiles where id = (select a from ids)), 0, 'profile is gone');
 select is((select count(*)::int from public.addresses where user_id = (select a from ids)), 0, 'addresses are gone');
 select is((select count(*)::int from public.orders where user_id = (select a from ids)), 0, 'orders are gone');
-select is((select count(*)::int from public.bags where order_id = (select a_order from ids)), 0, 'bags are gone');
-select is((select count(*)::int from public.stops where order_id = (select a_order from ids)), 0, 'the deleted customer stops are gone');
+-- 0011 detaches the order (user_id set null) and keeps bags and stops so a return can finish.
+select is((select count(*)::int from public.bags where order_id = (select a_order from ids)), 1, 'bags stay on the detached order');
+select is((select count(*)::int from public.stops where order_id = (select a_order from ids)), 2, 'stops stay on the detached order');
+select is(
+  (select customer_name from public.stops where order_id = (select a_order from ids) and kind = 'laundry_pickup'),
+  'Redacted',
+  'the deleted customer stop no longer names them'
+);
 select is((select count(*)::int from public.subscriptions where user_id = (select a from ids)), 0, 'subscription is gone');
 select is((select count(*)::int from public.loyalty_ledger where user_id = (select a from ids)), 0, 'loyalty rows are gone');
 select is((select count(*)::int from public.ratings where user_id = (select a from ids)), 0, 'rating is gone');
@@ -135,7 +141,7 @@ select is((select count(*)::int from public.notifications where user_id = (selec
 select is((select count(*)::int from public.referrals where user_id = (select a from ids)), 0, 'referral code row is gone');
 select is((select count(*)::int from public.chat_messages where sender_id = (select a from ids)), 0, 'messages sent by the deleted account are gone');
 select is((select count(*)::int from public.retail_orders where user_id = (select a from ids)), 0, 'retail order is gone');
-select is((select count(*)::int from public.retail_order_items where retail_order_id = (select retail from ids)), 0, 'retail items are gone');
+select is((select count(*)::int from public.retail_order_items where retail_order_id = (select retail from ids)), 1, 'retail items stay on the detached retail order');
 select is((select count(*)::int from public.custody_photos where order_id = (select a_order from ids)), 0, 'custody photo row is gone');
 select is(
   (select count(*)::int from public.profiles where stripe_customer_id = 'cus_delete_account_a'),
