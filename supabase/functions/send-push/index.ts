@@ -1,6 +1,6 @@
 import { adminClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
-import { nextPushAt, renderPush } from "../../../packages/shared/src/pushCopy.ts";
+import { renderPush } from "../../../packages/shared/src/pushCopy.ts";
 import {
   countDeliveredTickets,
   credentialsMissing,
@@ -9,11 +9,12 @@ import {
   pushDataUrl,
   readExpoTickets,
   secretsMatch,
+  settleQuietHours,
   tokensToPrune,
 } from "../_shared/pushPlan.ts";
 
-// Crash reporting from the Sentry PR stays out of this function. Do not import
-// ../_shared/sentry.ts or call captureFunctionError here.
+// Sentry is out of build 6. It comes in build 7 with PR #5.
+// Do not import ../_shared/sentry.ts or call captureFunctionError here.
 
 // Sends a push to a user's devices via Expo and mirrors it into the in-app inbox.
 // Call it from the status trigger (pg_net), another function, or ops tooling.
@@ -287,20 +288,30 @@ Deno.serve(async (req) => {
       return json({ ok: true, deduped: true, delivered: 0 });
     }
 
-    const due = nextPushAt(new Date(), event);
-    if (due.getTime() > Date.now() + 1000) {
-      if (parsed.dedupeKey) {
-        await adminClient.from("push_dispatches").update({
+    const settled = await settleQuietHours({
+      event,
+      now: new Date(),
+      inboxRecorded: dispatch?.inbox_at != null,
+      writeInbox: async () => {
+        const written = await insertInbox(parsed);
+        if ("error" in written) throw new Error(written.error);
+      },
+      holdPush: async (notBefore) => {
+        if (!parsed.dedupeKey) return;
+        const { error } = await adminClient.from("push_dispatches").update({
           title,
           body,
           icon: parsed.icon,
           url: parsed.url,
           event: event || null,
           facts,
-          not_before: due.toISOString(),
+          not_before: notBefore,
         }).eq("dedupe_key", parsed.dedupeKey);
-      }
-      return json({ ok: true, queued: true, delivered: 0, inbox: false, notBefore: due.toISOString() });
+        if (error) throw new Error(error.message);
+      },
+    });
+    if (settled.deferred) {
+      return json({ ok: true, queued: true, delivered: 0, inbox: settled.inbox, notBefore: settled.notBefore });
     }
 
     if (parsed.dedupeKey) {

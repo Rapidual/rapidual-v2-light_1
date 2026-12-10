@@ -3,6 +3,7 @@
  * tokens and the dedupe row. Kept free of Deno and Supabase so unit tests can import it.
  */
 import { timingSafeEqual } from "node:crypto";
+import { nextPushAt } from "../../../packages/shared/src/pushCopy.ts";
 
 export interface ExpoTicket {
   status: string;
@@ -31,6 +32,29 @@ export function deliveryPlan(input: {
   if (input.alreadyAttempted) return { action: "deduped" };
   if (input.tokenCount <= 0) return { action: "no_devices" };
   return { action: "send", insertInbox: !input.inboxRecorded };
+}
+
+export type QuietHoursResult =
+  | { deferred: false }
+  | { deferred: true; inbox: boolean; notBefore: string };
+
+/**
+ * Quiet hours hold only the device push. The inbox row is written immediately.
+ * charge-failed is not deferred.
+ */
+export async function settleQuietHours(input: {
+  event: string;
+  now: Date;
+  inboxRecorded: boolean;
+  writeInbox: () => Promise<void>;
+  holdPush: (notBefore: string) => Promise<void>;
+}): Promise<QuietHoursResult> {
+  const due = nextPushAt(input.now, input.event);
+  if (due.getTime() <= input.now.getTime() + 1000) return { deferred: false };
+  if (!input.inboxRecorded) await input.writeInbox();
+  const notBefore = due.toISOString();
+  await input.holdPush(notBefore);
+  return { deferred: true, inbox: true, notBefore };
 }
 
 /** Reads Expo's `{ data: Ticket[] }` body. A single ticket object is accepted too. */

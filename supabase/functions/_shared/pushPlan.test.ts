@@ -7,8 +7,67 @@ import {
   pushDataUrl,
   readExpoTickets,
   secretsMatch,
+  settleQuietHours,
   tokensToPrune,
 } from "./pushPlan";
+
+describe("settleQuietHours", () => {
+  it("writes the inbox row immediately and defers only the device push", async () => {
+    const night = new Date("2026-07-02T05:00:00.000Z"); // 10:00 PM Pacific
+    const inbox: string[] = [];
+    const held: string[] = [];
+    const settled = await settleQuietHours({
+      event: "laundry.delivered",
+      now: night,
+      inboxRecorded: false,
+      writeInbox: async () => {
+        inbox.push("Delivered");
+      },
+      holdPush: async (notBefore) => {
+        held.push(notBefore);
+      },
+    });
+    expect(inbox).toEqual(["Delivered"]);
+    expect(held).toEqual(["2026-07-02T14:00:00.000Z"]);
+    expect(settled).toEqual({
+      deferred: true,
+      inbox: true,
+      notBefore: "2026-07-02T14:00:00.000Z",
+    });
+
+    const again: string[] = [];
+    await settleQuietHours({
+      event: "laundry.delivered",
+      now: night,
+      inboxRecorded: true,
+      writeInbox: async () => {
+        again.push("Delivered");
+      },
+      holdPush: async () => undefined,
+    });
+    expect(again).toEqual([]);
+  });
+
+  it("does not hold charge-failed", async () => {
+    const night = new Date("2026-07-02T05:00:00.000Z");
+    const inbox: string[] = [];
+    const held: string[] = [];
+    const settled = await settleQuietHours({
+      event: "charge.failed",
+      now: night,
+      inboxRecorded: false,
+      writeInbox: async () => {
+        inbox.push("Charge failed");
+      },
+      holdPush: async (notBefore) => {
+        held.push(notBefore);
+      },
+    });
+    expect(settled).toEqual({ deferred: false });
+    expect(inbox).toEqual([]);
+    expect(held).toEqual([]);
+  });
+});
 
 describe("secretsMatch", () => {
   it("accepts only an equal-length match", () => {
