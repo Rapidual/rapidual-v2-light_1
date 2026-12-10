@@ -141,9 +141,9 @@ export async function loadLiveOps(): Promise<LiveLoad> {
     }));
 
     const drivers: StaffProfile[] = roles.admin
-      ? ((driversRes.data ?? []) as { id: string; profiles: { full_name: string | null } | null }[]).map((row) => ({
-          id: row.id,
-          name: row.profiles?.full_name || "Driver",
+      ? (driversRes.data ?? []).map((row) => ({
+          id: String(row.id),
+          name: (Array.isArray(row.profiles) ? row.profiles[0]?.full_name : null) || "Driver",
         }))
       : [];
 

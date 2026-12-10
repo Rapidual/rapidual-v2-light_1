@@ -106,7 +106,7 @@ insert into public.route_day_distances (
   stops_with_coords, stops_total, stops_excluded, depot_lat, depot_lng, stops_hash
 ) values (
   '44444444-4444-4444-8444-444444444444', '2026-07-01', 1000, 800, 700,
-  2, 3, 1, 11.11, 22.22, 'hash-ok'
+  2, 3, 0, 11.11, 22.22, 'hash-ok'
 );
 
 select is(
