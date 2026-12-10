@@ -1,16 +1,36 @@
 -- Forward fix after 0015. 0015 stays the file QA signed at a657147.
 --
--- 0015 replaces payments_one_live_charge and only then reinstalls
--- protect_order_payment_fields. If those statements commit one by one, a
--- duplicate live row makes the new index fail after the old index is already
--- gone, and the short guard is still in place.
---
--- This migration installs the full guard first. It names any order that
--- already has two live charges and raises before it drops the index, so that
--- failure does not remove the index or leave the short guard.
+-- supabase db push runs this file as one transaction. A raise anywhere rolls
+-- the whole file back, so a guard reinstall earlier in the file does not
+-- survive a later failure. The duplicate check is therefore the first
+-- statement and changes nothing. It raises 23505 and names the order ids.
+-- The full guard and the index rebuild run only after that check finds no
+-- duplicate. On failure the guard is whatever was already committed.
 --
 -- 0023 is reserved for the Shop hold-then-capture migration. This file is 0024.
 -- 0016–0019 and 0020–0022 are used on other open branches.
+
+-- Read-only. No DDL before this.
+do $$
+declare
+  v_ids text;
+begin
+  select string_agg(d.order_id::text, ', ' order by d.order_id::text)
+    into v_ids
+  from (
+    select p.order_id
+    from public.payments p
+    where p.status in ('processing', 'succeeded')
+    group by p.order_id
+    having count(*) > 1
+  ) d;
+  if v_ids is not null then
+    raise exception
+      'payments_one_live_charge cannot be rebuilt: orders with more than one live charge: %',
+      v_ids
+      using errcode = '23505';
+  end if;
+end $$;
 
 create or replace function public.protect_order_payment_fields()
 returns trigger
@@ -113,8 +133,8 @@ begin
      or v_def !~* 'succeeded'
      or v_def ~* 'failed'
      or v_def ~* 'canceled' then
-    -- Guard is already the full function above. Raise before the drop so a
-    -- duplicate row does not remove the index.
+    -- The opening check already passed. Repeat it immediately before the drop
+    -- so a row inserted between the two statements still blocks the rebuild.
     perform public.raise_if_duplicate_live_charges();
     execute 'drop index if exists public.payments_one_live_charge';
     execute $idx$

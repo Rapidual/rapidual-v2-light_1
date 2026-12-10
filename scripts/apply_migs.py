@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from migration_order import list_migrations, refusal
+from migration_order import duplicate_prefixes, list_migrations, refusal
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -54,6 +54,13 @@ def main() -> None:
         files = list_migrations(ROOT)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
+        sys.exit(1)
+
+    dupes = duplicate_prefixes(files)
+    if dupes:
+        print("duplicate migration prefixes:", file=sys.stderr)
+        for prefix, names in sorted(dupes.items()):
+            print(f"  {prefix}: {', '.join(names)}", file=sys.stderr)
         sys.exit(1)
 
     applied = versions_on_target()
