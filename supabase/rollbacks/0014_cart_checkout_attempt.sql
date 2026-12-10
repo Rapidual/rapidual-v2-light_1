@@ -40,6 +40,7 @@ drop table if exists private.legacy_checkout_uses;
 drop index if exists public.retail_orders_user_checkout_attempt_uidx;
 drop index if exists public.retail_orders_abandoned_pending_idx;
 
+alter table public.retail_orders drop column if exists checkout_nonce;
 alter table public.retail_orders drop column if exists checkout_pi_attempt;
 alter table public.retail_orders drop column if exists checkout_fingerprint;
 alter table public.retail_orders drop column if exists checkout_attempt_id;

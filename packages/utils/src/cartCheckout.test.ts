@@ -37,49 +37,60 @@ function memoryIo() {
   let linkFailures = 0;
   let noteFailures = 0;
   let succeedCreates = false;
+  let claimChain = Promise.resolve();
+  async function claimLocked(input: Parameters<CartCheckoutIo["claim"]>[0]): ReturnType<CartCheckoutIo["claim"]> {
+    if (input.routeId === "bad-route") return { outcome: "route_invalid" };
+    let attemptId = input.attemptId;
+    if (!attemptId) {
+      const sameCart = [...orders.values()]
+        .filter((order) => order.userId === input.userId
+          && order.fingerprint === input.fingerprint
+          && order.routeId === input.routeId
+          && order.attemptId.startsWith("drv:"))
+        .sort((a, b) => b.createdAt - a.createdAt);
+      const open = sameCart.find((order) => order.status === "pending_payment"
+        && Date.now() - order.createdAt < DERIVED_CHECKOUT_WINDOW_MS);
+      if (open) attemptId = open.attemptId;
+      else {
+        attemptId = await derivedCheckoutKey(
+          input.userId,
+          input.fingerprint,
+          input.routeId,
+          sameCart[0]?.id ?? "0",
+          crypto.randomUUID(),
+        );
+      }
+    }
+    const key = `${input.userId}:${attemptId}`;
+    const existing = orders.get(key);
+    if (existing) {
+      if (existing.fingerprint !== input.fingerprint
+        || existing.subtotalCents !== input.subtotalCents
+        || existing.routeId !== input.routeId) {
+        return { outcome: "conflict" };
+      }
+      return { outcome: "existing", order: existing };
+    }
+    const order = {
+      id: `ord_${++seq}`,
+      status: "pending_payment",
+      subtotalCents: input.subtotalCents,
+      paymentIntentId: null,
+      piAttempt: 1,
+      attemptId,
+      routeId: input.routeId,
+      fingerprint: input.fingerprint,
+      userId: input.userId,
+      createdAt: Date.now() + seq,
+    };
+    orders.set(key, order);
+    return { outcome: "created", order };
+  }
   const io: CartCheckoutIo = {
-    async claim(input) {
-      if (input.routeId === "bad-route") return { outcome: "route_invalid" };
-      let attemptId = input.attemptId;
-      if (!attemptId) {
-        const sameCart = [...orders.values()]
-          .filter((order) => order.userId === input.userId
-            && order.fingerprint === input.fingerprint
-            && order.routeId === input.routeId
-            && order.attemptId.startsWith("drv:"))
-          .sort((a, b) => b.createdAt - a.createdAt);
-        const open = sameCart.find((order) => order.status === "pending_payment"
-          && Date.now() - order.createdAt < DERIVED_CHECKOUT_WINDOW_MS);
-        if (open) {
-          attemptId = open.attemptId;
-        } else {
-          attemptId = await derivedCheckoutKey(input.userId, input.fingerprint, input.routeId, sameCart[0]?.id ?? "0");
-        }
-      }
-      const key = `${input.userId}:${attemptId}`;
-      const existing = orders.get(key);
-      if (existing) {
-        if (existing.fingerprint !== input.fingerprint
-          || existing.subtotalCents !== input.subtotalCents
-          || existing.routeId !== input.routeId) {
-          return { outcome: "conflict" };
-        }
-        return { outcome: "existing", order: existing };
-      }
-      const order = {
-        id: `ord_${++seq}`,
-        status: "pending_payment",
-        subtotalCents: input.subtotalCents,
-        paymentIntentId: null,
-        piAttempt: 1,
-        attemptId,
-        routeId: input.routeId,
-        fingerprint: input.fingerprint,
-        userId: input.userId,
-        createdAt: Date.now() + seq,
-      };
-      orders.set(key, order);
-      return { outcome: "created", order };
+    claim(input) {
+      const run = claimChain.then(() => claimLocked(input));
+      claimChain = run.then(() => undefined, () => undefined);
+      return run;
     },
     async createPaymentIntent(input) {
       const hit = byKey.get(input.idempotencyKey);
@@ -223,8 +234,10 @@ describe("derived checkout key", () => {
 
   it("puts the user in both keys and cannot look like a client uuid", async () => {
     expect(CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE).toBe("2027-02-01");
-    const key = await derivedCheckoutKey(USER, cartCheckoutFingerprint([LINE]), null, "0");
-    const other = await derivedCheckoutKey("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", cartCheckoutFingerprint([LINE]), null, "0");
+    const key = await derivedCheckoutKey(USER, cartCheckoutFingerprint([LINE]), null, "0", "nonce-a");
+    const other = await derivedCheckoutKey("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", cartCheckoutFingerprint([LINE]), null, "0", "nonce-a");
+    const again = await derivedCheckoutKey(USER, cartCheckoutFingerprint([LINE]), null, "0", "nonce-b");
+    expect(again).not.toBe(key);
     expect(key.startsWith("drv:")).toBe(true);
     expect(key).not.toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4/);
     expect(other).not.toBe(key);

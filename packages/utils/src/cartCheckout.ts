@@ -81,14 +81,15 @@ export function checkoutAttemptRequired(flag: string | undefined | null): boolea
   return parsed.ok && parsed.required;
 }
 
-/** drv: + sha256. The prefix cannot equal a client UUID v4. userId is inside the hash. */
+/** drv: + sha256. The prefix cannot equal a client UUID v4. userId and a per-claim nonce are inside the hash. */
 export async function derivedCheckoutKey(
   userId: string,
   fingerprint: string,
   routeId: string | null,
   generation: string,
+  nonce: string,
 ): Promise<string> {
-  const payload = `${userId}|${fingerprint}|${routeId ?? ""}|${generation}`;
+  const payload = `${userId}|${fingerprint}|${routeId ?? ""}|${generation}|${nonce}`;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
   const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   return `drv:${hex}`;

@@ -19,7 +19,8 @@
 alter table public.retail_orders
   add column if not exists checkout_attempt_id text,
   add column if not exists checkout_fingerprint text,
-  add column if not exists checkout_pi_attempt integer not null default 1;
+  add column if not exists checkout_pi_attempt integer not null default 1,
+  add column if not exists checkout_nonce uuid;
 
 -- An earlier draft of this migration used uuid. A legacy key is not a uuid.
 do $$
@@ -66,6 +67,7 @@ begin
     new.checkout_attempt_id := null;
     new.checkout_fingerprint := null;
     new.checkout_pi_attempt := 1;
+    new.checkout_nonce := null;
     return new;
   end if;
 
@@ -75,6 +77,7 @@ begin
   new.checkout_attempt_id := old.checkout_attempt_id;
   new.checkout_fingerprint := old.checkout_fingerprint;
   new.checkout_pi_attempt := old.checkout_pi_attempt;
+  new.checkout_nonce := old.checkout_nonce;
   if new.status = 'paid' and old.status is distinct from 'paid' then
     new.status := old.status;
   end if;
@@ -112,6 +115,7 @@ declare
   v_fp text;
   v_gen text;
   v_prev uuid;
+  v_nonce uuid;
   v_found boolean := false;
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
@@ -191,8 +195,9 @@ begin
     order by created_at desc
     limit 1;
     v_gen := coalesce(v_prev::text, '0');
+    v_nonce := gen_random_uuid();
     p_attempt := 'drv:' || encode(extensions.digest(convert_to(
-      p_user::text || '|' || v_fp || '|' || coalesce(v_route, '') || '|' || v_gen,
+      p_user::text || '|' || v_fp || '|' || coalesce(v_route, '') || '|' || v_gen || '|' || v_nonce::text,
       'UTF8'
     ), 'sha256'), 'hex');
     insert into private.legacy_checkout_uses (user_id, attempt_id)
@@ -204,10 +209,10 @@ begin
   end if;
 
   insert into public.retail_orders (
-    user_id, route_id, subtotal_cents, checkout_attempt_id, checkout_fingerprint, checkout_pi_attempt
+    user_id, route_id, subtotal_cents, checkout_attempt_id, checkout_fingerprint, checkout_pi_attempt, checkout_nonce
   )
   values (
-    p_user, v_route, p_subtotal, p_attempt, v_fp, 1
+    p_user, v_route, p_subtotal, p_attempt, v_fp, 1, v_nonce
   )
   on conflict (user_id, checkout_attempt_id) where checkout_attempt_id is not null
   do nothing

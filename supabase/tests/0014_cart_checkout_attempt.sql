@@ -1,7 +1,7 @@
 -- pgTAP for migration 0014. One (user, checkout attempt) pair, one retail order.
 
 begin;
-select plan(28);
+select plan(31);
 
 select has_column('public', 'retail_orders', 'checkout_attempt_id', 'checkout attempt id is stored');
 select ok(
@@ -208,6 +208,33 @@ select is(
   )->>'outcome'),
   'created',
   'the same cart can be checked out again after it is paid'
+);
+create temp table nonce_claim as
+select public.claim_retail_checkout(
+  'c1422222-2222-4222-8222-222222222222',
+  null, null, 696, 'nonce-fp',
+  '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+) as result;
+select ok(
+  (select checkout_nonce is not null
+     from public.retail_orders
+    where checkout_attempt_id = (select result->>'attempt_id' from nonce_claim)),
+  'a derived claim stores a nonce'
+);
+delete from public.retail_order_items
+ where retail_order_id in (
+   select id from public.retail_orders
+    where checkout_attempt_id = (select result->>'attempt_id' from nonce_claim)
+ );
+delete from public.retail_orders
+ where checkout_attempt_id = (select result->>'attempt_id' from nonce_claim);
+select ok(
+  (public.claim_retail_checkout(
+    'c1422222-2222-4222-8222-222222222222',
+    null, null, 696, 'nonce-fp',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'attempt_id') is distinct from (select result->>'attempt_id' from nonce_claim),
+  'a new claim after the row is gone does not reuse the derived key'
 );
 set local role authenticated;
 select throws_ok(
