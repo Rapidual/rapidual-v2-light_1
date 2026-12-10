@@ -3,8 +3,10 @@
 -- The customer write still committed. This migration keeps the row, retries it
 -- on a one-minute flush, and dead-letters it after five attempts.
 --
--- 0013 is not on this branch. private.backend_errors is created here only when
--- missing, with the same columns 0016 uses. 0013 owns the unacknowledged-row cron.
+-- 0013 owns private.backend_errors and record_backend_error. This file only
+-- keeps the same pinned columns and the same function body as 0013. It does
+-- not schedule the unacknowledged-row cron, and its rollback does not drop
+-- either object.
 --
 -- Flush schedule becomes every minute. Runs take pg_try_advisory_lock and
 -- FOR UPDATE SKIP LOCKED so two ticks cannot drain the same row.
@@ -37,6 +39,42 @@ create index if not exists backend_errors_unacked_idx
   on private.backend_errors (id)
   where acknowledged_at is null;
 
+-- Same helper and function body as 0013. CREATE OR REPLACE so either
+-- migration can land first and the result is one function.
+create or replace function private.redact_sensitive(p_text text)
+returns text
+language sql
+immutable
+as $$
+  select left(
+    regexp_replace(
+      regexp_replace(
+        regexp_replace(
+          regexp_replace(
+            coalesce(p_text, ''),
+            '(sk|rk)_(test|live)_[A-Za-z0-9]+',
+            '[redacted]',
+            'gi'
+          ),
+          'whsec_[A-Za-z0-9]+',
+          '[redacted]',
+          'gi'
+        ),
+        'pi_[A-Za-z0-9]+_secret_[A-Za-z0-9]+',
+        '[redacted]',
+        'gi'
+      ),
+      '[0-9]{13,19}',
+      '[redacted]',
+      'g'
+    ),
+    500
+  );
+$$;
+
+revoke all on function private.redact_sensitive(text) from public, anon, authenticated, service_role;
+
+-- Same signature as 0013: (source, message, sqlstate, context) returns bigint.
 create or replace function public.record_backend_error(
   p_source text,
   p_message text,
@@ -49,6 +87,9 @@ set search_path = public
 as $$
 declare
   v_id bigint;
+  v_context jsonb := '{}'::jsonb;
+  v_key text;
+  v_val jsonb;
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'backend errors are service-role only' using errcode = '42501';
@@ -56,12 +97,31 @@ begin
   if p_source is null or btrim(p_source) = '' or p_message is null or btrim(p_message) = '' then
     raise exception 'source and message are required' using errcode = '22023';
   end if;
+
+  if p_context is not null and jsonb_typeof(p_context) = 'object' then
+    for v_key, v_val in select * from jsonb_each(p_context)
+    loop
+      if lower(v_key) in (
+        'secret', 'password', 'authorization', 'apikey', 'api_key', 'stripe-signature',
+        'client_secret', 'clientsecret', 'cvc', 'cvv', 'pan', 'card_number', 'card',
+        'payment_method', 'stripe_signature'
+      ) then
+        continue;
+      end if;
+      if jsonb_typeof(v_val) = 'string' then
+        v_context := v_context || jsonb_build_object(left(v_key, 80), to_jsonb(private.redact_sensitive(v_val #>> '{}')));
+      elsif jsonb_typeof(v_val) in ('number', 'boolean') then
+        v_context := v_context || jsonb_build_object(left(v_key, 80), v_val);
+      end if;
+    end loop;
+  end if;
+
   insert into private.backend_errors (source, sqlstate, message, context)
   values (
     left(btrim(p_source), 200),
     nullif(left(coalesce(p_sqlstate, ''), 16), ''),
-    left(p_message, 500),
-    coalesce(p_context, '{}'::jsonb)
+    left(private.redact_sensitive(p_message), 500),
+    v_context
   )
   returning id into v_id;
   return v_id;
@@ -70,6 +130,7 @@ $$;
 
 revoke all on function public.record_backend_error(text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.record_backend_error(text, text, text, jsonb) to service_role;
+
 
 alter table public.push_dispatches
   add column if not exists attempt_count integer not null default 0,
