@@ -1,6 +1,16 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
+import { handleCardNextAction } from "@/lib/cardAuthentication";
+import {
+  authenticateLaundryCharge,
+  readInvokeJson,
+  secretFromRetryPayload,
+  verifyResultFromEvent,
+  type LaundryVerifyResult,
+} from "@/lib/verifyCardMachine";
 import { supabase } from "./supabase";
+
+export type { LaundryVerifyResult };
 
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
@@ -24,6 +34,7 @@ interface FnBody {
   amountCents?: number;
   alreadyCharged?: boolean;
   title?: string;
+  status?: string;
 }
 
 interface InvokeResult {
@@ -42,10 +53,31 @@ function backendMissing(error: { name?: string; context?: { status?: number } } 
   return error.context?.status === 404;
 }
 
+function fnBodyFromRecord(value: unknown): FnBody | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const body: FnBody = {};
+  if (typeof row.ok === "boolean") body.ok = row.ok;
+  if (typeof row.code === "string") body.code = row.code;
+  if (typeof row.message === "string") body.message = row.message;
+  if (typeof row.clientSecret === "string" || row.clientSecret === null) body.clientSecret = row.clientSecret;
+  if (typeof row.retailOrderId === "string") body.retailOrderId = row.retailOrderId;
+  if (typeof row.setupIntent === "string") body.setupIntent = row.setupIntent;
+  if (typeof row.setupIntentId === "string") body.setupIntentId = row.setupIntentId;
+  if (typeof row.ephemeralKey === "string") body.ephemeralKey = row.ephemeralKey;
+  if (typeof row.customer === "string") body.customer = row.customer;
+  if (typeof row.amountCents === "number") body.amountCents = row.amountCents;
+  if (typeof row.alreadyCharged === "boolean") body.alreadyCharged = row.alreadyCharged;
+  if (typeof row.title === "string") body.title = row.title;
+  if (typeof row.status === "string") body.status = row.status;
+  return body;
+}
+
 async function invokeFunction(name: string, body: Record<string, unknown>): Promise<InvokeResult> {
   try {
     const { data, error } = await supabase.functions.invoke(name, { body });
-    const payload = (data ?? null) as FnBody | null;
+    const parsed = await readInvokeJson(data, error);
+    const payload = fnBodyFromRecord(parsed);
     const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
     const network = !!err && (err.name === "FunctionsFetchError" || err.name === "FunctionsRelayError");
     if (network) {
@@ -193,6 +225,29 @@ export async function presentCartPayment(items: CartChargeLine[]): Promise<PayRe
 }
 
 // ── Tip after delivery (off-session on the saved card) ─────────
+/**
+ * Bank step for a laundry charge already in authentication_required.
+ * Uses a client secret on the charge when the row has one. Otherwise asks
+ * stripe-retry-laundry again. #35 returns code authentication_required and
+ * clientSecret on that response when Stripe still has the PaymentIntent.
+ */
+export async function verifyLaundryCard(input: {
+  orderId: string;
+  clientSecret: string | null;
+}): Promise<LaundryVerifyResult> {
+  const event = await authenticateLaundryCharge({
+    orderId: input.orderId,
+    clientSecret: input.clientSecret,
+    lookupSecret: async (orderId) => {
+      const res = await invokeFunction("stripe-retry-laundry", { orderId });
+      if (res.network || res.missing) return { kind: "network" };
+      return secretFromRetryPayload(res.data);
+    },
+    nextAction: (clientSecret) => handleCardNextAction(clientSecret),
+  });
+  return verifyResultFromEvent(event);
+}
+
 /** Saves a new card, then retries the counted charge on that card. */
 export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
   const saved = await presentSavePaymentMethod(orderId);
@@ -248,24 +303,9 @@ function tipResult(code: TipClientCode, amountCents?: number): PayResult {
 }
 
 async function completeTipAuthentication(clientSecret: string, amountCents?: number): Promise<PayResult | null> {
-  try {
-    const Stripe = require("@stripe/stripe-react-native") as {
-      handleNextAction?: (secret: string) => Promise<{
-        error?: { message?: string };
-        paymentIntent?: { status?: string };
-      }>;
-    };
-    if (typeof Stripe.handleNextAction !== "function") return null;
-    const next = await Stripe.handleNextAction(clientSecret);
-    if (next.error) return null;
-    const status = next.paymentIntent?.status?.toLowerCase();
-    if (status === "succeeded" || status === "processing") {
-      return { ok: true, amountCents, message: "Tip sent — 100% goes to your driver." };
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  const next = await handleCardNextAction(clientSecret);
+  if (!next.ok) return null;
+  return { ok: true, amountCents, message: "Tip sent — 100% goes to your driver." };
 }
 
 // ── Saved cards (Stripe is the source of truth) ────────────────

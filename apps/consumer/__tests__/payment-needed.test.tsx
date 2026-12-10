@@ -2,6 +2,7 @@ import { render } from "@testing-library/react-native";
 import { BlockedBooking, PaymentNeededBanner, type UnpaidCharge } from "../src/components/PaymentNeeded";
 
 const charge: UnpaidCharge = {
+  kind: "payment_needed",
   orderId: "ord_1",
   amountCents: 1800,
   bagCount: 3,
@@ -9,6 +10,7 @@ const charge: UnpaidCharge = {
   brand: "Visa",
   last4: "4242",
   blockBooking: true,
+  clientSecret: null,
 };
 
 describe("T-PAY-FAIL", () => {

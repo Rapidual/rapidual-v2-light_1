@@ -1,0 +1,176 @@
+export const VERIFY_COPY = {
+  success: "Card verified. We'll finish this charge.",
+  canceled: "Verification was canceled. Your card still needs a check.",
+  failed: "We couldn't verify this card. Try again.",
+  network: "We couldn't reach payments. Nothing else was charged.",
+  needsCard: "We couldn't open bank verification. Update the card instead.",
+  unavailable: "Card verification needs the Rapidual app.",
+} as const;
+
+export type VerifyCardEvent =
+  | { type: "start" }
+  | { type: "authenticated" }
+  | { type: "canceled" }
+  | { type: "failed"; message: string }
+  | { type: "missing_secret" }
+  | { type: "network" }
+  | { type: "card_updated" }
+  | { type: "card_update_failed"; message: string }
+  | { type: "clear_notice" };
+
+export interface VerifyCardState {
+  busy: boolean;
+  /** Hidden after a successful verification or card update, until the next load. */
+  banner: "visible" | "hidden";
+  message: string | null;
+  toast: string | null;
+}
+
+export const idleVerifyState: VerifyCardState = {
+  busy: false,
+  banner: "visible",
+  message: null,
+  toast: null,
+};
+
+/** Banner state for laundry 3DS. Success hides the banner and sets a toast. */
+export function reduceVerifyCard(state: VerifyCardState, event: VerifyCardEvent): VerifyCardState {
+  switch (event.type) {
+    case "start":
+      return { busy: true, banner: state.banner, message: null, toast: null };
+    case "authenticated":
+    case "card_updated":
+      return { busy: false, banner: "hidden", message: null, toast: VERIFY_COPY.success };
+    case "canceled":
+      return { busy: false, banner: "visible", message: VERIFY_COPY.canceled, toast: null };
+    case "failed":
+      return {
+        busy: false,
+        banner: "visible",
+        message: event.message.length > 0 ? event.message : VERIFY_COPY.failed,
+        toast: null,
+      };
+    case "network":
+      return { busy: false, banner: "visible", message: VERIFY_COPY.network, toast: null };
+    case "missing_secret":
+      return { busy: true, banner: "visible", message: null, toast: null };
+    case "card_update_failed":
+      return {
+        busy: false,
+        banner: "visible",
+        message: event.message.length > 0 ? event.message : VERIFY_COPY.needsCard,
+        toast: null,
+      };
+    case "clear_notice":
+      return { ...state, busy: false, message: null, toast: null };
+    default: {
+      const unreachable: never = event;
+      return unreachable;
+    }
+  }
+}
+
+export type SecretLookup =
+  | { kind: "secret"; clientSecret: string }
+  | { kind: "none" }
+  | { kind: "network" }
+  | { kind: "settled" };
+
+export type NextActionResult =
+  | { ok: true; status: "succeeded" | "processing" }
+  | { ok: false; reason: "canceled" | "failed" | "unavailable"; message: string };
+
+export type LaundryVerifyResult =
+  | { ok: true; message: string }
+  | { ok: false; reason: "canceled" | "failed" | "network" | "needs_card"; message: string };
+
+/**
+ * Chooses the next banner event from a secret already on the charge, the retry
+ * response, and Stripe handleNextAction. No secret asks the caller to open the
+ * card sheet. A secret that the SDK cannot use stays on the banner.
+ */
+export async function authenticateLaundryCharge(input: {
+  orderId: string;
+  clientSecret: string | null;
+  lookupSecret: (orderId: string) => Promise<SecretLookup>;
+  nextAction: (clientSecret: string) => Promise<NextActionResult>;
+}): Promise<VerifyCardEvent> {
+  let secret = typeof input.clientSecret === "string" && input.clientSecret.length > 0
+    ? input.clientSecret
+    : null;
+  if (!secret) {
+    const found = await input.lookupSecret(input.orderId);
+    if (found.kind === "network") return { type: "network" };
+    if (found.kind === "settled") return { type: "authenticated" };
+    if (found.kind === "none") return { type: "missing_secret" };
+    secret = found.clientSecret;
+  }
+  const next = await input.nextAction(secret);
+  if (next.ok) return { type: "authenticated" };
+  if (next.reason === "canceled") return { type: "canceled" };
+  if (next.reason === "unavailable") return { type: "failed", message: next.message || VERIFY_COPY.unavailable };
+  return { type: "failed", message: next.message || VERIFY_COPY.failed };
+}
+
+export function verifyResultFromEvent(event: VerifyCardEvent): LaundryVerifyResult {
+  switch (event.type) {
+    case "authenticated":
+    case "card_updated":
+      return { ok: true, message: VERIFY_COPY.success };
+    case "canceled":
+      return { ok: false, reason: "canceled", message: VERIFY_COPY.canceled };
+    case "network":
+      return { ok: false, reason: "network", message: VERIFY_COPY.network };
+    case "missing_secret":
+      return { ok: false, reason: "needs_card", message: VERIFY_COPY.needsCard };
+    case "failed":
+      return { ok: false, reason: "failed", message: event.message || VERIFY_COPY.failed };
+    case "card_update_failed":
+      return { ok: false, reason: "failed", message: event.message || VERIFY_COPY.needsCard };
+    case "start":
+    case "clear_notice":
+      return { ok: false, reason: "failed", message: VERIFY_COPY.failed };
+    default: {
+      const unreachable: never = event;
+      return unreachable;
+    }
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** #35 retry body: code authentication_required and clientSecret, when Stripe returned one. */
+export function secretFromRetryPayload(payload: unknown): SecretLookup {
+  if (!isRecord(payload)) return { kind: "none" };
+  if (payload.ok === true) return { kind: "settled" };
+  const secret = payload.clientSecret;
+  if (typeof secret === "string" && secret.length > 0) return { kind: "secret", clientSecret: secret };
+  return { kind: "none" };
+}
+
+async function readContextJson(error: unknown): Promise<unknown> {
+  if (!isRecord(error) || !("context" in error)) return null;
+  const context = error.context;
+  if (!isRecord(context)) return null;
+  const read = context.json;
+  if (typeof read === "function") {
+    try {
+      return await (read as () => Promise<unknown>).call(context);
+    } catch {
+      return null;
+    }
+  }
+  return context;
+}
+
+/** Prefer a parsed function body. Non-2xx responses often leave data null and the JSON on the error. */
+export async function readInvokeJson(data: unknown, error: unknown): Promise<unknown> {
+  if (isRecord(data) && (data.ok != null || typeof data.code === "string" || "clientSecret" in data || typeof data.message === "string")) {
+    return data;
+  }
+  const fromError = await readContextJson(error);
+  if (isRecord(fromError)) return fromError;
+  return data ?? null;
+}

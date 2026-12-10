@@ -1,5 +1,15 @@
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
+import {
+  authenticateLaundryCharge,
+  readInvokeJson,
+  secretFromRetryPayload,
+  verifyResultFromEvent,
+  VERIFY_COPY,
+  type LaundryVerifyResult,
+} from "@/lib/verifyCardMachine";
 import { supabase } from "./supabase";
+
+export type { LaundryVerifyResult };
 
 export interface PayResult {
   ok: boolean;
@@ -15,6 +25,31 @@ export async function saveKnownCard(_orderId: string, _paymentMethodId: string):
 
 export async function presentSavePaymentMethod(_orderId?: string): Promise<PayResult> {
   return { ok: false, message: "Saving a card needs the Rapidual app. This pickup isn't booked." };
+}
+
+/** Web has no handleNextAction. A missing secret still follows the retry contract. */
+export async function verifyLaundryCard(input: {
+  orderId: string;
+  clientSecret: string | null;
+}): Promise<LaundryVerifyResult> {
+  const event = await authenticateLaundryCharge({
+    orderId: input.orderId,
+    clientSecret: input.clientSecret,
+    lookupSecret: async (orderId) => {
+      try {
+        const { data, error } = await supabase.functions.invoke("stripe-retry-laundry", { body: { orderId } });
+        const err = error as { name?: string } | null;
+        if (err && (err.name === "FunctionsFetchError" || err.name === "FunctionsRelayError")) {
+          return { kind: "network" };
+        }
+        return secretFromRetryPayload(await readInvokeJson(data, error));
+      } catch {
+        return { kind: "network" };
+      }
+    },
+    nextAction: async () => ({ ok: false, reason: "unavailable", message: VERIFY_COPY.unavailable }),
+  });
+  return verifyResultFromEvent(event);
 }
 
 export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
