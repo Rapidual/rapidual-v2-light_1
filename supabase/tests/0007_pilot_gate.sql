@@ -253,7 +253,12 @@ select set_config('request.jwt.claim.role', 'authenticated', true) as role \gset
 set local role authenticated;
 
 select throws_ok(
-  'insert into public.orders (user_id, address_id, scheduled_for, bag_count) values (''bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'', ' || :'pilot_address' || '::uuid, ''2026-08-04T15:00:00Z'', 1)',
+  format(
+    'insert into public.orders (user_id, address_id, scheduled_for, bag_count) values (%L, %L, %L, 1)',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    :'pilot_address',
+    '2026-08-04T15:00:00Z'
+  ),
   '42501',
   'You can only book your own address',
   'an order cannot use another member address'
