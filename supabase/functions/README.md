@@ -10,7 +10,7 @@
 | `stripe-payment-methods` | consumer wallet | List, save, detach, or default a card. |
 | `stripe-webhook` | Stripe | Signature-verified, then claims `event.id` in `stripe_events` before any order write. A duplicate processed id is a no-op. A handler failure releases the claim so Stripe can retry. Endpoint: `https://<ref>.supabase.co/functions/v1/stripe-webhook`. Marks laundry/cart paid, or records a tip, only when the PaymentIntent matches the row. Also saves a laundry card on `setup_intent.succeeded`. |
 | `send-push` | status trigger / ops | Push + inbox. Requires the `PUSH_FN_SECRET` function secret, sent as `x-push-secret`. A title and body, or an event name, is enough. A `dedupeKey` claims `push_dispatches` so a retry does not send twice. During quiet hours the inbox row is written and only the device push waits until 7 AM PT. `DeviceNotRegistered` tokens are pruned, and the expo-router path goes in `data.url`. A missing APNs key is a no-op. |
-| `delete-account` | consumer profile | Deletes the auth user. |
+| `delete-account` | consumer profile | Refuses while an order is active (`We'll finish returning your bags first`). Otherwise deletes the Stripe customer, revokes Sign in with Apple when a token is stored, deletes personal data and custody photos, anonymizes order and tax rows, then deletes the auth user. |
 | `stripe-charge-bag` | nothing | Retired. Returns 410. Do not charge from a client bag count. |
 
 `stripe-subscribe` and `stripe-portal` are not part of this app.

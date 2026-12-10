@@ -95,7 +95,7 @@ describe("card save before the booked screen", () => {
     payments.presentSavePaymentMethod.mockReset();
     payments.saveKnownCard.mockReset();
     repo.createLaundryOrder.mockReset();
-    repo.createLaundryOrder.mockResolvedValue("order-1");
+    repo.createLaundryOrder.mockResolvedValue({ id: "order-1" });
     repo.cancelOrder.mockReset();
     repo.cancelOrder.mockResolvedValue(true);
     booking.useBooking.setState({ pendingOrderId: null, step: "review", load: "ready" });
@@ -130,7 +130,7 @@ describe("card save before the booked screen", () => {
   });
 
   it("does not show You're booked when the order is not created", async () => {
-    repo.createLaundryOrder.mockResolvedValue(null);
+    repo.createLaundryOrder.mockResolvedValue({ id: null });
     const view = await renderSheet();
     fireEvent.press(view.getByTestId("wizard-confirm"));
     await waitFor(() => {

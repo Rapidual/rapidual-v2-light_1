@@ -104,7 +104,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     const when = scheduledISO(dateISO, window.startHour);
     let orderId = pendingOrderId;
     if (!orderId) {
-      const liveId = await createLaundryOrder({
+      const booked = await createLaundryOrder({
         bagCount,
         perBag: quote.tierCents / 100,
         scheduledForISO: when,
@@ -113,16 +113,16 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         preferences: { ...DEFAULT_PREFERENCES },
         promoCode: null,
       });
-      if (!liveId) {
+      if (!booked.id) {
         setConfirmError({
           title: "We couldn't book that pickup",
-          body: "Nothing was booked. Try again.",
+          body: booked.message ?? "Nothing was booked. Try again.",
         });
         setSubmitting(false);
         AccessibilityInfo.announceForAccessibility("We couldn't book that pickup");
         return;
       }
-      orderId = liveId;
+      orderId = booked.id;
       setPendingOrderId(orderId);
     }
     const pay = card

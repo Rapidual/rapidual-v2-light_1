@@ -246,6 +246,16 @@ export {
 } from "./charges";
 
 export {
+  ACTIVE_ORDER_CODE,
+  ACTIVE_ORDER_MESSAGE,
+  DELETION_PENDING_MESSAGE,
+  DELETE_ERROR_BODY,
+  DELETE_ERROR_TITLE,
+  activeDeletionBody,
+  orderIsActive,
+} from "./accountDeletion";
+
+export {
   BAG_CUSTODY_LABEL,
   BAG_CUSTODY_ORDER,
   NEXT_BAG_CUSTODY,

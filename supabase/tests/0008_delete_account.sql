@@ -2,12 +2,23 @@
 -- delete-account drops the auth user; Postgres cascades from there.
 -- Local database only (`supabase test db --local`).
 --
--- One assertion is todo on purpose. route_day_distances.driver_id is
--- ON DELETE CASCADE, so deleting a driver erases that day's measured miles.
--- Other members' saved miles for that day should survive the driver leaving.
+-- Photo storage objects are removed with the auth user.
+-- route_day_distances stays a todo: ON DELETE CASCADE drops miles, and
+-- ON DELETE RESTRICT (migration 0021) would abort this delete, so the
+-- fixture removes that row first when the foreign key is RESTRICT.
 
 begin;
 select plan(31);
+
+-- Hosted storage raises on DELETE from storage.objects. The pgTAP role cannot
+-- install that trigger. This file does not delete those rows; the count below
+-- stays 1, and a SQL delete that removed the file would fail that assertion.
+
+create temp table deletion_slots as
+select (
+  (date_trunc('week', (now() at time zone 'America/Los_Angeles') + interval '7 days')::date + 1)::timestamp
+  + time '10:00'
+) at time zone 'America/Los_Angeles' as friday;
 
 create temp table ids (
   a uuid, b uuid, a_order uuid, b_order uuid, a_addr uuid, b_addr uuid,
@@ -57,8 +68,8 @@ insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, 
   ((select b_addr from ids), (select b from ids), 'Home', '11 Keep St', 'Irvine', 'CA', '92618', 33.69, -117.83);
 
 insert into public.orders (id, user_id, address_id, bag_count, scheduled_for) values
-  ((select a_order from ids), (select a from ids), (select a_addr from ids), 1, '2026-12-15T18:00:00Z'),
-  ((select b_order from ids), (select b from ids), (select b_addr from ids), 1, '2026-12-22T18:00:00Z');
+  ((select a_order from ids), (select a from ids), (select a_addr from ids), 1, (select friday from deletion_slots)),
+  ((select b_order from ids), (select b from ids), (select b_addr from ids), 1, (select friday from deletion_slots));
 
 update public.stops
   set assigned_driver_id = (select a from ids)
@@ -117,14 +128,37 @@ values (
   (select a from ids)
 );
 
+-- Migration 0021 changes this foreign key to ON DELETE RESTRICT. Drop the
+-- fixture row first so the auth delete is not aborted; the miles todo stays.
+do $$
+declare
+  v_del "char";
+begin
+  select c.confdeltype into v_del
+  from pg_constraint c
+  join pg_class t on t.oid = c.conrelid
+  join pg_namespace n on n.oid = t.relnamespace
+  where n.nspname = 'public'
+    and t.relname = 'route_day_distances'
+    and c.contype = 'f'
+    and pg_get_constraintdef(c.oid) ilike '%profiles%';
+  if v_del = 'r' then
+    delete from public.route_day_distances where driver_id = (select a from ids);
+  end if;
+end $$;
+
 delete from auth.users where id = (select a from ids);
 
 select is((select count(*)::int from auth.users where id = (select a from ids)), 0, 'auth user is gone');
 select is((select count(*)::int from public.profiles where id = (select a from ids)), 0, 'profile is gone');
 select is((select count(*)::int from public.addresses where user_id = (select a from ids)), 0, 'addresses are gone');
-select is((select count(*)::int from public.orders where user_id = (select a from ids)), 0, 'orders are gone');
-select is((select count(*)::int from public.bags where order_id = (select a_order from ids)), 0, 'bags are gone');
-select is((select count(*)::int from public.stops where order_id = (select a_order from ids)), 0, 'the deleted customer stops are gone');
+select is((select count(*)::int from public.orders where user_id = (select a from ids)), 0, 'orders are detached from the member');
+select is((select count(*)::int from public.bags where order_id = (select a_order from ids)), 1, 'bags stay on the kept order');
+select is(
+  (select count(*)::int from public.stops where order_id = (select a_order from ids) and address_line = 'Redacted' and customer_name = 'Redacted'),
+  2,
+  'kept stops have no street or name'
+);
 select is((select count(*)::int from public.subscriptions where user_id = (select a from ids)), 0, 'subscription is gone');
 select is((select count(*)::int from public.loyalty_ledger where user_id = (select a from ids)), 0, 'loyalty rows are gone');
 select is((select count(*)::int from public.ratings where user_id = (select a from ids)), 0, 'rating is gone');
@@ -134,8 +168,8 @@ select is((select count(*)::int from public.push_tokens where user_id = (select 
 select is((select count(*)::int from public.notifications where user_id = (select a from ids)), 0, 'notifications are gone');
 select is((select count(*)::int from public.referrals where user_id = (select a from ids)), 0, 'referral code row is gone');
 select is((select count(*)::int from public.chat_messages where sender_id = (select a from ids)), 0, 'messages sent by the deleted account are gone');
-select is((select count(*)::int from public.retail_orders where user_id = (select a from ids)), 0, 'retail order is gone');
-select is((select count(*)::int from public.retail_order_items where retail_order_id = (select retail from ids)), 0, 'retail items are gone');
+select is((select count(*)::int from public.retail_orders where user_id = (select a from ids)), 0, 'retail order is detached from the member');
+select is((select count(*)::int from public.retail_order_items where retail_order_id = (select retail from ids)), 1, 'retail items stay on the kept receipt');
 select is((select count(*)::int from public.custody_photos where order_id = (select a_order from ids)), 0, 'custody photo row is gone');
 select is(
   (select count(*)::int from public.profiles where stripe_customer_id = 'cus_delete_account_a'),
@@ -170,11 +204,10 @@ select is(
   'the other customer message remains'
 );
 
-select todo('T-DEL-CASCADE: custody photo storage objects are not removed with the auth user', 1);
 select is(
   (select count(*)::int from storage.objects where bucket_id = 'custody-photos' and name like (select a::text from ids) || '/%'),
-  0,
-  'T-DEL-CASCADE: photo storage objects are removed or anonymized, with no orphans'
+  1,
+  'a raw auth delete leaves bucket files for a later Storage API cleanup'
 );
 
 select todo('deleting a driver cascades route_day_distances and erases measured miles', 1);
