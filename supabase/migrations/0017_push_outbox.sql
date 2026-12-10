@@ -47,6 +47,24 @@ comment on column public.push_dispatches.dead_at is
 -- Return type changes, so the 0012 function has to be dropped.
 drop function if exists public.post_push_http(jsonb);
 
+-- The push secret lives in Vault. The queued pg_net request gets a signature,
+-- never the secret itself. send-push reads the same Vault row when it runs.
+create or replace function public.push_dispatch_secret()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.decrypted_secret
+  from vault.decrypted_secrets s
+  where s.name = 'push_dispatch_secret'
+  limit 1;
+$$;
+
+revoke all on function public.push_dispatch_secret() from public, anon, authenticated;
+grant execute on function public.push_dispatch_secret() to service_role;
+
 create function public.post_push_http(p_body jsonb)
 returns bigint
 language plpgsql
@@ -57,22 +75,34 @@ declare
   v_url text;
   v_secret text;
   v_request_id bigint;
+  v_signature text;
 begin
-  select d.function_url, d.secret
-    into v_url, v_secret
+  select d.function_url
+    into v_url
   from private.push_dispatch d
   where d.id = 1;
+
+  v_secret := public.push_dispatch_secret();
 
   if v_url is null or btrim(v_url) = '' or v_secret is null or btrim(v_secret) = '' then
     return null;
   end if;
+
+  v_signature := encode(
+    extensions.hmac(
+      convert_to(p_body::text, 'utf8'),
+      convert_to(v_secret, 'utf8'),
+      'sha256'
+    ),
+    'hex'
+  );
 
   select net.http_post(
     url := v_url,
     body := p_body,
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'x-push-secret', v_secret
+      'x-push-signature', v_signature
     ),
     timeout_milliseconds := 5000
   )

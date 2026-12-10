@@ -2,7 +2,7 @@
 -- and the fifth failure is a dead letter the run reports.
 
 begin;
-select plan(65);
+select plan(70);
 
 set local role anon;
 select throws_ok(
@@ -22,6 +22,7 @@ select throws_ok(
 reset role;
 
 select ok(not has_function_privilege('anon', 'public.dispatch_push(uuid, text, text, jsonb, text, text)', 'execute') and not has_function_privilege('authenticated', 'public.dispatch_push(uuid, text, text, jsonb, text, text)', 'execute'), 'anon and authenticated cannot call dispatch_push');
+select ok(not has_function_privilege('anon', 'public.push_dispatch_secret()', 'execute') and not has_function_privilege('authenticated', 'public.push_dispatch_secret()', 'execute'), 'anon and authenticated cannot read the vault push secret');
 select ok(not has_function_privilege('anon', 'public.enqueue_customer_push(uuid, text, text, text, text, text)', 'execute') and not has_function_privilege('authenticated', 'public.enqueue_customer_push(uuid, text, text, text, text, text)', 'execute'), 'anon and authenticated cannot call enqueue_customer_push');
 select ok(not has_function_privilege('anon', 'public.flush_push_outbox_work()', 'execute') and not has_function_privilege('authenticated', 'public.flush_push_outbox_work()', 'execute'), 'anon and authenticated cannot call flush_push_outbox_work');
 select ok(not has_function_privilege('anon', 'public.flush_queued_pushes()', 'execute') and not has_function_privilege('authenticated', 'public.flush_queued_pushes()', 'execute'), 'anon and authenticated cannot call flush_queued_pushes');
@@ -73,6 +74,30 @@ insert into private.push_dispatch (id, function_url, secret)
 values (1, 'https://example.test/functions/v1/send-push', 'outbox-push-secret')
 on conflict (id) do update
   set function_url = excluded.function_url, secret = excluded.secret;
+
+delete from vault.secrets where name = 'push_dispatch_secret';
+select vault.create_secret('vault-only-secret-value', 'push_dispatch_secret', 'push dispatch');
+select is(public.post_push_http('{"hello":"push"}'::jsonb) is not null, true, 'a signed push is queued from the vault secret');
+select is(
+  (select position('vault-only-secret-value' in coalesce(headers::text, '') || coalesce(convert_from(body, 'utf8'), ''))
+     from net.http_request_queue
+    order by id desc
+    limit 1),
+  0,
+  'the queued request does not contain the vault secret'
+);
+select ok(
+  (select (headers ? 'x-push-signature') and not (headers ? 'x-push-secret')
+     from net.http_request_queue
+    order by id desc
+    limit 1),
+  'the queued request carries a signature instead of the secret'
+);
+select is(
+  position('x-push-secret' in pg_get_functiondef('public.post_push_http(jsonb)'::regprocedure)),
+  0,
+  'post_push_http does not put the secret in the request'
+);
 
 do $$
 declare
