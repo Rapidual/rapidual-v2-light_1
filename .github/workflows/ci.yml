@@ -46,7 +46,7 @@ jobs:
       - name: Start local database
         run: supabase db start
       - name: Rollback copy matches
-        run: diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sql
+        run: diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
       - name: pgTAP
         run: supabase test db --local
 

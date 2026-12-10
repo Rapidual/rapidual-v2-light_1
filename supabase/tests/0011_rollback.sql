@@ -1,6 +1,6 @@
 -- Applies the rollback, then asserts every object 0011 created is gone.
--- The SQL is copied to 0011_rollback_body.sql because the database container
--- only mounts supabase/tests. That copy must match
+-- The SQL is copied to 0011_rollback_body.sqlinc (not .sql, so pg_prove does
+-- not run it as its own test). That copy must match
 -- supabase/rollbacks/0011_account_deletion.sql (CI diffs the two files).
 -- The transaction rolls back, so the rest of the suite still sees 0011.
 -- Local database only (`supabase test db --local`).
@@ -8,7 +8,7 @@
 begin;
 select plan(23);
 
-\ir 0011_rollback_body.sql
+\ir 0011_rollback_body.sqlinc
 
 select hasnt_function('public', 'anonymize_deleted_account', array['uuid'], 'anonymize_deleted_account is gone');
 select hasnt_function('public', 'purge_customer_name', array['uuid'], 'purge_customer_name is gone');
