@@ -6,6 +6,7 @@
 | `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. A decline sets `payment_needed`. |
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
 | `stripe-charge-cart` | consumer cart | Creates the retail order and a PaymentIntent from `retail_products`. Client prices are ignored. `checkoutAttemptId` (UUID v4) is reused on every retry. A missing id is derived inside the claim (`drv:<sha256>`) unless `REQUIRE_CHECKOUT_ATTEMPT_ID` is `1` or `true`. The flag is read per request. `1` and `true` require the UUID. `0`, `false`, and unset derive a key. Any other value is logged, written to `private.backend_errors`, and the request is 500. The compat path is removed on 2027-02-01. A malformed id is always 400. |
+| `stripe-sweep-abandoned-carts` | pg_cron | Cancels PaymentIntents on `pending_payment` retail orders older than 30 minutes, including orders whose checkout key is `drv:`. A succeeded PaymentIntent is not canceled and its order is not changed. The cron command stores no secret. |
 | `stripe-charge-tip` | consumer rating | Off-session charge on the saved card. One tip per delivered, paid order. `tip_cents` is written from the PaymentIntent that succeeded. |
 | `stripe-payment-methods` | consumer wallet | List, save, detach, or default a card. |
 | `stripe-webhook` | Stripe | Signature-verified, then claims `event.id` in `stripe_events` before any order write. A duplicate processed id is a no-op. A handler failure releases the claim so Stripe can retry. A `payment_intent.succeeded` that does not match the order is written once to `private.backend_errors` and `stripe_events.status` becomes `mismatch`, not `processed`. The order stays unpaid. If that write fails, the event stays unprocessed and Stripe retries. A redelivery of the same event id does not insert a second row. Endpoint: `https://<ref>.supabase.co/functions/v1/stripe-webhook`. Marks laundry/cart paid, or records a tip, only when the PaymentIntent matches the row. Also saves a laundry card on `setup_intent.succeeded`. |
@@ -39,7 +40,7 @@ There are no Stripe Price IDs to create. Laundry amounts are computed in code. M
 ## Deploy
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts send-push delete-account
 ```
 
 Apply migration `0013_stripe_charge_rejects` before deploying this `stripe-webhook`. Until that function is deployed, a mismatch is still acknowledged the old way. After it is deployed, `check-backend-errors` runs every 5 minutes and raises while `private.backend_errors.acknowledged_at` is null. Set `acknowledged_at` in the SQL editor once the PaymentIntent is refunded or reconciled. The cron command stores no secrets.

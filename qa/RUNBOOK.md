@@ -27,3 +27,18 @@ A canceled PaymentIntent that was never linked is cleared only when `note_cancel
 B-212 stays open until `REQUIRE_CHECKOUT_ATTEMPT_ID` is on and the compat path is removed. That removal date is 2027-02-01.
 
 Roll back the function first. Then roll back 0014 if the new columns must go. Leave 0013 in place. `private.backend_errors` is shared with later migrations.
+
+## Abandoned cart sweep (0018)
+
+Apply 0018 after 0014. `sweep-abandoned-carts` runs every 5 minutes and calls `public.run_abandoned_cart_sweep()`. The cron command has no URL and no secret. Insert one row in the SQL editor when the function is deployed:
+
+```sql
+insert into private.cart_sweep (id, function_url, secret)
+values (
+  1,
+  'https://<project-ref>.supabase.co/functions/v1/stripe-sweep-abandoned-carts',
+  '<CART_SWEEP_SECRET>'
+);
+```
+
+Set the same secret as `CART_SWEEP_SECRET` on the function. A second run while the lease is held does nothing. The function does not cancel a PaymentIntent that has succeeded, and it does not change that order. Failures are written to `private.backend_errors`.
