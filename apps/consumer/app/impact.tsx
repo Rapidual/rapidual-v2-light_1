@@ -1,23 +1,31 @@
-import { View, Pressable } from "react-native";
+import { View, Pressable, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card } from "@rapidual/ui";
-import { currency, lifetimeSavings } from "@rapidual/utils";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { useImpact } from "@/store/impact";
 
+const EPA_URL = "https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle";
+
 export default function Impact() {
   const router = useRouter();
-  const bags = useImpact((s) => s.bags);
-  const s = lifetimeSavings(bags);
-  const hours = Math.round((s.minutes / 60) * 10) / 10;
+  const snapshot = useImpact((s) => s.snapshot);
+  const source = snapshot.factor?.source ?? "US EPA, EPA-420-F-23-014 (June 2023)";
+  const sourceUrl = snapshot.factor?.sourceUrl || EPA_URL;
+  const grams = snapshot.factor?.value ?? 400;
 
-  const stats: { icon: keyof typeof Ionicons.glyphMap; value: string; label: string; tint: string }[] = [
-    { icon: "water", value: s.gallons.toLocaleString(), label: "Gallons of water", tint: "#60A5FA" },
-    { icon: "flash", value: `${s.kwh}`, label: "Kilowatt-hours", tint: "#F59E0B" },
-    { icon: "leaf", value: `${s.co2}`, label: "Pounds of CO₂", tint: "#34D399" },
-    { icon: "time", value: `${hours}`, label: "Hours saved", tint: "#A78BFA" },
-  ];
+  const milesLine = (() => {
+    if (!snapshot.depotConfigured && snapshot.dualDaysPendingDistance > 0) {
+      return "Miles and CO₂ wait until the WashHQ address is set. Nothing is estimated in the meantime.";
+    }
+    if (snapshot.milesSaved == null) {
+      return "Miles saved show up after a pickup shares a route with store deliveries.";
+    }
+    if (snapshot.dualDaysPendingDistance > 0) {
+      return `${snapshot.milesSaved} mi so far. ${snapshot.dualDaysPendingDistance} route day${snapshot.dualDaysPendingDistance === 1 ? "" : "s"} still waiting on a distance measurement.`;
+    }
+    return `${snapshot.milesSaved} mi · ${snapshot.co2Kg ?? 0} kg CO₂`;
+  })();
 
   return (
     <Screen scroll>
@@ -27,35 +35,44 @@ export default function Impact() {
       </View>
 
       <Card elevated className="items-center py-6">
-        <Text variant="caption">SAVED ACROSS {bags.length} ORDERS</Text>
-        <Text variant="display" className="text-success mt-1">{currency(s.value)}</Text>
-        <Text variant="label" className="mt-1">in utility, environmental &amp; time value</Text>
+        <Text variant="caption">BAGS WASHED AT WASHHQ</Text>
+        <Text variant="display" className="text-success mt-1">{snapshot.bagsWashed}</Text>
+        <Text variant="label" className="mt-1 text-center">
+          {snapshot.ordersCounted === 0
+            ? "Counted bags appear after WashHQ records a pickup."
+            : `Across ${snapshot.ordersCounted} counted order${snapshot.ordersCounted === 1 ? "" : "s"}.`}
+        </Text>
       </Card>
 
-      <View className="flex-row flex-wrap justify-between mt-3">
-        {stats.map((st) => (
-          <Card key={st.label} className="w-[48.5%] items-center py-5 mb-3">
-            <View className="w-12 h-12 rounded-full items-center justify-center" style={{ backgroundColor: st.tint + "22" }}>
-              <Ionicons name={st.icon} size={22} color={st.tint} />
-            </View>
-            <Text variant="title" className="mt-2">{st.value}</Text>
-            <Text variant="caption" className="text-center">{st.label}</Text>
-          </Card>
-        ))}
+      <View className="flex-row justify-between mt-3">
+        <Card className="w-[48.5%] items-center py-5">
+          <Ionicons name="basket" size={22} color="#60A5FA" />
+          <Text variant="title" className="mt-2">{snapshot.storeStopsShared}</Text>
+          <Text variant="caption" className="text-center">Store stops on your routes</Text>
+        </Card>
+        <Card className="w-[48.5%] items-center py-5">
+          <Ionicons name="swap-horizontal" size={22} color="#F59E0B" />
+          <Text variant="title" className="mt-2">{snapshot.dualDays}</Text>
+          <Text variant="caption" className="text-center">Dual route days</Text>
+        </Card>
       </View>
 
-      <Card className="mt-2 flex-row items-start">
-        <Ionicons name="hourglass" size={20} color={colors.orange} />
-        <Text variant="caption" className="ml-3 flex-1 leading-5">
-          A household that shifts its full laundry load to Rapidual gets back ~130 hours a year — with same-day delivery replacing store trips, that's close to a full week of waking life, every year.
-        </Text>
+      <Card className="mt-3 flex-row items-start">
+        <Ionicons name="navigate" size={20} color={colors.orange} />
+        <Text variant="caption" className="ml-3 flex-1 leading-5">{milesLine}</Text>
       </Card>
 
-      <Card className="mt-2 flex-row items-start">
-        <Ionicons name="swap-horizontal" size={20} color={colors.orange} />
-        <Text variant="caption" className="ml-3 flex-1 leading-5">
-          Most of this comes from sharing one route loaded both ways — your laundry and your neighbors' parcels on the same trip instead of separate cars.
+      <Card className="mt-2">
+        <Text variant="heading" className="text-base">How this is calculated</Text>
+        <Text variant="caption" className="mt-2 leading-5">
+          Bags are the count WashHQ recorded. Store stops are completed retail stops on a day you also had a completed laundry stop. Miles saved compare one combined route with the laundry stops and the retail stops driven separately, using the same stops in the same order, starting and ending at WashHQ. Your share is your completed stops divided by every completed stop that day.
         </Text>
+        <Text variant="caption" className="mt-2 leading-5">
+          CO₂ is those miles times {grams} g per vehicle mile ({source}). Water and energy at WashHQ are not shown.
+        </Text>
+        <Pressable onPress={() => void Linking.openURL(sourceUrl)} className="mt-3">
+          <Text className="text-orange-400 text-sm">EPA source</Text>
+        </Pressable>
       </Card>
     </Screen>
   );

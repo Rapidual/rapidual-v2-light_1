@@ -165,11 +165,48 @@ export async function fetchPickupHistory(): Promise<{ weekday: number; bags: num
   return data.map((o) => ({ weekday: new Date(o.scheduled_for as string).getDay(), bags: o.bag_count as number }));
 }
 
-export async function fetchImpactBags(): Promise<number[] | null> {
+export interface ImpactSnapshot {
+  bagsWashed: number;
+  ordersCounted: number;
+  storeStopsShared: number;
+  dualDays: number;
+  /** Null when the WashHQ depot has no coordinates and a dual day is waiting. */
+  milesSaved: number | null;
+  co2Kg: number | null;
+  dualDaysPendingDistance: number;
+  depotConfigured: boolean;
+  asOf: string | null;
+  factor: { value: number; unit: string; source: string; sourceUrl: string } | null;
+}
+
+/** Member impact from `impact_for_user`. Null when offline or the RPC fails. */
+export async function fetchImpact(): Promise<ImpactSnapshot | null> {
   if (!(await isLive())) return null;
-  const { data, error } = await supabase.from("orders").select("bag_count").eq("stage", "delivered").limit(200);
-  if (error || !data || data.length === 0) return null;
-  return data.map((o) => o.bag_count as number);
+  const { data, error } = await supabase.rpc("impact_for_user");
+  if (error || !data || typeof data !== "object") return null;
+  const row = data as Record<string, unknown>;
+  const factor = row.factor as Record<string, unknown> | null;
+  const miles = row.miles_saved;
+  const co2 = row.co2_kg;
+  return {
+    bagsWashed: Number(row.bags_washed ?? 0),
+    ordersCounted: Number(row.orders_counted ?? 0),
+    storeStopsShared: Number(row.store_stops_shared ?? 0),
+    dualDays: Number(row.dual_days ?? 0),
+    milesSaved: miles == null ? null : Number(miles),
+    co2Kg: co2 == null ? null : Number(co2),
+    dualDaysPendingDistance: Number(row.dual_days_pending_distance ?? 0),
+    depotConfigured: row.depot_configured === true,
+    asOf: typeof row.as_of === "string" ? row.as_of : null,
+    factor: factor && typeof factor.source === "string"
+      ? {
+          value: Number(factor.value ?? 0),
+          unit: String(factor.unit ?? ""),
+          source: String(factor.source),
+          sourceUrl: String(factor.source_url ?? ""),
+        }
+      : null,
+  };
 }
 
 export async function committedBagsFor(routeId: string, isoDate: string): Promise<number | null> {

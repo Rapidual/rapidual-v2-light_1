@@ -57,7 +57,7 @@ Run the driver app instead with `pnpm driver`.
 ### Database
 ```bash
 supabase start          # local stack
-supabase db reset       # applies migrations 0001–0005 + seed.sql (demo OC route geometry)
+supabase db reset       # applies migrations 0001–0006 + seed.sql (demo OC route geometry)
 ```
 
 ## MVP status
@@ -74,8 +74,7 @@ Consumer app, all six deliverables built:
 ### Stubbed / needs a backend to go fully live
 - **Stripe** — `src/lib/payments.ts` calls the edge functions and falls back to a simulated success when Stripe or the backend is absent.
 - **Geocoding** — new addresses use device coords; add a geocoder for real lat/lng.
-- **Order persistence** — writes are best-effort and fall back to local state until the
-  DB is connected and addresses are persisted (mock IDs aren't real FKs).
+- **Order persistence** — scheduling saves the pickup address, then the order. Offline, the wizard keeps the order on the device.
 - **Closed-Loop Commerce** — `WardrobeItem` type + seed exist; the wardrobe UI is a future surface.
 
 ### Runs in Expo Go vs. dev build
@@ -132,7 +131,7 @@ pnpm --filter @rapidual/consumer test  # Jest smoke tests for the consumer app
 pnpm typecheck                         # turbo: shared packages and both apps
 ```
 
-`.github/workflows/ci.yml` runs `pnpm install`, `pnpm typecheck`, Vitest, and the consumer Jest smoke tests on every pull request.
+`.github/workflows/ci.yml` runs `pnpm install`, `pnpm typecheck`, Vitest, and the consumer Jest smoke tests on every pull request. A separate job starts a local database and runs the pgTAP file in `supabase/tests`. That job does not link or push to the hosted project.
 
 ## Live driver location tracking
 

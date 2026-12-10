@@ -6,6 +6,8 @@ describe("Welcome screen", () => {
     const view = await render(<Welcome />);
     expect(await view.findByText("Create account")).toBeOnTheScreen();
     expect(view.getByText("I already have an account")).toBeOnTheScreen();
-    expect(view.getAllByText(/94%\+/).length).toBeGreaterThan(0);
+    expect(view.getByText("After count")).toBeOnTheScreen();
+    expect(view.getByText(/No subscription/)).toBeOnTheScreen();
+    expect(view.queryByText(/94%/)).toBeNull();
   });
 });

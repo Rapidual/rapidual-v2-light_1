@@ -19,14 +19,15 @@ export default function Welcome() {
           </Text>
         </Text>
         <Text variant="label" className="mt-3 leading-6">
-          Per-bag wash-dry-fold with live tracking and chain-of-custody photos —
-          delivered on routes that run 94%+ full both directions. No subscription.
+          Per-bag wash, dry, and fold with live tracking and chain-of-custody photos.
+          You save a card when you schedule, and you are charged after WashHQ counts the bags.
+          No subscription.
         </Text>
 
         <View className="flex-row gap-3 mt-8">
           {[
             { k: "From", v: "$7/bag" },
-            { k: "Utilization", v: "94%+" },
+            { k: "Charge", v: "After count" },
             { k: "Tracking", v: "Live" },
           ].map((s) => (
             <View key={s.k} className="flex-1 rounded-2xl bg-navy-700 border border-navy-600/60 p-4">

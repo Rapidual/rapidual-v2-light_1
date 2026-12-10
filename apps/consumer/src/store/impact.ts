@@ -1,18 +1,28 @@
 import { create } from "zustand";
-import { fetchImpactBags } from "@/data/repo";
+import { fetchImpact, type ImpactSnapshot } from "@/data/repo";
+
+const EMPTY: ImpactSnapshot = {
+  bagsWashed: 0,
+  ordersCounted: 0,
+  storeStopsShared: 0,
+  dualDays: 0,
+  milesSaved: null,
+  co2Kg: null,
+  dualDaysPendingDistance: 0,
+  depotConfigured: false,
+  asOf: null,
+  factor: null,
+};
 
 interface ImpactState {
-  bags: number[]; // bag count per past order
+  snapshot: ImpactSnapshot;
   hydrate: () => Promise<void>;
-  add: (bags: number) => void;
 }
 
-// Seeded with a few past orders so the lifetime stat reads non-zero.
 export const useImpact = create<ImpactState>((set) => ({
-  bags: [4, 3, 2, 3, 2, 3],
+  snapshot: EMPTY,
   hydrate: async () => {
-    const live = await fetchImpactBags();
-    if (live) set({ bags: live });
+    const live = await fetchImpact();
+    if (live) set({ snapshot: live });
   },
-  add: (b) => set((s) => ({ bags: [...s.bags, b] })),
 }));
