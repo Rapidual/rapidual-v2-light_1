@@ -1,5 +1,5 @@
 -- Build 7 follow-ups for the laundry ledger.
--- 0018 and 0020-0023 are taken on other branches. 0019 was free.
+-- 0018 is #36, 0023 is reserved for Shop, and 0024 is #37. This is 0025.
 --
 -- PB-6. A processing payment that already has a PaymentIntent can miss its
 -- webhook. sweep-stuck-laundry-charges runs every five minutes and asks
@@ -11,7 +11,7 @@
 -- PB-4. requires_action is authentication_required on the order, not
 -- payment_needed. The payment row stays processing on the same intent.
 --
--- Rollback: supabase/rollbacks/0019_laundry_charge_followups.sql
+-- Rollback: supabase/rollbacks/0025_laundry_charge_followups.sql
 
 alter table public.orders drop constraint if exists orders_payment_status_check;
 alter table public.orders add constraint orders_payment_status_check

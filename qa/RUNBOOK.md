@@ -32,6 +32,6 @@ The new retry caller passes `p_caller = 'commit-after-attempt'` and then calls `
 
 `private.backend_errors` and `record_backend_error` belong to migration 0013. 0016 and 0017 do not create, replace, or drop them.
 
-## 0019 laundry charge follow-ups
+## 0025 laundry charge follow-ups
 
-Apply `0019_laundry_charge_followups.sql` after 0016 and 0017, then deploy `stripe-record-bag-count` and `stripe-retry-laundry` in the same release. The sweep cron posts `sweepStuck` to the retry function that is already in `private.laundry_retry`. An edge-only rollback is blocked: the old function ignores that body and the new `authentication_required` state is unused. Roll the migration and those two functions back together.
+Apply `0025_laundry_charge_followups.sql` after 0016 and 0017, then deploy `stripe-record-bag-count` and `stripe-retry-laundry` in the same release. The sweep cron posts `sweepStuck` to the retry function that is already in `private.laundry_retry`. An edge-only rollback is blocked: the old function ignores that body and the new `authentication_required` state is unused. Roll the migration and those two functions back together.

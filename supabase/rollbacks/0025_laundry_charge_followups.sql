@@ -1,6 +1,6 @@
--- Rolls 0019 back to the 0016/0017 laundry ledger.
+-- Rolls 0025 back to the 0016/0017 laundry ledger.
 -- private.backend_errors and record_backend_error stay. 0013 owns both.
--- Forward fix: re-apply 0019_laundry_charge_followups.sql and redeploy
+-- Forward fix: re-apply 0025_laundry_charge_followups.sql and redeploy
 -- stripe-retry-laundry and stripe-record-bag-count.
 
 do $$

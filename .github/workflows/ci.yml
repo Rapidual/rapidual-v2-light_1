@@ -127,7 +127,7 @@ jobs:
           diff -u supabase/rollbacks/0013_stripe_charge_rejects.sql supabase/tests/0013_rollback_body.sqlinc
           diff -u supabase/rollbacks/0016_laundry_payment_ledger.sql supabase/tests/0016_rollback_body.sqlinc
           diff -u supabase/rollbacks/0017_push_outbox.sql supabase/tests/0017_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0019_laundry_charge_followups.sql supabase/tests/0019_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0025_laundry_charge_followups.sql supabase/tests/0025_rollback_body.sqlinc
       - name: pgTAP
         run: supabase test db --local
       - name: Overlapping claim race
