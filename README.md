@@ -57,7 +57,7 @@ Run the driver app instead with `pnpm driver`.
 ### Database
 ```bash
 supabase start          # local stack
-supabase db reset       # applies migrations 0001–0006 + seed.sql (demo OC route geometry)
+supabase db reset       # 0001–0006 and 0021; 0007–0019 are reserved, 0020 is coord_source
 ```
 
 ## MVP status
@@ -129,9 +129,12 @@ Vitest covers the pure packages (the dual-load optimizer, utils, route matching)
 pnpm test                              # vitest — 46 tests, including payment rules
 pnpm --filter @rapidual/consumer test  # Jest smoke tests for the consumer app
 pnpm typecheck                         # turbo: shared packages and both apps
+deno test supabase/functions/compute-route-distances
 ```
 
-`.github/workflows/ci.yml` runs `pnpm install`, `pnpm typecheck`, Vitest, and the consumer Jest smoke tests on every pull request. A separate job starts a local database and runs the pgTAP file in `supabase/tests`. That job does not link or push to the hosted project.
+`.github/workflows/ci.yml` runs `pnpm install`, `pnpm typecheck`, Vitest, the consumer Jest smoke tests, and the route-distance Deno tests on every pull request. A separate job starts a local database and runs the pgTAP files in `supabase/tests`. That job does not link or push to the hosted project.
+
+`compute-route-distances` writes `route_day_distances` once `depots.lat` and `depots.lng` are set for the depot id (`washhq` unless `DEPOT_ID` is set). Until then the function returns `depot_not_configured` and writes nothing. The Mapbox secret is `MAPBOX_SERVER_TOKEN` (see `.env.example`). The job is not on pg_cron; run it at 23:30 America/Los_Angeles. CO₂ still uses the 0006 assumption of 400 g per vehicle mile and the EPA source link.
 
 ## Live driver location tracking
 

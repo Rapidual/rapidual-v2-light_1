@@ -78,10 +78,10 @@ export default function Impact() {
       <Card className="mt-2">
         <Text variant="heading" className="text-base">How this is calculated</Text>
         <Text variant="caption" className="mt-2 leading-5">
-          Bags are the count WashHQ recorded. Store stops count store pickups on routes that also carried your laundry. Miles saved compare one combined route with the laundry stops and the retail stops driven separately, using the same stops in the same order, starting and ending at WashHQ. Your share is your completed stops divided by every completed stop that day.
+          Bags are the count WashHQ recorded. Store stops count store pickups on routes that also carried your laundry. Miles saved compare one combined route with the laundry stops and the retail stops driven separately. Each route uses that day's completed stops in the order they were completed, starting and ending at WashHQ. Your share is your completed stops divided by every completed stop that day. A day that could not be fully measured is left out, not counted as zero.
         </Text>
         <Text variant="caption" className="mt-2 leading-5">
-          CO₂ is those miles times {grams} g per vehicle mile ({source}). Water and energy at WashHQ are not shown.
+          CO₂ is those miles times {grams} g per vehicle mile. That rate is an assumption ({source}). Water and energy at WashHQ are not shown.
         </Text>
         <Pressable onPress={() => void Linking.openURL(sourceUrl)} className="mt-3">
           <Text className="text-orange-400 text-sm">EPA source</Text>

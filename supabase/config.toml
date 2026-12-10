@@ -50,3 +50,7 @@ verify_jwt = false
 # WashHQ secret or an is_washhq user. The function checks both itself.
 [functions.stripe-record-bag-count]
 verify_jwt = false
+
+# Service role or an is_admin user. The function checks both itself.
+[functions.compute-route-distances]
+verify_jwt = true

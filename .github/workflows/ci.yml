@@ -25,6 +25,11 @@ jobs:
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Route distance tests
+        run: deno test supabase/functions/compute-route-distances
 
   # Local Postgres only. Do not pass --linked and do not set SUPABASE_ACCESS_TOKEN:
   # this job must not touch the hosted project.

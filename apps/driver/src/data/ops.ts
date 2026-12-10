@@ -93,7 +93,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       supabase.from("bags").select("id, order_id, tag_id, seq, custody"),
       supabase.from("stop_scans").select("stop_id, tag_id"),
       roles.admin
-        ? supabase.from("profiles").select("id, full_name").eq("is_driver", true)
+        ? supabase.from("drivers").select("id, profiles(full_name)").is("deleted_at", null)
         : Promise.resolve({ data: [], error: null }),
     ]);
 
@@ -142,8 +142,8 @@ export async function loadLiveOps(): Promise<LiveLoad> {
 
     const drivers: StaffProfile[] = roles.admin
       ? (driversRes.data ?? []).map((row) => ({
-          id: row.id as string,
-          name: (row.full_name as string | null) || "Driver",
+          id: String(row.id),
+          name: (Array.isArray(row.profiles) ? row.profiles[0]?.full_name : null) || "Driver",
         }))
       : [];
 

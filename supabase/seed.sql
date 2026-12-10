@@ -4,6 +4,7 @@
 -- parcel stops are left at 0 — these rows are not live operations data.
 -- Impact is not seeded. Bags, miles, and CO2 come from counted orders and
 -- route_day_distances. Migration 0006 inserts the WashHQ depot with null coordinates.
+-- compute-route-distances writes nothing until those coordinates are set.
 
 insert into routes (id, name, city, service_day, load_type, utilization, active_subscribers, parcel_stops, path) values
   ('oc-irvine-north','OC · Irvine North','Irvine',2,'dual',0,0,0,

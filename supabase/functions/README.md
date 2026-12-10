@@ -10,6 +10,7 @@
 | `stripe-webhook` | Stripe | Signature-verified. Endpoint: `https://<ref>.supabase.co/functions/v1/stripe-webhook`. Marks laundry/cart paid, or records a tip, only when the PaymentIntent matches the row. Also saves a laundry card on `setup_intent.succeeded`. |
 | `send-push` | ops / DB webhook | Push + inbox. Requires the `PUSH_FN_SECRET` function secret, sent as `x-push-secret`. |
 | `delete-account` | consumer profile | Deletes the auth user. |
+| `compute-route-distances` | service role or an admin, nightly | Fills `route_day_distances` and `route_day_legs` from completed stops. Refuses with `depot_not_configured` and writes nothing while the depot lat/lng are null. |
 | `stripe-charge-bag` | nothing | Retired. Returns 410. Do not charge from a client bag count. |
 
 `stripe-subscribe` and `stripe-portal` are not part of this app.
@@ -25,6 +26,9 @@ supabase secrets set STRIPE_SECRET_KEY=sk_test_...
 supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
 supabase secrets set PUSH_FN_SECRET=...     # required. send-push rejects calls without it.
+supabase secrets set MAPBOX_SERVER_TOKEN=sk.YOUR_MAPBOX_SERVER_TOKEN
+# Optional. Defaults to washhq. This is an id, not a coordinate.
+# supabase secrets set DEPOT_ID=washhq
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
@@ -37,10 +41,31 @@ There are no Stripe Price IDs to create. Laundry amounts are computed in code. M
 ## Deploy
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account compute-route-distances
 ```
 
-`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, and `stripe-record-bag-count`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user). `send-push` does not run until `PUSH_FN_SECRET` is set.
+`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, and `stripe-record-bag-count`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user). `send-push` does not run until `PUSH_FN_SECRET` is set. `compute-route-distances` keeps `verify_jwt = true` and then allows only the service role or a profile with `is_admin`.
+
+## Route distances
+
+`compute-route-distances` reads the depot with `select lat, lng from depots where id = DEPOT_ID` (`DEPOT_ID` defaults to `washhq`). If that row is missing or either coordinate is null, the response is `{ "ok": false, "code": "depot_not_configured" }` and nothing is written. There is no fallback coordinate in the function. The Mapbox token is the `MAPBOX_SERVER_TOKEN` function secret. Do not log it.
+
+The body is `{ "service_date"?: "YYYY-MM-DD", "driver_id"?: "<uuid>", "force"?: boolean }`. An empty body recomputes yesterday and today in America/Los_Angeles when `max(stops.updated_at)` or `depots.updated_at` is newer than `computed_at`, or when the stored status is `failed`. `force: true` recomputes the selected days anyway.
+
+Completed stops are ordered by `completed_at`, then `seq`. Store pickups with no usable stop coordinate use `retailer_locations` for that `retailer_id`. Stops are excluded when a coordinate is null, when it is the migration 0005 fallback point, or when `stops.coord_source = 'legacy_default'`. That column comes from `0020_stop_coord_source.sql`. `stops_have_coord_source()` checks `information_schema`, so the job still runs if 0020 is not applied yet and only the fallback point is excluded. `stops_excluded` records how many were left out.
+
+Each of the combined, laundry-only, and retail-only routes starts and ends at the depot. Directions uses `mapbox/driving`, at most 25 coordinates per request, and the legs are summed. `NoRoute`, `NoSegment`, and any other Directions error mark the day `failed` with null meters. A zero is stored only when that route kind has no routable stops. `driver_id` is part of the primary key, so deleting a driver is `ON DELETE RESTRICT` (B-25). Drivers must be soft-deleted; a hard delete would be rejected rather than erase the measured miles.
+
+`pg_cron` is not installed in this repo, so migration 0021 does not schedule the job. Call it at 23:30 America/Los_Angeles with the service-role key:
+
+```bash
+curl -X POST "$SUPABASE_URL/functions/v1/compute-route-distances" \
+  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+Changing a `retailer_locations` row does not by itself mark a day stale. Run again with `force: true` after a store coordinate fix. The CO2 factor is unchanged: the 0006 assumption of 400 g per vehicle mile (US EPA, EPA-420-F-23-014, https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle).
 
 ## WashHQ bag count
 
