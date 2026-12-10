@@ -151,6 +151,7 @@ select is(
 select throws_ok(
   $$ select public.run_laundry_charge_retries() $$,
   '42883',
+  'http_post_missing',
   'laundry retry cron fails when http_post is missing'
 );
 
@@ -165,6 +166,7 @@ values (
 select throws_ok(
   $$ select public.flush_queued_pushes() $$,
   '42883',
+  'http_post_missing',
   'push flush cron fails when http_post is missing'
 );
 
