@@ -1,5 +1,6 @@
 import { adminClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { nextPushAt, renderPush } from "../../../packages/shared/src/pushCopy.ts";
 import {
   countDeliveredTickets,
   credentialsMissing,
@@ -23,16 +24,22 @@ const STALE_ATTEMPT_MS = 2 * 60 * 1000;
 
 interface PushRequest {
   userId: string;
-  title: string;
-  body: string;
+  title: string | null;
+  body: string | null;
   icon: string;
   dedupeKey: string | null;
   url: string | null;
+  event: string | null;
+  facts: Record<string, unknown>;
 }
 
 interface DispatchRow {
   dedupe_key: string;
   url: string | null;
+  event: string | null;
+  facts: Record<string, unknown>;
+  title: string | null;
+  body: string | null;
   inbox_at: string | null;
   push_attempted_at: string | null;
   delivered_at: string | null;
@@ -42,22 +49,48 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function factsOf(value: unknown): Record<string, unknown> {
+  return isRecord(value) ? value : {};
+}
+
 function readRequest(payload: unknown): PushRequest | null {
   if (!isRecord(payload)) return null;
-  const { userId, title, body, icon, dedupeKey, url } = payload;
+  const { userId, title, body, icon, dedupeKey, url, event, facts } = payload;
   if (typeof userId !== "string" || userId.length === 0) return null;
-  if (typeof title !== "string" || title.length === 0) return null;
-  if (typeof body !== "string" || body.length === 0) return null;
   if (icon != null && typeof icon !== "string") return null;
   if (dedupeKey != null && typeof dedupeKey !== "string") return null;
   if (url != null && typeof url !== "string") return null;
+  if (event != null && typeof event !== "string") return null;
+  const eventName = textOrNull(event);
+  const titleText = textOrNull(title);
+  const bodyText = textOrNull(body);
+  if (!eventName && (!titleText || !bodyText)) return null;
   return {
     userId,
-    title,
-    body,
+    title: titleText,
+    body: bodyText,
     icon: typeof icon === "string" && icon.length > 0 ? icon : "notifications",
-    dedupeKey: typeof dedupeKey === "string" && dedupeKey.length > 0 ? dedupeKey : null,
+    dedupeKey: textOrNull(dedupeKey),
     url: pushDataUrl(typeof url === "string" ? url : null),
+    event: eventName,
+    facts: factsOf(facts),
+  };
+}
+
+function copyFacts(facts: Record<string, unknown>) {
+  const numberOrNull = (value: unknown) => (typeof value === "number" ? value : null);
+  const stringOrNull = (value: unknown) => (typeof value === "string" ? value : null);
+  return {
+    bagCount: numberOrNull(facts.bagCount),
+    driverName: stringOrNull(facts.driverName),
+    arrivalWindow: stringOrNull(facts.arrivalWindow),
+    kind: stringOrNull(facts.kind),
+    customerName: stringOrNull(facts.customerName),
+    serviceDate: stringOrNull(facts.serviceDate),
   };
 }
 
@@ -71,6 +104,10 @@ function asDispatch(row: unknown): DispatchRow | null {
   return {
     dedupe_key: row.dedupe_key,
     url: pushDataUrl(typeof row.url === "string" ? row.url : null),
+    event: textOrNull(row.event),
+    facts: factsOf(row.facts),
+    title: textOrNull(row.title),
+    body: textOrNull(row.body),
     inbox_at: typeof row.inbox_at === "string" ? row.inbox_at : null,
     push_attempted_at: typeof row.push_attempted_at === "string" ? row.push_attempted_at : null,
     delivered_at: typeof row.delivered_at === "string" ? row.delivered_at : null,
@@ -102,12 +139,14 @@ async function ensureDispatch(req: PushRequest): Promise<DispatchRow | { error: 
     .insert({
       dedupe_key: req.dedupeKey,
       user_id: req.userId,
+      event: req.event,
+      facts: req.facts,
       title: req.title,
       body: req.body,
       icon: req.icon,
       url: req.url,
     })
-    .select("dedupe_key, url, inbox_at, push_attempted_at, delivered_at")
+    .select("dedupe_key, url, event, facts, title, body, inbox_at, push_attempted_at, delivered_at")
     .maybeSingle();
 
   if (!inserted.error && inserted.data) {
@@ -118,7 +157,7 @@ async function ensureDispatch(req: PushRequest): Promise<DispatchRow | { error: 
 
   const existing = await adminClient
     .from("push_dispatches")
-    .select("dedupe_key, url, inbox_at, push_attempted_at, delivered_at")
+    .select("dedupe_key, url, event, facts, title, body, inbox_at, push_attempted_at, delivered_at")
     .eq("dedupe_key", req.dedupeKey)
     .maybeSingle();
   if (existing.error) return { error: existing.error.message };
@@ -159,6 +198,7 @@ async function releaseAttempt(dedupeKey: string): Promise<void> {
 }
 
 async function insertInbox(req: PushRequest): Promise<{ ok: true } | { error: string }> {
+  if (!req.title || !req.body) return { error: "Missing push copy" };
   const { error } = await adminClient.from("notifications").insert({
     user_id: req.userId,
     title: req.title,
@@ -219,7 +259,56 @@ Deno.serve(async (req) => {
     }
 
     const parsed = readRequest(await req.json().catch(() => null));
-    if (!parsed) return json({ ok: false, message: "userId, title, body required" }, 400);
+    if (!parsed) return json({ ok: false, message: "userId and an event or title and body are required" }, 400);
+
+    let dispatch: DispatchRow | null = null;
+    if (parsed.dedupeKey) {
+      const row = await ensureDispatch(parsed);
+      if ("error" in row) return json({ ok: false, message: row.error }, 500);
+      dispatch = row;
+    }
+
+    const event = parsed.event ?? dispatch?.event ?? "";
+    const facts = Object.keys(parsed.facts).length > 0 ? parsed.facts : (dispatch?.facts ?? {});
+    const rendered = event ? renderPush(event, copyFacts(facts)) : null;
+    const title = rendered?.title ?? parsed.title ?? dispatch?.title ?? null;
+    const body = rendered?.body ?? parsed.body ?? dispatch?.body ?? null;
+    if (!title || !body) return json({ ok: false, message: "userId and an event or title and body are required" }, 400);
+    parsed.title = title;
+    parsed.body = body;
+    if (rendered) parsed.icon = rendered.icon;
+    if (!parsed.url && dispatch?.url) parsed.url = dispatch.url;
+
+    if (dispatch && (dispatch.delivered_at != null || attemptIsFresh(dispatch))) {
+      return json({ ok: true, deduped: true, delivered: 0 });
+    }
+
+    const due = nextPushAt(new Date(), event);
+    if (due.getTime() > Date.now() + 1000) {
+      if (parsed.dedupeKey) {
+        await adminClient.from("push_dispatches").update({
+          title,
+          body,
+          icon: parsed.icon,
+          url: parsed.url,
+          event: event || null,
+          facts,
+          not_before: due.toISOString(),
+        }).eq("dedupe_key", parsed.dedupeKey);
+      }
+      return json({ ok: true, queued: true, delivered: 0, inbox: false, notBefore: due.toISOString() });
+    }
+
+    if (parsed.dedupeKey) {
+      await adminClient.from("push_dispatches").update({
+        title,
+        body,
+        icon: parsed.icon,
+        url: parsed.url,
+        event: event || null,
+        facts,
+      }).eq("dedupe_key", parsed.dedupeKey);
+    }
 
     const loaded = await loadTokens(parsed.userId);
     if ("error" in loaded) return json({ ok: false, message: loaded.error }, 500);
@@ -239,17 +328,16 @@ Deno.serve(async (req) => {
       return json({ ok: true, delivered: sent.delivered, pruned: sent.pruned, inbox: true, deduped: false, expo: sent.expo });
     }
 
-    const dispatch = await ensureDispatch(parsed);
-    if ("error" in dispatch) return json({ ok: false, message: dispatch.error }, 500);
+    if (!dispatch || !parsed.dedupeKey) return json({ ok: false, message: "Missing dispatch" }, 500);
 
-    parsed.url = parsed.url ?? dispatch.url;
     const plan = deliveryPlan({
-      alreadyAttempted: dispatch.delivered_at != null || attemptIsFresh(dispatch),
+      alreadyAttempted: false,
       tokenCount: loaded.tokens.length,
       inboxRecorded: dispatch.inbox_at != null,
     });
     if (plan.action === "deduped") return json({ ok: true, deduped: true, delivered: 0 });
     if (plan.action === "no_devices") {
+      await adminClient.from("push_dispatches").update({ not_before: null }).eq("dedupe_key", parsed.dedupeKey);
       return json({ ok: true, delivered: 0, inbox: false, note: "No registered devices" });
     }
 

@@ -2,15 +2,20 @@
 --
 -- 0007–0009 are left for other branches. This migration is 0010 on purpose.
 --
--- Customer pushes (at most once per order per event):
---   laundry stage picked_up                  → pickup complete
---   laundry stage driver_enroute_delivery    → out for delivery
---   laundry stage delivered                  → delivered
---   retail status out_for_delivery           → out for delivery
---   retail status delivered                  → delivered
--- A retail store pickup is announced as "out for delivery" because completing
--- that stop is what writes retail_orders.status = out_for_delivery. There is
--- no separate retail pickup-complete status.
+-- Customer pushes, one per stage. Wording lives in packages/shared/src/pushCopy.ts.
+--   laundry stage picked_up                  → laundry.picked_up
+--   laundry stage at_washhq                  → laundry.at_washhq
+--   laundry stage driver_enroute_delivery    → laundry.out_for_return
+--   laundry stage delivered                  → laundry.delivered
+--   retail status out_for_delivery           → retail.out_for_delivery
+--   retail status delivered                  → retail.delivered
+-- A retail store pickup is announced as out for delivery because completing
+-- that stop is what writes retail_orders.status. There is no separate retail
+-- pickup-complete status.
+--
+-- Nothing is delivered between 9:00 PM and 7:00 AM Pacific except charge.failed
+-- (added with the payments copy). send-push sets not_before, and
+-- flush_queued_pushes releases the row at or after 7:00 AM Pacific.
 --
 -- Driver pushes: a stop whose assigned_driver_id is set on insert, or changes
 -- on update, notifies that driver once per stop + driver pair.
@@ -29,7 +34,10 @@
 --   drop function if exists public.enqueue_laundry_status_push();
 --   drop function if exists public.enqueue_retail_status_push();
 --   drop function if exists public.enqueue_stop_assignment_push();
---   drop function if exists public.dispatch_push(uuid, text, text, text, text, text);
+--   select cron.unschedule('flush-push-queue');
+--   drop function if exists public.flush_queued_pushes();
+--   drop function if exists public.post_push_http(jsonb);
+--   drop function if exists public.dispatch_push(uuid, text, text, jsonb, text, text);
 --   alter table public.notifications drop column if exists dedupe_key;
 --   drop table if exists public.push_dispatches;
 --   drop table if exists private.push_dispatch;
@@ -38,10 +46,13 @@
 create table public.push_dispatches (
   dedupe_key         text primary key check (length(btrim(dedupe_key)) > 0),
   user_id            uuid not null references auth.users (id) on delete cascade,
-  title              text not null,
-  body               text not null,
+  event              text,
+  facts              jsonb,
+  title              text,
+  body               text,
   icon               text not null default 'notifications',
   url                text,
+  not_before         timestamptz,
   inbox_at           timestamptz,
   push_attempted_at  timestamptz,
   delivered_at       timestamptz,
@@ -49,6 +60,8 @@ create table public.push_dispatches (
 );
 
 create index push_dispatches_user_idx on public.push_dispatches (user_id);
+create index push_dispatches_due_idx on public.push_dispatches (not_before)
+  where delivered_at is null and not_before is not null;
 
 comment on table public.push_dispatches is
   'One row per push event. The primary key is the dedupe key (laundry:<order>:<event>, retail:<order>:<event>, or assign:<stop>:<driver>).';
@@ -86,14 +99,7 @@ comment on table private.push_dispatch is
   'Singleton. function_url is https://<project-ref>.supabase.co/functions/v1/send-push. secret matches the PUSH_FN_SECRET function secret. Insert the row in the database console; do not commit it.';
 
 -- ── Claim the event once, then queue the HTTP call. ───────
-create or replace function public.dispatch_push(
-  p_user uuid,
-  p_dedupe text,
-  p_title text,
-  p_body text,
-  p_icon text,
-  p_url text
-) returns void
+create or replace function public.post_push_http(p_body jsonb) returns void
 language plpgsql
 security definer
 set search_path = public
@@ -102,17 +108,8 @@ declare
   v_url text;
   v_secret text;
   v_schema text;
-  v_count int;
   v_request_id bigint;
 begin
-  insert into public.push_dispatches (dedupe_key, user_id, title, body, icon, url)
-  values (p_dedupe, p_user, p_title, p_body, p_icon, p_url)
-  on conflict (dedupe_key) do nothing;
-  get diagnostics v_count = row_count;
-  if v_count = 0 then
-    return;
-  end if;
-
   select d.function_url, d.secret
     into v_url, v_secret
   from private.push_dispatch d
@@ -139,14 +136,7 @@ begin
     into v_request_id
     using
       v_url,
-      jsonb_build_object(
-        'userId', p_user,
-        'title', p_title,
-        'body', p_body,
-        'icon', p_icon,
-        'dedupeKey', p_dedupe,
-        'url', p_url
-      ),
+      p_body,
       jsonb_build_object(
         'Content-Type', 'application/json',
         'x-push-secret', v_secret
@@ -154,8 +144,76 @@ begin
       5000;
   exception
     when others then
-      raise warning 'push dispatch failed for %: %', p_dedupe, sqlerrm;
+      raise warning 'push dispatch failed: %', sqlerrm;
   end;
+end;
+$$;
+
+create or replace function public.dispatch_push(
+  p_user uuid,
+  p_dedupe text,
+  p_event text,
+  p_facts jsonb,
+  p_icon text,
+  p_url text
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count int;
+begin
+  insert into public.push_dispatches (dedupe_key, user_id, event, facts, icon, url)
+  values (p_dedupe, p_user, p_event, p_facts, p_icon, p_url)
+  on conflict (dedupe_key) do nothing;
+  get diagnostics v_count = row_count;
+  if v_count = 0 then
+    return;
+  end if;
+
+  perform public.post_push_http(jsonb_build_object(
+    'userId', p_user,
+    'dedupeKey', p_dedupe,
+    'event', p_event,
+    'facts', coalesce(p_facts, '{}'::jsonb),
+    'icon', p_icon,
+    'url', p_url
+  ));
+end;
+$$;
+
+-- Re-posts rows that waited out quiet hours. Safe to call when nothing is due.
+create or replace function public.flush_queued_pushes() returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_row public.push_dispatches;
+  v_count int := 0;
+begin
+  for v_row in
+    select *
+    from public.push_dispatches
+    where not_before is not null
+      and not_before <= now()
+      and delivered_at is null
+      and push_attempted_at is null
+  loop
+    perform public.post_push_http(jsonb_build_object(
+      'userId', v_row.user_id,
+      'dedupeKey', v_row.dedupe_key,
+      'event', v_row.event,
+      'facts', coalesce(v_row.facts, '{}'::jsonb),
+      'title', v_row.title,
+      'body', v_row.body,
+      'icon', v_row.icon,
+      'url', v_row.url
+    ));
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
 end;
 $$;
 
@@ -167,28 +225,37 @@ set search_path = public
 as $$
 declare
   v_event text;
-  v_title text;
-  v_body text;
+  v_key text;
   v_icon text;
+  v_driver text;
 begin
   if new.stage is not distinct from old.stage then
     return new;
   end if;
 
   if new.stage = 'picked_up' then
-    v_event := 'pickup_completed';
-    v_title := 'Pickup complete';
-    v_body := 'We have your laundry. It is on the way to WashHQ.';
+    v_event := 'laundry.picked_up';
+    v_key := 'picked_up';
     v_icon := 'checkmark-circle';
+  elsif new.stage = 'at_washhq' then
+    v_event := 'laundry.at_washhq';
+    v_key := 'at_washhq';
+    v_icon := 'business';
   elsif new.stage = 'driver_enroute_delivery' then
-    v_event := 'out_for_delivery';
-    v_title := 'Out for delivery';
-    v_body := 'Your laundry is on the way back to you.';
+    v_event := 'laundry.out_for_return';
+    v_key := 'out_for_return';
     v_icon := 'car';
+    select nullif(btrim(p.full_name), '')
+      into v_driver
+    from stops s
+    join profiles p on p.id = s.assigned_driver_id
+    where s.order_id = new.id
+      and s.kind = 'laundry_return'
+      and s.assigned_driver_id is not null
+    limit 1;
   elsif new.stage = 'delivered' then
-    v_event := 'delivered';
-    v_title := 'Delivered';
-    v_body := 'Your laundry was dropped off.';
+    v_event := 'laundry.delivered';
+    v_key := 'delivered';
     v_icon := 'home';
   else
     return new;
@@ -196,9 +263,12 @@ begin
 
   perform public.dispatch_push(
     new.user_id,
-    'laundry:' || new.id::text || ':' || v_event,
-    v_title,
-    v_body,
+    'laundry:' || new.id::text || ':' || v_key,
+    v_event,
+    jsonb_strip_nulls(jsonb_build_object(
+      'bagCount', new.bag_count,
+      'driverName', v_driver
+    )),
     v_icon,
     '/orders/' || new.id::text
   );
@@ -214,8 +284,7 @@ set search_path = public
 as $$
 declare
   v_event text;
-  v_title text;
-  v_body text;
+  v_key text;
   v_icon text;
 begin
   if new.status is not distinct from old.status then
@@ -223,14 +292,12 @@ begin
   end if;
 
   if new.status = 'out_for_delivery' then
-    v_event := 'out_for_delivery';
-    v_title := 'Out for delivery';
-    v_body := 'Your order is on the way.';
+    v_event := 'retail.out_for_delivery';
+    v_key := 'out_for_delivery';
     v_icon := 'car';
   elsif new.status = 'delivered' then
-    v_event := 'delivered';
-    v_title := 'Delivered';
-    v_body := 'Your order was dropped off.';
+    v_event := 'retail.delivered';
+    v_key := 'delivered';
     v_icon := 'home';
   else
     return new;
@@ -238,9 +305,9 @@ begin
 
   perform public.dispatch_push(
     new.user_id,
-    'retail:' || new.id::text || ':' || v_event,
-    v_title,
-    v_body,
+    'retail:' || new.id::text || ':' || v_key,
+    v_event,
+    '{}'::jsonb,
     v_icon,
     '/orders/' || new.id::text
   );
@@ -254,9 +321,6 @@ language plpgsql
 security definer
 set search_path = public
 as $$
-declare
-  v_kind text;
-  v_when text;
 begin
   if new.assigned_driver_id is null then
     return new;
@@ -265,21 +329,15 @@ begin
     return new;
   end if;
 
-  v_kind := case new.kind
-    when 'laundry_pickup' then 'Laundry pickup'
-    when 'laundry_return' then 'Laundry return'
-    when 'retail_store_pickup' then 'Retail store pickup'
-    when 'retail_dropoff' then 'Retail drop-off'
-    else 'Stop'
-  end;
-  v_when := (array['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'])[extract(month from new.service_date)::int]
-    || ' ' || extract(day from new.service_date)::int;
-
   perform public.dispatch_push(
     new.assigned_driver_id,
     'assign:' || new.id::text || ':' || new.assigned_driver_id::text,
-    'New stop assigned',
-    v_kind || ' for ' || new.customer_name || ' on ' || v_when || '.',
+    'driver.stop_assigned',
+    jsonb_strip_nulls(jsonb_build_object(
+      'kind', new.kind,
+      'customerName', nullif(btrim(new.customer_name), ''),
+      'serviceDate', to_char(new.service_date, 'YYYY-MM-DD')
+    )),
     'map',
     '/stop/' || new.id::text
   );
@@ -302,7 +360,37 @@ create trigger stops_assignment_push
   after insert or update on public.stops
   for each row execute procedure public.enqueue_stop_assignment_push();
 
-revoke all on function public.dispatch_push(uuid, text, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.post_push_http(jsonb) from public, anon, authenticated;
+revoke all on function public.dispatch_push(uuid, text, text, jsonb, text, text) from public, anon, authenticated;
+revoke all on function public.flush_queued_pushes() from public, anon, authenticated;
 revoke all on function public.enqueue_laundry_status_push() from public, anon, authenticated;
 revoke all on function public.enqueue_retail_status_push() from public, anon, authenticated;
 revoke all on function public.enqueue_stop_assignment_push() from public, anon, authenticated;
+
+-- Every 15 minutes. Rows with not_before still in the future stay put, so this
+-- is a no-op except just after 7:00 AM Pacific. pg_cron is optional in local CI.
+do $$
+begin
+  if not exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    return;
+  end if;
+  begin
+    create extension if not exists pg_cron;
+  exception
+    when others then
+      raise warning 'pg_cron extension was not created: %', sqlerrm;
+      return;
+  end;
+  begin
+    perform cron.unschedule('flush-push-queue');
+  exception
+    when others then
+      null;
+  end;
+  begin
+    perform cron.schedule('flush-push-queue', '*/15 * * * *', 'select public.flush_queued_pushes()');
+  exception
+    when others then
+      raise warning 'push queue was not scheduled: %', sqlerrm;
+  end;
+end $$;

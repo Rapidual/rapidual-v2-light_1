@@ -1,7 +1,7 @@
 -- pgTAP for migration 0010. Local database only (`supabase test db --local`).
 
 begin;
-select plan(32);
+select plan(34);
 
 select ok(
   (select c.relrowsecurity
@@ -44,11 +44,11 @@ select ok(
 );
 
 select ok(
-  not has_function_privilege('authenticated', 'public.dispatch_push(uuid,text,text,text,text,text)', 'execute'),
+  not has_function_privilege('authenticated', 'public.dispatch_push(uuid,text,text,jsonb,text,text)', 'execute'),
   'authenticated cannot call dispatch_push'
 );
 select ok(
-  not has_function_privilege('anon', 'public.dispatch_push(uuid,text,text,text,text,text)', 'execute'),
+  not has_function_privilege('anon', 'public.dispatch_push(uuid,text,text,jsonb,text,text)', 'execute'),
   'anon cannot call dispatch_push'
 );
 select ok(
@@ -102,11 +102,11 @@ select is(
   'the last scanned bag moves the order to picked up'
 );
 select is(
-  (select title || '|' || body || '|' || icon || '|' || url
+  (select event || '|' || (facts->>'bagCount') || '|' || url
    from public.push_dispatches
-   where dedupe_key = 'laundry:d3111111-1111-4111-8111-111111111111:pickup_completed'),
-  'Pickup complete|We have your laundry. It is on the way to WashHQ.|checkmark-circle|/orders/d3111111-1111-4111-8111-111111111111',
-  'pickup completed copy and order link'
+   where dedupe_key = 'laundry:d3111111-1111-4111-8111-111111111111:picked_up'),
+  'laundry.picked_up|1|/orders/d3111111-1111-4111-8111-111111111111',
+  'picked up records the real bag count and the order link'
 );
 
 update public.bags set custody = 'at_washhq' where order_id = 'd3111111-1111-4111-8111-111111111111';
@@ -115,19 +115,26 @@ update public.bags set custody = 'washing' where order_id = 'd3111111-1111-4111-
 update public.bags set custody = 'ready' where order_id = 'd3111111-1111-4111-8111-111111111111';
 
 select is(
+  (select event || '|' || url
+   from public.push_dispatches
+   where dedupe_key = 'laundry:d3111111-1111-4111-8111-111111111111:at_washhq'),
+  'laundry.at_washhq|/orders/d3111111-1111-4111-8111-111111111111',
+  'arriving at WashHQ is its own stage push'
+);
+select is(
   (select count(*)::int from public.push_dispatches where dedupe_key like 'laundry:d3111111-1111-4111-8111-111111111111:%'),
-  1,
-  'plant stages do not send another status push'
+  2,
+  'counting and washing do not send another status push'
 );
 
 update public.bags set custody = 'out_for_delivery' where order_id = 'd3111111-1111-4111-8111-111111111111';
 
 select is(
-  (select title || '|' || body || '|' || icon || '|' || url
+  (select event || '|' || (facts->>'bagCount') || '|' || coalesce(facts->>'driverName', '') || '|' || url
    from public.push_dispatches
-   where dedupe_key = 'laundry:d3111111-1111-4111-8111-111111111111:out_for_delivery'),
-  'Out for delivery|Your laundry is on the way back to you.|car|/orders/d3111111-1111-4111-8111-111111111111',
-  'laundry out for delivery copy and order link'
+   where dedupe_key = 'laundry:d3111111-1111-4111-8111-111111111111:out_for_return'),
+  'laundry.out_for_return|1||/orders/d3111111-1111-4111-8111-111111111111',
+  'out for return keeps the bag count and omits a missing driver'
 );
 
 update public.bags set custody = 'delivered' where order_id = 'd3111111-1111-4111-8111-111111111111';
@@ -138,18 +145,18 @@ select is(
   'delivered custody closes the order'
 );
 select is(
-  (select title || '|' || body || '|' || icon || '|' || url
+  (select event || '|' || (facts->>'bagCount') || '|' || url
    from public.push_dispatches
    where dedupe_key = 'laundry:d3111111-1111-4111-8111-111111111111:delivered'),
-  'Delivered|Your laundry was dropped off.|home|/orders/d3111111-1111-4111-8111-111111111111',
-  'laundry delivered copy and order link'
+  'laundry.delivered|1|/orders/d3111111-1111-4111-8111-111111111111',
+  'delivered records the real bag count and the order link'
 );
 
 select public.dispatch_push(
   'c3111111-1111-4111-8111-111111111111',
   'laundry:d3111111-1111-4111-8111-111111111111:delivered',
-  'Delivered',
-  'Your laundry was dropped off.',
+  'laundry.delivered',
+  '{"bagCount": 1}'::jsonb,
   'home',
   '/orders/d3111111-1111-4111-8111-111111111111'
 );
@@ -157,8 +164,8 @@ update public.bags set custody = 'delivered' where order_id = 'd3111111-1111-411
 
 select is(
   (select count(*)::int from public.push_dispatches where dedupe_key like 'laundry:d3111111-1111-4111-8111-111111111111:%'),
-  3,
-  'each laundry status push is recorded once'
+  4,
+  'each laundry stage push is recorded once'
 );
 
 -- Driver assignment is the assigned_driver_id change on a stop.
@@ -170,17 +177,17 @@ update public.stops set
 where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup';
 
 select is(
-  (select title || '|' || body || '|' || icon || '|' || url
+  (select event || '|' || (facts->>'kind') || '|' || (facts->>'customerName') || '|' || (facts->>'serviceDate') || '|' || url
    from public.push_dispatches
    where dedupe_key = 'assign:' || (
      select id::text from public.stops
      where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup'
    ) || ':c3222222-2222-4222-8222-222222222222'),
-  'New stop assigned|Laundry pickup for Alex Member on Jul 1.|map|/stop/' || (
+  'driver.stop_assigned|laundry_pickup|Alex Member|2026-07-01|/stop/' || (
      select id::text from public.stops
      where order_id = 'd3111111-1111-4111-8111-111111111111' and kind = 'laundry_pickup'
    ),
-  'new stop assignment copy and stop link'
+  'assignment records the stop, the customer, the date, and the stop link'
 );
 
 update public.stops set notes = 'gate code'
@@ -241,11 +248,12 @@ insert into public.stops (
 );
 
 select is(
-  (select body || '|' || url from public.push_dispatches
+  (select (facts->>'kind') || '|' || (facts->>'customerName') || '|' || (facts->>'serviceDate') || '|' || url
+   from public.push_dispatches
    where user_id = 'c3222222-2222-4222-8222-222222222222'
      and dedupe_key like 'assign:%:c3222222-2222-4222-8222-222222222222'
-     and body like 'Retail store pickup%'),
-  'Retail store pickup for CVS on Jul 2.|/stop/' || (
+     and facts->>'kind' = 'retail_store_pickup'),
+  'retail_store_pickup|CVS|2026-07-02|/stop/' || (
     select id::text from public.stops
     where retail_order_id = 'd3222222-2222-4222-8222-222222222222' and kind = 'retail_store_pickup'
   ),
@@ -261,11 +269,11 @@ select is(
   'completing the store pickup marks the order out for delivery'
 );
 select is(
-  (select title || '|' || body || '|' || icon || '|' || url
+  (select event || '|' || url
    from public.push_dispatches
    where dedupe_key = 'retail:d3222222-2222-4222-8222-222222222222:out_for_delivery'),
-  'Out for delivery|Your order is on the way.|car|/orders/d3222222-2222-4222-8222-222222222222',
-  'retail out for delivery copy and order link'
+  'retail.out_for_delivery|/orders/d3222222-2222-4222-8222-222222222222',
+  'retail out for delivery keeps the order link'
 );
 
 update public.stops set status = 'completed'
@@ -277,11 +285,11 @@ select is(
   'completing the drop-off marks the order delivered'
 );
 select is(
-  (select title || '|' || body || '|' || icon || '|' || url
+  (select event || '|' || url
    from public.push_dispatches
    where dedupe_key = 'retail:d3222222-2222-4222-8222-222222222222:delivered'),
-  'Delivered|Your order was dropped off.|home|/orders/d3222222-2222-4222-8222-222222222222',
-  'retail delivered copy and order link'
+  'retail.delivered|/orders/d3222222-2222-4222-8222-222222222222',
+  'retail delivered keeps the order link'
 );
 
 update public.retail_orders set status = 'out_for_delivery'
@@ -292,6 +300,8 @@ select is(
   2,
   'repeating a retail status does not send that push again'
 );
+
+select is(public.flush_queued_pushes(), 0, 'an empty quiet-hours queue flushes nothing');
 
 select * from finish();
 rollback;
