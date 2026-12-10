@@ -36,8 +36,9 @@ where order_id = 'b24a0001-0001-4001-8001-000000000001' and kind = 'laundry_pick
 update public.stops set
   assigned_driver_id = 'ddddddd1-dddd-4ddd-8ddd-ddddddddddd1',
   status = 'completed',
-  service_date = '2026-07-01'
-where order_id = 'b24a0002-0002-4002-8002-000000000002';
+  service_date = '2026-07-01',
+  seq = 1
+where order_id = 'b24a0002-0002-4002-8002-000000000002' and kind = 'laundry_pickup';
 
 update public.stops set
   assigned_driver_id = 'eeeeeee1-eeee-4eee-8eee-eeeeeeeeeee1',
