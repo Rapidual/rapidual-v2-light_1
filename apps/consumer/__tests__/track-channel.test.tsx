@@ -2,8 +2,27 @@ import { render, waitFor } from "@testing-library/react-native";
 import { useTrackedOrder } from "@/hooks/useTrackedOrder";
 import { supabase } from "@/lib/supabase";
 import { useBagTags } from "@/hooks/useBagTags";
-import { SAMPLE_ORDER } from "@/mock/order";
 import type { Order } from "@rapidual/shared";
+
+const SAMPLE_ORDER: Order = {
+  id: "ord_demo_8821",
+  userId: "user_demo",
+  addressId: "addr_home",
+  routeId: "oc-santaana-central",
+  stage: "washing",
+  bagCount: 2,
+  scheduledFor: "2026-12-15T18:00:00.000Z",
+  preferences: {
+    detergent: "hypoallergenic",
+    fold: "standard",
+    waterTemp: "warm",
+    starchShirts: false,
+    separateDelicates: true,
+  },
+  photos: [],
+  createdAt: "2026-12-15T16:00:00.000Z",
+  updatedAt: "2026-12-15T17:00:00.000Z",
+};
 
 function Probe() {
   useTrackedOrder(SAMPLE_ORDER);
@@ -77,6 +96,30 @@ describe("private bags channel", () => {
       ),
     );
     expect(supabase.realtime.setAuth).toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it("refetches when the bags channel subscribes and resubscribes once after a timeout", async () => {
+    const api: { on: jest.Mock; subscribe: jest.Mock } = {
+      on: jest.fn(),
+      subscribe: jest.fn(),
+    };
+    api.on.mockReturnValue(api);
+    let joins = 0;
+    api.subscribe.mockImplementation((cb?: (status: string) => void) => {
+      joins += 1;
+      cb?.(joins === 1 ? "TIMED_OUT" : "SUBSCRIBED");
+      return api;
+    });
+    (supabase.channel as jest.Mock).mockImplementation(() => api);
+
+    function Bags() {
+      useBagTags("a1111111-1111-4111-8111-111111111111", 1);
+      return null;
+    }
+    const view = await render(<Bags />);
+    await waitFor(() => expect(joins).toBe(2));
+    expect(supabase.channel).toHaveBeenCalledTimes(2);
     view.unmount();
   });
 });

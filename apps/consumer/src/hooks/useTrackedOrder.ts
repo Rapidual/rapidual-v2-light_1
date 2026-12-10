@@ -60,30 +60,65 @@ export function useTrackedOrder(initial: Order) {
   // Order stage. A private channel does not receive postgres_changes once
   // public access is off, so the database publishes a private broadcast
   // (stage, updated_at, bag_count only). Table RLS still gates direct reads.
+  // Subscribe refetches once, and a join error resubscribes once, so a
+  // broadcast that landed before the join does not stick on the screen.
   useEffect(() => {
     if (!UUID.test(order.id)) return;
     let cancelled = false;
     let channel: RealtimeChannel | null = null;
-    void (async () => {
-      await authorizeRealtime();
-      if (cancelled) return;
+    let retries = 0;
+    const apply = (next: { stage?: OrderStage; updated_at?: string; bag_count?: number }) => {
+      const stage = next.stage;
+      const updatedAt = next.updated_at;
+      if (!stage || !updatedAt) return;
+      const bagCount = next.bag_count;
+      setOrder((o) => ({
+        ...o,
+        stage,
+        updatedAt,
+        bagCount: typeof bagCount === "number" ? bagCount : o.bagCount,
+      }));
+    };
+    const refetch = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("orders")
+          .select("stage, updated_at, bag_count")
+          .eq("id", order.id)
+          .maybeSingle();
+        if (cancelled || error || !data) return;
+        const row = data as { stage?: OrderStage; updated_at?: string; bag_count?: number };
+        apply(row);
+      } catch {
+        // The broadcast is the live path. A failed read leaves the last stage.
+      }
+    };
+    const listen = () => {
       channel = supabase
         .channel(`order-${order.id}`, { config: { private: true } })
         .on("broadcast", { event: "UPDATE" }, ({ payload }) => {
-          const next = payload as { stage?: OrderStage; updated_at?: string; bag_count?: number };
-          const stage = next.stage;
-          const updatedAt = next.updated_at;
-          if (!stage || !updatedAt) return;
-          const bagCount = next.bag_count;
-          setOrder((o) => ({
-            ...o,
-            stage,
-            updatedAt,
-            bagCount: typeof bagCount === "number" ? bagCount : o.bagCount,
-          }));
+          apply(payload as { stage?: OrderStage; updated_at?: string; bag_count?: number });
         })
-        .subscribe();
-      if (cancelled) {
+        .subscribe((status) => {
+          if (cancelled) return;
+          if (status === "SUBSCRIBED") {
+            void refetch();
+            return;
+          }
+          if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT") && retries < 1) {
+            retries += 1;
+            const failed = channel;
+            channel = null;
+            if (failed) void supabase.removeChannel(failed);
+            listen();
+          }
+        });
+    };
+    void (async () => {
+      await authorizeRealtime();
+      if (cancelled) return;
+      listen();
+      if (cancelled && channel) {
         void supabase.removeChannel(channel);
         channel = null;
       }

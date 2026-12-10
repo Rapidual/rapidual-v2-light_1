@@ -19,20 +19,40 @@ export function useBagTags(orderId: string, fallbackCount: number): BagTag[] {
     if (!UUID.test(orderId)) return () => { cancelled = true; };
 
     let channel: RealtimeChannel | null = null;
-    void (async () => {
-      await authorizeRealtime();
-      if (cancelled) return;
+    let retries = 0;
+    const pull = () => {
+      void fetchBagTags(orderId).then((rows) => {
+        if (!cancelled && rows && rows.length > 0) setTags(rows);
+      });
+    };
+    const listen = () => {
       // Private channels do not receive postgres_changes when public access is
       // off. A trigger broadcasts { order_id } and this hook refetches the tags.
       channel = supabase
         .channel(`bags-${orderId}`, { config: { private: true } })
         .on("broadcast", { event: "change" }, () => {
-          void fetchBagTags(orderId).then((rows) => {
-            if (rows && rows.length > 0) setTags(rows);
-          });
+          pull();
         })
-        .subscribe();
-      if (cancelled) {
+        .subscribe((status) => {
+          if (cancelled) return;
+          if (status === "SUBSCRIBED") {
+            pull();
+            return;
+          }
+          if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT") && retries < 1) {
+            retries += 1;
+            const failed = channel;
+            channel = null;
+            if (failed) void supabase.removeChannel(failed);
+            listen();
+          }
+        });
+    };
+    void (async () => {
+      await authorizeRealtime();
+      if (cancelled) return;
+      listen();
+      if (cancelled && channel) {
         void supabase.removeChannel(channel);
         channel = null;
       }
