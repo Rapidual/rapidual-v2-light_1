@@ -1,86 +1,90 @@
-import type { StopKind } from "@rapidual/shared";
-import { isRetailKind, milesBetween, stopAddsLoad, stopStartsLoaded } from "@rapidual/utils";
+import { isRetailKind, milesBetween } from "@rapidual/utils";
+import {
+  dropoffWaiting,
+  pickupCountByOrder,
+  prefersStop,
+  resolveCapacity,
+  resolveDepot,
+  respectsPrecedence,
+  validateRoute,
+  walkLoad,
+} from "./invariants";
+import type { DepotEnds, OptimizeInput, OptimizedRoute, SequenceStop } from "./types";
 
-export interface LatLng {
-  lat: number;
-  lng: number;
-}
+export type {
+  CapacityConfig,
+  DepotEnds,
+  LatLng,
+  LegLoad,
+  OptimizeInput,
+  OptimizedRoute,
+  RouteCheck,
+  RouteViolation,
+  RouteViolationCode,
+  SequenceStop,
+  ValidateRouteOptions,
+} from "./types";
 
-export interface SequenceStop extends LatLng {
-  id: string;
-  kind: StopKind;
-  /** bag-equivalent units handled here (bags for laundry, parcels for parcel stops) */
-  units: number;
-}
+export { validateRoute } from "./invariants";
 
-export interface OptimizeInput {
-  depot: LatLng; // WashHQ
-  stops: SequenceStop[];
-  vehicleCapacity?: number; // units
-  avgSpeedMph?: number;
-  serviceMinutesPerStop?: number;
-}
+const dist = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => milesBetween(a, b);
 
-export interface LegLoad {
-  afterStopId: string;
-  load: number;
-}
-
-export interface OptimizedRoute {
-  sequence: SequenceStop[];
-  distanceMiles: number;
-  durationMinutes: number;
-  initialLoad: number;
-  peakLoad: number;
-  capacity: number;
-  /** how full at the fullest point (peak / capacity) */
-  fill: number;
-  /** average load while moving ÷ peak load — how "loaded both directions" the run is */
-  utilization: number;
-  /** fraction of legs the truck travels non-empty */
-  loadedLegRatio: number;
-  feasible: boolean;
-  laundryLegs: number;
-  parcelLegs: number;
-  loadProfile: LegLoad[];
-}
-
-const dist = (a: LatLng, b: LatLng) => milesBetween(a, b);
-
-function routeDistance(depot: LatLng, order: SequenceStop[]): number {
+function routeDistance(ends: DepotEnds, order: SequenceStop[]): number {
   if (order.length === 0) return 0;
-  let total = dist(depot, order[0]!);
+  let total = dist(ends.start, order[0]!);
   for (let i = 0; i < order.length - 1; i++) total += dist(order[i]!, order[i + 1]!);
-  total += dist(order[order.length - 1]!, depot); // return to WashHQ with the day's pickups
+  total += dist(order[order.length - 1]!, ends.end);
   return total;
 }
 
-/** Greedy nearest-neighbour construction from the depot. */
-function nearestNeighbor(depot: LatLng, stops: SequenceStop[]): SequenceStop[] {
-  const remaining = [...stops];
+/**
+ * Greedy nearest neighbour from the depot start.
+ * A retail drop-off is not eligible until every store pickup for that order
+ * (one per retailer) has been placed. Distance ties break by stop id.
+ */
+function nearestNeighbor(start: DepotEnds["start"], stops: SequenceStop[]): SequenceStop[] {
+  const remaining = stops.slice();
+  const waiting = pickupCountByOrder(stops);
   const order: SequenceStop[] = [];
-  let cur: LatLng = depot;
+  let cur: DepotEnds["start"] = start;
   while (remaining.length) {
-    let bestI = 0;
+    let bestI = -1;
     let bestD = Infinity;
+    let bestId = "";
     for (let i = 0; i < remaining.length; i++) {
-      const d = dist(cur, remaining[i]!);
-      if (d < bestD) {
-        bestD = d;
+      const stop = remaining[i]!;
+      if (dropoffWaiting(stop, waiting)) continue;
+      const d = dist(cur, stop);
+      if (bestI < 0 || prefersStop(d, stop.id, bestD, bestId)) {
         bestI = i;
+        bestD = d;
+        bestId = stop.id;
+      }
+    }
+    if (bestI < 0) {
+      // Unreachable for retail precedence (a waiting drop-off still has an eligible pickup).
+      bestI = 0;
+      for (let i = 1; i < remaining.length; i++) {
+        if (remaining[i]!.id < remaining[bestI]!.id) bestI = i;
       }
     }
     const next = remaining.splice(bestI, 1)[0]!;
+    if (next.kind === "retail_store_pickup" && next.retailOrderId) {
+      const left = (waiting.get(next.retailOrderId) ?? 1) - 1;
+      if (left <= 0) waiting.delete(next.retailOrderId);
+      else waiting.set(next.retailOrderId, left);
+    }
     order.push(next);
     cur = next;
   }
   return order;
 }
 
-/** 2-opt local improvement on the constructed tour. */
-function twoOpt(depot: LatLng, initial: SequenceStop[]): SequenceStop[] {
+/** 2-opt improvement. A reversal that puts a drop-off before its store pickup is rejected. */
+function twoOpt(ends: DepotEnds, initial: SequenceStop[]): SequenceStop[] {
+  const required = pickupCountByOrder(initial);
   let best = initial.slice();
-  let bestDist = routeDistance(depot, best);
+  let bestDist = routeDistance(ends, best);
   let improved = true;
   let guard = 0;
   while (improved && guard < 60) {
@@ -88,10 +92,9 @@ function twoOpt(depot: LatLng, initial: SequenceStop[]): SequenceStop[] {
     guard++;
     for (let i = 0; i < best.length - 1; i++) {
       for (let k = i + 1; k < best.length; k++) {
-        const candidate = best
-          .slice(0, i)
-          .concat(best.slice(i, k + 1).reverse(), best.slice(k + 1));
-        const d = routeDistance(depot, candidate);
+        const candidate = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1));
+        if (!respectsPrecedence(candidate, required)) continue;
+        const d = routeDistance(ends, candidate);
         if (d + 1e-9 < bestDist) {
           best = candidate;
           bestDist = d;
@@ -103,61 +106,44 @@ function twoOpt(depot: LatLng, initial: SequenceStop[]): SequenceStop[] {
   return best;
 }
 
-/**
- * Models the dual-load. Laundry returns (and legacy parcel rows) leave WashHQ
- * already on the van. Retail parcels start at the store: the store pickup adds
- * them, and the drop-off sheds them. Laundry pickups add load on the way back.
- */
-function computeLoad(order: SequenceStop[]) {
-  const initialLoad = order
-    .filter((s) => stopStartsLoaded(s.kind))
-    .reduce((a, s) => a + s.units, 0);
-
-  let load = initialLoad;
-  let peak = initialLoad;
-  let legSum = 0; // load carried on each travel leg
-  let loadedLegs = 0;
-  const profile: LegLoad[] = [];
-
-  for (const s of order) {
-    legSum += load; // leg arriving at this stop carried `load`
-    if (load > 0) loadedLegs++;
-    load = stopAddsLoad(s.kind) ? load + s.units : Math.max(0, load - s.units);
-    if (load > peak) peak = load;
-    profile.push({ afterStopId: s.id, load });
-  }
-  // final leg back to the depot carries the accumulated pickups
-  legSum += load;
-  if (load > 0) loadedLegs++;
-
-  const totalLegs = order.length + 1;
-  const averageLoad = totalLegs ? legSum / totalLegs : 0;
-  return { initialLoad, peakLoad: peak, averageLoad, loadedLegs, totalLegs, profile };
+function fillRatio(peak: number, unitsCap: number | null): number | null {
+  if (unitsCap == null || unitsCap <= 0) return null;
+  return Number(Math.min(1, peak / unitsCap).toFixed(3));
 }
 
 export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
-  const capacity = input.vehicleCapacity ?? 24;
+  const capacity = resolveCapacity(input);
+  const unitsCap = capacity.units ?? null;
   const speed = input.avgSpeedMph ?? 18;
   const service = input.serviceMinutesPerStop ?? 4;
+  const ends = resolveDepot(input.depot);
 
-  const sequence = twoOpt(input.depot, nearestNeighbor(input.depot, input.stops));
-  const distanceMiles = routeDistance(input.depot, sequence);
-  const { initialLoad, peakLoad, averageLoad, loadedLegs, totalLegs, profile } = computeLoad(sequence);
+  const sequence = ends ? twoOpt(ends, nearestNeighbor(ends.start, input.stops)) : [];
+  const distanceMiles = ends ? routeDistance(ends, sequence) : 0;
+  const walked = walkLoad(sequence, capacity);
+  const check = validateRoute(sequence, input.stops, {
+    depot: ends ?? undefined,
+    capacity,
+  });
   const durationMinutes = Math.round((distanceMiles / speed) * 60 + service * sequence.length);
 
   return {
     sequence,
+    depot: ends ?? { start: { lat: Number.NaN, lng: Number.NaN }, end: { lat: Number.NaN, lng: Number.NaN } },
     distanceMiles: Number(distanceMiles.toFixed(2)),
     durationMinutes,
-    initialLoad,
-    peakLoad,
-    capacity,
-    fill: Number(Math.min(1, peakLoad / capacity).toFixed(3)),
-    utilization: Number(Math.min(0.99, peakLoad ? averageLoad / peakLoad : 0).toFixed(3)),
-    loadedLegRatio: Number((loadedLegs / totalLegs).toFixed(3)),
-    feasible: peakLoad <= capacity,
+    initialLoad: walked.initialLoad,
+    peakLoad: walked.peakLoad,
+    capacity: unitsCap,
+    capacityBags: capacity.bags ?? null,
+    capacityParcels: capacity.parcels ?? null,
+    fill: fillRatio(walked.peakLoad, unitsCap),
+    utilization: Number(Math.min(0.99, walked.peakLoad ? walked.averageLoad / walked.peakLoad : 0).toFixed(3)),
+    loadedLegRatio: Number((walked.totalLegs ? walked.loadedLegs / walked.totalLegs : 0).toFixed(3)),
+    feasible: check.ok,
+    violations: check.violations,
     laundryLegs: sequence.filter((s) => !isRetailKind(s.kind)).length,
     parcelLegs: sequence.filter((s) => isRetailKind(s.kind)).length,
-    loadProfile: profile,
+    loadProfile: walked.profile,
   };
 }

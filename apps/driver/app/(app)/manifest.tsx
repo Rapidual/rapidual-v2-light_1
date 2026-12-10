@@ -133,7 +133,7 @@ export default function Manifest() {
             <Text variant="caption"><Text className="text-orange-400 text-base font-medium">{laundry}</Text> laundry</Text>
             <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
             <View className="ml-auto">
-              <Text variant="caption"><Text className="text-success text-base font-medium">{Math.round(day.fill * 100)}%</Text> loaded</Text>
+              <Text variant="caption"><Text className="text-success text-base font-medium">{day.fill == null ? "—" : `${Math.round(day.fill * 100)}%`}</Text> loaded</Text>
             </View>
           </View>
           <Pressable
@@ -154,7 +154,10 @@ export default function Manifest() {
               <Ionicons name="git-branch" size={18} color={colors.orange} />
               <Text variant="heading" className="text-base ml-2">Sequenced · {day.distanceMiles} mi</Text>
             </View>
-            <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
+            <Badge
+              label={day.feasible ? "On capacity" : day.violations.some((v) => v.code === "negative_load") ? "Load error" : "Over capacity"}
+              tone={day.feasible ? "success" : "warning"}
+            />
           </View>
           <View className="flex-row mt-4">
             <View className="flex-1">
@@ -167,7 +170,7 @@ export default function Manifest() {
             </View>
             <View className="flex-1">
               <Text variant="caption">PEAK LOAD</Text>
-              <Text variant="heading" className="mt-0.5">{day.peakLoad}/{day.capacity}</Text>
+              <Text variant="heading" className="mt-0.5">{day.peakLoad}/{day.capacity ?? "—"}</Text>
             </View>
           </View>
           <View className="flex-row items-center mt-4 pt-3 border-t border-navy-600/60">

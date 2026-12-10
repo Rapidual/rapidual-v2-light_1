@@ -1,0 +1,119 @@
+import type { StopKind } from "@rapidual/shared";
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+export interface SequenceStop extends LatLng {
+  id: string;
+  kind: StopKind;
+  /** Bag-equivalent units handled here (bags for laundry, parcels for retail). */
+  units: number;
+  /**
+   * Retail order this stop belongs to. Every store pickup for the order
+   * (one per retailer) must be sequenced before that order's drop-off.
+   */
+  retailOrderId?: string;
+  /** Retailer counter for a store pickup. */
+  retailerId?: string;
+}
+
+/** Caller-supplied van limits. Omit a dimension to skip that check. No numeric default. */
+export interface CapacityConfig {
+  bags?: number;
+  parcels?: number;
+  /** Combined bag-equivalent units. `vehicleCapacity` maps here when this is omitted. */
+  units?: number;
+}
+
+/** Start and end of the tour. They may be the same point. */
+export interface DepotEnds {
+  start: LatLng;
+  end: LatLng;
+}
+
+export interface OptimizeInput {
+  /**
+   * Where the van starts and where it finishes.
+   * A single point is used for both. Coordinates are never assumed here.
+   */
+  depot: LatLng | DepotEnds;
+  stops: SequenceStop[];
+  /** Compartment limits. Omit to skip those checks. */
+  capacity?: CapacityConfig;
+  /**
+   * Combined unit cap. Prefer `capacity.units`.
+   * There is no engine default: omit both to skip the combined check.
+   */
+  vehicleCapacity?: number;
+  avgSpeedMph?: number;
+  serviceMinutesPerStop?: number;
+}
+
+export interface LegLoad {
+  afterStopId: string;
+  /** Bags plus parcels after this stop. Negative when the van is short. */
+  load: number;
+  bags: number;
+  parcels: number;
+}
+
+export type RouteViolationCode =
+  | "duplicate_stop"
+  | "missing_stop"
+  | "extra_stop"
+  | "precedence"
+  | "negative_load"
+  | "over_capacity"
+  | "depot";
+
+export type LoadDimension = "bags" | "parcels" | "units";
+
+export interface RouteViolation {
+  code: RouteViolationCode;
+  message: string;
+  stopId?: string;
+  retailOrderId?: string;
+  /** Signed load at this point. Negative values are kept, not clamped to zero. */
+  load?: number;
+  capacity?: number;
+  dimension?: LoadDimension;
+}
+
+export interface OptimizedRoute {
+  sequence: SequenceStop[];
+  /** Depot the tour actually starts at and returns to. */
+  depot: DepotEnds;
+  distanceMiles: number;
+  durationMinutes: number;
+  initialLoad: number;
+  peakLoad: number;
+  /** Combined unit cap, or null when the caller did not set one. */
+  capacity: number | null;
+  capacityBags: number | null;
+  capacityParcels: number | null;
+  /** Peak combined load ÷ combined capacity, or null when that cap was omitted. */
+  fill: number | null;
+  /** Average load while moving ÷ peak load. */
+  utilization: number;
+  /** Fraction of legs the van travels with a positive load. */
+  loadedLegRatio: number;
+  /** False when any route invariant fails, including a negative or over-capacity load. */
+  feasible: boolean;
+  violations: RouteViolation[];
+  laundryLegs: number;
+  parcelLegs: number;
+  loadProfile: LegLoad[];
+}
+
+export interface ValidateRouteOptions {
+  /** Required. A point is both the start and the end. */
+  depot?: LatLng | DepotEnds;
+  capacity?: CapacityConfig;
+}
+
+export interface RouteCheck {
+  ok: boolean;
+  violations: RouteViolation[];
+}
