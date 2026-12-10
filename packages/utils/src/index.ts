@@ -244,6 +244,17 @@ export {
   type LaundryRetryPlan,
   type TipStatus,
 } from "./charges";
+export {
+  LAUNDRY_STRIPE_TIMEOUT_MS,
+  laundryConfirmIdempotencyKey,
+  laundryCancelIdempotencyKey,
+  decideClaimedExit,
+  resolveInFlightClaim,
+  createIntentForClaim,
+  type LedgerStatus,
+  type ExitDecision,
+  type InFlightResolution,
+} from "./laundryLedger";
 
 export {
   ACTIVE_ORDER_CODE,

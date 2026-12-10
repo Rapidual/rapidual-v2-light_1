@@ -94,6 +94,15 @@ export function chargeRejectWasRecorded(data: unknown): boolean {
  * A recorded reject may be acknowledged. A failed write must be retried
  * and must not mark the Stripe event processed.
  */
+/** settle_bag_charge returned missing. That succeeded charge is a mismatch, not a 500. */
+export function bagSettleNeedsMismatch(settled: {
+  applied?: unknown;
+  already_settled?: unknown;
+  reason?: unknown;
+}): boolean {
+  return settled.already_settled !== true && settled.applied !== true && settled.reason === "missing";
+}
+
 /** A committed row may be acknowledged as mismatch. A failed write must be retried and must not be processed. */
 export function acknowledgeChargeReject(recorded: boolean): { ok: false; retry?: true; outcome?: "mismatch" } {
   if (!recorded) return { ok: false, retry: true };

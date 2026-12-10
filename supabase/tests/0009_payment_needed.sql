@@ -93,21 +93,23 @@ update public.orders
   where id = 'e1111111-1111-4111-8111-111111111111';
 
 select is(
-  (select count(*)::int from public.claim_due_laundry_retry(now())),
+  (select count(*)::int from public.claim_due_laundry_retry(now(), 'commit-after-attempt')),
   1,
   'the first retry slot is claimed'
 );
 select is(
   (select charge_retry_count from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
-  1,
-  'claim records the attempt count'
+  0,
+  'claiming a retry slot does not burn the attempt'
 );
 select ok(
-  (select charge_last_attempt_at is not null from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
-  'claim records the last attempt time'
+  (select laundry_retry_leased_until > now()
+     and charge_last_attempt_at is null
+   from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
+  'claim leases the slot and does not record a charge attempt'
 );
 select is(
-  (select count(*)::int from public.claim_due_laundry_retry(now())),
+  (select count(*)::int from public.claim_due_laundry_retry(now(), 'commit-after-attempt')),
   0,
   'the same slot is not claimed again'
 );
@@ -121,7 +123,7 @@ update public.orders
   where id = 'e1111111-1111-4111-8111-111111111111';
 
 select is(
-  (select count(*)::int from public.claim_due_laundry_retry(now())),
+  (select count(*)::int from public.claim_due_laundry_retry(now(), 'commit-after-attempt')),
   0,
   'a paid order is not retried'
 );
@@ -339,7 +341,7 @@ select throws_ok(
   'members cannot lock a laundry charge'
 );
 select throws_ok(
-  $$ select public.claim_due_laundry_retry(now()) $$,
+  $$ select public.claim_due_laundry_retry(now(), 'commit-after-attempt') $$,
   '42501',
   'permission denied for function claim_due_laundry_retry',
   'members cannot claim a laundry retry'

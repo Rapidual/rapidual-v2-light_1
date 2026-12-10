@@ -1,7 +1,16 @@
-import { MIN_CHARGE_CENTS, applyChargeFailure, laundryChargeIdempotencyKey, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
+import { MIN_CHARGE_CENTS, applyChargeFailure, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
 import { classifyStripeTipError, paymentNeededNotice, planBagCharge, postCustomerPush, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import {
+  createIntentForClaim,
+  decideClaimedExit,
+  laundryCancelIdempotencyKey,
+  laundryConfirmIdempotencyKey,
+  resolveInFlightClaim,
+} from "../../../packages/utils/src/laundryLedger.ts";
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { recordBackendError } from "../_shared/backendErrors.ts";
+import { intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
 import { authorizeWashhq } from "../_shared/staff.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 
@@ -20,13 +29,14 @@ interface IntentSnapshot {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  let orderId = "";
   try {
     const auth = await authorizeWashhq(req);
     if (!auth.ok) return auth.response;
     if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" }, 503);
 
     const body = await readJson(req);
-    const orderId = typeof body.orderId === "string" ? body.orderId : "";
+    orderId = typeof body.orderId === "string" ? body.orderId : "";
     const count = Number(body.bagCount);
     if (!orderId || !Number.isInteger(count) || count < 1 || count > MAX_BAGS) {
       return json({ ok: false, message: "orderId and a bag count from 1 to 40 are required" }, 400);
@@ -114,163 +124,323 @@ Deno.serve(async (req) => {
     }
     if (plan.action === "reject_recount") return json({ ok: false, message: plan.message }, 409);
 
-    const claim = await claimLaundryPayment(order.id as string, quote.amountCents, count);
-    if (!claim) return json({ ok: false, message: "Could not claim the charge" }, 503);
-    if (claim.action === "missing") return json({ ok: false, message: "Order not found" }, 404);
-    if (claim.action === "already_paid" || claim.action === "in_flight") {
-      return json({
-        ok: claim.action === "already_paid",
-        alreadyCharged: claim.action === "already_paid",
-        pending: claim.action === "in_flight",
-        paymentIntentId: claim.paymentIntentId,
-        message: claim.action === "in_flight"
-          ? "A charge for this count is already in progress."
-          : "Order is already charged.",
-      }, claim.action === "in_flight" ? 409 : 200);
+    let claim = await claimLaundryPayment(order.id as string, quote.amountCents, count);
+    if (!claim) {
+      await recordBackendError("stripe-record-bag-count", "Could not claim the charge", { orderId });
+      return json({ ok: false, message: "Could not claim the charge" }, 503);
     }
-
-    const gate = await prepareCharge(order.id as string);
-    if ("error" in gate) return json({ ok: false, message: gate.error }, 503);
-    if (!gate.allowed) {
-      if (gate.reason === "already_paid") {
+    if (claim.action === "missing") return json({ ok: false, message: "Order not found" }, 404);
+    if (claim.action === "already_paid") {
+      return json({
+        ok: true,
+        alreadyCharged: true,
+        paymentIntentId: claim.paymentIntentId,
+        message: "Order is already charged.",
+      });
+    }
+    if (claim.action === "in_flight") {
+      const resolved = await resolveInFlightClaim({
+        paymentId: claim.paymentId,
+        paymentIntentId: claim.paymentIntentId,
+        loadIntent: async (id) => loadIntent(id),
+        cancelIntent: async (id) => {
+          const result = await cancelIfOpen(id);
+          return result === "failed" ? "open" : result;
+        },
+        transition: transitionLaundryPayment,
+      });
+      if (resolved.action === "already_paid") {
         return json({
           ok: true,
           alreadyCharged: true,
-          paymentIntentId: gate.paymentIntentId,
+          paymentIntentId: resolved.paymentIntentId,
           message: "Order is already charged.",
         });
       }
-      return json({ ok: false, message: "A charge for this order is already in progress." }, 409);
-    }
-
-    let intentId = plan.action === "confirm_existing" ? plan.paymentIntentId : "";
-    let createdNew = false;
-
-    if (plan.action === "create") {
-      const cancelId = plan.cancelPaymentIntentId ?? gate.cancelIntentId;
-      if (cancelId) {
-        const canceled = await cancelIfOpen(cancelId);
-        if (canceled === "succeeded") {
-          await releaseCharge(order.id as string, gate.token);
-          return json({
-            ok: false,
-            message: `Already charged for ${order.bag_count} bags. Refund that payment in Stripe before recounting.`,
-          }, 409);
-        }
-        if (canceled === "processing") {
-          await releaseCharge(order.id as string, gate.token);
-          return json({ ok: true, pending: true, paymentIntentId: cancelId });
-        }
-        if (canceled !== "canceled") {
-          await releaseCharge(order.id as string, gate.token);
-          return json({ ok: false, message: "The previous charge is still open. Try again before recounting." }, 409);
-        }
+      if (resolved.action === "pending") {
+        return json({ ok: true, pending: true, paymentIntentId: resolved.paymentIntentId });
       }
-
-      const created = viewIntent(await stripe.paymentIntents.create({
-        amount: quote.amountCents,
-        currency: "usd",
-        customer: customerId,
-        payment_method: paymentMethodId,
-        payment_method_types: ["card"],
-        metadata: {
-          kind: "bags",
-          order_id: order.id as string,
-          user_id: order.user_id as string,
-          bags: String(count),
-          amount_cents: String(quote.amountCents),
-        },
-        description: `Rapidual laundry · ${count} bag(s)`,
-      }, {
-        idempotencyKey: laundryChargeIdempotencyKey({
-          orderId: order.id as string,
-          paymentId: claim.paymentId,
-        }),
-      }));
-      intentId = created.id;
-      createdNew = true;
-    }
-
-    if (claim.paymentId) await attachLaundryPayment(claim.paymentId, intentId);
-    const committed = await commitCharge(order.id as string, gate.token, intentId);
-    if (!committed?.allowed) {
-      if (createdNew) await cancelIfOpen(intentId);
-      if (committed?.reason === "already_paid") {
-        return json({ ok: true, alreadyCharged: true, paymentIntentId: committed.paymentIntentId, message: "Order is already charged." });
+      if (resolved.action === "released") {
+        claim = await claimLaundryPayment(order.id as string, quote.amountCents, count);
       }
-      return json({ ok: false, message: "This order already has a charge in progress." }, 409);
-    }
-
-    const perBag = quote.tierCents / 100;
-    const { error: saveError } = await adminClient.from("orders").update({
-      bag_count: count,
-      per_bag_price: perBag,
-      amount_cents: quote.amountCents,
-      counted_at: new Date().toISOString(),
-      stripe_payment_intent_id: intentId,
-      payment_status: "charging",
-      paid: false,
-    }).eq("id", order.id);
-    if (saveError) return json({ ok: false, message: saveError.message }, 500);
-
-    let confirmed: IntentSnapshot | null = null;
-    try {
-      confirmed = viewIntent(await stripe.paymentIntents.confirm(intentId, {
-        payment_method: paymentMethodId,
-        off_session: true,
-        error_on_requires_action: true,
-      }));
-    } catch (e) {
-      const current = await loadIntent(intentId);
-      if (current && (current.status === "succeeded" || current.status === "processing")) {
-        confirmed = current;
-      } else {
-        const failure = applyChargeFailure(current?.status ?? "requires_payment_method");
-        const needsAction = current?.status === "requires_action" || classifyStripeTipError(readCardError(e)) === "authentication_required";
-        await markUnpaid(order.id as string, intentId, failure.paymentStatus);
-        if (!needsAction && claim.paymentId) await finishLaundryPayment(claim.paymentId, "failed");
-        await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents, paymentMethodId);
+      if (!claim || claim.action === "in_flight") {
+        logPayment("stripe-record-bag-count", "exit", { orderId, outcome: "in_flight" });
         return json({
           ok: false,
-          code: needsAction ? "authentication_required" : "payment_needed",
+          pending: true,
+          paymentIntentId: claim?.paymentIntentId ?? null,
+          message: "A charge for this count is already in progress.",
+        }, 409);
+      }
+      if (claim.action === "already_paid") {
+        return json({ ok: true, alreadyCharged: true, paymentIntentId: claim.paymentIntentId, message: "Order is already charged." });
+      }
+      if (claim.action === "missing" || !claim.paymentId) {
+        return json({ ok: false, message: "Order not found" }, 404);
+      }
+    }
+    if (!claim.paymentId) {
+      await recordBackendError("stripe-record-bag-count", "Could not claim the charge", { orderId });
+      return json({ ok: false, message: "Could not claim the charge" }, 503);
+    }
+
+    const paymentId = claim.paymentId;
+    let intentId = "";
+    let token: string | null = null;
+    let disposition: "open" | "closed" = "open";
+    const close = async (status: "processing" | "succeeded" | "failed" | "canceled", reason: string) => {
+      if (disposition !== "open") return;
+      await transitionLaundryPayment(paymentId, status, reason);
+      disposition = "closed";
+    };
+
+    try {
+      const gate = await prepareCharge(order.id as string);
+      if ("error" in gate) {
+        await close("canceled", "prepare_failed");
+        await recordBackendError("stripe-record-bag-count", gate.error, { orderId, paymentId });
+        logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, outcome: "prepare_failed" });
+        return json({ ok: false, message: gate.error }, 503);
+      }
+      token = gate.token;
+      if (!gate.allowed) {
+        await close("canceled", gate.reason || "not_allowed");
+        if (gate.reason === "already_paid") {
+          return json({
+            ok: true,
+            alreadyCharged: true,
+            paymentIntentId: gate.paymentIntentId,
+            message: "Order is already charged.",
+          });
+        }
+        logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, outcome: "gate_blocked", reason: gate.reason });
+        return json({ ok: false, message: "A charge for this order is already in progress." }, 409);
+      }
+
+      if (plan.action === "confirm_existing") {
+        intentId = plan.paymentIntentId;
+      } else if (plan.action === "create") {
+        const cancelId = plan.cancelPaymentIntentId ?? gate.cancelIntentId;
+        if (cancelId) {
+          const canceled = await cancelIfOpen(cancelId);
+          if (canceled === "succeeded") {
+            await close("canceled", "previous_intent_succeeded");
+            return json({
+              ok: false,
+              message: `Already charged for ${order.bag_count} bags. Refund that payment in Stripe before recounting.`,
+            }, 409);
+          }
+          if (canceled === "processing") {
+            await close("canceled", "previous_intent_processing");
+            return json({ ok: true, pending: true, paymentIntentId: cancelId });
+          }
+          if (canceled !== "canceled") {
+            await close("canceled", "previous_intent_open");
+            return json({ ok: false, message: "The previous charge is still open. Try again before recounting." }, 409);
+          }
+        }
+
+        try {
+          const created = await createIntentForClaim({
+            claim: { action: "claimed", paymentId },
+            orderId: order.id as string,
+            create: async (idempotencyKey) => {
+              const pi = await stripe.paymentIntents.create({
+                amount: quote.amountCents,
+                currency: "usd",
+                customer: customerId,
+                payment_method: paymentMethodId,
+                payment_method_types: ["card"],
+                metadata: {
+                  kind: "bags",
+                  order_id: order.id as string,
+                  user_id: order.user_id as string,
+                  payment_id: paymentId,
+                  bags: String(count),
+                  amount_cents: String(quote.amountCents),
+                },
+                description: `Rapidual laundry · ${count} bag(s)`,
+              }, { idempotencyKey });
+              return { id: pi.id };
+            },
+          });
+          intentId = created.id ?? "";
+        } catch (e) {
+          intentId = intentIdFromStripeError(e) ?? "";
+          if (!intentId) {
+            const decision = decideClaimedExit({ intentId: null, intentStatus: null, createUncertain: true });
+            await close(decision.status, decision.reason);
+            await recordBackendError("stripe-record-bag-count", e instanceof Error ? e.message : "create failed", { orderId, paymentId });
+            logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, outcome: decision.reason });
+            return json({ ok: false, message: "The charge could not be started. It is safe to retry." }, 503);
+          }
+        }
+      } else {
+        await close("canceled", "unexpected_plan");
+        await recordBackendError("stripe-record-bag-count", "unexpected plan after claim", { orderId, paymentId });
+        return json({ ok: false, message: "Could not claim the charge" }, 500);
+      }
+
+      await attachLaundryPayment(paymentId, intentId);
+      const committed = await commitCharge(order.id as string, token, intentId);
+      if (!committed?.allowed) {
+        const current = await loadIntent(intentId);
+        const decision = decideClaimedExit({ intentId, intentStatus: current?.status ?? null });
+        if (decision.cancelIntent) await cancelIfOpen(intentId);
+        await close(decision.status, decision.reason);
+        if (committed?.reason === "already_paid" || decision.status === "succeeded") {
+          return json({ ok: true, alreadyCharged: true, paymentIntentId: committed?.paymentIntentId ?? intentId, message: "Order is already charged." });
+        }
+        logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+        return json({ ok: false, message: "This order already has a charge in progress." }, 409);
+      }
+      token = null;
+
+      const perBag = quote.tierCents / 100;
+      const { error: saveError } = await adminClient.from("orders").update({
+        bag_count: count,
+        per_bag_price: perBag,
+        amount_cents: quote.amountCents,
+        counted_at: new Date().toISOString(),
+        stripe_payment_intent_id: intentId,
+        payment_status: "charging",
+        paid: false,
+      }).eq("id", order.id);
+      if (saveError) {
+        await cancelIfOpen(intentId);
+        await close("failed", "order_save_failed");
+        await recordBackendError("stripe-record-bag-count", saveError.message, { orderId, paymentId, intentId });
+        return json({ ok: false, message: saveError.message }, 500);
+      }
+
+      const confirmKey = laundryConfirmIdempotencyKey({ orderId: order.id as string, paymentId });
+      let confirmed: IntentSnapshot | null = null;
+      try {
+        confirmed = viewIntent(await stripe.paymentIntents.confirm(intentId, {
+          payment_method: paymentMethodId,
+          off_session: true,
+          error_on_requires_action: true,
+        }, { idempotencyKey: confirmKey }));
+      } catch (e) {
+        confirmed = await loadIntent(intentId);
+        if (!confirmed || (confirmed.status !== "succeeded" && confirmed.status !== "processing")) {
+          const decision = decideClaimedExit({
+            intentId,
+            intentStatus: confirmed?.status ?? (classifyStripeTipError(readCardError(e)) === "authentication_required" ? "requires_action" : null),
+          });
+          if (decision.status === "processing") {
+            await close("processing", decision.reason);
+            await recordBackendError("stripe-record-bag-count", e instanceof Error ? e.message : "intent status unreadable", { orderId, paymentId, intentId });
+            logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+            return json({
+              ok: false,
+              countSaved: true,
+              message: "Count saved. The charge status could not be read. It is safe to retry.",
+              paymentIntentId: intentId,
+            }, 503);
+          }
+          if (decision.cancelIntent) await cancelIfOpen(intentId);
+          const failure = applyChargeFailure(confirmed?.status ?? "requires_payment_method");
+          await markUnpaid(order.id as string, intentId, failure.paymentStatus === "charging" ? "payment_needed" : failure.paymentStatus);
+          await close(decision.status, decision.reason);
+          await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents, paymentMethodId);
+          logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+          return json({
+            ok: false,
+            code: decision.reason === "authentication_required" ? "authentication_required" : "payment_needed",
+            countSaved: true,
+            message: decision.reason === "authentication_required"
+              ? "Count saved. The bank needs to verify the card. Bags can still be returned."
+              : "Count saved. The card was not charged. Bags can still be returned.",
+            paymentIntentId: intentId,
+          }, 402);
+        }
+      }
+
+      if (!confirmed || (confirmed.status !== "succeeded" && confirmed.status !== "processing")) {
+        const decision = decideClaimedExit({ intentId, intentStatus: confirmed?.status ?? null });
+        if (decision.status === "processing") {
+          await close("processing", decision.reason);
+          await recordBackendError("stripe-record-bag-count", "intent status unreadable", { orderId, paymentId, intentId });
+          logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+          return json({
+            ok: false,
+            countSaved: true,
+            message: "Count saved. The charge status could not be read. It is safe to retry.",
+            paymentIntentId: intentId,
+          }, 503);
+        }
+        if (decision.cancelIntent) await cancelIfOpen(intentId);
+        const failure = applyChargeFailure(confirmed?.status ?? "requires_payment_method");
+        await markUnpaid(order.id as string, intentId, failure.paymentStatus === "charging" ? "payment_needed" : failure.paymentStatus);
+        await close(decision.status, decision.reason);
+        await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents, paymentMethodId);
+        logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+        return json({
+          ok: false,
+          code: decision.reason === "authentication_required" ? "authentication_required" : "payment_needed",
           countSaved: true,
-          message: needsAction
-            ? "Count saved. The bank needs to verify the card. Bags can still be returned."
-            : "Count saved. The card was not charged. Bags can still be returned.",
+          message: "Count saved. The card was not charged. Bags can still be returned.",
+          status: confirmed?.status,
           paymentIntentId: intentId,
         }, 402);
       }
-    }
 
-    if (!confirmed || (confirmed.status !== "succeeded" && confirmed.status !== "processing")) {
-      const failure = applyChargeFailure(confirmed?.status ?? "requires_payment_method");
-      const needsAction = confirmed?.status === "requires_action";
-      await markUnpaid(order.id as string, intentId, failure.paymentStatus);
-      if (!needsAction && claim.paymentId) await finishLaundryPayment(claim.paymentId, "failed");
-      await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents, paymentMethodId);
+      if (confirmed.status === "processing") {
+        await close("processing", "intent_processing");
+        logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: "processing" });
+        return json({
+          ok: true,
+          status: confirmed.status,
+          amountCents: quote.amountCents,
+          bagCount: count,
+          paymentIntentId: intentId,
+          message: "Charge submitted. The order is marked paid when the webhook verifies the amount and customer.",
+        });
+      }
+
+      await close("succeeded", "confirmed");
+      logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: "succeeded" });
       return json({
-        ok: false,
-        code: needsAction ? "authentication_required" : "payment_needed",
-        countSaved: true,
-        message: "Count saved. The card was not charged. Bags can still be returned.",
-        status: confirmed?.status,
+        ok: true,
+        status: confirmed.status,
+        amountCents: quote.amountCents,
+        bagCount: count,
         paymentIntentId: intentId,
-      }, 402);
+        message: "Charge submitted. The order is marked paid when the webhook verifies the amount and customer.",
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Error";
+      if (disposition === "open") {
+        const decision = decideClaimedExit({
+          intentId: intentId || null,
+          intentStatus: intentId ? (await loadIntent(intentId))?.status ?? null : null,
+          createUncertain: !intentId,
+        });
+        if (decision.cancelIntent && intentId) await cancelIfOpen(intentId);
+        await close(decision.status, decision.reason);
+      }
+      await recordBackendError("stripe-record-bag-count", message, { orderId, paymentId, intentId });
+      logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: "exception" });
+      return json({ ok: false, message }, 500);
+    } finally {
+      if (disposition === "open") {
+        await close("canceled", "unclosed_exit");
+        await recordBackendError("stripe-record-bag-count", "claim closed on the way out", { orderId, paymentId, intentId });
+      }
+      if (token) await releaseCharge(order.id as string, token);
     }
-
-    if (confirmed.status === "succeeded" && claim.paymentId) {
-      await finishLaundryPayment(claim.paymentId, "succeeded");
-    }
-    return json({
-      ok: true,
-      status: confirmed.status,
-      amountCents: quote.amountCents,
-      bagCount: count,
-      paymentIntentId: intentId,
-      message: "Charge submitted. The order is marked paid when the webhook verifies the amount and customer.",
-    });
   } catch (e) {
-    return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
+    const message = e instanceof Error ? e.message : "Error";
+    if (!message.startsWith("failure was not recorded:")) {
+      try {
+        await recordBackendError("stripe-record-bag-count", message, { orderId });
+      } catch {
+        logPayment("stripe-record-bag-count", "backend_error_record_failed", { orderId });
+      }
+    }
+    logPayment("stripe-record-bag-count", "exit", { orderId, outcome: "exception" });
+    return json({ ok: false, message }, 500);
   }
 });
 
@@ -392,7 +562,9 @@ async function loadIntent(id: string): Promise<IntentSnapshot | null> {
 
 async function cancelIfOpen(id: string): Promise<"canceled" | "succeeded" | "processing" | "failed"> {
   try {
-    const canceled = viewIntent(await stripe.paymentIntents.cancel(id));
+    const canceled = viewIntent(await stripe.paymentIntents.cancel(id, {}, {
+      idempotencyKey: laundryCancelIdempotencyKey(id),
+    }));
     if (canceled.status === "canceled") return "canceled";
     if (canceled.status === "succeeded") return "succeeded";
     if (canceled.status === "processing") return "processing";
