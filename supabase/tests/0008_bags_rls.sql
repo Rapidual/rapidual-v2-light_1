@@ -110,7 +110,8 @@ select is(
 );
 reset role;
 
-select pg_temp.bags_jwt('', 'anon');
+-- auth.uid() casts the subject. An empty string is not a uuid, so anon uses a nil id.
+select pg_temp.bags_jwt('00000000-0000-0000-0000-000000000000', 'anon');
 set local role anon;
 select is(
   (select count(*)::int from public.bags where order_id = 'e1111111-1111-4111-8111-111111111111'),
