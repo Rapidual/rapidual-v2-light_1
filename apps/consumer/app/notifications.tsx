@@ -21,14 +21,14 @@ export default function Notifications() {
     <Screen scroll>
       <View className="flex-row items-center justify-between pt-2 mb-4">
         <View className="flex-row items-center">
-          <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
           <Text variant="title">Notifications</Text>
         </View>
-        <Pressable onPress={markAllRead}><Text variant="caption" className="text-orange-400">Mark all read</Text></Pressable>
+        <Pressable onPress={markAllRead}><Text variant="caption" className="text-primary">Mark all read</Text></Pressable>
       </View>
 
       <Card elevated className="flex-row items-center">
-        <View className="w-10 h-10 rounded-full bg-orange-500/15 items-center justify-center"><Ionicons name="notifications" size={20} color={colors.orange} /></View>
+        <View className="w-10 h-10 rounded-full bg-primary/15 items-center justify-center"><Ionicons name="notifications" size={20} color={colors.orange} /></View>
         <View className="flex-1 ml-3">
           <Text variant="heading" className="text-base">Push notifications</Text>
           <Text variant="caption" className="mt-0.5">Driver arrivals, ready alerts, pickup reminders</Text>
@@ -46,7 +46,7 @@ export default function Notifications() {
               <View className="flex-1 ml-3">
                 <View className="flex-row items-center">
                   <Text variant="heading" className="text-sm flex-1">{n.title}</Text>
-                  {!n.read ? <View className="w-2 h-2 rounded-full bg-orange-500 ml-2" /> : null}
+                  {!n.read ? <View className="w-2 h-2 rounded-full bg-primary ml-2" /> : null}
                 </View>
                 <Text variant="caption" className="mt-0.5 leading-5">{n.body}</Text>
                 <Text variant="caption" className="mt-1 text-ink-faint">{n.at}</Text>

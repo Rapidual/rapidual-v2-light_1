@@ -5,20 +5,13 @@ export interface PayResult {
   message: string;
 }
 
-/**
- * Web has no PaymentSheet. Ask the server to start a SetupIntent when it can,
- * then let the schedule flow finish. The native app is what actually saves the card.
- */
-export async function presentSavePaymentMethod(orderId?: string): Promise<PayResult> {
-  if (orderId) {
-    try {
-      await supabase.functions.invoke("stripe-setup-laundry", { body: { orderId } });
-    } catch {
-      // no backend yet
-    }
-  }
-  await new Promise((r) => setTimeout(r, 300));
-  return { ok: true, message: "Card save simulated on web. You'll be charged after we count the bags." };
+/** Web has no PaymentSheet. A card is saved only in the native SetupIntent flow. */
+export async function saveKnownCard(_orderId: string, _paymentMethodId: string): Promise<PayResult> {
+  return presentSavePaymentMethod(_orderId);
+}
+
+export async function presentSavePaymentMethod(_orderId?: string): Promise<PayResult> {
+  return { ok: false, message: "Saving a card needs the Rapidual app. This pickup isn't booked." };
 }
 
 export async function presentBagPayment(_bags: number, orderId?: string, _rush?: boolean): Promise<PayResult> {

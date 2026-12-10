@@ -16,7 +16,7 @@ const ROWS: { icon: keyof typeof Ionicons.glyphMap; label: string; href?: Href }
   { icon: "time", label: "Order history", href: "/(tabs)/activity" },
   { icon: "card", label: "Payment methods", href: "/payment-methods" },
   { icon: "notifications", label: "Notifications", href: "/notifications" },
-  { icon: "location", label: "Addresses" },
+  { icon: "location", label: "Addresses", href: "/addresses" },
   { icon: "trash", label: "Delete account", href: "/delete-account" },
 ];
 
@@ -40,20 +40,20 @@ export default function Profile() {
       <Text variant="title" className="pt-2 mb-5">Profile</Text>
 
       <Card elevated className="flex-row items-center">
-        <View className="w-14 h-14 rounded-full bg-orange-500/15 items-center justify-center">
-          <Text variant="title" className="text-orange-400">{name.charAt(0).toUpperCase()}</Text>
+        <View className="w-14 h-14 rounded-full bg-primary/15 items-center justify-center">
+          <Text variant="title" className="text-primary">{name.charAt(0).toUpperCase()}</Text>
         </View>
         <View className="flex-1 ml-4">
           <Text variant="heading">{name}</Text>
           <Text variant="caption" className="mt-0.5">{user?.email}</Text>
         </View>
         <View className="items-end">
-          <Text variant="heading" className="text-orange-400">{points.toLocaleString()}</Text>
+          <Text variant="heading" className="text-primary">{points.toLocaleString()}</Text>
           <Text variant="caption">points</Text>
         </View>
       </Card>
 
-      <Pressable onPress={() => router.push("/impact")} className="active:opacity-80">
+      <Pressable onPress={() => router.push("/impact")} accessibilityRole="button" accessibilityLabel="Your impact" testID="account-impact" className="active:opacity-80">
         <Card className="mt-3 flex-row items-center">
           <View className="w-11 h-11 rounded-full bg-success/15 items-center justify-center">
             <Ionicons name="leaf" size={20} color={colors.success} />

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { View, ScrollView, Pressable } from "react-native";
+import { View, ScrollView, Pressable, AccessibilityInfo } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Card, Button } from "@rapidual/ui";
@@ -50,6 +50,7 @@ export default function Cart() {
     setPaying(false);
     if (!res.ok) {
       setPayError(res.message);
+      AccessibilityInfo.announceForAccessibility(res.message);
       return;
     }
     earn(Math.round(subtotal * 10), "retail order");
@@ -78,7 +79,7 @@ export default function Cart() {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="flex-row items-center px-5 py-3">
-        <Pressable onPress={() => router.back()} hitSlop={12}><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="heading" className="ml-2">Cart</Text>
       </View>
 
@@ -107,7 +108,7 @@ export default function Cart() {
                         <View className="flex-row items-center mr-3">
                           <Pressable onPress={() => dec(l.id)} className="w-7 h-7 rounded-full bg-navy-600 border border-navy-500 items-center justify-center"><Ionicons name="remove" size={16} color={colors.ink} /></Pressable>
                           <Text variant="body" className="w-7 text-center text-sm">{l.qty}</Text>
-                          <Pressable onPress={() => add(l.id)} className="w-7 h-7 rounded-full bg-orange-500 items-center justify-center"><Ionicons name="add" size={16} color="#FFFFFF" /></Pressable>
+                          <Pressable onPress={() => add(l.id)} className="w-7 h-7 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={16} color="#FFFFFF" /></Pressable>
                         </View>
                         <Text variant="body" className="w-16 text-right text-sm">{currency(p.price * l.qty)}</Text>
                       </View>
@@ -124,12 +125,17 @@ export default function Cart() {
           </ScrollView>
 
           <View className="absolute left-0 right-0 bottom-0 px-5 pb-7 pt-3 bg-navy-900 border-t border-navy-700">
-            <View className="flex-row justify-between mb-3">
+            <View className="flex-row flex-wrap items-baseline justify-between mb-3" style={{ gap: 4 }}>
               <Text variant="heading">Subtotal</Text>
-              <Text variant="heading" className="text-orange-400">{currency(subtotal)}</Text>
+              <Text variant="heading">{currency(subtotal)}</Text>
             </View>
-            {payError ? <Text variant="caption" className="text-orange-400 mb-2 text-center">{payError}</Text> : null}
-            <Button title={paying ? "Processing…" : "Checkout · ride my laundry route"} disabled={paying} onPress={checkout} />
+            {payError ? (
+              <View accessibilityRole="alert" className="flex-row items-center mb-2">
+                <Ionicons name="alert-circle" size={16} color={colors.danger} />
+                <Text variant="caption" className="text-danger ml-1 flex-1">{payError}</Text>
+              </View>
+            ) : null}
+            <Button title={paying ? "Processing…" : "Pay"} testID="cart-pay" accessibilityLabel="Pay" disabled={paying} loading={paying} onPress={checkout} />
           </View>
         </>
       )}

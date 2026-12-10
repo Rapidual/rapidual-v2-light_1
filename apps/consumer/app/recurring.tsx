@@ -20,7 +20,7 @@ export default function Recurring() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Standing pickup</Text>
       </View>
 
@@ -41,7 +41,7 @@ export default function Recurring() {
             <Pressable
               key={d}
               onPress={() => setWeekday(i)}
-              className={`px-4 py-2.5 rounded-xl ${i === weekday ? "bg-orange-500" : "bg-navy-700 border border-navy-600/60"}`}
+              className={`px-4 py-2.5 rounded-xl ${i === weekday ? "bg-primary" : "bg-navy-700 border border-navy-600/60"}`}
             >
               <Text className={i === weekday ? "text-white font-semibold" : "text-ink-muted"}>{d}</Text>
             </Pressable>
@@ -52,7 +52,7 @@ export default function Recurring() {
         <Card className="flex-row items-center justify-between">
           <Pressable onPress={() => setBags(bags - 1)} className="w-11 h-11 rounded-full bg-navy-600 border border-navy-500 items-center justify-center"><Ionicons name="remove" size={22} color={colors.ink} /></Pressable>
           <Text variant="display">{bags}</Text>
-          <Pressable onPress={() => setBags(bags + 1)} className="w-11 h-11 rounded-full bg-orange-500 items-center justify-center"><Ionicons name="add" size={22} color="#FFFFFF" /></Pressable>
+          <Pressable onPress={() => setBags(bags + 1)} className="w-11 h-11 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={22} color="#FFFFFF" /></Pressable>
         </Card>
 
         <Card elevated className="mt-6 flex-row items-center">

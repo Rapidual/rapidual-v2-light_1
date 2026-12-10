@@ -239,3 +239,11 @@ export interface DriverLocationPayload {
   etaMinutes: number;
   stage?: OrderStage;
 }
+
+export {
+  SERVICE_AREA_ZIPS,
+  isInServiceArea,
+  normalizeZip,
+  serviceAreaCity,
+} from "./serviceArea";
+export type { ServiceAreaCity } from "./serviceArea";
