@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import { Text, Card } from "@rapidual/ui";
-import { predictPickup, bagTierPrice } from "@rapidual/utils";
+import { predictPickup, bagTierPrice, currency as formatMoney } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { MOCK_ADDRESSES } from "@/mock/addresses";
@@ -17,7 +17,6 @@ import { PICKUP_HISTORY } from "@/mock/history";
 import { fetchPickupHistory, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
 import { PaymentNeededBanner, BookPickup } from "@/components/PaymentNeeded";
 import { fixUnpaidCharge } from "@/lib/payments";
-import { currency as formatMoney } from "@rapidual/utils";
 
 /** Service categories — the DoorDash-style icon row. */
 const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [

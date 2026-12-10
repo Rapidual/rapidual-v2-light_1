@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { View, ScrollView, Pressable, TextInput } from "react-native";
+import { View, ScrollView, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -13,10 +13,9 @@ import { MOCK_ADDRESSES } from "@/mock/addresses";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import { createOrder } from "@/lib/orders";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
-import { presentSavePaymentMethod } from "@/lib/payments";
+import { presentSavePaymentMethod, fixUnpaidCharge } from "@/lib/payments";
 import { createLaundryOrder, committedBagsFor, cancelOrder, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
 import { BlockedBooking } from "@/components/PaymentNeeded";
-import { fixUnpaidCharge } from "@/lib/payments";
 import { fetchAddresses, persistAddress } from "@/lib/addresses";
 import { isLive } from "@/lib/live";
 import { SavingsPanel } from "@/components/SavingsPanel";

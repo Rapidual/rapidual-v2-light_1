@@ -31,7 +31,7 @@ describe("ScheduleWizard", () => {
     expect(view.getByTestId("booking-review-promo")).toBeOnTheScreen();
     expect(view.getByTestId("booking-review-promo-apply")).toBeOnTheScreen();
     expect(view.getByTestId("booking-review-total")).toBeOnTheScreen();
-    expect(view.getByTestId("booking-review-submit")).toBeOnTheScreen();
+    expect(view.getByTestId("wizard-confirm")).toBeOnTheScreen();
     expect(view.queryByText(/rush/i)).toBeNull();
   });
 });

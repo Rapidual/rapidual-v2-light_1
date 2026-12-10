@@ -2,7 +2,6 @@ import { View, Pressable } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { Text } from "@rapidual/ui";
-import { timeOfDay } from "@rapidual/utils";
 import { ORDER_STAGE_ORDER, type Order } from "@rapidual/shared";
 import { stageLabel } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
