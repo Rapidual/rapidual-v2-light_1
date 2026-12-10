@@ -3,7 +3,8 @@
 | Function | Called by | Purpose |
 |---|---|---|
 | `stripe-setup-laundry` | consumer schedule flow | SetupIntent (`usage: off_session`) so the pickup can be charged later. Returns a PaymentSheet setup secret. `action: "confirm"` stores the payment method on the order after Stripe says the setup succeeded. |
-| `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. |
+| `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. A decline sets `payment_needed`. |
+| `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
 | `stripe-charge-cart` | consumer cart | Creates the retail order and a PaymentIntent from `retail_products`. Client prices are ignored. |
 | `stripe-charge-tip` | consumer rating | Off-session charge on the saved card. One tip per delivered, paid order. `tip_cents` is written from the PaymentIntent that succeeded. |
 | `stripe-payment-methods` | consumer wallet | List, save, detach, or default a card. |
@@ -16,7 +17,7 @@
 
 ## Why a SetupIntent, not a 7-day authorization
 
-The bag count happens at WashHQ after the route runs, and a pickup can be scheduled more than a week out. A manual-capture PaymentIntent expires in about 7 days and would hold an estimate that may be wrong. A SetupIntent saves the card with `usage: off_session` and does not expire. The tradeoff: funds are not held, so the later charge can be declined. `stripe-record-bag-count` leaves `payment_status = failed` in that case and can be retried after the customer updates the card.
+The bag count happens at WashHQ after the route runs, and a pickup can be scheduled more than a week out. A manual-capture PaymentIntent expires in about 7 days and would hold an estimate that may be wrong. A SetupIntent saves the card with `usage: off_session` and does not expire. The tradeoff: funds are not held, so the later charge can be declined. `stripe-record-bag-count` leaves `payment_status = payment_needed` in that case. The bags still go back. `stripe-retry-laundry` retries after the customer updates the card, and on the schedule in `app_settings.laundry_payment`.
 
 ## Required secrets
 
@@ -25,6 +26,7 @@ supabase secrets set STRIPE_SECRET_KEY=sk_test_...
 supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
 supabase secrets set PUSH_FN_SECRET=...     # required. send-push rejects calls without it.
+supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
@@ -37,7 +39,7 @@ There are no Stripe Price IDs to create. Laundry amounts are computed in code. M
 ## Deploy
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
 ```
 
 `config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, and `stripe-record-bag-count`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user). `send-push` does not run until `PUSH_FN_SECRET` is set.

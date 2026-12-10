@@ -28,7 +28,7 @@ export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
   try {
     const saved = await presentSavePaymentMethod(orderId);
     if (!saved.ok) return saved;
-    const { data, error } = await supabase.functions.invoke("stripe-retry-laundry", { body: { orderId } });
+    const { data, error } = await supabase.functions.invoke("stripe-retry-laundry", { body: { orderId, cardUpdated: true } });
     if (error) return { ok: false, message: "We couldn't reach payments. Nothing else was charged." };
     const payload = data as { ok?: boolean; message?: string } | null;
     return { ok: payload?.ok === true, message: payload?.message || "Card updated. We'll retry this charge." };

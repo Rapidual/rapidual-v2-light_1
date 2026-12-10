@@ -116,13 +116,24 @@ async function settle(
       payment_status: "charged",
       stripe_payment_intent_id: view.id,
     }).eq("id", expected.orderId).eq("stripe_payment_intent_id", view.id).eq("paid", false)
-      .select("user_id, bag_count, amount_cents");
+      .select("user_id, bag_count, estimated_bag_count, amount_cents, scheduled_for, stripe_payment_method_id");
     if (error) return { ok: false, reason: error.message, retry: true };
     const row = Array.isArray(updated) ? updated[0] : null;
     if (row && typeof row.user_id === "string" && typeof row.bag_count === "number" && typeof row.amount_cents === "number") {
       // Push failure must not fail the charge or make Stripe retry the event.
+      const card = await loadPushCard(typeof row.stripe_payment_method_id === "string" ? row.stripe_payment_method_id : "");
       await notifyCountedCharge(
-        { transitioned: true, userId: row.user_id, bagCount: row.bag_count, amountCents: row.amount_cents },
+        {
+          transitioned: true,
+          userId: row.user_id,
+          orderId: expected.orderId,
+          bagCount: row.bag_count,
+          bookedBagCount: typeof row.estimated_bag_count === "number" ? row.estimated_bag_count : null,
+          amountCents: row.amount_cents,
+          brand: card?.brand ?? "",
+          last4: card?.last4 ?? "",
+          scheduledFor: typeof row.scheduled_for === "string" ? row.scheduled_for : "",
+        },
         (payload) => postCustomerPush(fetch, {
           supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "",
           pushSecret: Deno.env.get("PUSH_FN_SECRET"),
@@ -149,6 +160,19 @@ async function markTipFailed(pi: { id: string; metadata?: Record<string, string>
     .eq("stripe_tip_payment_intent_id", pi.id)
     .eq("tip_status", "pending");
   return !error;
+}
+
+async function loadPushCard(paymentMethodId: string): Promise<{ brand: string; last4: string } | null> {
+  if (!paymentMethodId) return null;
+  try {
+    const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
+    const brand = pm.card?.brand ?? "";
+    const last4 = pm.card?.last4 ?? "";
+    if (!brand || !last4) return null;
+    return { brand, last4 };
+  } catch {
+    return null;
+  }
 }
 
 async function customerFor(userId: string): Promise<string | null> {

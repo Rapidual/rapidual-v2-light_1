@@ -2,6 +2,7 @@
  * Pure charge decisions shared by the edge functions and unit tests.
  * No Stripe SDK and no I/O, so a retry plan can be tested without a card.
  */
+import { countedBagsPush, laundryReturnLabel, paymentNeededPush } from "@rapidual/shared";
 import { laundryChargeIdempotencyKey } from "./billing";
 
 export { laundryChargeIdempotencyKey };
@@ -279,23 +280,49 @@ export function formatUsdFromCents(cents: number): string {
 }
 
 /** Customer copy for a verified laundry charge. The amount is the stored charge, not a new quote. */
-export function countedChargeNotice(bagCount: number, amountCents: number): { title: string; body: string } {
-  const noun = bagCount === 1 ? "bag" : "bags";
-  const amount = formatUsdFromCents(amountCents);
-  const title = `WashHQ counted ${bagCount} ${noun}`;
-  return { title, body: `${title} · ${amount} charged` };
+export function countedChargeNotice(input: {
+  bagCount: number;
+  bookedBagCount: number | null;
+  amountCents: number;
+  brand: string;
+  last4: string;
+  scheduledFor: string;
+}): { title: string; body: string } | null {
+  return countedBagsPush({
+    bagCount: input.bagCount,
+    bookedBagCount: input.bookedBagCount,
+    amount: formatUsdFromCents(input.amountCents),
+    brand: input.brand,
+    last4: input.last4,
+    returnDate: laundryReturnLabel(input.scheduledFor),
+  });
 }
 
 export async function notifyCountedCharge(
-  input: { transitioned: boolean; userId: string; bagCount: number; amountCents: number },
-  post: (payload: { userId: string; title: string; body: string }) => Promise<unknown>,
+  input: {
+    transitioned: boolean;
+    userId: string;
+    orderId: string;
+    bagCount: number;
+    bookedBagCount: number | null;
+    amountCents: number;
+    brand: string;
+    last4: string;
+    scheduledFor: string;
+  },
+  post: (payload: { userId: string; title: string; body: string; url?: string }) => Promise<unknown>,
 ): Promise<{ sent: boolean }> {
   if (!input.transitioned) return { sent: false };
-  if (!Number.isInteger(input.bagCount) || input.bagCount < 1) return { sent: false };
   if (!Number.isInteger(input.amountCents) || input.amountCents < 0) return { sent: false };
+  const notice = countedChargeNotice(input);
+  if (!notice) return { sent: false };
   try {
-    const notice = countedChargeNotice(input.bagCount, input.amountCents);
-    await post({ userId: input.userId, title: notice.title, body: notice.body });
+    await post({
+      userId: input.userId,
+      title: notice.title,
+      body: notice.body,
+      url: `/orders/${input.orderId}`,
+    });
     return { sent: true };
   } catch {
     return { sent: false };
@@ -388,11 +415,40 @@ export function planLaundryRetry(input: {
   return planBagCharge(input);
 }
 
-export function paymentNeededNotice(orderId: string, amountCents: number): { title: string; body: string; url: string } {
+export function paymentNeededNotice(input: {
+  orderId: string;
+  amountCents: number;
+  brand: string;
+  last4: string;
+}): { title: string; body: string; url: string } | null {
+  const notice = paymentNeededPush({
+    brand: input.brand,
+    last4: input.last4,
+    amount: formatUsdFromCents(input.amountCents),
+  });
+  if (!notice) return null;
+  return { ...notice, url: `/orders/${input.orderId}` };
+}
+
+export interface LaundryChargeGate {
+  allowed: boolean;
+  reason: string;
+  token: string | null;
+  cancelIntentId: string | null;
+  paymentIntentId: string | null;
+}
+
+/** Reads prepare_laundry_charge / commit_laundry_charge_intent. A paid row never proceeds. */
+export function readLaundryChargeGate(data: unknown): LaundryChargeGate | null {
+  if (!data || typeof data !== "object") return null;
+  const row = data as Record<string, unknown>;
+  if (typeof row.allowed !== "boolean" || typeof row.reason !== "string") return null;
   return {
-    title: "Payment needed",
-    body: `We couldn't charge ${formatUsdFromCents(amountCents)}. Your laundry is still coming back.`,
-    url: `/orders/${orderId}`,
+    allowed: row.allowed,
+    reason: row.reason,
+    token: typeof row.token === "string" ? row.token : null,
+    cancelIntentId: typeof row.cancel_intent_id === "string" ? row.cancel_intent_id : null,
+    paymentIntentId: typeof row.payment_intent_id === "string" ? row.payment_intent_id : null,
   };
 }
 

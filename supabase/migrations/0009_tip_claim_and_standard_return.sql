@@ -1,4 +1,8 @@
--- Tip claims and a single return date.
+-- Tip claims, a single return date, and laundry charge retries.
+--
+-- This file is migration 0009. 0007 is addresses, 0008 is webhooks, 0010 is
+-- push, 0011 is delete-account, 0012 is earnings, and 0013 is theme.
+-- Do not renumber it.
 --
 -- orders.rush is kept. Nothing in pricing reads it. New orders still default
 -- the column to false. Return stops are always the day after pickup, including
@@ -6,9 +10,21 @@
 --
 -- reserve_order_tip / attach_tip_intent / record_succeeded_tip are service-role
 -- only. They lock the order row so two tip calls cannot each create a charge.
+-- prepare_laundry_charge does the same for the bag charge: paid = false is
+-- checked under a row lock, and a second caller is refused while that lock is held.
 --
--- Rollback: run the DOWN block at the bottom of this file by hand. Do not leave
--- it uncommented; this migration applies only the forward section.
+-- Automatic retries: pg_cron, when installed, runs run_laundry_charge_retries
+-- every 15 minutes. That function POSTs stripe-retry-laundry through pg_net.
+-- The URL and secret come from private.laundry_retry (the secret matches the
+-- LAUNDRY_RETRY_SECRET function secret). Neither value is written in git.
+-- The function reads retry_after_hours from app_settings.laundry_payment.
+-- claim_due_laundry_retry records charge_retry_count and charge_last_attempt_at
+-- and stops once the order is paid or the last slot has been used.
+-- If pg_cron or pg_net is missing, the migration still applies and the runner
+-- returns without charging.
+--
+-- Rollback: run supabase/rollbacks/0009_tip_claim_and_standard_return.sql by
+-- hand. Do not apply it on the way up.
 
 create or replace function public.create_laundry_custody(p_order uuid) returns void
 language plpgsql
@@ -282,7 +298,10 @@ alter table public.orders
 
 alter table public.orders
   add column if not exists payment_failed_at timestamptz,
-  add column if not exists charge_retry_count integer not null default 0;
+  add column if not exists charge_retry_count integer not null default 0,
+  add column if not exists charge_last_attempt_at timestamptz,
+  add column if not exists laundry_charge_token uuid,
+  add column if not exists laundry_charge_locked_at timestamptz;
 
 -- Explicit tip outcome. pending_tip_cents alone stays set after a decline,
 -- which made driver earnings look pending forever.
@@ -425,6 +444,9 @@ begin
     new.counted_at := null;
     new.payment_failed_at := null;
     new.charge_retry_count := 0;
+    new.charge_last_attempt_at := null;
+    new.laundry_charge_token := null;
+    new.laundry_charge_locked_at := null;
     new.tip_status := 'none';
     new.tip_charged_at := null;
     return new;
@@ -441,6 +463,9 @@ begin
   new.counted_at := old.counted_at;
   new.payment_failed_at := old.payment_failed_at;
   new.charge_retry_count := old.charge_retry_count;
+  new.charge_last_attempt_at := old.charge_last_attempt_at;
+  new.laundry_charge_token := old.laundry_charge_token;
+  new.laundry_charge_locked_at := old.laundry_charge_locked_at;
   new.tip_status := old.tip_status;
   new.tip_charged_at := old.tip_charged_at;
   if old.counted_at is not null then
@@ -451,7 +476,225 @@ begin
 end;
 $$;
 
--- pg_cron is optional. The due function is the schedule either way.
+-- One due order per call. The attempt count advances even if the charge
+-- declines, so the next slot is the following offset from the first failure.
+create or replace function public.claim_due_laundry_retry(p_now timestamptz default now())
+returns table (order_id uuid, attempt integer)
+language sql
+security definer
+set search_path = public as $$
+  update public.orders o
+    set charge_retry_count = o.charge_retry_count + 1,
+        charge_last_attempt_at = p_now
+    where o.id = (
+      select d.order_id
+      from public.due_laundry_charge_retries(p_now) d
+      limit 1
+    )
+      and o.paid = false
+      and o.payment_status = 'payment_needed'
+    returning o.id as order_id, o.charge_retry_count as attempt;
+$$;
+
+-- Paid is checked under the row lock. A fresh token is the only key that can
+-- store a new PaymentIntent. A second caller inside two minutes is in_flight.
+create or replace function public.prepare_laundry_charge(p_order uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public as $$
+declare
+  v orders%rowtype;
+  v_token uuid;
+  n int;
+begin
+  select * into v from orders where id = p_order for update;
+  if not found then
+    return jsonb_build_object('allowed', false, 'reason', 'missing');
+  end if;
+  if v.paid is true or v.payment_status = 'charged' then
+    return jsonb_build_object(
+      'allowed', false,
+      'reason', 'already_paid',
+      'payment_intent_id', v.stripe_payment_intent_id
+    );
+  end if;
+  if v.laundry_charge_token is not null
+     and v.laundry_charge_locked_at is not null
+     and v.laundry_charge_locked_at > now() - interval '2 minutes' then
+    return jsonb_build_object(
+      'allowed', false,
+      'reason', 'in_flight',
+      'payment_intent_id', v.stripe_payment_intent_id
+    );
+  end if;
+
+  v_token := gen_random_uuid();
+  update orders
+    set laundry_charge_token = v_token,
+        laundry_charge_locked_at = now()
+    where id = p_order
+      and paid is not true
+      and payment_status is distinct from 'charged';
+  get diagnostics n = row_count;
+  if n <> 1 then
+    return jsonb_build_object(
+      'allowed', false,
+      'reason', 'already_paid',
+      'payment_intent_id', v.stripe_payment_intent_id
+    );
+  end if;
+  return jsonb_build_object(
+    'allowed', true,
+    'reason', 'ok',
+    'token', v_token,
+    'cancel_intent_id', v.stripe_payment_intent_id
+  );
+end;
+$$;
+
+create or replace function public.commit_laundry_charge_intent(p_order uuid, p_token uuid, p_intent text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public as $$
+declare
+  v orders%rowtype;
+  n int;
+begin
+  if p_token is null or p_intent is null or btrim(p_intent) = '' then
+    return jsonb_build_object('allowed', false, 'reason', 'invalid');
+  end if;
+  select * into v from orders where id = p_order for update;
+  if not found then
+    return jsonb_build_object('allowed', false, 'reason', 'missing');
+  end if;
+  if v.paid is true or v.payment_status = 'charged' then
+    return jsonb_build_object(
+      'allowed', false,
+      'reason', 'already_paid',
+      'payment_intent_id', v.stripe_payment_intent_id
+    );
+  end if;
+  if v.laundry_charge_token is distinct from p_token then
+    return jsonb_build_object(
+      'allowed', false,
+      'reason', 'superseded',
+      'payment_intent_id', v.stripe_payment_intent_id
+    );
+  end if;
+
+  update orders
+    set stripe_payment_intent_id = p_intent,
+        payment_status = 'charging',
+        laundry_charge_token = null,
+        laundry_charge_locked_at = null
+    where id = p_order
+      and paid is not true
+      and payment_status is distinct from 'charged'
+      and laundry_charge_token = p_token;
+  get diagnostics n = row_count;
+  if n <> 1 then
+    return jsonb_build_object('allowed', false, 'reason', 'already_paid', 'payment_intent_id', v.stripe_payment_intent_id);
+  end if;
+  return jsonb_build_object('allowed', true, 'reason', 'ok', 'payment_intent_id', p_intent);
+end;
+$$;
+
+create or replace function public.release_laundry_charge(p_order uuid, p_token uuid)
+returns void
+language sql
+security definer
+set search_path = public as $$
+  update orders
+    set laundry_charge_token = null,
+        laundry_charge_locked_at = null
+    where id = p_order
+      and laundry_charge_token = p_token
+      and paid is not true;
+$$;
+
+-- Where cron should deliver. Empty until an operator inserts the row.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+
+create table if not exists private.laundry_retry (
+  id int primary key check (id = 1),
+  function_url text not null,
+  secret text not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table private.laundry_retry enable row level security;
+revoke all on table private.laundry_retry from public, anon, authenticated;
+
+comment on table private.laundry_retry is
+  'Singleton. function_url is https://<project-ref>.supabase.co/functions/v1/stripe-retry-laundry. secret matches LAUNDRY_RETRY_SECRET. Insert the row in the database console; do not commit it.';
+
+-- Queues one batch. stripe-retry-laundry claims each due order itself.
+-- No URL, no secret, or no pg_net: return 0 and do not claim a slot.
+create or replace function public.run_laundry_charge_retries()
+returns integer
+language plpgsql
+security definer
+set search_path = public as $$
+declare
+  v_url text;
+  v_secret text;
+  v_schema text;
+  v_request_id bigint;
+begin
+  select d.function_url, d.secret
+    into v_url, v_secret
+  from private.laundry_retry d
+  where d.id = 1;
+
+  if v_url is null or btrim(v_url) = '' or v_secret is null or btrim(v_secret) = '' then
+    return 0;
+  end if;
+
+  select n.nspname into v_schema
+  from pg_extension e
+  join pg_namespace n on n.oid = e.extnamespace
+  where e.extname = 'pg_net';
+
+  if v_schema is null then
+    return 0;
+  end if;
+
+  execute format(
+    'select %I.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := $4)',
+    v_schema
+  )
+  into v_request_id
+  using
+    v_url,
+    jsonb_build_object('runDue', true),
+    jsonb_build_object(
+      'Content-Type', 'application/json',
+      'x-retry-secret', v_secret
+    ),
+    5000;
+  return 1;
+exception
+  when others then
+    raise warning 'laundry retry dispatch failed: %', sqlerrm;
+    return 0;
+end;
+$$;
+
+revoke all on function public.claim_due_laundry_retry(timestamptz) from public, anon, authenticated;
+revoke all on function public.prepare_laundry_charge(uuid) from public, anon, authenticated;
+revoke all on function public.commit_laundry_charge_intent(uuid, uuid, text) from public, anon, authenticated;
+revoke all on function public.release_laundry_charge(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.run_laundry_charge_retries() from public, anon, authenticated;
+grant execute on function public.claim_due_laundry_retry(timestamptz) to service_role;
+grant execute on function public.prepare_laundry_charge(uuid) to service_role;
+grant execute on function public.commit_laundry_charge_intent(uuid, uuid, text) to service_role;
+grant execute on function public.release_laundry_charge(uuid, uuid) to service_role;
+grant execute on function public.run_laundry_charge_retries() to service_role;
+
+-- pg_cron is optional. A missing extension does not fail this migration.
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
@@ -464,7 +707,22 @@ exception
     null;
 end $$;
 
--- DOWN (manual rollback; not applied by this migration)
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule(
+      'laundry-charge-retries',
+      '*/15 * * * *',
+      'select public.run_laundry_charge_retries()'
+    );
+  end if;
+exception
+  when undefined_table or undefined_function or insufficient_privilege then
+    null;
+end $$;
+
+-- DOWN (manual rollback; not applied by this migration).
+-- The executable copy is supabase/rollbacks/0009_tip_claim_and_standard_return.sql.
 -- drop trigger if exists orders_reject_unpaid_booking on public.orders;
 -- drop function if exists public.reject_booking_when_unpaid();
 -- drop function if exists public.due_laundry_charge_retries(timestamptz);

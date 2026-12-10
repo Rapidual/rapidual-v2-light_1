@@ -156,7 +156,7 @@ export async function presentCartPayment(items: CartChargeLine[]): Promise<PayRe
 export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
   const saved = await presentSavePaymentMethod(orderId);
   if (!saved.ok) return saved;
-  const res = await invokeFunction("stripe-retry-laundry", { orderId });
+  const res = await invokeFunction("stripe-retry-laundry", { orderId, cardUpdated: true });
   if (res.network) return { ok: false, code: "network", message: "We couldn't reach payments. Nothing else was charged." };
   if (res.data?.ok) return { ok: true, message: res.message || "Card updated. We'll retry this charge." };
   return { ok: false, message: res.message || "The card was updated, but the charge still needs attention." };

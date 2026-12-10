@@ -1,10 +1,12 @@
 import { describe, it, expect } from "vitest";
+import { laundryChargeIdempotencyKey } from "./billing";
 import {
   DEFAULT_LAUNDRY_PAYMENT,
   laundryRetryDue,
   parseLaundryPaymentConfig,
   paymentNeededNotice,
   planLaundryRetry,
+  readLaundryChargeGate,
   unpaidChargeBlocksBooking,
 } from "./charges";
 
@@ -39,17 +41,34 @@ describe("laundry retry", () => {
     if (paid.action === "already_charged") expect(paid.paymentIntentId).toBe("pi_1");
   });
 
-  it("cancels the declined charge after a card update, then stops once the replacement succeeds", () => {
+  it("cancels the open intent when a new card changes the idempotency key, and a paid order is not charged again", () => {
+    const oldKey = laundryChargeIdempotencyKey({
+      orderId: "ord_1",
+      bagCount: 3,
+      rush: false,
+      promoCode: null,
+      paymentMethodId: "pm_old",
+    });
+    const newKey = laundryChargeIdempotencyKey({
+      orderId: "ord_1",
+      bagCount: 3,
+      rush: false,
+      promoCode: null,
+      paymentMethodId: "pm_new",
+    });
+    expect(newKey).not.toBe(oldKey);
+
     const updated = planLaundryRetry({
       ...base,
       paymentMethodId: "pm_new",
       cardUpdated: true,
       existing: { id: "pi_1", status: "requires_payment_method", amount: 1800 },
     });
-    expect(updated.action).toBe("create");
-    if (updated.action !== "create") return;
-    expect(updated.cancelPaymentIntentId).toBe("pi_1");
-    expect(updated.idempotencyKey).toBe("laundry-ord_1-3-std-none-pm_new");
+    expect(updated).toEqual({
+      action: "create",
+      cancelPaymentIntentId: "pi_1",
+      idempotencyKey: newKey,
+    });
 
     const paid = planLaundryRetry({
       ...base,
@@ -59,6 +78,19 @@ describe("laundry retry", () => {
       existing: { id: "pi_2", status: "succeeded", amount: 1800 },
     });
     expect(paid.action).toBe("already_charged");
+
+    const blocked = readLaundryChargeGate({
+      allowed: false,
+      reason: "already_paid",
+      payment_intent_id: "pi_1",
+    });
+    expect(blocked).toEqual({
+      allowed: false,
+      reason: "already_paid",
+      token: null,
+      cancelIntentId: null,
+      paymentIntentId: "pi_1",
+    });
   });
 
   it("sends bank verification back to the customer instead of charging off-session again", () => {
@@ -95,10 +127,11 @@ describe("laundry payment config", () => {
   });
 
   it("points the payment notice at the order", () => {
-    expect(paymentNeededNotice("ord_9", 1800)).toEqual({
+    expect(paymentNeededNotice({ orderId: "ord_9", amountCents: 1800, brand: "visa", last4: "4242" })).toEqual({
       title: "Payment needed",
-      body: "We couldn't charge $18.00. Your laundry is still coming back.",
+      body: "We couldn't charge Visa ••4242 for $18.00. Update your card.",
       url: "/orders/ord_9",
     });
+    expect(paymentNeededNotice({ orderId: "ord_9", amountCents: 1800, brand: "", last4: "" })).toBeNull();
   });
 });

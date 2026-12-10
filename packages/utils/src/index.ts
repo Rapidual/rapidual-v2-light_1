@@ -229,6 +229,7 @@ export {
   laundryRetryDue,
   planLaundryRetry,
   paymentNeededNotice,
+  readLaundryChargeGate,
   chargedTipCents,
   isTipPending,
   DEFAULT_LAUNDRY_PAYMENT,

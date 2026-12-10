@@ -1,5 +1,5 @@
 import { MIN_CHARGE_CENTS, applyChargeFailure, laundryChargeIdempotencyKey, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
-import { classifyStripeTipError, paymentNeededNotice, planBagCharge, postCustomerPush } from "../../../packages/utils/src/charges.ts";
+import { classifyStripeTipError, paymentNeededNotice, planBagCharge, postCustomerPush, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeWashhq } from "../_shared/staff.ts";
@@ -114,21 +114,40 @@ Deno.serve(async (req) => {
     }
     if (plan.action === "reject_recount") return json({ ok: false, message: plan.message }, 409);
 
+    const gate = await prepareCharge(order.id as string);
+    if ("error" in gate) return json({ ok: false, message: gate.error }, 503);
+    if (!gate.allowed) {
+      if (gate.reason === "already_paid") {
+        return json({
+          ok: true,
+          alreadyCharged: true,
+          paymentIntentId: gate.paymentIntentId,
+          message: "Order is already charged.",
+        });
+      }
+      return json({ ok: false, message: "A charge for this order is already in progress." }, 409);
+    }
+
     let intentId = plan.action === "confirm_existing" ? plan.paymentIntentId : "";
+    let createdNew = false;
 
     if (plan.action === "create") {
-      if (plan.cancelPaymentIntentId) {
-        const canceled = await cancelIfOpen(plan.cancelPaymentIntentId);
+      const cancelId = plan.cancelPaymentIntentId ?? gate.cancelIntentId;
+      if (cancelId) {
+        const canceled = await cancelIfOpen(cancelId);
         if (canceled === "succeeded") {
+          await releaseCharge(order.id as string, gate.token);
           return json({
             ok: false,
             message: `Already charged for ${order.bag_count} bags. Refund that payment in Stripe before recounting.`,
           }, 409);
         }
         if (canceled === "processing") {
-          return json({ ok: true, pending: true, paymentIntentId: plan.cancelPaymentIntentId });
+          await releaseCharge(order.id as string, gate.token);
+          return json({ ok: true, pending: true, paymentIntentId: cancelId });
         }
         if (canceled !== "canceled") {
+          await releaseCharge(order.id as string, gate.token);
           return json({ ok: false, message: "The previous charge is still open. Try again before recounting." }, 409);
         }
       }
@@ -157,6 +176,16 @@ Deno.serve(async (req) => {
         }),
       }));
       intentId = created.id;
+      createdNew = true;
+    }
+
+    const committed = await commitCharge(order.id as string, gate.token, intentId);
+    if (!committed?.allowed) {
+      if (createdNew) await cancelIfOpen(intentId);
+      if (committed?.reason === "already_paid") {
+        return json({ ok: true, alreadyCharged: true, paymentIntentId: committed.paymentIntentId, message: "Order is already charged." });
+      }
+      return json({ ok: false, message: "This order already has a charge in progress." }, 409);
     }
 
     const perBag = quote.tierCents / 100;
@@ -186,7 +215,7 @@ Deno.serve(async (req) => {
         const failure = applyChargeFailure(current?.status ?? "requires_payment_method");
         const needsAction = current?.status === "requires_action" || classifyStripeTipError(readCardError(e)) === "authentication_required";
         await markUnpaid(order.id as string, intentId, failure.paymentStatus);
-        await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents);
+        await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents, paymentMethodId);
         return json({
           ok: false,
           code: needsAction ? "authentication_required" : "payment_needed",
@@ -203,7 +232,7 @@ Deno.serve(async (req) => {
       const failure = applyChargeFailure(confirmed?.status ?? "requires_payment_method");
       const needsAction = confirmed?.status === "requires_action";
       await markUnpaid(order.id as string, intentId, failure.paymentStatus);
-      await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents);
+      await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents, paymentMethodId);
       return json({
         ok: false,
         code: needsAction ? "authentication_required" : "payment_needed",
@@ -237,12 +266,49 @@ async function markUnpaid(orderId: string, intentId: string, paymentStatus: "pay
   }).eq("id", orderId).eq("stripe_payment_intent_id", intentId);
 }
 
-async function notifyPaymentNeeded(userId: string, orderId: string, amountCents: number): Promise<void> {
-  const notice = paymentNeededNotice(orderId, amountCents);
+async function notifyPaymentNeeded(userId: string, orderId: string, amountCents: number, paymentMethodId: string): Promise<void> {
+  const card = await loadCard(paymentMethodId);
+  if (!card) return;
+  const notice = paymentNeededNotice({ orderId, amountCents, brand: card.brand, last4: card.last4 });
+  if (!notice) return;
   await postCustomerPush(fetch, {
     supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "",
     pushSecret: Deno.env.get("PUSH_FN_SECRET"),
   }, { userId, title: notice.title, body: notice.body, url: notice.url });
+}
+
+async function loadCard(paymentMethodId: string): Promise<{ brand: string; last4: string } | null> {
+  try {
+    const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
+    const brand = pm.card?.brand ?? "";
+    const last4 = pm.card?.last4 ?? "";
+    if (!brand || !last4) return null;
+    return { brand, last4 };
+  } catch {
+    return null;
+  }
+}
+
+async function prepareCharge(orderId: string): Promise<LaundryChargeGate | { error: string }> {
+  const { data, error } = await adminClient.rpc("prepare_laundry_charge", { p_order: orderId });
+  if (error) return { error: error.message };
+  const gate = readLaundryChargeGate(data);
+  return gate ?? { error: "Could not lock the order" };
+}
+
+async function commitCharge(orderId: string, token: string | null, intentId: string): Promise<LaundryChargeGate | null> {
+  const { data, error } = await adminClient.rpc("commit_laundry_charge_intent", {
+    p_order: orderId,
+    p_token: token,
+    p_intent: intentId,
+  });
+  if (error) return null;
+  return readLaundryChargeGate(data);
+}
+
+async function releaseCharge(orderId: string, token: string | null): Promise<void> {
+  if (!token) return;
+  await adminClient.rpc("release_laundry_charge", { p_order: orderId, p_token: token });
 }
 
 function readCardError(e: unknown): { type?: string; code?: string; declineCode?: string; paymentIntentStatus?: string } {

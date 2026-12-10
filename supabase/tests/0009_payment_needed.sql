@@ -1,7 +1,7 @@
 -- Unpaid counted charges can block the next booking, and retries follow the settings row.
 
 begin;
-select plan(11);
+select plan(32);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -83,6 +83,172 @@ select is(
   'retries stop after the last slot'
 );
 
+update public.orders
+  set payment_failed_at = now() - interval '2 hours',
+      charge_retry_count = 0,
+      charge_last_attempt_at = null,
+      paid = false,
+      payment_status = 'payment_needed',
+      stripe_payment_intent_id = 'pi_open'
+  where id = 'e1111111-1111-4111-8111-111111111111';
+
+select is(
+  (select count(*)::int from public.claim_due_laundry_retry(now())),
+  1,
+  'the first retry slot is claimed'
+);
+select is(
+  (select charge_retry_count from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
+  1,
+  'claim records the attempt count'
+);
+select ok(
+  (select charge_last_attempt_at is not null from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
+  'claim records the last attempt time'
+);
+select is(
+  (select count(*)::int from public.claim_due_laundry_retry(now())),
+  0,
+  'the same slot is not claimed again'
+);
+
+update public.orders
+  set paid = true,
+      payment_status = 'charged',
+      charge_retry_count = 0,
+      payment_failed_at = now() - interval '2 hours',
+      charge_last_attempt_at = null
+  where id = 'e1111111-1111-4111-8111-111111111111';
+
+select is(
+  (select count(*)::int from public.claim_due_laundry_retry(now())),
+  0,
+  'a paid order is not retried'
+);
+
+update public.orders
+  set paid = false,
+      payment_status = 'payment_needed',
+      charge_retry_count = 0,
+      payment_failed_at = now() - interval '2 hours',
+      charge_last_attempt_at = null,
+      stripe_payment_intent_id = 'pi_open'
+  where id = 'e1111111-1111-4111-8111-111111111111';
+
+select is(
+  public.run_laundry_charge_retries(),
+  0,
+  'retries wait until private.laundry_retry has the function secret'
+);
+select is(
+  (select charge_retry_count from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
+  0,
+  'a runner with no secret does not burn a retry slot'
+);
+
+create temporary table laundry_gate (result jsonb);
+insert into laundry_gate
+select public.prepare_laundry_charge('e1111111-1111-4111-8111-111111111111');
+
+select is(
+  (select (result->>'allowed')::boolean from laundry_gate),
+  true,
+  'an unpaid order can start one charge'
+);
+select is(
+  (select result->>'cancel_intent_id' from laundry_gate),
+  'pi_open',
+  'the open intent is returned so a new card can cancel it first'
+);
+select is(
+  public.prepare_laundry_charge('e1111111-1111-4111-8111-111111111111')->>'reason',
+  'in_flight',
+  'a second charge waits while the first lock is held'
+);
+select is(
+  (
+    public.commit_laundry_charge_intent(
+      'e1111111-1111-4111-8111-111111111111',
+      (select (result->>'token')::uuid from laundry_gate),
+      'pi_new'
+    )->>'allowed'
+  )::boolean,
+  true,
+  'the lock stores a single PaymentIntent'
+);
+select is(
+  (select stripe_payment_intent_id from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
+  'pi_new',
+  'only the committed PaymentIntent is stored'
+);
+
+update public.orders
+  set paid = true, payment_status = 'charged'
+  where id = 'e1111111-1111-4111-8111-111111111111';
+
+select is(
+  public.prepare_laundry_charge('e1111111-1111-4111-8111-111111111111')->>'reason',
+  'already_paid',
+  'a paid order cannot start another PaymentIntent'
+);
+select is(
+  (select stripe_payment_intent_id from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
+  'pi_new',
+  'the paid order keeps the PaymentIntent that succeeded'
+);
+
+update public.orders
+  set paid = false,
+      payment_status = 'payment_needed',
+      stripe_payment_intent_id = 'pi_open',
+      laundry_charge_token = null,
+      laundry_charge_locked_at = null
+  where id = 'e1111111-1111-4111-8111-111111111111';
+
+delete from laundry_gate;
+insert into laundry_gate
+select public.prepare_laundry_charge('e1111111-1111-4111-8111-111111111111');
+update public.orders
+  set laundry_charge_locked_at = now() - interval '3 minutes'
+  where id = 'e1111111-1111-4111-8111-111111111111';
+do $$
+begin
+  perform public.prepare_laundry_charge('e1111111-1111-4111-8111-111111111111');
+end $$;
+
+select is(
+  public.commit_laundry_charge_intent(
+    'e1111111-1111-4111-8111-111111111111',
+    (select (result->>'token')::uuid from laundry_gate),
+    'pi_stale'
+  )->>'reason',
+  'superseded',
+  'a stale lock cannot store a second PaymentIntent'
+);
+select is(
+  (select stripe_payment_intent_id from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
+  'pi_open',
+  'a superseded commit leaves the stored intent alone'
+);
+
+do $$
+declare
+  v_ok boolean := true;
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    execute $q$
+      select exists (select 1 from cron.job where jobname = 'laundry-charge-retries')
+    $q$ into v_ok;
+  end if;
+  create temporary table laundry_cron_ok (ok boolean);
+  insert into laundry_cron_ok values (v_ok);
+end $$;
+
+select ok(
+  (select ok from laundry_cron_ok),
+  'pg_cron runs the laundry retry when the extension is installed'
+);
+
 select is(
   (select tip_status from public.orders where id = 'e1111111-1111-4111-8111-111111111111'),
   'none',
@@ -135,6 +301,31 @@ select is(
   (select tip_status from public.orders where id = 'e3333333-3333-4333-8333-333333333333'),
   'pending',
   'a customer cannot write tip_status'
+);
+
+select throws_ok(
+  $$ select public.prepare_laundry_charge('e1111111-1111-4111-8111-111111111111') $$,
+  '42501',
+  'permission denied for function prepare_laundry_charge',
+  'members cannot lock a laundry charge'
+);
+select throws_ok(
+  $$ select public.claim_due_laundry_retry(now()) $$,
+  '42501',
+  'permission denied for function claim_due_laundry_retry',
+  'members cannot claim a laundry retry'
+);
+select throws_ok(
+  $$ select public.run_laundry_charge_retries() $$,
+  '42501',
+  'permission denied for function run_laundry_charge_retries',
+  'members cannot run laundry retries'
+);
+select throws_ok(
+  $$ select * from private.laundry_retry $$,
+  '42501',
+  'permission denied for schema private',
+  'members cannot read the retry secret'
 );
 
 select * from finish();
