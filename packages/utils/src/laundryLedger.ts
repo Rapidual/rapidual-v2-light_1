@@ -70,11 +70,21 @@ export function decideClaimedExit(input: {
   if (status === "canceled") {
     return { status: "canceled", cancelIntent: false, reportError: true, reason: "intent_canceled" };
   }
+  // Confirm and retrieve both failed. The PaymentIntent may already be
+  // succeeded. Keep this payment id, and therefore its idempotency key.
+  if (!status) {
+    return {
+      status: "processing",
+      cancelIntent: false,
+      reportError: true,
+      reason: "intent_status_unreadable",
+    };
+  }
   return {
     status: "failed",
     cancelIntent: true,
     reportError: true,
-    reason: status && status.length > 0 ? status : "intent_unconfirmed",
+    reason: status,
   };
 }
 

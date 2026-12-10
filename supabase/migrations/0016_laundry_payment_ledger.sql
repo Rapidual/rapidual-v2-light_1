@@ -2,10 +2,11 @@
 -- the unique live-charge index blocked every later recount. 0009 and 0012 are
 -- already applied; this migration only adds the ledger.
 --
--- 0013 (not on this branch) owns private.backend_errors and the cron that
--- raises on unacknowledged rows. The table is created here only when 0013 has
--- not landed. Contract columns: id, at, source, sqlstate, message, context,
--- acknowledged_at. Do not store secrets, headers, or card numbers.
+-- 0013 (PR #31) owns private.backend_errors and record_backend_error.
+-- This file only keeps a guard: the same pinned columns, and the same
+-- function body 0013 installs. It does not add columns and it does not
+-- schedule the unacknowledged-row cron. Do not store secrets, headers,
+-- or card numbers.
 --
 -- Ordering: 0013, 0014, and 0015 are reserved and are not in this branch.
 -- Apply those first when they exist. This file does not depend on their
@@ -40,8 +41,42 @@ create index if not exists backend_errors_unacked_idx
   on private.backend_errors (id)
   where acknowledged_at is null;
 
--- Service role records a failure. A failed insert raises; callers that must
--- keep a customer write committed catch it themselves and still return the error.
+-- Same helper and function body as 0013. CREATE OR REPLACE so either
+-- migration can land first and the result is one function.
+create or replace function private.redact_sensitive(p_text text)
+returns text
+language sql
+immutable
+as $$
+  select left(
+    regexp_replace(
+      regexp_replace(
+        regexp_replace(
+          regexp_replace(
+            coalesce(p_text, ''),
+            '(sk|rk)_(test|live)_[A-Za-z0-9]+',
+            '[redacted]',
+            'gi'
+          ),
+          'whsec_[A-Za-z0-9]+',
+          '[redacted]',
+          'gi'
+        ),
+        'pi_[A-Za-z0-9]+_secret_[A-Za-z0-9]+',
+        '[redacted]',
+        'gi'
+      ),
+      '[0-9]{13,19}',
+      '[redacted]',
+      'g'
+    ),
+    500
+  );
+$$;
+
+revoke all on function private.redact_sensitive(text) from public, anon, authenticated, service_role;
+
+-- Same signature as 0013: (source, message, sqlstate, context) returns bigint.
 create or replace function public.record_backend_error(
   p_source text,
   p_message text,
@@ -54,6 +89,9 @@ set search_path = public
 as $$
 declare
   v_id bigint;
+  v_context jsonb := '{}'::jsonb;
+  v_key text;
+  v_val jsonb;
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'backend errors are service-role only' using errcode = '42501';
@@ -62,12 +100,30 @@ begin
     raise exception 'source and message are required' using errcode = '22023';
   end if;
 
+  if p_context is not null and jsonb_typeof(p_context) = 'object' then
+    for v_key, v_val in select * from jsonb_each(p_context)
+    loop
+      if lower(v_key) in (
+        'secret', 'password', 'authorization', 'apikey', 'api_key', 'stripe-signature',
+        'client_secret', 'clientsecret', 'cvc', 'cvv', 'pan', 'card_number', 'card',
+        'payment_method', 'stripe_signature'
+      ) then
+        continue;
+      end if;
+      if jsonb_typeof(v_val) = 'string' then
+        v_context := v_context || jsonb_build_object(left(v_key, 80), to_jsonb(private.redact_sensitive(v_val #>> '{}')));
+      elsif jsonb_typeof(v_val) in ('number', 'boolean') then
+        v_context := v_context || jsonb_build_object(left(v_key, 80), v_val);
+      end if;
+    end loop;
+  end if;
+
   insert into private.backend_errors (source, sqlstate, message, context)
   values (
     left(btrim(p_source), 200),
     nullif(left(coalesce(p_sqlstate, ''), 16), ''),
-    left(p_message, 500),
-    coalesce(p_context, '{}'::jsonb)
+    left(private.redact_sensitive(p_message), 500),
+    v_context
   )
   returning id into v_id;
   return v_id;
@@ -92,7 +148,14 @@ set search_path = public
 as $$
 begin
   if new.status is distinct from old.status then
-    if old.status <> 'processing' or new.status not in ('succeeded', 'failed', 'canceled') then
+    if old.status = 'processing' and new.status in ('succeeded', 'failed', 'canceled') then
+      null;
+    elsif old.status in ('failed', 'canceled')
+      and new.status = 'succeeded'
+      and old.stripe_payment_intent_id is not null
+      and new.stripe_payment_intent_id is not distinct from old.stripe_payment_intent_id then
+      null;
+    else
       raise exception 'illegal laundry payment transition from % to %', old.status, new.status
         using errcode = '23514';
     end if;
@@ -154,13 +217,18 @@ begin
 end;
 $$;
 
--- One locked write for the order and the payment. The webhook used to mark
--- the order paid and then update payments; a failure between them looked
--- already settled on the retry and left the ledger row processing.
+-- One locked write for the order and the payment. The order guard runs
+-- before any payment write. A later write that does not apply raises, so
+-- the payment row cannot commit for a settle that was not applied.
+-- p_payment is the claim id stored on the PaymentIntent. A null-intent row
+-- is updated only when that id matches. A failed or canceled row with the
+-- same PaymentIntent can still move to succeeded.
+drop function if exists public.settle_bag_charge(uuid, text, text);
 create or replace function public.settle_bag_charge(
   p_order uuid,
   p_intent text,
-  p_outcome text
+  p_outcome text,
+  p_payment uuid default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -192,19 +260,26 @@ begin
     and stripe_payment_intent_id = p_intent
   for update;
 
-  if p.id is null then
+  if p.id is null and p_payment is not null then
     p := null;
     select * into p
     from public.payments
-    where order_id = p_order
+    where id = p_payment
+      and order_id = p_order
       and status = 'processing'
       and stripe_payment_intent_id is null
-    order by created_at desc
-    limit 1
     for update;
   end if;
 
   if p_outcome = 'succeeded' then
+    if v.stripe_payment_intent_id is not null
+       and v.stripe_payment_intent_id is distinct from p_intent then
+      return jsonb_build_object('applied', false, 'reason', 'order_intent_mismatch');
+    end if;
+    if v.paid is true and v.stripe_payment_intent_id is distinct from p_intent then
+      return jsonb_build_object('applied', false, 'reason', 'order_intent_mismatch');
+    end if;
+
     if v.paid is true
        and v.payment_status = 'charged'
        and v.stripe_payment_intent_id = p_intent
@@ -212,22 +287,31 @@ begin
       return jsonb_build_object('applied', true, 'already_settled', true, 'reason', 'already_settled');
     end if;
 
-    if p.id is not null and p.status = 'succeeded' and v.paid is true then
+    if p.id is not null and p.status = 'succeeded' and v.paid is true
+       and v.stripe_payment_intent_id = p_intent then
       return jsonb_build_object('applied', true, 'already_settled', true, 'reason', 'already_settled');
     end if;
 
-    if p.id is not null and p.status = 'processing' then
+    if p.id is not null and p.status in ('failed', 'canceled')
+       and p.stripe_payment_intent_id is distinct from p_intent then
+      return jsonb_build_object('applied', false, 'reason', 'payment_intent_mismatch');
+    end if;
+
+    if p.id is not null and p.status in ('processing', 'failed', 'canceled') then
       update public.payments
         set status = 'succeeded',
-            stripe_payment_intent_id = p_intent,
+            stripe_payment_intent_id = coalesce(stripe_payment_intent_id, p_intent),
             failure_reason = null,
             finished_at = now()
         where id = p.id
-          and status = 'processing'
-          and (stripe_payment_intent_id is null or stripe_payment_intent_id = p_intent);
+          and status = p.status
+          and (
+            stripe_payment_intent_id = p_intent
+            or (status = 'processing' and stripe_payment_intent_id is null and id = p_payment)
+          );
       get diagnostics n = row_count;
       if n <> 1 then
-        return jsonb_build_object('applied', false, 'reason', 'payment_not_updated');
+        raise exception 'laundry payment was not updated' using errcode = 'P0001';
       end if;
     elsif p.id is not null and p.status <> 'succeeded' then
       return jsonb_build_object('applied', false, 'reason', 'payment_not_processing');
@@ -242,7 +326,7 @@ begin
         and (stripe_payment_intent_id is null or stripe_payment_intent_id = p_intent);
     get diagnostics n = row_count;
     if n <> 1 and not (v.paid is true and v.stripe_payment_intent_id = p_intent) then
-      return jsonb_build_object('applied', false, 'reason', 'order_not_updated');
+      raise exception 'laundry order was not updated' using errcode = 'P0001';
     end if;
 
     select * into v from public.orders where id = p_order;
@@ -270,10 +354,13 @@ begin
           finished_at = now()
       where id = p.id
         and status = 'processing'
-        and (stripe_payment_intent_id is null or stripe_payment_intent_id = p_intent);
+        and (
+          stripe_payment_intent_id = p_intent
+          or (stripe_payment_intent_id is null and id = p_payment)
+        );
     get diagnostics n = row_count;
     if n <> 1 then
-      return jsonb_build_object('applied', false, 'reason', 'intent_mismatch');
+      raise exception 'laundry payment was not updated' using errcode = 'P0001';
     end if;
   end if;
 
@@ -425,7 +512,23 @@ as $$
     and (o.laundry_retry_leased_until is null or o.laundry_retry_leased_until <= p_now);
 $$;
 
+-- The one-argument shape is what the pre-0016 edge function calls. It used
+-- to advance charge_retry_count itself. Leaving that behavior in place with
+-- the new function stalls the counter, because the old caller never commits
+-- the attempt. Reject it instead.
 create or replace function public.claim_due_laundry_retry(p_now timestamptz default now())
+returns table (order_id uuid, attempt integer)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  raise exception 'claim_due_laundry_retry requires the caller to commit the attempt with commit_laundry_retry_attempt'
+    using errcode = 'P0001';
+end;
+$$;
+
+create or replace function public.claim_due_laundry_retry(p_now timestamptz, p_caller text)
 returns table (order_id uuid, attempt integer)
 language plpgsql
 security definer
@@ -435,6 +538,10 @@ declare
   v_id uuid;
   v_attempt integer;
 begin
+  if p_caller is distinct from 'commit-after-attempt' then
+    raise exception 'claim_due_laundry_retry requires the caller to commit the attempt with commit_laundry_retry_attempt'
+      using errcode = 'P0001';
+  end if;
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'laundry payments are service-role only' using errcode = '42501';
   end if;
@@ -517,13 +624,15 @@ end;
 $$;
 
 revoke all on function public.transition_laundry_payment(uuid, text, text) from public, anon, authenticated;
-revoke all on function public.settle_bag_charge(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.settle_bag_charge(uuid, text, text, uuid) from public, anon, authenticated;
+revoke all on function public.claim_due_laundry_retry(timestamptz, text) from public, anon, authenticated;
 revoke all on function public.commit_laundry_retry_attempt(uuid) from public, anon, authenticated;
 revoke all on function public.release_laundry_retry_lease(uuid) from public, anon, authenticated;
 revoke all on function public.payments_enforce_transition() from public, anon, authenticated;
 revoke all on function public.protect_laundry_retry_lease() from public, anon, authenticated;
 
 grant execute on function public.transition_laundry_payment(uuid, text, text) to service_role;
-grant execute on function public.settle_bag_charge(uuid, text, text) to service_role;
+grant execute on function public.settle_bag_charge(uuid, text, text, uuid) to service_role;
+grant execute on function public.claim_due_laundry_retry(timestamptz, text) to service_role;
 grant execute on function public.commit_laundry_retry_attempt(uuid) to service_role;
 grant execute on function public.release_laundry_retry_lease(uuid) to service_role;

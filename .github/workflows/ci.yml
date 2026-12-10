@@ -124,6 +124,8 @@ jobs:
           diff -u supabase/rollbacks/0016_laundry_payment_ledger.sql supabase/tests/0016_rollback_body.sqlinc
       - name: pgTAP
         run: supabase test db --local
+      - name: Overlapping claim race
+        run: bash supabase/tests/race-claims.sh
 
   # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
   e2e:

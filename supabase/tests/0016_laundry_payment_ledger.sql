@@ -2,7 +2,7 @@
 -- and two overlapping claims cannot insert two live charges.
 
 begin;
-select plan(37);
+select plan(47);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -200,7 +200,7 @@ select is(
 );
 
 select is(
-  (select count(*)::int from public.claim_due_laundry_retry(now())),
+  (select count(*)::int from public.claim_due_laundry_retry(now(), 'commit-after-attempt')),
   1,
   'a due unpaid order can be leased'
 );
@@ -210,7 +210,7 @@ select is(
   'leasing the slot does not burn the retry attempt'
 );
 select is(
-  (select count(*)::int from public.claim_due_laundry_retry(now())),
+  (select count(*)::int from public.claim_due_laundry_retry(now(), 'commit-after-attempt')),
   0,
   'a second worker does not take the leased slot'
 );
@@ -226,7 +226,7 @@ select is(
 );
 
 select is(
-  (select count(*)::int from public.claim_due_laundry_retry(now())),
+  (select count(*)::int from public.claim_due_laundry_retry(now(), 'commit-after-attempt')),
   1,
   'the same slot can be leased again'
 );
@@ -286,81 +286,157 @@ select throws_ok(
 
 reset role;
 
--- Overlapping claims. Session "hold" locks the order and inserts the live
--- row. Session "other" calls claim and blocks on that lock. After hold
--- commits, the waiter must observe in_flight and must not insert another row.
-select lives_ok(
-  $$ create extension if not exists dblink $$,
-  'dblink is available for the overlapping claim'
+do $$
+begin
+  perform set_config('request.jwt.claim.role', '', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '{}', true);
+end $$;
+
+select throws_ok(
+  $$ select public.claim_due_laundry_retry(now()) $$,
+  'P0001',
+  'claim_due_laundry_retry requires the caller to commit the attempt with commit_laundry_retry_attempt',
+  'the old claim shape fails instead of leaving the retry counter stuck'
 );
-set local search_path = public, extensions;
-
-select dblink_connect('setup', 'dbname=' || current_database() || ' user=supabase_admin password=postgres');
-select dblink_exec('setup', $sql$
-  insert into auth.users (
-    instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-    raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
-    confirmation_token, email_change, email_change_token_new, recovery_token,
-    is_sso_user, is_anonymous
-  ) values (
-    '00000000-0000-0000-0000-000000000000',
-    'd16d16d1-6d16-4161-8161-161616161619',
-    'authenticated', 'authenticated', 'race@rapidual.test', 'test-not-a-login', now(),
-    '{"provider":"email","providers":["email"]}', '{}',
-    now(), now(), '', '', '', '', false, false
-  )
-$sql$);
-select dblink_exec('setup', $sql$
-  insert into public.orders (id, user_id, stage, bag_count, scheduled_for, paid, payment_status)
-  values (
-    'e16e16e1-6e16-4161-8161-161616161620',
-    'd16d16d1-6d16-4161-8161-161616161619',
-    'delivered', 3, '2026-06-03T18:00:00Z', false, 'method_saved'
-  )
-$sql$);
-
-select dblink_connect('hold', 'dbname=' || current_database() || ' user=supabase_admin password=postgres');
-select dblink_exec('hold', 'begin');
-select id from dblink(
-  'hold',
-  $sql$ select id from public.orders where id = 'e16e16e1-6e16-4161-8161-161616161620' for update $sql$
-) as t(id uuid);
-select dblink_exec('hold', $sql$
-  insert into public.payments (order_id, status, amount_cents, bag_count)
-  values ('e16e16e1-6e16-4161-8161-161616161620', 'processing', 1800, 3)
-$sql$);
-
-select dblink_connect('other', 'dbname=' || current_database() || ' user=supabase_admin password=postgres');
-select dblink_exec('other', 'set statement_timeout = 8000');
-select dblink_send_query('other', $sql$
-  select public.claim_laundry_payment(
-    'e16e16e1-6e16-4161-8161-161616161620', 1800, 3
-  )->>'action'
-$sql$);
-select pg_sleep(0.3);
-select dblink_exec('hold', 'commit');
 
 select is(
-  (select result from dblink_get_result('other') as t(result text)),
-  'in_flight',
-  'an overlapping claim sees the locked row and does not start a second charge'
+  (public.settle_bag_charge(
+    'c16c16c1-6c16-4161-8161-161616161618', 'pi_fail', 'succeeded'
+  )->>'applied')::boolean,
+  true,
+  'a later success settles a payment that was closed as failed'
 );
 select is(
-  (select count(*)::int from public.payments
-    where order_id = 'e16e16e1-6e16-4161-8161-161616161620' and status in ('processing', 'succeeded')),
-  1,
-  'the overlapping claim leaves exactly one live charge'
+  (select status from public.payments where order_id = 'c16c16c1-6c16-4161-8161-161616161618'),
+  'succeeded',
+  'the failed payment moves to succeeded when the intent matches'
+);
+select is(
+  (select paid::text || ':' || payment_status from public.orders where id = 'c16c16c1-6c16-4161-8161-161616161618'),
+  'true:charged',
+  'the order is paid after the failed payment is settled'
 );
 
-select dblink_exec('setup', $sql$
-  delete from public.orders where id = 'e16e16e1-6e16-4161-8161-161616161620'
-$sql$);
-select dblink_exec('setup', $sql$
-  delete from auth.users where id = 'd16d16d1-6d16-4161-8161-161616161619'
-$sql$);
-select dblink_disconnect('other');
-select dblink_disconnect('hold');
-select dblink_disconnect('setup');
+insert into public.orders (
+  id, user_id, stage, bag_count, scheduled_for, paid, payment_status,
+  stripe_payment_intent_id, amount_cents
+) values (
+  'f16f16f1-6f16-4161-8161-161616161621',
+  'a16a16a1-6a16-4161-8161-161616161616',
+  'delivered', 2, '2026-06-04T18:00:00Z', false, 'payment_needed',
+  'pi_canceled', 1200
+);
+insert into public.payments (order_id, status, amount_cents, bag_count, stripe_payment_intent_id)
+values ('f16f16f1-6f16-4161-8161-161616161621', 'canceled', 1200, 2, 'pi_canceled');
+
+select is(
+  (public.settle_bag_charge(
+    'f16f16f1-6f16-4161-8161-161616161621', 'pi_canceled', 'succeeded'
+  )->>'applied')::boolean,
+  true,
+  'a later success settles a payment that was closed as canceled'
+);
+select is(
+  (select paid::text || ':' || status
+     from public.orders o
+     join public.payments p on p.order_id = o.id and p.stripe_payment_intent_id = 'pi_canceled'
+    where o.id = 'f16f16f1-6f16-4161-8161-161616161621'),
+  'true:succeeded',
+  'the canceled payment and the order both record the success'
+);
+
+insert into public.orders (
+  id, user_id, stage, bag_count, scheduled_for, paid, payment_status,
+  stripe_payment_intent_id, amount_cents
+) values (
+  'a26a26a2-6a26-4262-8262-262626262622',
+  'a16a16a1-6a16-4161-8161-161616161616',
+  'delivered', 2, '2026-06-05T18:00:00Z', false, 'charging',
+  'pi_order_kept', 1200
+);
+insert into public.payments (id, order_id, status, amount_cents, bag_count, stripe_payment_intent_id)
+values (
+  'b26b26b2-6b26-4262-8262-262626262623',
+  'a26a26a2-6a26-4262-8262-262626262622',
+  'processing', 1200, 2, 'pi_payment_other'
+);
+
+select is(
+  (public.settle_bag_charge(
+    'a26a26a2-6a26-4262-8262-262626262622', 'pi_payment_other', 'succeeded'
+  )->>'reason'),
+  'order_intent_mismatch',
+  'a settle that the order will not accept does not write the payment'
+);
+select is(
+  (select status || ':' || stripe_payment_intent_id
+     from public.payments where id = 'b26b26b2-6b26-4262-8262-262626262623'),
+  'processing:pi_payment_other',
+  'the payment row is unchanged when the order guard refuses the intent'
+);
+
+insert into public.orders (
+  id, user_id, stage, bag_count, scheduled_for, paid, payment_status, amount_cents
+) values (
+  'c26c26c2-6c26-4262-8262-262626262624',
+  'a16a16a1-6a16-4161-8161-161616161616',
+  'delivered', 2, '2026-06-06T18:00:00Z', false, 'charging', 1200
+);
+insert into public.payments (id, order_id, status, amount_cents, bag_count, stripe_payment_intent_id)
+values (
+  'd26d26d2-6d26-4262-8262-262626262625',
+  'c26c26c2-6c26-4262-8262-262626262624',
+  'canceled', 1200, 2, 'pi_old_claim'
+);
+insert into public.payments (id, order_id, status, amount_cents, bag_count)
+values (
+  'e26e26e2-6e26-4262-8262-262626262626',
+  'c26c26c2-6c26-4262-8262-262626262624',
+  'processing', 1200, 2
+);
+
+select is(
+  (public.settle_bag_charge(
+    'c26c26c2-6c26-4262-8262-262626262624', 'pi_stranger', 'failed'
+  )->>'applied')::boolean,
+  true,
+  'a stranger intent still reports its own outcome'
+);
+select is(
+  (select coalesce(stripe_payment_intent_id, '') || ':' || status
+     from public.payments where id = 'e26e26e2-6e26-4262-8262-262626262626'),
+  ':processing',
+  'a settle with no claim id leaves the fresh unattached claim processing'
+);
+select public.settle_bag_charge(
+  'c26c26c2-6c26-4262-8262-262626262624',
+  'pi_stranger',
+  'failed',
+  'd26d26d2-6d26-4262-8262-262626262625'
+);
+select is(
+  (select coalesce(stripe_payment_intent_id, '') || ':' || status
+     from public.payments where id = 'e26e26e2-6e26-4262-8262-262626262626'),
+  ':processing',
+  'naming the older claim does not close the fresh one'
+);
+select is(
+  (public.settle_bag_charge(
+    'c26c26c2-6c26-4262-8262-262626262624',
+    'pi_fresh',
+    'failed',
+    'e26e26e2-6e26-4262-8262-262626262626'
+  )->>'applied')::boolean,
+  true,
+  'the claim id is the only way to close the unattached row'
+);
+select is(
+  (select stripe_payment_intent_id || ':' || status
+     from public.payments where id = 'e26e26e2-6e26-4262-8262-262626262626'),
+  'pi_fresh:failed',
+  'the named claim records the intent that closed it'
+);
 
 select * from finish();
 rollback;

@@ -70,7 +70,10 @@ async function runDueRetries(): Promise<{ claimed: number; failures: string[] }>
   const failures: string[] = [];
   let claimed = 0;
   for (let i = 0; i < 50; i += 1) {
-    const { data, error } = await adminClient.rpc("claim_due_laundry_retry");
+    const { data, error } = await adminClient.rpc("claim_due_laundry_retry", {
+      p_now: new Date().toISOString(),
+      p_caller: "commit-after-attempt",
+    });
     if (error) {
       failures.push(error.message);
       await recordBackendError("stripe-retry-laundry", error.message, { step: "claim_due" });
@@ -269,6 +272,7 @@ async function retryOrder(
                 kind: "bags",
                 order_id: order.id as string,
                 user_id: order.user_id as string,
+                payment_id: paymentId,
                 bags: String(count),
                 amount_cents: String(amountCents),
               },
@@ -318,14 +322,29 @@ async function retryOrder(
       }, { idempotencyKey: confirmKey });
       confirmedStatus = confirmed.status;
     } catch (e) {
-      const current = await stripe.paymentIntents.retrieve(intentId);
+      let current: { status: string } | null = null;
+      try {
+        current = await stripe.paymentIntents.retrieve(intentId);
+      } catch (readError) {
+        const decision = decideClaimedExit({ intentId, intentStatus: null });
+        await close(decision.status, decision.reason);
+        const message = readError instanceof Error ? readError.message : "intent status unreadable";
+        await recordBackendError("stripe-retry-laundry", message, { orderId, paymentId, intentId });
+        logPayment("stripe-retry-laundry", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+        return { status: 503, body: { ok: false, message: "The charge status could not be read. It is safe to retry." }, attempted: false };
+      }
       confirmedStatus = current.status;
       if (current.status !== "succeeded" && current.status !== "processing") {
         const decision = decideClaimedExit({ intentId, intentStatus: current.status });
+        if (decision.status === "processing") {
+          await close("processing", decision.reason);
+          await recordBackendError("stripe-retry-laundry", e instanceof Error ? e.message : "intent status unreadable", { orderId, paymentId, intentId });
+          return { status: 503, body: { ok: false, message: "The charge status could not be read. It is safe to retry." }, attempted: false };
+        }
         if (decision.cancelIntent) await cancelIfOpen(intentId);
         const status = applyChargeFailure(current.status).paymentStatus;
         await adminClient.from("orders").update({ payment_status: status === "charging" ? "payment_needed" : status }).eq("id", order.id).eq("stripe_payment_intent_id", intentId);
-        await close(decision.status === "processing" ? "failed" : decision.status, decision.reason);
+        await close(decision.status, decision.reason);
         logPayment("stripe-retry-laundry", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
         return { status: 402, body: { ok: false, code: "payment_needed", message: e instanceof Error ? e.message : "Card was declined" }, attempted: true };
       }
@@ -333,9 +352,14 @@ async function retryOrder(
 
     if (confirmedStatus !== "succeeded" && confirmedStatus !== "processing") {
       const decision = decideClaimedExit({ intentId, intentStatus: confirmedStatus || null });
+      if (decision.status === "processing") {
+        await close("processing", decision.reason);
+        await recordBackendError("stripe-retry-laundry", "intent status unreadable", { orderId, paymentId, intentId });
+        return { status: 503, body: { ok: false, message: "The charge status could not be read. It is safe to retry." }, attempted: false };
+      }
       if (decision.cancelIntent) await cancelIfOpen(intentId);
       await adminClient.from("orders").update({ payment_status: "payment_needed" }).eq("id", order.id).eq("stripe_payment_intent_id", intentId);
-      await close(decision.status === "processing" ? "failed" : decision.status, decision.reason);
+      await close(decision.status, decision.reason);
       return { status: 402, body: { ok: false, code: "payment_needed", message: "The card still needs attention." }, attempted: true };
     }
 

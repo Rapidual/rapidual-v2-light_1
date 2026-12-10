@@ -81,6 +81,19 @@ describe("decideClaimedExit", () => {
       cancelIntent: true,
     });
   });
+
+  it("keeps the same payment key when the PaymentIntent status cannot be read", () => {
+    expect(decideClaimedExit({ intentId: "pi_1", intentStatus: null })).toEqual({
+      status: "processing",
+      cancelIntent: false,
+      reportError: true,
+      reason: "intent_status_unreadable",
+    });
+    expect(decideClaimedExit({ intentId: "pi_1", intentStatus: "" })).toMatchObject({
+      status: "processing",
+      reason: "intent_status_unreadable",
+    });
+  });
 });
 
 describe("one charge under concurrency and retry", () => {

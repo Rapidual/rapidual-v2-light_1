@@ -9,9 +9,11 @@ drop function if exists public.protect_laundry_retry_lease();
 drop function if exists public.payments_enforce_transition();
 drop function if exists public.release_laundry_retry_lease(uuid);
 drop function if exists public.commit_laundry_retry_attempt(uuid);
+drop function if exists public.settle_bag_charge(uuid, text, text, uuid);
 drop function if exists public.settle_bag_charge(uuid, text, text);
+drop function if exists public.claim_due_laundry_retry(timestamptz, text);
 drop function if exists public.transition_laundry_payment(uuid, text, text);
-drop function if exists public.record_backend_error(text, text, text, jsonb);
+-- private.backend_errors and record_backend_error stay. 0013 owns both.
 
 alter table public.orders drop column if exists laundry_retry_leased_until;
 alter table public.payments drop column if exists failure_reason;

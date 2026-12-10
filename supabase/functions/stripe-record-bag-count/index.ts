@@ -254,6 +254,7 @@ Deno.serve(async (req) => {
                   kind: "bags",
                   order_id: order.id as string,
                   user_id: order.user_id as string,
+                  payment_id: paymentId,
                   bags: String(count),
                   amount_cents: String(quote.amountCents),
                 },
@@ -326,10 +327,21 @@ Deno.serve(async (req) => {
             intentId,
             intentStatus: confirmed?.status ?? (classifyStripeTipError(readCardError(e)) === "authentication_required" ? "requires_action" : null),
           });
+          if (decision.status === "processing") {
+            await close("processing", decision.reason);
+            await recordBackendError("stripe-record-bag-count", e instanceof Error ? e.message : "intent status unreadable", { orderId, paymentId, intentId });
+            logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+            return json({
+              ok: false,
+              countSaved: true,
+              message: "Count saved. The charge status could not be read. It is safe to retry.",
+              paymentIntentId: intentId,
+            }, 503);
+          }
           if (decision.cancelIntent) await cancelIfOpen(intentId);
           const failure = applyChargeFailure(confirmed?.status ?? "requires_payment_method");
           await markUnpaid(order.id as string, intentId, failure.paymentStatus === "charging" ? "payment_needed" : failure.paymentStatus);
-          await close(decision.status === "processing" ? "failed" : decision.status, decision.reason);
+          await close(decision.status, decision.reason);
           await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents, paymentMethodId);
           logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
           return json({
@@ -346,10 +358,21 @@ Deno.serve(async (req) => {
 
       if (!confirmed || (confirmed.status !== "succeeded" && confirmed.status !== "processing")) {
         const decision = decideClaimedExit({ intentId, intentStatus: confirmed?.status ?? null });
+        if (decision.status === "processing") {
+          await close("processing", decision.reason);
+          await recordBackendError("stripe-record-bag-count", "intent status unreadable", { orderId, paymentId, intentId });
+          logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+          return json({
+            ok: false,
+            countSaved: true,
+            message: "Count saved. The charge status could not be read. It is safe to retry.",
+            paymentIntentId: intentId,
+          }, 503);
+        }
         if (decision.cancelIntent) await cancelIfOpen(intentId);
         const failure = applyChargeFailure(confirmed?.status ?? "requires_payment_method");
         await markUnpaid(order.id as string, intentId, failure.paymentStatus === "charging" ? "payment_needed" : failure.paymentStatus);
-        await close(decision.status === "processing" ? "failed" : decision.status, decision.reason);
+        await close(decision.status, decision.reason);
         await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents, paymentMethodId);
         logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
         return json({

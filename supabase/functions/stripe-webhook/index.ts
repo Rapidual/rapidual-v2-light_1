@@ -24,7 +24,6 @@ import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/
 import { notifyCountedCharge, postCustomerPush } from "../../../packages/utils/src/charges.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
-import { logPayment } from "../_shared/ledger.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
 
 // Built on the webhook idempotency in PR #6. The signature is checked first,
@@ -258,6 +257,7 @@ async function settle(
       p_order: expected.orderId,
       p_intent: view.id,
       p_outcome: "succeeded",
+      p_payment: paymentClaimId(view.metadata),
     });
     if (error) {
       await recordBackendError("stripe-webhook", error.message, { orderId: expected.orderId, intentId: view.id, outcome: "succeeded" });
@@ -345,6 +345,12 @@ async function rejectCharge(
   }
 }
 
+function paymentClaimId(metadata: Record<string, string> | null | undefined): string | null {
+  const id = (metadata?.payment_id || "").trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  return id;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -362,6 +368,7 @@ async function settleBag(
     p_order: orderId,
     p_intent: pi.id,
     p_outcome: outcome,
+    p_payment: paymentClaimId(pi.metadata),
   });
   if (error) {
     await recordBackendError("stripe-webhook", error.message, { orderId, intentId: pi.id, outcome });
