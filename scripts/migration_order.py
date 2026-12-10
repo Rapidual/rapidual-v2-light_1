@@ -1,14 +1,24 @@
 """Shared rule for applying numbered migrations in order.
 
 Both the operator script and the hosted applier call this. A file is refused
-when the target already has a higher version and not this one, when a
-lower-numbered file in this checkout is not already on the target, and 0015
-is refused until 0013 and 0014 are on the target even if those files are not
-in this checkout. duplicate_prefixes is the one duplicate-prefix check.
+when its number is not on scripts/required-migration-versions.txt, when that
+number is reserved, when the target already has a higher version and not this
+one, or when a lower required number is neither recorded nor in this checkout.
+Reserved numbers are skipped by the gap check. duplicate_prefixes is the one
+duplicate-prefix check.
 
-scripts/required-migration-versions.txt is the gapless list of versions that
-must be on the target or in this checkout. A hole such as 0010, absent from
-both, fails check-only even when a later number is already recorded.
+Adding a version
+----------------
+Append the next number to scripts/required-migration-versions.txt in the same
+commit as supabase/migrations/NNNN_*.sql. The list stays contiguous from 0001.
+To hold a number with no file yet, write `NNNN reserved <why>`. Gap checks
+skip that number. Do not add NNNN_*.sql while the line still says reserved:
+check-only refuses it. The commit that adds the file deletes the word
+reserved. The Shop hold-then-capture PR does that for 0023.
+
+0025 is required because #35 adds 0025_laundry_charge_followups.sql. This
+checkout has no 0025 file. That does not block a lower pending file. Only
+lower gaps matter. See docs/BACKEND.md.
 """
 
 from __future__ import annotations
@@ -18,6 +28,7 @@ from pathlib import Path
 
 RESERVED_BEFORE = {15: (13, 14)}
 PREFIX = re.compile(r"^(\d+)_")
+VERSION_LINE = re.compile(r"^(\d+)(?:\s+reserved(?:\s+(.*))?)?$")
 REQUIRED_PATH = Path(__file__).resolve().parent / "required-migration-versions.txt"
 
 
@@ -31,19 +42,34 @@ def list_migrations(root: Path) -> list[tuple[int, str, Path]]:
     return files
 
 
-def required_version_numbers() -> list[int]:
-    """Contiguous versions from scripts/required-migration-versions.txt."""
+def version_catalog() -> tuple[list[int], dict[int, str]]:
+    """Every version from 0001, and the reserved ones with their reason.
+
+    The number list is contiguous. Reserved numbers are in that list and also
+    in the reason map. A reserved number is not a gap.
+    """
     numbers: list[int] = []
+    reserved: dict[int, str] = {}
     for line in REQUIRED_PATH.read_text().splitlines():
         text = line.split("#", 1)[0].strip()
         if not text:
             continue
-        if not text.isdigit():
+        match = VERSION_LINE.match(text)
+        if not match:
             raise ValueError(f"required migration version is not numeric: {text}")
-        numbers.append(int(text))
-    if numbers != list(range(numbers[0], numbers[-1] + 1)):
-        raise ValueError("required migration versions have a gap")
-    return numbers
+        number = int(match.group(1))
+        numbers.append(number)
+        if match.group(0) != match.group(1):
+            reserved[number] = (match.group(2) or "").strip()
+    if not numbers or numbers != list(range(1, numbers[-1] + 1)):
+        raise ValueError("required migration versions must be contiguous from 0001")
+    return numbers, reserved
+
+
+def required_version_numbers() -> list[int]:
+    """Versions that must be recorded or present. Reserved numbers are omitted."""
+    numbers, reserved = version_catalog()
+    return [number for number in numbers if number not in reserved]
 
 
 def missing_required_before(
@@ -65,6 +91,15 @@ def duplicate_prefixes(files: list[tuple[int, str, Path]]) -> dict[str, list[str
 
 def refusal(num: int, name: str, files: list[tuple[int, str, Path]], applied: set[str]) -> str | None:
     """Return the refuse line for this file, or None when it may be applied."""
+    numbers, reserved = version_catalog()
+    if num not in numbers:
+        return f"refuse {name}: {num:04d} is not on the required version list"
+    if num in reserved:
+        why = reserved[num] or "no file yet"
+        return (
+            f"refuse {name}: {num:04d} is reserved ({why}); "
+            "un-reserve it in the same commit that adds the migration file"
+        )
     higher = sorted(
         (version for version in applied if version.isdigit() and int(version) > num),
         key=int,
@@ -98,14 +133,27 @@ def refusal(num: int, name: str, files: list[tuple[int, str, Path]], applied: se
 
 
 def self_check() -> None:
-    """Offline checks for gaps, a higher recorded version, and duplicate prefixes."""
-    numbers = required_version_numbers()
-    if numbers != list(range(1, 25)):
-        raise SystemExit(f"required versions must be 0001 through 0024 with no gaps: {numbers}")
+    """Offline checks for gaps, reserved numbers, and duplicate prefixes."""
+    numbers, reserved = version_catalog()
+    if numbers != list(range(1, numbers[-1] + 1)) or numbers[0] != 1:
+        raise SystemExit(f"required versions must be contiguous from 0001: {numbers}")
+    if 23 not in reserved:
+        raise SystemExit("0023 must stay reserved until the Shop migration adds its file")
+    if 25 not in required_version_numbers():
+        raise SystemExit("0025 must be required")
     root = Path(__file__).resolve().parent.parent
-    for num, _, path in list_migrations(root):
+    checkout = list_migrations(root)
+    checkout_numbers = {num for num, _, _ in checkout}
+    if 25 in checkout_numbers:
+        raise SystemExit("this branch must not carry 0025; #35 owns that file")
+    for num, _, path in checkout:
         if num not in numbers:
-            raise SystemExit(f"{path.name} is not in the required version list")
+            raise SystemExit(f"{path.name} is not on the required version list")
+        if num in reserved:
+            raise SystemExit(
+                f"{path.name} uses reserved {num:04d}; "
+                "un-reserve it in the same commit that adds the file"
+            )
     dupes = duplicate_prefixes(
         [
             (15, "0015", Path("0015_a.sql")),
@@ -121,13 +169,27 @@ def self_check() -> None:
         raise SystemExit(f"higher-version refusal failed: {message}")
     # 0010_push.sql is gone, and 0001–0009 plus 0011–0014 are recorded.
     recorded = {f"{item:04d}" for item in list(range(1, 10)) + list(range(11, 15))}
-    checkout = [
+    partial = [
         (item, f"{item:04d}", Path(f"{item:04d}_x.sql"))
         for item in list(range(1, 10)) + list(range(11, 16))
     ]
-    gaps = missing_required_before(15, checkout, recorded)
+    gaps = missing_required_before(15, partial, recorded)
     if gaps != [10]:
         raise SystemExit(f"0010 gap was not reported: {gaps}")
+    # 0001–0022 recorded, 0023 reserved with no file, 0024 pending. 0025 is absent.
+    recorded_through_22 = {f"{item:04d}" for item in range(1, 23)}
+    message = refusal(24, "0024_live_charge_duplicates.sql", checkout, recorded_through_22)
+    if message is not None:
+        raise SystemExit(f"reserved 0023 blocked 0024: {message}")
+    if 25 in missing_required_before(24, checkout, recorded_through_22):
+        raise SystemExit("0025 was treated as a lower gap for 0024")
+    placeholder = checkout + [(23, "0023", Path("0023_qa_placeholder.sql"))]
+    message = refusal(23, "0023_qa_placeholder.sql", placeholder, recorded_through_22)
+    if message is None or "reserved" not in message or "0023" not in message:
+        raise SystemExit(f"reserved file was allowed: {message}")
+    message = refusal(99, "0099_extra.sql", checkout + [(99, "0099", Path("0099_extra.sql"))], recorded_through_22)
+    if message is None or "not on the required version list" not in message:
+        raise SystemExit(f"unknown version was allowed: {message}")
 
 
 if __name__ == "__main__":

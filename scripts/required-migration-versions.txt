@@ -1,9 +1,14 @@
-# Versions the applier requires, with no gaps.
-# A number that is neither recorded on the target nor present as a file in
-# this checkout is a gap, and check-only fails.
-# 0007, 0010, 0011, and 0012 are on release/build-6 (0010 is 0010_push.sql).
-# 0013 and 0014 are the S1 migrations. 0016–0022 are on other open branches.
-# 0023 is reserved for Shop hold-then-capture and has no file yet.
+# Migration versions, contiguous from 0001.
+# A plain number is required: it must be recorded on the target or present
+# as a file in this checkout before any higher number is applied.
+# `NNNN reserved <why>` occupies that number but is not a gap. Gap checks
+# skip it. A pending file with a reserved number is refused. The commit that
+# adds the file removes `reserved` from this line. 0023 stays reserved until
+# the Shop hold-then-capture PR adds its file and un-reserves 0023 together.
+# 0025 is 0025_laundry_charge_followups.sql on #35. It is required. This
+# checkout does not contain that file. Only lower gaps block a pending file,
+# so 0025's absence does not block 0024.
+# How to add a version: docs/BACKEND.md.
 0001
 0002
 0003
@@ -26,5 +31,6 @@
 0020
 0021
 0022
-0023
+0023 reserved shop
 0024
+0025
