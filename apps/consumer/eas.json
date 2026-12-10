@@ -16,13 +16,15 @@
     "preview": {
       "distribution": "internal",
       "channel": "preview",
-      "environment": "preview"
+      "environment": "preview",
+      "pnpm": "9.12.0"
     },
     "production": {
       "autoIncrement": true,
       "channel": "production",
       "distribution": "store",
-      "environment": "production"
+      "environment": "production",
+      "pnpm": "9.12.0"
     }
   },
   "submit": {
