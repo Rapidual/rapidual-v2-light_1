@@ -58,7 +58,7 @@ export default function Track() {
 
         {/* Driver / ETA */}
         <Card elevated className="mt-4 flex-row items-center">
-          <View className="w-12 h-12 rounded-full bg-orange-500/15 items-center justify-center">
+          <View className="w-12 h-12 rounded-full bg-primary/15 items-center justify-center">
             <Ionicons name="car" size={22} color={colors.orange} />
           </View>
           <View className="flex-1 ml-4">
@@ -67,7 +67,7 @@ export default function Track() {
           </View>
           <View className="items-end">
             <Text variant="caption">{isLive ? "Live ETA" : enRoute ? "ETA" : "Update"}</Text>
-            <Text variant="heading" className="text-orange-400">
+            <Text variant="heading" className="text-primary">
               {isLive || enRoute ? etaText(etaMinutes) : "Soon"}
             </Text>
             {isLive ? (

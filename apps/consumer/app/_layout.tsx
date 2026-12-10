@@ -5,6 +5,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+import { ThemeProvider } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 import { supabase } from "@/lib/supabase";
 import { initMonitoring } from "@/lib/monitoring";
@@ -58,20 +60,23 @@ export default function RootLayout() {
   useProtectedRoute();
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.navy900 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ThemeProvider scheme="light">
       <SafeAreaProvider>
         <StripeGate>
+          <BottomSheetModalProvider>
           <StatusBar style="dark" />
           <Stack
           screenOptions={{
             headerShown: false,
-            contentStyle: { backgroundColor: colors.navy900 },
+            contentStyle: { backgroundColor: colors.bg },
             animation: "fade",
           }}
         >
           <Stack.Screen name="onboarding" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="wardrobe" options={{ animation: "slide_from_right" }} />
-          <Stack.Screen name="schedule" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="schedule" options={{ animation: "slide_from_bottom" }} />
+          <Stack.Screen name="addresses" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="track" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="rewards" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="refer" options={{ animation: "slide_from_right" }} />
@@ -89,8 +94,10 @@ export default function RootLayout() {
           <Stack.Screen name="chat" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="rate/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           </Stack>
+          </BottomSheetModalProvider>
         </StripeGate>
       </SafeAreaProvider>
+      </ThemeProvider>
     </GestureHandlerRootView>
   );
 }

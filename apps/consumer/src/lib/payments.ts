@@ -61,6 +61,37 @@ function simulate(message: string): Promise<PayResult> {
  * WashHQ counts the bags later and stripe-record-bag-count charges the ladder.
  * Simulates success in Expo Go or when Stripe is not configured.
  */
+/**
+ * Attach a card already saved on the customer to this order, using the existing
+ * SetupIntent endpoints. Falls back to the PaymentSheet when the silent confirm fails.
+ */
+export async function saveKnownCard(orderId: string, paymentMethodId: string): Promise<PayResult> {
+  const setup = await invokeFunction("stripe-setup-laundry", { orderId });
+  if (setup.missing || isExpoGo) return presentSavePaymentMethod(orderId);
+  const secret = setup.data?.setupIntent;
+  const setupIntentId = setup.data?.setupIntentId;
+  if (!secret || !setupIntentId) return presentSavePaymentMethod(orderId);
+  try {
+    const Stripe = require("@stripe/stripe-react-native") as {
+      confirmSetupIntent: (
+        clientSecret: string,
+        params: { paymentMethodType: "Card"; paymentMethodData: { paymentMethodId: string } },
+      ) => Promise<{ error?: { message?: string } }>;
+    };
+    const confirmed = await Stripe.confirmSetupIntent(secret, {
+      paymentMethodType: "Card",
+      paymentMethodData: { paymentMethodId },
+    });
+    if (confirmed.error) return presentSavePaymentMethod(orderId);
+  } catch {
+    return presentSavePaymentMethod(orderId);
+  }
+  const done = await invokeFunction("stripe-setup-laundry", { orderId, action: "confirm", setupIntentId });
+  if (done.missing) return simulate("Card save simulated. You'll be charged after we count the bags.");
+  if (!done.data?.ok) return presentSavePaymentMethod(orderId);
+  return { ok: true, message: done.message || "Card saved. You'll be charged after we count the bags." };
+}
+
 export async function presentSavePaymentMethod(orderId?: string): Promise<PayResult> {
   if (!orderId) return simulate("Card save simulated. You'll be charged after we count the bags.");
 

@@ -1,223 +1,158 @@
-import { useEffect, useState } from "react";
-import { View, Pressable, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useCallback, useRef } from "react";
+import { View, Pressable } from "react-native";
+import BottomSheet, { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter, type Href } from "expo-router";
-import { Text, Card } from "@rapidual/ui";
-import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
-import { colors } from "@/theme/tokens";
+import { useFocusEffect, useRouter } from "expo-router";
+import { Button, Text, useTheme } from "@rapidual/ui";
 import { useSession } from "@/store/session";
-import { MOCK_ADDRESSES } from "@/mock/addresses";
-import { RETAIL_PARTNERS } from "@/mock/retail-partners";
-import { useLoyalty } from "@/store/loyalty";
-import { useRecurring } from "@/store/recurring";
 import { useNotifications } from "@/store/notifications";
-import { useActivity } from "@/store/activity";
-import { PICKUP_HISTORY } from "@/mock/history";
-import { fetchPickupHistory } from "@/data/repo";
+import { useImpact } from "@/store/impact";
+import { useBooking } from "@/store/booking";
+import { HomeMap } from "@/components/home/HomeMap";
+import { ImpactCard } from "@/components/home/ImpactCard";
+import { BookingSheet } from "@/components/booking/BookingSheet";
+import { dayLabel, money, priceView, spokenMoney, windowById } from "@/components/booking/model";
+import type { BookingStep } from "@/store/booking";
 
-/** Service categories — the DoorDash-style icon row. */
-const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [
-  { label: "Laundry", icon: "shirt", href: "/schedule", tint: "#FF6B2C" },
-  { label: "Marketplace", icon: "storefront", href: "/marketplace", tint: "#0E9F6E" },
-  { label: "Standing Pickup", icon: "repeat", href: "/recurring", tint: "#2563EB" },
-  { label: "Rewards", icon: "gift", href: "/rewards", tint: "#DB2777" },
-];
-
-const DAYL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+function greeting(hour: number) {
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
 }
 
 export default function Home() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const sheetRef = useRef<BottomSheetModal>(null);
   const user = useSession((s) => s.user);
-  const firstName = ((user?.user_metadata?.full_name as string | undefined) ?? "").split(" ")[0] || "there";
+  const first = ((user?.user_metadata?.full_name as string | undefined) ?? "").split(" ")[0];
+  const unread = useNotifications((s) => s.live ? s.items.filter((n) => !n.read).length : 0);
+  const impactStatus = useImpact((s) => s.status);
+  const snapshot = useImpact((s) => s.snapshot);
+  const hydrateImpact = useImpact((s) => s.hydrate);
+  const refreshBooking = useBooking((s) => s.refresh);
+  const setStep = useBooking((s) => s.setStep);
+  const addresses = useBooking((s) => s.addresses);
+  const addressId = useBooking((s) => s.addressId);
+  const dateISO = useBooking((s) => s.dateISO);
+  const windowId = useBooking((s) => s.windowId);
+  const bagCount = useBooking((s) => s.bagCount);
+  const address = addresses.find((a) => a.id === addressId) ?? null;
+  const window = windowById(windowId);
+  const ready = Boolean(address && dateISO && window && bagCount);
+  const price = bagCount && ready ? priceView(bagCount) : null;
+  const isNew = impactStatus === "ready" && snapshot != null && snapshot.ordersCounted === 0 && snapshot.bagsWashed === 0;
+  const hour = new Date().getHours();
 
-  const unread = useNotifications((s) => s.items.filter((n) => !n.read).length);
-  const points = useLoyalty((s) => s.points);
-  const recurringActive = useRecurring((s) => s.active);
-  const recurringDay = useRecurring((s) => s.weekday);
-  const activity = useActivity((s) => s.items);
-  const inFlight = activity.find((a) => a.status === "in_progress");
-  const lastLaundry = activity.find((a) => a.kind === "laundry" && a.status === "completed");
+  useFocusEffect(useCallback(() => {
+    void refreshBooking();
+    void hydrateImpact();
+  }, [refreshBooking, hydrateImpact]));
 
-  const [history, setHistory] = useState(PICKUP_HISTORY);
-  useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
-  const pred = predictPickup(history);
+  const open = (step: BookingStep) => {
+    setStep(step);
+    sheetRef.current?.present();
+  };
 
-  const home = MOCK_ADDRESSES[0]!;
-  const pilotPartners = RETAIL_PARTNERS.filter((p) => p.available);
+  const bookTitle = price ? `Book pickup · ${money(price.amountCents)} est.` : "Book pickup";
 
   return (
-    <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <ScrollView className="flex-1" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
-        {/* ── Deliver-to pill + bell (the Uber Eats header) ── */}
-        <View className="flex-row items-center justify-between px-5 pt-2 pb-3">
-          <Pressable onPress={() => router.push("/schedule")} className="flex-row items-center active:opacity-70">
-            <Text variant="caption" className="text-ink-muted mr-1">Pickup at</Text>
-            <Text variant="body" className="font-bold">{home.label}</Text>
-            <Ionicons name="chevron-down" size={16} color={colors.ink} style={{ marginLeft: 2 }} />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push("/notifications")}
-            className="w-10 h-10 rounded-full bg-navy-600 items-center justify-center"
-            hitSlop={8}
-          >
-            <Ionicons name="notifications-outline" size={20} color={colors.ink} />
-            {unread > 0 ? (
-              <View className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-orange-500 items-center justify-center">
-                <Text className="text-white text-[10px] font-bold">{unread}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-        </View>
-
-        {/* ── Search bar ── */}
+    <View className="flex-1 bg-bg">
+      <HomeMap lat={address?.lat ?? null} lng={address?.lng ?? null} />
+      <View className="absolute left-5 right-5 flex-row items-center" style={{ top: insets.top + 8 }}>
         <Pressable
-          onPress={() => router.push("/marketplace")}
-          className="mx-5 mb-4 flex-row items-center rounded-full bg-navy-600 px-4 py-3.5 active:opacity-80"
+          onPress={() => open(address ? "address" : "address")}
+          accessibilityRole="button"
+          accessibilityLabel={address ? `Pickup address, ${address.label}` : "Add a pickup address"}
+          testID="home-address"
+          className="flex-1 flex-row items-center bg-surface rounded-full px-3 mr-3"
+          style={{ minHeight: 44, maxWidth: 260 }}
         >
-          <Ionicons name="search" size={18} color={colors.inkMuted} />
-          <Text variant="body" className="text-ink-faint ml-2">Search Target, Home Depot, laundry…</Text>
+          <Ionicons name="location" size={16} color={colors.primary} />
+          <Text variant="headline" className="ml-2 flex-1" numberOfLines={1}>
+            {address ? `${address.label} · ${address.line1}` : "Add address"}
+          </Text>
+          <Ionicons name="chevron-down" size={16} color={colors.ink} />
         </Pressable>
+        <Pressable
+          onPress={() => router.push("/notifications")}
+          accessibilityRole="button"
+          accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+          testID="home-notifications"
+          className="w-11 h-11 rounded-full bg-surface items-center justify-center"
+        >
+          <Ionicons name="notifications-outline" size={20} color={colors.ink} />
+          {unread > 0 ? (
+            <View className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-primary items-center justify-center">
+              <Text className="text-on-primary text-[10px] font-bold">{unread}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+      </View>
 
-        {/* ── Service chips ── */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5 gap-5 pb-1">
-          {SERVICES.map((s) => (
-            <Pressable key={s.label} onPress={() => router.push(s.href)} className="items-center w-[68px] active:opacity-70">
-              <View className="w-14 h-14 rounded-full items-center justify-center" style={{ backgroundColor: `${s.tint}14` }}>
-                <Ionicons name={s.icon} size={24} color={s.tint} />
-              </View>
-              <Text variant="caption" className="text-ink mt-1.5 text-center font-medium" numberOfLines={2}>{s.label}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        {/* ── Greeting ── */}
-        <View className="px-5 mt-4">
-          <Text variant="title" className="text-[26px]">{greeting()}, {firstName}</Text>
+      <BottomSheet
+        snapPoints={["68%", "92%"]}
+        enableDynamicSizing={false}
+        index={0}
+        backgroundStyle={{ backgroundColor: colors.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28 }}
+        handleIndicatorStyle={{ width: 36, height: 5, backgroundColor: colors.line }}
+      >
+      <BottomSheetScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}>
+        <Text variant="title2">{isNew ? `Welcome${first ? `, ${first}` : ""}` : `${greeting(hour)}${first ? `, ${first}` : ""}`}</Text>
+        <Text variant="subhead" className="mt-1" maxFontSizeMultiplier={2}>
+          {isNew
+            ? address ? "Your address is saved. Book your first pickup." : "Add an address to book your first pickup."
+            : dateISO && window ? `Next pickup window: ${dayLabel(dateISO)} · ${window.label}` : "Choose a pickup window"}
+        </Text>
+        <View className="flex-row gap-2 mt-4">
+          <Chip testID="home-chip-address" icon="location" label={address?.label ?? "Choose"} accessibilityLabel={address ? `Pickup address, ${address.label}` : "Pickup address, choose"} onPress={() => open("address")} />
+          <Chip testID="home-chip-window" icon="calendar" label={dateISO && window ? `${dayLabel(dateISO).split(",")[0]} ${window.label}` : "Choose"} accessibilityLabel={dateISO && window ? `Pickup window, ${dayLabel(dateISO)}, ${window.label}` : "Pickup window, choose"} onPress={() => open("window")} />
+          <Chip testID="home-chip-bags" icon="bag-handle" label={bagCount ? `${bagCount} bags` : "Choose"} accessibilityLabel={bagCount ? `Bags, ${bagCount}` : "Bags, choose"} onPress={() => open("bags")} />
         </View>
+        <Button
+          title={bookTitle}
+          className="mt-4"
+          testID="home-book-pickup"
+          accessibilityLabel={price ? `Book pickup, estimated ${spokenMoney(price.amountCents)}` : "Book pickup"}
+          labelMaxFontSizeMultiplier={2}
+          onPress={() => open("review")}
+        />
+        <ImpactCard
+          status={impactStatus}
+          snapshot={impactStatus === "ready" ? snapshot : null}
+          onRetry={() => void hydrateImpact()}
+          onDetails={() => router.push("/impact")}
+        />
+      </BottomSheetScrollView>
+      </BottomSheet>
+      <BookingSheet ref={sheetRef} onClose={() => sheetRef.current?.dismiss()} />
+    </View>
+  );
+}
 
-        {/* ── In-flight order banner ── */}
-        {inFlight ? (
-          <Pressable onPress={() => router.push(inFlight.kind === "laundry" ? "/track" : "/activity")} className="mx-5 mt-4 active:opacity-90">
-            <Card className="flex-row items-center border-orange-500/40">
-              <View className="w-11 h-11 rounded-full bg-orange-500 items-center justify-center">
-                <Ionicons name={inFlight.kind === "laundry" ? "shirt" : "cube"} size={20} color="#FFFFFF" />
-              </View>
-              <View className="flex-1 ml-3">
-                <Text variant="heading" className="text-base">{inFlight.title} is on the way</Text>
-                <Text variant="caption" className="text-ink-muted mt-0.5">{inFlight.subtitle} · {inFlight.date}</Text>
-              </View>
-              <View className="flex-row items-center">
-                <Text variant="label" className="text-orange-400 font-bold mr-1">Track</Text>
-                <Ionicons name="chevron-forward" size={16} color={colors.orange400} />
-              </View>
-            </Card>
-          </Pressable>
-        ) : null}
-
-        {/* ── Predicted pickup (smart banner) ── */}
-        <Pressable onPress={() => router.push("/schedule")} className="mx-5 mt-4 active:opacity-90">
-          <Card>
-            <View className="flex-row items-center">
-              <View className="w-11 h-11 rounded-2xl bg-navy-600 items-center justify-center">
-                <Ionicons name="calendar" size={20} color={colors.orange400} />
-              </View>
-              <View className="flex-1 ml-3">
-                <Text variant="heading" className="text-base">
-                  {recurringActive ? `Standing pickup ${DAYL[recurringDay] ?? ""}` : pred ? `You usually order ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
-                </Text>
-                <Text variant="caption" className="text-ink-muted mt-0.5">
-                  {recurringActive ? "We'll be there — add bags anytime" : pred ? `${pred.typicalBags} bags predicted · one tap to schedule` : "Pay only for the bags that go out"}
-                </Text>
-              </View>
-              <View className="rounded-full bg-orange-500 px-4 py-2">
-                <Text className="text-white font-bold text-sm">Schedule</Text>
-              </View>
-            </View>
-          </Card>
-        </Pressable>
-
-        {/* ── Promo rail ── */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5 gap-3 mt-5">
-          <Pressable onPress={() => router.push("/schedule")} className="active:opacity-90">
-            <View className="w-[250px] rounded-2xl bg-orange-500 p-4">
-              <Text className="text-white text-xl font-extrabold">$7 a bag.</Text>
-              <Text className="text-white text-xl font-extrabold">No subscription.</Text>
-              <Text className="text-white/80 text-xs mt-1.5">Falls to {currency(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
-            </View>
-          </Pressable>
-          <Pressable onPress={() => router.push("/refer")} className="active:opacity-90">
-            <View className="w-[250px] rounded-2xl bg-[#17181C] p-4">
-              <Text className="text-white text-xl font-extrabold">Give $7, get $7</Text>
-              <Text className="text-white/70 text-xs mt-1.5">One free bag for you and every friend who tries Rapidual</Text>
-            </View>
-          </Pressable>
-          <Pressable onPress={() => router.push("/marketplace")} className="active:opacity-90">
-            <View className="w-[250px] rounded-2xl bg-[#0E9F6E] p-4">
-              <Text className="text-white text-xl font-extrabold">Same-day, from stores near you</Text>
-              <Text className="text-white/80 text-xs mt-1.5">Your order rides the laundry route — 5 to 10 miles, not 50</Text>
-            </View>
-          </Pressable>
-        </ScrollView>
-
-        {/* ── Order again ── */}
-        {lastLaundry ? (
-          <View className="px-5 mt-6">
-            <Text variant="heading">Order again</Text>
-            <Pressable onPress={() => router.push("/schedule")} className="mt-3 active:opacity-90">
-              <Card className="flex-row items-center">
-                <View className="w-11 h-11 rounded-2xl bg-navy-600 items-center justify-center">
-                  <Ionicons name="refresh" size={20} color={colors.ink} />
-                </View>
-                <View className="flex-1 ml-3">
-                  <Text variant="body" className="font-semibold">{lastLaundry.subtitle.split(" · ")[0]} · Laundry</Text>
-                  <Text variant="caption" className="text-ink-muted mt-0.5">Last order {currency(lastLaundry.amount)} · {lastLaundry.date}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
-              </Card>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {/* ── Partner stores ── */}
-        <View className="px-5 mt-6 flex-row items-center justify-between">
-          <Text variant="heading">Stores on your route</Text>
-          <Pressable onPress={() => router.push("/marketplace")} hitSlop={8}>
-            <Text variant="label" className="text-orange-400 font-bold">See all</Text>
-          </Pressable>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5 gap-3 mt-3">
-          {pilotPartners.map((p) => (
-            <Pressable key={p.id} onPress={() => router.push(`/retailer/${p.id}`)} className="active:opacity-90">
-              <View className="w-[150px] rounded-2xl bg-navy-700 border border-navy-500 p-3">
-                <View className="w-12 h-12 rounded-full items-center justify-center" style={{ backgroundColor: `${p.accent}18` }}>
-                  <Text className="font-extrabold text-base" style={{ color: p.accent }}>{p.short}</Text>
-                </View>
-                <Text variant="body" className="font-semibold mt-2" numberOfLines={1}>{p.name}</Text>
-                <View className="flex-row items-center mt-1">
-                  <Ionicons name="flash" size={12} color={colors.success} />
-                  <Text variant="caption" className="text-success ml-1 font-medium">Arrives today</Text>
-                </View>
-              </View>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        {/* ── Points strip ── */}
-        <Pressable onPress={() => router.push("/rewards")} className="mx-5 mt-6 active:opacity-90">
-          <View className="flex-row items-center rounded-2xl bg-navy-600 px-4 py-3">
-            <Ionicons name="star" size={18} color={colors.orange400} />
-            <Text variant="body" className="font-semibold ml-2 flex-1">{points.toLocaleString()} Rapid Points</Text>
-            <Text variant="caption" className="text-ink-muted">Redeem</Text>
-            <Ionicons name="chevron-forward" size={16} color={colors.inkFaint} />
-          </View>
-        </Pressable>
-      </ScrollView>
-    </SafeAreaView>
+function Chip({
+  testID, icon, label, accessibilityLabel, onPress,
+}: {
+  testID: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      testID={testID}
+      className="flex-1 flex-row items-center bg-surface-2 rounded-full px-3"
+      style={{ minHeight: 44 }}
+    >
+      <Ionicons name={icon} size={14} color={colors.primary} />
+      <Text variant="footnote" className="ml-1" numberOfLines={1}>{label}</Text>
+    </Pressable>
   );
 }

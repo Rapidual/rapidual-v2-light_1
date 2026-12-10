@@ -18,7 +18,7 @@ export function MapboxManifestMap({ stops, driver, height = 220 }: ManifestMapPr
     type: "FeatureCollection" as const,
     features: stops.map((s) => ({
       type: "Feature" as const,
-      properties: { color: stopColor(s.kind), opacity: s.status === "done" ? 0.5 : 1 },
+      properties: { color: s.status === "done" ? "#8C99AE" : stopColor(s.kind), opacity: 1 },
       geometry: { type: "Point" as const, coordinates: [s.lng, s.lat] },
     })),
   };
@@ -38,7 +38,7 @@ export function MapboxManifestMap({ stops, driver, height = 220 }: ManifestMapPr
           <CircleLayer id="m-stops-layer" style={{ circleRadius: 6, circleColor: ["get", "color"], circleOpacity: ["get", "opacity"], circleStrokeColor: "#FFFFFF", circleStrokeWidth: 1.5 }} />
         </ShapeSource>
         <ShapeSource id="m-driver" shape={driverPoint}>
-          <CircleLayer id="m-driver-dot" style={{ circleRadius: 7, circleColor: "#0A1124", circleStrokeColor: "#FF6B2C", circleStrokeWidth: 2 }} />
+          <CircleLayer id="m-driver-dot" style={{ circleRadius: 7, circleColor: "#0B1220", circleStrokeColor: "#8FB3E8", circleStrokeWidth: 2 }} />
         </ShapeSource>
       </MapView>
     </View>

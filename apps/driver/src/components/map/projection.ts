@@ -17,6 +17,4 @@ export function makeProjector(points: LatLng[], width: number, height: number, p
 export const stopColor = (kind: StopKind) =>
   kind === "parcel" || kind === "retail_dropoff" || kind === "retail_store_pickup"
     ? "#85B7EB"
-    : kind === "redeliver" || kind === "laundry_return"
-      ? "#FF8552"
-      : "#FF6B2C";
+    : "#8FB3E8";

@@ -9,7 +9,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   return (
     <View className="flex-row justify-between py-1.5">
       <Text variant={strong ? "heading" : "label"} className={strong ? "" : ""}>{label}</Text>
-      <Text variant={strong ? "heading" : "body"} className={strong ? "text-orange-400" : ""}>{value}</Text>
+      <Text variant={strong ? "heading" : "body"} className={strong ? "text-primary" : ""}>{value}</Text>
     </View>
   );
 }
@@ -23,7 +23,7 @@ export default function Receipt() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Receipt</Text>
       </View>
 

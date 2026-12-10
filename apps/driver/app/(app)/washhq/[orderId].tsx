@@ -42,7 +42,7 @@ export default function WashOrder() {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="px-5 pt-2 flex-row items-center">
-        <Pressable onPress={() => router.back()} hitSlop={12}>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}>
           <Ionicons name="chevron-back" size={26} color={colors.ink} />
         </Pressable>
         <View className="ml-2 flex-1">
@@ -62,7 +62,7 @@ export default function WashOrder() {
           ))}
         </Card>
 
-        {message ? <Text className="text-orange-400 text-sm mt-4">{message}</Text> : null}
+        {message ? <Text className="text-primary text-sm mt-4">{message}</Text> : null}
 
         {scanning ? (
           <View className="mt-4">

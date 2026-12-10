@@ -7,11 +7,11 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.orange,
-        tabBarInactiveTintColor: colors.inkFaint,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.ink3,
         tabBarStyle: {
-          backgroundColor: colors.navy800,
-          borderTopColor: colors.navy600,
+          backgroundColor: colors.surface,
+          borderTopColor: colors.line,
           borderTopWidth: 1,
           height: 88,
           paddingTop: 8,
@@ -21,19 +21,39 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{ title: "Home", tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size} color={color} /> }}
+        options={{
+          title: "Home",
+          tabBarAccessibilityLabel: "Home",
+          tabBarButtonTestID: "tab-home",
+          tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size} color={color} />,
+        }}
       />
       <Tabs.Screen
         name="marketplace"
-        options={{ title: "Shop", tabBarIcon: ({ color, size }) => <Ionicons name="storefront" size={size} color={color} /> }}
+        options={{
+          title: "Shop",
+          tabBarAccessibilityLabel: "Shop",
+          tabBarButtonTestID: "tab-shop",
+          tabBarIcon: ({ color, size }) => <Ionicons name="storefront" size={size} color={color} />,
+        }}
       />
       <Tabs.Screen
         name="activity"
-        options={{ title: "Activity", tabBarIcon: ({ color, size }) => <Ionicons name="receipt" size={size} color={color} /> }}
+        options={{
+          title: "Orders",
+          tabBarAccessibilityLabel: "Orders",
+          tabBarButtonTestID: "tab-orders",
+          tabBarIcon: ({ color, size }) => <Ionicons name="receipt" size={size} color={color} />,
+        }}
       />
       <Tabs.Screen
         name="profile"
-        options={{ title: "Profile", tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size} color={color} /> }}
+        options={{
+          title: "Account",
+          tabBarAccessibilityLabel: "Account",
+          tabBarButtonTestID: "tab-account",
+          tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size} color={color} />,
+        }}
       />
     </Tabs>
   );

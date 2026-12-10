@@ -30,7 +30,7 @@ export default function Wardrobe() {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="flex-row items-center px-5 py-3">
-        <Pressable onPress={() => router.back()} hitSlop={12}>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}>
           <Ionicons name="chevron-back" size={26} color={colors.ink} />
         </Pressable>
         <Text variant="heading" className="ml-2">Wardrobe</Text>
@@ -44,15 +44,15 @@ export default function Wardrobe() {
         <Badge label="Closed-Loop Commerce" tone="orange" />
 
         {notice ? (
-          <View className="rounded-xl bg-orange-500/10 border border-orange-500/30 p-3 mt-4">
-            <Text variant="caption" className="text-orange-400">{notice}</Text>
+          <View className="rounded-xl bg-primary/10 border border-primary/30 p-3 mt-4">
+            <Text variant="caption" className="text-primary">{notice}</Text>
           </View>
         ) : null}
 
         <View className="gap-3 mt-5">
           {items.map((it) => (
             <Card key={it.id} className="flex-row items-center">
-              <View className="w-14 h-14 rounded-2xl bg-orange-500/15 items-center justify-center">
+              <View className="w-14 h-14 rounded-2xl bg-primary/15 items-center justify-center">
                 <Ionicons name={ICON[it.category]} size={24} color={colors.orange} />
               </View>
               <View className="flex-1 ml-4">
@@ -65,7 +65,7 @@ export default function Wardrobe() {
               </View>
               <Pressable
                 onPress={() => setNotice(`Added "${it.title}" to your next delivery (simulated — connect commerce to charge).`)}
-                className="w-10 h-10 rounded-full bg-orange-500 items-center justify-center active:opacity-80"
+                className="w-10 h-10 rounded-full bg-primary items-center justify-center active:opacity-80"
               >
                 <Ionicons name="add" size={22} color="#FFFFFF" />
               </Pressable>
