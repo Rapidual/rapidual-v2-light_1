@@ -58,6 +58,16 @@ describe("Delete account", () => {
     expect(view.getByTestId("delete-account-contact-support")).toBeOnTheScreen();
   });
 
+  it("shows the processing message when a payment is still open", async () => {
+    const submit = jest.fn(async () => ({ ok: false, code: "payment_open", nothingDeleted: true }));
+    const view = await screen(async () => null, submit);
+    await fireEvent.changeText(await view.findByTestId("delete-account-confirm-input"), "DELETE");
+    await fireEvent.press(view.getByTestId("delete-account-delete"));
+    expect(await view.findByText("A payment is still processing. Try again in a few minutes.")).toBeOnTheScreen();
+    expect(view.queryByText("Nothing was deleted…")).toBeNull();
+    expect(view.queryByText("We'll finish returning your bags first")).toBeNull();
+  });
+
   it("shows Checking… when the response is lost", async () => {
     const submit = jest.fn(async () => {
       throw new Error("network");

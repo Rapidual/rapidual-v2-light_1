@@ -7,6 +7,8 @@ import {
   DELETE_ERROR_TITLE,
   activeDeletionBody,
 } from "../../utils/src/accountDeletion";
+
+const PAYMENT_OPEN_MESSAGE = "A payment is still processing. Try again in a few minutes.";
 import { Text } from "./Text";
 
 export interface ActiveDeletion {
@@ -132,6 +134,7 @@ export function DeleteAccountFlow({
   const [phase, setPhase] = useState<DeletePhase>("ready");
   const [active, setActive] = useState<ActiveDeletion | null>(null);
   const [partial, setPartial] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
   const [checked, setChecked] = useState(false);
   const [phrase, setPhrase] = useState("");
 
@@ -184,6 +187,13 @@ export function DeleteAccountFlow({
       go("active");
       return;
     }
+    if (result.code === "payment_open") {
+      setPaymentOpen(true);
+      setPartial(false);
+      go("error");
+      return;
+    }
+    setPaymentOpen(false);
     setPartial(result.nothingDeleted === false);
     go("error");
   };
@@ -202,12 +212,12 @@ export function DeleteAccountFlow({
           <View
             testID="delete-account-error"
             accessibilityRole="alert"
-            accessibilityLabel={`${DELETE_ERROR_TITLE}. ${partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY}`}
+            accessibilityLabel={`${DELETE_ERROR_TITLE}. ${paymentOpen ? PAYMENT_OPEN_MESSAGE : partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY}`}
             style={{ marginTop: 16, backgroundColor: ink.banner, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.danger }}
           >
             <Text style={{ color: ink.errorText, fontWeight: "700", fontSize: 16 }}>{DELETE_ERROR_TITLE}</Text>
             <Text style={{ color: ink.text, marginTop: 6 }}>
-              {partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY}
+              {paymentOpen ? PAYMENT_OPEN_MESSAGE : partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY}
             </Text>
           </View>
         ) : null}
