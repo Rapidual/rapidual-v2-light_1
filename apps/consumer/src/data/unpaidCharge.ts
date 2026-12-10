@@ -13,10 +13,8 @@ export interface UnpaidCharge {
   scheduledFor: string;
   brand: string;
   last4: string;
-  /** Payment-needed orders can block another pickup. 3DS does not. */
+  /** Payment-needed orders can block another pickup. A 3DS hold does not. */
   blockBooking: boolean;
-  /** Set when the order row already includes Stripe's PaymentIntent client secret. */
-  clientSecret: string | null;
 }
 
 export interface UnpaidChargeRow {
@@ -28,7 +26,6 @@ export interface UnpaidChargeRow {
   payment_status?: unknown;
   counted_at?: unknown;
   paid?: unknown;
-  client_secret?: unknown;
 }
 
 export function unpaidChargeKind(status: unknown): UnpaidChargeKind | null {
@@ -36,13 +33,9 @@ export function unpaidChargeKind(status: unknown): UnpaidChargeKind | null {
   return null;
 }
 
-export function clientSecretFromRow(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
 /**
  * Maps one orders row into the banner model.
- * `bookingBlocked` is the laundry config flag and applies only to payment_needed.
+ * The client secret is not on the row. `bookingBlocked` applies only to payment_needed.
  */
 export function mapUnpaidChargeRow(
   row: UnpaidChargeRow,
@@ -67,7 +60,6 @@ export function mapUnpaidChargeRow(
     brand: card.brand,
     last4: card.last4,
     blockBooking: kind === "payment_needed" ? bookingBlocked : false,
-    clientSecret: clientSecretFromRow(row.client_secret),
   };
 }
 
@@ -107,12 +99,4 @@ export function countedChargeStatus(kind: UnpaidChargeKind, bagCount: number): s
   const bags = `Counted ${bagCount} bag${bagCount === 1 ? "" : "s"}`;
   if (kind === "authentication_required") return `${bags} · Verify your card · View receipt`;
   return `${bags} · payment needed · View receipt`;
-}
-
-/** PostgREST / Postgres errors when orders.client_secret is not in this schema. */
-export function missingClientSecretColumn(error: { code?: string; message?: string } | null): boolean {
-  if (!error) return false;
-  const message = error.message ?? "";
-  const namesColumn = /client_secret/i.test(message);
-  return namesColumn && (error.code === "42703" || error.code === "PGRST204" || message.length > 0);
 }

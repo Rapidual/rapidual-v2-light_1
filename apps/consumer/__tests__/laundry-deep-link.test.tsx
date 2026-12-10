@@ -30,7 +30,6 @@ const verifyCharge: UnpaidCharge = {
   brand: "Visa",
   last4: "4242",
   blockBooking: false,
-  clientSecret: "pi_test_secret_verify",
 };
 
 describe("laundry 3DS deep link", () => {

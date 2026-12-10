@@ -10,7 +10,6 @@ const charge: UnpaidCharge = {
   brand: "Visa",
   last4: "4242",
   blockBooking: true,
-  clientSecret: null,
 };
 
 describe("T-PAY-FAIL", () => {

@@ -6,6 +6,7 @@ import {
   readInvokeJson,
   secretFromRetryPayload,
   verifyResultFromEvent,
+  VERIFY_COPY,
   type LaundryVerifyResult,
 } from "@/lib/verifyCardMachine";
 import { supabase } from "./supabase";
@@ -225,24 +226,22 @@ export async function presentCartPayment(items: CartChargeLine[]): Promise<PayRe
 }
 
 // ── Tip after delivery (off-session on the saved card) ─────────
+async function lookupLaundrySecret(orderId: string) {
+  const res = await invokeFunction("stripe-retry-laundry", { orderId });
+  if (res.network || res.missing) return { kind: "network" as const };
+  return secretFromRetryPayload(res.data);
+}
+
 /**
- * Bank step for a laundry charge already in authentication_required.
- * Uses a client secret on the charge when the row has one. Otherwise asks
- * stripe-retry-laundry again. #35 returns code authentication_required and
- * clientSecret on that response when Stripe still has the PaymentIntent.
+ * Bank step for a laundry charge in authentication_required.
+ * The order row has no client secret. Every tap calls stripe-retry-laundry.
+ * A 200 { code: "authentication_required", clientSecret } runs handleNextAction
+ * on that same PaymentIntent.
  */
-export async function verifyLaundryCard(input: {
-  orderId: string;
-  clientSecret: string | null;
-}): Promise<LaundryVerifyResult> {
+export async function verifyLaundryCard(input: { orderId: string }): Promise<LaundryVerifyResult> {
   const event = await authenticateLaundryCharge({
     orderId: input.orderId,
-    clientSecret: input.clientSecret,
-    lookupSecret: async (orderId) => {
-      const res = await invokeFunction("stripe-retry-laundry", { orderId });
-      if (res.network || res.missing) return { kind: "network" };
-      return secretFromRetryPayload(res.data);
-    },
+    lookupSecret: lookupLaundrySecret,
     nextAction: (clientSecret) => handleCardNextAction(clientSecret),
   });
   return verifyResultFromEvent(event);
@@ -252,10 +251,28 @@ export async function verifyLaundryCard(input: {
 export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
   const saved = await presentSavePaymentMethod(orderId);
   if (!saved.ok) return saved;
+  const verified = await verifyLaundryCardAfterUpdate(orderId);
+  if (verified) return verified;
+  return { ok: false, message: "The card was updated, but the charge still needs attention." };
+}
+
+/** cardUpdated retry uses the same 200 authentication_required contract. */
+async function verifyLaundryCardAfterUpdate(orderId: string): Promise<PayResult | null> {
   const res = await invokeFunction("stripe-retry-laundry", { orderId, cardUpdated: true });
-  if (res.network) return { ok: false, code: "network", message: "We couldn't reach payments. Nothing else was charged." };
-  if (res.data?.ok) return { ok: true, message: res.message || "Card updated. We'll retry this charge." };
-  return { ok: false, message: res.message || "The card was updated, but the charge still needs attention." };
+  if (res.network || res.missing) {
+    return { ok: false, code: "network", message: "We couldn't reach payments. Nothing else was charged." };
+  }
+  const found = secretFromRetryPayload(res.data);
+  if (found.kind === "secret") {
+    const next = await handleCardNextAction(found.clientSecret);
+    if (next.ok) return { ok: true, message: VERIFY_COPY.success };
+    if (next.reason === "canceled") return { ok: false, message: VERIFY_COPY.canceled };
+    return { ok: false, message: next.message || VERIFY_COPY.failed };
+  }
+  if (found.kind === "settled") {
+    return { ok: true, message: res.message || "Card updated. We'll retry this charge." };
+  }
+  return null;
 }
 
 export async function presentTipPayment(orderId: string, tipCents: number): Promise<PayResult> {

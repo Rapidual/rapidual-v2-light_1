@@ -85,27 +85,20 @@ export type LaundryVerifyResult =
   | { ok: false; reason: "canceled" | "failed" | "network" | "needs_card"; message: string };
 
 /**
- * Chooses the next banner event from a secret already on the charge, the retry
- * response, and Stripe handleNextAction. No secret asks the caller to open the
- * card sheet. A secret that the SDK cannot use stays on the banner.
+ * Every laundry verification asks stripe-retry-laundry. The order row never
+ * carries a client secret. A 200 whose code is authentication_required still
+ * runs handleNextAction. No secret asks the caller to open the card sheet.
  */
 export async function authenticateLaundryCharge(input: {
   orderId: string;
-  clientSecret: string | null;
   lookupSecret: (orderId: string) => Promise<SecretLookup>;
   nextAction: (clientSecret: string) => Promise<NextActionResult>;
 }): Promise<VerifyCardEvent> {
-  let secret = typeof input.clientSecret === "string" && input.clientSecret.length > 0
-    ? input.clientSecret
-    : null;
-  if (!secret) {
-    const found = await input.lookupSecret(input.orderId);
-    if (found.kind === "network") return { type: "network" };
-    if (found.kind === "settled") return { type: "authenticated" };
-    if (found.kind === "none") return { type: "missing_secret" };
-    secret = found.clientSecret;
-  }
-  const next = await input.nextAction(secret);
+  const found = await input.lookupSecret(input.orderId);
+  if (found.kind === "network") return { type: "network" };
+  if (found.kind === "settled") return { type: "authenticated" };
+  if (found.kind === "none") return { type: "missing_secret" };
+  const next = await input.nextAction(found.clientSecret);
   if (next.ok) return { type: "authenticated" };
   if (next.reason === "canceled") return { type: "canceled" };
   if (next.reason === "unavailable") return { type: "failed", message: next.message || VERIFY_COPY.unavailable };
@@ -141,12 +134,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-/** #35 retry body: code authentication_required and clientSecret, when Stripe returned one. */
+/**
+ * Retry returns HTTP 200 { code: "authentication_required", clientSecret }
+ * for the same uncanceled PaymentIntent, including when ok is true.
+ * A 200 that is actually paid does not use that code.
+ */
 export function secretFromRetryPayload(payload: unknown): SecretLookup {
   if (!isRecord(payload)) return { kind: "none" };
+  const secret = typeof payload.clientSecret === "string" && payload.clientSecret.length > 0
+    ? payload.clientSecret
+    : null;
+  if (payload.code === "authentication_required") {
+    return secret ? { kind: "secret", clientSecret: secret } : { kind: "none" };
+  }
   if (payload.ok === true) return { kind: "settled" };
-  const secret = payload.clientSecret;
-  if (typeof secret === "string" && secret.length > 0) return { kind: "secret", clientSecret: secret };
+  if (secret) return { kind: "secret", clientSecret: secret };
   return { kind: "none" };
 }
 

@@ -33,7 +33,6 @@ function row(overrides: Partial<UnpaidChargeRow> = {}): UnpaidChargeRow {
     payment_status: "authentication_required",
     counted_at: "2026-12-15T18:00:00Z",
     paid: false,
-    client_secret: "pi_test_secret_verify",
     ...overrides,
   };
 }
@@ -76,15 +75,15 @@ function builder(result: { data: unknown; error: { code?: string; message?: stri
 describe("unpaid charge mapping", () => {
   const card = { brand: "Visa", last4: "4242" };
 
-  it("maps authentication_required with the client secret and does not block booking", () => {
+  it("maps authentication_required without a client secret and does not block booking", () => {
     const charge = mapUnpaidChargeRow(row(), card, true);
     expect(charge).toMatchObject({
       kind: "authentication_required",
       orderId: ORDER,
       amountCents: 1800,
-      clientSecret: "pi_test_secret_verify",
       blockBooking: false,
     });
+    expect(charge && "clientSecret" in charge).toBe(false);
     expect(charge).not.toBeNull();
     if (!charge) return;
     expect(orderPaymentStatusCopy("authentication_required")).toBe("Verify your card");
@@ -99,12 +98,8 @@ describe("unpaid charge mapping", () => {
   });
 
   it("keeps payment_needed as its own kind and can block booking", () => {
-    const charge = mapUnpaidChargeRow(row({
-      payment_status: "payment_needed",
-      client_secret: null,
-    }), card, true);
+    const charge = mapUnpaidChargeRow(row({ payment_status: "payment_needed" }), card, true);
     expect(charge?.kind).toBe("payment_needed");
-    expect(charge?.clientSecret).toBeNull();
     expect(charge?.blockBooking).toBe(true);
     expect(laundryActivitySubtitle({
       bagCount: 1,
@@ -139,34 +134,19 @@ describe("loadUnpaidCharge query", () => {
     }, calls));
   });
 
-  it("asks for both charge statuses and keeps a secret that is already on the row", async () => {
+  it("asks for both charge statuses and does not select a client secret", async () => {
     const loaded = await loadUnpaidCharge(ORDER);
     expect(loaded.status).toBe("charge");
     if (loaded.status !== "charge") return;
     expect(loaded.charge.kind).toBe("authentication_required");
-    expect(loaded.charge.clientSecret).toBe("pi_test_secret_verify");
     expect(loaded.charge.blockBooking).toBe(false);
     const statusFilter = calls.find((call) => call.method === "in");
     expect(statusFilter?.args[0]).toBe("payment_status");
     expect(statusFilter?.args[1]).toEqual([...UNPAID_CHARGE_STATUSES]);
-    expect(calls.some((call) => call.method === "select" && String(call.args[0]).includes("client_secret"))).toBe(true);
-    expect(calls.some((call) => call.method === "eq" && call.args[0] === "id" && call.args[1] === ORDER)).toBe(true);
-  });
-
-  it("retries without client_secret when that column is not in the schema", async () => {
-    const queued = [
-      { data: null, error: { code: "42703", message: "column orders.client_secret does not exist" } },
-      { data: [row({ client_secret: undefined, payment_status: "payment_needed" })], error: null },
-    ];
-    client.from = jest.fn(() => builder(queued.shift() ?? { data: [], error: null }, calls));
-    const loaded = await loadUnpaidCharge();
-    expect(loaded.status).toBe("charge");
-    if (loaded.status !== "charge") return;
-    expect(loaded.charge.kind).toBe("payment_needed");
-    expect(loaded.charge.clientSecret).toBeNull();
-    expect(loaded.charge.blockBooking).toBe(true);
     const selects = calls.filter((call) => call.method === "select").map((call) => String(call.args[0]));
-    expect(selects[0]).toContain("client_secret");
-    expect(selects[1]).not.toContain("client_secret");
+    expect(selects).toHaveLength(1);
+    expect(selects[0]).not.toContain("client_secret");
+    expect(calls.some((call) => call.method === "eq" && call.args[0] === "id" && call.args[1] === ORDER)).toBe(true);
+    expect(client.from).toHaveBeenCalledTimes(1);
   });
 });

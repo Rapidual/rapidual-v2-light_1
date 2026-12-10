@@ -57,16 +57,15 @@ describe("verify card banner state", () => {
 });
 
 describe("authenticateLaundryCharge", () => {
-  it("uses the secret already on the row and does not call retry", async () => {
-    const lookupSecret = jest.fn(async () => ({ kind: "none" as const }));
+  it("always asks retry, then runs the bank step with that secret", async () => {
+    const lookupSecret = jest.fn(async () => ({ kind: "secret" as const, clientSecret: SECRET }));
     const nextAction = jest.fn(async () => ({ ok: true as const, status: "succeeded" as const }));
     const event = await authenticateLaundryCharge({
       orderId: "ord_1",
-      clientSecret: SECRET,
       lookupSecret,
       nextAction,
     });
-    expect(lookupSecret).not.toHaveBeenCalled();
+    expect(lookupSecret).toHaveBeenCalledWith("ord_1");
     expect(nextAction).toHaveBeenCalledWith(SECRET);
     expect(reduceVerifyCard(idleVerifyState, event).banner).toBe("hidden");
   });
@@ -74,7 +73,6 @@ describe("authenticateLaundryCharge", () => {
   it("uses the retry response secret, then records a cancel", async () => {
     const event = await authenticateLaundryCharge({
       orderId: "ord_1",
-      clientSecret: null,
       lookupSecret: async () => ({ kind: "secret", clientSecret: SECRET }),
       nextAction: async () => ({ ok: false, reason: "canceled", message: VERIFY_COPY.canceled }),
     });
@@ -86,8 +84,7 @@ describe("authenticateLaundryCharge", () => {
   it("keeps the banner when the bank step fails", async () => {
     const event = await authenticateLaundryCharge({
       orderId: "ord_1",
-      clientSecret: SECRET,
-      lookupSecret: async () => ({ kind: "none" }),
+      lookupSecret: async () => ({ kind: "secret", clientSecret: SECRET }),
       nextAction: async () => ({ ok: false, reason: "failed", message: "Card was declined" }),
     });
     const view = reduceVerifyCard(idleVerifyState, event);
@@ -96,11 +93,10 @@ describe("authenticateLaundryCharge", () => {
     expect(view.message).toBe("Card was declined");
   });
 
-  it("asks for a card update when neither the row nor the response has a secret", async () => {
+  it("asks for a card update when the response has no secret", async () => {
     const nextAction = jest.fn();
     const event = await authenticateLaundryCharge({
       orderId: "ord_1",
-      clientSecret: null,
       lookupSecret: async () => ({ kind: "none" }),
       nextAction,
     });
@@ -111,14 +107,20 @@ describe("authenticateLaundryCharge", () => {
 });
 
 describe("stripe-retry-laundry contract", () => {
-  it("reads clientSecret from the authentication_required body", () => {
+  it("reads clientSecret from a 200 authentication_required body even when ok is true", () => {
     expect(secretFromRetryPayload({
-      ok: false,
+      ok: true,
       code: "authentication_required",
-      paymentIntentId: "pi_3ds",
       clientSecret: SECRET,
-      message: "The bank needs to verify this card.",
     })).toEqual({ kind: "secret", clientSecret: SECRET });
+    expect(secretFromRetryPayload({
+      code: "authentication_required",
+      clientSecret: SECRET,
+    })).toEqual({ kind: "secret", clientSecret: SECRET });
+  });
+
+  it("treats a paid 200 without that code as settled", () => {
+    expect(secretFromRetryPayload({ ok: true, message: "This order is already paid." })).toEqual({ kind: "settled" });
   });
 
   it("treats a null clientSecret as missing", () => {
@@ -136,51 +138,47 @@ describe("stripe-retry-laundry contract", () => {
     (supabase.functions.invoke as jest.Mock).mockReset();
   });
 
-  it("runs handleNextAction with the secret already on the charge", async () => {
-    const result = await verifyLaundryCard({ orderId: "ord_1", clientSecret: SECRET });
-    expect(supabase.functions.invoke).not.toHaveBeenCalled();
+  it("calls retry on every tap and runs handleNextAction for a 200 with that code", async () => {
+    (supabase.functions.invoke as jest.Mock).mockResolvedValue({
+      data: { code: "authentication_required", clientSecret: SECRET },
+      error: null,
+    });
+    const result = await verifyLaundryCard({ orderId: "ord_1" });
+    expect(supabase.functions.invoke).toHaveBeenCalledWith("stripe-retry-laundry", { body: { orderId: "ord_1" } });
     expect(stripeMock().handleNextAction).toHaveBeenCalledWith(SECRET);
     expect(result).toEqual({ ok: true, message: VERIFY_COPY.success });
   });
 
-  it("reads a 402 clientSecret and then records cancel or failure", async () => {
+  it("still runs handleNextAction when the 200 body also sets ok", async () => {
     (supabase.functions.invoke as jest.Mock).mockResolvedValue({
-      data: null,
-      error: {
-        name: "FunctionsHttpError",
-        message: "Edge Function returned a non-2xx status code",
-        context: {
-          json: async () => ({
-            ok: false,
-            code: "authentication_required",
-            paymentIntentId: "pi_3ds",
-            clientSecret: SECRET,
-            message: "The bank needs to verify this card.",
-          }),
-        },
-      },
+      data: { ok: true, code: "authentication_required", clientSecret: SECRET },
+      error: null,
+    });
+    const result = await verifyLaundryCard({ orderId: "ord_1" });
+    expect(stripeMock().handleNextAction).toHaveBeenCalledWith(SECRET);
+    expect(result.ok).toBe(true);
+  });
+
+  it("records cancel or failure after the bank step", async () => {
+    (supabase.functions.invoke as jest.Mock).mockResolvedValue({
+      data: { code: "authentication_required", clientSecret: SECRET },
+      error: null,
     });
     stripeMock().handleNextAction = jest.fn(async () => ({ error: { code: "Canceled", message: "The payment has been canceled" } }));
-    const canceled = await verifyLaundryCard({ orderId: "ord_1", clientSecret: null });
-    expect(supabase.functions.invoke).toHaveBeenCalledWith("stripe-retry-laundry", { body: { orderId: "ord_1" } });
+    const canceled = await verifyLaundryCard({ orderId: "ord_1" });
     expect(canceled).toEqual({ ok: false, reason: "canceled", message: VERIFY_COPY.canceled });
 
     stripeMock().handleNextAction = jest.fn(async () => ({ error: { message: "Card was declined" } }));
-    const failed = await verifyLaundryCard({ orderId: "ord_1", clientSecret: null });
+    const failed = await verifyLaundryCard({ orderId: "ord_1" });
     expect(failed).toEqual({ ok: false, reason: "failed", message: "Card was declined" });
   });
 
   it("falls back when the response has no clientSecret", async () => {
     (supabase.functions.invoke as jest.Mock).mockResolvedValue({
-      data: {
-        ok: false,
-        code: "authentication_required",
-        clientSecret: null,
-        message: "The bank needs to verify this card.",
-      },
-      error: { message: "Edge Function returned a non-2xx status code" },
+      data: { code: "authentication_required", clientSecret: null },
+      error: null,
     });
-    const result = await verifyLaundryCard({ orderId: "ord_1", clientSecret: null });
+    const result = await verifyLaundryCard({ orderId: "ord_1" });
     expect(stripeMock().handleNextAction).not.toHaveBeenCalled();
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -192,7 +190,7 @@ describe("stripe-retry-laundry contract", () => {
       data: null,
       error: { name: "FunctionsFetchError", message: "Failed to fetch" },
     });
-    const result = await verifyLaundryCard({ orderId: "ord_1", clientSecret: null });
+    const result = await verifyLaundryCard({ orderId: "ord_1" });
     expect(stripeMock().handleNextAction).not.toHaveBeenCalled();
     expect(result).toEqual({ ok: false, reason: "network", message: VERIFY_COPY.network });
   });

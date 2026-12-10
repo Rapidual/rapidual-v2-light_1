@@ -27,14 +27,10 @@ export async function presentSavePaymentMethod(_orderId?: string): Promise<PayRe
   return { ok: false, message: "Saving a card needs the Rapidual app. This pickup isn't booked." };
 }
 
-/** Web has no handleNextAction. A missing secret still follows the retry contract. */
-export async function verifyLaundryCard(input: {
-  orderId: string;
-  clientSecret: string | null;
-}): Promise<LaundryVerifyResult> {
+/** Web has no handleNextAction. Every tap still calls stripe-retry-laundry. */
+export async function verifyLaundryCard(input: { orderId: string }): Promise<LaundryVerifyResult> {
   const event = await authenticateLaundryCharge({
     orderId: input.orderId,
-    clientSecret: input.clientSecret,
     lookupSecret: async (orderId) => {
       try {
         const { data, error } = await supabase.functions.invoke("stripe-retry-laundry", { body: { orderId } });
@@ -57,9 +53,20 @@ export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
     const saved = await presentSavePaymentMethod(orderId);
     if (!saved.ok) return saved;
     const { data, error } = await supabase.functions.invoke("stripe-retry-laundry", { body: { orderId, cardUpdated: true } });
-    if (error) return { ok: false, message: "We couldn't reach payments. Nothing else was charged." };
-    const payload = data as { ok?: boolean; message?: string } | null;
-    return { ok: payload?.ok === true, message: payload?.message || "Card updated. We'll retry this charge." };
+    const err = error as { name?: string } | null;
+    if (err && (err.name === "FunctionsFetchError" || err.name === "FunctionsRelayError")) {
+      return { ok: false, message: "We couldn't reach payments. Nothing else was charged." };
+    }
+    const payload = await readInvokeJson(data, error);
+    const found = secretFromRetryPayload(payload);
+    if (found.kind === "secret") return { ok: false, message: VERIFY_COPY.unavailable };
+    if (found.kind === "settled") {
+      const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
+        ? payload.message
+        : "Card updated. We'll retry this charge.";
+      return { ok: true, message };
+    }
+    return { ok: false, message: "The card was updated, but the charge still needs attention." };
   } catch {
     return { ok: false, message: "We couldn't reach payments. Nothing else was charged." };
   }

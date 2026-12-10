@@ -68,7 +68,7 @@ export function useChargeAttention(orderId?: string) {
     if (!charge || charge.kind !== "authentication_required" || phase.busy) return;
     const targetId = charge.orderId;
     setPhase((current) => reduceVerifyCard(current, { type: "start" }));
-    const result = await verifyLaundryCard({ orderId: targetId, clientSecret: charge.clientSecret });
+    const result = await verifyLaundryCard({ orderId: targetId });
     if (result.ok) {
       const next = reduceVerifyCard(idleVerifyState, { type: "authenticated" });
       setPhase(next);

@@ -11,7 +11,6 @@ import {
   UNPAID_CHARGE_STATUSES,
   laundryActivitySubtitle,
   mapUnpaidChargeRow,
-  missingClientSecretColumn,
   type UnpaidCharge,
   type UnpaidChargeRow,
 } from "@/data/unpaidCharge";
@@ -276,9 +275,9 @@ interface ChargeQuery {
   limit: (count: number) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
 }
 
-function chargeQuery(columns: string, orderId?: string): PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }> {
+function chargeQuery(orderId?: string): PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }> {
   let query = supabase.from("orders")
-    .select(columns)
+    .select(CHARGE_COLUMNS)
     .in("payment_status", [...UNPAID_CHARGE_STATUSES])
     .eq("paid", false)
     .not("counted_at", "is", null) as unknown as ChargeQuery;
@@ -306,10 +305,7 @@ async function bookingBlocked(): Promise<boolean> {
 export async function loadUnpaidCharge(orderId?: string): Promise<UnpaidChargeLoad> {
   if (!(await isLive())) return { status: "empty" };
   try {
-    let result = await chargeQuery(`${CHARGE_COLUMNS}, client_secret`, orderId);
-    if (missingClientSecretColumn(result.error)) {
-      result = await chargeQuery(CHARGE_COLUMNS, orderId);
-    }
+    const result = await chargeQuery(orderId);
     if (result.error) return { status: "error" };
     const row = firstRow(result.data);
     if (!row) return { status: "empty" };
