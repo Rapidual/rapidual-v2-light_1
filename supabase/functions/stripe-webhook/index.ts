@@ -1,18 +1,35 @@
 import {
+  acknowledgeChargeReject,
+  chargeRejectArgs,
+  chargeRejectWasRecorded,
+  type ChargeRejectInput,
+} from "../../../packages/utils/src/chargeReject.ts";
+import { classifySucceededCharge } from "../../../packages/utils/src/webhookMismatch.ts";
+import { redactSensitiveText } from "../../../packages/utils/src/redact.ts";
+import {
   livemodeMatchesKey,
   parseStripeClaim,
   queryData,
   webhookDelivery,
+  type HandlerResult,
+  type StripeEventOutcome,
 } from "../../../packages/utils/src/stripeEvents.ts";
-import { decideSetupIntent, decideSucceededCharge, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
+import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
 import { notifyCountedCharge, postCustomerPush } from "../../../packages/utils/src/charges.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
 
 // Built on the webhook idempotency in PR #6. The signature is checked first,
 // then the event id is claimed. A database error releases the claim and
-// returns 500 so Stripe delivers the same id again. The row is marked
-// processed only after the handler succeeds.
+// returns 500 so Stripe delivers the same id again.
+//
+// A payment_intent.succeeded is marked processed only when the order is
+// settled. A mismatch is written to private.backend_errors and the event
+// becomes status mismatch, not processed. HTTP 200 follows that commit.
+// A failed write releases the claim and returns 500. A redelivery of a
+// mismatch is a duplicate and does not insert a second row. The order
+// update below is unchanged: a mismatch never marks it paid.
+// pg_cron raises while any backend error is unacknowledged.
 //
 // A card update does not clear payment_needed. Only a succeeded bag charge does.
 
@@ -36,10 +53,11 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const delivery = await webhookDelivery(event.id, event.type, stripeEventGate(), () => applyEvent(event));
+    const delivery = await webhookDelivery(event.id, event.type, stripeEventGate(), () => applyEventLogged(event));
     return jsonDelivery(delivery);
   } catch (e) {
-    console.error("stripe webhook failed", event.id, e instanceof Error ? e.message : e);
+    console.error("stripe webhook failed", event.id);
+    await recordBackendError("stripe-webhook", e, { stripe_event_id: event.id, event_type: event.type });
     return jsonDelivery({ httpStatus: 500, applied: false, duplicate: false });
   }
 });
@@ -51,8 +69,12 @@ function stripeEventGate() {
       if (error) throw new Error(error.message);
       return parseStripeClaim(data);
     },
-    async complete(eventId: string, lease: string) {
-      const { data, error } = await adminClient.rpc("complete_stripe_event", { p_id: eventId, p_lease: lease });
+    async complete(eventId: string, lease: string, outcome?: StripeEventOutcome) {
+      const { data, error } = await adminClient.rpc("complete_stripe_event", {
+        p_id: eventId,
+        p_lease: lease,
+        p_outcome: outcome ?? "settled",
+      });
       if (error) throw new Error(error.message);
       return data === true;
     },
@@ -74,14 +96,28 @@ function jsonDelivery(delivery: { httpStatus: 200 | 500; applied: boolean; dupli
   });
 }
 
-async function applyEvent(event: { type: string; data: { object: unknown } }): Promise<{ ok: boolean; retry?: boolean }> {
+async function applyEventLogged(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult> {
+  try {
+    return await applyEvent(event);
+  } catch (error) {
+    await recordBackendError("stripe-webhook", error, {
+      stripe_event_id: event.id,
+      event_type: event.type,
+    });
+    throw error;
+  }
+}
+
+async function applyEvent(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult> {
   if (event.type === "setup_intent.succeeded") {
     const si = event.data.object as {
       id: string; status: string; customer: unknown; payment_method: unknown;
       metadata?: Record<string, string> | null;
     };
     const view = setupView(si);
-    if (view.metadata.kind !== "laundry_setup" || !view.metadata.order_id) return { ok: false };
+    if (view.metadata.kind !== "laundry_setup" || !view.metadata.order_id) {
+      return rejectCharge(event.id, "setup_intent.succeeded", view, "setup", view.metadata.order_id ?? null, "Unexpected setup", null);
+    }
     const expected = await loadSetup(view.metadata.order_id);
     const decision = decideSetupIntent(view, expected);
     if (decision.action === "save" && expected) {
@@ -95,9 +131,17 @@ async function applyEvent(event: { type: string; data: { object: unknown } }): P
         .eq("user_id", expected.userId)
         .neq("payment_status", "charged");
       if (error) return { ok: false, retry: true };
-      return { ok: true };
+      return { ok: true, outcome: "settled" };
     }
-    return { ok: false };
+    return rejectCharge(
+      event.id,
+      "setup_intent.succeeded",
+      view,
+      "setup",
+      expected?.orderId ?? view.metadata.order_id,
+      decision.action === "reject" ? decision.reason : "Order not found",
+      null,
+    );
   }
 
   if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
@@ -114,24 +158,44 @@ async function applyEvent(event: { type: string; data: { object: unknown } }): P
     };
     const view = chargeView(pi);
     const kind = view.metadata.kind || "bags";
-    return settle(kind, view);
+    return settle(event.id, kind, view);
   }
 
-  return { ok: false };
+  return { ok: false, outcome: "ignored" };
+}
+
+function chargeOrderId(kind: string, view: ReturnType<typeof chargeView>): string | null {
+  const raw = kind === "cart" ? view.metadata.retail_order_id : view.metadata.order_id;
+  const trimmed = (raw || "").trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 async function settle(
+  eventId: string,
   kind: string,
   view: ReturnType<typeof chargeView>,
-): Promise<{ ok: boolean; retry?: boolean }> {
+): Promise<HandlerResult> {
+  const orderId = chargeOrderId(kind, view);
+  const expected = kind === "cart" && orderId
+    ? await loadRetail(orderId)
+    : (kind === "bags" || kind === "tip") && orderId
+      ? await loadLaundry(orderId, kind)
+      : null;
+  const classified = classifySucceededCharge({ kind, orderId, view, expected });
+  if (classified.action === "mismatch") {
+    return rejectCharge(
+      eventId,
+      "payment_intent.succeeded",
+      view,
+      classified.kind,
+      classified.orderId,
+      classified.reason ?? "Charge rejected",
+      classified.expectedAmountCents,
+    );
+  }
+  if (classified.action === "already_settled") return { ok: true, outcome: "settled" };
+
   if (kind === "cart") {
-    const retailId = (view.metadata.retail_order_id || "").trim();
-    if (!retailId) return { ok: false };
-    const expected = await loadRetail(retailId);
-    if (expected?.blocked) return { ok: false };
-    const decision = decideSucceededCharge(view, expected);
-    if (decision.action === "reject") return { ok: false };
-    if (decision.action === "already_settled") return { ok: true };
     if (expected && expected.status === "pending_payment") {
       const { error } = await adminClient.from("retail_orders")
         .update({ status: "paid", stripe_payment_intent_id: view.id })
@@ -139,17 +203,10 @@ async function settle(
         .eq("status", "pending_payment");
       if (error) return { ok: false, retry: true };
     }
-    return { ok: true };
+    return { ok: true, outcome: "settled" };
   }
 
-  if (kind !== "bags" && kind !== "tip") return { ok: false };
-  const orderId = (view.metadata.order_id || "").trim();
-  if (!orderId) return { ok: false };
-  const expected = await loadLaundry(orderId, kind);
-  const decision = decideSucceededCharge(view, expected);
-  if (decision.action === "reject") return { ok: false };
-  if (decision.action === "already_settled") return { ok: true };
-  if (!expected) return { ok: false };
+  if (!expected) return { ok: false, retry: true };
 
   if (kind === "bags") {
     const { data: updated, error } = await adminClient.from("orders").update({
@@ -185,7 +242,7 @@ async function settle(
         }, payload),
       );
     }
-    return { ok: true };
+    return { ok: true, outcome: "settled" };
   }
 
   const { error } = await adminClient.from("orders").update({
@@ -194,7 +251,62 @@ async function settle(
     tip_charged_at: new Date().toISOString(),
   }).eq("id", expected.orderId).eq("stripe_tip_payment_intent_id", view.id).neq("tip_status", "charged");
   if (error) return { ok: false, retry: true };
-  return { ok: true };
+  return { ok: true, outcome: "settled" };
+}
+
+async function rejectCharge(
+  eventId: string,
+  eventType: string,
+  view: { id: string; amount?: number; amountReceived?: number | null; currency?: string; customerId: string | null },
+  orderKind: string,
+  orderId: string | null,
+  reason: string,
+  expectedAmountCents: number | null,
+): Promise<HandlerResult> {
+  const input: ChargeRejectInput = {
+    stripeEventId: eventId,
+    eventType,
+    paymentIntentId: view.id,
+    orderId,
+    orderKind,
+    reason,
+    expectedAmountCents,
+    chargeAmountCents: typeof view.amount === "number" ? view.amount : null,
+    amountReceivedCents: typeof view.amountReceived === "number" ? view.amountReceived : null,
+    currency: view.currency ?? null,
+    stripeCustomerId: view.customerId,
+  };
+  try {
+    const args = chargeRejectArgs(input);
+    const { data, error } = await adminClient.rpc("record_stripe_mismatch", args);
+    if (error || !chargeRejectWasRecorded(data)) {
+      console.error("stripe charge reject was not recorded", eventId);
+      return acknowledgeChargeReject(false);
+    }
+    console.error("stripe charge rejected", eventId, args.p_reason);
+    return acknowledgeChargeReject(true);
+  } catch {
+    console.error("stripe charge reject was not recorded", eventId);
+    return acknowledgeChargeReject(false);
+  }
+}
+
+async function recordBackendError(
+  source: string,
+  error: unknown,
+  context: Record<string, string>,
+): Promise<void> {
+  try {
+    const message = redactSensitiveText(error instanceof Error ? error.message : "webhook failed");
+    const { error: writeError } = await adminClient.rpc("record_backend_error", {
+      p_source: source,
+      p_message: message,
+      p_context: context,
+    });
+    if (writeError) console.error("backend error was not recorded", source);
+  } catch {
+    console.error("backend error was not recorded", source);
+  }
 }
 
 async function markTipFailed(pi: { id: string; metadata?: Record<string, string> | null }): Promise<{ applied: boolean; retry: boolean }> {
