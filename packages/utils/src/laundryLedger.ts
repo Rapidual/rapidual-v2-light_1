@@ -65,7 +65,12 @@ export function decideClaimedExit(input: {
     return { status: "processing", cancelIntent: false, reportError: false, reason: "intent_processing" };
   }
   if (status === "requires_action") {
-    return { status: "failed", cancelIntent: true, reportError: true, reason: "authentication_required" };
+    return {
+      status: "processing",
+      cancelIntent: false,
+      reportError: true,
+      reason: "authentication_required",
+    };
   }
   if (status === "canceled") {
     return { status: "canceled", cancelIntent: false, reportError: true, reason: "intent_canceled" };

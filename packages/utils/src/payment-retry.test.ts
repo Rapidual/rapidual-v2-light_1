@@ -5,8 +5,10 @@ import {
   laundryRetryDue,
   parseLaundryPaymentConfig,
   paymentNeededNotice,
+  planAfterReleasedClaim,
   planLaundryRetry,
   readLaundryChargeGate,
+  sweepPaymentIntent,
   unpaidChargeBlocksBooking,
 } from "./charges";
 
@@ -23,6 +25,28 @@ const base = {
   paid: false,
   cardUpdated: false,
 };
+
+describe("released claim", () => {
+  it("does not confirm the PaymentIntent the release just canceled", () => {
+    expect(planAfterReleasedClaim({ action: "confirm_existing", paymentIntentId: "pi_canceled" })).toEqual({
+      action: "create",
+      idempotencyKey: "released-claim",
+      cancelPaymentIntentId: null,
+    });
+    expect(planAfterReleasedClaim({ action: "needs_authentication", paymentIntentId: "pi_3ds" }).action).toBe("create");
+  });
+});
+
+describe("stuck payment sweep", () => {
+  it("settles a terminal PaymentIntent and leaves an unattempted one alone", () => {
+    expect(sweepPaymentIntent({ status: "succeeded", attempted: true })).toBe("succeeded");
+    expect(sweepPaymentIntent({ status: "canceled", attempted: true })).toBe("canceled");
+    expect(sweepPaymentIntent({ status: "requires_action", attempted: true })).toBe("authentication_required");
+    expect(sweepPaymentIntent({ status: "requires_payment_method", attempted: false })).toBe("skip");
+    expect(sweepPaymentIntent({ status: "requires_payment_method", attempted: true })).toBe("failed");
+    expect(sweepPaymentIntent({ status: "processing", attempted: true })).toBe("skip");
+  });
+});
 
 describe("laundry retry", () => {
   it("confirms the open charge after a decline, then does not charge again once it succeeds", () => {

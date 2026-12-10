@@ -70,9 +70,10 @@ describe("decideClaimedExit", () => {
       reportError: false,
       cancelIntent: false,
     });
-    expect(decideClaimedExit({ intentId: "pi_1", intentStatus: "requires_action" })).toMatchObject({
-      status: "failed",
-      cancelIntent: true,
+    expect(decideClaimedExit({ intentId: "pi_1", intentStatus: "requires_action" })).toEqual({
+      status: "processing",
+      cancelIntent: false,
+      reportError: true,
       reason: "authentication_required",
     });
     expect(decideClaimedExit({ intentId: "pi_1", intentStatus: "canceled" }).status).toBe("canceled");

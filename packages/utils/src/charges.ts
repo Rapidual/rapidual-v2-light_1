@@ -211,6 +211,7 @@ export type BagChargePlan =
   | { action: "already_charged"; amountCents: number; paymentIntentId: string | null }
   | { action: "pending"; amountCents: number; paymentIntentId: string }
   | { action: "reject_recount"; message: string }
+  | { action: "authenticate"; paymentIntentId: string }
   | { action: "confirm_existing"; paymentIntentId: string }
   | { action: "create"; idempotencyKey: string; cancelPaymentIntentId: string | null };
 
@@ -261,6 +262,9 @@ export function planBagCharge(input: {
   }
   if (existing.status === "processing") {
     return { action: "pending", amountCents: existing.amount, paymentIntentId: existing.id };
+  }
+  if (existing.status === "requires_action") {
+    return { action: "authenticate", paymentIntentId: existing.id };
   }
   if (BAG_OPEN.has(existing.status) && existing.amount === input.amountCents) {
     return { action: "confirm_existing", paymentIntentId: existing.id };
@@ -377,6 +381,31 @@ export type LaundryRetryPlan =
   | { action: "needs_authentication"; paymentIntentId: string };
 
 const RETRY_OPEN = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"]);
+
+/**
+ * A released claim already canceled the previous PaymentIntent. Confirming
+ * that id fails and looks like a new decline. Always create on the new
+ * payment row instead. The edge function builds the real idempotency key
+ * from the new payment id.
+ */
+export function planAfterReleasedClaim(plan: LaundryRetryPlan): BagChargePlan {
+  if (plan.action === "create") return plan;
+  return { action: "create", idempotencyKey: "released-claim", cancelPaymentIntentId: null };
+}
+
+export type SweepOutcome = "succeeded" | "failed" | "canceled" | "authentication_required" | "skip";
+
+/** What the sweeper may do with a retrieved PaymentIntent. An unattempted open intent is left alone. */
+export function sweepPaymentIntent(input: { status: string; attempted: boolean }): SweepOutcome {
+  if (input.status === "succeeded") return "succeeded";
+  if (input.status === "canceled") return "canceled";
+  if (input.status === "requires_action") return "authentication_required";
+  if (input.status === "processing") return "skip";
+  if (input.attempted && (input.status === "requires_payment_method" || input.status === "requires_confirmation")) {
+    return "failed";
+  }
+  return "skip";
+}
 
 /**
  * A same-card retry confirms the open PaymentIntent.

@@ -1,5 +1,5 @@
 import { MIN_CHARGE_CENTS, applyChargeFailure, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
-import { classifyStripeTipError, paymentNeededNotice, planBagCharge, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { classifyStripeTipError, paymentNeededNotice, planAfterReleasedClaim, planBagCharge, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import {
   createIntentForClaim,
   decideClaimedExit,
@@ -10,7 +10,7 @@ import {
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
-import { intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
+import { holdLaundryAuthentication, intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
 import { authorizeWashhq } from "../_shared/staff.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 
@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
       if (!existing) return json({ ok: false, message: "Could not read the existing charge" }, 503);
     }
 
-    const plan = planBagCharge({
+    let plan = planBagCharge({
       orderId: order.id as string,
       bagCount: count,
       amountCents: quote.amountCents,
@@ -123,6 +123,23 @@ Deno.serve(async (req) => {
       return json({ ok: true, pending: true, amountCents: plan.amountCents, paymentIntentId: plan.paymentIntentId });
     }
     if (plan.action === "reject_recount") return json({ ok: false, message: plan.message }, 409);
+    if (plan.action === "authenticate") {
+      await holdLaundryAuthentication({
+        orderId: order.id as string,
+        userId: order.user_id as string,
+        intentId: plan.paymentIntentId,
+      });
+      const secret = await clientSecretOf(plan.paymentIntentId);
+      logPayment("stripe-record-bag-count", "exit", { orderId, intentId: plan.paymentIntentId, outcome: "authentication_required" });
+      return json({
+        ok: false,
+        code: "authentication_required",
+        countSaved: false,
+        paymentIntentId: plan.paymentIntentId,
+        clientSecret: secret,
+        message: "The bank needs to verify this card. Bags can still be returned.",
+      }, 402);
+    }
 
     let claim = await claimLaundryPayment(order.id as string, quote.amountCents, count);
     if (!claim) {
@@ -161,6 +178,7 @@ Deno.serve(async (req) => {
         return json({ ok: true, pending: true, paymentIntentId: resolved.paymentIntentId });
       }
       if (resolved.action === "released") {
+        plan = planAfterReleasedClaim(plan);
         claim = await claimLaundryPayment(order.id as string, quote.amountCents, count);
       }
       if (!claim || claim.action === "in_flight") {
@@ -328,6 +346,23 @@ Deno.serve(async (req) => {
             intentId,
             intentStatus: confirmed?.status ?? (classifyStripeTipError(readCardError(e)) === "authentication_required" ? "requires_action" : null),
           });
+          if (decision.reason === "authentication_required") {
+            disposition = "closed";
+            await holdLaundryAuthentication({
+              orderId: order.id as string,
+              userId: order.user_id as string,
+              intentId,
+            });
+            logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+            return json({
+              ok: false,
+              code: "authentication_required",
+              countSaved: true,
+              paymentIntentId: intentId,
+              clientSecret: clientSecretFromError(e),
+              message: "Count saved. The bank needs to verify the card. Bags can still be returned.",
+            }, 402);
+          }
           if (decision.status === "processing") {
             await close("processing", decision.reason);
             await recordBackendError("stripe-record-bag-count", e instanceof Error ? e.message : "intent status unreadable", { orderId, paymentId, intentId });
@@ -359,6 +394,23 @@ Deno.serve(async (req) => {
 
       if (!confirmed || (confirmed.status !== "succeeded" && confirmed.status !== "processing")) {
         const decision = decideClaimedExit({ intentId, intentStatus: confirmed?.status ?? null });
+        if (decision.reason === "authentication_required") {
+          disposition = "closed";
+          await holdLaundryAuthentication({
+            orderId: order.id as string,
+            userId: order.user_id as string,
+            intentId,
+          });
+          logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
+          return json({
+            ok: false,
+            code: "authentication_required",
+            countSaved: true,
+            paymentIntentId: intentId,
+            clientSecret: null,
+            message: "Count saved. The bank needs to verify the card. Bags can still be returned.",
+          }, 402);
+        }
         if (decision.status === "processing") {
           await close("processing", decision.reason);
           await recordBackendError("stripe-record-bag-count", "intent status unreadable", { orderId, paymentId, intentId });
@@ -565,6 +617,21 @@ function readCardError(e: unknown): { type?: string; code?: string; declineCode?
     declineCode: typeof row.decline_code === "string" ? row.decline_code : undefined,
     paymentIntentStatus,
   };
+}
+
+async function clientSecretOf(id: string): Promise<string | null> {
+  try {
+    const pi = await stripe.paymentIntents.retrieve(id);
+    return typeof pi.client_secret === "string" ? pi.client_secret : null;
+  } catch {
+    return null;
+  }
+}
+
+function clientSecretFromError(error: unknown): string | null {
+  if (!error || typeof error !== "object") return null;
+  const nested = (error as { payment_intent?: { client_secret?: unknown } }).payment_intent;
+  return nested && typeof nested.client_secret === "string" ? nested.client_secret : null;
 }
 
 async function loadIntent(id: string): Promise<IntentSnapshot | null> {
