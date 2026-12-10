@@ -291,18 +291,23 @@ describe(`route invariants (${SYNTHETIC})`, () => {
     expect(route.violations.some((v) => v.code === "negative_load")).toBe(false);
   });
 
-  it("does not invent a capacity of 24 when the caller omits one", () => {
-    const stop: SequenceStop = { id: "ret", kind: "laundry_return", lat: 0.01, lng: 0, units: 30 };
-    const open = optimizeManifest({ depot, stops: [stop] });
+  it("keeps every stop and reports no violations when capacity is omitted", () => {
+    const stops: SequenceStop[] = [
+      { id: "ret", kind: "laundry_return", lat: 0.01, lng: 0, units: 30 },
+      { id: "pu", kind: "laundry_pickup", lat: 0.02, lng: 0.01, units: 8 },
+    ];
+    const open = optimizeManifest({ depot, stops, capacity: undefined });
     expect(open.capacity).toBeNull();
     expect(open.capacityBags).toBeNull();
     expect(open.capacityParcels).toBeNull();
-    expect(open.initialLoad).toBe(30);
+    expect(open.peakLoad).toBeGreaterThan(24);
+    expect(open.sequence.map((s) => s.id).sort()).toEqual(["pu", "ret"]);
     expect(open.feasible).toBe(true);
     expect(open.violations).toEqual([]);
 
-    const capped = optimizeManifest({ depot, stops: [stop], vehicleCapacity: 4 });
+    const capped = optimizeManifest({ depot, stops: [stops[0]!], vehicleCapacity: 4 });
     expect(capped.capacity).toBe(4);
+    expect(capped.sequence).toHaveLength(1);
     expect(capped.feasible).toBe(false);
     expect(capped.violations).toContainEqual(
       expect.objectContaining({ code: "over_capacity", dimension: "units", load: 30, capacity: 4 }),
@@ -460,6 +465,26 @@ describe(`unroutable stops (${SYNTHETIC})`, () => {
     expect(route.distanceMiles).toBe(onlyDrop.distanceMiles);
     expect(route.sequence.filter((s) => isRoutableCoordinate(s.lat, s.lng)).map((s) => s.id)).toEqual(["drop"]);
     expect(route.loadProfile.every((leg) => leg.parcels >= 0)).toBe(true);
+  });
+
+  it("does not route or measure a legacy_default pin", () => {
+    const legacy: SequenceStop = {
+      id: "legacy",
+      kind: "laundry_pickup",
+      lat: 33.73,
+      lng: -117.87,
+      units: 1,
+      coordSource: "legacy_default",
+    };
+    const real: SequenceStop = { id: "real", kind: "laundry_return", lat: 0.02, lng: 0.01, units: 1 };
+    const only = optimizeManifest({ depot, stops: [real], capacity: undefined });
+    const route = optimizeManifest({ depot, stops: [legacy, real], capacity: undefined });
+    expect(isRoutableCoordinate(legacy.lat, legacy.lng, legacy.coordSource)).toBe(false);
+    expect(route.distanceMiles).toBe(only.distanceMiles);
+    expect(route.durationMinutes).toBe(only.durationMinutes);
+    expect(route.sequence.map((s) => s.id)).toEqual(["real", "legacy"]);
+    expect(route.violations).toEqual([]);
+    expect(route.sequence).toHaveLength(2);
   });
 
   it("keeps a drop-off with no pin behind its store pickup", () => {

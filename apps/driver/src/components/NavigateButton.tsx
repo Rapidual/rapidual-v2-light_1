@@ -7,7 +7,7 @@ export function NavigateButton({
   stop,
   onStart,
 }: {
-  stop: { lat: number | null; lng: number | null; address: string };
+  stop: { lat: number | null; lng: number | null; address: string; coordSource?: string | null };
   onStart?: () => void;
 }) {
   return (

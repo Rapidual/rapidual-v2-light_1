@@ -33,7 +33,7 @@ type PlacedStop = SequenceStop & LatLng;
 const dist = (a: LatLng, b: LatLng) => milesBetween(a, b);
 
 function isPlaced(stop: SequenceStop): stop is PlacedStop {
-  return isRoutableCoordinate(stop.lat, stop.lng);
+  return isRoutableCoordinate(stop.lat, stop.lng, stop.coordSource);
 }
 
 /** Closed tour when a depot is known. Otherwise the hops between real stops only. */

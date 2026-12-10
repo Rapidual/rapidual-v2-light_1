@@ -32,8 +32,16 @@ interface Sample {
   where: string;
 }
 
-/** A pin the van can drive to. Null, NaN, and 0,0 are not route points. */
-export function isRoutableCoordinate(lat: number | null | undefined, lng: number | null | undefined): boolean {
+/**
+ * A pin the van can drive to. Null, NaN, 0,0, and a legacy_default source
+ * (the old mock WashHQ point kept for audit) are not route points.
+ */
+export function isRoutableCoordinate(
+  lat: number | null | undefined,
+  lng: number | null | undefined,
+  coordSource?: string | null,
+): boolean {
+  if (coordSource === "legacy_default") return false;
   return lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
 }
 

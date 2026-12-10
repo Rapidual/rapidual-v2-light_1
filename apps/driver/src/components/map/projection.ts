@@ -3,11 +3,11 @@ import { isRoutableCoordinate } from "@rapidual/logistics-engine";
 
 export interface LatLng { lat: number; lng: number }
 
-/** Same rule as the optimizer: null, NaN, and 0,0 have no pin. */
-export function hasCoords<T extends { lat: number | null; lng: number | null }>(
+/** Same rule as the optimizer: null, NaN, 0,0, and legacy_default have no pin. */
+export function hasCoords<T extends { lat: number | null; lng: number | null; coordSource?: string | null }>(
   point: T,
 ): point is T & LatLng {
-  return isRoutableCoordinate(point.lat, point.lng);
+  return isRoutableCoordinate(point.lat, point.lng, point.coordSource);
 }
 
 /** Bounds of real points only. An empty list has no span. */

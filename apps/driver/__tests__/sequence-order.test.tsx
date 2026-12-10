@@ -83,7 +83,13 @@ import Manifest from "../app/(app)/manifest";
 
 describe("manifest stop order", () => {
   it("lists stops in the optimizer sequence, pickup before the unpinned drop's pair", async () => {
-    const planned = planFullDay(mockManifest).sequence.map((s) => s.id);
+    const day = planFullDay(mockManifest);
+    expect(day.capacity).toBeNull();
+    expect(day.capacityBags).toBeNull();
+    expect(day.capacityParcels).toBeNull();
+    expect(day.violations).toEqual([]);
+    expect(day.sequence).toHaveLength(mockManifest.stops.length);
+    const planned = day.sequence.map((s) => s.id);
     const view = await render(<Manifest />);
     const cards = view.getAllByTestId(/^stop-card-/);
     const shown = cards.map((card) => String(card.props.testID).replace("stop-card-", ""));

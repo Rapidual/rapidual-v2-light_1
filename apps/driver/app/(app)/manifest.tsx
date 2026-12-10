@@ -226,10 +226,11 @@ export default function Manifest() {
               <Ionicons name="git-branch" size={18} color={colors.orange} />
               <Text variant="heading" className="text-base ml-2">Sequenced · {day.distanceMiles} mi</Text>
             </View>
-            <Badge
-              label={day.feasible ? "On capacity" : day.violations.some((v) => v.code === "negative_load") ? "Load error" : "Over capacity"}
-              tone={day.feasible ? "success" : "warning"}
-            />
+            {day.violations.some((v) => v.code === "negative_load") ? (
+              <Badge label="Load error" tone="warning" />
+            ) : day.capacity != null || day.capacityBags != null || day.capacityParcels != null ? (
+              <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
+            ) : null}
           </View>
           <View className="flex-row mt-4">
             <View className="flex-1">

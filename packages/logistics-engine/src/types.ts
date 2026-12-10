@@ -20,6 +20,8 @@ export interface SequenceStop {
   retailOrderId?: string;
   /** Retailer counter for a store pickup. */
   retailerId?: string;
+  /** Where lat/lng came from. `legacy_default` is the old mock depot pin and is not routable. */
+  coordSource?: string | null;
 }
 
 /** Caller-supplied van limits. Omit a dimension to skip that check. No numeric default. */
