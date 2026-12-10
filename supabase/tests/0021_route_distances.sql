@@ -224,7 +224,7 @@ insert into public.route_day_distances (
   stops_with_coords, stops_total, stops_excluded, status, error
 ) values (
   '44444444-4444-4444-8444-444444444444', '2026-07-01', 2500, 800, 700,
-  2, 3, 1, 'ok', null
+  2, 3, 0, 'ok', null
 ) on conflict (driver_id, service_date) do update set
   combined_m = excluded.combined_m,
   computed_at = now();
