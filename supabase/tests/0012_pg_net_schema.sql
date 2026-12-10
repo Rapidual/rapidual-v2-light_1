@@ -151,7 +151,7 @@ select is(
 select throws_ok(
   $$ select public.run_laundry_charge_retries() $$,
   '42883',
-  'http_post_missing',
+  $$function net.http_post_missing(url => text, body => jsonb, headers => jsonb, timeout_milliseconds => integer) does not exist$$,
   'laundry retry cron fails when http_post is missing'
 );
 
@@ -166,7 +166,7 @@ values (
 select throws_ok(
   $$ select public.flush_queued_pushes() $$,
   '42883',
-  'http_post_missing',
+  $$function net.http_post_missing(url => text, body => jsonb, headers => jsonb, timeout_milliseconds => integer) does not exist$$,
   'push flush cron fails when http_post is missing'
 );
 
