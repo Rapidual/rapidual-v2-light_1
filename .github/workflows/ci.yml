@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      # This stacked PR is marked conflicting, so pull_request runs do not queue.
-      - cursor/phase-1b-booking-theme-d65a
   pull_request:
   # Nightly hosted e2e. The other jobs run too. 07:15 UTC.
   schedule:
