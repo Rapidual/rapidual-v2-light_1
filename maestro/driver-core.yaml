@@ -1,0 +1,108 @@
+appId: com.rapidual.driver
+name: Driver core loop
+env:
+  EMAIL: ${MAESTRO_DRIVER_EMAIL}
+  PASSWORD: ${MAESTRO_DRIVER_PASSWORD}
+  STOP_ID: stop-card-stop-priya
+  BAG_TAG_1: RPL-11111111-B1
+  BAG_TAG_2: RPL-11111111-B2
+  WASHHQ_ORDER_ID: washhq-order-22222222-2222-4222-8222-222222222222
+  PLANT_TAG_1: RPL-22222222-B1
+  PLANT_TAG_2: RPL-22222222-B2
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    text: "Allow While Using App"
+    optional: true
+- tapOn:
+    text: "Allow Once"
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: "login-email"
+    commands:
+      - tapOn:
+          id: "login-email"
+      - inputText: ${EMAIL}
+      - tapOn:
+          id: "login-password"
+      - inputText: ${PASSWORD}
+      - hideKeyboard
+      - tapOn:
+          id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "go-live"
+    timeout: 30000
+- tapOn:
+    id: "go-live"
+- tapOn:
+    id: ${STOP_ID}
+- extendedWaitUntil:
+    visible:
+      id: "scan-bag"
+    timeout: 15000
+- tapOn:
+    id: "scan-bag"
+- tapOn:
+    id: "bag-tag-input"
+- inputText: ${BAG_TAG_1}
+- tapOn:
+    id: "bag-tag-submit"
+- extendedWaitUntil:
+    visible: "Picked up"
+    timeout: 10000
+- tapOn:
+    id: "bag-tag-input"
+- eraseText
+- inputText: ${BAG_TAG_2}
+- tapOn:
+    id: "bag-tag-submit"
+- extendedWaitUntil:
+    visible:
+      id: "stop-confirm"
+    timeout: 10000
+- tapOn:
+    id: "stop-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "desk-washhq"
+    timeout: 15000
+- tapOn:
+    id: "desk-washhq"
+- extendedWaitUntil:
+    visible:
+      id: ${WASHHQ_ORDER_ID}
+    timeout: 15000
+- tapOn:
+    id: ${WASHHQ_ORDER_ID}
+- tapOn:
+    id: "scan-bag-in"
+- tapOn:
+    id: "bag-tag-input"
+- inputText: ${PLANT_TAG_1}
+- tapOn:
+    id: "bag-tag-submit"
+- extendedWaitUntil:
+    visible: "At WashHQ"
+    timeout: 10000
+- tapOn:
+    id: "bag-tag-input"
+- eraseText
+- inputText: ${PLANT_TAG_2}
+- tapOn:
+    id: "bag-tag-submit"
+- tapOn:
+    id: "scan-close"
+- extendedWaitUntil:
+    visible:
+      id: "bag-count-submit"
+    timeout: 10000
+- tapOn:
+    id: "bag-count-submit"
+- extendedWaitUntil:
+    visible:
+      id: "bag-count-result"
+    timeout: 20000

@@ -41,6 +41,7 @@ export default function Login() {
 
         <Input
           label="Email"
+          testID="login-email"
           value={email}
           onChangeText={setEmail}
           placeholder="you@example.com"
@@ -51,6 +52,7 @@ export default function Login() {
         />
         <Input
           label="Password"
+          testID="login-password"
           value={password}
           onChangeText={setPassword}
           placeholder="••••••••"
@@ -58,9 +60,9 @@ export default function Login() {
           autoComplete="current-password"
         />
 
-        {error ? <Text className="text-danger text-sm mb-3">{error}</Text> : null}
+        {error ? <Text testID="login-error" className="text-danger text-sm mb-3">{error}</Text> : null}
 
-        <Button title="Log in" loading={loading} onPress={onSubmit} />
+        <Button title="Log in" testID="login-submit" loading={loading} onPress={onSubmit} />
         <Button
           title="New here? Create an account"
           variant="ghost"

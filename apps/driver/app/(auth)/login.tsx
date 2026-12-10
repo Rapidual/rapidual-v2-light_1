@@ -35,10 +35,10 @@ export default function Login() {
           <Text variant="title" className="mt-3">Rapidual Driver</Text>
           <Text variant="label" className="mt-1">Sign in to start your route.</Text>
         </View>
-        <Input label="Email" value={email} onChangeText={setEmail} placeholder="driver@rapidual.com" autoCapitalize="none" keyboardType="email-address" inputMode="email" />
-        <Input label="Password" value={password} onChangeText={setPassword} placeholder="••••••••" secureTextEntry />
-        {error ? <Text className="text-danger text-sm mb-3">{error}</Text> : null}
-        <Button title="Sign in" loading={loading} onPress={onSubmit} />
+        <Input label="Email" testID="login-email" value={email} onChangeText={setEmail} placeholder="driver@rapidual.com" autoCapitalize="none" keyboardType="email-address" inputMode="email" />
+        <Input label="Password" testID="login-password" value={password} onChangeText={setPassword} placeholder="••••••••" secureTextEntry />
+        {error ? <Text testID="login-error" className="text-danger text-sm mb-3">{error}</Text> : null}
+        <Button title="Sign in" testID="login-submit" loading={loading} onPress={onSubmit} />
       </KeyboardAvoidingView>
     </Screen>
   );

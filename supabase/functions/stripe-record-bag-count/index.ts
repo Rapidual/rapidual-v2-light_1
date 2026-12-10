@@ -1,4 +1,4 @@
-import { MIN_CHARGE_CENTS, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
+import { MIN_CHARGE_CENTS, laundryChargeIdempotencyKey, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeWashhq } from "../_shared/staff.ts";
@@ -88,7 +88,13 @@ Deno.serve(async (req) => {
       },
       description: `Rapidual laundry · ${count} bag(s)`,
     }, {
-      idempotencyKey: `laundry-${order.id}-${count}-${order.rush === true ? "rush" : "std"}-${quote.promoCode ?? "none"}-${order.stripe_payment_method_id}`,
+      idempotencyKey: laundryChargeIdempotencyKey({
+        orderId: order.id as string,
+        bagCount: count,
+        rush: order.rush === true,
+        promoCode: quote.promoCode,
+        paymentMethodId: order.stripe_payment_method_id as string,
+      }),
     });
 
     const perBag = quote.tierCents / 100;

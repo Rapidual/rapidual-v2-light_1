@@ -87,7 +87,7 @@ export default function Home() {
         {/* ── Service chips ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5 gap-5 pb-1">
           {SERVICES.map((s) => (
-            <Pressable key={s.label} onPress={() => router.push(s.href)} className="items-center w-[68px] active:opacity-70">
+            <Pressable key={s.label} testID={s.label === "Laundry" ? "home-laundry" : undefined} onPress={() => router.push(s.href)} className="items-center w-[68px] active:opacity-70">
               <View className="w-14 h-14 rounded-full items-center justify-center" style={{ backgroundColor: `${s.tint}14` }}>
                 <Ionicons name={s.icon} size={24} color={s.tint} />
               </View>
