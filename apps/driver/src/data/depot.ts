@@ -1,3 +1,4 @@
+import { isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { supabaseConfigured } from "@/data/ops";
 import { supabase } from "@/lib/supabase";
 
@@ -32,6 +33,6 @@ export async function loadWashHq(): Promise<WashHqLoad> {
   if (error) return { status: "error", message: error.message };
   if (!data) return { status: "missing" };
   const point = readPoint(data);
-  if (!point) return { status: "missing" };
+  if (!point || !isRoutableCoordinate(point.lat, point.lng)) return { status: "missing" };
   return { status: "ready", point };
 }

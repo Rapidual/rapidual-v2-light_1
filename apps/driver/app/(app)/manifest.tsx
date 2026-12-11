@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Text, Card, Badge } from "@rapidual/ui";
+import { isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { daysOfWeek, isRetailKind, openRouteIdsForDriver, timeOfDay } from "@rapidual/utils";
 import type { ManifestStop } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
@@ -86,12 +87,14 @@ export default function Manifest() {
     ? { lat: (active.lat + lastDone.lat) / 2, lng: (active.lng + lastDone.lng) / 2 }
     : active ?? null;
   const livePos = useDriverPosition();
-  const driver = livePos ?? simulated;
+  const liveFix = livePos && isRoutableCoordinate(livePos.lat, livePos.lng) ? livePos : null;
+  const driver = liveFix ?? simulated;
   const [depot, setDepot] = useState<WashHqLoad | null>(null);
   useEffect(() => {
     void loadWashHq().then(setDepot);
   }, []);
-  const depotPoint = depot?.status === "ready" ? depot.point : null;
+  const reported = depot?.status === "ready" ? depot.point : null;
+  const depotPoint = reported && isRoutableCoordinate(reported.lat, reported.lng) ? reported : null;
   const [sharing, setSharing] = useState(false);
   const routeIds = useMemo(
     () => openRouteIdsForDriver(world.stops, userId, ocToday()),
@@ -112,7 +115,7 @@ export default function Manifest() {
     if (sharing) setActiveRoutes(routeIds);
   }, [sharing, routeIds]);
 
-  const day = useMemo(() => planFullDay(manifest, depotPoint, livePos), [manifest, depotPoint, livePos]);
+  const day = useMemo(() => planFullDay(manifest, depotPoint, liveFix), [manifest, depotPoint, liveFix]);
   const orderedStops = useMemo(() => {
     if (!day?.sequence) return stops;
     const byId = new Map(stops.map((s) => [s.id, s]));
@@ -129,14 +132,11 @@ export default function Manifest() {
     }
     return ordered;
   }, [day, stops]);
-  const remaining = useMemo(() => planRemaining(manifest, livePos), [manifest, livePos]);
+  const remaining = useMemo(() => planRemaining(manifest, liveFix), [manifest, liveFix]);
   const finishIso = remaining
     ? new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString()
     : null;
-  const showMiles = day != null
-    && day.depot != null
-    && day.sequence.length > 0
-    && !day.violations.some((v) => v.code === "depot");
+  const showMiles = depotPoint != null;
 
   // Publish only a live fix or a midpoint of real stops. A missing coordinate is not a pin.
   useDriverBroadcast(routeIds, driver ? {
@@ -191,7 +191,7 @@ export default function Manifest() {
 
         <DeskBar current="driver" />
         {loadError ? <Text className="text-danger mb-3">{loadError}</Text> : null}
-        {depot && depot.status !== "ready" ? (
+        {depot && depotPoint == null ? (
           <Card testID="washhq-address-missing" accessibilityLabel="WashHQ address not set" className="mb-4">
             <Text variant="heading">WashHQ address not set</Text>
             <Text variant="caption" className="mt-2">

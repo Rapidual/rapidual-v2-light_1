@@ -4,11 +4,11 @@
  * SYNTHETIC TEST DATA only. No network. No hosted Supabase.
  */
 import { render } from "@testing-library/react-native";
-import type { ManifestStop } from "@rapidual/shared";
+import type { DriverManifest, ManifestStop } from "@rapidual/shared";
 
 const mockBroadcast = jest.fn();
 const mockMapProps = jest.fn();
-const mockState: { stops: ManifestStop[]; live: { lat: number; lng: number } | null } = { stops: [], live: null };
+const mockState: { stops: ManifestStop[]; live: { lat: number; lng: number } | null; depot: unknown } = { stops: [], live: null, depot: { status: "missing" } };
 
 jest.mock("@/store/manifest", () => {
   const read = () => ({
@@ -19,7 +19,10 @@ jest.mock("@/store/manifest", () => {
   });
   return { useManifest: (sel: (s: unknown) => unknown) => sel(read()), useOps: (sel: (s: unknown) => unknown) => sel(read()) };
 });
-jest.mock("@/lib/ocDate", () => ({ ocToday: () => "2099-01-01" }));
+jest.mock("@/lib/ocDate", () => {
+  const actual = jest.requireActual("@/lib/ocDate");
+  return { ...actual, ocToday: () => "2099-01-01" };
+});
 jest.mock("@/lib/location", () => ({
   useDriverPosition: () => mockState.live,
   setActiveRoutes: () => undefined,
@@ -28,10 +31,18 @@ jest.mock("@/lib/location", () => ({
 }));
 jest.mock("@/lib/broadcast", () => ({ useDriverBroadcast: (ids: readonly string[], p: unknown) => mockBroadcast(ids, p) }));
 jest.mock("@/components/map/ManifestMap", () => ({ ManifestMap: (p: unknown) => { mockMapProps(p); return null; } }));
-jest.mock("@/lib/optimize", () => ({ planFullDay: () => null, planRemaining: () => null }));
+const mockPlanFull = jest.fn();
+const mockPlanRem = jest.fn();
+jest.mock("@/lib/optimize", () => {
+  const actual = jest.requireActual("@/lib/optimize");
+  return {
+    planFullDay: (...a: unknown[]) => { mockPlanFull(...a); return actual.planFullDay(...a); },
+    planRemaining: (...a: unknown[]) => { mockPlanRem(...a); return actual.planRemaining(...a); },
+  };
+});
 jest.mock("@/lib/auth", () => ({ signOut: jest.fn() }));
 // A "ready" depot at the old mock WashHQ point: it must never reach the broadcast or the stop pins.
-jest.mock("@/data/depot", () => ({ loadWashHq: async () => ({ status: "ready", point: { lat: 33.73, lng: -117.87, addressLine: "x" } }) }));
+jest.mock("@/data/depot", () => ({ loadWashHq: async () => mockState.depot }));
 
 import Manifest from "../app/(app)/manifest";
 import { liveStopPoint } from "../src/data/ops";
@@ -43,7 +54,9 @@ function st(id: string, over: Partial<ManifestStop> = {}): ManifestStop {
 }
 const lastBroadcast = () => mockBroadcast.mock.calls[mockBroadcast.mock.calls.length - 1]![1] as null | { lat: number; lng: number };
 const lastMapProps = () => mockMapProps.mock.calls[mockMapProps.mock.calls.length - 1]?.[0] as undefined | { stops: ManifestStop[]; driver: { lat: number; lng: number } };
-beforeEach(() => { mockBroadcast.mockClear(); mockMapProps.mockClear(); mockState.live = null; mockState.stops = []; });
+const READY = (lat: number, lng: number) => ({ status: "ready", point: { lat, lng, addressLine: "SYNTHETIC" } });
+beforeEach(() => { mockBroadcast.mockClear(); mockMapProps.mockClear(); mockPlanFull.mockClear(); mockPlanRem.mockClear(); mockState.live = null; mockState.stops = []; mockState.depot = READ_DEFAULT(); });
+function READ_DEFAULT() { return { status: "ready", point: { lat: 33.73, lng: -117.87, addressLine: "x" } }; }
 
 describe("ops.liveStopPoint (B-149)", () => {
   it("legacy_default becomes null even with the mock point present", () => {
@@ -117,8 +130,7 @@ describe("manifest broadcast and map (conflict resolution)", () => {
     expect(view.getByText("Earnings")).toBeOnTheScreen();
   });
 
-  // FINDING (S3, shared with B-164): hasCoords in components/map/projection.ts is a null check only.
-  // A 0,0 or out-of-range stop is treated as located: it is a pin and can be the broadcast point.
+  // B-164 (closed by #12 82b37f0 hasCoords -> isRoutableCoordinate): now plain it().
   it("B-164: a 0,0 stop must not be broadcast or pinned", async () => {
     mockState.stops = [st("z", { lat: 0, lng: 0, status: "active" })];
     await render(<Manifest />);
@@ -134,6 +146,99 @@ describe("manifest broadcast and map (conflict resolution)", () => {
     mockState.stops = [st("l", { lat: 33.73, lng: -117.87, coordSource: "legacy_default", status: "active" })];
     await render(<Manifest />);
     expect(lastBroadcast()).toBeNull();
+  });
+});
+
+
+describe("merge rules: depot, origin, cards, stop list (9c4fbaa)", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const listed = (view: { queryByTestId: (id: string) => unknown }, ids: string[]) => ids.forEach((id) => expect(view.queryByTestId("stop-card-" + id)).toBeTruthy());
+  const base = () => [st("done1", { lat: 33.70, lng: -117.80, status: "done" }), st("act", { seq: 2, lat: 33.80, lng: -117.90, status: "active" }), st("bare", { seq: 3 })];
+
+  it("planFullDay gets the real depot; origin is the live fix only (null without GPS, not the simulated midpoint)", async () => {
+    mockState.depot = READY(33.9, -117.95);
+    mockState.stops = base();
+    const view = await render(<Manifest />);
+    await settle();
+    const calls = mockPlanFull.mock.calls;
+    expect(calls.some((c) => c[1] && c[1].lat === 33.9 && c[1].lng === -117.95)).toBe(true); // depot reaches the planner after load
+    for (const c of calls) expect(c[2]).toBeNull();
+    for (const c of mockPlanRem.mock.calls) expect(c[1]).toBeNull();
+    // a simulated midpoint exists and is broadcast, but is not used as the route origin
+    expect(lastBroadcast()).not.toBeNull();
+    listed(view, ["done1", "act", "bare"]);
+  });
+
+  it("with GPS, origin and remaining plan use the fix", async () => {
+    mockState.live = { lat: 33.77, lng: -117.88 };
+    mockState.stops = base();
+    await render(<Manifest />);
+    for (const c of mockPlanFull.mock.calls) expect(c[2]).toEqual({ lat: 33.77, lng: -117.88 });
+    for (const c of mockPlanRem.mock.calls) expect(c[1]).toEqual({ lat: 33.77, lng: -117.88 });
+  });
+
+  it("depot missing: the address-not-set card shows and every stop still lists", async () => {
+    mockState.depot = { status: "missing" };
+    mockState.stops = base();
+    const view = await render(<Manifest />);
+    await settle();
+    expect(view.getByTestId("washhq-address-missing")).toBeOnTheScreen();
+    listed(view, ["done1", "act", "bare"]);
+  });
+
+  // FINDING B-241 (S3): the no-miles card is gone. planFullDay never returns null now, so miles/"Sequenced"
+  // are shown with no depot, while the card above them says miles stay hidden.
+  it("B-241: with no depot the miles are hidden (card copy says they are)", async () => {
+    mockState.depot = { status: "missing" };
+    mockState.stops = base();
+    const view = await render(<Manifest />);
+    await settle();
+    expect(view.queryByText(/Sequenced ·/)).toBeNull();
+    expect(view.getByText(/Route distance isn't available/)).toBeOnTheScreen();
+  });
+
+  // FINDING B-241: loadWashHq accepts any finite point, so 0,0 / out-of-range is "ready" and no card shows,
+  // while the planner (usableDepot) silently drops it.
+  it("B-241: a 0,0 depot from the database shows the address-not-set card", async () => {
+    mockState.depot = READY(0, 0);
+    mockState.stops = base();
+    const view = await render(<Manifest />);
+    await settle();
+    expect(view.getByTestId("washhq-address-missing")).toBeOnTheScreen();
+  });
+  it("B-241: an out-of-range depot (lat 95) shows the address-not-set card", async () => {
+    mockState.depot = READY(95, -117.9);
+    mockState.stops = base();
+    const view = await render(<Manifest />);
+    await settle();
+    expect(view.getByTestId("washhq-address-missing")).toBeOnTheScreen();
+  });
+
+  it("no located stops, no depot, no GPS: renders, lists every stop, broadcasts nothing", async () => {
+    mockState.depot = { status: "missing" };
+    mockState.stops = [st("a"), st("b", { seq: 2 })];
+    const view = await render(<Manifest />);
+    await settle();
+    listed(view, ["a", "b"]);
+    expect(view.getByTestId("washhq-address-missing")).toBeOnTheScreen();
+    expect(lastBroadcast()).toBeNull();
+  });
+
+  // S4: a GPS fix that is itself 0,0 is used as the broadcast point and the route origin (origin is dropped by usableDepot, broadcast is not).
+  it("S4: a live fix of 0,0 is not broadcast", async () => {
+    mockState.live = { lat: 0, lng: 0 };
+    mockState.stops = base();
+    await render(<Manifest />);
+    const p = lastBroadcast();
+    expect(p === null || (p.lat !== 0 || p.lng !== 0)).toBe(true);
+  });
+
+  it("S4: an out-of-range live fix is not broadcast", async () => {
+    mockState.live = { lat: 95, lng: -117.9 };
+    mockState.stops = base();
+    await render(<Manifest />);
+    const p = lastBroadcast();
+    expect(p === null || p.lat !== 95).toBe(true);
   });
 });
 
