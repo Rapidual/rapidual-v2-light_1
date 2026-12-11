@@ -213,8 +213,10 @@ jobs:
           PGPASSWORD=$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlparse(os.environ["DB_URL"]).password or "")')
           PGPORT=$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlparse(os.environ["DB_URL"]).port or "")')
           test -n "$PGPORT"
-          mkdir -p /tmp/pr31wt/deno-cache /workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin
-          ln -sfn "$(command -v deno)" /workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin/deno
+          mkdir -p /tmp/pr31wt/deno-cache
+          sudo mkdir -p /workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin
+          sudo ln -sfn "$(command -v deno)" /workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin/deno
+          sudo chmod -R a+rX /workspace
           export WT="$GITHUB_WORKSPACE"
           export DB_URL
           node qa/pr45-webhook/w45-e2e.mjs /tmp/pr31wt/e2e-results.json
