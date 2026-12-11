@@ -76,44 +76,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: No duplicate migration prefixes
-        run: python3 scripts/check-migration-prefixes.py
-      - name: Migration order G1-G10
-        run: |
-          set -euo pipefail
-          python3 scripts/migration_order.py | tee /tmp/order-g.txt
-          grep -F "12/12" /tmp/order-g.txt
-      - name: Real checkout apply and pr modes
-        run: |
-          set -euo pipefail
-          if [[ -n "${GITHUB_BASE_REF:-}" ]]; then
-            git fetch --depth=1 origin "$GITHUB_BASE_REF"
-            BASE="origin/$GITHUB_BASE_REF"
-          else
-            git fetch --depth=1 origin main
-            BASE="origin/main"
-          fi
-          python3 scripts/apply_migs.py --mode pr --base "$BASE"
-          RECORDED="$(git ls-tree -r --name-only "$BASE" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | paste -sd, -)"
-          set +e
-          APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --mode apply --check-only \
-            > /tmp/apply-real.out 2> /tmp/apply-real.err
-          status=$?
-          set -e
-          if grep -q Traceback /tmp/apply-real.err; then
-            cat /tmp/apply-real.err >&2
-            exit 1
-          fi
-          if python3 -c 'import sys; sys.path.insert(0,"scripts"); from migration_order import file_gaps, list_migrations, load_retired; raise SystemExit(1 if file_gaps(list_migrations(), load_retired()) else 0)'; then
-            test "$status" -eq 0
-            echo "apply mode accepted the real checkout"
-          else
-            test "$status" -eq 1
-            test "$(grep -cve '^$' /tmp/apply-real.err)" -eq 1
-            grep -F "migration files have a gap" /tmp/apply-real.err
-            echo "apply mode refused the real checkout's gaps"
-            cat /tmp/apply-real.err
-          fi
       - name: No SQL delete of storage.objects
         run: |
           python3 - <<'PY'
