@@ -51,3 +51,7 @@ $$;
 drop function if exists private.redact_spaced_phones(text);
 drop function if exists private.international_phone_prefix(text);
 drop function if exists private.redact_card_runs(text);
+drop function if exists private.redact_digit_chain(text);
+drop function if exists private.card_iin(text);
+drop function if exists private.alert_separator_class();
+drop function if exists private.alert_separator_chars();

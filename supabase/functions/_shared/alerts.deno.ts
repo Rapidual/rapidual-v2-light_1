@@ -143,6 +143,35 @@ Deno.test("P42-11 a timeout is a failed send", () => {
   assertEquals(alertSendFailure(new Error("destination returned 500")), "send_failed");
 });
 
+Deno.test("B-261 a card beside other digits is redacted and a word is not", () => {
+  assertEquals(redactAlertText("card 4242424242424242 2026-12-10"), "card [card] 2026-12-10");
+  assertEquals(redactAlertText("card 4242 4242 4242 4242 2026-12-10"), "card [card] 2026-12-10");
+  assertEquals(redactAlertText("card 4242 4242 4242 4242 123"), "card [card] 123");
+  assertEquals(redactAlertText("order 12 4242424242424242"), "order 12 [card]");
+  assertEquals(redactAlertText("amount 500 4242424242424242"), "amount 500 [card]");
+  assertEquals(redactAlertText("4242424242424242 4242424242424242"), "[card] [card]");
+  assertEquals(redactAlertText("5 3782 822463 10005"), "5 [card]");
+  assertEquals(redactAlertText("card 4242 4242 4242 4242 12/27").includes("4242"), false);
+  assertEquals(redactAlertText("ch_4242424242424242"), "ch_4242424242424242");
+  assertEquals(redactAlertText("trace 4242424242424242abc"), "trace 4242424242424242abc");
+});
+
+Deno.test("B-264 NBSP, narrow NBSP, and BOM are separators in both cards and phones", () => {
+  for (const sep of ["\u00a0", "\u202f", "\ufeff"]) {
+    assertEquals(redactAlertText(`card 4242${sep}4242${sep}4242${sep}4242 declined`), "card [card] declined");
+    assertEquals(redactAlertText(`call +44${sep}7911${sep}123456`), "call [phone]");
+  }
+});
+
+Deno.test("the redaction corpus matches the committed SQL expectations", () => {
+  const rows = JSON.parse(Deno.readTextFileSync(new URL("../../tests/redaction-corpus.json", import.meta.url))) as Array<{
+    input: string;
+    expected: string;
+  }>;
+  if (rows.length < 500) throw new Error(`corpus has ${rows.length} rows`);
+  for (const row of rows) assertEquals(redactAlertText(row.input), row.expected);
+});
+
 Deno.test("the same fingerprint is skipped inside the window", async () => {
   const fingerprint = await alertFingerprint("flush_push_outbox", "push failed");
   assertEquals(fingerprint.length, 64);
