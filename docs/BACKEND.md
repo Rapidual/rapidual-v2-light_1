@@ -14,8 +14,10 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0025 | #35, laundry charge follow-ups. |
 | 0026 | #42. |
 | 0027 | P31-6 follow-up. |
+| 0032–0035 | Reserved. #36, #45, the #42 follow-up, and the #35 follow-up. Not reused here. |
+| 0036 | Checksum ledger. sha256 of each migration file from 0013 on. |
 
-Shop takes the next free number when its PR opens.
+Shop takes the next free number when its PR opens. 0036 is the next free number after those reservations.
 
 ### Apply mode
 
@@ -46,5 +48,22 @@ GITHUB_TOKEN=... GITHUB_REPOSITORY=Rapidual/rapidual-v2-light_1 python3 scripts/
 ```
 
 Do not set a second token variable. The command fails closed when the API call fails or an authored blob collides.
+
+### Apply and verify the checksum ledger
+
+From 0013 on, `scripts/apply_migs.py` records each applied file in `supabase_migrations.schema_migrations` as version, name, and statements, and records the sha256 of the raw file bytes in `private.migration_checksums`. The hash is not a column on Supabase's table. Versions before 0013 are still recorded as a version only. Hosted 0001–0012 stay as they are.
+
+Statements are the Supabase CLI 2.72.7 split (`SplitAndTrim`): a semicolon ends a statement only outside quotes, dollar quotes, comments, parentheses, and `BEGIN ATOMIC` bodies. The stored text has trailing semicolons and surrounding whitespace removed. Empty pieces are dropped.
+
+Before it writes, apply checks the file's sha256 against the frozen git blob on `HEAD`, on `origin/main` when the file exists there, and on `--base` when that was passed. A mismatch refuses. The same blob freeze as PR mode, compared as sha256 of the bytes.
+
+Verify is read-only. It reads `private.migration_checksums` and reports any version from 0013 on whose stored sha256 differs from the repo file, or that has no stored sha256.
+
+```bash
+python3 scripts/apply_migs.py --mode apply
+python3 scripts/apply_migs.py --mode verify
+```
+
+`DATABASE_URL` is the target. It is not printed. Run the sibling command above before each deploy, then apply, then verify. The migration-order checker is unchanged: `--mode pr` against the pull request's base sha, and `--mode apply --check-only` for the deploy gate.
 
 A malformed or duplicate line in the retired file, a malformed migration filename, or two files with the same numeric prefix exits 1 with one line. It does not print a traceback.

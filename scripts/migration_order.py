@@ -553,6 +553,11 @@ def self_check() -> None:
         if f"migration-blob 0025 0025_new.sql {expected_blob}" not in logged:
             raise SystemExit(f"untracked 0025 missing from blob log: {logged!r}")
     print("G18 ok")
+    from migration_checksum import self_test as checksum_self_test
+    from migration_split import self_test as split_self_test
+
+    split_self_test()
+    checksum_self_test()
     print("18/18")
 
 
