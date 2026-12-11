@@ -10,12 +10,13 @@ file is not a gap. A file that uses a retired number is refused. Nothing
 pending may sit below the highest version recorded on the target, and every
 recorded version must have a file in the checkout.
 
---mode pr is for CI. It compares this checkout with the base branch
-(origin/main, or the PR base ref). New files must be numbered above every
-file on the base, with no duplicates, no retired numbers, and no malformed
-names. A gap between the base's top file and the PR's files is allowed only
-in this mode, and is printed as a warning that names the numbers expected
-from other PRs.
+--mode pr is for CI. It compares this checkout with the pull request's
+base sha (a push that is not a pull request uses origin/main). New files
+must be numbered above every file on that commit. The version is the
+integer in the leading digits, and the name must be exactly four digits.
+A gap above the base is only a warning. A migration that already exists on
+that base sha or on origin/main is frozen: a modify, rename, or delete is
+refused by comparing git blob ids.
 
 0019 and 0023 are retired. Shop takes the next free number when its PR
 opens. A new migration is the next file at the end of the sequence. See
@@ -31,7 +32,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-PREFIX = re.compile(r"^(\d+)_")
+PREFIX = re.compile(r"^(\d+)_.+\.sql$")
 ROOT = Path(__file__).resolve().parent.parent
 RETIRED_PATH = Path(__file__).resolve().parent / "retired-migration-versions.txt"
 
@@ -85,27 +86,53 @@ def load_retired() -> set[int]:
     return parse_retired(path.read_text())
 
 
+def migration_name_error(names: list[str]) -> str | None:
+    """Numeric duplicates, then the 4-digit name rule. 026 and 0026 are the same version."""
+    parsed: list[tuple[int, str, str]] = []
+    for name in names:
+        match = PREFIX.match(name)
+        if not match:
+            return f"refuse: malformed migration filename: {name}"
+        digits = match.group(1)
+        parsed.append((int(digits), digits, name))
+    groups: dict[int, list[str]] = {}
+    for number, _digits, name in parsed:
+        groups.setdefault(number, []).append(name)
+    dupes = {number: group for number, group in groups.items() if len(group) > 1}
+    if dupes:
+        parts = [f"{number:04d} ({', '.join(group)})" for number, group in sorted(dupes.items())]
+        return "refuse: duplicate migration prefix " + "; ".join(parts)
+    for _number, digits, name in parsed:
+        if len(digits) != 4:
+            return f"refuse: migration filename must use 4 digits: {name}"
+    return None
+
+
 def list_migrations(root: Path | None = None) -> list[tuple[int, str, Path]]:
     folder = migrations_folder(root)
-    files: list[tuple[int, str, Path]] = []
     if not folder.is_dir():
         raise CatalogError(f"refuse: missing migrations directory: {folder}")
-    for path in sorted(folder.glob("*.sql")):
+    paths = sorted(folder.glob("*.sql"))
+    error = migration_name_error([path.name for path in paths])
+    if error:
+        raise CatalogError(error)
+    files: list[tuple[int, str, Path]] = []
+    for path in paths:
         match = PREFIX.match(path.name)
-        if not match:
-            raise CatalogError(f"refuse: malformed migration filename: {path.name}")
-        files.append((int(match.group(1)), match.group(1), path))
+        assert match is not None
+        number = int(match.group(1))
+        files.append((number, f"{number:04d}", path))
     return files
 
 
 def duplicate_prefix_line(files: list[tuple[int, str, Path]]) -> str | None:
-    groups: dict[str, list[str]] = {}
-    for _, text, path in files:
-        groups.setdefault(text, []).append(path.name)
-    dupes = {prefix: names for prefix, names in groups.items() if len(names) > 1}
+    groups: dict[int, list[str]] = {}
+    for number, _text, path in files:
+        groups.setdefault(number, []).append(path.name)
+    dupes = {number: names for number, names in groups.items() if len(names) > 1}
     if not dupes:
         return None
-    parts = [f"{prefix} ({', '.join(names)})" for prefix, names in sorted(dupes.items())]
+    parts = [f"{number:04d} ({', '.join(names)})" for number, names in sorted(dupes.items())]
     return "refuse: duplicate migration prefix " + "; ".join(parts)
 
 
@@ -118,10 +145,9 @@ def file_gaps(files: list[tuple[int, str, Path]], retired: set[int]) -> list[int
     return [num for num in range(1, top + 1) if num not in numbers and num not in retired]
 
 
-def migrations_at_ref(ref: str) -> list[tuple[int, str, Path]]:
-    """Migration files on a git ref. A bad name is a one-line refusal."""
+def _git_migrations(ref: str, blobs: bool) -> list[str]:
     proc = subprocess.run(
-        ["git", "ls-tree", "-r", "--name-only", ref, "supabase/migrations"],
+        ["git", "ls-tree", "-r", ref, "supabase/migrations"],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -130,16 +156,58 @@ def migrations_at_ref(ref: str) -> list[tuple[int, str, Path]]:
         detail = proc.stderr.strip().splitlines()
         reason = detail[-1] if detail else f"cannot read {ref}"
         raise CatalogError(f"refuse: cannot read migrations on {ref}: {reason}")
-    files: list[tuple[int, str, Path]] = []
+    rows: list[str] = []
     for line in proc.stdout.splitlines():
-        name = Path(line).name
-        if not name.endswith(".sql"):
+        meta, path = line.split("\t", 1)
+        if not path.endswith(".sql"):
             continue
+        if blobs:
+            rows.append(f"{meta.split()[2]}\t{path}")
+        else:
+            rows.append(path)
+    return rows
+
+
+def migrations_at_ref(ref: str) -> list[tuple[int, str, Path]]:
+    """Migration files on a git ref. A bad name is a one-line refusal."""
+    paths = [Path(path).name for path in _git_migrations(ref, blobs=False)]
+    error = migration_name_error(paths)
+    if error:
+        raise CatalogError(error)
+    files: list[tuple[int, str, Path]] = []
+    for name in paths:
         match = PREFIX.match(name)
-        if not match:
-            raise CatalogError(f"refuse: malformed migration filename: {name}")
-        files.append((int(match.group(1)), match.group(1), Path(name)))
+        assert match is not None
+        number = int(match.group(1))
+        files.append((number, f"{number:04d}", Path(name)))
     return files
+
+
+def migration_blobs(ref: str) -> dict[str, str]:
+    """Path to git blob id for migration files on a ref."""
+    found: dict[str, str] = {}
+    for row in _git_migrations(ref, blobs=True):
+        blob, path = row.split("\t", 1)
+        found[path] = blob
+    return found
+
+
+def frozen_offenses(frozen: dict[str, str], head: dict[str, str], label: str) -> list[str]:
+    """Modify, rename, or delete of a migration that already exists on label."""
+    head_by_blob: dict[str, list[str]] = {}
+    for path, blob in head.items():
+        head_by_blob.setdefault(blob, []).append(path)
+    offenses: list[str] = []
+    for path, blob in sorted(frozen.items()):
+        if path not in head:
+            moved = [item for item in head_by_blob.get(blob, []) if item != path]
+            if moved:
+                offenses.append(f"refuse: frozen migration renamed: {path} -> {moved[0]} ({label})")
+            else:
+                offenses.append(f"refuse: frozen migration deleted: {path} ({label})")
+        elif head[path] != blob:
+            offenses.append(f"refuse: frozen migration modified: {path} ({label})")
+    return offenses
 
 
 def pr_mode(
@@ -319,7 +387,56 @@ def self_check() -> None:
     if reason is None or "not above every migration on the base" not in reason:
         raise SystemExit(f"pr-mode allowed a low number: {reason!r}")
     print("G12 ok")
-    print("12/12")
+
+    _one_line_failure(
+        _run_apply({"0026_x.sql": "--\n", "026_x.sql": "--\n"}, "", ""),
+        "duplicate migration prefix",
+    )
+    dup = _run_apply({"0026_x.sql": "--\n", "026_x.sql": "--\n"}, "", "")
+    if "026_x.sql" not in dup.stderr or "0026_x.sql" not in dup.stderr:
+        raise SystemExit(f"numeric duplicate missed a name: {dup.stderr!r}")
+    _one_line_failure(_run_apply({"026_x.sql": "--\n"}, "", ""), "must use 4 digits")
+    print("G13 ok")
+
+    base_blobs = {"supabase/migrations/0015_driver_tips.sql": "abc"}
+    modified = frozen_offenses(base_blobs, {"supabase/migrations/0015_driver_tips.sql": "def"}, "base")
+    renamed = frozen_offenses(base_blobs, {"supabase/migrations/0015_renamed.sql": "abc"}, "base")
+    deleted = frozen_offenses(base_blobs, {}, "origin/main")
+    clean = frozen_offenses(base_blobs, dict(base_blobs), "base")
+    if clean or not any("modified" in line and "0015_driver_tips.sql" in line for line in modified):
+        raise SystemExit(f"modify fixture: {modified!r} clean={clean!r}")
+    if not any("renamed" in line and "0015_renamed.sql" in line for line in renamed):
+        raise SystemExit(f"rename fixture: {renamed!r}")
+    if not any("deleted" in line and "0015_driver_tips.sql" in line for line in deleted):
+        raise SystemExit(f"delete fixture: {deleted!r}")
+    print("G14 ok")
+
+    right_base = [(num, f"{num:04d}", Path(f"{num:04d}_m.sql")) for num in (1, 2, 3, 4, 5, 6, 8, 9, 15, 24)]
+    bad_head = right_base + [(10, "0010", Path("0010_bad.sql"))]
+    reason, _warning = pr_mode(bad_head, right_base, {19, 23})
+    if reason is None or "0010" not in reason:
+        raise SystemExit(f"bad 0010 slipped through against the #37-shaped base: {reason!r}")
+    print("G15 ok")
+    print("15/15")
+
+
+def fixture_bad_0010(ref: str) -> int:
+    """A new 0010 must fail when the base already has a higher migration."""
+    if not ref.strip():
+        print("refuse: PR base sha is empty", file=sys.stderr)
+        return 1
+    base = migrations_at_ref(ref)
+    numbers = [num for num, _, _ in base]
+    if not numbers or max(numbers) <= 10:
+        print(f"refuse: base {ref} does not contain a migration above 0010", file=sys.stderr)
+        return 1
+    head = list(base) + [(10, "0010", Path("0010_bad.sql"))]
+    reason, _warning = pr_mode(head, base, load_retired())
+    if reason is None or "0010" not in reason:
+        print(f"refuse: bad 0010 was allowed against {ref}", file=sys.stderr)
+        return 1
+    print(f"bad 0010 refused against {ref}: {reason}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -331,6 +448,11 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             parse_retired(Path(args[2]).read_text())
             return 0
+        if len(args) >= 2 and args[1] == "--fixture-bad-0010":
+            if len(args) != 3 or not args[2].strip():
+                print("refuse: PR base sha is empty", file=sys.stderr)
+                return 1
+            return fixture_bad_0010(args[2])
         self_check()
     except CatalogError as exc:
         print(exc.message, file=sys.stderr)

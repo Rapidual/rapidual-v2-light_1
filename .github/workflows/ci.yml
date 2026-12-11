@@ -82,23 +82,40 @@ jobs:
           version: 2.72.7
       - name: Start local database
         run: supabase db start
-      - name: Migration order G1-G10
+      - name: Migration order checks
         run: |
           set -euo pipefail
           python3 scripts/migration_order.py | tee /tmp/order-g.txt
-          grep -F "12/12" /tmp/order-g.txt
+          grep -F "15/15" /tmp/order-g.txt
       - name: Real checkout apply and pr modes
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
-          if [[ -n "${GITHUB_BASE_REF:-}" ]]; then
-            git fetch --depth=1 origin "$GITHUB_BASE_REF"
-            BASE="origin/$GITHUB_BASE_REF"
+          git fetch --depth=1 origin main
+          if [[ -n "${PR_BASE_SHA:-}" ]]; then
+            if [[ -z "${PR_BASE_REF:-}" ]]; then
+              echo "refuse: PR base ref is empty" >&2
+              exit 1
+            fi
+            BASE_SHA="$PR_BASE_SHA"
+            BASE_REF="$PR_BASE_REF"
+            git fetch --depth=1 origin "$BASE_SHA"
           else
-            git fetch --depth=1 origin main
-            BASE="origin/main"
+            BASE_REF="origin/main"
+            BASE_SHA="$(git rev-parse --verify 'origin/main^{commit}')"
           fi
-          python3 scripts/apply_migs.py --mode pr --base "$BASE"
-          RECORDED="$(git ls-tree -r --name-only "$BASE" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | paste -sd, -)"
+          if [[ -z "$BASE_SHA" || -z "$BASE_REF" ]]; then
+            echo "refuse: PR base sha is empty" >&2
+            exit 1
+          fi
+          echo "pr base ref: $BASE_REF"
+          echo "pr base sha: $BASE_SHA"
+          git cat-file -e "${BASE_SHA}^{commit}"
+          python3 scripts/apply_migs.py --mode pr --base "$BASE_SHA" --base-ref "$BASE_REF"
+          python3 scripts/migration_order.py --fixture-bad-0010 "$BASE_SHA"
+          RECORDED="$(git ls-tree -r --name-only "$BASE_SHA" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | paste -sd, -)"
           set +e
           APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --mode apply --check-only \
             > /tmp/apply-real.out 2> /tmp/apply-real.err

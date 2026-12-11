@@ -25,7 +25,11 @@ Shop takes the next free number when its PR opens.
 
 ### PR mode
 
-`--mode pr` is for CI on a stacked or independent checkout, which does not contain every historical file. It compares this checkout with the base branch (`origin/main`, or the PR base ref passed with `--base`). New files must be numbered above every file on the base, with no duplicates, no retired numbers, and no malformed names. A gap between the base's highest file and the PR's files is allowed only in this mode. The checker prints a warning that lists the numbers it expects from other PRs.
+`--mode pr` is for CI on a stacked or independent checkout, which does not contain every historical file. CI passes `github.event.pull_request.base.sha` and falls back to the base ref name. It fetches that exact commit and prints the ref and sha. A push that is not a pull request compares against `origin/main`. An empty base sha is a failure.
+
+New files must be numbered above every file on that base commit, with no duplicates, no retired numbers, and no malformed names. Versions are the integer value of the leading digits, and the filename must use exactly four digits, so `026_x.sql` is the same version as `0026_x.sql` and is also the wrong width. A gap between the base's highest file and the PR's files is allowed only in this mode. The checker prints a warning that lists the numbers it expects from other PRs.
+
+Once a migration has a QA GO it is frozen. PR mode fails on any modify, rename, or delete of a migration file that exists on the PR's base sha, and also on `origin/main`. It compares git blob ids and lists each offending file. That covers migrations already merged to `main` and migrations that exist only on a stacked parent. There is no hand-maintained manifest, and a future PR does not edit a list to freeze a file.
 
 A new migration is the next file at the end of the sequence, `supabase/migrations/NNNN_description.sql`. That PR does not edit a required-version list.
 

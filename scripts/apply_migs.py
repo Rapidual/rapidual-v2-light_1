@@ -17,8 +17,10 @@ from migration_order import (
     ROOT,
     checkout_block,
     duplicate_prefix_line,
+    frozen_offenses,
     list_migrations,
     load_retired,
+    migration_blobs,
     migrations_at_ref,
     out_of_order,
     pr_mode,
@@ -54,9 +56,10 @@ def versions_on_target() -> set[str]:
     return {line.strip() for line in proc.stdout.splitlines() if line.strip()}
 
 
-def command_options(argv: list[str]) -> tuple[str, str | None, bool]:
+def command_options(argv: list[str]) -> tuple[str, str | None, str | None, bool]:
     mode = "apply"
     base = None
+    base_ref = None
     check_only = False
     index = 0
     while index < len(argv):
@@ -73,28 +76,59 @@ def command_options(argv: list[str]) -> tuple[str, str | None, bool]:
             base = argv[index]
         elif arg.startswith("--base="):
             base = arg.split("=", 1)[1]
+        elif arg == "--base-ref" and index + 1 < len(argv):
+            index += 1
+            base_ref = argv[index]
+        elif arg.startswith("--base-ref="):
+            base_ref = arg.split("=", 1)[1]
         else:
             raise CatalogError(f"refuse: unknown argument: {arg}")
         index += 1
     if mode not in ("apply", "pr"):
         raise CatalogError(f"refuse: unknown mode: {mode}")
-    return mode, base, check_only
+    return mode, base, base_ref, check_only
 
 
-def resolve_base(explicit: str | None) -> str:
-    if explicit:
-        return explicit
-    branch = os.environ.get("GITHUB_BASE_REF", "").strip()
-    if branch:
-        return branch if branch.startswith("origin/") else f"origin/{branch}"
-    return "origin/main"
+def resolve_pr_base(explicit_sha: str | None, explicit_ref: str | None) -> tuple[str, str]:
+    """Return (ref name, commit sha). A push with no PR uses origin/main."""
+    sha = (explicit_sha or os.environ.get("PR_BASE_SHA", "")).strip()
+    ref = (explicit_ref or os.environ.get("PR_BASE_REF", "")).strip()
+    if not sha and not ref:
+        sha = subprocess.run(
+            ["git", "rev-parse", "--verify", "origin/main^{commit}"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.strip()
+        ref = "origin/main"
+    if not sha or not ref:
+        raise CatalogError("refuse: PR base sha is empty")
+    resolved = subprocess.run(
+        ["git", "rev-parse", "--verify", f"{sha}^{{commit}}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if resolved.returncode != 0 or not resolved.stdout.strip():
+        raise CatalogError(f"refuse: PR base sha is empty: {sha}")
+    return ref, resolved.stdout.strip()
 
 
-def _pr(base: str | None) -> None:
-    ref = resolve_base(base)
+def _pr(base: str | None, base_ref: str | None) -> None:
+    ref_name, sha = resolve_pr_base(base, base_ref)
+    print(f"pr base ref: {ref_name}")
+    print(f"pr base sha: {sha}")
     retired = load_retired()
     head = list_migrations(ROOT)
-    base_files = migrations_at_ref(ref)
+    head_blobs = migration_blobs("HEAD")
+    offenses = frozen_offenses(migration_blobs(sha), head_blobs, f"base {sha}")
+    offenses.extend(frozen_offenses(migration_blobs("origin/main"), head_blobs, "origin/main"))
+    if offenses:
+        print("\n".join(offenses), file=sys.stderr)
+        sys.exit(1)
+    base_files = migrations_at_ref(sha)
     reason, warning = pr_mode(head, base_files, retired)
     if reason:
         print(reason, file=sys.stderr)
@@ -111,10 +145,10 @@ def _pr(base: str | None) -> None:
 
 def main() -> None:
     try:
-        mode, base, _check_only = command_options(sys.argv[1:])
+        mode, base, base_ref, _check_only = command_options(sys.argv[1:])
         os.chdir(ROOT)
         if mode == "pr":
-            _pr(base)
+            _pr(base, base_ref)
             return
         _apply()
     except CatalogError as exc:
@@ -123,7 +157,7 @@ def main() -> None:
 
 
 def _apply() -> None:
-    _mode, _base, check_only = command_options(sys.argv[1:])
+    _mode, _base, _base_ref, check_only = command_options(sys.argv[1:])
     retired = load_retired()
     files = list_migrations(ROOT)
     dupes = duplicate_prefix_line(files)
