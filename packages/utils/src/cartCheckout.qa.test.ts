@@ -60,6 +60,10 @@ function staleReplayIo() {
       for (const pi of byKey.values()) if (pi.current.id === id) return { ...pi.current };
       throw new Error("missing");
     },
+    async findPaymentIntent(idempotencyKey) {
+      const hit = byKey.get(idempotencyKey);
+      return hit ? { ...hit.current } : null;
+    },
     async linkPaymentIntent(orderId, paymentIntentId) {
       if (linkFailures > 0) {
         linkFailures -= 1;
@@ -72,7 +76,7 @@ function staleReplayIo() {
       for (const order of orders.values()) if (order.id === orderId) return order;
       return null;
     },
-    async noteCanceledPaymentIntent(orderId, expectedPaymentIntentId) {
+    async noteCanceledPaymentIntent(orderId, expectedPaymentIntentId, expectedAttempt) {
       if (noteFailures > 0) {
         noteFailures -= 1;
         return { recorded: false };
@@ -80,10 +84,16 @@ function staleReplayIo() {
       for (const order of orders.values()) {
         if (order.id !== orderId) continue;
         if (order.piAttempt >= 3) {
-          return { recorded: true, cleared: false, paymentIntentId: order.paymentIntentId, piAttempt: order.piAttempt };
+          return {
+            recorded: true,
+            cleared: false,
+            paymentIntentId: order.paymentIntentId,
+            piAttempt: order.piAttempt,
+            terminal: true,
+          };
         }
         const matches = order.paymentIntentId === expectedPaymentIntentId
-          || (order.paymentIntentId == null && order.piAttempt === 1);
+          || (order.paymentIntentId == null && order.piAttempt === expectedAttempt);
         if (!matches) {
           return { recorded: true, cleared: false, paymentIntentId: order.paymentIntentId, piAttempt: order.piAttempt };
         }

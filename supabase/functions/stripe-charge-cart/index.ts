@@ -17,7 +17,8 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 // UUID the client creates once and sends again on every retry. Build 6 omits
 // it. REQUIRE_CHECKOUT_ATTEMPT_ID is read on every request.
 // 1 or true requires the UUID. 0, false, or unset derives a key.
-// Any other value is a misconfiguration: it is logged and the request is 500.
+// Any other value is a misconfiguration: it is logged, written to
+// private.backend_errors, and the request is 500.
 // While it is off, a missing id is derived inside claim_retail_checkout as
 // drv:<sha256> (user, cart, route, and the last terminal or expired order).
 // That string is the unique key. The Stripe key is cart-<user>-<attempt>.
@@ -37,6 +38,13 @@ Deno.serve(async (req) => {
     const checkoutFlag = readCheckoutAttemptFlag(Deno.env.get("REQUIRE_CHECKOUT_ATTEMPT_ID"));
     if (!checkoutFlag.ok) {
       console.error(checkoutFlag.message);
+      try {
+        await recordBackendError("stripe-charge-cart", checkoutFlag.message, {
+          flag: "REQUIRE_CHECKOUT_ATTEMPT_ID",
+        });
+      } catch (error) {
+        console.error("checkout flag was not recorded", error);
+      }
       return json({ ok: false, code: "checkout_flag_invalid", message: "Checkout is misconfigured." }, 500);
     }
     const decision = decideCheckoutAttempt(
@@ -151,6 +159,20 @@ function checkoutIo(userId: string) {
       const pi = await stripe.paymentIntents.retrieve(id);
       return { id: pi.id, clientSecret: pi.client_secret, status: pi.status, amount: pi.amount };
     },
+    async findPaymentIntent(idempotencyKey: string) {
+      try {
+        const found = await stripe.paymentIntents.search({
+          query: `metadata['checkout_idempotency_key']:'${idempotencyKey.replace(/'/g, "")}'`,
+          limit: 1,
+        });
+        const pi = found.data[0];
+        if (!pi) return null;
+        return { id: pi.id, clientSecret: pi.client_secret, status: pi.status, amount: pi.amount };
+      } catch (error) {
+        console.error("checkout orphan lookup failed", error);
+        return null;
+      }
+    },
     async linkPaymentIntent(orderId: string, paymentIntentId: string) {
       const { data, error } = await adminClient.rpc("attach_retail_payment_intent", {
         p_order: orderId,
@@ -177,14 +199,15 @@ function checkoutIo(userId: string) {
         route_id: data.route_id as string | null,
       });
     },
-    async noteCanceledPaymentIntent(orderId: string, expectedPaymentIntentId: string) {
+    async noteCanceledPaymentIntent(orderId: string, expectedPaymentIntentId: string, expectedAttempt: number) {
       const { data, error } = await adminClient.rpc("note_canceled_retail_payment", {
         p_order: orderId,
         p_user: userId,
         p_expected: expectedPaymentIntentId,
+        p_expected_attempt: expectedAttempt,
       });
       if (error || !data || typeof data !== "object") return { recorded: false };
-      const row = data as { cleared?: boolean; payment_intent_id?: string | null; pi_attempt?: number };
+      const row = data as { cleared?: boolean; payment_intent_id?: string | null; pi_attempt?: number; terminal?: boolean };
       const piAttempt = typeof row.pi_attempt === "number" ? row.pi_attempt : 0;
       if (row.cleared === true) return { recorded: true, cleared: true, piAttempt };
       return {
@@ -192,6 +215,7 @@ function checkoutIo(userId: string) {
         cleared: false,
         paymentIntentId: typeof row.payment_intent_id === "string" ? row.payment_intent_id : null,
         piAttempt,
+        terminal: row.terminal === true,
       };
     },
     async cancelPaymentIntent(id: string) {

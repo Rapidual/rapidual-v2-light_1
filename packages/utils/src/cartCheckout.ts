@@ -22,7 +22,7 @@ export const CHECKOUT_PI_ATTEMPT_CAP = 3;
 export type CanceledPaymentNote =
   | { recorded: false }
   | { recorded: true; cleared: true; piAttempt: number }
-  | { recorded: true; cleared: false; paymentIntentId: string | null; piAttempt: number };
+  | { recorded: true; cleared: false; paymentIntentId: string | null; piAttempt: number; terminal?: boolean };
 
 import type { PricedCartLine } from "./billing";
 import { redactSensitiveText } from "./redact";
@@ -173,13 +173,20 @@ export interface CartCheckoutIo {
     idempotencyKey: string;
   }): Promise<CartPaymentIntent>;
   retrievePaymentIntent(id: string): Promise<CartPaymentIntent>;
+  /** The PaymentIntent already created for this attempt's idempotency key, if any. */
+  findPaymentIntent(idempotencyKey: string): Promise<CartPaymentIntent | null>;
   linkPaymentIntent(orderId: string, paymentIntentId: string): Promise<{ error: string | null }>;
   readCheckout(orderId: string): Promise<CheckoutOrder | null>;
   /**
    * Compare-and-swap. Clears expectedPaymentIntentId only when it is still the
-   * PaymentIntent on the order. A stale id leaves the stored PaymentIntent alone.
+   * PaymentIntent on the order. A null id clears only when the stored attempt
+   * equals expectedAttempt. A stale attempt leaves the row alone.
    */
-  noteCanceledPaymentIntent(orderId: string, expectedPaymentIntentId: string): Promise<CanceledPaymentNote>;
+  noteCanceledPaymentIntent(
+    orderId: string,
+    expectedPaymentIntentId: string,
+    expectedAttempt: number,
+  ): Promise<CanceledPaymentNote>;
   cancelPaymentIntent(id: string): Promise<{ status: string }>;
   recordError(message: string, context: Record<string, string>): Promise<void>;
 }
@@ -287,9 +294,7 @@ async function resume(
       return { ok: false, status: 500, code: "checkout_restart", message: "Retry this checkout." };
     }
     if (fresh.paymentIntentId) return resumeStored(fresh, io);
-    if (fresh.piAttempt > CHECKOUT_PI_ATTEMPT_CAP) {
-      return { ok: false, status: 500, code: "checkout_restart", message: "Retry this checkout." };
-    }
+    if (fresh.piAttempt > CHECKOUT_PI_ATTEMPT_CAP) return terminalRestart();
     return createAndLink(input, fresh, io);
   }
   if (intent.amount !== order.subtotalCents) {
@@ -299,6 +304,51 @@ async function resume(
   return ok(order, intent);
 }
 
+function terminalRestart(): CartCheckoutResult {
+  return {
+    ok: false,
+    status: 409,
+    code: "checkout_restart",
+    message: "This checkout was canceled. Start a new checkout.",
+  };
+}
+
+/** A PaymentIntent created for this attempt and never linked must not stay payable. */
+async function retireUnlinkedAttempt(
+  order: CheckoutOrder,
+  io: CartCheckoutIo,
+  idempotencyKey: string,
+): Promise<CartCheckoutResult | null> {
+  let orphan: CartPaymentIntent | null;
+  try {
+    orphan = await io.findPaymentIntent(idempotencyKey);
+  } catch (error) {
+    await log(io, error, order.id, null);
+    return null;
+  }
+  if (!orphan) return null;
+  if (orphan.status === "succeeded") {
+    try {
+      await io.linkPaymentIntent(order.id, orphan.id);
+    } catch (error) {
+      await log(io, error, order.id, orphan.id);
+    }
+    return {
+      ok: false,
+      status: 409,
+      code: "already_paid",
+      message: "This checkout is already paid.",
+      retailOrderId: order.id,
+    };
+  }
+  if (orphan.status === "processing") {
+    return { ok: false, status: 500, code: "checkout_restart", message: "Retry this checkout." };
+  }
+  // A payable orphan is linked by the create below. It is canceled in
+  // clearCanceled, before the attempt rolls, when that link does not stick.
+  return null;
+}
+
 async function createAndLink(
   input: { userId: string; attemptId: string | null; customerId: string },
   order: CheckoutOrder,
@@ -306,17 +356,23 @@ async function createAndLink(
   rolls = 0,
 ): Promise<CartCheckoutResult> {
   const idempotencyKey = cartStripeIdempotencyKey(input.userId, order.attemptId, order.piAttempt);
+  if (!order.paymentIntentId) {
+    const retired = await retireUnlinkedAttempt(order, io, idempotencyKey);
+    if (retired) return retired;
+  }
   let created: CartPaymentIntent;
   try {
     created = await io.createPaymentIntent({
       amount: order.subtotalCents,
       customerId: input.customerId,
       idempotencyKey,
-      metadata: {
+        metadata: {
         kind: "cart",
         user_id: input.userId,
         retail_order_id: order.id,
         amount_cents: String(order.subtotalCents),
+        checkout_pi_attempt: String(order.piAttempt),
+        checkout_idempotency_key: idempotencyKey,
       },
     });
   } catch (error) {
@@ -350,6 +406,7 @@ async function createAndLink(
     if (!("cleared" in cleared)) return cleared;
     const fresh = await io.readCheckout(order.id);
     if (!fresh || fresh.piAttempt <= previousAttempt || fresh.piAttempt > CHECKOUT_PI_ATTEMPT_CAP) {
+      if (fresh && fresh.piAttempt > CHECKOUT_PI_ATTEMPT_CAP) return terminalRestart();
       return {
         ok: false,
         status: 500,
@@ -376,6 +433,7 @@ async function createAndLink(
   if (!("cleared" in cleared)) return cleared;
   const fresh = await io.readCheckout(order.id);
   if (!fresh || fresh.piAttempt <= previousAttempt || fresh.piAttempt > CHECKOUT_PI_ATTEMPT_CAP || rolls >= 1) {
+    if (fresh && fresh.piAttempt > CHECKOUT_PI_ATTEMPT_CAP) return terminalRestart();
     return {
       ok: false,
       status: 500,
@@ -421,7 +479,7 @@ async function clearCanceled(
   }
   let noted: CanceledPaymentNote;
   try {
-    noted = await io.noteCanceledPaymentIntent(order.id, intent.id);
+    noted = await io.noteCanceledPaymentIntent(order.id, intent.id, order.piAttempt);
   } catch (error) {
     await log(io, error, order.id, intent.id);
     return cancelNotRecorded();
@@ -431,15 +489,7 @@ async function clearCanceled(
     return cancelNotRecorded();
   }
   if (!noted.cleared) return resumeAfterLostClear(order, noted, io);
-  if (noted.piAttempt > CHECKOUT_PI_ATTEMPT_CAP) {
-    return {
-      ok: false,
-      status: 500,
-      code: "checkout_restart",
-      paymentCancelled: true,
-      message: "The payment was canceled before it could be saved. Retry this checkout.",
-    };
-  }
+  if (noted.piAttempt > CHECKOUT_PI_ATTEMPT_CAP) return terminalRestart();
   return { cleared: true };
 }
 
@@ -450,6 +500,7 @@ async function resumeAfterLostClear(
   io: CartCheckoutIo,
 ): Promise<CartCheckoutResult> {
   if (!noted.paymentIntentId) {
+    if (noted.terminal || noted.piAttempt >= CHECKOUT_PI_ATTEMPT_CAP) return terminalRestart();
     return {
       ok: false,
       status: 500,
@@ -476,6 +527,7 @@ async function resumeStored(order: CheckoutOrder, io: CartCheckoutIo): Promise<C
     return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid.", retailOrderId: order.id };
   }
   if (stored.status === "canceled" || !stored.clientSecret) {
+    if (order.piAttempt >= CHECKOUT_PI_ATTEMPT_CAP) return terminalRestart();
     return {
       ok: false,
       status: 500,

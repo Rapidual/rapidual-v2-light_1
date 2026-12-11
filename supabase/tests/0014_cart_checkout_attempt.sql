@@ -1,7 +1,7 @@
 -- pgTAP for migration 0014. One (user, checkout attempt) pair, one retail order.
 
 begin;
-select plan(39);
+select plan(47);
 
 select has_column('public', 'retail_orders', 'checkout_attempt_id', 'checkout attempt id is stored');
 select ok(
@@ -269,7 +269,8 @@ select is(
       where user_id = 'c1411111-1111-4111-8111-111111111111'
         and checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
     'c1411111-1111-4111-8111-111111111111',
-    'pi_stale'
+    'pi_stale',
+    1
   )->>'cleared'),
   'false',
   'a stale PaymentIntent id does not clear the order'
@@ -294,7 +295,8 @@ select is(
       where user_id = 'c1411111-1111-4111-8111-111111111111'
         and checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
     'c1411111-1111-4111-8111-111111111111',
-    'pi_cart_1'
+    'pi_cart_1',
+    1
   )->>'cleared'),
   'true',
   'the PaymentIntent the caller canceled is cleared'
@@ -319,7 +321,8 @@ select is(
       where user_id = 'c1411111-1111-4111-8111-111111111111'
         and checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
     'c1411111-1111-4111-8111-111111111111',
-    'pi_cart_1'
+    'pi_cart_1',
+    1
   )->>'cleared'),
   'false',
   'clearing the same PaymentIntent again is a no-op'
@@ -331,6 +334,49 @@ select is(
   2,
   'the counter does not grow on a no-op'
 );
+select is(
+  (public.note_canceled_retail_payment(
+    (select id from public.retail_orders
+      where user_id = 'c1411111-1111-4111-8111-111111111111'
+        and checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
+    'c1411111-1111-4111-8111-111111111111',
+    'pi_B',
+    1
+  )->>'cleared'),
+  'false',
+  'a null PaymentIntent at attempt 2 ignores a stale attempt'
+);
+select is(
+  (select checkout_pi_attempt from public.retail_orders
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+      and user_id = 'c1411111-1111-4111-8111-111111111111'),
+  2,
+  'a stale attempt leaves the counter at 2'
+);
+select is(
+  (public.note_canceled_retail_payment(
+    (select id from public.retail_orders
+      where user_id = 'c1411111-1111-4111-8111-111111111111'
+        and checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
+    'c1411111-1111-4111-8111-111111111111',
+    'pi_B',
+    2
+  )->>'cleared'),
+  'true',
+  'a null PaymentIntent at attempt 2 clears when the attempt matches'
+);
+select is(
+  (select checkout_pi_attempt from public.retail_orders
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+      and user_id = 'c1411111-1111-4111-8111-111111111111'),
+  3,
+  'clearing the unlinked attempt 2 advances the counter'
+);
+update public.retail_orders
+  set checkout_pi_attempt = 2,
+      stripe_payment_intent_id = null
+  where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+    and user_id = 'c1411111-1111-4111-8111-111111111111';
 update public.retail_orders
   set checkout_pi_attempt = 3,
       stripe_payment_intent_id = 'pi_cap'
@@ -342,10 +388,23 @@ select is(
       where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
         and user_id = 'c1411111-1111-4111-8111-111111111111'),
     'c1411111-1111-4111-8111-111111111111',
-    'pi_cap'
+    'pi_cap',
+    3
   )->>'cleared'),
   'false',
   'the attempt counter stops at 3'
+);
+select is(
+  (public.note_canceled_retail_payment(
+    (select id from public.retail_orders
+      where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+        and user_id = 'c1411111-1111-4111-8111-111111111111'),
+    'c1411111-1111-4111-8111-111111111111',
+    'pi_cap',
+    3
+  )->>'terminal'),
+  'true',
+  'the cap returns terminal'
 );
 select is(
   (select checkout_pi_attempt from public.retail_orders
@@ -353,6 +412,23 @@ select is(
       and user_id = 'c1411111-1111-4111-8111-111111111111'),
   3,
   'a capped clear does not advance the counter'
+);
+alter table public.retail_orders drop constraint retail_orders_checkout_pi_attempt_cap;
+update public.retail_orders
+  set checkout_pi_attempt = 5
+  where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+    and user_id = 'c1411111-1111-4111-8111-111111111111';
+update public.retail_orders
+  set checkout_pi_attempt = 3
+  where checkout_pi_attempt > 3;
+alter table public.retail_orders add constraint retail_orders_checkout_pi_attempt_cap
+  check (checkout_pi_attempt between 1 and 3);
+select is(
+  (select checkout_pi_attempt from public.retail_orders
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+      and user_id = 'c1411111-1111-4111-8111-111111111111'),
+  3,
+  'a row at 5 is clamped to 3 before the cap check'
 );
 select throws_ok(
   $$update public.retail_orders set checkout_pi_attempt = 4
@@ -381,6 +457,18 @@ select is_empty(
   'a member cannot read another user checkout'
 );
 reset role;
+
+select is(
+  (select count(*)::int from pg_proc where proname = 'note_canceled_retail_payment'),
+  1,
+  'note_canceled_retail_payment has one overload'
+);
+select ok(
+  not has_function_privilege('anon', 'public.note_canceled_retail_payment(uuid,uuid,text,integer)', 'execute')
+    and not has_function_privilege('authenticated', 'public.note_canceled_retail_payment(uuid,uuid,text,integer)', 'execute')
+    and has_function_privilege('service_role', 'public.note_canceled_retail_payment(uuid,uuid,text,integer)', 'execute'),
+  'only service_role can note a canceled payment'
+);
 
 select * from finish();
 rollback;

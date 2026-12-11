@@ -20,7 +20,9 @@ That sets the event to `failed`, so the next delivery can claim it, and writes a
 
 ## Deploy order for cart checkout (0014)
 
-On hosted, apply `0013_stripe_charge_rejects`, then `0014_cart_checkout_attempt`. Deploy `stripe-charge-cart` only after 0014. The function that ships includes the build-6 compat path. `REQUIRE_CHECKOUT_ATTEMPT_ID` is read on each request. `1` or `true` requires `checkoutAttemptId`. `0`, `false`, or unset derives a key inside `claim_retail_checkout`. Any other value is logged at startup and every request returns 500 `checkout_flag_invalid`. Do not deploy a function that returns 400 for a missing id while build 6 is still checking out.
+On hosted, apply `0013_stripe_charge_rejects`, then `0014_cart_checkout_attempt`. Deploy `stripe-charge-cart` only after 0014. The function that ships includes the build-6 compat path. `REQUIRE_CHECKOUT_ATTEMPT_ID` is read on each request. `1` or `true` requires `checkoutAttemptId`. `0`, `false`, or unset derives a key inside `claim_retail_checkout`. Any other value is logged and written to `private.backend_errors` (source `stripe-charge-cart`), so `check-backend-errors` raises until that row is acknowledged, and every request returns 500 `checkout_flag_invalid`. Do not deploy a function that returns 400 for a missing id while build 6 is still checking out.
+
+A canceled PaymentIntent that was never linked is cleared only when `note_canceled_retail_payment` is given that `checkout_pi_attempt`. Before the edge rolls past it, the orphan PaymentIntent for that attempt is retrieved and canceled unless it already succeeded or is processing. A succeeded orphan is linked and the response is 409 `already_paid`. At attempt 3 the response is 409 `checkout_restart` (`This checkout was canceled. Start a new checkout.`), which retires the attempt id. A retry that loses the compare-and-swap can still get 500; the client sends one checkout at a time.
 
 B-212 stays open until `REQUIRE_CHECKOUT_ATTEMPT_ID` is on and the compat path is removed. That removal date is 2027-02-01.
 

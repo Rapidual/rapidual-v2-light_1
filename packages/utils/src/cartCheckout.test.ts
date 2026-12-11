@@ -34,6 +34,7 @@ function memoryIo() {
   let creates = 0;
   let seq = 0;
   const errors: { message: string; context: Record<string, string> }[] = [];
+  const events: string[] = [];
   let linkFailures = 0;
   let noteFailures = 0;
   let succeedCreates = false;
@@ -96,6 +97,7 @@ function memoryIo() {
       const hit = byKey.get(input.idempotencyKey);
       if (hit) return { ...hit.snapshot };
       creates += 1;
+      events.push(`create:${creates}`);
       const current: CartPaymentIntent = {
         id: `pi_${creates}`,
         clientSecret: `pi_${creates}_secret_test`,
@@ -111,6 +113,10 @@ function memoryIo() {
       for (const pi of byKey.values()) if (pi.current.id === id) return { ...pi.current };
       throw new Error("missing");
     },
+    async findPaymentIntent(idempotencyKey) {
+      const hit = byKey.get(idempotencyKey);
+      return hit ? { ...hit.current } : null;
+    },
     async linkPaymentIntent(orderId, paymentIntentId) {
       if (linkFailures > 0) {
         linkFailures -= 1;
@@ -125,7 +131,7 @@ function memoryIo() {
       for (const order of orders.values()) if (order.id === orderId) return order;
       return null;
     },
-    async noteCanceledPaymentIntent(orderId, expectedPaymentIntentId) {
+    async noteCanceledPaymentIntent(orderId, expectedPaymentIntentId, expectedAttempt) {
       if (noteFailures > 0) {
         noteFailures -= 1;
         return { recorded: false };
@@ -133,10 +139,16 @@ function memoryIo() {
       for (const order of orders.values()) {
         if (order.id !== orderId) continue;
         if (order.piAttempt >= 3) {
-          return { recorded: true, cleared: false, paymentIntentId: order.paymentIntentId, piAttempt: order.piAttempt };
+          return {
+            recorded: true,
+            cleared: false,
+            paymentIntentId: order.paymentIntentId,
+            piAttempt: order.piAttempt,
+            terminal: true,
+          };
         }
         const matches = order.paymentIntentId === expectedPaymentIntentId
-          || (order.paymentIntentId == null && order.piAttempt === 1);
+          || (order.paymentIntentId == null && order.piAttempt === expectedAttempt);
         if (!matches) {
           return { recorded: true, cleared: false, paymentIntentId: order.paymentIntentId, piAttempt: order.piAttempt };
         }
@@ -147,6 +159,7 @@ function memoryIo() {
       return { recorded: true, cleared: false, paymentIntentId: null, piAttempt: 0 };
     },
     async cancelPaymentIntent(id) {
+      events.push(`cancel:${id}`);
       for (const pi of byKey.values()) {
         if (pi.current.id === id) {
           pi.current.status = "canceled";
@@ -164,7 +177,18 @@ function memoryIo() {
     io,
     orders,
     errors,
+    events,
     creates: () => creates,
+    plant(idempotencyKey: string, intent: CartPaymentIntent) {
+      byKey.set(idempotencyKey, { current: { ...intent }, snapshot: { ...intent } });
+    },
+    statusOf(id: string) {
+      for (const pi of byKey.values()) if (pi.current.id === id) return pi.current.status;
+      return null;
+    },
+    payable() {
+      return [...byKey.values()].filter((pi) => pi.current.status !== "canceled" && pi.current.status !== "succeeded").map((pi) => pi.current.id);
+    },
     failLinkOnce() {
       linkFailures = 1;
     },
@@ -475,10 +499,10 @@ describe("runCartCheckout", () => {
     });
     const note = mem.io.noteCanceledPaymentIntent.bind(mem.io);
     const link = mem.io.linkPaymentIntent.bind(mem.io);
-    mem.io.noteCanceledPaymentIntent = async (orderId, expectedPaymentIntentId) => {
+    mem.io.noteCanceledPaymentIntent = async (orderId, expectedPaymentIntentId, expectedAttempt) => {
       const n = ++calls;
       if (n > 1) await linked;
-      return note(orderId, expectedPaymentIntentId);
+      return note(orderId, expectedPaymentIntentId, expectedAttempt);
     };
     mem.io.linkPaymentIntent = async (orderId, paymentIntentId) => {
       const result = await link(orderId, paymentIntentId);
@@ -510,5 +534,57 @@ describe("runCartCheckout", () => {
     expect(new Set(live.map((call) => (call.ok ? call.paymentIntentId : ""))).size).toBe(1);
     expect(mem.creates()).toBe(2);
     expect([...mem.orders.values()][0]?.piAttempt).toBeLessThanOrEqual(3);
+  });
+
+  it("cancels an orphan PaymentIntent at attempt 2 before rolling, and leaves one payable PaymentIntent", async () => {
+    const mem = memoryIo();
+    const opened = await runCartCheckout(base, mem.io);
+    expect(opened.ok).toBe(true);
+    const order = [...mem.orders.values()][0];
+    expect(order).toBeTruthy();
+    if (!order) return;
+    mem.cancelLinked();
+    order.piAttempt = 2;
+    order.paymentIntentId = null;
+    const key = cartStripeIdempotencyKey(USER, ATTEMPT, 2);
+    mem.plant(key, {
+      id: "pi_orphan",
+      clientSecret: "pi_orphan_secret_test",
+      status: "requires_payment_method",
+      amount: 696,
+    });
+    mem.failLinkOnce();
+    mem.events.length = 0;
+    const result = await runCartCheckout(base, mem.io);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(mem.statusOf("pi_orphan")).toBe("canceled");
+    expect(mem.payable()).toEqual([result.paymentIntentId]);
+    expect(result.paymentIntentId).not.toBe("pi_orphan");
+    const canceledAt = mem.events.indexOf("cancel:pi_orphan");
+    const createdAt = mem.events.findIndex((event) => event.startsWith("create:"));
+    expect(canceledAt).toBeGreaterThanOrEqual(0);
+    expect(createdAt).toBeGreaterThan(canceledAt);
+  });
+
+  it("returns a terminal 409 once the attempt counter is at the cap", async () => {
+    const mem = memoryIo();
+    await runCartCheckout(base, mem.io);
+    mem.cancelLinked();
+    const second = await runCartCheckout(base, mem.io);
+    expect(second.ok).toBe(true);
+    mem.cancelLinked();
+    const third = await runCartCheckout(base, mem.io);
+    expect(third.ok).toBe(true);
+    mem.cancelLinked();
+    const capped = await runCartCheckout(base, mem.io);
+    expect(capped).toMatchObject({
+      ok: false,
+      status: 409,
+      code: "checkout_restart",
+      message: "This checkout was canceled. Start a new checkout.",
+    });
+    expect(mem.creates()).toBe(3);
+    expect([...mem.orders.values()][0]?.piAttempt).toBe(3);
   });
 });

@@ -43,7 +43,11 @@ comment on column public.retail_orders.checkout_attempt_id is
 comment on column public.retail_orders.checkout_pi_attempt is
   'Suffix of the Stripe idempotency key after a canceled PaymentIntent. Stops at 3.';
 
+-- A row already above the cap cannot take the check. Clamp, then constrain.
 alter table public.retail_orders drop constraint if exists retail_orders_checkout_pi_attempt_cap;
+update public.retail_orders
+  set checkout_pi_attempt = 3
+  where checkout_pi_attempt > 3;
 alter table public.retail_orders add constraint retail_orders_checkout_pi_attempt_cap
   check (checkout_pi_attempt between 1 and 3);
 
@@ -300,15 +304,18 @@ begin
 end;
 $$;
 
+drop function if exists public.note_canceled_retail_payment(uuid, uuid, text);
 drop function if exists public.note_canceled_retail_payment(uuid, uuid);
 
--- Clears the PaymentIntent only when it is still the one the caller canceled.
--- A late retry whose expected id is stale leaves the live PaymentIntent in place
--- and does not advance the counter. The counter stops at 3.
-create or replace function public.note_canceled_retail_payment(
+-- Clears the PaymentIntent only when it is still the one the caller canceled,
+-- or when nothing is linked and checkout_pi_attempt is the attempt the caller
+-- is rolling. A stale attempt leaves the row alone. The counter stops at 3,
+-- and that refusal is terminal.
+create function public.note_canceled_retail_payment(
   p_order uuid,
   p_user uuid,
-  p_expected text
+  p_expected text,
+  p_expected_attempt integer
 ) returns jsonb
 language plpgsql
 security definer
@@ -322,8 +329,8 @@ begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'retail checkout is service-role only' using errcode = '42501';
   end if;
-  if v_expected is null then
-    return jsonb_build_object('cleared', false, 'payment_intent_id', null, 'pi_attempt', 0);
+  if v_expected is null or p_expected_attempt is null or p_expected_attempt < 1 then
+    return jsonb_build_object('cleared', false, 'payment_intent_id', null, 'pi_attempt', 0, 'terminal', false);
   end if;
 
   select stripe_payment_intent_id, checkout_pi_attempt
@@ -337,15 +344,22 @@ begin
     return jsonb_build_object(
       'cleared', false,
       'payment_intent_id', v_pi,
-      'pi_attempt', coalesce(v_attempt, 0)
+      'pi_attempt', coalesce(v_attempt, 0),
+      'terminal', v_attempt is not null and v_attempt >= 3
     );
   end if;
 
   -- Equality is the live PaymentIntent the caller saw canceled.
-  -- Null at attempt 1 is a PaymentIntent that was canceled before it was linked.
-  -- Null after a roll means another request already cleared; do not clear again.
-  if v_pi is distinct from v_expected and not (v_pi is null and v_attempt = 1) then
-    return jsonb_build_object('cleared', false, 'payment_intent_id', v_pi, 'pi_attempt', v_attempt);
+  -- A null id clears only for the attempt the caller is rolling, including
+  -- attempt 2 or 3 when that PaymentIntent was never linked.
+  if v_pi is distinct from v_expected
+     and not (v_pi is null and v_attempt = p_expected_attempt) then
+    return jsonb_build_object(
+      'cleared', false,
+      'payment_intent_id', v_pi,
+      'pi_attempt', v_attempt,
+      'terminal', false
+    );
   end if;
 
   update public.retail_orders
@@ -360,9 +374,14 @@ begin
       into v_pi, v_attempt
     from public.retail_orders
     where id = p_order;
-    return jsonb_build_object('cleared', false, 'payment_intent_id', v_pi, 'pi_attempt', coalesce(v_attempt, 0));
+    return jsonb_build_object(
+      'cleared', false,
+      'payment_intent_id', v_pi,
+      'pi_attempt', coalesce(v_attempt, 0),
+      'terminal', coalesce(v_attempt, 0) >= 3
+    );
   end if;
-  return jsonb_build_object('cleared', true, 'payment_intent_id', null, 'pi_attempt', v_attempt);
+  return jsonb_build_object('cleared', true, 'payment_intent_id', null, 'pi_attempt', v_attempt, 'terminal', false);
 end;
 $$;
 
@@ -402,9 +421,9 @@ $$;
 
 revoke all on function public.claim_retail_checkout(uuid, text, text, integer, text, jsonb) from public, anon, authenticated;
 revoke all on function public.attach_retail_payment_intent(uuid, uuid, text) from public, anon, authenticated;
-revoke all on function public.note_canceled_retail_payment(uuid, uuid, text) from public, anon, authenticated;
+revoke all on function public.note_canceled_retail_payment(uuid, uuid, text, integer) from public, anon, authenticated;
 revoke all on function public.note_legacy_checkout(uuid, text) from public, anon, authenticated;
 grant execute on function public.claim_retail_checkout(uuid, text, text, integer, text, jsonb) to service_role;
 grant execute on function public.attach_retail_payment_intent(uuid, uuid, text) to service_role;
-grant execute on function public.note_canceled_retail_payment(uuid, uuid, text) to service_role;
+grant execute on function public.note_canceled_retail_payment(uuid, uuid, text, integer) to service_role;
 grant execute on function public.note_legacy_checkout(uuid, text) to service_role;
