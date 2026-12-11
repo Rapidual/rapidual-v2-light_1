@@ -28,7 +28,7 @@ interface FnBody {
 
 interface InvokeResult {
   data: FnBody | null;
-  /** No Stripe key, or the function is not deployed. Callers may simulate. */
+  /** No Stripe key, or the function is not deployed. */
   missing: boolean;
   /** The device could not reach the function. Tips must not be treated as paid. */
   network: boolean;
@@ -59,12 +59,6 @@ async function invokeFunction(name: string, body: Record<string, unknown>): Prom
   } catch {
     return { data: null, missing: true, network: true, message: "We couldn't reach payments." };
   }
-}
-
-function simulate(message: string): Promise<PayResult> {
-  return new Promise((resolve) => {
-    setTimeout(() => resolve({ ok: true, message }), 300);
-  });
 }
 
 const CARD_UNAVAILABLE = "Couldn't save a card. This pickup isn't booked.";
@@ -170,25 +164,65 @@ export interface CartChargeLine {
   unitPriceCents: number;
 }
 
-/** Server creates the retail order + PaymentIntent from catalog prices; webhook marks it paid. */
+interface PaymentSheetError {
+  code?: string;
+  message?: string;
+}
+
+interface CartPaymentSheet {
+  initPaymentSheet: (params: {
+    paymentIntentClientSecret: string;
+    merchantDisplayName: string;
+  }) => Promise<{ error?: PaymentSheetError }>;
+  presentPaymentSheet: () => Promise<{ error?: PaymentSheetError }>;
+}
+
+const CHECKOUT_UNREACHABLE = "We couldn't reach payments. Nothing was charged.";
+const CHECKOUT_UNAVAILABLE = "Payments aren't available right now. Nothing was charged.";
+const CHECKOUT_NEEDS_APP = "Checkout needs the Rapidual app. Nothing was charged.";
+const CHECKOUT_FAILED = "Checkout failed. Nothing was charged.";
+const CHECKOUT_CANCELED = "Checkout was canceled. Nothing was charged.";
+
+function cartFailureCopy(res: InvokeResult): string {
+  if (res.network) return CHECKOUT_UNREACHABLE;
+  if (res.missing) return CHECKOUT_UNAVAILABLE;
+  if (isExpoGo) return CHECKOUT_NEEDS_APP;
+  const message = res.message.trim();
+  return message || CHECKOUT_FAILED;
+}
+
+function sheetFailureMessage(error: PaymentSheetError | undefined): string {
+  if (sheetCanceled(error)) return CHECKOUT_CANCELED;
+  const message = error?.message?.trim();
+  return message || CHECKOUT_FAILED;
+}
+
+/**
+ * Server creates the retail order + PaymentIntent from catalog prices; webhook marks it paid.
+ * Success is only a completed PaymentSheet. Offline, 404, not_configured, a non-2xx response,
+ * a missing client secret, Expo Go, and a sheet error or cancel all return ok:false.
+ * `__DEV__` does not turn any of those into a simulated order.
+ */
 export async function presentCartPayment(items: CartChargeLine[]): Promise<PayResult & { retailOrderId?: string }> {
   const res = await invokeFunction("stripe-charge-cart", { items });
   const clientSecret = res.data?.clientSecret ?? null;
   const retailOrderId = res.data?.retailOrderId;
-  if (res.missing || isExpoGo) {
-    await new Promise((r) => setTimeout(r, 400));
-    return { ok: true, message: "Checkout simulated (needs a dev build + Stripe).", retailOrderId };
+  if (res.network || res.missing || isExpoGo || !clientSecret || res.data?.ok === false) {
+    return { ok: false, message: cartFailureCopy(res), retailOrderId };
   }
-  if (!clientSecret) return { ok: false, message: res.message || "Checkout failed.", retailOrderId };
   try {
-    const Stripe = require("@stripe/stripe-react-native");
-    const init = await Stripe.initPaymentSheet({ paymentIntentClientSecret: clientSecret, merchantDisplayName: "Rapidual" });
-    if (init.error) return { ok: false, message: init.error.message };
+    const Stripe = require("@stripe/stripe-react-native") as CartPaymentSheet;
+    const init = await Stripe.initPaymentSheet({
+      paymentIntentClientSecret: clientSecret,
+      merchantDisplayName: "Rapidual",
+    });
+    if (init.error) return { ok: false, message: sheetFailureMessage(init.error), retailOrderId };
     const presented = await Stripe.presentPaymentSheet();
-    if (presented.error) return { ok: false, message: presented.error.message };
+    if (presented.error) return { ok: false, message: sheetFailureMessage(presented.error), retailOrderId };
     return { ok: true, message: "Payment complete.", retailOrderId };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Payment failed." };
+    const message = e instanceof Error ? e.message.trim() : "";
+    return { ok: false, message: message || CHECKOUT_FAILED, retailOrderId };
   }
 }
 
