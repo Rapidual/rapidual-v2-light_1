@@ -41,7 +41,7 @@ export default function Marketplace() {
         <Pressable onPress={() => router.push("/cart")} hitSlop={12}>
           <Ionicons name="cart" size={24} color={colors.ink} />
           {cartCount > 0 ? (
-            <View className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-orange-500 items-center justify-center">
+            <View className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-primary items-center justify-center">
               <Text className="text-white text-[10px] font-bold">{cartCount}</Text>
             </View>
           ) : null}
@@ -65,7 +65,7 @@ export default function Marketplace() {
           <Pressable
             key={c}
             onPress={() => setCat(c)}
-            className={`rounded-full px-4 py-2 mr-2 ${c === cat ? "bg-orange-500" : "bg-navy-700 border border-navy-600/60"}`}
+            className={`rounded-full px-4 py-2 mr-2 ${c === cat ? "bg-primary" : "bg-navy-700 border border-navy-600/60"}`}
           >
             <Text className={c === cat ? "text-white font-semibold" : "text-ink-muted"}>{c}</Text>
           </Pressable>
@@ -92,7 +92,7 @@ export default function Marketplace() {
 
       <Pressable onPress={() => router.push("/link-accounts")}>
         <Card elevated className="mt-6 flex-row items-center">
-          <View className="w-11 h-11 rounded-full bg-orange-500/15 items-center justify-center">
+          <View className="w-11 h-11 rounded-full bg-primary/15 items-center justify-center">
             <Ionicons name="link" size={20} color={colors.orange} />
           </View>
           <View className="flex-1 ml-3">
@@ -126,7 +126,7 @@ export default function Marketplace() {
               </View>
               <Pressable
                 onPress={() => toggle(p.id)}
-                className={`rounded-full px-3 py-1.5 ${on ? "bg-navy-600 border border-navy-500" : "bg-orange-500"}`}
+                className={`rounded-full px-3 py-1.5 ${on ? "bg-navy-600 border border-navy-500" : "bg-primary"}`}
               >
                 <Text className={`text-xs font-semibold ${on ? "text-ink-muted" : "text-white"}`}>{on ? "Linked" : "Link"}</Text>
               </Pressable>
@@ -134,7 +134,7 @@ export default function Marketplace() {
             <View className="flex-row items-center justify-between mt-3 pt-3 border-t border-navy-600/60">
               <Text variant="caption">Min. order {currency(p.minOrder)}</Text>
               {p.deal ? <Badge label={p.deal} tone="orange" /> : <View />}
-              <Text variant="caption" className="text-orange-400 font-bold">Shop →</Text>
+              <Text variant="caption" className="text-primary font-bold">Shop →</Text>
             </View>
           </Card>
           </Pressable>
@@ -159,7 +159,7 @@ export default function Marketplace() {
           onPress={() => router.push("/cart")}
           className="absolute bottom-5 left-5 right-5 flex-row items-center justify-between rounded-full bg-[#17181C] px-5 py-4 active:opacity-90"
         >
-          <View className="w-6 h-6 rounded-full bg-orange-500 items-center justify-center">
+          <View className="w-6 h-6 rounded-full bg-primary items-center justify-center">
             <Text className="text-white text-xs font-bold">{cartCount}</Text>
           </View>
           <Text className="text-white font-bold text-base">View cart</Text>

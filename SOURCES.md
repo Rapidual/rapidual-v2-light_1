@@ -31,7 +31,7 @@ Customer-facing impact comes from Supabase, not from the per-bag constants above
 | Shown | Formula | Source |
 |---|---|---|
 | Bags washed | Sum of `orders.bag_count` where `counted_at` is set | WashHQ count |
-| Store stops on your routes | Completed retail stops on a driver-day where you also had a completed laundry stop | `stops` |
+| Store stops on your routes | Completed `retail_store_pickup` stops on a driver-day that also completed at least one of your laundry stops. A `retail_dropoff` does not count. | `stops` |
 | Miles saved | `max(0, laundry_only_m + retail_only_m − combined_m)` per dual day, your share by completed stops, ÷ 1609.344 | `route_day_distances`, once the WashHQ depot has coordinates |
 | CO₂ | miles × `impact_factors.co2_g_per_vehicle_mile` ÷ 1000 | 400 g CO₂ / vehicle mile, US EPA, EPA-420-F-23-014 (June 2023), https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle |
 

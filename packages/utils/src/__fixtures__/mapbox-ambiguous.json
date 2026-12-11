@@ -1,0 +1,33 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "id": "address.a",
+      "type": "Feature",
+      "place_type": ["address"],
+      "address": "123",
+      "text": "Main St",
+      "place_name": "123 Main St, Irvine, California 92618, United States",
+      "center": [-117.8265, 33.6846],
+      "context": [
+        { "id": "postcode.92618", "text": "92618" },
+        { "id": "place.irvine", "text": "Irvine" },
+        { "id": "region.california", "short_code": "US-CA", "text": "California" }
+      ]
+    },
+    {
+      "id": "address.b",
+      "type": "Feature",
+      "place_type": ["address"],
+      "address": "123",
+      "text": "Main St",
+      "place_name": "123 Main St, Newport Beach, California 92660, United States",
+      "center": [-117.9289, 33.6189],
+      "context": [
+        { "id": "postcode.92660", "text": "92660" },
+        { "id": "place.newport", "text": "Newport Beach" },
+        { "id": "region.california", "short_code": "US-CA", "text": "California" }
+      ]
+    }
+  ]
+}

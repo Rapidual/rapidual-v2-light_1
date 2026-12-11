@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
+import { unregisterCurrentPushToken } from "./push";
 import { supabase } from "./supabase";
 
 // Dismisses the in-app browser automatically once auth completes.
@@ -41,6 +42,12 @@ export async function signInWithApple() {
     token: credential.identityToken,
   });
   if (error) throw error;
+  if (credential.authorizationCode) {
+    // Best-effort. Sign-in already succeeded. Delete-account revokes this token later.
+    void supabase.functions.invoke("delete-account", {
+      body: { action: "link-apple", authorizationCode: credential.authorizationCode },
+    }).catch(() => undefined);
+  }
 }
 
 export async function signInWithGoogle() {
@@ -63,6 +70,7 @@ export async function signInWithGoogle() {
 }
 
 export async function signOut() {
+  await unregisterCurrentPushToken();
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
