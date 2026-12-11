@@ -240,6 +240,17 @@ jobs:
           rm -f /tmp/supabase-env /tmp/supabase-env.sh
           DATABASE_URL="$DB_URL" python3 scripts/applier-s2-proof.py
           DATABASE_URL="$DB_URL" python3 scripts/deployday-rehearsal.py
+      - name: Roll back 0015, 0016, and 0017
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          DATABASE_URL="$DB_URL" python3 scripts/rollback-roundtrip.py
       - name: One live charge under concurrent claims
         run: |
           set -euo pipefail
