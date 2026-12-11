@@ -426,8 +426,9 @@ begin
 end;
 $$;
 
--- 0012 replaces this trigger and stops copying old.tip_status for client JWTs.
--- 0020 runs after 0012, so restore the 0009 lock. Service-role writes are unchanged.
+-- Keep the 0009 client lock on tip_status. The hosted 0012 is the pg_net
+-- schema fix and does not replace this trigger. An older earnings migration
+-- with the same number did, and dropped the lock. Service-role writes are unchanged.
 create or replace function public.protect_order_payment_fields()
 returns trigger
 language plpgsql
