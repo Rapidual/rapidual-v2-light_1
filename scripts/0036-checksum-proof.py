@@ -2,8 +2,8 @@
 """Apply 0036 on a scratch database and show the recorded checksum row.
 
 DATABASE_URL is the local Postgres the Supabase CLI started. It is not printed.
-The scratch database is checksum_proof. Retired numbers 0019 and 0023 are
-skipped, matching scripts/retired-migration-versions.txt, so the apply is contiguous.
+The scratch database is checksum_proof. Numbers in
+scripts/retired-migration-versions.txt are skipped, so the apply is contiguous.
 """
 
 from __future__ import annotations
@@ -19,8 +19,17 @@ from urllib.parse import urlparse, urlunparse
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "supabase" / "migrations" / "0036_migration_checksums.sql"
-RETIRED = {19, 23}
 SCRATCH = "checksum_proof"
+
+
+def _retired() -> set[int]:
+    found: set[int] = set()
+    text = (ROOT / "scripts" / "retired-migration-versions.txt").read_text()
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line.isdigit():
+            found.add(int(line))
+    return found
 
 
 def _psql(url: str, sql: str, tuples_only: bool = False) -> str:
@@ -62,8 +71,9 @@ def main() -> None:
         )
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
+            retired = _retired()
             for number in range(1, 37):
-                if number in RETIRED:
+                if number in retired:
                     continue
                 name = f"{number:04d}_migration_checksums.sql" if number == 36 else f"{number:04d}_noop.sql"
                 dest = folder / name
