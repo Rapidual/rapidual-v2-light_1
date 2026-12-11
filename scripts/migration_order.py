@@ -155,6 +155,21 @@ def identical_sql_line(files: list[tuple[int, str, Path]]) -> str | None:
     return None
 
 
+def identical_sha256_line(files: list[tuple[int, str, Path]]) -> str | None:
+    """Refuse two files with the same raw bytes. Comment-only placeholders are skipped."""
+    seen: dict[str, str] = {}
+    for _num, _version, path in files:
+        if not path.is_file():
+            continue
+        if not normalize_sql(path.read_bytes().decode("utf-8", "replace")):
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest in seen:
+            return f"refuse: identical sha256: {seen[digest]} == {path.name}"
+        seen[digest] = path.name
+    return None
+
+
 def duplicate_prefix_line(files: list[tuple[int, str, Path]]) -> str | None:
     groups: dict[int, list[str]] = {}
     for number, _text, path in files:
@@ -286,6 +301,9 @@ def pr_mode(
     dupes = duplicate_prefix_line(head)
     if dupes:
         return dupes, None
+    same_hash = identical_sha256_line(head)
+    if same_hash:
+        return same_hash, None
     same = identical_sql_line(head)
     if same:
         return same, None
@@ -317,6 +335,9 @@ def checkout_block(files: list[tuple[int, str, Path]], retired: set[int], applie
     for num, _, path in files:
         if num in retired:
             return f"refuse {path.name}: {num:04d} is retired"
+    same_hash = identical_sha256_line(files)
+    if same_hash:
+        return same_hash
     same = identical_sql_line(files)
     if same:
         return same
@@ -345,17 +366,29 @@ def out_of_order(num: int, name: str, applied: set[str]) -> str | None:
 
 
 def _run_apply(
-    files: dict[str, str],
+    files: dict[str, str | bytes],
     retired: str,
     applied: str,
     *,
     use_repo_retired: bool = False,
+    extra: list[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "migrations"
         folder.mkdir()
         for name, body in files.items():
-            (folder / name).write_text(body)
+            path = folder / name
+            if isinstance(body, bytes):
+                path.write_bytes(body)
+                continue
+            data = body.encode()
+            match = PREFIX.match(name)
+            if body == "--\n" and match:
+                number = int(match.group(1))
+                found = list((ROOT / "supabase" / "migrations").glob(f"{number:04d}_*.sql"))
+                if len(found) == 1:
+                    data = found[0].read_bytes()
+            path.write_bytes(data)
         retired_path = Path(tmp) / "retired.txt"
         retired_path.write_text(retired)
         env = os.environ.copy()
@@ -367,7 +400,7 @@ def _run_apply(
         env["APPLIED_VERSIONS"] = applied
         env.pop("DATABASE_URL", None)
         return subprocess.run(
-            [sys.executable, str(Path(__file__).resolve().parent / "apply_migs.py"), "--check-only"],
+            [sys.executable, str(Path(__file__).resolve().parent / "apply_migs.py"), "--check-only", *(extra or [])],
             cwd=ROOT,
             env=env,
             capture_output=True,
@@ -598,14 +631,19 @@ def self_check() -> None:
         if f"migration-blob 0025 0025_new.sql {expected_blob}" not in logged:
             raise SystemExit(f"untracked 0025 missing from blob log: {logged!r}")
     print("G18 ok")
+    from migration_checksum import self_test as checksum_self_test
+    from migration_split import self_test as split_self_test
+
+    split_self_test()
+    checksum_self_test()
 
     same_body = "create table backend_info (id int);\n"
     commented = "-- old 0029_backend_info_rows\ncreate   table\nbackend_info (id int);\n"
     dup_apply = _run_apply(
         {
-            "0001_m.sql": "select 1;\n",
-            "0002_backend_info_rows.sql": commented,
-            "0003_backend_info_rows.sql": same_body,
+            "0081_m.sql": "select 81;\n",
+            "0082_backend_info_rows.sql": commented,
+            "0083_backend_info_rows.sql": same_body,
         },
         "",
         "",
@@ -630,12 +668,12 @@ def self_check() -> None:
     print("G19 ok")
 
     retired_now = load_retired()
-    for number in (19, 21, 22, 23, 29):
+    for number in (19, 21, 22, 23, 29, 33):
         if number not in retired_now:
             raise SystemExit(f"{number:04d} is not retired")
-    for number in (21, 22, 29):
+    for number in (21, 22, 29, 33):
         refused = _run_apply(
-            {"0001_m.sql": "select 1;\n", f"{number:04d}_future.sql": f"select {number};\n"},
+            {"0001_m.sql": "--\n", f"{number:04d}_future.sql": f"select {number};\n"},
             "",
             "",
             use_repo_retired=True,
@@ -656,6 +694,25 @@ def self_check() -> None:
     if accepted.returncode != 0 or "gap" in accepted.stderr or "identical SQL" in accepted.stderr:
         raise SystemExit(f"full set was refused: {accepted.returncode} {accepted.stderr!r} {accepted.stdout[:200]!r}")
     print("full set ok")
+    copied = _run_apply(
+        {"0086_a.sql": "select 86;\n", "0087_b.sql": "select 86;\n"},
+        "",
+        "",
+    )
+    _one_line_failure(copied, "identical sha256")
+    ceiling = {f"{number:04d}_m.sql": "--\n" for number in range(1, 19)}
+    ceiling["0036_migration_checksums.sql"] = "select 36;\n"
+    ceiling_applied = ",".join(f"{number:04d}" for number in range(1, 13))
+    capped = _run_apply(ceiling, "", ceiling_applied, use_repo_retired=True, extra=["--to", "0018"])
+    if (
+        capped.returncode != 0
+        or "gap" in capped.stderr
+        or "would apply 0013_m.sql" not in capped.stdout
+        or "would apply 0018_m.sql" not in capped.stdout
+        or "0036" in capped.stdout
+    ):
+        raise SystemExit(f"--to 0018 failed: {capped.returncode} {capped.stderr!r} {capped.stdout!r}")
+    print("to 0018 ok")
     print("19/19")
 
 
