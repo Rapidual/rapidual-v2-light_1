@@ -1,6 +1,6 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
-import { chargeCart, paymentSheetFailure, type CartChargeLine } from "./cartCharge";
+import { applyPaymentSheetError, chargeCart, type CartChargeLine, type SheetError } from "./cartCharge";
 import { finishCheckoutAttempt } from "./checkoutAttempt";
 import { supabase } from "./supabase";
 
@@ -30,7 +30,7 @@ interface FnBody {
 
 interface InvokeResult {
   data: FnBody | null;
-  /** No Stripe key, or the function is not deployed. Callers may simulate. */
+  /** No Stripe key, or the function is not deployed. */
   missing: boolean;
   /** The device could not reach the function. Tips must not be treated as paid. */
   network: boolean;
@@ -61,12 +61,6 @@ async function invokeFunction(name: string, body: Record<string, unknown>): Prom
   } catch {
     return { data: null, missing: true, network: true, message: "We couldn't reach payments." };
   }
-}
-
-function simulate(message: string): Promise<PayResult> {
-  return new Promise((resolve) => {
-    setTimeout(() => resolve({ ok: true, message }), 300);
-  });
 }
 
 const CARD_UNAVAILABLE = "Couldn't save a card. This pickup isn't booked.";
@@ -166,13 +160,8 @@ export async function presentBagPayment(_bags: number, orderId?: string): Promis
 export type { CartChargeLine };
 
 interface PaymentSheetApi {
-  initPaymentSheet: (params: { paymentIntentClientSecret: string; merchantDisplayName: string }) => Promise<{ error?: { code?: string; message?: string } }>;
-  presentPaymentSheet: () => Promise<{ error?: { code?: string; message?: string } }>;
-}
-
-function sheetEndsAttempt(error: { code?: string; message?: string } | undefined): boolean {
-  const message = error?.message ?? "";
-  return error?.code === "Canceled" || error?.code === "Failed" || /cancel|declin/i.test(message);
+  initPaymentSheet: (params: { paymentIntentClientSecret: string; merchantDisplayName: string }) => Promise<{ error?: SheetError }>;
+  presentPaymentSheet: () => Promise<{ error?: SheetError }>;
 }
 
 /** Server creates the retail order + PaymentIntent from catalog prices; webhook marks it paid. */
@@ -191,18 +180,17 @@ export async function presentCartPayment(
     }
     const init = await Stripe.initPaymentSheet({ paymentIntentClientSecret: res.clientSecret, merchantDisplayName: "Rapidual" });
     if (init.error) {
-      if (sheetEndsAttempt(init.error)) finishCheckoutAttempt();
-      return { ok: false, message: paymentSheetFailure(init.error), retailOrderId: res.retailOrderId };
+      return { ok: false, message: applyPaymentSheetError(init.error).message, retailOrderId: res.retailOrderId };
     }
     const presented = await Stripe.presentPaymentSheet();
     if (presented.error) {
-      if (sheetEndsAttempt(presented.error)) finishCheckoutAttempt();
-      return { ok: false, message: paymentSheetFailure(presented.error), retailOrderId: res.retailOrderId };
+      return { ok: false, message: applyPaymentSheetError(presented.error).message, retailOrderId: res.retailOrderId };
     }
     finishCheckoutAttempt();
     return { ok: true, message: "Payment complete.", amountCents: res.amountCents, retailOrderId: res.retailOrderId };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "The payment didn't go through. Nothing was charged. Try again.", retailOrderId: res.retailOrderId };
+    const message = e instanceof Error ? e.message : "";
+    return { ok: false, message: applyPaymentSheetError({ message }).message, retailOrderId: res.retailOrderId };
   }
 }
 

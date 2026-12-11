@@ -1,5 +1,5 @@
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
-import { chargeCart, type CartChargeLine } from "./cartCharge";
+import type { CartChargeLine } from "./cartCharge";
 import { supabase } from "./supabase";
 
 export interface PayResult {
@@ -40,13 +40,10 @@ export type { CartChargeLine };
 export async function presentCartPayment(
   items: CartChargeLine[],
 ): Promise<PayResult & { retailOrderId?: string; checkoutCode?: "route_invalid" }> {
-  const res = await chargeCart(items);
-  if (!res.ok) return { ok: false, message: res.message, retailOrderId: res.retailOrderId, checkoutCode: res.code };
-  if (res.kind === "already_paid") return { ok: true, message: res.message, retailOrderId: res.retailOrderId };
+  void items;
   return {
     ok: false,
     message: "Finish this payment in the Rapidual app. You have not been charged.",
-    retailOrderId: res.retailOrderId,
   };
 }
 

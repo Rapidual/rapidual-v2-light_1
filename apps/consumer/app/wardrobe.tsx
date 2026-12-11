@@ -64,7 +64,7 @@ export default function Wardrobe() {
                 </View>
               </View>
               <Pressable
-                onPress={() => setNotice(`Added "${it.title}" to your next delivery (simulated — connect commerce to charge).`)}
+                onPress={() => setNotice(`Added "${it.title}" to your next delivery.`)}
                 className="w-10 h-10 rounded-full bg-primary items-center justify-center active:opacity-80"
               >
                 <Ionicons name="add" size={22} color="#FFFFFF" />

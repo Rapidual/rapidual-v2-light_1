@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 
 export interface CheckoutAttemptLine {
@@ -11,12 +12,17 @@ interface PendingCheckout {
   fingerprint: string;
 }
 
+const STORAGE_KEY = "rapidual.checkoutAttempt";
+
 let pending: PendingCheckout | null = null;
+let restorePromise: Promise<void> | null = null;
+let generation = 0;
 
 /**
- * One id until this cart changes or the attempt finishes (paid, canceled, or a
- * terminal failure). 503 and 500 checkout_restart keep it. A 409
- * checkout_conflict drops it so the single retry is a new id.
+ * One id until this cart changes or the attempt finishes (paid, or a
+ * server-confirmed cancel). 503 and 500 checkout_restart keep it. A decline
+ * or a dismissed sheet keeps it too: that PaymentIntent can still be confirmed.
+ * A 409 checkout_conflict drops it so the single retry is a new id.
  */
 export function cartFingerprint(items: readonly CheckoutAttemptLine[]): string {
   return items
@@ -25,25 +31,68 @@ export function cartFingerprint(items: readonly CheckoutAttemptLine[]): string {
     .join("|");
 }
 
+function writeStored(next: PendingCheckout | null): void {
+  if (next) void AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({ id: next.id, fingerprint: next.fingerprint }));
+  else void AsyncStorage.removeItem(STORAGE_KEY);
+}
+
+/** Load the id saved before the process was killed. Safe to call more than once. */
+export function restoreCheckoutAttempt(): Promise<void> {
+  if (restorePromise) return restorePromise;
+  const gen = generation;
+  restorePromise = (async () => {
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      if (gen !== generation || pending) return;
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<PendingCheckout>;
+      if (typeof parsed.id === "string" && typeof parsed.fingerprint === "string" && parsed.id.length > 0 && parsed.fingerprint.length > 0) {
+        pending = { id: parsed.id, fingerprint: parsed.fingerprint };
+      }
+    } catch {
+      // A corrupt row must not block Pay. The next mint replaces it.
+    }
+  })();
+  return restorePromise;
+}
+
+export async function flushCheckoutAttemptPersistence(): Promise<void> {
+  if (pending) await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(pending));
+  else await AsyncStorage.removeItem(STORAGE_KEY);
+}
+
+/** Drop the in-memory id only. The AsyncStorage row stays so a restore can replay it. */
+export function forgetCheckoutAttemptMemory(): void {
+  pending = null;
+  restorePromise = null;
+}
+
 export function checkoutAttemptIdForCart(items: readonly CheckoutAttemptLine[]): string {
   const fingerprint = cartFingerprint(items);
   if (pending && pending.fingerprint === fingerprint) return pending.id;
   const id = randomUUID();
   pending = { id, fingerprint };
+  writeStored(pending);
   return id;
 }
 
 export function retireCheckoutAttempt(): void {
-  pending = null;
+  finishCheckoutAttempt();
 }
 
-/** Paid, canceled, or a terminal failure. The next checkout must not reuse the id. */
+/** Paid, or a server-confirmed cancel. The next checkout must not reuse the id. */
 export function finishCheckoutAttempt(): void {
   pending = null;
+  generation += 1;
+  restorePromise = null;
+  writeStored(null);
 }
 
 export function resetCheckoutAttemptForTests(): void {
   pending = null;
+  generation += 1;
+  restorePromise = null;
+  void AsyncStorage.removeItem(STORAGE_KEY);
 }
 
 export function claimPayTap(held: { current: boolean }): boolean {

@@ -1,6 +1,7 @@
 import {
   checkoutAttemptIdForCart,
   finishCheckoutAttempt,
+  restoreCheckoutAttempt,
   type CheckoutAttemptLine,
 } from "./checkoutAttempt";
 import { supabase } from "./supabase";
@@ -41,8 +42,10 @@ const UNAVAILABLE = "Payments aren't available right now. Nothing was charged.";
 const TRY_AGAIN = "Payments are busy right now. Try again. Nothing was charged.";
 const ROUTE_INVALID = "That delivery route or window is no longer valid. Pick another time. Nothing was charged.";
 const DEFAULT_BACKOFF_MS = 500;
+const DEFAULT_TIMEOUT_MS = 30_000;
 
 let backoffMs = DEFAULT_BACKOFF_MS;
+let timeoutMs = DEFAULT_TIMEOUT_MS;
 
 export function setCheckoutBackoffForTests(ms: number): void {
   backoffMs = ms;
@@ -50,6 +53,14 @@ export function setCheckoutBackoffForTests(ms: number): void {
 
 export function resetCheckoutBackoffForTests(): void {
   backoffMs = DEFAULT_BACKOFF_MS;
+}
+
+export function setCheckoutTimeoutForTests(ms: number): void {
+  timeoutMs = ms;
+}
+
+export function resetCheckoutTimeoutForTests(): void {
+  timeoutMs = DEFAULT_TIMEOUT_MS;
 }
 
 interface CartFunctionBody {
@@ -115,17 +126,33 @@ function delay(ms: number): Promise<void> {
 }
 
 async function invokeCart(items: readonly CartChargeLine[], checkoutAttemptId: string): Promise<CartInvoke> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<CartInvoke>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve({ body: null, network: true, errored: true });
+    }, timeoutMs);
+  });
+  const work = (async (): Promise<CartInvoke> => {
+    try {
+      const invoked = await supabase.functions.invoke("stripe-charge-cart", {
+        body: { items, checkoutAttemptId },
+        headers: { "Idempotency-Key": checkoutAttemptId },
+        signal: controller.signal,
+      });
+      const error = (invoked.error ?? null) as CartFunctionError | null;
+      const body = await bodyFrom(invoked.data, error);
+      const network = error?.name === "FunctionsFetchError" || error?.name === "FunctionsRelayError" || controller.signal.aborted;
+      return { status: error?.context?.status, body, network, errored: error !== null };
+    } catch {
+      return { body: null, network: true, errored: true };
+    }
+  })();
   try {
-    const invoked = await supabase.functions.invoke("stripe-charge-cart", {
-      body: { items, checkoutAttemptId },
-      headers: { "Idempotency-Key": checkoutAttemptId },
-    });
-    const error = (invoked.error ?? null) as CartFunctionError | null;
-    const body = await bodyFrom(invoked.data, error);
-    const network = error?.name === "FunctionsFetchError" || error?.name === "FunctionsRelayError";
-    return { status: error?.context?.status, body, network, errored: error !== null };
-  } catch {
-    return { body: null, network: true, errored: true };
+    return await Promise.race([work, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -181,6 +208,7 @@ function outcomeFrom(invoked: CartInvoke): CartChargeResult {
 }
 
 export async function chargeCart(items: readonly CartChargeLine[]): Promise<CartChargeResult> {
+  await restoreCheckoutAttempt();
   const firstId = checkoutAttemptIdForCart(items);
   const first = await invokeCart(items, firstId);
   if (first.status === 503) {
@@ -192,10 +220,46 @@ export async function chargeCart(items: readonly CartChargeLine[]): Promise<Cart
   return outcomeFrom(first);
 }
 
-export function paymentSheetFailure(error: { code?: string; message?: string } | undefined): string {
-  const message = error?.message ?? "";
-  if (error?.code === "Canceled" || /cancel/i.test(message)) return "Payment canceled. You have not been charged.";
-  if (error?.code === "Failed" || /declin/i.test(message)) return DECLINED;
-  if (error?.code === "Timeout") return "The payment didn't finish. Try again. You have not been charged.";
-  return message || FAILED;
+const CHECKOUT_TIMED_OUT = "Your checkout timed out. Tap to try again.";
+const SHEET_CANCELED = "Payment canceled. You have not been charged.";
+const SHEET_TIMEOUT = "The payment didn't finish. Try again. You have not been charged.";
+
+export interface SheetError {
+  code?: string;
+  message?: string;
+  stripeErrorCode?: string;
+  declineCode?: string;
+}
+
+function isCardDecline(error: SheetError | undefined): boolean {
+  const stripeCode = (error?.stripeErrorCode ?? "").toLowerCase();
+  const decline = (error?.declineCode ?? "").toLowerCase();
+  const message = (error?.message ?? "").toLowerCase();
+  if (stripeCode === "card_declined" || decline.length > 0) return true;
+  return message.includes("declin") || message.includes("insufficient funds");
+}
+
+/** The PaymentIntent was canceled on Stripe. The customer did not dismiss the sheet. */
+export function isServerCanceledPaymentIntent(error: SheetError | undefined): boolean {
+  if (error?.code === "Canceled" || isCardDecline(error)) return false;
+  const stripeCode = (error?.stripeErrorCode ?? error?.code ?? "").toLowerCase();
+  const message = (error?.message ?? "").toLowerCase();
+  const canceled = message.includes("status of canceled") || message.includes("status of cancelled");
+  if (stripeCode === "payment_intent_unexpected_state") return canceled || message.includes("canceled") || message.includes("cancelled");
+  return canceled;
+}
+
+export function paymentSheetFailure(error: SheetError | undefined): string {
+  if (isCardDecline(error)) return DECLINED;
+  if (isServerCanceledPaymentIntent(error)) return CHECKOUT_TIMED_OUT;
+  if (error?.code === "Canceled") return SHEET_CANCELED;
+  if (error?.code === "Timeout") return SHEET_TIMEOUT;
+  return FAILED;
+}
+
+/** A decline or a dismissed sheet keeps the id. A server-canceled PaymentIntent does not. */
+export function applyPaymentSheetError(error: SheetError | undefined): { message: string; finished: boolean } {
+  const finished = isServerCanceledPaymentIntent(error);
+  if (finished) finishCheckoutAttempt();
+  return { message: paymentSheetFailure(error), finished };
 }
