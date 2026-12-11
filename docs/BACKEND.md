@@ -9,7 +9,10 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | Number | Where it stands |
 | --- | --- |
 | 0019 | Retired 2026-12-10. #35 renamed it to 0025. |
+| 0021 | Retired 2026-12-11. Routing's #13. It takes a new number when it rebases. |
+| 0022 | Retired 2026-12-11. Routing's #19. It takes a new number when it rebases. |
 | 0023 | Retired 2026-12-10. Shop was renumbered off this slot. |
+| 0029 | Retired 2026-12-11. #45's dropped duplicate. `record_backend_info` lives only in 0030. |
 | 0024 | #37, live-charge duplicates. |
 | 0025 | #35, laundry charge follow-ups. |
 | 0026 | #42. |
@@ -19,7 +22,7 @@ Shop takes the next free number when its PR opens.
 
 ### Apply mode
 
-`--mode apply` is the default. It is the gate at deploy, along with merge order. The checkout must be contiguous from `0001` except retired numbers. Check-only refuses a pending file whose number is lower than the highest version recorded on the target. It also refuses a recorded version that has no file in this checkout. A missing file such as `0010` is a gap, and the refusal names `0010`.
+`--mode apply` is the default. It is the gate at deploy, along with merge order. The checkout must be contiguous from `0001` except retired numbers. Two files whose SQL is the same after comments and whitespace are removed are refused. A later file that reinstalls a function, including `protect_order_payment_fields` in 0009, 0015, and 0024, is not that refusal. Check-only refuses a pending file whose number is lower than the highest version recorded on the target. It also refuses a recorded version that has no file in this checkout. A missing file such as `0010` is a gap, and the refusal names `0010`.
 
 `scripts/apply-migrations.sh` uses this mode. Offline check: `APPLIED_VERSIONS=0001,0002,... --check-only`.
 
@@ -27,7 +30,7 @@ Shop takes the next free number when its PR opens.
 
 `--mode pr` is for CI on a stacked or independent checkout, which does not contain every historical file. CI passes `github.event.pull_request.base.sha` and the base ref name. `--base` alone is enough: the checker resolves that ref or sha. Omitting both `--base` and `--base-ref` fails; it does not assume `origin/main`. A push that is not a pull request passes `--base origin/main` explicitly. A ref that does not resolve fails with "does not resolve". The check prints the base sha and the `origin/main` sha, and a missing ref fails closed. PR mode hashes the working tree (`git hash-object` on each file under `supabase/migrations`), so an uncommitted edit or an untracked migration file is part of the check.
 
-New files must be numbered above every file on that base commit, with no duplicates, no retired numbers, and no malformed names. Versions are the integer value of the leading digits, and the filename must use exactly four digits, so `026_x.sql` is the same version as `0026_x.sql` and is also the wrong width. A gap between the base's highest file and the PR's files is allowed only in this mode. The checker prints a warning that lists the numbers it expects from other PRs.
+New files must be numbered above every file on that base commit, with no duplicates, no retired numbers, no malformed names, and no second file whose SQL matches another after comments and whitespace are removed. Versions are the integer value of the leading digits, and the filename must use exactly four digits, so `026_x.sql` is the same version as `0026_x.sql` and is also the wrong width. A gap between the base's highest file and the PR's files is allowed only in this mode. The checker prints a warning that lists the numbers it expects from other PRs.
 
 Once a migration has a QA GO it is frozen. PR mode fails on any modify, rename, or delete of a migration file that exists on the PR's base sha, and also on `origin/main`. It compares git blob ids and lists each offending file. That covers migrations already merged to `main` and migrations that exist only on a stacked parent. There is no hand-maintained manifest, and a future PR does not edit a list to freeze a file.
 

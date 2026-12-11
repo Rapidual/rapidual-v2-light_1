@@ -18,13 +18,19 @@ A gap above the base is only a warning. A migration that already exists on
 that base sha or on origin/main is frozen: a modify, rename, or delete is
 refused by comparing git blob ids.
 
-0019 and 0023 are retired. Shop takes the next free number when its PR
-opens. A new migration is the next file at the end of the sequence. See
-docs/BACKEND.md.
+0019, 0021, 0022, 0023, and 0029 are retired. Shop takes the next free
+number when its PR opens. A new migration is the next file at the end of
+the sequence. See docs/BACKEND.md.
+
+Two files whose SQL is the same after comments and whitespace are removed
+are refused in both modes. A later migration that reinstalls the same
+function is not a duplicate: 0009, 0015, and 0024 each install
+protect_order_payment_fields on purpose.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -123,6 +129,30 @@ def list_migrations(root: Path | None = None) -> list[tuple[int, str, Path]]:
         number = int(match.group(1))
         files.append((number, f"{number:04d}", path))
     return files
+
+
+def normalize_sql(text: str) -> str:
+    """Comments and whitespace removed, so two copies of one migration compare equal."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"--[^\n]*", "", text)
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+def identical_sql_line(files: list[tuple[int, str, Path]]) -> str | None:
+    """Refuse two files with the same SQL. Function reinstalls are not this check."""
+    seen: dict[str, str] = {}
+    for _num, _version, path in files:
+        if not path.is_file():
+            continue
+        normalized = normalize_sql(path.read_text())
+        # A comment-only file has no SQL. Numbered fixtures use that as a placeholder.
+        if not normalized:
+            continue
+        digest = hashlib.sha1(normalized.encode()).hexdigest()
+        if digest in seen:
+            return f"refuse: identical SQL (comments ignored): {seen[digest]} == {path.name}"
+        seen[digest] = path.name
+    return None
 
 
 def duplicate_prefix_line(files: list[tuple[int, str, Path]]) -> str | None:
@@ -256,6 +286,9 @@ def pr_mode(
     dupes = duplicate_prefix_line(head)
     if dupes:
         return dupes, None
+    same = identical_sql_line(head)
+    if same:
+        return same, None
     base_nums = {num for num, _, _ in base}
     new_files = [item for item in head if item[0] not in base_nums]
     top = max(base_nums) if base_nums else 0
@@ -284,6 +317,9 @@ def checkout_block(files: list[tuple[int, str, Path]], retired: set[int], applie
     for num, _, path in files:
         if num in retired:
             return f"refuse {path.name}: {num:04d} is retired"
+    same = identical_sql_line(files)
+    if same:
+        return same
     gaps = file_gaps(files, retired)
     if gaps:
         return "refuse: migration files have a gap: " + ", ".join(f"{num:04d}" for num in gaps)
@@ -308,7 +344,13 @@ def out_of_order(num: int, name: str, applied: set[str]) -> str | None:
     return None
 
 
-def _run_apply(files: dict[str, str], retired: str, applied: str) -> subprocess.CompletedProcess[str]:
+def _run_apply(
+    files: dict[str, str],
+    retired: str,
+    applied: str,
+    *,
+    use_repo_retired: bool = False,
+) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "migrations"
         folder.mkdir()
@@ -318,7 +360,10 @@ def _run_apply(files: dict[str, str], retired: str, applied: str) -> subprocess.
         retired_path.write_text(retired)
         env = os.environ.copy()
         env["MIGRATIONS_DIR"] = str(folder)
-        env["RETIRED_VERSIONS_FILE"] = str(retired_path)
+        if use_repo_retired:
+            env.pop("RETIRED_VERSIONS_FILE", None)
+        else:
+            env["RETIRED_VERSIONS_FILE"] = str(retired_path)
         env["APPLIED_VERSIONS"] = applied
         env.pop("DATABASE_URL", None)
         return subprocess.run(
@@ -553,7 +598,65 @@ def self_check() -> None:
         if f"migration-blob 0025 0025_new.sql {expected_blob}" not in logged:
             raise SystemExit(f"untracked 0025 missing from blob log: {logged!r}")
     print("G18 ok")
-    print("18/18")
+
+    same_body = "create table backend_info (id int);\n"
+    commented = "-- old 0029_backend_info_rows\ncreate   table\nbackend_info (id int);\n"
+    dup_apply = _run_apply(
+        {
+            "0001_m.sql": "select 1;\n",
+            "0002_backend_info_rows.sql": commented,
+            "0003_backend_info_rows.sql": same_body,
+        },
+        "",
+        "",
+    )
+    _one_line_failure(dup_apply, "identical SQL (comments ignored)")
+    with tempfile.TemporaryDirectory() as tmp:
+        older = Path(tmp) / "0029_backend_info_rows.sql"
+        newer = Path(tmp) / "0030_backend_info_rows.sql"
+        older.write_text(commented)
+        newer.write_text(same_body)
+        reason, _warning = pr_mode(
+            [(29, "0029", older), (30, "0030", newer)],
+            [],
+            set(),
+        )
+        if reason is None or "identical SQL (comments ignored)" not in reason or "0029_backend_info_rows.sql" not in reason:
+            raise SystemExit(f"pr mode allowed identical SQL: {reason!r}")
+    real = identical_sql_line(list_migrations())
+    if real:
+        raise SystemExit(f"real migrations were flagged: {real}")
+    print(f"real files: 0 identical-SQL hits ({len(list(migrations_folder().glob('*.sql')))} files)")
+    print("G19 ok")
+
+    retired_now = load_retired()
+    for number in (19, 21, 22, 23, 29):
+        if number not in retired_now:
+            raise SystemExit(f"{number:04d} is not retired")
+    for number in (21, 22, 29):
+        refused = _run_apply(
+            {"0001_m.sql": "select 1;\n", f"{number:04d}_future.sql": f"select {number};\n"},
+            "",
+            "",
+            use_repo_retired=True,
+        )
+        _one_line_failure(refused, f"{number:04d} is retired")
+    present_files = {int(path.name.split("_", 1)[0]): path for path in migrations_folder().glob("*.sql")}
+    top = max(max(present_files), 30)
+    full: dict[str, str] = {}
+    for number in range(1, top + 1):
+        if number in retired_now:
+            continue
+        path = present_files.get(number)
+        if path is not None:
+            full[path.name] = path.read_text()
+        else:
+            full[f"{number:04d}_placeholder.sql"] = f"select {number};\n"
+    accepted = _run_apply(full, "", "", use_repo_retired=True)
+    if accepted.returncode != 0 or "gap" in accepted.stderr or "identical SQL" in accepted.stderr:
+        raise SystemExit(f"full set was refused: {accepted.returncode} {accepted.stderr!r} {accepted.stdout[:200]!r}")
+    print("full set ok")
+    print("19/19")
 
 
 def fixture_bad_0010(ref: str) -> int:

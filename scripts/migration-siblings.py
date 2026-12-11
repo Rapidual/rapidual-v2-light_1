@@ -7,6 +7,8 @@ error fails the process.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -83,6 +85,19 @@ def migrations_from_entries(entries: list[dict]) -> Tree:
     return found
 
 
+def tree_from_payload(commit: str, payload: object) -> Tree:
+    if not isinstance(payload, dict) or not isinstance(payload.get("tree"), list):
+        fail(f"refuse: GitHub API returned an unexpected tree for {commit}")
+    if payload.get("truncated") is True:
+        fail(f"refuse: GitHub tree for {commit} is truncated")
+    rows = [
+        item
+        for item in payload["tree"]
+        if isinstance(item, dict) and str(item.get("path", "")).startswith("supabase/migrations/")
+    ]
+    return migrations_from_entries(rows)
+
+
 def tree_at(repo: str, commit: str) -> Tree:
     commit_obj = api(f"{API}/repos/{repo}/git/commits/{commit}")
     if not isinstance(commit_obj, dict) or not isinstance(commit_obj.get("tree"), dict):
@@ -91,14 +106,7 @@ def tree_at(repo: str, commit: str) -> Tree:
     if not tree_sha:
         fail(f"refuse: GitHub API did not return a tree for {commit}")
     payload = api(f"{API}/repos/{repo}/git/trees/{tree_sha}?recursive=1")
-    if not isinstance(payload, dict) or not isinstance(payload.get("tree"), list):
-        fail(f"refuse: GitHub API returned an unexpected tree for {commit}")
-    rows = [
-        item
-        for item in payload["tree"]
-        if isinstance(item, dict) and str(item.get("path", "")).startswith("supabase/migrations/")
-    ]
-    return migrations_from_entries(rows)
+    return tree_from_payload(commit, payload)
 
 
 def judge(
@@ -161,8 +169,32 @@ def self_test() -> int:
     failures, infos = judge("#1", mode_head, mode_base, mode_base, [])
     if failures or not any("mode-only" in line for line in infos):
         fail(f"mode-only change was not info: {failures!r} {infos!r}")
+    truncated = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(truncated):
+            tree_from_payload("abc", {"truncated": True, "tree": []})
+    except SystemExit as exc:
+        if exc.code in (0, None) or "truncated" not in truncated.getvalue():
+            fail(f"truncated tree was not refused: {exc.code} {truncated.getvalue()!r}")
+    else:
+        fail("truncated tree was accepted")
+    missing = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(missing):
+            _failures_for("#99", [])
+    except SystemExit as exc:
+        if exc.code in (0, None) or "not in the open pull request list" not in missing.getvalue():
+            fail(f"missing pull request was not refused: {exc.code} {missing.getvalue()!r}")
+    else:
+        fail("a pull request missing from the open list was accepted")
     print("migration-siblings self-test ok")
     return 0
+
+
+def _failures_for(current: str, heads: list[tuple[str, str, str, Tree]]) -> None:
+    """Fail when a requested pull request is not among the open ones."""
+    if current and not any(label.startswith(f"#{current} ") for label, *_rest in heads):
+        fail(f"refuse: pull request #{current} is not in the open pull request list")
 
 
 def main() -> int:
@@ -190,6 +222,7 @@ def main() -> int:
         heads.append((f"#{number} {branch}", sha, base_sha, tree_at(repo, sha)))
     failures: list[str] = []
     infos: list[str] = []
+    _failures_for(current, heads)
     for label, _sha, base_sha, head_tree in heads:
         if current and not label.startswith(f"#{current} "):
             continue

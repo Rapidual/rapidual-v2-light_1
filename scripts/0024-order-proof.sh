@@ -26,7 +26,9 @@ psqlq() {
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q "$@"
 }
 
+workdir=$(mktemp -d)
 cleanup() {
+  rm -rf "$workdir"
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -c \
     "delete from public.payments where order_id = '${ORDER_ID}';
      delete from public.orders where id = '${ORDER_ID}';
@@ -41,11 +43,11 @@ psqlq -f "$ROOT/scripts/0024-order-setup.sql" >/dev/null
 
 # Session A: the committed short guard.
 psqlq -At -c "select pg_get_functiondef('public.protect_order_payment_fields()'::regprocedure)" \
-  > /tmp/0024-guard-before.txt
+  > "$workdir/guard-before.txt"
 
 set +e
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
-  -f "$MIGRATION_FILE" >/tmp/0024-order.out 2>/tmp/0024-order.err
+  -f "$MIGRATION_FILE" >"$workdir/order.out" 2>"$workdir/order.err"
 status=$?
 set -e
 
@@ -53,17 +55,17 @@ if [[ "$status" -eq 0 ]]; then
   echo "0024 applied despite duplicate live charges" >&2
   exit 1
 fi
-if ! grep -F "payments_one_live_charge cannot be rebuilt: orders with more than one live charge: ${ORDER_ID}" /tmp/0024-order.err >/dev/null; then
+if ! grep -F "payments_one_live_charge cannot be rebuilt: orders with more than one live charge: ${ORDER_ID}" "$workdir/order.err" >/dev/null; then
   echo "0024 did not name the duplicate order" >&2
-  cat /tmp/0024-order.err >&2
+  cat "$workdir/order.err" >&2
   exit 1
 fi
 
 # Session B: a new connection. A committed guard reinstall is visible here.
 psqlq -At -c "select pg_get_functiondef('public.protect_order_payment_fields()'::regprocedure)" \
-  > /tmp/0024-guard-after.txt
+  > "$workdir/guard-after.txt"
 
-if ! cmp -s /tmp/0024-guard-before.txt /tmp/0024-guard-after.txt; then
+if ! cmp -s "$workdir/guard-before.txt" "$workdir/guard-after.txt"; then
   echo "guard changed before the duplicate check raised" >&2
   exit 1
 fi
