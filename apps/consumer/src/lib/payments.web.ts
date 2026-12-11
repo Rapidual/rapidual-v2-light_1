@@ -16,6 +16,7 @@ export interface PayResult {
   message: string;
   code?: TipClientCode;
   amountCents?: number;
+  pending?: boolean;
 }
 
 /** Web has no PaymentSheet. A card is saved only in the native SetupIntent flow. */
@@ -59,6 +60,7 @@ export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
     }
     const payload = await readInvokeJson(data, error);
     const found = secretFromRetryPayload(payload);
+    if (found.kind === "pending") return { ok: true, message: VERIFY_COPY.pending, pending: true };
     if (found.kind === "secret") return { ok: false, message: VERIFY_COPY.unavailable };
     if (found.kind === "settled") {
       const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"

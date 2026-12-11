@@ -82,6 +82,7 @@ function TrackBody({ order: initial }: { order: Order }) {
           busy={attention.busy}
           message={attention.message}
           toast={attention.toast}
+          notice={attention.notice}
           onVerify={() => void attention.onVerify()}
           onUpdateCard={() => void attention.onUpdateCard()}
           onRetry={() => void attention.refresh()}

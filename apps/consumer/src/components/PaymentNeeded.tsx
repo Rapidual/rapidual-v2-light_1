@@ -191,12 +191,31 @@ export function ChargeAttentionError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+export function VerifyingNotice({ message }: { message: string }) {
+  return (
+    <View
+      testID="verify-card-pending"
+      accessible
+      accessibilityRole="text"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={message}
+      style={{ backgroundColor: "#E8EEF6", borderColor: "#1B365D", borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+    >
+      <View accessible={false} importantForAccessibility="no-hide-descendants" className="flex-row items-center">
+        <Ionicons name="time" size={22} color="#1B365D" />
+        <Text variant="heading" className="ml-2 flex-1" style={{ color: "#1B365D" }}>{message}</Text>
+      </View>
+    </View>
+  );
+}
+
 export function ChargeAttention({
   load,
   charge,
   busy,
   message,
   toast,
+  notice,
   onVerify,
   onUpdateCard,
   onRetry,
@@ -207,6 +226,8 @@ export function ChargeAttention({
   busy?: boolean;
   message?: string | null;
   toast?: string | null;
+  /** Calm status while the bank step settles. Never the red Verify banner. */
+  notice?: string | null;
   onVerify: () => void;
   onUpdateCard: () => void;
   onRetry: () => void;
@@ -226,10 +247,10 @@ export function ChargeAttention({
       </View>
     );
   }
-  if (!charge && !toast) return null;
+  if (!charge && !toast && !notice) return null;
   return (
     <View className={className}>
-      {toast ? <ChargeStatusToast message={toast} /> : null}
+      {notice ? <VerifyingNotice message={notice} /> : toast ? <ChargeStatusToast message={toast} /> : null}
       {charge?.kind === "authentication_required" ? (
         <View className={toast ? "mt-3" : ""}>
           <VerifyCardBanner charge={charge} busy={busy} message={message} onVerify={onVerify} />

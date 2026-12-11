@@ -20,6 +20,8 @@ export interface PayResult {
   message: string;
   code?: TipClientCode;
   amountCents?: number;
+  /** Bank step is still processing. Not a verified charge. */
+  pending?: boolean;
 }
 
 interface FnBody {
@@ -34,6 +36,7 @@ interface FnBody {
   customer?: string;
   amountCents?: number;
   alreadyCharged?: boolean;
+  pending?: boolean;
   title?: string;
   status?: string;
 }
@@ -69,6 +72,7 @@ function fnBodyFromRecord(value: unknown): FnBody | null {
   if (typeof row.customer === "string") body.customer = row.customer;
   if (typeof row.amountCents === "number") body.amountCents = row.amountCents;
   if (typeof row.alreadyCharged === "boolean") body.alreadyCharged = row.alreadyCharged;
+  if (typeof row.pending === "boolean") body.pending = row.pending;
   if (typeof row.title === "string") body.title = row.title;
   if (typeof row.status === "string") body.status = row.status;
   return body;
@@ -94,12 +98,6 @@ async function invokeFunction(name: string, body: Record<string, unknown>): Prom
   }
 }
 
-function simulate(message: string): Promise<PayResult> {
-  return new Promise((resolve) => {
-    setTimeout(() => resolve({ ok: true, message }), 300);
-  });
-}
-
 const CARD_UNAVAILABLE = "Couldn't save a card. This pickup isn't booked.";
 
 function sheetCanceled(error: { code?: string; message?: string } | undefined): boolean {
@@ -118,6 +116,8 @@ export async function saveKnownCard(orderId: string, paymentMethodId: string): P
   const setupIntentId = setup.data?.setupIntentId;
   if (!secret || !setupIntentId) return presentSavePaymentMethod(orderId);
   try {
+    // Optional native module. Expo Go does not ship it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native") as {
       confirmSetupIntent: (
         clientSecret: string,
@@ -156,6 +156,7 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
   }
 
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
     const init = await Stripe.initPaymentSheet({
       setupIntentClientSecret: setupIntent,
@@ -214,6 +215,7 @@ export async function presentCartPayment(items: CartChargeLine[]): Promise<PayRe
   }
   if (!clientSecret) return { ok: false, message: res.message || "Checkout failed.", retailOrderId };
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
     const init = await Stripe.initPaymentSheet({ paymentIntentClientSecret: clientSecret, merchantDisplayName: "Rapidual" });
     if (init.error) return { ok: false, message: init.error.message };
@@ -268,6 +270,9 @@ async function verifyLaundryCardAfterUpdate(orderId: string): Promise<PayResult 
     if (next.ok) return { ok: true, message: VERIFY_COPY.success };
     if (next.reason === "canceled") return { ok: false, message: VERIFY_COPY.canceled };
     return { ok: false, message: next.message || VERIFY_COPY.failed };
+  }
+  if (found.kind === "pending") {
+    return { ok: true, message: VERIFY_COPY.pending, pending: true };
   }
   if (found.kind === "settled") {
     return { ok: true, message: res.message || "Card updated. We'll retry this charge." };
@@ -359,6 +364,7 @@ export async function presentAddCard(): Promise<PayResult> {
     return { ok: false, message: "Adding cards needs a dev build + Stripe backend." };
   }
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
     const init = await Stripe.initPaymentSheet({
       setupIntentClientSecret: params.setupIntent,

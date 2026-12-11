@@ -1,5 +1,7 @@
 export const VERIFY_COPY = {
   success: "Card verified. We'll finish this charge.",
+  pending: "Verifying your card…",
+  still: "Still verifying your card. You can leave this screen.",
   canceled: "Verification was canceled. Your card still needs a check.",
   failed: "We couldn't verify this card. Try again.",
   network: "We couldn't reach payments. Nothing else was charged.",
@@ -10,6 +12,7 @@ export const VERIFY_COPY = {
 export type VerifyCardEvent =
   | { type: "start" }
   | { type: "authenticated" }
+  | { type: "pending" }
   | { type: "canceled" }
   | { type: "failed"; message: string }
   | { type: "missing_secret" }
@@ -41,6 +44,8 @@ export function reduceVerifyCard(state: VerifyCardState, event: VerifyCardEvent)
     case "authenticated":
     case "card_updated":
       return { busy: false, banner: "hidden", message: null, toast: VERIFY_COPY.success };
+    case "pending":
+      return { busy: false, banner: "hidden", message: VERIFY_COPY.pending, toast: null };
     case "canceled":
       return { busy: false, banner: "visible", message: VERIFY_COPY.canceled, toast: null };
     case "failed":
@@ -74,6 +79,7 @@ export type SecretLookup =
   | { kind: "secret"; clientSecret: string }
   | { kind: "none" }
   | { kind: "network" }
+  | { kind: "pending" }
   | { kind: "settled" };
 
 export type NextActionResult =
@@ -81,7 +87,7 @@ export type NextActionResult =
   | { ok: false; reason: "canceled" | "failed" | "unavailable"; message: string };
 
 export type LaundryVerifyResult =
-  | { ok: true; message: string }
+  | { ok: true; message: string; pending?: boolean }
   | { ok: false; reason: "canceled" | "failed" | "network" | "needs_card"; message: string };
 
 /**
@@ -96,6 +102,7 @@ export async function authenticateLaundryCharge(input: {
 }): Promise<VerifyCardEvent> {
   const found = await input.lookupSecret(input.orderId);
   if (found.kind === "network") return { type: "network" };
+  if (found.kind === "pending") return { type: "pending" };
   if (found.kind === "settled") return { type: "authenticated" };
   if (found.kind === "none") return { type: "missing_secret" };
   const next = await input.nextAction(found.clientSecret);
@@ -110,6 +117,8 @@ export function verifyResultFromEvent(event: VerifyCardEvent): LaundryVerifyResu
     case "authenticated":
     case "card_updated":
       return { ok: true, message: VERIFY_COPY.success };
+    case "pending":
+      return { ok: true, message: VERIFY_COPY.pending, pending: true };
     case "canceled":
       return { ok: false, reason: "canceled", message: VERIFY_COPY.canceled };
     case "network":
@@ -147,8 +156,8 @@ export function secretFromRetryPayload(payload: unknown): SecretLookup {
   if (payload.code === "authentication_required") {
     return secret ? { kind: "secret", clientSecret: secret } : { kind: "none" };
   }
+  if (payload.pending === true) return { kind: "pending" };
   if (payload.ok === true) return { kind: "settled" };
-  if (secret) return { kind: "secret", clientSecret: secret };
   return { kind: "none" };
 }
 
