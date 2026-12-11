@@ -203,7 +203,12 @@ jobs:
           set -euo pipefail
           supabase status -o env > /tmp/supabase-env
           DB_URL=$(sed -n 's/^DB_URL=//p' /tmp/supabase-env | tr -d '"')
-          export PGPASSWORD PGPORT
+          if [ -z "$DB_URL" ]; then
+            echo "supabase status did not print DB_URL" >&2
+            sed -n 's/=.*/=.../' /tmp/supabase-env >&2
+            exit 1
+          fi
+          export DB_URL PGPASSWORD PGPORT
           PGPASSWORD=$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlparse(os.environ["DB_URL"]).password or "")')
           PGPORT=$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlparse(os.environ["DB_URL"]).port or "")')
           test -n "$PGPORT"
