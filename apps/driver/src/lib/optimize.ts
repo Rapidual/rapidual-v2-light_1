@@ -4,6 +4,21 @@ import { isRetailKind } from "@rapidual/utils";
 import { ocClockMinutes } from "@/lib/ocDate";
 import { driverServiceArea } from "@/lib/serviceArea";
 
+const UNKEYED_RETAIL_ORDER = "retail-order-missing";
+
+function isRetailLeg(stop: ManifestStop): boolean {
+  return stop.kind === "retail_store_pickup" || stop.kind === "retail_dropoff";
+}
+
+/**
+ * Retail legs share one order key. A leg with no order id uses one fallback
+ * so a pickup and its drop-off stay one order instead of being split.
+ */
+export function retailOrderKey(stop: ManifestStop): string | undefined {
+  if (!isRetailLeg(stop)) return undefined;
+  return stop.orderId && stop.orderId.length > 0 ? stop.orderId : UNKEYED_RETAIL_ORDER;
+}
+
 function toSequence(stops: ManifestStop[]): SequenceStop[] {
   return stops.map((s) => ({
     id: s.id,
@@ -11,8 +26,7 @@ function toSequence(stops: ManifestStop[]): SequenceStop[] {
     lat: s.lat,
     lng: s.lng,
     units: isRetailKind(s.kind) ? s.parcelCount ?? 1 : s.bagCount ?? 1,
-    // Retail stops carry the retail order on `orderId` (see project.toStop).
-    retailOrderId: s.kind === "retail_store_pickup" || s.kind === "retail_dropoff" ? s.orderId : undefined,
+    retailOrderId: retailOrderKey(s),
     coordSource: s.coordSource,
     windowStart: s.windowStart,
     windowEnd: s.windowEnd,

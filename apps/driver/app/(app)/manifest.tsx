@@ -81,14 +81,8 @@ export default function Manifest() {
   const parcels = stops.filter((s) => isRetailKind(s.kind)).length;
 
   const located = stops.filter(hasCoords);
-  const lastDone = [...located].reverse().find((s) => s.status === "done");
-  const active = located.find((s) => s.status === "active") ?? located[0];
-  const simulated = lastDone && active && lastDone.id !== active.id
-    ? { lat: (active.lat + lastDone.lat) / 2, lng: (active.lng + lastDone.lng) / 2 }
-    : active ?? null;
   const livePos = useDriverPosition();
   const liveFix = livePos && isRoutableCoordinate(livePos.lat, livePos.lng) ? livePos : null;
-  const driver = liveFix ?? simulated;
   const [depot, setDepot] = useState<WashHqLoad | null>(null);
   useEffect(() => {
     void loadWashHq().then(setDepot);
@@ -121,22 +115,47 @@ export default function Manifest() {
   }, [sharing, routeIds]);
 
   const day = useMemo(() => planFullDay(manifest, depotPoint, liveFix), [manifest, depotPoint, liveFix]);
+  const offRoute = useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of day?.excluded ?? []) ids.add(row.id);
+    const byOrder = new Map<string, ManifestStop[]>();
+    for (const stop of stops) {
+      if (stop.kind !== "retail_store_pickup" && stop.kind !== "retail_dropoff") continue;
+      if (!stop.orderId) continue;
+      const legs = byOrder.get(stop.orderId) ?? [];
+      legs.push(stop);
+      byOrder.set(stop.orderId, legs);
+    }
+    for (const legs of byOrder.values()) {
+      if (!legs.some((leg) => ids.has(leg.id))) continue;
+      for (const leg of legs) ids.add(leg.id);
+    }
+    return ids;
+  }, [day, stops]);
   const orderedStops = useMemo(() => {
     if (!day?.sequence) return stops;
     const byId = new Map(stops.map((s) => [s.id, s]));
     const seen = new Set<string>();
     const ordered: ManifestStop[] = [];
     for (const stop of day.sequence) {
+      if (offRoute.has(stop.id)) continue;
       const row = byId.get(stop.id);
       if (!row || seen.has(row.id)) continue;
       seen.add(row.id);
       ordered.push(row);
     }
-    for (const row of stops) {
-      if (!seen.has(row.id)) ordered.push(row);
-    }
-    return ordered;
-  }, [day, stops]);
+    const rest = stops.filter((row) => !seen.has(row.id));
+    const insideHeld = rest.filter((row) => offRoute.has(row.id) && hasCoords(row));
+    const external = rest.filter((row) => !(offRoute.has(row.id) && hasCoords(row)));
+    return [...ordered, ...insideHeld, ...external];
+  }, [day, offRoute, stops]);
+  const onRouteLocated = located.filter((stop) => !offRoute.has(stop.id));
+  const lastOnRoute = [...onRouteLocated].reverse().find((stop) => stop.status === "done");
+  const activeOnRoute = onRouteLocated.find((stop) => stop.status === "active") ?? onRouteLocated[0];
+  const simulatedOnRoute = lastOnRoute && activeOnRoute && lastOnRoute.id !== activeOnRoute.id
+    ? { lat: (activeOnRoute.lat + lastOnRoute.lat) / 2, lng: (activeOnRoute.lng + lastOnRoute.lng) / 2 }
+    : activeOnRoute ?? null;
+  const publishAt = liveFix ?? simulatedOnRoute;
   const remaining = useMemo(() => planRemaining(manifest, liveFix), [manifest, liveFix]);
   const measuredMinutes = remaining?.durationMinutes;
   const finishIso = measuredMinutes == null
@@ -148,12 +167,12 @@ export default function Manifest() {
     && day.durationMinutes != null
     && !day.depotLegsUnmeasured;
 
-  // Publish a real fix or a midpoint of in-area stops. An unmeasured duration is not sent as 0.
-  useDriverBroadcast(routeIds, driver && measuredMinutes != null ? {
-    lat: driver.lat,
-    lng: driver.lng,
+  // Publish a real fix or a midpoint of stops still on the route. An unmeasured duration is not sent as 0.
+  useDriverBroadcast(routeIds, publishAt && measuredMinutes != null ? {
+    lat: publishAt.lat,
+    lng: publishAt.lng,
     etaMinutes: measuredMinutes,
-    stage: stops.find((s) => s.status === "active")?.stage,
+    stage: onRouteLocated.find((stop) => stop.status === "active")?.stage,
   } : null);
 
   return (
@@ -222,8 +241,8 @@ export default function Manifest() {
             <Text variant="heading">No stops assigned today</Text>
             <Text variant="caption" className="mt-2">An admin places laundry pickups, returns, store pickups, and drop-offs on your route.</Text>
           </Card>
-        ) : driver ? (
-          <ManifestMap stops={orderedStops} driver={driver} height={210} />
+        ) : publishAt ? (
+          <ManifestMap stops={orderedStops.filter((stop) => !offRoute.has(stop.id))} driver={publishAt} height={210} />
         ) : (
           <Card className="mb-4" testID="address-only-route">
             <Text variant="heading">No map pin yet</Text>
@@ -274,7 +293,7 @@ export default function Manifest() {
               <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
             ) : null}
           </View>
-          {day.violations.some((v) => v.code === "outside_service_area") ? (
+          {day.violations.some((v) => v.code === "outside_service_area" && (v.stopId != null || (v.stopIds != null && v.stopIds.length > 0))) ? (
             <Text variant="caption" className="mt-3">{OUTSIDE_SERVICE_AREA}</Text>
           ) : null}
           {day.violations.some((v) => v.code === "window") ? (
@@ -312,15 +331,16 @@ export default function Manifest() {
         <View className="gap-2.5" testID="stop-list">
           {orderedStops.map((s) => {
             const m = meta(s);
+            const held = offRoute.has(s.id);
             const isDone = s.status === "done";
-            const isActive = s.status === "active";
+            const isActive = !held && s.status === "active";
             return (
               <Pressable
                 key={s.id}
                 onPress={() => router.push(`/(app)/stop/${s.id}`)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isActive }}
-                accessibilityLabel={isDone ? `Done. ${m.text}. ${s.customerName}` : `${m.text}. ${s.customerName}`}
+                accessibilityLabel={held ? `${m.text}. ${s.customerName}. ${OUTSIDE_SERVICE_AREA}` : isDone ? `Done. ${m.text}. ${s.customerName}` : `${m.text}. ${s.customerName}`}
                 testID={`stop-card-${s.id}`}
                 style={{ minHeight: 56, opacity: isDone ? 0.5 : 1 }}
               >
@@ -330,7 +350,9 @@ export default function Manifest() {
                     <View className="flex-1 ml-3">
                       <Text variant="heading" className="text-sm">{m.text}</Text>
                       <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
-                      <View className="mt-1"><UnverifiedLocation stop={s} /></View>
+                      <View className="mt-1">
+                        {held && hasCoords(s) ? <Badge label={OUTSIDE_SERVICE_AREA} tone="warning" /> : <UnverifiedLocation stop={s} />}
+                      </View>
                     </View>
                     {s.exception ? (
                       <View className="flex-row items-center">
