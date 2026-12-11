@@ -356,33 +356,32 @@ begin
     ) order by e.id), '[]'::jsonb), max(e.id)
     into v_rows, v_page_max
     from (
-      select id, source, message,
+      select be.id, be.source, be.message,
         public.alert_fingerprint(
-          source,
-          message,
+          be.source,
+          be.message,
           case
-            when source = 'stripe-webhook' then coalesce(to_jsonb(private.backend_errors) ->> 'seen_count', '')
+            when be.source = 'stripe-webhook' then coalesce(to_jsonb(be) ->> 'seen_count', '')
             else ''
           end
         ) as fingerprint
-      from private.backend_errors
-      where acknowledged_at is null
-        and source is distinct from 'alert-sender'
-        and id > v_after
+      from private.backend_errors be
+      where be.acknowledged_at is null
+        and be.source is distinct from 'alert-sender'
+        and be.id > v_after
         and not exists (
           select 1 from private.alert_sends s
           where s.fingerprint = public.alert_fingerprint(
-              private.backend_errors.source,
-              private.backend_errors.message,
+              be.source,
+              be.message,
               case
-                when private.backend_errors.source = 'stripe-webhook'
-                  then coalesce(to_jsonb(private.backend_errors) ->> 'seen_count', '')
+                when be.source = 'stripe-webhook' then coalesce(to_jsonb(be) ->> 'seen_count', '')
                 else ''
               end
             )
             and s.sent_at > pg_catalog.now() - interval '60 minutes'
         )
-      order by id
+      order by be.id
       limit 20
     ) e;
     if v_rows is null or v_rows = '[]'::jsonb then

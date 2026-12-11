@@ -1,7 +1,14 @@
 -- P42 alert sender. Tagged cases are the ones QA marked red.
 
 begin;
-select plan(17);
+select plan(18);
+
+select is(
+  public.alert_fingerprint('stripe-webhook', 'mismatch', '')
+    is distinct from public.alert_fingerprint('stripe-webhook', 'mismatch', '2'),
+  true,
+  'a reopened stripe mismatch changes the alert fingerprint'
+);
 
 -- P42-3. The migration seeds the dispatch row. A blank URL fails loudly.
 select is(
