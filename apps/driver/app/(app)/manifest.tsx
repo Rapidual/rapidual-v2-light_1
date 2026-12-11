@@ -48,6 +48,10 @@ function LoadMark({ letter, shape }: { letter: "L" | "S" | "D"; shape: "circle" 
   );
 }
 
+function doneWithCoords(stop: ManifestStop): stop is ManifestStop & { lat: number; lng: number } {
+  return stop.status === "done" && hasCoords(stop);
+}
+
 function meta(s: ManifestStop) {
   const bags = s.bagCount ?? 0;
   const parcels = s.parcelCount ?? 1;
@@ -81,6 +85,17 @@ export default function Manifest() {
   const active = stops.find((s) => s.status === "active");
   const geocoded = stops.filter(hasCoords);
   const livePos = useDriverPosition();
+  const lastDone = [...stops].reverse().find(doneWithCoords);
+  const activePoint = active && hasCoords(active) ? active : null;
+  const simulated =
+    lastDone && activePoint
+      ? { lat: (activePoint.lat + lastDone.lat) / 2, lng: (activePoint.lng + lastDone.lng) / 2 }
+      : activePoint
+        ? { lat: activePoint.lat, lng: activePoint.lng }
+        : geocoded[0]
+          ? { lat: geocoded[0].lat, lng: geocoded[0].lng }
+          : null;
+  const broadcastAt = livePos ?? simulated;
   const [depot, setDepot] = useState<WashHqLoad | null>(null);
   useEffect(() => {
     void loadWashHq().then(setDepot);
@@ -106,16 +121,15 @@ export default function Manifest() {
     if (sharing) setActiveRoutes(routeIds);
   }, [sharing, routeIds]);
 
-  const fix = livePos ?? (geocoded[0] ? { lat: geocoded[0].lat, lng: geocoded[0].lng } : null);
   const day = useMemo(() => planFullDay(manifest, depotPoint), [manifest, depotPoint]);
-  const remaining = useMemo(() => planRemaining(manifest, fix), [manifest, fix]);
+  const remaining = useMemo(() => planRemaining(manifest, livePos), [manifest, livePos]);
   const finishIso = remaining ? new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString() : null;
 
-  // Build 6 publishes on each open route's private channel. Skip the send when
-  // there is no live fix and no geocoded stop, so a missing WashHQ is not a pin.
-  useDriverBroadcast(fix ? routeIds : [], {
-    lat: fix?.lat ?? 0,
-    lng: fix?.lng ?? 0,
+  // Build 6 publishes on each open route's private channel, using the live fix
+  // or the midpoint of real stops. A missing WashHQ is not used as a pin.
+  useDriverBroadcast(broadcastAt ? routeIds : [], {
+    lat: broadcastAt?.lat ?? 0,
+    lng: broadcastAt?.lng ?? 0,
     etaMinutes: remaining?.durationMinutes ?? 0,
     stage: active?.stage,
   });
