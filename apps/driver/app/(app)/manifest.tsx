@@ -10,8 +10,9 @@ import { colors } from "@/theme/tokens";
 import { useManifest } from "@/store/manifest";
 import { signOut } from "@/lib/auth";
 import { DeskBar } from "@/components/DeskBar";
-import { WASHHQ } from "@/mock/manifest";
 import { ManifestMap } from "@/components/map/ManifestMap";
+import { hasCoords } from "@/components/map/projection";
+import { UnverifiedLocation } from "@/components/UnverifiedLocation";
 import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
 import { useDriverPosition, setActiveRoutes, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
@@ -78,10 +79,12 @@ export default function Manifest() {
   const laundry = stops.filter((s) => !isRetailKind(s.kind)).length;
   const parcels = stops.filter((s) => isRetailKind(s.kind)).length;
 
-  const lastDone = [...stops].reverse().find((s) => s.status === "done");
-  const active = stops.find((s) => s.status === "active");
-  const anchor = active ?? stops[0] ?? WASHHQ;
-  const simulated = lastDone && active ? { lat: (active.lat + lastDone.lat) / 2, lng: (active.lng + lastDone.lng) / 2 } : anchor;
+  const located = stops.filter(hasCoords);
+  const lastDone = [...located].reverse().find((s) => s.status === "done");
+  const active = located.find((s) => s.status === "active") ?? located[0];
+  const simulated = lastDone && active && lastDone.id !== active.id
+    ? { lat: (active.lat + lastDone.lat) / 2, lng: (active.lng + lastDone.lng) / 2 }
+    : active ?? null;
   const livePos = useDriverPosition();
   const driver = livePos ?? simulated;
   const [sharing, setSharing] = useState(false);
@@ -105,16 +108,19 @@ export default function Manifest() {
   }, [sharing, routeIds]);
 
   const day = useMemo(() => planFullDay(manifest), [manifest]);
-  const remaining = useMemo(() => planRemaining(manifest, driver), [manifest, driver.lat, driver.lng]);
+  const remaining = useMemo(
+    () => (driver ? planRemaining(manifest, driver) : planFullDay(manifest)),
+    [manifest, driver],
+  );
   const finishIso = new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString();
 
   // Publish live location so the customer's tracking screen moves in real time.
-  useDriverBroadcast(routeIds, {
+  useDriverBroadcast(routeIds, driver ? {
     lat: driver.lat,
     lng: driver.lng,
     etaMinutes: remaining.durationMinutes,
-    stage: active?.stage,
-  });
+    stage: stops.find((s) => s.status === "active")?.stage,
+  } : null);
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
@@ -159,8 +165,16 @@ export default function Manifest() {
             <Text variant="heading">No stops assigned today</Text>
             <Text variant="caption" className="mt-2">An admin places laundry pickups, returns, store pickups, and drop-offs on your route.</Text>
           </Card>
-        ) : (
+        ) : driver ? (
           <ManifestMap stops={stops} driver={driver} height={210} />
+        ) : (
+          <Card className="mb-4" testID="address-only-route">
+            <Text variant="heading">No map pin yet</Text>
+            <Text variant="caption" className="mt-2">These stops have an address and no coordinates, so they stay off the map.</Text>
+            {stops.map((s) => (
+              <Text key={s.id} variant="caption" className="mt-2">{s.customerName} · {s.address}</Text>
+            ))}
+          </Card>
         )}
 
         <Card elevated className="mt-4">
@@ -242,6 +256,7 @@ export default function Manifest() {
                     <View className="flex-1 ml-3">
                       <Text variant="heading" className="text-sm">{m.text}</Text>
                       <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
+                      <View className="mt-1"><UnverifiedLocation stop={s} /></View>
                     </View>
                     {s.exception ? (
                       <View className="flex-row items-center">

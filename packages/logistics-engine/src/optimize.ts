@@ -6,12 +6,17 @@ export interface LatLng {
   lng: number;
 }
 
-export interface SequenceStop extends LatLng {
+export interface SequenceStop {
   id: string;
   kind: StopKind;
+  /** Null when this stop has no coordinates. It is not used as a route point. */
+  lat: number | null;
+  lng: number | null;
   /** bag-equivalent units handled here (bags for laundry, parcels for parcel stops) */
   units: number;
 }
+
+type PlacedStop = SequenceStop & LatLng;
 
 export interface OptimizeInput {
   depot: LatLng; // WashHQ
@@ -47,7 +52,11 @@ export interface OptimizedRoute {
 
 const dist = (a: LatLng, b: LatLng) => milesBetween(a, b);
 
-function routeDistance(depot: LatLng, order: SequenceStop[]): number {
+function isPlaced(stop: SequenceStop): stop is PlacedStop {
+  return stop.lat != null && stop.lng != null && Number.isFinite(stop.lat) && Number.isFinite(stop.lng);
+}
+
+function routeDistance(depot: LatLng, order: PlacedStop[]): number {
   if (order.length === 0) return 0;
   let total = dist(depot, order[0]!);
   for (let i = 0; i < order.length - 1; i++) total += dist(order[i]!, order[i + 1]!);
@@ -56,9 +65,9 @@ function routeDistance(depot: LatLng, order: SequenceStop[]): number {
 }
 
 /** Greedy nearest-neighbour construction from the depot. */
-function nearestNeighbor(depot: LatLng, stops: SequenceStop[]): SequenceStop[] {
+function nearestNeighbor(depot: LatLng, stops: PlacedStop[]): PlacedStop[] {
   const remaining = [...stops];
-  const order: SequenceStop[] = [];
+  const order: PlacedStop[] = [];
   let cur: LatLng = depot;
   while (remaining.length) {
     let bestI = 0;
@@ -78,7 +87,7 @@ function nearestNeighbor(depot: LatLng, stops: SequenceStop[]): SequenceStop[] {
 }
 
 /** 2-opt local improvement on the constructed tour. */
-function twoOpt(depot: LatLng, initial: SequenceStop[]): SequenceStop[] {
+function twoOpt(depot: LatLng, initial: PlacedStop[]): PlacedStop[] {
   let best = initial.slice();
   let bestDist = routeDistance(depot, best);
   let improved = true;
@@ -140,10 +149,16 @@ export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
   const speed = input.avgSpeedMph ?? 18;
   const service = input.serviceMinutesPerStop ?? 4;
 
-  const sequence = twoOpt(input.depot, nearestNeighbor(input.depot, input.stops));
-  const distanceMiles = routeDistance(input.depot, sequence);
+  // Stops without coordinates keep their place at the end. They do not enter
+  // nearest-neighbour or the mileage total, so a missing pin cannot reorder
+  // the stops that do have coordinates.
+  const placed = input.stops.filter(isPlaced);
+  const unplaced = input.stops.filter((stop) => !isPlaced(stop));
+  const placedOrder = twoOpt(input.depot, nearestNeighbor(input.depot, placed));
+  const sequence = [...placedOrder, ...unplaced];
+  const distanceMiles = routeDistance(input.depot, placedOrder);
   const { initialLoad, peakLoad, averageLoad, loadedLegs, totalLegs, profile } = computeLoad(sequence);
-  const durationMinutes = Math.round((distanceMiles / speed) * 60 + service * sequence.length);
+  const durationMinutes = Math.round((distanceMiles / speed) * 60 + service * placedOrder.length);
 
   return {
     sequence,
