@@ -42,6 +42,7 @@ const DECLINED = "Your card was declined. You have not been charged.";
 const UNAVAILABLE = "Payments aren't available right now. Nothing was charged.";
 const TRY_AGAIN = "Payments are busy right now. Try again. Nothing was charged.";
 const ROUTE_INVALID = "That delivery route or window is no longer valid. Pick another time. Nothing was charged.";
+const CHECKOUT_TIMED_OUT = "Your checkout timed out. Tap to try again.";
 const DEFAULT_BACKOFF_MS = 500;
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -204,7 +205,7 @@ function outcomeFrom(invoked: CartInvoke): CartChargeResult {
   if (status === 503) return failed(TRY_AGAIN, retailOrderId);
   if (status === 409 && body?.code === "checkout_restart") {
     finishCheckoutAttempt();
-    return failed(RESTART, retailOrderId);
+    return failed(CHECKOUT_TIMED_OUT, retailOrderId);
   }
   if (body?.code === "checkout_restart" || status === 500) return failed(body?.code === "checkout_restart" ? RESTART : FAILED, retailOrderId);
   if (invoked.errored || !clientSecret) return failed(FAILED, retailOrderId);
@@ -230,7 +231,6 @@ export async function chargeCart(items: readonly CartChargeLine[]): Promise<Cart
   return settle(first);
 }
 
-const CHECKOUT_TIMED_OUT = "Your checkout timed out. Tap to try again.";
 const SHEET_CANCELED = "Payment canceled. You have not been charged.";
 const SHEET_TIMEOUT = "The payment didn't finish. Try again. You have not been charged.";
 
@@ -249,14 +249,14 @@ function isCardDecline(error: SheetError | undefined): boolean {
   return message.includes("declin") || message.includes("insufficient funds");
 }
 
-/** The PaymentIntent was canceled on Stripe. The customer did not dismiss the sheet. */
+/** Copy only. A sheet error never retires the attempt; a 409 checkout_restart does. */
 export function isServerCanceledPaymentIntent(error: SheetError | undefined): boolean {
   if (error?.code === "Canceled" || isCardDecline(error)) return false;
-  const stripeCode = (error?.stripeErrorCode ?? error?.code ?? "").toLowerCase();
+  const stripeCode = (error?.stripeErrorCode ?? "").toLowerCase();
   const message = (error?.message ?? "").toLowerCase();
-  const canceled = message.includes("status of canceled") || message.includes("status of cancelled");
-  if (stripeCode === "payment_intent_unexpected_state") return canceled || message.includes("canceled") || message.includes("cancelled");
-  return canceled;
+  if (message.includes("status of succeeded") || message.includes("status of processing")) return false;
+  if (stripeCode === "payment_intent_unexpected_state") return true;
+  return message.includes("status of canceled") || message.includes("status of cancelled");
 }
 
 export function paymentSheetFailure(error: SheetError | undefined): string {
@@ -267,9 +267,7 @@ export function paymentSheetFailure(error: SheetError | undefined): string {
   return FAILED;
 }
 
-/** A decline or a dismissed sheet keeps the id. A server-canceled PaymentIntent does not. */
+/** Never retires the attempt. The next Pay reuses the id and the server decides. */
 export function applyPaymentSheetError(error: SheetError | undefined): { message: string; finished: boolean } {
-  const finished = isServerCanceledPaymentIntent(error);
-  if (finished) finishCheckoutAttempt();
-  return { message: paymentSheetFailure(error), finished };
+  return { message: paymentSheetFailure(error), finished: false };
 }

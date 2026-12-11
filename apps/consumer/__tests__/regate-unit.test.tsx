@@ -125,13 +125,13 @@ describe("P39-7 decline / cancel keep the id; a server-canceled PaymentIntent do
     await run({ code: "Failed", message: "Something went wrong" });
     expect(ids()[1]).toBe(ids()[0]);
   });
-  it("R11 server-canceled PaymentIntent: timed-out copy, NEW id on the retry, storage replaced", async () => {
+  it("R11 server-canceled PaymentIntent: timed-out copy, and the retry keeps the id", async () => {
     mockInvoke.mockResolvedValue(ok(1)); mockSheet.init.mockResolvedValueOnce({ error: { code: "Failed", stripeErrorCode: "payment_intent_unexpected_state", message: "PaymentIntent has a status of canceled" } });
     const u = await renderCart(); await tap(u);
     await waitFor(() => expect(u.queryAllByText(/timed out/i).length).toBeGreaterThan(0)); await idle(u);
     expect(u.queryByText("Order placed!")).toBeNull();
     await tap(u); await waitFor(() => expect(mockInvoke).toHaveBeenCalledTimes(2));
-    expect(ids()[1]).not.toBe(ids()[0]);
+    expect(ids()[1]).toBe(ids()[0]);
   });
 });
 
