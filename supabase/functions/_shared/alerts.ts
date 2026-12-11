@@ -163,45 +163,109 @@ function cardLuhnOk(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-function isCardSeparator(ch: string): boolean {
-  return /[\s.-]/.test(ch);
+// Same set in SQL private.redact_card_runs. ASCII whitespace, JS WhiteSpace,
+// ASCII dot and hyphen, and the unicode dashes U+2010–U+2015 and U+2212.
+const SEP_CLASS = " \\t\\n\\r\\f\\v\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff.\\-\\u2010-\\u2015\\u2212";
+const SEP_RE = new RegExp(`[${SEP_CLASS}]`);
+const CHAIN_RE = new RegExp(`\\d+(?:[${SEP_CLASS}]+\\d+)*`, "g");
+const PHONE_RE = new RegExp(`\\+[1-9](?:\\d|[${SEP_CLASS}])+`, "g");
+
+function isSeparator(ch: string): boolean {
+  return SEP_RE.test(ch);
 }
 
-// A candidate card is a run of 13-19 digits with spaces, dots, or dashes
-// between them. Separators are stripped, then the Luhn check decides.
-function redactCards(value: string): string {
+function isWhitespaceSeparator(ch: string): boolean {
+  if (ch === "." || ch === "-" || ch === "\u2212") return false;
+  if (ch >= "\u2010" && ch <= "\u2015") return false;
+  return isSeparator(ch);
+}
+
+function isWordChar(ch: string): boolean {
+  return /[0-9A-Za-z_]/.test(ch);
+}
+
+function cardIin(digits: string): boolean {
+  if (digits.startsWith("4")) return true;
+  const two = Number(digits.slice(0, 2));
+  if (two >= 51 && two <= 55) return true;
+  if (two === 34 || two === 37 || two === 65) return true;
+  if (digits.startsWith("6011")) return true;
+  if (two === 30 || two === 35 || two === 36 || two === 38 || two === 39) return true;
+  const four = Number(digits.slice(0, 4));
+  return four >= 2221 && four <= 2720;
+}
+
+function joinGroups(groups: string[], seps: string[]): string {
   let out = "";
-  let i = 0;
-  while (i < value.length) {
-    const prev = i === 0 ? "" : value[i - 1];
-    if (/\d/.test(value[i]) && !/\d/.test(prev)) {
-      const groups: Array<{ start: number; end: number }> = [];
-      let j = i;
-      while (j < value.length && /\d/.test(value[j])) {
-        const start = j;
-        while (j < value.length && /\d/.test(value[j])) j += 1;
-        groups.push({ start, end: j });
-        let k = j;
-        while (k < value.length && isCardSeparator(value[k])) k += 1;
-        if (k > j && k < value.length && /\d/.test(value[k])) j = k;
-        else break;
-      }
-      const digits = groups.map((group) => value.slice(group.start, group.end)).join("");
-      const end = groups[groups.length - 1].end;
-      if (digits.length >= 13 && digits.length <= 19 && cardLuhnOk(digits)) out += "[card]";
-      else out += value.slice(i, end);
-      i = end;
-      continue;
-    }
-    out += value[i];
-    i += 1;
+  for (let i = 0; i < groups.length; i += 1) {
+    out += groups[i];
+    if (i < seps.length) out += seps[i];
   }
   return out;
 }
 
+// Longest run of whole groups with 13-19 digits that passes Luhn. A window
+// joined by a dot or a dash also needs a card IIN. Neighbouring groups stay.
+function redactChain(chain: string): string {
+  const groups = chain.split(new RegExp(`[${SEP_CLASS}]+`));
+  const seps = chain.match(new RegExp(`[${SEP_CLASS}]+`, "g")) ?? [];
+  const n = groups.length;
+  let bestA = -1;
+  let bestB = -1;
+  let bestLen = 0;
+  for (let a = 0; a < n; a += 1) {
+    let digits = "";
+    let nonSpace = false;
+    for (let b = a; b < n; b += 1) {
+      if (b > a) {
+        for (const ch of seps[b - 1]) {
+          if (!isWhitespaceSeparator(ch)) nonSpace = true;
+        }
+      }
+      digits += groups[b];
+      if (digits.length > 19) break;
+      if (
+        digits.length >= 13
+        && digits.length > bestLen
+        && cardLuhnOk(digits)
+        && (!nonSpace || cardIin(digits))
+      ) {
+        bestLen = digits.length;
+        bestA = a;
+        bestB = b;
+      }
+    }
+  }
+  if (bestA < 0) return chain;
+  const leftGroups = groups.slice(0, bestA);
+  const leftSeps = seps.slice(0, Math.max(0, bestA - 1));
+  const rightGroups = groups.slice(bestB + 1);
+  const rightSeps = seps.slice(bestB + 1);
+  const left = leftGroups.reduce((sum, group) => sum + group.length, 0) >= 13
+    ? redactChain(joinGroups(leftGroups, leftSeps))
+    : joinGroups(leftGroups, leftSeps);
+  const right = rightGroups.reduce((sum, group) => sum + group.length, 0) >= 13
+    ? redactChain(joinGroups(rightGroups, rightSeps))
+    : joinGroups(rightGroups, rightSeps);
+  let out = "";
+  if (left) out += left + (bestA > 0 ? seps[bestA - 1] : "");
+  out += "[card]";
+  if (right) out += (bestB < n - 1 ? seps[bestB] : "") + right;
+  return out;
+}
+
+function redactCards(value: string): string {
+  return value.replace(CHAIN_RE, (chain, offset) => {
+    const prev = offset > 0 ? value[offset - 1] : "";
+    const next = offset + chain.length < value.length ? value[offset + chain.length] : "";
+    if (isWordChar(prev) || isWordChar(next) || prev === "+") return chain;
+    return redactChain(chain);
+  });
+}
+
 // Leading E.164 prefix: groups of 1-9 digits, at least 8 and at most 15.
 function internationalPhonePrefix(text: string): string | null {
-  if (!text.startsWith("+") || !/[\s.-]/.test(text) || !/^\+[1-9]/.test(text)) return null;
+  if (!text.startsWith("+") || !SEP_RE.test(text) || !/^\+[1-9]/.test(text)) return null;
   const body = text.slice(1);
   let i = 0;
   let digits = 0;
@@ -216,8 +280,8 @@ function internationalPhonePrefix(text: string): string | null {
     digits += groupLen;
     end = i + 1;
     if (i >= body.length) break;
-    if (!/[\s.-]/.test(body[i])) break;
-    while (i < body.length && /[\s.-]/.test(body[i])) i += 1;
+    if (!isSeparator(body[i])) break;
+    while (i < body.length && isSeparator(body[i])) i += 1;
     sawSep = true;
     if (i >= body.length || !/\d/.test(body[i])) break;
   }
@@ -226,23 +290,11 @@ function internationalPhonePrefix(text: string): string | null {
 }
 
 function redactSpacedPhones(value: string): string {
-  let out = "";
-  let i = 0;
-  while (i < value.length) {
-    if (value[i] === "+" && i + 1 < value.length && /[1-9]/.test(value[i + 1])) {
-      let j = i + 1;
-      while (j < value.length && /[\d\s.-]/.test(value[j])) j += 1;
-      const prefix = internationalPhonePrefix(value.slice(i, j));
-      if (prefix) {
-        out += "[phone]";
-        i += prefix.length;
-        continue;
-      }
-    }
-    out += value[i];
-    i += 1;
-  }
-  return out;
+  return value.replace(PHONE_RE, (match) => {
+    const prefix = internationalPhonePrefix(match);
+    if (!prefix) return match;
+    return `[phone]${match.slice(prefix.length)}`;
+  });
 }
 
 /** Applied again at send time. Stored rows are not trusted to be clean. Mirrors private.redact_text. */
@@ -258,8 +310,8 @@ export function redactAlertText(value: string): string {
   );
   return redactSpacedPhones(cards)
     .replace(/\+[1-9]\d{10,14}\b/g, "[phone]")
-    .replace(/\(\d{3}\)[\s.-]*\d{3}[\s.-]\d{4}\b/g, "[phone]")
-    .replace(/\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b/g, "[phone]")
+    .replace(new RegExp(`\\(\\d{3}\\)[${SEP_CLASS}]*\\d{3}[${SEP_CLASS}]\\d{4}\\b`, "g"), "[phone]")
+    .replace(new RegExp(`\\b\\d{3}[${SEP_CLASS}]\\d{3}[${SEP_CLASS}]\\d{4}\\b`, "g"), "[phone]")
     // NANP: optional leading 1, then NXX NXX XXXX.
     // 10-digit epoch seconds stay below 2[0-9]... only until 2033 (epoch seconds
     // pass 2,000,000,000 in 2033 and would then match), so revisit before then.

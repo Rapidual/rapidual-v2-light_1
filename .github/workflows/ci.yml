@@ -53,7 +53,7 @@ jobs:
         env:
           DENO_NO_PACKAGE_JSON: "1"
         run: |
-          deno test --config supabase/functions/deno.json --no-lock \
+          deno test --config supabase/functions/deno.json --no-lock --allow-read \
             supabase/functions/_shared/pushPlan.deno.ts \
             supabase/functions/_shared/alerts.deno.ts
       - name: Typecheck every edge function
@@ -148,6 +148,8 @@ jobs:
         run: supabase test db --local
       - name: 0025 rollback round trip
         run: bash supabase/tests/rollback-0025.sh
+      - name: 0034 rollback round trip
+        run: bash supabase/tests/rollback-0034.sh
       - name: Overlapping claim race
         run: bash supabase/tests/race-claims.sh
       - name: Overlapping sweep race
