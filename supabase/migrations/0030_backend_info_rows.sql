@@ -1,6 +1,7 @@
 -- Customer outcomes are recorded and then acknowledged, so check-backend-errors
 -- does not page them. 0013 still owns record_backend_error and the table.
--- 0026 is the alert sender on the stacked branch, so this file is 0027.
+-- 0027 is #45's requeue migration. 0028 and 0029 are already used.
+-- This info-row writer is 0030. Nothing before this file calls it.
 
 create or replace function public.record_backend_info(
   p_source text,

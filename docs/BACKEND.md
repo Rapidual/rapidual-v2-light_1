@@ -26,7 +26,7 @@ A succeeded PaymentIntent writes `paid` from `finish_laundry_charge`, in the sam
 
 There is one hosted project, `iqnmpvxgdwoixfxmqhba`, and it serves TestFlight.
 
-Deploy #35 only after migrations 0013 through 0024 are applied, in order. Leave `LAUNDRY_3DS_HOLDS_ENABLED` unset. Set `LAUNDRY_3DS_HOLDS_ALLOWLIST` to the comma-separated auth user ids for the device test. The functions read both values with `Deno.env.get` on each request and decide from the order's `user_id`. Nothing the client sends selects the path.
+Deploy #35 only after migrations 0013 through 0024 are applied, in order. `0027` is #45's requeue migration and is not this change. The acknowledged info-row writer is `0030_backend_info_rows`. `0019` and `0023` are retired. Leave `LAUNDRY_3DS_HOLDS_ENABLED` unset. Set `LAUNDRY_3DS_HOLDS_ALLOWLIST` to the comma-separated auth user ids for the device test. The functions read both values with `Deno.env.get` on each request and decide from the order's `user_id`. Nothing the client sends selects the path.
 
 A hold is enabled when the global flag is on, or when that customer id is on a well-formed allowlist. Unset and empty allowlists match nobody. A token that is not a user id makes the allowlist malformed: holds stay off for every customer, and the request writes one `laundry-3ds-allowlist` row in `private.backend_errors`.
 
