@@ -349,13 +349,15 @@ select is(
 );
 select is(
   (select checkout_pi_attempt from public.retail_orders
-    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+      and user_id = 'c1411111-1111-4111-8111-111111111111'),
   3,
   'a capped clear does not advance the counter'
 );
 select throws_ok(
   $$update public.retail_orders set checkout_pi_attempt = 4
-    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'$$,
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+      and user_id = 'c1411111-1111-4111-8111-111111111111'$$,
   '23514',
   'new row for relation "retail_orders" violates check constraint "retail_orders_checkout_pi_attempt_cap"',
   'the attempt counter cannot reach the raced value'
