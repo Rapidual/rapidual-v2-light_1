@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { isPilotZip } from "@rapidual/shared";
 import { isAddressServed, routeForAddress, slotStatus } from "./index";
 import type { Route } from "@rapidual/shared";
 
@@ -14,6 +15,13 @@ describe("coverage", () => {
   it("returns the nearest route or null", () => {
     expect(routeForAddress({ lat: 33.7458, lng: -117.868 }, routes)?.id).toBe("sa");
     expect(routeForAddress({ lat: 40.7128, lng: -74.006 }, routes)).toBeNull();
+  });
+  it("is not the pilot ZIP gate", () => {
+    // Distance to a route anchor is not permission to book. Santa Ana can sit
+    // near a route and still be outside the 21 pilot ZIPs.
+    expect(isAddressServed({ lat: 33.7458, lng: -117.868 }, routes)).toBe(true);
+    expect(isPilotZip("92701")).toBe(false);
+    expect(isPilotZip("92618")).toBe(true);
   });
 });
 

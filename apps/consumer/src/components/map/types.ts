@@ -13,4 +13,4 @@ export interface RouteMapProps {
 
 /** Brand color per route based on what it carries. */
 export const routeColor = (loadType: Route["loadType"]) =>
-  loadType === "dual" ? "#FF6B2C" : loadType === "parcel" ? "#3A4C7A" : "#FF8552";
+  loadType === "parcel" ? "#3A4C7A" : "#1B365D";

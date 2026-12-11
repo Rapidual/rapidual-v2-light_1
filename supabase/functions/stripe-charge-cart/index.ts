@@ -1,5 +1,6 @@
 import { priceCartLines, type CartRequestLine } from "../../../packages/utils/src/billing.ts";
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
 // Creates the retail order server-side (pending_payment) and a PaymentIntent
@@ -28,6 +29,8 @@ Deno.serve(async (req) => {
 
     const { data: { user } } = await userClient(req).auth.getUser();
     if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
+    const pending = await refuseIfDeletionPending(user.id);
+    if (pending) return pending;
 
     const { data: order, error } = await adminClient
       .from("retail_orders")

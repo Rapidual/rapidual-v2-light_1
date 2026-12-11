@@ -1,0 +1,142 @@
+import { create } from "zustand";
+import type { Address } from "@rapidual/shared";
+import { fetchAddresses } from "@/lib/addresses";
+import { listSavedCards, type StripeCard } from "@/lib/payments";
+import { slotStatus } from "@rapidual/logistics-engine";
+import { cancelOrder, committedBagsFor, fetchLastBagCount } from "@/data/repo";
+import { fetchPickupSlots, type PickupSlot } from "@/lib/pickupDays";
+import {
+  canBookAddress,
+  futureServiceDates,
+  MAX_BAGS,
+  PICKUP_WINDOWS,
+  type DayOption,
+  type WindowId,
+} from "@/components/booking/model";
+
+export type BookingStep = "review" | "address" | "window" | "bags" | "done";
+export type BookingLoad = "idle" | "loading" | "ready" | "error";
+
+interface BookingState {
+  load: BookingLoad;
+  addresses: Address[];
+  addressId: string | null;
+  dateISO: string | null;
+  windowId: WindowId | null;
+  bagCount: number | null;
+  bagsMatchLast: boolean;
+  days: DayOption[];
+  /** Windows the server returned. The sheet cannot offer a time that is not here. */
+  slots: PickupSlot[];
+  card: StripeCard | null;
+  step: BookingStep;
+  pendingOrderId: string | null;
+  setStep: (step: BookingStep) => void;
+  setAddress: (id: string) => void;
+  setWhen: (dateISO: string, windowId: WindowId) => void;
+  setBags: (count: number) => void;
+  setPendingOrderId: (id: string | null) => void;
+  refresh: () => Promise<void>;
+}
+
+function firstOpen(days: { isoDate: string; full: boolean }[]): string | null {
+  return days.find((d) => !d.full)?.isoDate ?? null;
+}
+
+export const useBooking = create<BookingState>((set, get) => ({
+  load: "idle",
+  addresses: [],
+  addressId: null,
+  dateISO: null,
+  windowId: null,
+  bagCount: null,
+  bagsMatchLast: false,
+  days: [],
+  slots: [],
+  card: null,
+  step: "review",
+  pendingOrderId: null,
+  setStep: (step) => set({ step }),
+  setAddress: (id) => {
+    const address = get().addresses.find((a) => a.id === id);
+    if (!address || !canBookAddress(address)) return;
+    const pending = get().pendingOrderId;
+    if (pending) void cancelOrder(pending);
+    set({ addressId: id, pendingOrderId: null });
+    void get().refresh();
+  },
+  setWhen: (dateISO, windowId) => {
+    const pending = get().pendingOrderId;
+    if (pending) void cancelOrder(pending);
+    set({ dateISO, windowId, pendingOrderId: null });
+  },
+  setBags: (count) => {
+    const pending = get().pendingOrderId;
+    if (pending) void cancelOrder(pending);
+    set({
+      bagCount: Math.min(MAX_BAGS, Math.max(1, count)),
+      bagsMatchLast: false,
+      pendingOrderId: null,
+    });
+  },
+  setPendingOrderId: (pendingOrderId) => set({ pendingOrderId }),
+  refresh: async () => {
+    set({ load: "loading" });
+    const [addresses, lastBags, cards] = await Promise.all([
+      fetchAddresses(),
+      fetchLastBagCount(),
+      listSavedCards(),
+    ]);
+    if (addresses === null) {
+      set({ load: "error", addresses: [], card: null });
+      return;
+    }
+    const bookable = addresses.filter(canBookAddress);
+    const previous = get().addressId;
+    const addressId = bookable.some((a) => a.id === previous) ? previous : bookable[0]?.id ?? null;
+    const address = addresses.find((a) => a.id === addressId) ?? null;
+    let days: DayOption[] = [];
+    let slots: PickupSlot[] = [];
+    if (address) {
+      const loaded = await fetchPickupSlots(address.id);
+      slots = (loaded ?? []).filter((slot) => futureServiceDates([slot.serviceDate]).length === 1);
+      const dates = [...new Set(slots.map((slot) => slot.serviceDate))];
+      const routeId = slots?.find((slot) => slot.routeId)?.routeId ?? address.routeId ?? null;
+      let committed: Record<string, number> | null = null;
+      if (routeId && dates.length > 0) {
+        const rows = await Promise.all(dates.map(async (isoDate) => {
+          const bags = await committedBagsFor(routeId, isoDate);
+          return [isoDate, bags] as const;
+        }));
+        if (rows.some(([, bags]) => bags != null)) {
+          committed = {};
+          for (const [iso, bags] of rows) {
+            if (bags != null) committed[iso] = bags;
+          }
+        }
+      }
+      days = dates.map((isoDate) => ({
+        isoDate,
+        full: committed?.[isoDate] == null ? false : slotStatus(committed[isoDate]).full,
+      }));
+    }
+    const keptDate = get().dateISO;
+    const dateISO = keptDate && days.some((d) => d.isoDate === keptDate && !d.full) ? keptDate : firstOpen(days);
+    const windowId = get().windowId ?? PICKUP_WINDOWS[0].id;
+    const keptBags = get().bagCount;
+    const bagCount = keptBags ?? (lastBags != null ? Math.min(MAX_BAGS, lastBags) : null);
+    const card = cards?.find((c) => c.isDefault) ?? cards?.[0] ?? null;
+    set({
+      load: "ready",
+      addresses,
+      addressId,
+      dateISO,
+      windowId,
+      bagCount,
+      bagsMatchLast: bagCount != null && bagCount === lastBags,
+      days,
+      slots,
+      card,
+    });
+  },
+}));

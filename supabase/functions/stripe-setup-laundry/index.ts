@@ -1,5 +1,6 @@
 import { decideSetupIntent } from "../../../packages/utils/src/billing.ts";
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { setupView } from "../_shared/stripeView.ts";
 
@@ -20,8 +21,10 @@ Deno.serve(async (req) => {
 
     const { data: { user } } = await userClient(req).auth.getUser();
     if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
+    const pending = await refuseIfDeletionPending(user.id);
+    if (pending) return pending;
 
-      const { data: order } = await adminClient.from("orders")
+    const { data: order } = await adminClient.from("orders")
       .select("id, user_id, payment_status, paid, counted_at")
       .eq("id", orderId)
       .eq("user_id", user.id)

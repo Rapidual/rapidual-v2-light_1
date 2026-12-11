@@ -54,11 +54,11 @@ export default function Dispatch() {
         {!canAssign ? (
           <Text variant="caption" className="mb-4">You can see today's stops. Only an admin can assign them.</Text>
         ) : null}
-        {message ? <Text className="text-orange-400 text-sm mb-4">{message}</Text> : null}
+        {message ? <Text className="text-primary text-sm mb-4">{message}</Text> : null}
 
         <View className="flex-row gap-3 mb-5">
           <Card className="flex-1 items-center py-4">
-            <Text variant="title" className="text-orange-400">{todays.length}</Text>
+            <Text variant="title" className="text-primary">{todays.length}</Text>
             <Text variant="caption" className="mt-1">Stops</Text>
           </Card>
           <Card className="flex-1 items-center py-4">
@@ -66,7 +66,7 @@ export default function Dispatch() {
             <Text variant="caption" className="mt-1">Finished</Text>
           </Card>
           <Card className="flex-1 items-center py-4">
-            <Text variant="title" className={exceptions ? "text-orange-400" : ""}>{exceptions}</Text>
+            <Text variant="title" className={exceptions ? "text-primary" : ""}>{exceptions}</Text>
             <Text variant="caption" className="mt-1">Exceptions</Text>
           </Card>
         </View>
@@ -150,7 +150,7 @@ function DriverChoices({
   return (
     <View className="flex-row flex-wrap gap-2 mt-3">
       {drivers.map((driver) => (
-        <Pressable key={driver.id} onPress={() => onPick(driver.id)} className="flex-row items-center rounded-full bg-orange-500 px-3 py-2">
+        <Pressable key={driver.id} onPress={() => onPick(driver.id)} className="flex-row items-center rounded-full bg-primary px-3 py-2">
           <Ionicons name="person" size={14} color={colors.navy900} />
           <Text className="text-navy-900 text-xs font-bold ml-1">{driver.name}</Text>
         </Pressable>

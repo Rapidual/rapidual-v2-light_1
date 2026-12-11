@@ -67,21 +67,57 @@ function simulate(message: string): Promise<PayResult> {
   });
 }
 
+const CARD_UNAVAILABLE = "Couldn't save a card. This pickup isn't booked.";
+
+function sheetCanceled(error: { code?: string; message?: string } | undefined): boolean {
+  return error?.code === "Canceled" || /cancel/i.test(error?.message ?? "");
+}
+
 /**
- * Saves a card on the laundry order (SetupIntent). Nothing is charged here —
- * WashHQ counts the bags later and stripe-record-bag-count charges the ladder.
- * Simulates success in Expo Go or when Stripe is not configured.
+ * Attach a card already saved on the customer to this order, using the existing
+ * SetupIntent endpoints. Opens the PaymentSheet when the silent confirm fails.
+ * Never reports success unless the server confirms the saved payment method.
  */
+export async function saveKnownCard(orderId: string, paymentMethodId: string): Promise<PayResult> {
+  const setup = await invokeFunction("stripe-setup-laundry", { orderId });
+  if (setup.missing || isExpoGo) return { ok: false, message: CARD_UNAVAILABLE };
+  const secret = setup.data?.setupIntent;
+  const setupIntentId = setup.data?.setupIntentId;
+  if (!secret || !setupIntentId) return presentSavePaymentMethod(orderId);
+  try {
+    const Stripe = require("@stripe/stripe-react-native") as {
+      confirmSetupIntent: (
+        clientSecret: string,
+        params: { paymentMethodType: "Card"; paymentMethodData: { paymentMethodId: string } },
+      ) => Promise<{ error?: { code?: string; message?: string } }>;
+    };
+    const confirmed = await Stripe.confirmSetupIntent(secret, {
+      paymentMethodType: "Card",
+      paymentMethodData: { paymentMethodId },
+    });
+    if (confirmed.error) {
+      if (sheetCanceled(confirmed.error)) return { ok: false, message: "Card save was canceled." };
+      return presentSavePaymentMethod(orderId);
+    }
+  } catch {
+    return presentSavePaymentMethod(orderId);
+  }
+  const done = await invokeFunction("stripe-setup-laundry", { orderId, action: "confirm", setupIntentId });
+  if (done.missing || !done.data?.ok) {
+    return { ok: false, message: done.message || "Couldn't save the card for this pickup." };
+  }
+  return { ok: true, message: done.message || "Card saved. You'll be charged after we count the bags." };
+}
+
+/** SetupIntent + PaymentSheet. Success only after stripe-setup-laundry confirms the card. */
 export async function presentSavePaymentMethod(orderId?: string): Promise<PayResult> {
-  if (!orderId) return simulate("Card save simulated. You'll be charged after we count the bags.");
+  if (!orderId) return { ok: false, message: "Save the pickup before adding a card." };
 
   const setup = await invokeFunction("stripe-setup-laundry", { orderId });
   const setupIntent = setup.data?.setupIntent;
   const customerId = setup.data?.customer;
   const ephemeralKey = setup.data?.ephemeralKey;
-  if (setup.missing || isExpoGo) {
-    return simulate("Card save simulated (PaymentSheet needs a dev build + Stripe). You'll be charged after we count the bags.");
-  }
+  if (setup.missing || isExpoGo) return { ok: false, message: CARD_UNAVAILABLE };
   if (!setupIntent || !customerId || !ephemeralKey) {
     return { ok: false, message: setup.message || "Could not save a card for this pickup." };
   }
@@ -94,9 +130,13 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
       customerEphemeralKeySecret: ephemeralKey,
       merchantDisplayName: "Rapidual",
     });
-    if (init.error) return { ok: false, message: init.error.message };
+    if (init.error) {
+      return { ok: false, message: sheetCanceled(init.error) ? "Card save was canceled." : init.error.message };
+    }
     const res = await Stripe.presentPaymentSheet();
-    if (res.error) return { ok: false, message: res.error.message };
+    if (res.error) {
+      return { ok: false, message: sheetCanceled(res.error) ? "Card save was canceled." : res.error.message };
+    }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Could not save card." };
   }
@@ -106,8 +146,9 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
     action: "confirm",
     setupIntentId: setup.data?.setupIntentId,
   });
-  if (confirmed.missing) return simulate("Card save simulated. You'll be charged after we count the bags.");
-  if (!confirmed.data?.ok) return { ok: false, message: confirmed.message || "Could not save the card for this pickup." };
+  if (confirmed.missing || !confirmed.data?.ok) {
+    return { ok: false, message: confirmed.message || "Could not save the card for this pickup." };
+  }
   return { ok: true, message: confirmed.message || "Card saved. You'll be charged after we count the bags." };
 }
 
