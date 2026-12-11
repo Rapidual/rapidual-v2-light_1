@@ -67,7 +67,10 @@ def main() -> None:
             url,
             "create schema if not exists supabase_migrations; "
             "create table if not exists supabase_migrations.schema_migrations ("
-            "version text primary key, statements text[], name text)",
+            "version text primary key, statements text[], name text); "
+            "create schema if not exists vault; "
+            "create table if not exists vault.secrets (name text); "
+            "insert into vault.secrets (name) values ('push_dispatch_secret')"
         )
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
