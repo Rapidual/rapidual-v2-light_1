@@ -12,6 +12,7 @@ import {
   isRetryableQueryError,
   noteCaughtWebhookError,
   rpcMeansMigrationMissing,
+  laundrySetupMismatch,
   walletSetupRecordsMismatch,
 } from "../../../packages/utils/src/webhookFailure.ts";
 import {
@@ -154,7 +155,17 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
       return { ok: true, outcome: "ignored" };
     }
     if (!view.metadata.order_id) {
-      return rejectCharge(event.id, "setup_intent.succeeded", view, "setup", null, "Missing order id", null);
+      const mismatch = laundrySetupMismatch(view.metadata, lease, null, null);
+      return rejectCharge(
+        event.id,
+        "setup_intent.succeeded",
+        view,
+        "setup",
+        mismatch?.orderId ?? null,
+        mismatch?.reason ?? "Missing order id",
+        null,
+        mismatch?.lease ?? lease,
+      );
     }
     const expected = await loadSetup(view.metadata.order_id);
     const decision = decideSetupIntent(view, expected);
@@ -171,14 +182,21 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
       if (error) return { ok: false, retry: true };
       return { ok: true, outcome: "settled" };
     }
+    const mismatch = laundrySetupMismatch(
+      view.metadata,
+      lease,
+      expected?.orderId ?? view.metadata.order_id,
+      decision.action === "reject" ? decision.reason : "Order not found",
+    );
     return rejectCharge(
       event.id,
       "setup_intent.succeeded",
       view,
       "setup",
-      expected?.orderId ?? view.metadata.order_id,
-      decision.action === "reject" ? decision.reason : "Order not found",
+      mismatch?.orderId ?? null,
+      mismatch?.reason ?? "Order not found",
       null,
+      mismatch?.lease ?? lease,
     );
   }
 
@@ -293,7 +311,7 @@ async function settle(
   }
 
   if (kind === "cart") {
-    if (expected && expected.status === "pending_payment") {
+    if (expected && "status" in expected && expected.status === "pending_payment") {
       const { error } = await adminClient.from("retail_orders")
         .update({ status: "paid", stripe_payment_intent_id: view.id })
         .eq("id", expected.orderId)
@@ -464,33 +482,43 @@ async function loadPushCard(paymentMethodId: string): Promise<{ brand: string; l
 async function customerFor(userId: string): Promise<string | null> {
   const data = queryData(
     await adminClient.from("profiles").select("stripe_customer_id").eq("id", userId).maybeSingle(),
-  );
-  return (data?.stripe_customer_id as string | null) ?? null;
+  ) as { stripe_customer_id: string | null } | null;
+  return data?.stripe_customer_id ?? null;
 }
 
 async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrderPayment | null> {
   const order = queryData(await adminClient.from("orders").select(
     "id, user_id, amount_cents, stripe_payment_intent_id, stripe_tip_payment_intent_id, pending_tip_cents, paid, tip_cents, tip_status",
-  ).eq("id", orderId).maybeSingle());
+  ).eq("id", orderId).maybeSingle()) as {
+    id: string;
+    user_id: string;
+    amount_cents: number | null;
+    stripe_payment_intent_id: string | null;
+    stripe_tip_payment_intent_id: string | null;
+    pending_tip_cents: number;
+    paid: boolean;
+    tip_cents: number;
+    tip_status: string;
+  } | null;
   if (!order) return null;
-  const stripeCustomerId = await customerFor(order.user_id as string);
+  const stripeCustomerId = await customerFor(order.user_id);
   if (kind === "tip") {
-    const pending = order.pending_tip_cents as number;
-    const charged = order.tip_status === "charged" && (order.tip_cents as number) === pending && pending >= 50;
+    const pending = order.pending_tip_cents;
+    const charged = order.tip_status === "charged" && order.tip_cents === pending && pending >= 50;
     return {
-      orderId: order.id as string,
-      userId: order.user_id as string,
+      orderId: order.id,
+      userId: order.user_id,
       expectedAmountCents: pending,
-      paymentIntentId: (order.stripe_tip_payment_intent_id as string | null) ?? null,
+      paymentIntentId: order.stripe_tip_payment_intent_id,
       stripeCustomerId,
       alreadySettled: charged,
     };
   }
   return {
-    orderId: order.id as string,
-    userId: order.user_id as string,
-    expectedAmountCents: (order.amount_cents as number | null) ?? null,
-    paymentIntentId: (order.stripe_payment_intent_id as string | null) ?? null,
+    orderId: order.id,
+    userId: order.user_id,
+    expectedAmountCents: order.amount_cents,
+    paymentIntentId: order.stripe_payment_intent_id,
     stripeCustomerId,
     alreadySettled: order.paid === true,
   };
@@ -499,15 +527,21 @@ async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrder
 async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { status: string; blocked: boolean }) | null> {
   const order = queryData(await adminClient.from("retail_orders").select(
     "id, user_id, subtotal_cents, stripe_payment_intent_id, status",
-  ).eq("id", orderId).maybeSingle());
+  ).eq("id", orderId).maybeSingle()) as {
+    id: string;
+    user_id: string;
+    subtotal_cents: number;
+    stripe_payment_intent_id: string | null;
+    status: string;
+  } | null;
   if (!order) return null;
-  const status = order.status as string;
+  const status = order.status;
   return {
-    orderId: order.id as string,
-    userId: order.user_id as string,
-    expectedAmountCents: order.subtotal_cents as number,
-    paymentIntentId: (order.stripe_payment_intent_id as string | null) ?? null,
-    stripeCustomerId: await customerFor(order.user_id as string),
+    orderId: order.id,
+    userId: order.user_id,
+    expectedAmountCents: order.subtotal_cents,
+    paymentIntentId: order.stripe_payment_intent_id,
+    stripeCustomerId: await customerFor(order.user_id),
     alreadySettled: status !== "pending_payment",
     status,
     blocked: status === "canceled",
@@ -517,13 +551,18 @@ async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { st
 async function loadSetup(orderId: string) {
   const order = queryData(await adminClient.from("orders").select(
     "id, user_id, payment_status, paid",
-  ).eq("id", orderId).maybeSingle());
+  ).eq("id", orderId).maybeSingle()) as {
+    id: string;
+    user_id: string;
+    payment_status: string;
+    paid: boolean;
+  } | null;
   if (!order) return null;
   return {
-    orderId: order.id as string,
-    userId: order.user_id as string,
-    stripeCustomerId: await customerFor(order.user_id as string),
-    paymentStatus: order.payment_status as string,
+    orderId: order.id,
+    userId: order.user_id,
+    stripeCustomerId: await customerFor(order.user_id),
+    paymentStatus: order.payment_status,
     alreadyCharged: order.paid === true || order.payment_status === "charged",
   };
 }

@@ -4,6 +4,7 @@ import {
   MigrationNotAppliedError,
   noteCaughtWebhookError,
   rpcMeansMigrationMissing,
+  laundrySetupMismatch,
   walletSetupRecordsMismatch,
 } from "./webhookFailure";
 import { classifySucceededCharge } from "./webhookMismatch";
@@ -19,6 +20,37 @@ describe("wallet card save", () => {
     expect(walletSetupRecordsMismatch(undefined)).toBe(false);
     expect(walletSetupRecordsMismatch({ kind: "laundry_setup" })).toBe(true);
     expect(records).toEqual([]);
+  });
+
+  it("rejects a laundry setup with no order id and keeps the lease", () => {
+    expect(laundrySetupMismatch({ kind: "laundry_setup" }, "lease-setup", null, null)).toEqual({
+      orderId: null,
+      reason: "Missing order id",
+      lease: "lease-setup",
+    });
+  });
+
+  it("rejects a laundry setup for the wrong customer or a missing order and keeps the lease", () => {
+    expect(laundrySetupMismatch(
+      { kind: "laundry_setup", order_id: "ord_1" },
+      "lease-setup",
+      null,
+      "Order not found",
+    )).toEqual({
+      orderId: "ord_1",
+      reason: "Order not found",
+      lease: "lease-setup",
+    });
+    expect(laundrySetupMismatch(
+      { kind: "laundry_setup", order_id: "ord_1" },
+      "lease-setup",
+      "ord_1",
+      "SetupIntent customer does not match the profile",
+    )).toEqual({
+      orderId: "ord_1",
+      reason: "SetupIntent customer does not match the profile",
+      lease: "lease-setup",
+    });
   });
 });
 

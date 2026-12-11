@@ -90,6 +90,11 @@ begin
 end;
 $$;
 
+revoke all on function public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text)
+  from public, anon, authenticated;
+grant execute on function public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text)
+  to service_role;
+
 create or replace function public.complete_stripe_event(
   p_id text,
   p_lease uuid,

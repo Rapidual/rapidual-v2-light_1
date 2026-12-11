@@ -1,7 +1,7 @@
 -- Applies the 0027 rollback. Mirrored by 0027_rollback_body.sqlinc.
 
 begin;
-select plan(4);
+select plan(5);
 
 \ir 0027_rollback_body.sqlinc
 
@@ -14,6 +14,13 @@ select ok(
 select ok(
   position('set acknowledged_at = now()' in pg_get_functiondef('public.requeue_stripe_event(text,text)'::regprocedure)) > 0,
   'rollback restores requeue acknowledging the mismatch row'
+);
+select ok(
+  not has_function_privilege('public', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)', 'execute')
+    and not has_function_privilege('anon', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)', 'execute')
+    and not has_function_privilege('authenticated', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)', 'execute')
+    and has_function_privilege('service_role', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)', 'execute'),
+  'rollback does not leave the restored mismatch function executable by anon'
 );
 
 select * from finish();

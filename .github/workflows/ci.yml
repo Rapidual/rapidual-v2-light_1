@@ -51,6 +51,21 @@ jobs:
         env:
           DENO_NO_PACKAGE_JSON: "1"
         run: deno test --config supabase/functions/deno.json --no-lock supabase/functions/_shared/pushPlan.deno.ts
+      - name: Typecheck every edge function
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: |
+          set -euo pipefail
+          found=0
+          for entry in supabase/functions/*/index.ts; do
+            found=$((found + 1))
+            echo "deno check ${entry}"
+            deno check --config supabase/functions/deno.json --no-lock "$entry"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "no edge function entries found" >&2
+            exit 1
+          fi
       - name: Bundle every edge function
         env:
           DENO_NO_PACKAGE_JSON: "1"
@@ -130,6 +145,10 @@ jobs:
                if position('set acknowledged_at = now()' in pg_get_functiondef('public.requeue_stripe_event(text,text)'::regprocedure)) > 0 then
                  raise exception 're-applying 0013 made requeue acknowledge the mismatch again';
                end if;
+               if position('p_outcome = ''settled''' in pg_get_functiondef('public.complete_stripe_event(text,uuid,text)'::regprocedure)) = 0
+                  or position('lease = p_lease' in pg_get_functiondef('public.complete_stripe_event(text,uuid,text)'::regprocedure)) = 0 then
+                 raise exception 're-applying 0013 undid complete_stripe_event';
+               end if;
              end \$\$;"
       - name: Rollback copy matches
         run: |
@@ -139,7 +158,7 @@ jobs:
           diff -u supabase/rollbacks/0016_laundry_payment_ledger.sql supabase/tests/0016_rollback_body.sqlinc
           diff -u supabase/rollbacks/0017_push_outbox.sql supabase/tests/0017_rollback_body.sqlinc
           diff -u supabase/rollbacks/0027_requeue_mismatch_reopen.sql supabase/tests/0027_rollback_body.sqlinc
-      - name: pgTAP
+      - name: Full pgTAP on this merged stack
         run: supabase test db --local
       - name: Overlapping claim race
         run: bash supabase/tests/race-claims.sh

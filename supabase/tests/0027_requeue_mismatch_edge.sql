@@ -2,7 +2,7 @@
 -- ignored and null outcomes do not acknowledge. The first mismatch detail stays.
 
 begin;
-select plan(58);
+select plan(74);
 set local client_min_messages = warning;
 
 select is((public.claim_stripe_event('e1', 'payment_intent.succeeded')->>'outcome'), 'claimed', 'E1 claim');
@@ -116,6 +116,45 @@ select is((public.record_stripe_mismatch(
 )->>'duplicate'), 'true', 'stale A record after settle is a no-op');
 select is((select seen_count from private.backend_errors where stripe_event_id = 'e_stale'), 1, 'stale A does not bump the count');
 select ok((select acknowledged_at is not null from private.backend_errors where stripe_event_id = 'e_stale'), 'stale A does not reopen the settled row');
+
+-- N7: a null lease while the event is processing writes nothing.
+select is((public.claim_stripe_event('n7', 'payment_intent.succeeded')->>'outcome'), 'claimed', 'N7 claim');
+select is((public.record_stripe_mismatch(
+  'n7', 'payment_intent.succeeded', 'pi_n7', 'ord_n7', 'bags',
+  'Charge amount does not match the order', 1800, 1552, 1552, 'usd', 'cus_x', null
+)->>'recorded'), 'false', 'N7 a null lease is not accepted');
+select is((select count(*)::int from private.backend_errors where stripe_event_id = 'n7'), 0, 'N7 no row');
+
+-- N1: the same lease cannot reopen once the event has left processing.
+select is((public.claim_stripe_event('n1', 'payment_intent.succeeded')->>'outcome'), 'claimed', 'N1 claim');
+select is((public.record_stripe_mismatch(
+  'n1', 'payment_intent.succeeded', 'pi_n1', 'ord_n1', 'bags',
+  'Charge amount does not match the order', 1800, 1552, 1552, 'usd', 'cus_x',
+  (select lease from public.stripe_events where id = 'n1')
+)->>'recorded'), 'true', 'N1 recorded');
+select is(public.complete_stripe_event('n1', (select lease from public.stripe_events where id = 'n1'), 'mismatch'), true, 'N1 stored');
+select is((public.record_stripe_mismatch(
+  'n1', 'payment_intent.succeeded', 'pi_n1', 'ord_n1', 'tip',
+  'PaymentIntent does not match the one stored for this order', 1800, 2500, 2500, 'usd', 'cus_x',
+  (select lease from public.stripe_events where id = 'n1')
+)->>'duplicate'), 'true', 'N1 a replay while mismatch is a no-op');
+select is((select seen_count from private.backend_errors where stripe_event_id = 'n1'), 1, 'N1 the status guard keeps the count');
+
+-- N2 and M8: B holds processing. A's lease cannot record or complete.
+select is(public.requeue_stripe_event('n1', 'ada'), true, 'N2 requeue');
+select is((public.claim_stripe_event('n1', 'payment_intent.succeeded')->>'outcome'), 'claimed', 'N2 A claims');
+create temp table n2a as select lease as a from public.stripe_events where id = 'n1';
+update public.stripe_events set updated_at = now() - interval '3 minutes' where id = 'n1';
+select is((public.claim_stripe_event('n1', 'payment_intent.succeeded')->>'outcome'), 'claimed', 'N2 B claims');
+select is((public.record_stripe_mismatch(
+  'n1', 'payment_intent.succeeded', 'pi_n1', 'ord_n1', 'bags',
+  'later amount', 1800, 9999, 9999, 'usd', 'cus_x',
+  (select a from n2a)
+)->>'duplicate'), 'true', 'N2 the previous lease cannot record');
+select is((select seen_count from private.backend_errors where stripe_event_id = 'n1'), 1, 'N2 the lease guard keeps the count');
+select is(public.complete_stripe_event('n1', (select a from n2a), 'settled'), false, 'M8 a stale lease cannot complete');
+select is((select status from public.stripe_events where id = 'n1'), 'processing', 'M8 the event stays processing');
+select ok((select acknowledged_at is null from private.backend_errors where stripe_event_id = 'n1'), 'M8 a stale complete does not acknowledge');
 
 select is(public.complete_stripe_event('e_stale', (select a from stale_a), 'settled'), false, 'a stale lease cannot settle');
 select ok(

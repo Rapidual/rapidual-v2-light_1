@@ -93,7 +93,12 @@ Deno.serve(async (req) => {
     if (claim.code === "in_flight" && claim.payment_intent_id) {
       const loaded = await loadIntent(claim.payment_intent_id);
       if (!loaded) return fail("network", 503);
-      existing = loaded;
+      existing = {
+        id: loaded.id,
+        status: loaded.status,
+        amount: loaded.amount,
+        clientSecret: loaded.client_secret,
+      };
     }
 
     const { data: order } = await adminClient.from("orders").select(
