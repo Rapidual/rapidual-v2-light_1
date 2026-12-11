@@ -55,6 +55,8 @@ const mockManifest: DriverManifest = {
 
 const mockOps = {
   manifest: mockManifest,
+  world: { stops: [], bags: [] },
+  userId: "driver-1",
   hydrate: () => undefined,
   live: false,
   sample: false,
@@ -70,6 +72,7 @@ jest.mock("@/store/manifest", () => ({
 
 jest.mock("@/lib/location", () => ({
   useDriverPosition: () => null,
+  setActiveRoutes: () => undefined,
   startBackgroundLocation: async () => false,
   stopBackgroundLocation: async () => undefined,
 }));
