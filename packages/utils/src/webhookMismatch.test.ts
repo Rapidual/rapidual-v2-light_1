@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { ExpectedOrderPayment, StripeChargeView } from "./billing";
-import { classifySucceededCharge } from "./webhookMismatch";
+import {
+  autoAckNote,
+  canceledRetailRefundKey,
+  classifySucceededCharge,
+  applyRetrievedRefund,
+  existingCanceledRefund,
+  isChargeAlreadyRefunded,
+  isRefundPermissionError,
+  normalizeRefundStatus,
+  refundCanceledRetailCharge,
+  shouldRefundCanceledRetail,
+} from "./webhookMismatch";
 
 function view(overrides: Partial<StripeChargeView> = {}): StripeChargeView {
   return {
@@ -127,5 +138,109 @@ describe("classifySucceededCharge", () => {
       expected: expected(),
     });
     expect(result).toMatchObject({ action: "mismatch", kind: "unknown", reason: "Unknown payment kind" });
+  });
+
+  it("records a mismatch when a paid cart charge arrives for a canceled order", () => {
+    const result = classifySucceededCharge({
+      kind: "cart",
+      orderId: "ord_1",
+      view: view({ id: "pi_captured", metadata: { kind: "cart", retail_order_id: "ord_1", user_id: "user_1" } }),
+      expected: { ...expected(), blocked: true },
+    });
+    expect(result).toMatchObject({ action: "mismatch", reason: "Retail order is canceled" });
+    expect(shouldRefundCanceledRetail(result.kind, result.reason)).toBe(true);
+    expect(canceledRetailRefundKey("pi_captured")).toBe("refund-canceled:pi_captured");
+  });
+});
+
+describe("refundCanceledRetailCharge", () => {
+  it("issues one full refund when two webhooks race", async () => {
+    const stored = new Map<string, { id: string }>();
+    let creates = 0;
+    const createRefund = (idempotencyKey: string) => {
+      const existing = stored.get(idempotencyKey);
+      if (existing) return Promise.resolve(existing);
+      creates += 1;
+      const refund = { id: "re_once", status: "succeeded" };
+      stored.set(idempotencyKey, refund);
+      return Promise.resolve(refund);
+    };
+    const [first, second] = await Promise.all([
+      refundCanceledRetailCharge(createRefund, "pi_captured"),
+      refundCanceledRetailCharge(createRefund, "pi_captured"),
+    ]);
+    expect(first).toEqual({ id: "re_once", status: "succeeded", amount: null });
+    expect(second.id).toBe(first.id);
+    expect(creates).toBe(1);
+    expect(stored.size).toBe(1);
+    expect(autoAckNote(first.id)).toBe("auto: refund succeeded re_once");
+  });
+
+  it("treats an already-refunded charge as the existing refund", () => {
+    const already = Object.assign(new Error("Charge ch_1 has already been refunded"), { code: "charge_already_refunded" });
+    expect(isChargeAlreadyRefunded(already)).toBe(true);
+    expect(isChargeAlreadyRefunded(new Error("network down"))).toBe(false);
+    expect(existingCanceledRefund([{ id: "re_old", status: "succeeded" }])).toEqual({
+      id: "re_old",
+      status: "succeeded",
+      amount: null,
+    });
+    expect(existingCanceledRefund([])).toBeNull();
+    expect(normalizeRefundStatus("pending")).toBe("pending");
+    expect(normalizeRefundStatus("canceled")).toBe("failed");
+  });
+
+  it("uses the retrieved refund, not the event snapshot", () => {
+    const failedNow = applyRetrievedRefund({
+      eventStatus: "succeeded",
+      retrieved: {
+        status: "failed",
+        amount: 500,
+        metadata: { rapidual_auto_refund: "canceled-order", rapidual_kind: "cart", rapidual_captured_cents: "500" },
+      },
+      capturedCents: 500,
+    });
+    expect(failedNow.ack).toBe(false);
+    expect(failedNow.status).toBe("failed");
+    expect(failedNow.retry).toBe(false);
+
+    const partial = applyRetrievedRefund({
+      eventStatus: "succeeded",
+      retrieved: {
+        status: "succeeded",
+        amount: 100,
+        metadata: { rapidual_auto_refund: "canceled-order", rapidual_kind: "cart", rapidual_captured_cents: "500" },
+      },
+      capturedCents: 500,
+    });
+    expect(partial.ack).toBe(false);
+
+    const goodwill = applyRetrievedRefund({
+      eventStatus: "succeeded",
+      retrieved: { status: "succeeded", amount: 100, metadata: {} },
+      capturedCents: 500,
+    });
+    expect(goodwill.ours).toBe(false);
+    expect(goodwill.ack).toBe(false);
+
+    const full = applyRetrievedRefund({
+      eventStatus: "failed",
+      retrieved: {
+        status: "succeeded",
+        amount: 500,
+        metadata: { rapidual_auto_refund: "canceled-order", rapidual_kind: "cart", rapidual_captured_cents: "500" },
+      },
+      capturedCents: 500,
+    });
+    expect(full.ack).toBe(true);
+    expect(full.status).toBe("succeeded");
+
+    expect(applyRetrievedRefund({ eventStatus: "succeeded", retrieved: null, capturedCents: 500 }).retry).toBe(true);
+  });
+
+  it("recognizes a restricted key that cannot write refunds", () => {
+    expect(isRefundPermissionError(Object.assign(new Error("no"), { code: "more_permissions_required" }))).toBe(true);
+    expect(isRefundPermissionError(new Error("This API key does not have the required refunds:write permission"))).toBe(true);
+    expect(isRefundPermissionError(new Error("card declined"))).toBe(false);
   });
 });

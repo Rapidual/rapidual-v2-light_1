@@ -4,7 +4,18 @@ import {
   chargeRejectWasRecorded,
   type ChargeRejectInput,
 } from "../../../packages/utils/src/chargeReject.ts";
-import { classifySucceededCharge } from "../../../packages/utils/src/webhookMismatch.ts";
+import {
+  applyRetrievedRefund,
+  classifySucceededCharge,
+  existingCanceledRefund,
+  isChargeAlreadyRefunded,
+  isRefundPermissionError,
+  refundCanceledRetailCharge,
+  refundKind,
+  shouldRefundCanceledRetail,
+  AUTO_REFUND_METADATA,
+  type CanceledRetailRefund,
+} from "../../../packages/utils/src/webhookMismatch.ts";
 import {
   MigrationNotAppliedError,
   isRetryableQueryError,
@@ -124,7 +135,7 @@ function jsonDelivery(
   });
 }
 
-async function applyEventLogged(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult> {
+async function applyEventLogged(event: { id: string; type: string; created?: number; data: { object: unknown } }): Promise<HandlerResult> {
   try {
     return await applyEvent(event);
   } catch (error) {
@@ -140,7 +151,7 @@ async function applyEventLogged(event: { id: string; type: string; data: { objec
   }
 }
 
-async function applyEvent(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult> {
+async function applyEvent(event: { id: string; type: string; created?: number; data: { object: unknown } }): Promise<HandlerResult> {
   if (event.type === "setup_intent.succeeded") {
     const si = event.data.object as {
       id: string; status: string; customer: unknown; payment_method: unknown;
@@ -187,6 +198,14 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
     return { ok: failed.applied };
   }
 
+  if (
+    event.type === "refund.failed"
+    || event.type === "refund.updated"
+    || event.type === "charge.refund.updated"
+  ) {
+    return applyRefundEvent(event.type, event.data.object, event.created);
+  }
+
   if (event.type === "payment_intent.succeeded") {
     const pi = event.data.object as {
       id: string; amount: number; amount_received?: number | null; currency: string;
@@ -219,7 +238,7 @@ async function settle(
       : null;
   const classified = classifySucceededCharge({ kind, orderId, view, expected });
   if (classified.action === "mismatch") {
-    return rejectCharge(
+    const rejected = await rejectCharge(
       eventId,
       "payment_intent.succeeded",
       view,
@@ -228,6 +247,15 @@ async function settle(
       classified.reason ?? "Charge rejected",
       classified.expectedAmountCents,
     );
+    if (rejected.outcome === "mismatch" && shouldRefundCanceledRetail(classified.kind, classified.reason)) {
+      const refunded = await refundCanceledRetailOrder(
+        view.id,
+        classified.kind,
+        view.amountReceived ?? view.amount ?? null,
+      );
+      if (!refunded) return { ok: false, retry: true };
+    }
+    return rejected;
   }
   if (classified.action === "already_settled") return { ok: true, outcome: "settled" };
 
@@ -287,6 +315,187 @@ async function settle(
     tip_charged_at: new Date().toISOString(),
   }).eq("id", expected.orderId).eq("stripe_tip_payment_intent_id", view.id).neq("tip_status", "charged");
   if (error) return { ok: false, retry: true };
+  return { ok: true, outcome: "settled" };
+}
+
+function refundIntentId(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (value && typeof value === "object" && "id" in value && typeof (value as { id: unknown }).id === "string") {
+    const id = (value as { id: string }).id.trim();
+    return id.length > 0 ? id : null;
+  }
+  return null;
+}
+
+async function rememberRefund(
+  paymentIntentId: string,
+  refundId: string | null,
+  status: "pending" | "succeeded" | "failed",
+  detail: string | null,
+  kind: string,
+  amount: number | null,
+  captured: number | null,
+  ours: boolean,
+  eventAt: string | null = null,
+): Promise<boolean> {
+  const noted = await adminClient.rpc("note_canceled_retail_refund", {
+    p_intent: paymentIntentId,
+    p_refund_id: refundId,
+    p_status: status,
+    p_detail: detail,
+    p_kind: refundKind(kind),
+    p_amount: amount,
+    p_captured: captured,
+    p_ours: ours,
+    ...(eventAt ? { p_event_at: eventAt } : {}),
+  });
+  if (noted.error) {
+    console.error("canceled retail refund was not recorded", paymentIntentId, noted.error);
+    return false;
+  }
+  return true;
+}
+
+async function refundCanceledRetailOrder(
+  paymentIntentId: string,
+  kind: string,
+  capturedCents: number | null,
+): Promise<boolean> {
+  let refund: CanceledRetailRefund;
+  try {
+    refund = await refundCanceledRetailCharge(
+      (idempotencyKey) => stripe.refunds.create(
+        {
+          payment_intent: paymentIntentId,
+          metadata: {
+            rapidual_auto_refund: AUTO_REFUND_METADATA,
+            rapidual_kind: refundKind(kind),
+            rapidual_captured_cents: capturedCents == null ? "" : String(capturedCents),
+          },
+        },
+        { idempotencyKey },
+      ),
+      paymentIntentId,
+    );
+  } catch (error) {
+    if (isRefundPermissionError(error)) {
+      const noted = await adminClient.rpc("note_refund_permission_error", { p_intent: paymentIntentId });
+      if (noted.error) {
+        console.error("refund permission error was not recorded", paymentIntentId, noted.error);
+      }
+      return false;
+    }
+    if (isChargeAlreadyRefunded(error)) {
+      try {
+        const listed = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 10 });
+        const existing = existingCanceledRefund(listed.data);
+        if (!existing) {
+          await rememberRefund(paymentIntentId, null, "failed", "charge already refunded but no refund was found", kind, null, capturedCents, true);
+          return false;
+        }
+        const full = existing.amount != null && capturedCents != null && existing.amount === capturedCents;
+        return rememberRefund(
+          paymentIntentId,
+          existing.id,
+          existing.status,
+          null,
+          kind,
+          existing.amount,
+          capturedCents,
+          full,
+        );
+      } catch (lookupError) {
+        console.error("existing refund lookup failed", paymentIntentId, lookupError);
+        await rememberRefund(paymentIntentId, null, "failed", "could not look up the existing refund", kind, null, capturedCents, true);
+        return false;
+      }
+    }
+    const detail = error instanceof Error ? error.message : "refund failed";
+    console.error("canceled retail refund failed", paymentIntentId, error);
+    await rememberRefund(paymentIntentId, null, "failed", detail, kind, null, capturedCents, true);
+    return false;
+  }
+  return rememberRefund(paymentIntentId, refund.id, refund.status, null, kind, refund.amount, capturedCents, true);
+}
+
+async function applyRefundEvent(eventType: string, object: unknown, eventCreated?: number): Promise<HandlerResult> {
+  const refund = object && typeof object === "object" ? object as {
+    id?: unknown;
+    status?: unknown;
+    payment_intent?: unknown;
+    failure_reason?: unknown;
+  } : {};
+  const paymentIntentId = refundIntentId(refund.payment_intent);
+  const refundId = typeof refund.id === "string" ? refund.id : null;
+  if (!paymentIntentId || !refundId) return { ok: true, outcome: "ignored" };
+  const eventStatus = typeof refund.status === "string" ? refund.status : null;
+  let retrieved: {
+    status?: string | null;
+    amount?: number | null;
+    metadata?: Record<string, string> | null;
+    payment_intent?: unknown;
+    failure_reason?: string | null;
+  };
+  try {
+    retrieved = await stripe.refunds.retrieve(refundId);
+  } catch (error) {
+    console.error("refund retrieve failed", refundId, error);
+    try {
+      await adminClient.rpc("note_refund_retrieve_failure", {
+        p_intent: paymentIntentId,
+        p_refund: refundId,
+        p_message: "refund retrieve failed",
+      });
+    } catch (recordError) {
+      console.error("refund retrieve failure was not recorded", refundId, recordError);
+    }
+    return { ok: false, retry: true };
+  }
+  let captured: number | null = null;
+  const metaCaptured = Number(retrieved.metadata?.rapidual_captured_cents);
+  if (Number.isFinite(metaCaptured) && metaCaptured > 0) captured = metaCaptured;
+  let kind = retrieved.metadata?.rapidual_kind ?? "";
+  if (captured == null || (kind !== "bags" && kind !== "tip" && kind !== "cart")) {
+    try {
+      const intentId = refundIntentId(retrieved.payment_intent) ?? paymentIntentId;
+      const payment = await stripe.paymentIntents.retrieve(intentId);
+      if (captured == null) captured = payment.amount_received || payment.amount || null;
+      if (kind !== "bags" && kind !== "tip" && kind !== "cart") kind = payment.metadata?.kind ?? "cart";
+    } catch (error) {
+      console.error("refund payment retrieve failed", paymentIntentId, error);
+      try {
+        await adminClient.rpc("note_refund_retrieve_failure", {
+          p_intent: paymentIntentId,
+          p_refund: refundId,
+          p_message: "refund payment retrieve failed",
+        });
+      } catch (recordError) {
+        console.error("refund payment retrieve failure was not recorded", refundId, recordError);
+      }
+      return { ok: false, retry: true };
+    }
+  }
+  const decision = applyRetrievedRefund({
+    eventStatus,
+    retrieved: { ...retrieved, metadata: { ...retrieved.metadata, rapidual_kind: kind } },
+    capturedCents: captured,
+  });
+  if (decision.retry) return { ok: false, retry: true };
+  const detail = typeof retrieved.failure_reason === "string"
+    ? retrieved.failure_reason
+    : typeof refund.failure_reason === "string" ? refund.failure_reason : null;
+  const noted = await rememberRefund(
+    paymentIntentId,
+    refundId,
+    decision.status,
+    detail,
+    decision.kind,
+    decision.amount,
+    decision.captured,
+    decision.ours,
+    typeof eventCreated === "number" ? new Date(eventCreated * 1000).toISOString() : null,
+  );
+  if (!noted) return { ok: false, retry: true };
   return { ok: true, outcome: "settled" };
 }
 

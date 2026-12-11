@@ -15,3 +15,7 @@ The function records the operator on an acknowledged `backend_errors` row and se
 ## Cart checkout compat path (0014)
 
 `REQUIRE_CHECKOUT_ATTEMPT_ID` is read on every request. `1` or `true` requires a client UUID. `0`, `false`, or unset derives `drv:<sha256>`. Any other value is logged, written to `private.backend_errors`, and checkout returns 500. The derived path is removed on 2027-02-01.
+
+## Abandoned cart sweep breaker
+
+The give-up breaker does not trip on a one-order pass. It needs at least two retrieves, and more than half of them `resource_missing`, or a failed account probe. The probe calls `balance.retrieve`. A key without `balance:read` fails that call and give-ups stay disabled. A key from another Stripe account passes the probe, because the call succeeds for that account. Set `STRIPE_ACCOUNT_ID` to the expected `acct_...` id so a key for a different account fails the probe. A skipped pass writes one open `abandoned cart sweep skipped give-up` row; further skips do not add another while that row is open.
