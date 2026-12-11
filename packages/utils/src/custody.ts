@@ -124,9 +124,11 @@ export interface StopRow {
   retailOrderId: string | null;
   customerName: string;
   address: string;
-  /** Null when the stop has no geocoded point. Never substitute a depot coordinate. */
+  /** Null when the stop has no confirmed coordinates. */
   lat: number | null;
   lng: number | null;
+  /** stops.coord_source. legacy_default is not a routable point. */
+  coordSource?: string | null;
   expectedBagCount?: number;
   parcelCount?: number;
   partner?: string;

@@ -212,7 +212,7 @@ function openPath(router: { push: (href: Href) => void }, path: string): void {
   router.push(path as Href);
 }
 
-/** Registers after a real sign-in. No session means there is no user row to attach a token to. */
+/** Registers after a real sign-in. */
 export function usePushRegistration(): void {
   const userId = useSession((s) => s.session?.user.id ?? null);
   const router = useRouter();

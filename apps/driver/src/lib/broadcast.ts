@@ -9,7 +9,7 @@ import { supabase } from "./supabase";
  * channel. Only the assigned driver can send. Customers on that route subscribe
  * from the tracking screen.
  */
-export function useDriverBroadcast(routeIds: readonly string[], payload: DriverLocationPayload) {
+export function useDriverBroadcast(routeIds: readonly string[], payload: DriverLocationPayload | null) {
   const key = routeIds.join("\n");
   const channelsRef = useRef<RealtimeChannel[]>([]);
   const subscribedRef = useRef<Set<RealtimeChannel>>(new Set());
@@ -38,6 +38,7 @@ export function useDriverBroadcast(routeIds: readonly string[], payload: DriverL
             return;
           }
           subscribedRef.current.add(ch);
+          if (!payloadRef.current) return;
           void ch.send({
             type: "broadcast",
             event: DRIVER_LOCATION_EVENT,
@@ -61,9 +62,10 @@ export function useDriverBroadcast(routeIds: readonly string[], payload: DriverL
   }, [key]);
 
   useEffect(() => {
+    if (!payload) return;
     for (const ch of channelsRef.current) {
       if (!subscribedRef.current.has(ch)) continue;
       void ch.send({ type: "broadcast", event: DRIVER_LOCATION_EVENT, payload });
     }
-  }, [payload.lat, payload.lng, payload.etaMinutes, payload.stage]);
+  }, [payload?.lat, payload?.lng, payload?.etaMinutes, payload?.stage]);
 }

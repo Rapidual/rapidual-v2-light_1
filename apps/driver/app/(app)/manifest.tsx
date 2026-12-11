@@ -11,12 +11,13 @@ import { useManifest } from "@/store/manifest";
 import { signOut } from "@/lib/auth";
 import { DeskBar } from "@/components/DeskBar";
 import { ManifestMap } from "@/components/map/ManifestMap";
+import { hasCoords } from "@/components/map/projection";
+import { UnverifiedLocation } from "@/components/UnverifiedLocation";
 import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
 import { useDriverPosition, setActiveRoutes, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
-import { hasCoords } from "@/lib/coords";
-import { loadWashHq, type WashHqLoad } from "@/data/depot";
 import { ocToday } from "@/lib/ocDate";
+import { loadWashHq, type WashHqLoad } from "@/data/depot";
 
 const PARCEL_BLUE = "#85B7EB";
 
@@ -78,9 +79,14 @@ export default function Manifest() {
   const laundry = stops.filter((s) => !isRetailKind(s.kind)).length;
   const parcels = stops.filter((s) => isRetailKind(s.kind)).length;
 
-  const active = stops.find((s) => s.status === "active");
-  const geocoded = stops.filter(hasCoords);
+  const located = stops.filter(hasCoords);
+  const lastDone = [...located].reverse().find((s) => s.status === "done");
+  const active = located.find((s) => s.status === "active") ?? located[0];
+  const simulated = lastDone && active && lastDone.id !== active.id
+    ? { lat: (active.lat + lastDone.lat) / 2, lng: (active.lng + lastDone.lng) / 2 }
+    : active ?? null;
   const livePos = useDriverPosition();
+  const driver = livePos ?? simulated;
   const [depot, setDepot] = useState<WashHqLoad | null>(null);
   useEffect(() => {
     void loadWashHq().then(setDepot);
@@ -110,12 +116,13 @@ export default function Manifest() {
   const remaining = useMemo(() => planRemaining(manifest, livePos), [manifest, livePos]);
   const finishIso = remaining ? new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString() : null;
 
-  useDriverBroadcast(routeIds, {
-    lat: livePos?.lat ?? 0,
-    lng: livePos?.lng ?? 0,
+  // Publish only a live fix or a midpoint of real stops. A missing coordinate is not a pin.
+  useDriverBroadcast(routeIds, driver ? {
+    lat: driver.lat,
+    lng: driver.lng,
     etaMinutes: remaining?.durationMinutes ?? 0,
-    stage: active?.stage,
-  });
+    stage: stops.find((s) => s.status === "active")?.stage,
+  } : null);
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
@@ -160,17 +167,21 @@ export default function Manifest() {
             </Text>
           </Card>
         ) : null}
-        {geocoded.length === 0 ? (
+        {stops.length === 0 ? (
           <Card className="mb-4">
-            <Text variant="heading">{stops.length === 0 ? "No stops assigned today" : "No mapped stops"}</Text>
-            <Text variant="caption" className="mt-2">
-              {stops.length === 0
-                ? "An admin places laundry pickups, returns, store pickups, and drop-offs on your route."
-                : "These stops don't have coordinates yet."}
-            </Text>
+            <Text variant="heading">No stops assigned today</Text>
+            <Text variant="caption" className="mt-2">An admin places laundry pickups, returns, store pickups, and drop-offs on your route.</Text>
           </Card>
+        ) : driver ? (
+          <ManifestMap stops={stops} driver={driver} height={210} />
         ) : (
-          <ManifestMap stops={geocoded} driver={livePos} height={210} />
+          <Card className="mb-4" testID="address-only-route">
+            <Text variant="heading">No map pin yet</Text>
+            <Text variant="caption" className="mt-2">These stops have an address and no coordinates, so they stay off the map.</Text>
+            {stops.map((s) => (
+              <Text key={s.id} variant="caption" className="mt-2">{s.customerName} · {s.address}</Text>
+            ))}
+          </Card>
         )}
 
         <Card elevated className="mt-4">
@@ -257,6 +268,7 @@ export default function Manifest() {
                     <View className="flex-1 ml-3">
                       <Text variant="heading" className="text-sm">{m.text}</Text>
                       <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
+                      <View className="mt-1"><UnverifiedLocation stop={s} /></View>
                     </View>
                     {s.exception ? (
                       <View className="flex-row items-center">
