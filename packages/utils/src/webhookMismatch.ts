@@ -93,6 +93,72 @@ export type CanceledRefundStatus = "pending" | "succeeded" | "failed";
 export interface CanceledRetailRefund {
   id: string;
   status: CanceledRefundStatus;
+  amount: number | null;
+}
+
+/** Metadata written on the refund our cancel path creates. */
+export const AUTO_REFUND_METADATA = "canceled-order";
+
+export function refundKind(kind: string | null | undefined): "bags" | "tip" | "cart" {
+  if (kind === "bags" || kind === "tip" || kind === "cart") return kind;
+  return "cart";
+}
+
+export function canceledRefundFailedMessage(kind: string): string {
+  if (kind === "bags") return "canceled laundry refund failed";
+  if (kind === "tip") return "canceled tip refund failed";
+  return "canceled retail refund failed";
+}
+
+export interface RetrievedRefundSnapshot {
+  status?: string | null;
+  amount?: number | null;
+  metadata?: Record<string, string> | null;
+}
+
+/**
+ * The event snapshot is ignored. Status, amount, and ownership come from the
+ * refund Stripe returned on retrieve. A missing retrieve is a retry.
+ */
+export function applyRetrievedRefund(input: {
+  eventStatus: string | null;
+  retrieved: RetrievedRefundSnapshot | null;
+  capturedCents: number | null;
+}): {
+  retry: boolean;
+  status: CanceledRefundStatus;
+  ours: boolean;
+  ack: boolean;
+  kind: "bags" | "tip" | "cart";
+  amount: number | null;
+  captured: number | null;
+} {
+  if (!input.retrieved) {
+    return {
+      retry: true,
+      status: "pending",
+      ours: false,
+      ack: false,
+      kind: "cart",
+      amount: null,
+      captured: input.capturedCents,
+    };
+  }
+  const status = normalizeRefundStatus(input.retrieved.status);
+  const ours = input.retrieved.metadata?.rapidual_auto_refund === AUTO_REFUND_METADATA;
+  const kind = refundKind(input.retrieved.metadata?.rapidual_kind);
+  const amount = typeof input.retrieved.amount === "number" ? input.retrieved.amount : null;
+  const capturedFromMeta = Number(input.retrieved.metadata?.rapidual_captured_cents);
+  const captured = Number.isFinite(capturedFromMeta) && capturedFromMeta > 0
+    ? capturedFromMeta
+    : input.capturedCents;
+  const ack = ours
+    && status === "succeeded"
+    && amount != null
+    && captured != null
+    && amount === captured
+    && amount > 0;
+  return { retry: false, status, ours, ack, kind, amount, captured };
 }
 
 /** pending stays open. succeeded is the auto-ack. failed and canceled alert. */
@@ -137,18 +203,26 @@ export function isRefundPermissionError(error: unknown): boolean {
  * Stripe idempotency key, so a racing webhook does not refund twice.
  */
 export async function refundCanceledRetailCharge(
-  createRefund: (idempotencyKey: string) => Promise<{ id: string; status?: string | null }>,
+  createRefund: (idempotencyKey: string) => Promise<{ id: string; status?: string | null; amount?: number | null }>,
   paymentIntentId: string,
 ): Promise<CanceledRetailRefund> {
   const created = await createRefund(canceledRetailRefundKey(paymentIntentId));
-  return { id: created.id, status: normalizeRefundStatus(created.status) };
+  return {
+    id: created.id,
+    status: normalizeRefundStatus(created.status),
+    amount: typeof created.amount === "number" ? created.amount : null,
+  };
 }
 
 /** The refund Stripe already has for this PaymentIntent, if the create was refused. */
 export function existingCanceledRefund(
-  refunds: ReadonlyArray<{ id: string; status?: string | null }>,
+  refunds: ReadonlyArray<{ id: string; status?: string | null; amount?: number | null }>,
 ): CanceledRetailRefund | null {
   const found = refunds.find((refund) => refund.id.trim().length > 0);
   if (!found) return null;
-  return { id: found.id, status: normalizeRefundStatus(found.status) };
+  return {
+    id: found.id,
+    status: normalizeRefundStatus(found.status),
+    amount: typeof found.amount === "number" ? found.amount : null,
+  };
 }

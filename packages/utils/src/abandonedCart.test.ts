@@ -12,6 +12,7 @@ import {
   mapWithConcurrency,
   paymentIntentIsOldEnough,
   requiresActionWindowSeconds,
+  sweepGiveUpsAllowed,
   sweepPassBudgetMs,
   sweepPaymentIntent,
   unknownSweepShouldCancel,
@@ -87,5 +88,19 @@ describe("sweep age", () => {
     });
     expect(max).toBeLessThanOrEqual(SWEEP_STRIPE_CONCURRENCY);
     expect(max).toBeGreaterThan(1);
+  });
+});
+
+describe("sweep give-up circuit breaker", () => {
+  it("skips give-ups when most retrieves miss or the account probe fails", () => {
+    expect(sweepGiveUpsAllowed({ retrieves: 5, misses: 4, probeOk: true })).toBe(false);
+    expect(sweepGiveUpsAllowed({ retrieves: 2, misses: 2, probeOk: true })).toBe(false);
+    expect(sweepGiveUpsAllowed({ retrieves: 1, misses: 1, probeOk: false })).toBe(false);
+  });
+
+  it("still allows a normal give-up when the probe works and misses are not most of the pass", () => {
+    expect(sweepGiveUpsAllowed({ retrieves: 1, misses: 1, probeOk: true })).toBe(true);
+    expect(sweepGiveUpsAllowed({ retrieves: 6, misses: 1, probeOk: true })).toBe(true);
+    expect(sweepGiveUpsAllowed({ retrieves: 4, misses: 2, probeOk: true })).toBe(true);
   });
 });

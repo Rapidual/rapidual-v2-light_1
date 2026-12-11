@@ -4,6 +4,7 @@ import {
   autoAckNote,
   canceledRetailRefundKey,
   classifySucceededCharge,
+  applyRetrievedRefund,
   existingCanceledRefund,
   isChargeAlreadyRefunded,
   isRefundPermissionError,
@@ -168,7 +169,7 @@ describe("refundCanceledRetailCharge", () => {
       refundCanceledRetailCharge(createRefund, "pi_captured"),
       refundCanceledRetailCharge(createRefund, "pi_captured"),
     ]);
-    expect(first).toEqual({ id: "re_once", status: "succeeded" });
+    expect(first).toEqual({ id: "re_once", status: "succeeded", amount: null });
     expect(second.id).toBe(first.id);
     expect(creates).toBe(1);
     expect(stored.size).toBe(1);
@@ -182,10 +183,59 @@ describe("refundCanceledRetailCharge", () => {
     expect(existingCanceledRefund([{ id: "re_old", status: "succeeded" }])).toEqual({
       id: "re_old",
       status: "succeeded",
+      amount: null,
     });
     expect(existingCanceledRefund([])).toBeNull();
     expect(normalizeRefundStatus("pending")).toBe("pending");
     expect(normalizeRefundStatus("canceled")).toBe("failed");
+  });
+
+  it("uses the retrieved refund, not the event snapshot", () => {
+    const failedNow = applyRetrievedRefund({
+      eventStatus: "succeeded",
+      retrieved: {
+        status: "failed",
+        amount: 500,
+        metadata: { rapidual_auto_refund: "canceled-order", rapidual_kind: "cart", rapidual_captured_cents: "500" },
+      },
+      capturedCents: 500,
+    });
+    expect(failedNow.ack).toBe(false);
+    expect(failedNow.status).toBe("failed");
+    expect(failedNow.retry).toBe(false);
+
+    const partial = applyRetrievedRefund({
+      eventStatus: "succeeded",
+      retrieved: {
+        status: "succeeded",
+        amount: 100,
+        metadata: { rapidual_auto_refund: "canceled-order", rapidual_kind: "cart", rapidual_captured_cents: "500" },
+      },
+      capturedCents: 500,
+    });
+    expect(partial.ack).toBe(false);
+
+    const goodwill = applyRetrievedRefund({
+      eventStatus: "succeeded",
+      retrieved: { status: "succeeded", amount: 100, metadata: {} },
+      capturedCents: 500,
+    });
+    expect(goodwill.ours).toBe(false);
+    expect(goodwill.ack).toBe(false);
+
+    const full = applyRetrievedRefund({
+      eventStatus: "failed",
+      retrieved: {
+        status: "succeeded",
+        amount: 500,
+        metadata: { rapidual_auto_refund: "canceled-order", rapidual_kind: "cart", rapidual_captured_cents: "500" },
+      },
+      capturedCents: 500,
+    });
+    expect(full.ack).toBe(true);
+    expect(full.status).toBe("succeeded");
+
+    expect(applyRetrievedRefund({ eventStatus: "succeeded", retrieved: null, capturedCents: 500 }).retry).toBe(true);
   });
 
   it("recognizes a restricted key that cannot write refunds", () => {

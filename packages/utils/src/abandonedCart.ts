@@ -53,7 +53,22 @@ export function sweepPaymentIntent(
   return "cancel";
 }
 
-/** Cancel only after six misses and a streak that already covers two hours. */
+/**
+ * Skip every give-up in this pass when the account probe failed, or when more
+ * than half of at least two retrieves came back resource_missing. One genuine
+ * unknown PaymentIntent still gives up.
+ */
+export function sweepGiveUpsAllowed(input: {
+  retrieves: number;
+  misses: number;
+  probeOk: boolean;
+}): boolean {
+  if (!input.probeOk) return false;
+  if (input.retrieves >= 2 && input.misses * 2 > input.retrieves) return false;
+  return true;
+}
+
+/** Cancel only after six resource_missing misses and a streak that already covers two hours. */
 export function unknownSweepShouldCancel(attempts: number, sinceUnix: number, nowUnix: number): boolean {
   return attempts >= UNKNOWN_SWEEP_GIVE_UP_ATTEMPTS
     && nowUnix - sinceUnix >= UNKNOWN_SWEEP_GIVE_UP_SECONDS;

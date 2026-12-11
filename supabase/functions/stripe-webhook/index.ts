@@ -5,13 +5,15 @@ import {
   type ChargeRejectInput,
 } from "../../../packages/utils/src/chargeReject.ts";
 import {
+  applyRetrievedRefund,
   classifySucceededCharge,
   existingCanceledRefund,
   isChargeAlreadyRefunded,
   isRefundPermissionError,
-  normalizeRefundStatus,
   refundCanceledRetailCharge,
+  refundKind,
   shouldRefundCanceledRetail,
+  AUTO_REFUND_METADATA,
   type CanceledRetailRefund,
 } from "../../../packages/utils/src/webhookMismatch.ts";
 import {
@@ -246,7 +248,11 @@ async function settle(
       classified.expectedAmountCents,
     );
     if (rejected.outcome === "mismatch" && shouldRefundCanceledRetail(classified.kind, classified.reason)) {
-      const refunded = await refundCanceledRetailOrder(view.id);
+      const refunded = await refundCanceledRetailOrder(
+        view.id,
+        classified.kind,
+        view.amountReceived ?? view.amount ?? null,
+      );
       if (!refunded) return { ok: false, retry: true };
     }
     return rejected;
@@ -326,12 +332,20 @@ async function rememberRefund(
   refundId: string | null,
   status: "pending" | "succeeded" | "failed",
   detail: string | null,
+  kind: string,
+  amount: number | null,
+  captured: number | null,
+  ours: boolean,
 ): Promise<boolean> {
   const noted = await adminClient.rpc("note_canceled_retail_refund", {
     p_intent: paymentIntentId,
     p_refund_id: refundId,
     p_status: status,
     p_detail: detail,
+    p_kind: refundKind(kind),
+    p_amount: amount,
+    p_captured: captured,
+    p_ours: ours,
   });
   if (noted.error) {
     console.error("canceled retail refund was not recorded", paymentIntentId, noted.error);
@@ -340,12 +354,23 @@ async function rememberRefund(
   return true;
 }
 
-async function refundCanceledRetailOrder(paymentIntentId: string): Promise<boolean> {
+async function refundCanceledRetailOrder(
+  paymentIntentId: string,
+  kind: string,
+  capturedCents: number | null,
+): Promise<boolean> {
   let refund: CanceledRetailRefund;
   try {
     refund = await refundCanceledRetailCharge(
       (idempotencyKey) => stripe.refunds.create(
-        { payment_intent: paymentIntentId },
+        {
+          payment_intent: paymentIntentId,
+          metadata: {
+            rapidual_auto_refund: AUTO_REFUND_METADATA,
+            rapidual_kind: refundKind(kind),
+            rapidual_captured_cents: capturedCents == null ? "" : String(capturedCents),
+          },
+        },
         { idempotencyKey },
       ),
       paymentIntentId,
@@ -363,22 +388,32 @@ async function refundCanceledRetailOrder(paymentIntentId: string): Promise<boole
         const listed = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 10 });
         const existing = existingCanceledRefund(listed.data);
         if (!existing) {
-          await rememberRefund(paymentIntentId, null, "failed", "charge already refunded but no refund was found");
+          await rememberRefund(paymentIntentId, null, "failed", "charge already refunded but no refund was found", kind, null, capturedCents, true);
           return false;
         }
-        return rememberRefund(paymentIntentId, existing.id, existing.status, null);
+        const full = existing.amount != null && capturedCents != null && existing.amount === capturedCents;
+        return rememberRefund(
+          paymentIntentId,
+          existing.id,
+          existing.status,
+          null,
+          kind,
+          existing.amount,
+          capturedCents,
+          full,
+        );
       } catch (lookupError) {
         console.error("existing refund lookup failed", paymentIntentId, lookupError);
-        await rememberRefund(paymentIntentId, null, "failed", "could not look up the existing refund");
+        await rememberRefund(paymentIntentId, null, "failed", "could not look up the existing refund", kind, null, capturedCents, true);
         return false;
       }
     }
     const detail = error instanceof Error ? error.message : "refund failed";
     console.error("canceled retail refund failed", paymentIntentId, error);
-    await rememberRefund(paymentIntentId, null, "failed", detail);
+    await rememberRefund(paymentIntentId, null, "failed", detail, kind, null, capturedCents, true);
     return false;
   }
-  return rememberRefund(paymentIntentId, refund.id, refund.status, null);
+  return rememberRefund(paymentIntentId, refund.id, refund.status, null, kind, refund.amount, capturedCents, true);
 }
 
 async function applyRefundEvent(eventType: string, object: unknown): Promise<HandlerResult> {
@@ -391,11 +426,72 @@ async function applyRefundEvent(eventType: string, object: unknown): Promise<Han
   const paymentIntentId = refundIntentId(refund.payment_intent);
   const refundId = typeof refund.id === "string" ? refund.id : null;
   if (!paymentIntentId || !refundId) return { ok: true, outcome: "ignored" };
-  const status = eventType === "refund.failed"
-    ? "failed"
-    : normalizeRefundStatus(typeof refund.status === "string" ? refund.status : null);
-  const detail = typeof refund.failure_reason === "string" ? refund.failure_reason : null;
-  const noted = await rememberRefund(paymentIntentId, refundId, status, detail);
+  const eventStatus = typeof refund.status === "string" ? refund.status : null;
+  let retrieved: {
+    status?: string | null;
+    amount?: number | null;
+    metadata?: Record<string, string> | null;
+    payment_intent?: unknown;
+    failure_reason?: string | null;
+  };
+  try {
+    retrieved = await stripe.refunds.retrieve(refundId);
+  } catch (error) {
+    console.error("refund retrieve failed", refundId, error);
+    try {
+      await recordBackendError("stripe-webhook", "refund retrieve failed", {
+        refund_id: refundId,
+        intent_id: paymentIntentId,
+        event_type: eventType,
+      });
+    } catch (recordError) {
+      console.error("refund retrieve failure was not recorded", refundId, recordError);
+    }
+    return { ok: false, retry: true };
+  }
+  let captured: number | null = null;
+  const metaCaptured = Number(retrieved.metadata?.rapidual_captured_cents);
+  if (Number.isFinite(metaCaptured) && metaCaptured > 0) captured = metaCaptured;
+  let kind = retrieved.metadata?.rapidual_kind ?? "";
+  if (captured == null || (kind !== "bags" && kind !== "tip" && kind !== "cart")) {
+    try {
+      const intentId = refundIntentId(retrieved.payment_intent) ?? paymentIntentId;
+      const payment = await stripe.paymentIntents.retrieve(intentId);
+      if (captured == null) captured = payment.amount_received || payment.amount || null;
+      if (kind !== "bags" && kind !== "tip" && kind !== "cart") kind = payment.metadata?.kind ?? "cart";
+    } catch (error) {
+      console.error("refund payment retrieve failed", paymentIntentId, error);
+      try {
+        await recordBackendError("stripe-webhook", "refund payment retrieve failed", {
+          refund_id: refundId,
+          intent_id: paymentIntentId,
+          event_type: eventType,
+        });
+      } catch (recordError) {
+        console.error("refund payment retrieve failure was not recorded", refundId, recordError);
+      }
+      return { ok: false, retry: true };
+    }
+  }
+  const decision = applyRetrievedRefund({
+    eventStatus,
+    retrieved: { ...retrieved, metadata: { ...retrieved.metadata, rapidual_kind: kind } },
+    capturedCents: captured,
+  });
+  if (decision.retry) return { ok: false, retry: true };
+  const detail = typeof retrieved.failure_reason === "string"
+    ? retrieved.failure_reason
+    : typeof refund.failure_reason === "string" ? refund.failure_reason : null;
+  const noted = await rememberRefund(
+    paymentIntentId,
+    refundId,
+    decision.status,
+    detail,
+    decision.kind,
+    decision.amount,
+    decision.captured,
+    decision.ours,
+  );
   if (!noted) return { ok: false, retry: true };
   return { ok: true, outcome: "settled" };
 }

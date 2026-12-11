@@ -120,10 +120,10 @@ select is(
 );
 
 insert into public.retail_orders (
-  user_id, subtotal_cents, status, stripe_payment_intent_id, created_at, sweep_attempts, unknown_since
+  user_id, subtotal_cents, status, stripe_payment_intent_id, created_at, sweep_attempts, unknown_since, unknown_miss_count
 ) values (
   'c1800000-0000-4000-8000-000000000036', 500, 'pending_payment', 'pi_ghost',
-  now() - interval '5 hours', 4, now() - interval '3 hours'
+  now() - interval '5 hours', 4, now() - interval '3 hours', 4
 );
 select public.note_unknown_sweep_intent('pi_ghost');
 select is(
@@ -135,7 +135,7 @@ select is(
   'five misses do not cancel an unknown PaymentIntent'
 );
 update public.retail_orders
-  set sweep_attempts = 5, unknown_since = now() - interval '90 minutes'
+  set unknown_miss_count = 5, unknown_since = now() - interval '90 minutes'
   where stripe_payment_intent_id = 'pi_ghost';
 select is(
   public.abandon_unknown_sweep_order(
@@ -146,7 +146,7 @@ select is(
   'six misses inside two hours do not cancel an unknown PaymentIntent'
 );
 update public.retail_orders
-  set sweep_attempts = 5, unknown_since = now() - interval '2 hours', status = 'pending_payment'
+  set unknown_miss_count = 5, unknown_since = now() - interval '2 hours', status = 'pending_payment'
   where stripe_payment_intent_id = 'pi_ghost';
 select is(
   public.abandon_unknown_sweep_order(
@@ -176,15 +176,15 @@ select is(current_setting('app.abandon_retail_order', true), 'off', 'the guard f
 
 insert into private.backend_errors (source, message, intent_id, kind, stripe_event_id)
 values ('stripe-webhook', 'Retail order is canceled', 'pi_refund', 'cart', 'evt_refund');
-select public.note_canceled_retail_refund('pi_refund', 're_pending', 'pending', null);
+select public.note_canceled_retail_refund('pi_refund', 're_done', 'pending', null, 'cart', null, null, true);
 select ok(
-  (select acknowledged_at is null and refund_status = 'pending' and refund_id = 're_pending'
+  (select acknowledged_at is null and refund_status = 'pending' and refund_id = 're_done'
      and context->>'refund_status' = 'pending'
    from private.backend_errors
    where stripe_event_id = 'evt_refund'),
   'a pending refund is stored on the mismatch and stays open'
 );
-select public.note_canceled_retail_refund('pi_refund', 're_done', 'succeeded', null);
+select public.note_canceled_retail_refund('pi_refund', 're_done', 'succeeded', null, 'cart', 1500, 1500, true);
 select is(
   (select ack_note from private.backend_errors where stripe_event_id = 'evt_refund'),
   'auto: refund succeeded re_done',
@@ -227,8 +227,8 @@ select ok(
   not has_function_privilege('anon', 'public.abandon_unknown_sweep_order(uuid,text)', 'execute')
     and not has_function_privilege('authenticated', 'public.abandon_unknown_sweep_order(uuid,text)', 'execute')
     and has_function_privilege('service_role', 'public.abandon_unknown_sweep_order(uuid,text)', 'execute')
-    and not has_function_privilege('anon', 'public.note_canceled_retail_refund(text,text,text,text)', 'execute')
-    and has_function_privilege('service_role', 'public.note_canceled_retail_refund(text,text,text,text)', 'execute'),
+    and not has_function_privilege('anon', 'public.note_canceled_retail_refund(text,text,text,text,text,integer,integer,boolean)', 'execute')
+    and has_function_privilege('service_role', 'public.note_canceled_retail_refund(text,text,text,text,text,integer,integer,boolean)', 'execute'),
   'the new sweep and refund functions are service_role only'
 );
 

@@ -5,6 +5,7 @@ import {
   requiresActionWindowSeconds,
   SWEEP_BATCH_LIMIT,
   SWEEP_STRIPE_CONCURRENCY,
+  sweepGiveUpsAllowed,
   sweepPaymentIntent,
 } from "../../../packages/utils/src/abandonedCart.ts";
 import { secretsEqual } from "../../../packages/utils/src/billing.ts";
@@ -55,6 +56,16 @@ Deno.serve(async (req) => {
       await note(listed.error.message, { step: "list" });
     } else {
       const rows = (Array.isArray(listed.data) ? listed.data : []).slice(0, SWEEP_BATCH_LIMIT);
+      let retrieves = 0;
+      let misses = 0;
+      const unknowns: { orderId: string; paymentIntentId: string }[] = [];
+      let probeOk = false;
+      try {
+        await stripe.balance.retrieve();
+        probeOk = true;
+      } catch (error) {
+        await note(error instanceof Error ? error.message : "stripe account probe failed", { step: "probe" });
+      }
       await mapWithConcurrency(rows, SWEEP_STRIPE_CONCURRENCY, async (row) => {
         const orderId = typeof row?.order_id === "string" ? row.order_id : "";
         const paymentIntentId = typeof row?.payment_intent_id === "string" ? row.payment_intent_id : "";
@@ -75,6 +86,7 @@ Deno.serve(async (req) => {
         }
         try {
           const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+          retrieves += 1;
           const cleared = await adminClient.rpc("clear_unknown_sweep_streak", { p_order: orderId });
           if (cleared.error) await note(cleared.error.message, { order_id: orderId, step: "clear_streak" });
           const action = sweepPaymentIntent(intent.status, intent.created, now, actionWindow);
@@ -114,19 +126,9 @@ Deno.serve(async (req) => {
             return;
           }
           if (isUnknownPaymentIntent(error)) {
-            const noted = await adminClient.rpc("note_unknown_sweep_intent", { p_intent: paymentIntentId });
-            if (noted.error) await note(noted.error.message, { payment_intent_id: paymentIntentId });
-            const abandoned = await adminClient.rpc("abandon_unknown_sweep_order", {
-              p_order: orderId,
-              p_intent: paymentIntentId,
-            });
-            if (abandoned.error) {
-              await note(abandoned.error.message, { order_id: orderId, payment_intent_id: paymentIntentId });
-              await park(orderId);
-              return;
-            }
-            if (abandoned.data === true) canceled += 1;
-            else left += 1;
+            retrieves += 1;
+            misses += 1;
+            unknowns.push({ orderId, paymentIntentId });
             return;
           }
           await note(error instanceof Error ? error.message : "cancel failed", {
@@ -136,6 +138,35 @@ Deno.serve(async (req) => {
           await park(orderId);
         }
       });
+      const allowGiveUps = sweepGiveUpsAllowed({ retrieves, misses, probeOk });
+      if (!allowGiveUps && unknowns.length > 0) {
+        await note("abandoned cart sweep skipped give-up", {
+          step: "circuit_breaker",
+          retrieves: String(retrieves),
+          misses: String(misses),
+          probe: probeOk ? "ok" : "failed",
+        });
+      }
+      for (const unknown of unknowns) {
+        const noted = await adminClient.rpc("note_unknown_sweep_intent", { p_intent: unknown.paymentIntentId });
+        if (noted.error) await note(noted.error.message, { payment_intent_id: unknown.paymentIntentId });
+        if (!allowGiveUps) {
+          await park(unknown.orderId);
+          left += 1;
+          continue;
+        }
+        const abandoned = await adminClient.rpc("abandon_unknown_sweep_order", {
+          p_order: unknown.orderId,
+          p_intent: unknown.paymentIntentId,
+        });
+        if (abandoned.error) {
+          await note(abandoned.error.message, { order_id: unknown.orderId, payment_intent_id: unknown.paymentIntentId });
+          await park(unknown.orderId);
+          continue;
+        }
+        if (abandoned.data === true) canceled += 1;
+        else left += 1;
+      }
     }
   } finally {
     const finished = await adminClient.rpc("finish_abandoned_cart_sweep", { p_owner: token });
