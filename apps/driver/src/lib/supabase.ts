@@ -30,3 +30,9 @@ export const supabase = createClient(url, anonKey, {
     detectSessionInUrl: Platform.OS === "web",
   },
 });
+
+supabase.auth.onAuthStateChange((event, session) => {
+  if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") {
+    void supabase.realtime.setAuth(session?.access_token ?? null);
+  }
+});

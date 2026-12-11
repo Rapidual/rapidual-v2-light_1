@@ -1,0 +1,391 @@
+import { useEffect, useState } from "react";
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  ACTIVE_ORDER_MESSAGE,
+  DELETE_ERROR_BODY,
+  DELETE_ERROR_TITLE,
+  activeDeletionBody,
+} from "../../utils/src/accountDeletion";
+
+const PAYMENT_OPEN_MESSAGE = "A payment is still processing. Try again in a few minutes.";
+import { Text } from "./Text";
+
+export interface ActiveDeletion {
+  bags: number;
+  /** Already formatted, for example "Friday, May 1". */
+  returnOn: string;
+  orderId: string;
+  label: string;
+}
+
+export type DeletePhase = "ready" | "active" | "loading" | "checking" | "error" | "success";
+
+const DELETED = ["Profile, email and phone", "Saved addresses", "Photos of your bags", "Impact numbers", "Saved cards"];
+
+type Appearance = "light" | "dark";
+
+const PALETTE: Record<Appearance, {
+  bg: string;
+  card: string;
+  text: string;
+  muted: string;
+  line: string;
+  navy: string;
+  onNavy: string;
+  danger: string;
+  onDanger: string;
+  errorText: string;
+  banner: string;
+  check: string;
+}> = {
+  light: {
+    bg: "#F7F7F5",
+    card: "#FFFFFF",
+    text: "#17181C",
+    muted: "#5E6470",
+    line: "#E6E8EC",
+    navy: "#1B2A4A",
+    onNavy: "#FFFFFF",
+    danger: "#B3261E",
+    onDanger: "#FFFFFF",
+    errorText: "#B3261E",
+    banner: "#FDECEC",
+    check: "#0E9F6E",
+  },
+  dark: {
+    bg: "#0A1124",
+    card: "#131C3A",
+    text: "#EAF0FF",
+    muted: "#9AA7C7",
+    line: "#27365F",
+    navy: "#1B2748",
+    onNavy: "#EAF0FF",
+    danger: "#B3261E",
+    onDanger: "#FFFFFF",
+    errorText: "#FFB4AB",
+    banner: "#3A1414",
+    check: "#34D399",
+  },
+};
+
+function FooterButton({
+  title,
+  background,
+  color,
+  onPress,
+  disabled,
+  testID,
+  accessibilityLabel,
+}: {
+  title: string;
+  background: string;
+  color: string;
+  onPress: () => void;
+  disabled?: boolean;
+  testID: string;
+  accessibilityLabel: string;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: !!disabled, busy: !!disabled && title === "Deleting…" }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        minHeight: 56,
+        height: 56,
+        borderRadius: 28,
+        backgroundColor: background,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: disabled ? 0.7 : 1,
+      }}
+    >
+      <Text style={{ color, fontSize: 17, fontWeight: "700" }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+export function DeleteAccountFlow({
+  appearance,
+  loadActive,
+  submit,
+  clearLocal,
+  onTrack,
+  onBackToAccount,
+  onDone,
+  onContactSupport,
+  onPhase,
+}: {
+  appearance: Appearance;
+  loadActive: () => Promise<ActiveDeletion | null>;
+  submit: () => Promise<{ ok: boolean; code?: string; nothingDeleted?: boolean }>;
+  clearLocal: () => Promise<void>;
+  onTrack: (orderId: string) => void;
+  onBackToAccount: () => void;
+  onDone: () => void;
+  onContactSupport: () => void;
+  onPhase?: (phase: DeletePhase) => void;
+}) {
+  const ink = PALETTE[appearance];
+  const [phase, setPhase] = useState<DeletePhase>("ready");
+  const [active, setActive] = useState<ActiveDeletion | null>(null);
+  const [partial, setPartial] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [phrase, setPhrase] = useState("");
+
+  const go = (next: DeletePhase) => {
+    setPhase(next);
+    onPhase?.(next);
+  };
+
+  useEffect(() => {
+    let live = true;
+    void loadActive().then((row) => {
+      if (!live) return;
+      setActive(row);
+      setChecked(true);
+      if (row) go("active");
+    }).catch(() => {
+      if (!live) return;
+      setChecked(true);
+      go("error");
+    });
+    return () => {
+      live = false;
+    };
+    // Load once when the screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => phase === "loading" || phase === "success");
+    return () => sub.remove();
+  }, [phase]);
+
+  const onDelete = async () => {
+    if (phrase !== "DELETE") return;
+    go("loading");
+    let result: { ok: boolean; code?: string; nothingDeleted?: boolean };
+    try {
+      result = await submit();
+    } catch {
+      go("checking");
+      return;
+    }
+    if (result.ok) {
+      go("success");
+      return;
+    }
+    if (result.code === "order_active") {
+      const row = await loadActive().catch(() => active);
+      setActive(row);
+      go("active");
+      return;
+    }
+    if (result.code === "payment_open") {
+      setPaymentOpen(true);
+      setPartial(false);
+      go("error");
+      return;
+    }
+    setPaymentOpen(false);
+    setPartial(result.nothingDeleted === false);
+    go("error");
+  };
+
+  const finish = async () => {
+    await clearLocal();
+    onDone();
+  };
+
+  return (
+    <SafeAreaView testID="delete-account-screen" style={{ flex: 1, backgroundColor: ink.bg }} edges={["top", "bottom"]}>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 24 }}>
+        <Text variant="title" style={{ color: ink.text }} accessibilityRole="header">Delete account</Text>
+
+        {phase === "error" ? (
+          <View
+            testID="delete-account-error"
+            accessibilityRole="alert"
+            accessibilityLabel={`${DELETE_ERROR_TITLE}. ${paymentOpen ? PAYMENT_OPEN_MESSAGE : partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY}`}
+            style={{ marginTop: 16, backgroundColor: ink.banner, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.danger }}
+          >
+            <Text style={{ color: ink.errorText, fontWeight: "700", fontSize: 16 }}>{DELETE_ERROR_TITLE}</Text>
+            <Text style={{ color: ink.text, marginTop: 6 }}>
+              {paymentOpen ? PAYMENT_OPEN_MESSAGE : partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY}
+            </Text>
+          </View>
+        ) : null}
+
+        {phase === "success" ? (
+          <View testID="delete-account-success" style={{ alignItems: "center", marginTop: 48 }}>
+            <View
+              accessibilityLabel="Account deleted"
+              style={{
+                width: 88,
+                height: 88,
+                borderRadius: 44,
+                backgroundColor: `${ink.check}26`,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ color: ink.check, fontSize: 42, fontWeight: "700" }}>✓</Text>
+            </View>
+            <Text style={{ color: ink.text, fontSize: 28, fontWeight: "700", marginTop: 24, textAlign: "center" }}>
+              Your account is deleted
+            </Text>
+            <Text style={{ color: ink.muted, fontSize: 16, marginTop: 8, textAlign: "center" }}>
+              Thanks for trying Rapidual. You can sign up again anytime.
+            </Text>
+          </View>
+        ) : null}
+
+        {phase === "active" && active ? (
+          <View style={{ marginTop: 20 }}>
+            <View testID="delete-account-active" style={{ backgroundColor: ink.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.line }}>
+              <Text testID="delete-account-active-title" style={{ color: ink.text, fontSize: 22, fontWeight: "700" }}>
+                {ACTIVE_ORDER_MESSAGE}
+              </Text>
+              <Text style={{ color: ink.muted, marginTop: 8, lineHeight: 22 }}>
+                {activeDeletionBody(active.bags, active.returnOn)}
+              </Text>
+            </View>
+            <View style={{ marginTop: 12, backgroundColor: ink.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.line }}>
+              <Text style={{ color: ink.text, fontWeight: "700" }}>{active.label}</Text>
+              <Text style={{ color: ink.muted, marginTop: 4 }}>{active.bags} bags · back {active.returnOn}</Text>
+              <Pressable
+                testID="delete-account-track"
+                accessibilityRole="button"
+                accessibilityLabel="Track order"
+                onPress={() => onTrack(active.orderId)}
+                style={{ marginTop: 12, minHeight: 44, justifyContent: "center" }}
+              >
+                <Text style={{ color: ink.danger, fontWeight: "700", fontSize: 16 }}>Track</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {phase === "ready" || phase === "loading" || (phase === "error" && !active) ? (
+          <View style={{ marginTop: 16 }}>
+            <Text style={{ color: ink.text, fontSize: 17, lineHeight: 24 }}>
+              This permanently deletes your Rapidual account. You can't undo it.
+            </Text>
+            <Text style={{ color: ink.text, fontWeight: "700", marginTop: 20 }}>What we delete</Text>
+            {DELETED.map((item) => (
+              <Text key={item} style={{ color: ink.muted, marginTop: 8 }}>{`• ${item}`}</Text>
+            ))}
+            <Text style={{ color: ink.text, fontWeight: "700", marginTop: 20 }}>What we keep</Text>
+            <Text style={{ color: ink.muted, marginTop: 8, lineHeight: 22 }}>
+              Anonymized order and tax records, with name, contact details and address removed, kept only as long as the law requires.
+            </Text>
+            <Text style={{ color: ink.text, fontWeight: "700", marginTop: 20 }}>Type DELETE to confirm</Text>
+            <TextInput
+              testID="delete-account-confirm-input"
+              accessibilityLabel="Type DELETE to confirm account deletion"
+              value={phrase}
+              onChangeText={setPhrase}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              editable={phase !== "loading"}
+              placeholder="DELETE"
+              placeholderTextColor={ink.muted}
+              style={{
+                marginTop: 8,
+                minHeight: 44,
+                borderWidth: 1,
+                borderColor: ink.line,
+                borderRadius: 12,
+                paddingHorizontal: 12,
+                color: ink.text,
+                backgroundColor: ink.card,
+              }}
+            />
+          </View>
+        ) : null}
+
+        {phase === "checking" ? (
+          <Text testID="delete-account-checking" accessibilityLabel="Checking whether the account was deleted" style={{ color: ink.text, marginTop: 20, fontSize: 17 }}>
+            Checking…
+          </Text>
+        ) : null}
+
+        {phase === "loading" ? (
+          <View testID="delete-account-loading" accessibilityLabel="Deleting…" style={{ marginTop: 24, alignItems: "center" }}>
+            <ActivityIndicator color={ink.danger} />
+          </View>
+        ) : null}
+      </ScrollView>
+
+      <View style={{ paddingHorizontal: 20, paddingBottom: 12, gap: 10 }}>
+        {phase === "success" ? (
+          <FooterButton
+            title="Done"
+            background={ink.navy}
+            color={ink.onNavy}
+            onPress={() => void finish()}
+            testID="delete-account-done"
+            accessibilityLabel="Done"
+          />
+        ) : null}
+        {phase === "active" ? (
+          <FooterButton
+            title="Back to account"
+            background={ink.navy}
+            color={ink.onNavy}
+            onPress={onBackToAccount}
+            testID="delete-account-back"
+            accessibilityLabel="Back to account"
+          />
+        ) : null}
+        {(phase === "ready" && checked) || phase === "loading" ? (
+          <FooterButton
+            title={phase === "loading" ? "Deleting…" : "Delete account"}
+            background={ink.danger}
+            color={ink.onDanger}
+            disabled={phase === "loading" || phrase !== "DELETE"}
+            onPress={() => void onDelete()}
+            testID="delete-account-delete"
+            accessibilityLabel={phase === "loading" ? "Deleting…" : "Delete account"}
+          />
+        ) : null}
+        {phase === "checking" ? (
+          <FooterButton
+            title="Try again"
+            background={ink.navy}
+            color={ink.onNavy}
+            onPress={() => void onDelete()}
+            testID="delete-account-try-again"
+            accessibilityLabel="Try again"
+          />
+        ) : null}
+        {phase === "error" ? (
+          <>
+            <FooterButton
+              title="Try again"
+              background={ink.danger}
+              color={ink.onDanger}
+              onPress={() => void onDelete()}
+              testID="delete-account-try-again"
+              accessibilityLabel="Try again"
+            />
+            <FooterButton
+              title="Contact support"
+              background={ink.navy}
+              color={ink.onNavy}
+              onPress={onContactSupport}
+              testID="delete-account-contact-support"
+              accessibilityLabel="Contact support"
+            />
+          </>
+        ) : null}
+      </View>
+    </SafeAreaView>
+  );
+}

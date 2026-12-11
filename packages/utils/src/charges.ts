@@ -3,7 +3,7 @@
  * No Stripe SDK and no I/O, so a retry plan can be tested without a card.
  */
 import { countedBagsPush, laundryReturnLabel, paymentNeededPush } from "@rapidual/shared";
-import { laundryChargeIdempotencyKey } from "./billing";
+import { laundryChargeIdempotencyKey } from "./billing.ts";
 
 export { laundryChargeIdempotencyKey };
 

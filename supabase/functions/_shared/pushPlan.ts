@@ -1,0 +1,136 @@
+/**
+ * Pure send-push decisions. The edge function applies them after it has read
+ * tokens and the dedupe row. Kept free of Deno and Supabase so unit tests can import it.
+ */
+import { nextPushAt } from "../../../packages/shared/src/pushCopy.ts";
+
+export interface ExpoTicket {
+  status: string;
+  detailsError: string | null;
+}
+
+export type DeliveryPlan =
+  | { action: "deduped" }
+  | { action: "no_devices" }
+  | { action: "send"; insertInbox: boolean };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * A prior attempt wins over an empty token list, so a retry does not insert
+ * another inbox row or call Expo again. With no attempt yet, zero tokens means
+ * no inbox row and no send.
+ */
+export function deliveryPlan(input: {
+  alreadyAttempted: boolean;
+  tokenCount: number;
+  inboxRecorded: boolean;
+}): DeliveryPlan {
+  if (input.alreadyAttempted) return { action: "deduped" };
+  if (input.tokenCount <= 0) return { action: "no_devices" };
+  return { action: "send", insertInbox: !input.inboxRecorded };
+}
+
+export type QuietHoursResult =
+  | { deferred: false }
+  | { deferred: true; inbox: boolean; notBefore: string };
+
+/**
+ * Quiet hours hold only the device push. The inbox row is written immediately.
+ * charge-failed is not deferred.
+ */
+export async function settleQuietHours(input: {
+  event: string;
+  now: Date;
+  inboxRecorded: boolean;
+  writeInbox: () => Promise<void>;
+  holdPush: (notBefore: string) => Promise<void>;
+}): Promise<QuietHoursResult> {
+  const due = nextPushAt(input.now, input.event);
+  if (due.getTime() <= input.now.getTime() + 1000) return { deferred: false };
+  if (!input.inboxRecorded) await input.writeInbox();
+  const notBefore = due.toISOString();
+  await input.holdPush(notBefore);
+  return { deferred: true, inbox: true, notBefore };
+}
+
+/** Reads Expo's `{ data: Ticket[] }` body. A single ticket object is accepted too. */
+export function readExpoTickets(payload: unknown): ExpoTicket[] {
+  if (!isRecord(payload) || !("data" in payload)) return [];
+  const data = payload.data;
+  const list = Array.isArray(data) ? data : [data];
+  const tickets: ExpoTicket[] = [];
+  for (const item of list) {
+    if (!isRecord(item) || typeof item.status !== "string") {
+      tickets.push({ status: "invalid", detailsError: null });
+      continue;
+    }
+    const details = isRecord(item.details) ? item.details : null;
+    const detailsError = details && typeof details.error === "string" ? details.error : null;
+    tickets.push({ status: item.status, detailsError });
+  }
+  return tickets;
+}
+
+/** Tokens whose matching ticket is DeviceNotRegistered. Extra tokens without a ticket are kept. */
+export function tokensToPrune(tokens: readonly string[], tickets: readonly ExpoTicket[]): string[] {
+  const doomed: string[] = [];
+  const count = Math.min(tokens.length, tickets.length);
+  for (let i = 0; i < count; i += 1) {
+    const ticket = tickets[i];
+    const token = tokens[i];
+    if (!ticket || !token) continue;
+    if (ticket.status === "error" && ticket.detailsError === "DeviceNotRegistered") doomed.push(token);
+  }
+  return doomed;
+}
+
+/** Constant-time secret compare. Null, empty, and different byte lengths are false. */
+export function secretsMatch(provided: string | null, expected: string | null | undefined): boolean {
+  if (!expected || !provided) return false;
+  const actual = new TextEncoder().encode(provided);
+  const wanted = new TextEncoder().encode(expected);
+  if (actual.length !== wanted.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < actual.length; i += 1) mismatch |= actual[i]! ^ wanted[i]!;
+  return mismatch === 0;
+}
+
+export function countDeliveredTickets(tickets: readonly ExpoTicket[]): number {
+  let delivered = 0;
+  for (const ticket of tickets) {
+    if (ticket.status === "ok") delivered += 1;
+  }
+  return delivered;
+}
+
+/** True when Expo accepted the request but no APNs/FCM key is configured. */
+export function credentialsMissing(tickets: readonly ExpoTicket[]): boolean {
+  return tickets.length > 0 && tickets.every((ticket) => ticket.detailsError === "InvalidCredentials");
+}
+
+/** Keeps an in-app path. Rejects absolute and protocol-relative URLs. */
+export function pushDataUrl(url: string | null | undefined): string | null {
+  if (typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
+  if (trimmed.includes("://") || trimmed.includes("\\") || trimmed.includes("..")) return null;
+  return trimmed;
+}
+
+/** Expo message. `data.url` is the expo-router path the app opens on tap. */
+export function expoPushMessages(
+  tokens: readonly string[],
+  title: string,
+  body: string,
+  url: string | null,
+): Record<string, unknown>[] {
+  const data = url ? { url } : null;
+  return tokens.map((to) => {
+    const message: Record<string, unknown> = { to, title, body, sound: "default" };
+    if (data) message.data = data;
+    return message;
+  });
+}

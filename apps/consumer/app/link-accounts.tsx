@@ -15,7 +15,7 @@ export default function LinkAccounts() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2">
-        <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Link Retail Accounts</Text>
       </View>
 

@@ -19,6 +19,10 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useSegments: () => [],
   useLocalSearchParams: () => ({}),
+  useFocusEffect: (effect) => {
+    const React = require("react");
+    React.useEffect(() => effect(), []);
+  },
   Link: ({ children }) => children,
   Stack: Object.assign(() => null, { Screen: () => null }),
   Tabs: Object.assign(() => null, { Screen: () => null }),
@@ -64,6 +68,7 @@ jest.mock("@/lib/supabase", () => ({
     })),
     channel: jest.fn(() => ({ on: jest.fn().mockReturnThis(), subscribe: jest.fn().mockReturnThis(), send: jest.fn() })),
     removeChannel: jest.fn(),
+    realtime: { setAuth: jest.fn().mockResolvedValue(undefined) },
     functions: { invoke: jest.fn().mockResolvedValue({ data: null, error: null }) },
     storage: { from: jest.fn(() => ({ upload: jest.fn(), createSignedUrl: jest.fn() })) },
   },

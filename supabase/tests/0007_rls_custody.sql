@@ -9,6 +9,16 @@
 begin;
 select plan(43);
 
+-- A real table: SET ROLE authenticated cannot read pg_temp, and the pilot
+-- gate (0007) only accepts a future Friday for ZIP 92660.
+create table public.rls_slots (
+  friday timestamptz
+);
+insert into public.rls_slots values ((
+  (date_trunc('week', (now() at time zone 'America/Los_Angeles') + interval '7 days')::date + 4)::timestamp
+  + time '09:00'
+) at time zone 'America/Los_Angeles');
+
 -- A real table, not a temp table: SET ROLE authenticated cannot read pg_temp.
 create table public.rls_ids (
   a uuid, b uuid, d uuid, e uuid, w uuid,
@@ -66,13 +76,13 @@ update public.profiles set is_driver = true where id in ((select d from public.r
 update public.profiles set is_washhq = true where id = (select w from public.rls_ids);
 
 insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values
-  ((select a_home from public.rls_ids), (select a from public.rls_ids), 'Home', '1 Home St', 'Irvine', 'CA', '92618', 33.75, -117.87),
-  ((select a_office from public.rls_ids), (select a from public.rls_ids), 'Office', '2 Office St', 'Irvine', 'CA', '92603', 33.65, -117.74),
-  ((select b_addr from public.rls_ids), (select b from public.rls_ids), 'Home', '3 Other St', 'Irvine', 'CA', '92602', 33.74, -117.82);
+  ((select a_home from public.rls_ids), (select a from public.rls_ids), 'Home', '1 Home St', 'Newport Beach', 'CA', '92660', 33.75, -117.87),
+  ((select a_office from public.rls_ids), (select a from public.rls_ids), 'Office', '2 Office St', 'Irvine', 'CA', '92618', 33.65, -117.74),
+  ((select b_addr from public.rls_ids), (select b from public.rls_ids), 'Home', '3 Other St', 'Newport Beach', 'CA', '92660', 33.74, -117.82);
 
 insert into public.orders (id, user_id, address_id, bag_count, scheduled_for) values
-  ((select a_order from public.rls_ids), (select a from public.rls_ids), (select a_home from public.rls_ids), 1, '2026-07-07T18:00:00Z'),
-  ((select b_order from public.rls_ids), (select b from public.rls_ids), (select b_addr from public.rls_ids), 1, '2026-07-14T18:00:00Z');
+  ((select a_order from public.rls_ids), (select a from public.rls_ids), (select a_home from public.rls_ids), 1, (select friday from public.rls_slots)),
+  ((select b_order from public.rls_ids), (select b from public.rls_ids), (select b_addr from public.rls_ids), 1, (select friday from public.rls_slots));
 
 update public.stops
   set assigned_driver_id = (select d from public.rls_ids)
@@ -149,20 +159,20 @@ select is((select is_driver from public.profiles where id = (select a from publi
 
 select throws_ok(
   format(
-    'insert into public.orders (user_id, bag_count, scheduled_for) values (%L, 1, %L)',
+    'insert into public.orders (user_id, address_id, bag_count, scheduled_for) values (%L, %L, 1, %L)',
     (select b from public.rls_ids),
-    '2026-08-04T18:00:00Z'
+    (select a_home from public.rls_ids),
+    (select friday from public.rls_slots)
   ),
-  '23514',
-  'A pickup address in the pilot service area is required',
+  '42501',
+  'new row violates row-level security policy for table "orders"',
   'customer A cannot insert an order for customer B'
 );
 
 insert into public.orders (
   id, user_id, address_id, bag_count, scheduled_for, paid, amount_cents, payment_status, stripe_payment_intent_id
 ) values (
-  (select a_paid from public.rls_ids), (select a from public.rls_ids), (select a_home from public.rls_ids),
-  1, '2026-08-04T18:00:00Z',
+  (select a_paid from public.rls_ids), (select a from public.rls_ids), (select a_home from public.rls_ids), 1, (select friday from public.rls_slots),
   true, 1, 'charged', 'pi_fake'
 );
 select ok((select paid = false from public.orders where id = (select a_paid from public.rls_ids)), 'insert forces paid false');

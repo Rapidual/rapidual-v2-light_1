@@ -7,6 +7,8 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
     "module": "esnext",
     "target": "esnext",
     "lib": ["esnext", "dom"],

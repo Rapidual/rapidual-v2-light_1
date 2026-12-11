@@ -43,7 +43,7 @@ export default function Activity() {
 
       <View className="flex-row rounded-2xl bg-navy-700 border border-navy-600/60 p-1">
         {TABS.map((t) => (
-          <Pressable key={t.key} onPress={() => setStatus(t.key)} className={`flex-1 rounded-xl py-2.5 items-center ${status === t.key ? "bg-orange-500" : ""}`}>
+          <Pressable key={t.key} onPress={() => setStatus(t.key)} className={`flex-1 rounded-xl py-2.5 items-center ${status === t.key ? "bg-primary" : ""}`}>
             <Text className={`text-sm font-semibold ${status === t.key ? "text-white" : "text-ink-muted"}`}>{t.label}</Text>
           </Pressable>
         ))}
@@ -60,7 +60,7 @@ export default function Activity() {
           list.map((a) => (
             <Card key={a.id} className="mb-3">
               <View className="flex-row items-center">
-                <View className={`w-12 h-12 rounded-2xl items-center justify-center ${a.kind === "laundry" ? "bg-orange-500/15" : "bg-blue-500/15"}`}>
+                <View className={`w-12 h-12 rounded-2xl items-center justify-center ${a.kind === "laundry" ? "bg-primary/15" : "bg-blue-500/15"}`}>
                   <Ionicons name={a.icon as keyof typeof Ionicons.glyphMap} size={22} color={a.kind === "laundry" ? colors.orange : "#60A5FA"} />
                 </View>
                 <View className="flex-1 ml-3">

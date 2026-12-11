@@ -5,12 +5,15 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+import { ThemeProvider } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 import { supabase } from "@/lib/supabase";
 import { initMonitoring } from "@/lib/monitoring";
 import { useLiveHydration } from "@/lib/hydrate";
 import { useSession } from "@/store/session";
 import { StripeGate } from "@/components/StripeGate";
+import { usePushRegistration } from "@/lib/push";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -56,23 +59,31 @@ export default function RootLayout() {
   useAuthBootstrap();
   useLiveHydration();
   useProtectedRoute();
+  usePushRegistration();
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.navy900 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ThemeProvider scheme="light">
       <SafeAreaProvider>
         <StripeGate>
+          <BottomSheetModalProvider>
           <StatusBar style="dark" />
           <Stack
           screenOptions={{
             headerShown: false,
-            contentStyle: { backgroundColor: colors.navy900 },
+            contentStyle: { backgroundColor: colors.bg },
             animation: "fade",
           }}
         >
           <Stack.Screen name="onboarding" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="wardrobe" options={{ animation: "slide_from_right" }} />
-          <Stack.Screen name="schedule" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="schedule" options={{ animation: "slide_from_bottom" }} />
+          <Stack.Screen name="address/search" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="address/confirm" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="address/waitlist" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="addresses" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="track" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="orders/[orderId]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="rewards" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="refer" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="link-accounts" options={{ animation: "slide_from_right" }} />
@@ -85,12 +96,15 @@ export default function RootLayout() {
           <Stack.Screen name="bag-tags/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="receipt/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="report/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
-          <Stack.Screen name="delete-account" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
+          <Stack.Screen name="legal" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="delete-account" options={{ animation: "slide_from_right", gestureEnabled: true }} />
           <Stack.Screen name="chat" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="rate/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           </Stack>
+          </BottomSheetModalProvider>
         </StripeGate>
       </SafeAreaProvider>
+      </ThemeProvider>
     </GestureHandlerRootView>
   );
 }

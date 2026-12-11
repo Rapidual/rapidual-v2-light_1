@@ -51,16 +51,35 @@ export interface Subscription {
 // ── Addresses ──────────────────────────────────────────────
 export interface Address {
   id: string;
-  label: string; // "Home", "Office"
+  label: string; // "Home", "Work"
   line1: string;
   line2?: string;
   city: string;
   state: string;
+  /** Normalized 5-digit ZIP. */
   zip: string;
+  /** Confirmed pickup pin. Never a device GPS fix or a fixed fallback. */
   lat: number;
   lng: number;
   routeId?: string;
+  /** `mapbox_search` when lat/lng were confirmed from a Mapbox geocode. */
+  verifiedSource?: "mapbox_search";
+  /** Geocoder point before the customer moved the pin. */
+  geocodedLat?: number;
+  geocodedLng?: number;
+  mapboxId?: string;
 }
+
+export { normalizeZip } from "./zip.ts";
+export {
+  SERVICE_AREA_ZIPS,
+  PILOT_ZIPS,
+  isPilotZip,
+  isInServiceArea,
+  serviceAreaCity,
+  serviceAreaCityList,
+  type ServiceAreaCity,
+} from "./serviceArea.ts";
 
 // ── Orders / chain-of-custody ──────────────────────────────
 export type OrderStage =
@@ -232,8 +251,17 @@ export interface DriverManifest {
 }
 
 // ── Realtime: driver live-location broadcast ───────────────
-/** Broadcast channel a driver publishes to and consumers subscribe to. */
+/**
+ * Private broadcast channel. Clients pass `{ config: { private: true } }`.
+ * Keep the pattern in sync with `public.route_channel_id`.
+ */
+const ROUTE_CHANNEL = /^route:([A-Za-z0-9][A-Za-z0-9_-]*)$/;
 export const driverChannel = (routeId: string) => `route:${routeId}`;
+/** Route id from a channel topic, or null when the topic is not a single route id. */
+export function parseDriverChannel(topic: string): string | null {
+  const match = ROUTE_CHANNEL.exec(topic);
+  return match?.[1] ?? null;
+}
 export const DRIVER_LOCATION_EVENT = "driver_location";
 
 export {
@@ -243,7 +271,7 @@ export {
   cardBullets,
   laundryReturnLabel,
   type PushCopy,
-} from "./pushCopy";
+} from "./pushCopy.ts";
 
 export interface DriverLocationPayload {
   lat: number;

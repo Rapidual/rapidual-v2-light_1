@@ -1,3 +1,4 @@
+import { unregisterCurrentPushToken } from "./push";
 import { supabase } from "./supabase";
 
 export async function signInWithEmail(email: string, password: string) {
@@ -6,5 +7,6 @@ export async function signInWithEmail(email: string, password: string) {
 }
 
 export async function signOut() {
+  await unregisterCurrentPushToken();
   await supabase.auth.signOut();
 }
