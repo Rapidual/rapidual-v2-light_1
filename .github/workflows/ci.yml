@@ -76,6 +76,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: No duplicate migration prefixes
+        run: python3 scripts/check-migration-prefixes.py
       - name: No SQL delete of storage.objects
         run: |
           python3 - <<'PY'
@@ -105,8 +107,6 @@ jobs:
               print("\n".join(hits), file=sys.stderr)
               sys.exit(1)
           PY
-      - name: No duplicate migration prefixes
-        run: python3 scripts/check-migration-prefixes.py
       - uses: supabase/setup-cli@v1
         with:
           version: 2.72.7
@@ -119,12 +119,12 @@ jobs:
       - name: Migration apply refuses 0015 before 0013 and 0014
         run: |
           set -euo pipefail
-          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009 \
+          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012 \
               bash scripts/apply-migrations.sh --check-only; then
             echo "0015 was allowed onto a target that lacks 0013 and 0014" >&2
             exit 1
           fi
-          APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009,0013,0014 \
+          APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012,0013,0014 \
             bash scripts/apply-migrations.sh --check-only
       - name: pgTAP
         run: supabase test db --local
