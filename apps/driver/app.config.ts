@@ -9,9 +9,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   version: "0.1.0",
   orientation: "portrait",
   userInterfaceStyle: "dark",
-  // SDK 56 always enables the New Architecture, and splash lives on the plugin below.
+  // icon-tinted-opaque.png is an unused fallback if the tinted icon renders on white.
   icon: "./assets/icon.png",
   ios: {
+    icon: {
+      light: "./assets/icon.png",
+      dark: "./assets/icon-dark.png",
+      tinted: "./assets/icon-tinted.png",
+    },
     supportsTablet: true,
     bundleIdentifier: "com.rapidual.driver",
     infoPlist: {
@@ -24,8 +29,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   android: {
     package: "com.rapidual.driver",
-    adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#0A1124" },
-    permissions: ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "CAMERA"],
+    adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#162B4A" },
+    permissions: ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "CAMERA", "POST_NOTIFICATIONS"],
   },
   web: { bundler: "metro", output: "static", favicon: "./assets/favicon.png" },
   runtimeVersion: { policy: "appVersion" },
@@ -33,7 +38,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     "expo-router",
     "expo-secure-store",
-    ["expo-splash-screen", { image: "./assets/splash.png", resizeMode: "contain", backgroundColor: "#0A1124" }],
+    ["expo-splash-screen", {
+      image: "./assets/splash-light.png",
+      backgroundColor: "#F5F7FA",
+      resizeMode: "contain",
+      imageWidth: 200,
+      dark: { image: "./assets/splash-dark.png", backgroundColor: "#0B1220" },
+    }],
     ["expo-image-picker", { photosPermission: "Capture chain-of-custody photos." }],
     ["expo-camera", { cameraPermission: "Scan bag QR codes and take chain-of-custody photos.", recordAudioAndroid: false }],
     [
@@ -45,6 +56,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         isAndroidForegroundServiceEnabled: true,
       },
     ],
+    ["expo-notifications", { color: "#FF6B2C", defaultChannel: "default" }],
     ["@rnmapbox/maps", { RNMapboxMapsDownloadToken: process.env.MAPBOX_DOWNLOAD_TOKEN ?? "" }],
   ],
   experiments: { typedRoutes: true, tsconfigPaths: true },

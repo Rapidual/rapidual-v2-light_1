@@ -100,9 +100,9 @@ export async function createLaundryOrder(input: {
   bagCount: number; perBag: number; scheduledForISO: string; routeId: string | null; addressId: string | null;
   preferences: Record<string, unknown>;
   promoCode?: string | null;
-}): Promise<string | null> {
+}): Promise<{ id: string | null; message?: string }> {
   const uid = await currentUserId();
-  if (!uid || !(await isLive())) return null;
+  if (!uid || !(await isLive())) return { id: null };
   const { data, error } = await supabase.from("orders").insert({
     user_id: uid, bag_count: input.bagCount, per_bag_price: input.perBag,
     scheduled_for: input.scheduledForISO, route_id: input.routeId,
@@ -110,7 +110,8 @@ export async function createLaundryOrder(input: {
     promo_code: input.promoCode,
     estimated_bag_count: input.bagCount,
   }).select("id").single();
-  return error ? null : (data.id as string);
+  if (error) return { id: null, message: error.message };
+  return { id: data.id as string };
 }
 
 // ── Ratings + claims ────────────────────────────────────────
@@ -164,7 +165,19 @@ export async function markInboxRead(): Promise<void> {
 export async function savePushToken(token: string, platform: "ios" | "android" | "web"): Promise<void> {
   const uid = await currentUserId();
   if (!uid || !(await isLive())) return;
-  await supabase.from("push_tokens").upsert({ token, user_id: uid, platform, updated_at: new Date().toISOString() });
+  const { error } = await supabase.rpc("register_push_token", {
+    p_token: token,
+    p_platform: platform,
+    p_app: "consumer",
+  });
+  if (error) throw error;
+}
+
+export async function removePushToken(token: string): Promise<void> {
+  const uid = await currentUserId();
+  if (!uid || !(await isLive()) || token.length === 0) return;
+  const { error } = await supabase.rpc("unregister_push_token", { p_token: token });
+  if (error) throw error;
 }
 
 // ── History / impact / capacity ─────────────────────────────
@@ -190,7 +203,10 @@ export interface ImpactSnapshot {
   factor: { value: number; unit: string; source: string; sourceUrl: string } | null;
 }
 
-/** Member impact from `impact_for_user`. Null when offline or the RPC fails. */
+/**
+ * Member impact from `impact_for_user`. `store_stops_shared` counts store pickups only.
+ * Null when offline or the RPC fails. Callers must not treat null as zero.
+ */
 export async function fetchImpact(): Promise<ImpactSnapshot | null> {
   if (!(await isLive())) return null;
   const { data, error } = await supabase.rpc("impact_for_user");
@@ -218,6 +234,21 @@ export async function fetchImpact(): Promise<ImpactSnapshot | null> {
         }
       : null,
   };
+}
+
+/** Bag count of the last order WashHQ counted. Null when there isn't one. */
+export async function fetchLastBagCount(): Promise<number | null> {
+  if (!(await isLive())) return null;
+  const { data, error } = await supabase
+    .from("orders")
+    .select("bag_count")
+    .not("counted_at", "is", null)
+    .order("counted_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  const bags = data.bag_count;
+  return typeof bags === "number" && bags >= 1 ? bags : null;
 }
 
 export async function committedBagsFor(routeId: string, isoDate: string): Promise<number | null> {
@@ -263,12 +294,48 @@ export async function fetchUnpaidCharge(orderId?: string): Promise<UnpaidCharge 
   }
 }
 
-export async function deleteAccount(): Promise<{ ok: boolean; message?: string }> {
+export async function deleteAccount(): Promise<{ ok: boolean; message?: string; code?: string; nothingDeleted?: boolean }> {
   try {
     const { data, error } = await supabase.functions.invoke("delete-account", { body: { confirm: "DELETE" } });
-    if (error) return { ok: false, message: error.message };
-    return (data as { ok: boolean; message?: string }) ?? { ok: false, message: "No response" };
+    if (error) {
+      const parsed = await readFunctionBody(error);
+      if (!parsed.message && !parsed.code) throw new Error(error.message || "No response");
+      return {
+        ok: false,
+        message: parsed.message ?? error.message,
+        code: parsed.code,
+        nothingDeleted: parsed.nothingDeleted !== false,
+      };
+    }
+    const body = data as { ok?: boolean; message?: string; code?: string; nothingDeleted?: boolean } | null;
+    if (!body) throw new Error("No response");
+    if (body.ok !== true) {
+      return {
+        ok: false,
+        message: body.message ?? "No response",
+        code: body.code,
+        nothingDeleted: body.nothingDeleted !== false,
+      };
+    }
+    return { ok: true };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Failed" };
+    throw e instanceof Error ? e : new Error("No response");
   }
+}
+
+async function readFunctionBody(error: { message: string; context?: unknown }): Promise<{ message?: string; code?: string; nothingDeleted?: boolean }> {
+  const context = error.context;
+  if (typeof context === "object" && context !== null && "json" in context && typeof (context as { json?: unknown }).json === "function") {
+    try {
+      const body = await (context as { json: () => Promise<unknown> }).json() as { message?: unknown; code?: unknown; nothingDeleted?: unknown };
+      return {
+        message: typeof body.message === "string" ? body.message : undefined,
+        code: typeof body.code === "string" ? body.code : undefined,
+        nothingDeleted: body.nothingDeleted === false ? false : undefined,
+      };
+    } catch {
+      return {};
+    }
+  }
+  return {};
 }

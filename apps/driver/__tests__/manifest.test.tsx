@@ -1,7 +1,7 @@
 import { fireEvent, render } from "@testing-library/react-native";
 import type { DriverManifest } from "@rapidual/shared";
 
-const mockStartBackgroundLocation = jest.fn(async (_routeId: string) => false);
+const mockStartBackgroundLocation = jest.fn(async (_routeIds: readonly string[]) => false);
 const mockStopBackgroundLocation = jest.fn(async () => {});
 
 const manifest: DriverManifest = {
@@ -28,6 +28,18 @@ const manifest: DriverManifest = {
 
 const mockOps = {
   manifest,
+  world: {
+    stops: [
+      {
+        assignedDriverId: "driver-1",
+        serviceDate: "2099-01-01",
+        status: "pending",
+        routeId: "oc-santaana-central",
+      },
+    ],
+    bags: [],
+  },
+  userId: "driver-1",
   hydrate: jest.fn(),
   live: false,
   sample: true,
@@ -41,9 +53,12 @@ jest.mock("@/store/manifest", () => ({
   useOps: (select: (state: typeof mockOps) => unknown) => select(mockOps),
 }));
 
+jest.mock("@/lib/ocDate", () => ({ ocToday: () => "2099-01-01" }));
+
 jest.mock("@/lib/location", () => ({
   useDriverPosition: () => null,
-  startBackgroundLocation: (routeId: string) => mockStartBackgroundLocation(routeId),
+  setActiveRoutes: () => undefined,
+  startBackgroundLocation: (routeIds: readonly string[]) => mockStartBackgroundLocation(routeIds),
   stopBackgroundLocation: () => mockStopBackgroundLocation(),
 }));
 
@@ -67,6 +82,6 @@ describe("driver manifest", () => {
   it("go online asks to share location", async () => {
     const view = await render(<Manifest />);
     fireEvent.press(view.getByTestId("go-live"));
-    expect(mockStartBackgroundLocation).toHaveBeenCalledWith("oc-santaana-central");
+    expect(mockStartBackgroundLocation).toHaveBeenCalledWith(["oc-santaana-central"]);
   });
 });

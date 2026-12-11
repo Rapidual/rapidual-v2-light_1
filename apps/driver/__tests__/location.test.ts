@@ -8,14 +8,14 @@ describe("go online location permission", () => {
 
   it("stays offline when foreground location is denied", async () => {
     (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ granted: false, status: "denied" });
-    await expect(startBackgroundLocation("route-1")).resolves.toBe(false);
+    await expect(startBackgroundLocation(["route-1"])).resolves.toBe(false);
     expect(Location.startLocationUpdatesAsync).not.toHaveBeenCalled();
   });
 
   it("starts sharing when foreground location is allowed", async () => {
     (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ granted: true, status: "granted" });
     (Location.hasStartedLocationUpdatesAsync as jest.Mock).mockResolvedValue(false);
-    await expect(startBackgroundLocation("route-1")).resolves.toBe(true);
+    await expect(startBackgroundLocation(["route-1"])).resolves.toBe(true);
     expect(Location.requestBackgroundPermissionsAsync).toHaveBeenCalled();
     expect(Location.startLocationUpdatesAsync).toHaveBeenCalled();
   });
