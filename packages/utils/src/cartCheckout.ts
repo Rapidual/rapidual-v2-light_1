@@ -16,6 +16,14 @@ export const CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE = "2027-02-01";
 /** A pending derived checkout is reused only inside this window. */
 export const DERIVED_CHECKOUT_WINDOW_MS = 30 * 60 * 1000;
 
+/** checkout_pi_attempt stops here. A lost clear never rolls another PaymentIntent. */
+export const CHECKOUT_PI_ATTEMPT_CAP = 3;
+
+export type CanceledPaymentNote =
+  | { recorded: false }
+  | { recorded: true; cleared: true; piAttempt: number }
+  | { recorded: true; cleared: false; paymentIntentId: string | null; piAttempt: number };
+
 import type { PricedCartLine } from "./billing";
 import { redactSensitiveText } from "./redact";
 
@@ -167,8 +175,11 @@ export interface CartCheckoutIo {
   retrievePaymentIntent(id: string): Promise<CartPaymentIntent>;
   linkPaymentIntent(orderId: string, paymentIntentId: string): Promise<{ error: string | null }>;
   readCheckout(orderId: string): Promise<CheckoutOrder | null>;
-  /** After Stripe canceled the PaymentIntent. Clears it and advances the key suffix. */
-  noteCanceledPaymentIntent(orderId: string): Promise<number>;
+  /**
+   * Compare-and-swap. Clears expectedPaymentIntentId only when it is still the
+   * PaymentIntent on the order. A stale id leaves the stored PaymentIntent alone.
+   */
+  noteCanceledPaymentIntent(orderId: string, expectedPaymentIntentId: string): Promise<CanceledPaymentNote>;
   cancelPaymentIntent(id: string): Promise<{ status: string }>;
   recordError(message: string, context: Record<string, string>): Promise<void>;
 }
@@ -272,7 +283,11 @@ async function resume(
     const cleared = await clearCanceled(order, intent, io);
     if (!("cleared" in cleared)) return cleared;
     const fresh = await io.readCheckout(order.id);
-    if (!fresh || fresh.paymentIntentId) {
+    if (!fresh) {
+      return { ok: false, status: 500, code: "checkout_restart", message: "Retry this checkout." };
+    }
+    if (fresh.paymentIntentId) return resumeStored(fresh, io);
+    if (fresh.piAttempt > CHECKOUT_PI_ATTEMPT_CAP) {
       return { ok: false, status: 500, code: "checkout_restart", message: "Retry this checkout." };
     }
     return createAndLink(input, fresh, io);
@@ -334,7 +349,7 @@ async function createAndLink(
     const cleared = await clearCanceled(order, intent, io);
     if (!("cleared" in cleared)) return cleared;
     const fresh = await io.readCheckout(order.id);
-    if (!fresh || fresh.piAttempt <= previousAttempt) {
+    if (!fresh || fresh.piAttempt <= previousAttempt || fresh.piAttempt > CHECKOUT_PI_ATTEMPT_CAP) {
       return {
         ok: false,
         status: 500,
@@ -343,6 +358,7 @@ async function createAndLink(
         message: "The payment was canceled before it could be saved. Retry this checkout.",
       };
     }
+    if (fresh.paymentIntentId) return resumeStored(fresh, io);
     return createAndLink(input, fresh, io, rolls + 1);
   }
   let linked: { error: string | null };
@@ -359,7 +375,7 @@ async function createAndLink(
   const cleared = await clearCanceled(order, intent, io);
   if (!("cleared" in cleared)) return cleared;
   const fresh = await io.readCheckout(order.id);
-  if (!fresh || fresh.piAttempt <= previousAttempt || rolls >= 1) {
+  if (!fresh || fresh.piAttempt <= previousAttempt || fresh.piAttempt > CHECKOUT_PI_ATTEMPT_CAP || rolls >= 1) {
     return {
       ok: false,
       status: 500,
@@ -368,6 +384,7 @@ async function createAndLink(
       message: "The payment was canceled before it could be saved. Retry this checkout.",
     };
   }
+  if (fresh.paymentIntentId) return resumeStored(fresh, io);
   return createAndLink(input, fresh, io, rolls + 1);
 }
 
@@ -402,18 +419,76 @@ async function clearCanceled(
       message: "The payment could not be canceled. Nothing new was charged.",
     };
   }
-  let noted = 0;
+  let noted: CanceledPaymentNote;
   try {
-    noted = await io.noteCanceledPaymentIntent(order.id);
+    noted = await io.noteCanceledPaymentIntent(order.id, intent.id);
   } catch (error) {
     await log(io, error, order.id, intent.id);
     return cancelNotRecorded();
   }
-  if (!noted) {
+  if (!noted.recorded) {
     await log(io, "canceled payment was not cleared from the order", order.id, intent.id);
     return cancelNotRecorded();
   }
+  if (!noted.cleared) return resumeAfterLostClear(order, noted, io);
+  if (noted.piAttempt > CHECKOUT_PI_ATTEMPT_CAP) {
+    return {
+      ok: false,
+      status: 500,
+      code: "checkout_restart",
+      paymentCancelled: true,
+      message: "The payment was canceled before it could be saved. Retry this checkout.",
+    };
+  }
   return { cleared: true };
+}
+
+/** The compare-and-swap lost. Resume the PaymentIntent that is stored now. Do not create one. */
+async function resumeAfterLostClear(
+  order: CheckoutOrder,
+  noted: Extract<CanceledPaymentNote, { recorded: true; cleared: false }>,
+  io: CartCheckoutIo,
+): Promise<CartCheckoutResult> {
+  if (!noted.paymentIntentId) {
+    return {
+      ok: false,
+      status: 500,
+      code: "checkout_restart",
+      paymentCancelled: true,
+      message: "Retry this checkout.",
+    };
+  }
+  return resumeStored({ ...order, piAttempt: noted.piAttempt, paymentIntentId: noted.paymentIntentId }, io);
+}
+
+async function resumeStored(order: CheckoutOrder, io: CartCheckoutIo): Promise<CartCheckoutResult> {
+  if (!order.paymentIntentId) {
+    return { ok: false, status: 500, code: "checkout_restart", message: "Retry this checkout." };
+  }
+  let stored: CartPaymentIntent;
+  try {
+    stored = await io.retrievePaymentIntent(order.paymentIntentId);
+  } catch (error) {
+    await log(io, error, order.id, order.paymentIntentId);
+    return { ok: false, status: 500, code: "payment_retrieve_failed", message: "Could not load the payment. Retry this checkout." };
+  }
+  if (stored.status === "succeeded") {
+    return { ok: false, status: 409, code: "already_paid", message: "This checkout is already paid.", retailOrderId: order.id };
+  }
+  if (stored.status === "canceled" || !stored.clientSecret) {
+    return {
+      ok: false,
+      status: 500,
+      code: "checkout_restart",
+      paymentCancelled: true,
+      message: "Retry this checkout.",
+    };
+  }
+  if (stored.amount !== order.subtotalCents) {
+    await log(io, "stored PaymentIntent amount does not match the order", order.id, stored.id);
+    return { ok: false, status: 500, code: "amount_mismatch", message: "This checkout could not be resumed." };
+  }
+  return ok(order, stored);
 }
 
 function cancelNotRecorded(): CartCheckoutResult {

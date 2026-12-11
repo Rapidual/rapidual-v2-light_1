@@ -31,6 +31,7 @@ end;
 $$;
 
 drop function if exists public.note_legacy_checkout(uuid, text);
+drop function if exists public.note_canceled_retail_payment(uuid, uuid, text);
 drop function if exists public.note_canceled_retail_payment(uuid, uuid);
 drop function if exists public.attach_retail_payment_intent(uuid, uuid, text);
 drop function if exists public.claim_retail_checkout(uuid, text, text, integer, text, jsonb);

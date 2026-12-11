@@ -1,7 +1,7 @@
 -- pgTAP for migration 0014. One (user, checkout attempt) pair, one retail order.
 
 begin;
-select plan(30);
+select plan(39);
 
 select has_column('public', 'retail_orders', 'checkout_attempt_id', 'checkout attempt id is stored');
 select ok(
@@ -263,18 +263,102 @@ select is(public.attach_retail_payment_intent(
   'c1411111-1111-4111-8111-111111111111',
   'pi_cart_1'
 ), true, 'the PaymentIntent links once');
-select is(public.note_canceled_retail_payment(
-  (select id from public.retail_orders
-    where user_id = 'c1411111-1111-4111-8111-111111111111'
-      and checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
-  'c1411111-1111-4111-8111-111111111111'
-), 2, 'a canceled PaymentIntent advances the key and clears the stored id');
+select is(
+  (public.note_canceled_retail_payment(
+    (select id from public.retail_orders
+      where user_id = 'c1411111-1111-4111-8111-111111111111'
+        and checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
+    'c1411111-1111-4111-8111-111111111111',
+    'pi_stale'
+  )->>'cleared'),
+  'false',
+  'a stale PaymentIntent id does not clear the order'
+);
+select is(
+  (select checkout_pi_attempt from public.retail_orders
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+      and user_id = 'c1411111-1111-4111-8111-111111111111'),
+  1,
+  'a no-op does not advance the attempt counter'
+);
+select is(
+  (select stripe_payment_intent_id from public.retail_orders
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+      and user_id = 'c1411111-1111-4111-8111-111111111111'),
+  'pi_cart_1',
+  'a stale clear leaves the stored PaymentIntent'
+);
+select is(
+  (public.note_canceled_retail_payment(
+    (select id from public.retail_orders
+      where user_id = 'c1411111-1111-4111-8111-111111111111'
+        and checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
+    'c1411111-1111-4111-8111-111111111111',
+    'pi_cart_1'
+  )->>'cleared'),
+  'true',
+  'the PaymentIntent the caller canceled is cleared'
+);
+select is(
+  (select checkout_pi_attempt from public.retail_orders
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+      and user_id = 'c1411111-1111-4111-8111-111111111111'),
+  2,
+  'a matching clear advances the attempt counter'
+);
 select is(
   (select stripe_payment_intent_id from public.retail_orders
     where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
       and user_id = 'c1411111-1111-4111-8111-111111111111'),
   null,
   'the canceled PaymentIntent id is not left on the order'
+);
+select is(
+  (public.note_canceled_retail_payment(
+    (select id from public.retail_orders
+      where user_id = 'c1411111-1111-4111-8111-111111111111'
+        and checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
+    'c1411111-1111-4111-8111-111111111111',
+    'pi_cart_1'
+  )->>'cleared'),
+  'false',
+  'clearing the same PaymentIntent again is a no-op'
+);
+select is(
+  (select checkout_pi_attempt from public.retail_orders
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+      and user_id = 'c1411111-1111-4111-8111-111111111111'),
+  2,
+  'the counter does not grow on a no-op'
+);
+update public.retail_orders
+  set checkout_pi_attempt = 3,
+      stripe_payment_intent_id = 'pi_cap'
+  where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+    and user_id = 'c1411111-1111-4111-8111-111111111111';
+select is(
+  (public.note_canceled_retail_payment(
+    (select id from public.retail_orders
+      where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'
+        and user_id = 'c1411111-1111-4111-8111-111111111111'),
+    'c1411111-1111-4111-8111-111111111111',
+    'pi_cap'
+  )->>'cleared'),
+  'false',
+  'the attempt counter stops at 3'
+);
+select is(
+  (select checkout_pi_attempt from public.retail_orders
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'),
+  3,
+  'a capped clear does not advance the counter'
+);
+select throws_ok(
+  $$update public.retail_orders set checkout_pi_attempt = 4
+    where checkout_attempt_id = '11111111-1111-4111-8111-111111111111'$$,
+  '23514',
+  'new row for relation "retail_orders" violates check constraint "retail_orders_checkout_pi_attempt_cap"',
+  'the attempt counter cannot reach the raced value'
 );
 
 set local role authenticated;

@@ -125,19 +125,26 @@ function memoryIo() {
       for (const order of orders.values()) if (order.id === orderId) return order;
       return null;
     },
-    async noteCanceledPaymentIntent(orderId) {
+    async noteCanceledPaymentIntent(orderId, expectedPaymentIntentId) {
       if (noteFailures > 0) {
         noteFailures -= 1;
-        return 0;
+        return { recorded: false };
       }
       for (const order of orders.values()) {
-        if (order.id === orderId) {
-          order.paymentIntentId = null;
-          order.piAttempt += 1;
-          return order.piAttempt;
+        if (order.id !== orderId) continue;
+        if (order.piAttempt >= 3) {
+          return { recorded: true, cleared: false, paymentIntentId: order.paymentIntentId, piAttempt: order.piAttempt };
         }
+        const matches = order.paymentIntentId === expectedPaymentIntentId
+          || (order.paymentIntentId == null && order.piAttempt === 1);
+        if (!matches) {
+          return { recorded: true, cleared: false, paymentIntentId: order.paymentIntentId, piAttempt: order.piAttempt };
+        }
+        order.paymentIntentId = null;
+        order.piAttempt += 1;
+        return { recorded: true, cleared: true, piAttempt: order.piAttempt };
       }
-      return 0;
+      return { recorded: true, cleared: false, paymentIntentId: null, piAttempt: 0 };
     },
     async cancelPaymentIntent(id) {
       for (const pi of byKey.values()) {
@@ -163,6 +170,17 @@ function memoryIo() {
     },
     failNoteOnce() {
       noteFailures = 1;
+    },
+    cancelLinked() {
+      for (const order of orders.values()) {
+        if (!order.paymentIntentId) continue;
+        for (const pi of byKey.values()) {
+          if (pi.current.id === order.paymentIntentId) {
+            pi.current.status = "canceled";
+            pi.current.clientSecret = null;
+          }
+        }
+      }
     },
     markSucceeded() {
       for (const pi of byKey.values()) {
@@ -443,5 +461,54 @@ describe("runCartCheckout", () => {
     expect(other.ok).toBe(true);
     expect(mem.orders.size).toBe(2);
     expect(mem.creates()).toBe(2);
+  });
+
+  it("R5 a late clear resumes the other retry's live PaymentIntent", async () => {
+    const mem = memoryIo();
+    const opened = await runCartCheckout(base, mem.io);
+    expect(opened.ok).toBe(true);
+    mem.cancelLinked();
+    let calls = 0;
+    let releaseLinked = () => {};
+    const linked = new Promise<void>((resolve) => {
+      releaseLinked = resolve;
+    });
+    const note = mem.io.noteCanceledPaymentIntent.bind(mem.io);
+    const link = mem.io.linkPaymentIntent.bind(mem.io);
+    mem.io.noteCanceledPaymentIntent = async (orderId, expectedPaymentIntentId) => {
+      const n = ++calls;
+      if (n > 1) await linked;
+      return note(orderId, expectedPaymentIntentId);
+    };
+    mem.io.linkPaymentIntent = async (orderId, paymentIntentId) => {
+      const result = await link(orderId, paymentIntentId);
+      releaseLinked();
+      return result;
+    };
+    const [left, right] = await Promise.all([
+      runCartCheckout(base, mem.io),
+      runCartCheckout(base, mem.io),
+    ]);
+    expect(left.ok).toBe(true);
+    expect(right.ok).toBe(true);
+    if (!left.ok || !right.ok) return;
+    expect(left.paymentIntentId).toBe(right.paymentIntentId);
+    expect(left.clientSecret).toBe(right.clientSecret);
+    expect(mem.creates()).toBe(2);
+    const live = [...mem.orders.values()][0];
+    expect(live?.paymentIntentId).toBe(left.paymentIntentId);
+    expect(live?.piAttempt).toBe(2);
+  });
+
+  it("R6 six concurrent retries after a cancel leave one live PaymentIntent", async () => {
+    const mem = memoryIo();
+    await runCartCheckout(base, mem.io);
+    mem.cancelLinked();
+    const calls = await Promise.all(Array.from({ length: 6 }, () => runCartCheckout(base, mem.io)));
+    const live = calls.filter((call) => call.ok);
+    expect(live.length).toBeGreaterThan(0);
+    expect(new Set(live.map((call) => (call.ok ? call.paymentIntentId : ""))).size).toBe(1);
+    expect(mem.creates()).toBe(2);
+    expect([...mem.orders.values()][0]?.piAttempt).toBeLessThanOrEqual(3);
   });
 });

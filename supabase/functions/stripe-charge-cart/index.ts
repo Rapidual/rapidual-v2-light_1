@@ -177,13 +177,22 @@ function checkoutIo(userId: string) {
         route_id: data.route_id as string | null,
       });
     },
-    async noteCanceledPaymentIntent(orderId: string) {
+    async noteCanceledPaymentIntent(orderId: string, expectedPaymentIntentId: string) {
       const { data, error } = await adminClient.rpc("note_canceled_retail_payment", {
         p_order: orderId,
         p_user: userId,
+        p_expected: expectedPaymentIntentId,
       });
-      if (error || typeof data !== "number") return 0;
-      return data;
+      if (error || !data || typeof data !== "object") return { recorded: false };
+      const row = data as { cleared?: boolean; payment_intent_id?: string | null; pi_attempt?: number };
+      const piAttempt = typeof row.pi_attempt === "number" ? row.pi_attempt : 0;
+      if (row.cleared === true) return { recorded: true, cleared: true, piAttempt };
+      return {
+        recorded: true,
+        cleared: false,
+        paymentIntentId: typeof row.payment_intent_id === "string" ? row.payment_intent_id : null,
+        piAttempt,
+      };
     },
     async cancelPaymentIntent(id: string) {
       const canceled = await stripe.paymentIntents.cancel(id);
