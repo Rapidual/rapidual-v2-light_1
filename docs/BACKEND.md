@@ -28,7 +28,7 @@ There is one hosted project, `iqnmpvxgdwoixfxmqhba`, and it serves TestFlight.
 
 1. Deploy the #35 migrations and functions with `LAUNDRY_3DS_HOLDS_ENABLED` unset. Unset is off, so a bank challenge stays `payment_needed`.
 2. Ship the TestFlight build that contains #41.
-3. After testers are on that build, set the secret on that project. `stripe-retry-laundry` and `stripe-record-bag-count` call `Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED")` on each request. Supabase serves a new secret to the next invocation without a function redeploy. Setting the secret recycles the running isolates, so the first call after the change can be a cold start.
+3. On that TestFlight build, complete a device 3DS check with card `4000 0027 6000 3184`. Do not turn the flag on before that check passes. Then set the secret. `stripe-retry-laundry` and `stripe-record-bag-count` call `Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED")` on each request. Supabase serves a new secret to the next invocation without a function redeploy. With the flag on, an owner retry reconfirms the same PaymentIntent on-session (`off_session=false`, `use_stripe_sdk=true`, idempotency key `laundry-3ds-confirm:<pi_id>:<payment_attempt>`) so the app can call `handleNextAction`. It does not create a second PaymentIntent.
 
 ```bash
 supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true --project-ref iqnmpvxgdwoixfxmqhba
