@@ -29,8 +29,39 @@ comment on column private.backend_errors.seen_count is
 comment on column private.backend_errors.last_seen is
   'When this mismatch was last recorded.';
 
--- A repeat of the same Stripe event reopens the row instead of leaving an
--- acknowledgement in place.
+alter table private.backend_errors add column if not exists first_message text;
+alter table private.backend_errors add column if not exists first_kind text;
+alter table private.backend_errors add column if not exists first_expected_amount_cents integer;
+alter table private.backend_errors add column if not exists first_amount_cents integer;
+alter table private.backend_errors add column if not exists first_amount_received_cents integer;
+alter table private.backend_errors add column if not exists last_message text;
+alter table private.backend_errors add column if not exists last_kind text;
+alter table private.backend_errors add column if not exists last_expected_amount_cents integer;
+alter table private.backend_errors add column if not exists last_amount_cents integer;
+alter table private.backend_errors add column if not exists last_amount_received_cents integer;
+
+update private.backend_errors
+  set first_message = coalesce(first_message, message),
+      last_message = coalesce(last_message, message),
+      first_kind = coalesce(first_kind, kind),
+      last_kind = coalesce(last_kind, kind),
+      first_expected_amount_cents = coalesce(first_expected_amount_cents, expected_amount_cents),
+      last_expected_amount_cents = coalesce(last_expected_amount_cents, expected_amount_cents),
+      first_amount_cents = coalesce(first_amount_cents, amount_cents),
+      last_amount_cents = coalesce(last_amount_cents, amount_cents),
+      first_amount_received_cents = coalesce(first_amount_received_cents, amount_received_cents),
+      last_amount_received_cents = coalesce(last_amount_received_cents, amount_received_cents)
+  where first_message is null or last_message is null;
+
+comment on column private.backend_errors.first_message is
+  'The first mismatch reason. A repeat does not replace it.';
+comment on column private.backend_errors.last_message is
+  'The latest mismatch reason.';
+
+-- A repeat reopens the row only while this caller still owns the processing lease.
+-- The first mismatch detail stays. The latest detail is stored beside it.
+drop function if exists public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text);
+
 create or replace function public.record_stripe_mismatch(
   p_event_id text,
   p_event_type text,
@@ -42,7 +73,8 @@ create or replace function public.record_stripe_mismatch(
   p_amount_cents integer,
   p_amount_received_cents integer,
   p_currency text,
-  p_stripe_customer_id text
+  p_stripe_customer_id text,
+  p_lease uuid default null
 )
 returns jsonb
 language plpgsql
@@ -55,6 +87,8 @@ declare
   v_kind text;
   v_id bigint;
   v_seen integer;
+  v_status text;
+  v_owner uuid;
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'backend errors are service-role only' using errcode = '42501';
@@ -74,10 +108,22 @@ begin
     v_reason := 'Charge rejected';
   end if;
 
+  select e.status, e.lease into v_status, v_owner
+  from public.stripe_events e
+  where e.id = v_event;
+  if found and (v_status is distinct from 'processing' or v_owner is distinct from p_lease) then
+    if exists (select 1 from private.backend_errors where stripe_event_id = v_event) then
+      return jsonb_build_object('recorded', true, 'duplicate', true);
+    end if;
+    return jsonb_build_object('recorded', false, 'duplicate', false);
+  end if;
+
   insert into private.backend_errors (
     source, message, context, stripe_event_id, event_type, intent_id, order_id, kind,
     expected_amount_cents, amount_cents, amount_received_cents, currency, stripe_customer_id,
-    seen_count, last_seen
+    seen_count, last_seen,
+    first_message, first_kind, first_expected_amount_cents, first_amount_cents, first_amount_received_cents,
+    last_message, last_kind, last_expected_amount_cents, last_amount_cents, last_amount_received_cents
   )
   values (
     'stripe-webhook',
@@ -106,23 +152,19 @@ begin
     nullif(left(lower(btrim(coalesce(p_currency, ''))), 8), ''),
     nullif(left(btrim(coalesce(p_stripe_customer_id, '')), 255), ''),
     1,
-    now()
+    now(),
+    v_reason, v_kind, p_expected_amount_cents, p_amount_cents, p_amount_received_cents,
+    v_reason, v_kind, p_expected_amount_cents, p_amount_cents, p_amount_received_cents
   )
   on conflict (stripe_event_id) where stripe_event_id is not null do update
   set acknowledged_at = null,
       seen_count = private.backend_errors.seen_count + 1,
       last_seen = now(),
-      message = excluded.message,
-      context = excluded.context,
-      event_type = excluded.event_type,
-      intent_id = excluded.intent_id,
-      order_id = excluded.order_id,
-      kind = excluded.kind,
-      expected_amount_cents = excluded.expected_amount_cents,
-      amount_cents = excluded.amount_cents,
-      amount_received_cents = excluded.amount_received_cents,
-      currency = excluded.currency,
-      stripe_customer_id = excluded.stripe_customer_id
+      last_message = excluded.last_message,
+      last_kind = excluded.last_kind,
+      last_expected_amount_cents = excluded.last_expected_amount_cents,
+      last_amount_cents = excluded.last_amount_cents,
+      last_amount_received_cents = excluded.last_amount_received_cents
   returning id, seen_count into v_id, v_seen;
 
   if v_seen > 1 then
@@ -132,12 +174,13 @@ begin
 end;
 $$;
 
-revoke all on function public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text)
+revoke all on function public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text, uuid)
   from public, anon, authenticated;
-grant execute on function public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text)
+grant execute on function public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text, uuid)
   to service_role;
 
--- A settled or ignored replay is the only path that acknowledges the mismatch.
+-- Only a settled replay acknowledges the mismatch. ignored and null do not.
+-- An earlier human acknowledgement is left at its original time.
 create or replace function public.complete_stripe_event(
   p_id text,
   p_lease uuid,
@@ -177,11 +220,13 @@ begin
     return false;
   end if;
 
-  update private.backend_errors
-    set acknowledged_at = now()
-    where stripe_event_id = p_id
-      and source = 'stripe-webhook'
-      and acknowledged_at is null;
+  if p_outcome = 'settled' then
+    update private.backend_errors
+      set acknowledged_at = now()
+      where stripe_event_id = p_id
+        and source = 'stripe-webhook'
+        and acknowledged_at is null;
+  end if;
   return true;
 end;
 $$;

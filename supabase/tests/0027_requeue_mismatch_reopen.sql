@@ -2,7 +2,7 @@
 -- it. A settling replay acknowledges it.
 
 begin;
-select plan(23);
+select plan(24);
 
 select has_column('private', 'backend_errors', 'seen_count', 'a mismatch counts repeats');
 select has_column('private', 'backend_errors', 'last_seen', 'a mismatch records when it was last seen');
@@ -16,7 +16,8 @@ select is(
   (public.record_stripe_mismatch(
     'evt_settle', 'payment_intent.succeeded', 'pi_settle', 'ord_settle', 'bags',
     'Charge amount does not match the order',
-    1800, 1552, 1552, 'usd', 'cus_owner'
+    1800, 1552, 1552, 'usd', 'cus_owner',
+    (select lease from public.stripe_events where id = 'evt_settle')
   )->>'recorded'),
   'true',
   'the first mismatch is recorded'
@@ -62,7 +63,8 @@ select is(
   (public.record_stripe_mismatch(
     'evt_open', 'payment_intent.succeeded', 'pi_open', 'ord_open', 'bags',
     'Charge amount does not match the order',
-    1800, 1552, 1552, 'usd', 'cus_owner'
+    1800, 1552, 1552, 'usd', 'cus_owner',
+    (select lease from public.stripe_events where id = 'evt_open')
   )->>'recorded'),
   'true',
   'the unreplayed mismatch is recorded'
@@ -137,8 +139,13 @@ select ok(
 );
 select is(
   (select message from private.backend_errors where stripe_event_id = 'evt_repeat'),
+  'Charge amount does not match the order',
+  'a repeat mismatch keeps the first reason'
+);
+select is(
+  (select last_message from private.backend_errors where stripe_event_id = 'evt_repeat'),
   'PaymentIntent does not match the one stored for this order',
-  'a repeat mismatch keeps the latest reason'
+  'a repeat mismatch records the latest reason beside the first'
 );
 
 select * from finish();

@@ -22,6 +22,7 @@ describe("chargeRejectArgs", () => {
       amountReceivedCents: 1800,
       currency: "USD",
       stripeCustomerId: "cus_1",
+      lease: "lease-1",
     });
     expect(args).toEqual({
       p_event_id: "evt_1",
@@ -35,6 +36,7 @@ describe("chargeRejectArgs", () => {
       p_amount_received_cents: 1800,
       p_currency: "usd",
       p_stripe_customer_id: "cus_1",
+      p_lease: "lease-1",
     });
     expect(JSON.stringify(args)).not.toContain("secret");
     expect(JSON.stringify(args)).not.toContain("4242");
@@ -54,6 +56,7 @@ describe("chargeRejectArgs", () => {
       chargeAmountCents: Number.NaN,
       amountReceivedCents: null,
       currency: null,
+      lease: "lease-2",
     });
     expect(args.p_kind).toBe("unknown");
     expect(args.p_reason).toBe("Charge rejected");

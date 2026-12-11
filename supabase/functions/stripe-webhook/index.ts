@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const delivery = await deliverStripeEvent(event.id, event.type, stripeEventGate(), () => applyEventLogged(event));
+    const delivery = await deliverStripeEvent(event.id, event.type, stripeEventGate(), (lease) => applyEventLogged(event, lease));
     return jsonDelivery(delivery);
   } catch (e) {
     if (e instanceof MigrationNotAppliedError) {
@@ -126,9 +126,9 @@ function jsonDelivery(
   });
 }
 
-async function applyEventLogged(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult> {
+async function applyEventLogged(event: { id: string; type: string; data: { object: unknown } }, lease: string): Promise<HandlerResult> {
   try {
-    return await applyEvent(event);
+    return await applyEvent(event, lease);
   } catch (error) {
     try {
       await noteCaughtWebhookError(error, (message) => recordBackendError("stripe-webhook", message, {
@@ -142,7 +142,7 @@ async function applyEventLogged(event: { id: string; type: string; data: { objec
   }
 }
 
-async function applyEvent(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult> {
+async function applyEvent(event: { id: string; type: string; data: { object: unknown } }, lease: string): Promise<HandlerResult> {
   if (event.type === "setup_intent.succeeded") {
     const si = event.data.object as {
       id: string; status: string; customer: unknown; payment_method: unknown;
@@ -204,7 +204,7 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
     };
     const view = chargeView(pi);
     const kind = (view.metadata.kind || "").trim();
-    return settle(event.id, kind, view);
+    return settle(event.id, kind, view, lease);
   }
 
   return { ok: false, outcome: "ignored" };
@@ -263,6 +263,7 @@ async function settle(
   eventId: string,
   kind: string,
   view: ReturnType<typeof chargeView>,
+  lease: string,
 ): Promise<HandlerResult> {
   const orderId = chargeOrderId(kind, view);
   const expected = kind === "cart" && orderId
@@ -280,6 +281,7 @@ async function settle(
       classified.orderId,
       classified.reason ?? "Charge rejected",
       classified.expectedAmountCents,
+      lease,
     );
   }
   if (classified.action === "already_settled") {
@@ -365,6 +367,7 @@ async function rejectCharge(
   orderId: string | null,
   reason: string,
   expectedAmountCents: number | null,
+  lease: string,
 ): Promise<HandlerResult> {
   const input: ChargeRejectInput = {
     stripeEventId: eventId,
@@ -378,6 +381,7 @@ async function rejectCharge(
     amountReceivedCents: typeof view.amountReceived === "number" ? view.amountReceived : null,
     currency: view.currency ?? null,
     stripeCustomerId: view.customerId,
+    lease,
   };
   try {
     const args = chargeRejectArgs(input);

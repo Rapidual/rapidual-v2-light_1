@@ -33,11 +33,11 @@ select ok(
   'service_role can read and write backend_errors'
 );
 select ok(
-  not has_function_privilege('anon', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)', 'execute')
-    and not has_function_privilege('authenticated', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)', 'execute')
+  not has_function_privilege('anon', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)', 'execute')
+    and not has_function_privilege('authenticated', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)', 'execute')
     and not has_function_privilege('anon', 'public.record_backend_error(text,text,text,jsonb)', 'execute')
     and not has_function_privilege('authenticated', 'public.raise_if_unacknowledged_backend_errors()', 'execute')
-    and has_function_privilege('service_role', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)', 'execute')
+    and has_function_privilege('service_role', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)', 'execute')
     and has_function_privilege('service_role', 'public.record_backend_error(text,text,text,jsonb)', 'execute'),
   'only service_role can execute the log functions'
 );
@@ -102,7 +102,8 @@ select is(
   (public.record_stripe_mismatch(
     'evt_mismatch', 'payment_intent.succeeded', 'pi_mismatch', 'ord_1', 'bags',
     'Charge amount does not match the order',
-    1800, 1552, 1552, 'USD', 'cus_owner'
+    1800, 1552, 1552, 'USD', 'cus_owner',
+    (select lease from public.stripe_events where id = 'evt_mismatch')
   )->>'recorded'),
   'true',
   'the mismatch is recorded'
@@ -264,7 +265,8 @@ select is(
   (public.record_stripe_mismatch(
     'evt_requeue', 'payment_intent.succeeded', 'pi_requeue', 'ord_requeue', 'bags',
     'Charge amount does not match the order',
-    1800, 1552, 1552, 'usd', 'cus_owner'
+    1800, 1552, 1552, 'usd', 'cus_owner',
+    (select lease from public.stripe_events where id = 'evt_requeue')
   )->>'recorded'),
   'true',
   'the fresh mismatch is recorded and still unacknowledged'

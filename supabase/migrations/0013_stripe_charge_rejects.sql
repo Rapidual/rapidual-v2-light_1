@@ -175,6 +175,18 @@ $$;
 revoke all on function public.record_backend_error(text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.record_backend_error(text, text, text, jsonb) to service_role;
 
+-- Re-running 0013 after 0027 must not put these functions back.
+-- seen_count means 0027 owns record_stripe_mismatch, complete_stripe_event,
+-- and requeue_stripe_event.
+do $apply_record_stripe_mismatch$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'private' and table_name = 'backend_errors' and column_name = 'seen_count'
+  ) then
+    return;
+  end if;
+  execute $sql$
 -- First insert wins. A replay returns duplicate and does not write another alert.
 create or replace function public.record_stripe_mismatch(
   p_event_id text,
@@ -267,6 +279,11 @@ revoke all on function public.record_stripe_mismatch(text, text, text, text, tex
 grant execute on function public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text)
   to service_role;
 
+  $sql$;
+end
+$apply_record_stripe_mismatch$;
+
+
 -- A recorded mismatch is terminal, same as processed: a redelivery does not run again.
 create or replace function public.claim_stripe_event(p_id text, p_type text)
 returns jsonb
@@ -332,6 +349,15 @@ $$;
 
 drop function if exists public.complete_stripe_event(text, uuid);
 
+do $apply_complete_stripe_event$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'private' and table_name = 'backend_errors' and column_name = 'seen_count'
+  ) then
+    return;
+  end if;
+  execute $sql$
 create or replace function public.complete_stripe_event(
   p_id text,
   p_lease uuid,
@@ -374,6 +400,20 @@ $$;
 revoke all on function public.complete_stripe_event(text, uuid, text) from public, anon, authenticated;
 grant execute on function public.complete_stripe_event(text, uuid, text) to service_role;
 
+  $sql$;
+end
+$apply_complete_stripe_event$;
+
+
+do $apply_requeue_stripe_event$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'private' and table_name = 'backend_errors' and column_name = 'seen_count'
+  ) then
+    return;
+  end if;
+  execute $sql$
 -- Service role only. Sets a mismatch event back to failed so the next Stripe
 -- delivery can claim it. The audit row is acknowledged so it does not page.
 create or replace function public.requeue_stripe_event(p_event_id text, p_actor text)
@@ -421,6 +461,11 @@ $$;
 
 revoke all on function public.requeue_stripe_event(text, text) from public, anon, authenticated;
 grant execute on function public.requeue_stripe_event(text, text) to service_role;
+
+  $sql$;
+end
+$apply_requeue_stripe_event$;
+
 
 create or replace function public.raise_if_unacknowledged_backend_errors()
 returns integer

@@ -2,6 +2,8 @@
 -- Restores the 0013 mismatch functions and drops seen_count and last_seen.
 -- Leaves private.backend_errors and record_backend_error in place.
 
+drop function if exists public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text, uuid);
+
 create or replace function public.record_stripe_mismatch(
   p_event_id text,
   p_event_type text,
@@ -172,3 +174,13 @@ $$;
 
 alter table private.backend_errors drop column if exists seen_count;
 alter table private.backend_errors drop column if exists last_seen;
+alter table private.backend_errors drop column if exists first_message;
+alter table private.backend_errors drop column if exists first_kind;
+alter table private.backend_errors drop column if exists first_expected_amount_cents;
+alter table private.backend_errors drop column if exists first_amount_cents;
+alter table private.backend_errors drop column if exists first_amount_received_cents;
+alter table private.backend_errors drop column if exists last_message;
+alter table private.backend_errors drop column if exists last_kind;
+alter table private.backend_errors drop column if exists last_expected_amount_cents;
+alter table private.backend_errors drop column if exists last_amount_cents;
+alter table private.backend_errors drop column if exists last_amount_received_cents;
