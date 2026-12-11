@@ -23,7 +23,9 @@ import {
   type StripeEventOutcome,
 } from "../../../packages/utils/src/stripeEvents.ts";
 import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
-import { cardSaveKeepsPaymentStatus, countedChargeNotice } from "../../../packages/utils/src/charges.ts";
+import { cardSaveKeepsPaymentStatus, countedChargeNotice, isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE } from "../../../packages/utils/src/charges.ts";
+import { laundryCancelIdempotencyKey } from "../../../packages/utils/src/laundryLedger.ts";
+import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
@@ -183,7 +185,12 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
   }
 
   if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
-    const pi = event.data.object as { id: string; metadata?: Record<string, string> | null };
+    const pi = event.data.object as {
+      id: string;
+      status?: string;
+      metadata?: Record<string, string> | null;
+      last_payment_error?: { code?: string | null } | null;
+    };
     const kind = pi.metadata?.kind || "bags";
     if (kind === "tip") {
       const failed = await markTipFailed(pi);
@@ -191,6 +198,29 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
       return { ok: failed.applied };
     }
     if (kind !== "bags") return { ok: false };
+    if (
+      event.type === "payment_intent.payment_failed"
+      && isLaundryAuthenticationFailure({
+        status: typeof pi.status === "string" ? pi.status : "requires_payment_method",
+        errorCode: pi.last_payment_error?.code ?? null,
+      })
+    ) {
+      const orderId = (pi.metadata?.order_id || "").trim();
+      if (!orderId) {
+        await recordBackendError("stripe-webhook", LAUNDRY_AUTHENTICATION_FAILURE, { intentId: pi.id, code: LAUNDRY_AUTHENTICATION_FAILURE });
+        return { ok: false, retry: false };
+      }
+      const failed = await settleAuthenticationFailure({
+        source: "stripe-webhook",
+        orderId,
+        intentId: pi.id,
+        paymentId: paymentClaimId(pi.metadata),
+        cancel: () => cancelBagIntent(pi.id),
+        finishSucceeded: () => finishLaundryCharge(orderId, pi.id).then((ok) => ok ? null : "laundry charge was not finished"),
+      });
+      if (failed === "retry") return { ok: false, retry: true };
+      return { ok: true };
+    }
     const outcome = event.type === "payment_intent.canceled" ? "canceled" : "failed";
     const settled = await settleBag(pi, outcome);
     if (settled.retry) return { ok: false, retry: true };
@@ -414,6 +444,28 @@ function paymentClaimId(metadata: Record<string, string | undefined> | null | un
   const id = (metadata?.payment_id || "").trim();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   return id;
+}
+
+async function cancelBagIntent(id: string): Promise<"canceled" | "succeeded" | "processing" | "open" | "failed"> {
+  try {
+    const canceled = await stripe.paymentIntents.cancel(id, {}, {
+      idempotencyKey: laundryCancelIdempotencyKey(id),
+    });
+    if (canceled.status === "canceled") return "canceled";
+    if (canceled.status === "succeeded") return "succeeded";
+    if (canceled.status === "processing") return "processing";
+  } catch {
+    // A success that landed during cancel is read below.
+  }
+  try {
+    const current = await stripe.paymentIntents.retrieve(id);
+    if (current.status === "succeeded") return "succeeded";
+    if (current.status === "canceled") return "canceled";
+    if (current.status === "processing") return "processing";
+  } catch {
+    return "failed";
+  }
+  return "open";
 }
 
 async function finishLaundryCharge(orderId: string, intentId: string): Promise<boolean> {

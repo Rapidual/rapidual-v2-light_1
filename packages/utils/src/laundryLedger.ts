@@ -31,6 +31,17 @@ export function laundryCancelIdempotencyKey(intentId: string): string {
   return `laundry-cancel-${intentId}`;
 }
 
+/** A failed bank step. This is a decline, not a 3DS hold. */
+export const LAUNDRY_AUTHENTICATION_FAILURE = "payment_intent_authentication_failure";
+
+export function isLaundryAuthenticationFailure(input: {
+  status?: string | null;
+  errorCode?: string | null;
+}): boolean {
+  return input.status === "requires_payment_method"
+    && input.errorCode === LAUNDRY_AUTHENTICATION_FAILURE;
+}
+
 /**
  * What to do with the payment row this request claimed.
  * createUncertain means Stripe may have created the PaymentIntent but we never
@@ -67,6 +78,16 @@ export function decideClaimedExit(input: {
   }
   if (status === "processing") {
     return { status: "processing", cancelIntent: false, reportError: false, reason: "intent_processing" };
+  }
+  // The customer failed the bank step. Same as a card decline: cancel if the
+  // PaymentIntent is still open, and leave a retryable payment_needed order.
+  if (isLaundryAuthenticationFailure({ status, errorCode: input.errorCode })) {
+    return {
+      status: "failed",
+      cancelIntent: true,
+      reportError: true,
+      reason: LAUNDRY_AUTHENTICATION_FAILURE,
+    };
   }
   // pm_card_authenticationRequired retrieves as requires_payment_method. The error code is the signal.
   if (input.holdsEnabled === true && (input.errorCode === "authentication_required" || status === "requires_action")) {

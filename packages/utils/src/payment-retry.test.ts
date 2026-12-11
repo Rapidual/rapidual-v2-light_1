@@ -18,6 +18,7 @@ import {
   resumeOwnerLaundry3ds,
   readPaymentIntentSnapshot,
   sweepPaymentIntent,
+  shouldReconfirmLaundry3ds,
   unpaidChargeBlocksBooking,
 } from "./charges";
 import { createIntentForClaim, decideClaimedExit, laundryConfirmIdempotencyKey } from "./laundryLedger";
@@ -473,6 +474,79 @@ describe("on-session 3DS confirm", () => {
     expect([first.action, second.action].sort()).toEqual(["authentication_required", "in_progress"]);
     expect(first.paymentIntentId).toBe("pi_3ds");
     expect(second.paymentIntentId).toBe("pi_3ds");
+  });
+
+  it("a failed 3DS challenge is a retryable decline, not a hold", async () => {
+    let confirms = 0;
+    const ids = new Set<string>();
+    let current: FreshIntent = declined();
+    const confirm = async (args: { paymentIntentId: string; idempotencyKey: string }) => {
+      confirms += 1;
+      ids.add(args.paymentIntentId);
+      current = {
+        status: "requires_payment_method",
+        errorCode: "payment_intent_authentication_failure",
+        clientSecret: null,
+        nextAction: null,
+      };
+      return current;
+    };
+    const first = await resumeOwnerLaundry3ds({
+      holdsEnabled: true,
+      ownsOrder: true,
+      paymentIntentId: "pi_3ds",
+      paymentMethodId: "pm_saved",
+      retrieve: async () => current,
+      claim: async () => nonce,
+      confirm,
+    });
+    const second = await resumeOwnerLaundry3ds({
+      holdsEnabled: true,
+      ownsOrder: true,
+      paymentIntentId: "pi_3ds",
+      paymentMethodId: "pm_saved",
+      retrieve: async () => current,
+      claim: async () => {
+        throw new Error("a failed challenge is not claimed again");
+      },
+      confirm,
+    });
+    expect(first).toEqual({
+      action: "authentication_failed",
+      paymentIntentId: "pi_3ds",
+      errorCode: "payment_intent_authentication_failure",
+    });
+    expect(second).toEqual(first);
+    expect(confirms).toBe(1);
+    expect(ids).toEqual(new Set(["pi_3ds"]));
+    expect(openLaundryAuthentication({
+      holdsEnabled: true,
+      status: "requires_payment_method",
+      errorCode: "payment_intent_authentication_failure",
+    })).toBe(false);
+    expect(shouldReconfirmLaundry3ds({
+      holdsEnabled: true,
+      ownsOrder: true,
+      status: "requires_payment_method",
+      errorCode: "payment_intent_authentication_failure",
+    })).toBe(false);
+    expect(sweepPaymentIntent({
+      status: "requires_payment_method",
+      attempted: true,
+      errorCode: "payment_intent_authentication_failure",
+      holdsEnabled: true,
+    })).toBe("failed");
+    expect(decideClaimedExit({
+      intentId: "pi_3ds",
+      intentStatus: "requires_payment_method",
+      errorCode: "payment_intent_authentication_failure",
+      holdsEnabled: true,
+    })).toEqual({
+      status: "failed",
+      cancelIntent: true,
+      reportError: true,
+      reason: "payment_intent_authentication_failure",
+    });
   });
 });
 

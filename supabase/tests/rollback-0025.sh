@@ -21,6 +21,8 @@ O2=c35bfee2-0000-4000-8000-000000000002
 O3=c35bfee3-0000-4000-8000-000000000003
 O4=c35bfee4-0000-4000-8000-000000000004
 O5=c35bfee5-0000-4000-8000-000000000005
+P5=c35bfee5-0000-4000-8000-000000000015
+NONCE=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
 
 cleanup() {
   "${PSQL[@]}" -c "delete from public.orders where id in ('$O1','$O2','$O3','$O4','$O5');" >/dev/null 2>&1 || true
@@ -39,6 +41,12 @@ for pair in "$U1:$O1:paid" "$U2:$O2:processing" "$U3:$O3:none" "$U4:$O4:canceled
   "${PSQL[@]}" -c "update public.orders set counted_at=now(), amount_cents=600, paid=false, payment_status='$status' where id='$order'"
 done
 "${PSQL[@]}" -c "update public.orders set paid=true where id='$O1'"
+"${PSQL[@]}" -c "insert into public.payments (id, order_id, status, amount_cents, bag_count, stripe_payment_intent_id, confirm_claim_nonce) values ('$P5','$O5','processing',600,1,'pi_rollback_nonce','$NONCE')"
+seeded="$("${PSQL[@]}" -t -A -c "select confirm_claim_nonce::text from public.payments where id='$P5'")"
+if [[ "$seeded" != "$NONCE" ]]; then
+  echo "confirm_claim_nonce was not seeded: $seeded" >&2
+  exit 1
+fi
 
 before="$(shape)"
 echo "before: $before"
@@ -59,8 +67,9 @@ if [[ "$fail_code" -eq 0 ]]; then
 fi
 after_fail="$(shape)"
 paid_still="$("${PSQL[@]}" -t -A -c "select payment_status from public.orders where id='$O1'")"
-if [[ "$after_fail" != "$before" || "$paid_still" != "paid" ]]; then
-  echo "mid-rollback failure changed the database: $after_fail status=$paid_still" >&2
+nonce_still="$("${PSQL[@]}" -t -A -c "select confirm_claim_nonce::text from public.payments where id='$P5'")"
+if [[ "$after_fail" != "$before" || "$paid_still" != "paid" || "$nonce_still" != "$NONCE" ]]; then
+  echo "mid-rollback failure changed the database: $after_fail status=$paid_still nonce=$nonce_still" >&2
   exit 1
 fi
 echo "forced failure left the database unchanged"
@@ -72,6 +81,12 @@ if [[ "$mapped" != "charged,charging,unpaid,failed,payment_needed" ]]; then
   exit 1
 fi
 echo "rollback mapped the new statuses"
+nonce_gone="$("${PSQL[@]}" -t -A -c "select count(*) from information_schema.columns where table_schema='public' and table_name='payments' and column_name='confirm_claim_nonce'")"
+if [[ "$nonce_gone" != "0" ]]; then
+  echo "rollback left confirm_claim_nonce in place" >&2
+  exit 1
+fi
+echo "rollback dropped confirm_claim_nonce"
 
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/0025_laundry_charge_followups.sql"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/0025_laundry_charge_followups.sql"
@@ -81,4 +96,9 @@ case "$restored" in
   *fns=6*paid=true*) ;;
   *) echo "0025 did not come back: $restored" >&2; exit 1 ;;
 esac
+nonce_back="$("${PSQL[@]}" -t -A -c "select count(*) from information_schema.columns where table_schema='public' and table_name='payments' and column_name='confirm_claim_nonce'")"
+if [[ "$nonce_back" != "1" ]]; then
+  echo "reapply did not restore confirm_claim_nonce" >&2
+  exit 1
+fi
 echo "0025 rollback round trip passed"

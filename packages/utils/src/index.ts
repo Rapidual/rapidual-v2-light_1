@@ -257,6 +257,8 @@ export {
   LAUNDRY_STRIPE_TIMEOUT_MS,
   laundryConfirmIdempotencyKey,
   laundryCancelIdempotencyKey,
+  LAUNDRY_AUTHENTICATION_FAILURE,
+  isLaundryAuthenticationFailure,
   decideClaimedExit,
   resolveInFlightClaim,
   createIntentForClaim,

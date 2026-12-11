@@ -1,5 +1,6 @@
 import { applyChargeFailure, quoteLaundryCharge, secretsEqual } from "../../../packages/utils/src/billing.ts";
-import { laundry3dsHoldsEnabled, laundryRetryAuthenticationBody, openLaundryAuthentication, parseLaundryRetryBody, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, resumeOwnerLaundry3ds, shouldReconfirmLaundry3ds, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE, laundry3dsHoldsEnabled, laundryRetryAuthenticationBody, openLaundryAuthentication, parseLaundryRetryBody, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, resumeOwnerLaundry3ds, shouldReconfirmLaundry3ds, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import {
   createIntentForClaim,
   decideClaimedExit,
@@ -118,6 +119,22 @@ async function sweepStuckPayments(): Promise<{ claimed: number; settled: number;
         ? (pi.last_payment_error as { code?: string }).code ?? null
         : null;
       const holdExpired = paymentId ? await authenticationHoldExpired(paymentId) : false;
+      if (isLaundryAuthenticationFailure({ status: pi.status, errorCode: lastCode })) {
+        const failed = await settleAuthenticationFailure({
+          source: "stripe-retry-laundry",
+          orderId,
+          intentId,
+          paymentId,
+          cancel: () => cancelIfOpen(intentId),
+          finishSucceeded: () => finishLaundryCharge(orderId, intentId),
+        });
+        if (failed === "retry") {
+          failures.push(LAUNDRY_AUTHENTICATION_FAILURE);
+          continue;
+        }
+        settled += 1;
+        continue;
+      }
       const outcome = sweepPaymentIntent({
         status: pi.status,
         attempted: pi.last_payment_error != null,
@@ -303,6 +320,9 @@ async function retryOrder(
           return { status: 500, body: { ok: false, message: "The charge could not be finished. It is safe to retry." }, attempted: false };
         }
         return { status: 200, body: { ok: true, status: resumed.status, paymentIntentId: resumed.paymentIntentId }, attempted: false };
+      }
+      if (resumed.action === "authentication_failed") {
+        return authenticationFailureResponse(order.id as string, resumed.paymentIntentId, null);
       }
       if (resumed.action === "authentication_required") {
         await holdLaundryAuthentication({
@@ -507,6 +527,7 @@ async function retryOrder(
 
     const confirmKey = laundryConfirmIdempotencyKey({ orderId: order.id as string, paymentId });
     let confirmedStatus = "";
+    let confirmedCode: string | null = null;
     try {
       const confirmed = await stripe.paymentIntents.confirm(intentId, {
         payment_method: paymentMethodId,
@@ -514,6 +535,7 @@ async function retryOrder(
         error_on_requires_action: true,
       }, { idempotencyKey: confirmKey });
       confirmedStatus = confirmed.status;
+      confirmedCode = readPaymentIntentSnapshot(confirmed).lastErrorCode;
     } catch (e) {
       let current: { status: string; client_secret?: string | null; last_payment_error?: { code?: string } } | null = null;
       try {
@@ -542,6 +564,10 @@ async function retryOrder(
           errorCode: readStripeCode(e) ?? lastCode,
           holdsEnabled: protectHold,
         });
+        if (decision.reason === LAUNDRY_AUTHENTICATION_FAILURE) {
+          disposition = "closed";
+          return authenticationFailureResponse(order.id as string, intentId, paymentId);
+        }
         if (decision.reason === "authentication_required") {
           disposition = "closed";
           await holdLaundryAuthentication({
@@ -567,7 +593,16 @@ async function retryOrder(
     }
 
     if (confirmedStatus !== "succeeded" && confirmedStatus !== "processing") {
-      const decision = decideClaimedExit({ intentId, intentStatus: confirmedStatus || null, holdsEnabled: protectHold });
+      const decision = decideClaimedExit({
+        intentId,
+        intentStatus: confirmedStatus || null,
+        errorCode: confirmedCode,
+        holdsEnabled: protectHold,
+      });
+      if (decision.reason === LAUNDRY_AUTHENTICATION_FAILURE) {
+        disposition = "closed";
+        return authenticationFailureResponse(order.id as string, intentId, paymentId);
+      }
       if (decision.reason === "authentication_required") {
         disposition = "closed";
         await holdLaundryAuthentication({
@@ -789,7 +824,7 @@ async function confirmOnSession(
   paymentIntentId: string,
   paymentMethodId: string,
   idempotencyKey: string,
-): Promise<{ status: string; clientSecret: string | null }> {
+): Promise<{ status: string; clientSecret: string | null; errorCode: string | null }> {
   try {
     const confirmed = await stripe.paymentIntents.confirm(paymentIntentId, {
       payment_method: paymentMethodId,
@@ -797,12 +832,46 @@ async function confirmOnSession(
       use_stripe_sdk: true,
     }, { idempotencyKey });
     const snap = readPaymentIntentSnapshot(confirmed);
-    return { status: snap.status, clientSecret: snap.clientSecret };
+    return { status: snap.status, clientSecret: snap.clientSecret, errorCode: snap.lastErrorCode };
   } catch {
     const loaded = await stripe.paymentIntents.retrieve(paymentIntentId);
     const snap = readPaymentIntentSnapshot(loaded);
-    return { status: snap.status, clientSecret: snap.clientSecret };
+    return { status: snap.status, clientSecret: snap.clientSecret, errorCode: snap.lastErrorCode };
   }
+}
+
+async function authenticationFailureResponse(
+  orderId: string,
+  intentId: string,
+  paymentId: string | null,
+): Promise<{ status: number; body: Record<string, unknown>; attempted: boolean }> {
+  const outcome = await settleAuthenticationFailure({
+    source: "stripe-retry-laundry",
+    orderId,
+    intentId,
+    paymentId,
+    cancel: () => cancelIfOpen(intentId),
+    finishSucceeded: () => finishLaundryCharge(orderId, intentId),
+  });
+  if (outcome === "retry") {
+    return { status: 500, body: { ok: false, message: "The card failure could not be recorded. It is safe to retry." }, attempted: false };
+  }
+  if (outcome === "succeeded") {
+    return { status: 200, body: { ok: true, status: "succeeded", paymentIntentId: intentId }, attempted: false };
+  }
+  if (outcome === "processing") {
+    return { status: 200, body: { ok: true, status: "processing", paymentIntentId: intentId }, attempted: false };
+  }
+  return {
+    status: 402,
+    body: {
+      ok: false,
+      code: "payment_needed",
+      paymentIntentId: intentId,
+      message: "The bank did not verify this card. You can try another card.",
+    },
+    attempted: true,
+  };
 }
 
 async function finishLaundryCharge(orderId: string, intentId: string): Promise<string | null> {

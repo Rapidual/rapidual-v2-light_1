@@ -4,6 +4,9 @@
  */
 import { countedBagsPush, laundryReturnLabel, paymentNeededPush } from "@rapidual/shared";
 import { laundryChargeIdempotencyKey } from "./billing.ts";
+import { isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE } from "./laundryLedger.ts";
+
+export { isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE };
 
 export { laundryChargeIdempotencyKey };
 
@@ -285,6 +288,7 @@ export function shouldReconfirmLaundry3ds(input: {
   errorCode?: string | null;
   holdExpired?: boolean;
 }): boolean {
+  if (isLaundryAuthenticationFailure(input)) return false;
   if (!input.holdsEnabled || !input.ownsOrder || input.holdExpired === true) return false;
   if (input.status === "requires_action") return true;
   return input.status === "requires_payment_method" && input.errorCode === "authentication_required";
@@ -292,6 +296,7 @@ export function shouldReconfirmLaundry3ds(input: {
 
 export type Laundry3dsResume =
   | { action: "authentication_required"; paymentIntentId: string; clientSecret: string; idempotencyKey: string | null }
+  | { action: "authentication_failed"; paymentIntentId: string; errorCode: typeof LAUNDRY_AUTHENTICATION_FAILURE }
   | { action: "finish"; paymentIntentId: string; status: "succeeded" | "processing" }
   | { action: "not_ready"; paymentIntentId: string }
   | { action: "in_progress"; paymentIntentId: string };
@@ -317,9 +322,16 @@ export async function resumeOwnerLaundry3ds(input: {
     paymentIntentId: string;
     idempotencyKey: string;
     paymentMethodId: string;
-  }) => Promise<{ status: string; clientSecret: string | null }>;
+  }) => Promise<{ status: string; clientSecret: string | null; errorCode?: string | null }>;
 }): Promise<Laundry3dsResume> {
   const current = await input.retrieve();
+  if (isLaundryAuthenticationFailure(current)) {
+    return {
+      action: "authentication_failed",
+      paymentIntentId: input.paymentIntentId,
+      errorCode: LAUNDRY_AUTHENTICATION_FAILURE,
+    };
+  }
   if (current.status === "succeeded" || current.status === "processing") {
     return { action: "finish", paymentIntentId: input.paymentIntentId, status: current.status };
   }
@@ -354,6 +366,13 @@ export async function resumeOwnerLaundry3ds(input: {
   if (confirmed.status === "succeeded" || confirmed.status === "processing") {
     return { action: "finish", paymentIntentId: input.paymentIntentId, status: confirmed.status };
   }
+  if (isLaundryAuthenticationFailure({ status: confirmed.status, errorCode: confirmed.errorCode })) {
+    return {
+      action: "authentication_failed",
+      paymentIntentId: input.paymentIntentId,
+      errorCode: LAUNDRY_AUTHENTICATION_FAILURE,
+    };
+  }
   if (confirmed.status === "requires_action" && confirmed.clientSecret) {
     return {
       action: "authentication_required",
@@ -372,6 +391,7 @@ export function openLaundryAuthentication(input: {
   errorCode?: string | null;
   holdExpired?: boolean;
 }): boolean {
+  if (isLaundryAuthenticationFailure(input)) return false;
   if (!input.holdsEnabled || input.holdExpired === true) return false;
   return input.status === "requires_action" || input.errorCode === "authentication_required";
 }
@@ -608,6 +628,7 @@ export function sweepPaymentIntent(input: {
   /** Unset means off: a 3DS intent is released to payment_needed instead of held. */
   holdsEnabled?: boolean;
 }): SweepOutcome {
+  if (isLaundryAuthenticationFailure(input)) return "failed";
   if (input.status === "succeeded") return "succeeded";
   if (input.status === "canceled") return "canceled";
   if (input.status === "processing") return "skip";
