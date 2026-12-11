@@ -217,6 +217,17 @@ jobs:
           set +a
           rm -f /tmp/supabase-env /tmp/supabase-env.sh
           DATABASE_URL="$DB_URL" bash scripts/0036-checksum-proof.sh
+      - name: Refuse 0017 without the Vault secret name
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          DATABASE_URL="$DB_URL" python3 scripts/0017-vault-precheck.py
       - name: One live charge under concurrent claims
         run: |
           set -euo pipefail

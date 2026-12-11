@@ -215,6 +215,33 @@ def _history_columns() -> set[str]:
     return {line.strip() for line in text.splitlines() if line.strip()}
 
 
+# Name only. Never select vault.secrets.secret or decrypted_secret.
+_PUSH_SECRET_SQL = (
+    "select case when to_regclass('vault.secrets') is null then -1 "
+    "else (select count(*)::int from vault.secrets "
+    "where name = 'push_dispatch_secret') end"
+)
+
+
+def _refuse_0017_without_secret(num: int, check_only: bool) -> None:
+    """0017 reads the Vault secret by name. Refuse before applying it if that name is absent."""
+    if num != 17:
+        return
+    if not os.environ.get("DATABASE_URL", "").strip():
+        if check_only:
+            return
+        raise CatalogError(
+            "refuse: 0017 requires DATABASE_URL to check vault secret push_dispatch_secret"
+        )
+    raw = _psql(_PUSH_SECRET_SQL, tuples_only=True).strip()
+    try:
+        count = int(raw)
+    except ValueError:
+        raise CatalogError("refuse: 0017 vault secret check failed")
+    if count < 1:
+        raise CatalogError("refuse: 0017 requires vault secret push_dispatch_secret")
+
+
 def _checksum_ready() -> bool:
     text = _psql("select to_regclass('private.migration_checksums')", tuples_only=True).strip()
     return text not in ("", "null")
@@ -336,6 +363,7 @@ def _apply() -> None:
         if reason:
             print(reason, file=sys.stderr)
             sys.exit(1)
+        _refuse_0017_without_secret(num, check_only)
         if check_only:
             print(f"would apply {path.name}")
             applied.add(text)

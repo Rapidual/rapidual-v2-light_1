@@ -69,4 +69,28 @@ python3 scripts/apply_migs.py --mode verify
 
 `DATABASE_URL` is the target. It is not printed. Run the sibling command above before each deploy, then apply, then verify. The migration-order checker is unchanged: `--mode pr` against the pull request's base sha, and `--mode apply --check-only` for the deploy gate.
 
+### Before 0017
+
+Do these in order. Do not apply `0017_push_outbox.sql` until the last one has passed. The applier refuses 0017 when `vault.secrets` has no row named `push_dispatch_secret`. The check is `count(*)` by name. It does not read the secret.
+
+1. Deploy `send-push` with the `x-push-signature` check.
+2. Create the Vault secret `push_dispatch_secret`. Its value is the `PUSH_DISPATCH` secret. Read that value from the environment or a secrets file. Do not echo it and do not log it. With the value alone in `$PUSH_DISPATCH_FILE`:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q >/dev/null <<SQL
+\set v `cat "$PUSH_DISPATCH_FILE"`
+select vault.create_secret(:'v', 'push_dispatch_secret');
+SQL
+```
+
+3. Confirm the name, and nothing else:
+
+```sql
+select count(*) from vault.secrets where name = 'push_dispatch_secret';
+```
+
+The count is 1.
+
+4. Apply 0017.
+
 A malformed or duplicate line in the retired file, a malformed migration filename, or two files with the same numeric prefix exits 1 with one line. It does not print a traceback.
