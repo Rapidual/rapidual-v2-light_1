@@ -42,9 +42,13 @@ jest.mock("@/lib/optimize", () => {
 });
 jest.mock("@/lib/auth", () => ({ signOut: jest.fn() }));
 // A "ready" depot at the old mock WashHQ point: it must never reach the broadcast or the stop pins.
-jest.mock("@/data/depot", () => ({ loadWashHq: async () => mockState.depot }));
+jest.mock("@/data/depot", () => {
+  const actual = jest.requireActual("@/data/depot");
+  return { ...actual, loadWashHq: async () => mockState.depot };
+});
 
 import Manifest from "../app/(app)/manifest";
+import { classifyDepot } from "../src/data/depot";
 import { liveStopPoint } from "../src/data/ops";
 import { FallbackManifestMap } from "../src/components/map/FallbackManifestMap";
 import { EarningsTabBar } from "../src/components/earnings/Chrome";
@@ -212,6 +216,19 @@ describe("merge rules: depot, origin, cards, stop list (9c4fbaa)", () => {
     const view = await render(<Manifest />);
     await settle();
     expect(view.getByTestId("washhq-address-missing")).toBeOnTheScreen();
+  });
+
+  it("B-244: an outside-the-box depot is not ready, hides miles, and shows the card", async () => {
+    const outside = { lat: 34.1963983, lng: -118.2618616 };
+    expect(classifyDepot(outside.lat, outside.lng)).not.toBe("ready");
+    mockState.depot = READY(outside.lat, outside.lng);
+    mockState.stops = base();
+    const view = await render(<Manifest />);
+    await settle();
+    expect(view.getByTestId("washhq-address-missing")).toBeOnTheScreen();
+    expect(view.getByText("WashHQ is outside the service area")).toBeOnTheScreen();
+    expect(view.queryByText(/Sequenced ·/)).toBeNull();
+    expect(view.getByText(/Route distance isn't available/)).toBeOnTheScreen();
   });
 
   it("no located stops, no depot, no GPS: renders, lists every stop, broadcasts nothing", async () => {

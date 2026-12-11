@@ -18,7 +18,7 @@ import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
 import { useDriverPosition, setActiveRoutes, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
 import { ocToday } from "@/lib/ocDate";
-import { loadWashHq, type WashHqLoad } from "@/data/depot";
+import { classifyDepot, loadWashHq, type WashHqLoad } from "@/data/depot";
 
 const PARCEL_BLUE = "#85B7EB";
 
@@ -94,7 +94,8 @@ export default function Manifest() {
     void loadWashHq().then(setDepot);
   }, []);
   const reported = depot?.status === "ready" ? depot.point : null;
-  const depotPoint = reported && isRoutableCoordinate(reported.lat, reported.lng) ? reported : null;
+  const depotClass = reported ? classifyDepot(reported.lat, reported.lng) : "unset";
+  const depotPoint = depotClass === "ready" && reported ? reported : null;
   const [sharing, setSharing] = useState(false);
   const routeIds = useMemo(
     () => openRouteIdsForDriver(world.stops, userId, ocToday()),
@@ -136,7 +137,7 @@ export default function Manifest() {
   const finishIso = remaining
     ? new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString()
     : null;
-  const showMiles = depotPoint != null;
+  const showMiles = day != null && day.depot != null;
 
   // Publish only a live fix or a midpoint of real stops. A missing coordinate is not a pin.
   useDriverBroadcast(routeIds, driver ? {
@@ -192,10 +193,18 @@ export default function Manifest() {
         <DeskBar current="driver" />
         {loadError ? <Text className="text-danger mb-3">{loadError}</Text> : null}
         {depot && depotPoint == null ? (
-          <Card testID="washhq-address-missing" accessibilityLabel="WashHQ address not set" className="mb-4">
-            <Text variant="heading">WashHQ address not set</Text>
+          <Card
+            testID="washhq-address-missing"
+            accessibilityLabel={depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ address not set"}
+            className="mb-4"
+          >
+            <Text variant="heading">{depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ address not set"}</Text>
             <Text variant="caption" className="mt-2">
-              {depot.status === "error" ? depot.message : "Route miles stay hidden until the WashHQ address has coordinates."}
+              {depot.status === "error"
+                ? depot.message
+                : depotClass === "outside"
+                  ? "Route miles stay hidden until WashHQ is inside the Orange County service area."
+                  : "Route miles stay hidden until the WashHQ address has coordinates."}
             </Text>
           </Card>
         ) : null}
