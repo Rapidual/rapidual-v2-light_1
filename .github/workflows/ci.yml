@@ -112,6 +112,8 @@ jobs:
         run: supabase db start
       - name: 0037 rollback copy matches
         run: diff -u supabase/rollbacks/0037_lock_profile_role_columns.sql supabase/tests/0037_rollback_body.sqlinc
+      - name: 0040 rollback copy matches
+        run: diff -u supabase/rollbacks/0040_revoke_profiles_destructive_grants.sql supabase/tests/0040_rollback_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc

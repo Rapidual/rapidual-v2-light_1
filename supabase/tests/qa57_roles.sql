@@ -1,6 +1,6 @@
 -- B-251 and B-278. Column grants on public.profiles, with profiles_lock_roles
--- as the second guard. Section F records B-277: a member can still DELETE
--- their own row. That gap is TODO here and closed by 0040 on the follow-up.
+-- as the second guard. Section F is the B-277 check: 0040 revokes DELETE,
+-- so a member delete raises 42501 and the row stays.
 
 begin;
 select plan(148);
@@ -272,19 +272,16 @@ select throws_ok($$update public.profiles set deletion_pending_at = now() where 
 reset role;
 revoke update (deletion_pending_at) on table public.profiles from authenticated;
 
--- F. Pre-existing gap (B-277): the own-profile policy is FOR ALL and authenticated keeps table-level DELETE.
+-- F. 0040 revokes DELETE. The own-profile policy is still FOR ALL; the privilege is what blocks the member.
 select set_config('request.jwt.claim.role','',true), set_config('request.jwt.claims','',true);
 update public.profiles set deletion_pending_at = now(), stripe_customer_id = 'cus_f' where id = 'a5700000-0000-4000-8000-000000000002';
 select set_config('request.jwt.claim.sub', 'a5700000-0000-4000-8000-000000000002', true), set_config('request.jwt.claim.role', 'authenticated', true), set_config('request.jwt.claims', '{"sub":"a5700000-0000-4000-8000-000000000002","role":"authenticated"}', true);
-select todo_start('FINDING: authenticated can DELETE its own profile row (policy own profile is FOR ALL; table-level DELETE not revoked). Unchanged by 0037; see B-277');
 set local role authenticated;
-do $$ declare n int; begin delete from public.profiles where id = 'a5700000-0000-4000-8000-000000000002'; get diagnostics n = row_count; perform set_config('qa57.d', n::text, true); end $$;
+select throws_ok($$delete from public.profiles where id = 'a5700000-0000-4000-8000-000000000002'$$, '42501', 'permission denied for table profiles', 'F1 authenticated cannot DELETE its own profile');
 reset role;
-select is(current_setting('qa57.d'), '0', 'F1 authenticated cannot DELETE its own profile');
 select is((select count(*)::int from public.profiles where id='a5700000-0000-4000-8000-000000000002'), 1, 'F2 the profile row (with deletion_pending_at and stripe_customer_id) survives a member DELETE');
-select todo_end();
 set local role authenticated;
-select throws_ok($$insert into public.profiles (id, full_name) values ('a5700000-0000-4000-8000-000000000002', 'back')$$, '42501', null, 'F3 after deleting itself a member cannot re-insert a profile (id column not granted)');
+select throws_ok($$insert into public.profiles (id, full_name) values ('a5700000-0000-4000-8000-000000000002', 'back')$$, '42501', null, 'F3 a member cannot insert a profile (id column not granted)');
 reset role;
 select * from finish();
 rollback;
