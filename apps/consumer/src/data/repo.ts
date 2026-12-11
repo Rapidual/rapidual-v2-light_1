@@ -324,6 +324,46 @@ export async function loadUnpaidCharge(orderId?: string): Promise<UnpaidChargeLo
   }
 }
 
+/**
+ * Owner-readable settlement for one order. RLS `own orders` lets the customer
+ * select `paid` and `payment_status`. Writes to those columns are blocked;
+ * reads are not. Empty or unknown is not a paid signal.
+ */
+export type HeldOrderRead =
+  | { status: "paid" }
+  | { status: "needs_card"; charge: UnpaidCharge | null }
+  | { status: "holding" }
+  | { status: "unknown" };
+
+export async function readHeldOrder(orderId: string): Promise<HeldOrderRead> {
+  if (!(await isLive())) return { status: "unknown" };
+  try {
+    const { data, error } = await supabase.from("orders")
+      .select("id, paid, payment_status, amount_cents, bag_count, scheduled_for, stripe_payment_method_id, counted_at")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (error || !data || typeof data !== "object") return { status: "unknown" };
+    const row = data as UnpaidChargeRow;
+    const paymentStatus = typeof row.payment_status === "string" ? row.payment_status : "";
+    if (row.paid === true || paymentStatus === "charged") return { status: "paid" };
+    if (paymentStatus === "authentication_required") return { status: "holding" };
+    if (paymentStatus === "payment_needed" || paymentStatus === "failed") {
+      const methodId = row.stripe_payment_method_id;
+      const cards = typeof methodId === "string" ? await listSavedCards() : null;
+      const card = cards?.find((item) => item.id === methodId) ?? null;
+      const charge = mapUnpaidChargeRow(
+        { ...row, payment_status: "payment_needed" },
+        card ? { brand: card.brand, last4: card.last4 } : null,
+        false,
+      );
+      return { status: "needs_card", charge };
+    }
+    return { status: "unknown" };
+  } catch {
+    return { status: "unknown" };
+  }
+}
+
 /** Real unpaid counted charge, or null when there isn't one with a known card. */
 export async function fetchUnpaidCharge(orderId?: string): Promise<UnpaidCharge | null> {
   try {

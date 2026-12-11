@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { loadUnpaidCharge } from "@/data/repo";
+import { loadUnpaidCharge, readHeldOrder } from "@/data/repo";
 import {
   countedChargeStatus,
   laundryActivitySubtitle,
@@ -148,5 +148,61 @@ describe("loadUnpaidCharge query", () => {
     expect(selects[0]).not.toContain("client_secret");
     expect(calls.some((call) => call.method === "eq" && call.args[0] === "id" && call.args[1] === ORDER)).toBe(true);
     expect(client.from).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("readHeldOrder", () => {
+  function single(result: { data: unknown; error: { message?: string } | null }) {
+    const api = {
+      select() { return api; },
+      eq() { return api; },
+      maybeSingle() { return Promise.resolve(result); },
+    };
+    return api;
+  }
+
+  const row = {
+    id: ORDER,
+    paid: false,
+    payment_status: "authentication_required",
+    amount_cents: 1800,
+    bag_count: 3,
+    scheduled_for: "2026-12-15T16:00:00Z",
+    stripe_payment_method_id: "pm_1",
+    counted_at: "2026-12-15T18:00:00Z",
+  };
+
+  beforeEach(() => {
+    const client = supabase as unknown as { from: jest.Mock };
+    client.from = jest.fn(() => single({ data: row, error: null }));
+  });
+
+  it("reads paid or charged as a positive settled signal", async () => {
+    const client = supabase as unknown as { from: jest.Mock };
+    client.from = jest.fn(() => single({ data: { ...row, paid: true, payment_status: "charged" }, error: null }));
+    expect(await readHeldOrder(ORDER)).toEqual({ status: "paid" });
+    client.from = jest.fn(() => single({ data: { ...row, paid: false, payment_status: "charged" }, error: null }));
+    expect(await readHeldOrder(ORDER)).toEqual({ status: "paid" });
+  });
+
+  it("keeps a 3DS row holding and does not treat a missing card or an unknown status as paid", async () => {
+    expect(await readHeldOrder(ORDER)).toEqual({ status: "holding" });
+    const client = supabase as unknown as { from: jest.Mock };
+    client.from = jest.fn(() => single({ data: { ...row, payment_status: "method_saved" }, error: null }));
+    expect(await readHeldOrder(ORDER)).toEqual({ status: "unknown" });
+    client.from = jest.fn(() => single({ data: null, error: null }));
+    expect(await readHeldOrder(ORDER)).toEqual({ status: "unknown" });
+    client.from = jest.fn(() => single({ data: null, error: { message: "down" } }));
+    expect(await readHeldOrder(ORDER)).toEqual({ status: "unknown" });
+  });
+
+  it("turns payment_needed and failed into the update-card charge", async () => {
+    const client = supabase as unknown as { from: jest.Mock };
+    client.from = jest.fn(() => single({ data: { ...row, payment_status: "failed" }, error: null }));
+    const failed = await readHeldOrder(ORDER);
+    expect(failed.status).toBe("needs_card");
+    if (failed.status !== "needs_card") return;
+    expect(failed.charge?.kind).toBe("payment_needed");
+    expect(failed.charge?.orderId).toBe(ORDER);
   });
 });

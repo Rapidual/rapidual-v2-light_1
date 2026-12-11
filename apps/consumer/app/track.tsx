@@ -50,7 +50,7 @@ export default function Track() {
       </SafeAreaView>
     );
   }
-  return <TrackBody order={order} />;
+  return <TrackBody key={order.id} order={order} />;
 }
 
 function TrackBody({ order: initial }: { order: Order }) {
