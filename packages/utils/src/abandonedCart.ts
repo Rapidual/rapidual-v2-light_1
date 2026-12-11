@@ -58,6 +58,16 @@ export function sweepPaymentIntent(
  * than half of at least two retrieves came back resource_missing. One genuine
  * unknown PaymentIntent still gives up.
  */
+/**
+ * A key that can read the balance passes. Set STRIPE_ACCOUNT_ID to reject a key
+ * from a different Stripe account. An empty expected id does not reject.
+ */
+export function accountProbeMatches(accountId: string | null, expectedAccountId: string | null | undefined): boolean {
+  const expected = (expectedAccountId ?? "").trim();
+  if (!expected) return true;
+  return accountId === expected;
+}
+
 export function sweepGiveUpsAllowed(input: {
   retrieves: number;
   misses: number;

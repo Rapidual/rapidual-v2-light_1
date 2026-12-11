@@ -5,6 +5,7 @@ import {
   requiresActionWindowSeconds,
   SWEEP_BATCH_LIMIT,
   SWEEP_STRIPE_CONCURRENCY,
+  accountProbeMatches,
   sweepGiveUpsAllowed,
   sweepPaymentIntent,
 } from "../../../packages/utils/src/abandonedCart.ts";
@@ -62,7 +63,15 @@ Deno.serve(async (req) => {
       let probeOk = false;
       try {
         await stripe.balance.retrieve();
-        probeOk = true;
+        const expectedAccount = Deno.env.get("STRIPE_ACCOUNT_ID");
+        if ((expectedAccount ?? "").trim()) {
+          const account = await stripe.accounts.retrieve();
+          const accountId = typeof account.id === "string" ? account.id : null;
+          probeOk = accountProbeMatches(accountId, expectedAccount);
+          if (!probeOk) await note("stripe account id does not match STRIPE_ACCOUNT_ID", { step: "probe" });
+        } else {
+          probeOk = true;
+        }
       } catch (error) {
         await note(error instanceof Error ? error.message : "stripe account probe failed", { step: "probe" });
       }
@@ -140,12 +149,15 @@ Deno.serve(async (req) => {
       });
       const allowGiveUps = sweepGiveUpsAllowed({ retrieves, misses, probeOk });
       if (!allowGiveUps && unknowns.length > 0) {
-        await note("abandoned cart sweep skipped give-up", {
-          step: "circuit_breaker",
-          retrieves: String(retrieves),
-          misses: String(misses),
-          probe: probeOk ? "ok" : "failed",
+        const skipped = await adminClient.rpc("note_sweep_skipped_give_up", {
+          p_context: {
+            step: "circuit_breaker",
+            retrieves: String(retrieves),
+            misses: String(misses),
+            probe: probeOk ? "ok" : "failed",
+          },
         });
+        if (skipped.error) await note(skipped.error.message, { step: "circuit_breaker" });
       }
       for (const unknown of unknowns) {
         const noted = await adminClient.rpc("note_unknown_sweep_intent", { p_intent: unknown.paymentIntentId });

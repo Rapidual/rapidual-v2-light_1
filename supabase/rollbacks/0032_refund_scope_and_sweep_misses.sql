@@ -1,5 +1,8 @@
 -- Restores the 0018 refund note and give-up. Does not drop private.backend_errors.
 
+drop function if exists public.note_sweep_skipped_give_up(jsonb);
+drop function if exists public.note_refund_retrieve_failure(text, text, text);
+drop function if exists public.note_canceled_retail_refund(text, text, text, text, text, integer, integer, boolean, timestamptz);
 drop function if exists public.note_canceled_retail_refund(text, text, text, text, text, integer, integer, boolean);
 
 create or replace function public.note_canceled_retail_refund(

@@ -135,7 +135,7 @@ function jsonDelivery(
   });
 }
 
-async function applyEventLogged(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult> {
+async function applyEventLogged(event: { id: string; type: string; created?: number; data: { object: unknown } }): Promise<HandlerResult> {
   try {
     return await applyEvent(event);
   } catch (error) {
@@ -151,7 +151,7 @@ async function applyEventLogged(event: { id: string; type: string; data: { objec
   }
 }
 
-async function applyEvent(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult> {
+async function applyEvent(event: { id: string; type: string; created?: number; data: { object: unknown } }): Promise<HandlerResult> {
   if (event.type === "setup_intent.succeeded") {
     const si = event.data.object as {
       id: string; status: string; customer: unknown; payment_method: unknown;
@@ -203,7 +203,7 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
     || event.type === "refund.updated"
     || event.type === "charge.refund.updated"
   ) {
-    return applyRefundEvent(event.type, event.data.object);
+    return applyRefundEvent(event.type, event.data.object, event.created);
   }
 
   if (event.type === "payment_intent.succeeded") {
@@ -336,6 +336,7 @@ async function rememberRefund(
   amount: number | null,
   captured: number | null,
   ours: boolean,
+  eventAt: string | null = null,
 ): Promise<boolean> {
   const noted = await adminClient.rpc("note_canceled_retail_refund", {
     p_intent: paymentIntentId,
@@ -346,6 +347,7 @@ async function rememberRefund(
     p_amount: amount,
     p_captured: captured,
     p_ours: ours,
+    ...(eventAt ? { p_event_at: eventAt } : {}),
   });
   if (noted.error) {
     console.error("canceled retail refund was not recorded", paymentIntentId, noted.error);
@@ -416,7 +418,7 @@ async function refundCanceledRetailOrder(
   return rememberRefund(paymentIntentId, refund.id, refund.status, null, kind, refund.amount, capturedCents, true);
 }
 
-async function applyRefundEvent(eventType: string, object: unknown): Promise<HandlerResult> {
+async function applyRefundEvent(eventType: string, object: unknown, eventCreated?: number): Promise<HandlerResult> {
   const refund = object && typeof object === "object" ? object as {
     id?: unknown;
     status?: unknown;
@@ -439,10 +441,10 @@ async function applyRefundEvent(eventType: string, object: unknown): Promise<Han
   } catch (error) {
     console.error("refund retrieve failed", refundId, error);
     try {
-      await recordBackendError("stripe-webhook", "refund retrieve failed", {
-        refund_id: refundId,
-        intent_id: paymentIntentId,
-        event_type: eventType,
+      await adminClient.rpc("note_refund_retrieve_failure", {
+        p_intent: paymentIntentId,
+        p_refund: refundId,
+        p_message: "refund retrieve failed",
       });
     } catch (recordError) {
       console.error("refund retrieve failure was not recorded", refundId, recordError);
@@ -462,10 +464,10 @@ async function applyRefundEvent(eventType: string, object: unknown): Promise<Han
     } catch (error) {
       console.error("refund payment retrieve failed", paymentIntentId, error);
       try {
-        await recordBackendError("stripe-webhook", "refund payment retrieve failed", {
-          refund_id: refundId,
-          intent_id: paymentIntentId,
-          event_type: eventType,
+        await adminClient.rpc("note_refund_retrieve_failure", {
+          p_intent: paymentIntentId,
+          p_refund: refundId,
+          p_message: "refund payment retrieve failed",
         });
       } catch (recordError) {
         console.error("refund payment retrieve failure was not recorded", refundId, recordError);
@@ -491,6 +493,7 @@ async function applyRefundEvent(eventType: string, object: unknown): Promise<Han
     decision.amount,
     decision.captured,
     decision.ours,
+    typeof eventCreated === "number" ? new Date(eventCreated * 1000).toISOString() : null,
   );
   if (!noted) return { ok: false, retry: true };
   return { ok: true, outcome: "settled" };

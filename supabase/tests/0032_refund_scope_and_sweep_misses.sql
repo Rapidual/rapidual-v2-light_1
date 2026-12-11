@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions, pg_temp;
-select plan(16);
+select plan(23);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -170,6 +170,75 @@ select is(
   (select count(*)::int from private.backend_errors where intent_id = 'pi_late'),
   2,
   'replaying a succeeded refund does not add a row'
+);
+
+-- E25: a refund create that fails before it has an id, then succeeds on retry.
+insert into private.backend_errors (source, message, intent_id, kind)
+values
+  ('stripe-webhook', 'Retail order is canceled', 'pi_e25', 'cart'),
+  ('stripe-webhook', 'Retail order is canceled', 'pi_e25_other', 'cart'),
+  ('stripe-webhook', 'canceled retail refund failed', 'pi_e25_other', 'cart');
+select public.note_canceled_retail_refund('pi_e25', null, 'failed', 'refund create returned 500', 'cart', null, 500, true);
+select public.note_canceled_retail_refund('pi_e25', 're_e25', 'succeeded', null, 'cart', 500, 500, true);
+select is(
+  (select count(*)::int from private.backend_errors
+    where intent_id = 'pi_e25' and acknowledged_at is null),
+  0,
+  'E25 a later success acks the failed row that never received a refund id'
+);
+select is(
+  (select count(*)::int from private.backend_errors
+    where intent_id = 'pi_e25_other' and acknowledged_at is null),
+  2,
+  'E25 a different payment intent is not acked'
+);
+
+select public.note_canceled_retail_refund(
+  'pi_af4', 're_af4', 'failed', 'card', 'cart', 500, 500, true, '2020-01-02 00:00:00+00'
+);
+select public.note_canceled_retail_refund(
+  'pi_af4', 're_af4', 'succeeded', null, 'cart', 500, 500, true, '2020-01-01 00:00:00+00'
+);
+select ok(
+  (select acknowledged_at is null from private.backend_errors
+    where intent_id = 'pi_af4' and refund_id = 're_af4'),
+  'an older succeeded event does not ack a refund already recorded as failed'
+);
+select public.note_canceled_retail_refund(
+  'pi_af4', 're_af4', 'succeeded', null, 'cart', 500, 500, true, '2020-01-03 00:00:00+00'
+);
+select ok(
+  (select acknowledged_at is not null from private.backend_errors
+    where intent_id = 'pi_af4' and refund_id = 're_af4'),
+  'a newer succeeded event can ack after the recorded failure'
+);
+
+select public.note_refund_retrieve_failure('pi_ret', 're_ret', 'refund retrieve failed');
+select public.note_refund_retrieve_failure('pi_ret', 're_ret', 'refund retrieve failed');
+select public.note_refund_retrieve_failure('pi_ret_other', 're_other', 'refund retrieve failed');
+select is(
+  (select count(*)::int from private.backend_errors
+    where intent_id = 'pi_ret' and message = 'refund retrieve failed'),
+  1,
+  'a refund retrieve failure is one open row per intent, not one per retry'
+);
+select public.note_canceled_retail_refund('pi_ret', 're_ret', 'succeeded', null, 'cart', 500, 500, true);
+select is(
+  (select count(*)::int from private.backend_errors
+    where message = 'refund retrieve failed' and acknowledged_at is null),
+  1,
+  'success acks that intent''s retrieve-error row and leaves the other intent open'
+);
+
+select public.note_sweep_skipped_give_up('{"step":"circuit_breaker"}'::jsonb);
+select public.note_sweep_skipped_give_up('{"step":"circuit_breaker"}'::jsonb);
+select is(
+  (select count(*)::int from private.backend_errors
+    where source = 'stripe-sweep-abandoned-carts'
+      and message = 'abandoned cart sweep skipped give-up'
+      and acknowledged_at is null),
+  1,
+  'a skipped give-up is written once while a row is still open'
 );
 
 select * from finish();

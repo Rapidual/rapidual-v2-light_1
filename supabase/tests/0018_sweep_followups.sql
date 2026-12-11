@@ -227,8 +227,8 @@ select ok(
   not has_function_privilege('anon', 'public.abandon_unknown_sweep_order(uuid,text)', 'execute')
     and not has_function_privilege('authenticated', 'public.abandon_unknown_sweep_order(uuid,text)', 'execute')
     and has_function_privilege('service_role', 'public.abandon_unknown_sweep_order(uuid,text)', 'execute')
-    and not has_function_privilege('anon', 'public.note_canceled_retail_refund(text,text,text,text,text,integer,integer,boolean)', 'execute')
-    and has_function_privilege('service_role', 'public.note_canceled_retail_refund(text,text,text,text,text,integer,integer,boolean)', 'execute'),
+    and not has_function_privilege('anon', 'public.note_canceled_retail_refund(text,text,text,text,text,integer,integer,boolean,timestamptz)', 'execute')
+    and has_function_privilege('service_role', 'public.note_canceled_retail_refund(text,text,text,text,text,integer,integer,boolean,timestamptz)', 'execute'),
   'the new sweep and refund functions are service_role only'
 );
 

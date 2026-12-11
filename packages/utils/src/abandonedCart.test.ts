@@ -7,6 +7,7 @@ import {
   SWEEP_STRIPE_CONCURRENCY,
   UNKNOWN_SWEEP_GIVE_UP_ATTEMPTS,
   UNKNOWN_SWEEP_GIVE_UP_SECONDS,
+  accountProbeMatches,
   isSucceededDuringCancel,
   isUnknownPaymentIntent,
   mapWithConcurrency,
@@ -102,5 +103,16 @@ describe("sweep give-up circuit breaker", () => {
     expect(sweepGiveUpsAllowed({ retrieves: 1, misses: 1, probeOk: true })).toBe(true);
     expect(sweepGiveUpsAllowed({ retrieves: 6, misses: 1, probeOk: true })).toBe(true);
     expect(sweepGiveUpsAllowed({ retrieves: 4, misses: 2, probeOk: true })).toBe(true);
+  });
+
+  it("does not trip the breaker on a one-order pass", () => {
+    expect(sweepGiveUpsAllowed({ retrieves: 1, misses: 1, probeOk: true })).toBe(true);
+  });
+
+  it("accepts another Stripe account unless STRIPE_ACCOUNT_ID is set", () => {
+    expect(accountProbeMatches("acct_other", "")).toBe(true);
+    expect(accountProbeMatches("acct_other", null)).toBe(true);
+    expect(accountProbeMatches("acct_other", "acct_expected")).toBe(false);
+    expect(accountProbeMatches("acct_expected", "acct_expected")).toBe(true);
   });
 });

@@ -8,16 +8,20 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHmac } from "node:crypto";
 const SK = process.env.STRIPE_SECRET_KEY || ""; if (!SK.startsWith("sk_test_")) { console.log("refusing: not a test key"); process.exit(2); }
-const PGPORT = "54630", DB = "postgres";
-const SWEEP = "http://127.0.0.1:54633/", WEBHOOK = "http://127.0.0.1:54635/";
-const SECRET = readFileSync("/tmp/pr36d1-secret", "utf8").trim();
+const PGPORT = process.env.PGPORT || "54630", DB = process.env.PGDATABASE || "postgres";
+const SWEEP = process.env.SWEEP_URL || "http://127.0.0.1:54633/", WEBHOOK = process.env.WEBHOOK_URL || "http://127.0.0.1:54635/";
+const SECRET_PATH = process.env.SWEEP_SECRET_PATH || "/tmp/pr36d1-secret";
+const WHSEC_PATH = process.env.WHSEC_PATH || "/tmp/pr36d1-whsec";
+const HOOK_PATH = process.env.HOOK_PATH || "/tmp/pr36d1-hook.json";
+const HOOK_LOG_PATH = process.env.HOOK_LOG_PATH || "/tmp/pr36d1-hook.log";
+const SECRET = readFileSync(SECRET_PATH, "utf8").trim();
 const sql = (q) => execFileSync("psql", ["-h", "127.0.0.1", "-p", PGPORT, "-U", "postgres", "-d", DB, "-q", "-X", "-At", "-c", q], { encoding: "utf8" }).trim();
 const form = (o, pre = "") => Object.entries(o).flatMap(([k, v]) => typeof v === "object" && v !== null ? form(v, pre ? pre + "[" + k + "]" : k) : [[pre ? pre + "[" + k + "]" : k, String(v)]]);
 const stripe = async (method, path, body, extraHeaders = {}) => { const r = await fetch("https://api.stripe.com/v1" + path, { method, headers: { Authorization: "Bearer " + SK, "Content-Type": "application/x-www-form-urlencoded", ...extraHeaders }, body: body ? new URLSearchParams(form(body)).toString() : undefined }); return r.json(); };
 const run = Date.now().toString(36); const created = { pis: new Set(), customers: [] };
 let pass = 0, fail = 0, bug = 0;
 const check = (id, name, ok, detail, bugId) => { if (ok) pass++; else if (bugId) bug++; else fail++; console.log((ok ? "PASS " : bugId ? "BUG(" + bugId + ") " : "FAIL ") + id + " " + name + (detail ? "  [" + detail + "]" : "")); };
-const hook = (o) => writeFileSync("/tmp/pr36d1-hook.json", JSON.stringify(o));
+const hook = (o) => writeFileSync(HOOK_PATH, JSON.stringify(o));
 const piGet = (id) => stripe("GET", "/payment_intents/" + id);
 const piStatus = async (id) => (await piGet(id)).status;
 let CUS = null;
@@ -29,7 +33,7 @@ const setupUser = async (u) => {
   sql("insert into public.profiles(id, stripe_customer_id) values ('" + u + "','" + c.id + "') on conflict (id) do update set stripe_customer_id = excluded.stripe_customer_id");
 };
 const mkOrder = (pi, minutes, status = "pending_payment") => sql("insert into public.retail_orders (user_id, subtotal_cents, status, stripe_payment_intent_id, created_at) values ('" + U + "', 500, '" + status + "', " + (pi ? "'" + pi + "'" : "null") + ", now() - interval '" + minutes + " minutes') returning id").split("\n")[0];
-const reset = () => { sql("delete from public.retail_orders where user_id='" + U + "'; delete from private.backend_errors; update private.cart_sweep_lease set locked_until='-infinity', owner=null"); writeFileSync("/tmp/pr36d1-hook.log", ""); hook({}); };
+const reset = () => { sql("delete from public.retail_orders where user_id='" + U + "'; delete from private.backend_errors; update private.cart_sweep_lease set locked_until='-infinity', owner=null"); writeFileSync(HOOK_LOG_PATH, ""); hook({}); };
 const cleanup = async () => {
   let cleaned = { canceled: 0, refunded: 0, customers: 0 };
   for (const id of created.pis) { const p = await piGet(id); if (!p.status) continue; if (p.status === "succeeded" && (p.amount_received || 0) > 0) { const rl = await stripe("GET", "/refunds?payment_intent=" + id); const refunded = (rl.data || []).filter((x) => x.status !== "failed" && x.status !== "canceled").reduce((a, x) => a + x.amount, 0); if (refunded < p.amount_received) { const rf = await stripe("POST", "/refunds", { payment_intent: id }); if (rf.id) cleaned.refunded++; } } else if (!["canceled", "succeeded"].includes(p.status)) { const c = await stripe("POST", "/payment_intents/" + id + "/cancel"); if (c.status === "canceled") cleaned.canceled++; } }
@@ -39,7 +43,7 @@ const cleanup = async () => {
   sql("delete from public.retail_orders where user_id='" + U + "'; delete from public.profiles where id='" + U + "'; delete from auth.users where id='" + U + "'; delete from private.backend_errors; delete from public.stripe_events where id like 'evt_qa_" + run + "%'");
   console.log("SUMMARY pass=" + pass + " bug(red findings)=" + bug + " fail(harness)=" + fail);
 };
-const WHSEC = readFileSync("/tmp/pr36d1-whsec", "utf8").trim();
+const WHSEC = readFileSync(WHSEC_PATH, "utf8").trim();
 const sign = (payload, secret = WHSEC, ts = Math.floor(Date.now() / 1000)) => "t=" + ts + ",v1=" + createHmac("sha256", secret).update(ts + "." + payload).digest("hex");
 let evn = 0;
 const mkEvent = (pi, opts = {}) => ({ id: opts.id || ("evt_qa_" + run + "_" + (++evn)), object: "event", api_version: "2024-06-20", created: Math.floor(Date.now() / 1000), livemode: opts.livemode ?? false, type: opts.type || "payment_intent.succeeded", data: { object: pi }, pending_webhooks: 1, request: { id: null, idempotency_key: null } });
@@ -53,7 +57,9 @@ await setupUser(U); reset();
   sql("update public.retail_orders set stripe_payment_intent_id='" + p.id + "' where id='" + id + "'"); sql("select public.cancel_abandoned_retail_order('" + id + "','" + p.id + "')");
   await deliver(mkEvent(await piGet(p.id)));
   let evs = [];
-  for (let k = 0; k < 20 && !evs.some((x) => x.type === "refund.failed"); k++) { await new Promise((res) => setTimeout(res, 6000)); const l = await stripe("GET", "/events?limit=30&types[]=refund.failed&types[]=refund.updated&types[]=charge.refund.updated&types[]=refund.created"); evs = (l.data || []).filter((x) => x.data?.object?.payment_intent === p.id); }
+  const waitMs = Number(process.env.AF3_WAIT_MS || 300000);
+  const started = Date.now();
+  while (Date.now() - started < waitMs && !evs.some((x) => x.type === "refund.failed")) { await new Promise((res) => setTimeout(res, 6000)); const l = await stripe("GET", "/events?limit=30&types[]=refund.failed&types[]=refund.updated&types[]=charge.refund.updated&types[]=refund.created"); evs = (l.data || []).filter((x) => x.data?.object?.payment_intent === p.id); }
   console.log("  real events (Stripe list order, newest first): " + evs.map((x) => x.type + "/" + x.data.object.status + "@" + x.created).join(", "));
   const failed = evs.find((x) => x.type === "refund.failed"); const d1 = await deliver(failed);
   console.log("  after real refund.failed -> " + d1.status + " open " + openRows(p.id) + " failedRows " + failedRows(p.id));
