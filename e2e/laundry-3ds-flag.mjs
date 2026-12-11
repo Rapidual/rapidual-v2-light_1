@@ -47,6 +47,10 @@ assert.equal(laundry3dsHoldsForCustomer({ flag: undefined, allowlist: tester, cu
 assert.equal(laundry3dsHoldsForCustomer({ flag: "", allowlist: tester, customerId: tester }).enabled, true);
 assert.equal(laundry3dsHoldsForCustomer({ flag: "true", allowlist: `${tester},nope`, customerId: tester }).enabled, false);
 assert.equal(laundry3dsHoldsForCustomer({ flag: "true", allowlist: "", customerId: tester }).enabled, true);
+assert.equal(laundry3dsHoldsForCustomer({ flag: "false", allowlist: tester, customerId: tester }).enabled, false);
+assert.equal(laundry3dsHoldsForCustomer({ flag: "on", allowlist: tester, customerId: tester }).enabled, false);
+assert.equal(laundry3dsHoldsForCustomer({ flag: "on", allowlist: tester, customerId: tester }).flagInvalid, true);
+assert.equal(laundry3dsHoldsForCustomer({ flag: undefined, allowlist: `${tester},,`, customerId: tester }).enabled, true);
 
 const off = planLaundryRetry({ ...order, cardUpdated: true, existing });
 assert.equal(off.action, "confirm_existing");

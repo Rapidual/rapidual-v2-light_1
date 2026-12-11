@@ -1,5 +1,5 @@
 import { MIN_CHARGE_CENTS, applyChargeFailure, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
-import { bagCountAuthenticationBody, classifyStripeTipError, LAUNDRY_AUTHENTICATION_FAILURE, paymentNeededNotice, planAfterReleasedClaim, planBagCharge, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { bagCountAuthenticationBody, classifyStripeTipError, confirmFailureResult, LAUNDRY_AUTHENTICATION_FAILURE, laundryClientHold, paymentNeededNotice, planAfterReleasedClaim, planBagCharge, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import {
   createIntentForClaim,
@@ -100,7 +100,7 @@ Deno.serve(async (req) => {
     const storedIntentId = (order.stripe_payment_intent_id as string | null) ?? null;
     if (storedIntentId) {
       existing = await loadIntent(storedIntentId);
-      if (!existing) return json({ ok: false, message: "Could not read the existing charge" }, 503);
+      if (!existing) return json(laundryClientHold("payment_provider_unavailable"), 503);
     }
 
     let plan = planBagCharge({
@@ -163,7 +163,7 @@ Deno.serve(async (req) => {
     let claim = await claimLaundryPayment(order.id as string, quote.amountCents, count);
     if (!claim) {
       await recordBackendError("stripe-record-bag-count", "Could not claim the charge", { orderId });
-      return json({ ok: false, message: "Could not claim the charge" }, 503);
+      return json(laundryClientHold("payment_provider_unavailable"), 503);
     }
     if (claim.action === "missing") return json({ ok: false, message: "Order not found" }, 404);
     if (claim.action === "already_paid") {
@@ -225,7 +225,7 @@ Deno.serve(async (req) => {
     }
     if (!claim.paymentId) {
       await recordBackendError("stripe-record-bag-count", "Could not claim the charge", { orderId });
-      return json({ ok: false, message: "Could not claim the charge" }, 503);
+      return json(laundryClientHold("payment_provider_unavailable"), 503);
     }
 
     const paymentId = claim.paymentId;
@@ -244,7 +244,7 @@ Deno.serve(async (req) => {
         await close("canceled", "prepare_failed");
         await recordBackendError("stripe-record-bag-count", gate.error, { orderId, paymentId });
         logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, outcome: "prepare_failed" });
-        return json({ ok: false, message: gate.error }, 503);
+        return json(laundryClientHold("payment_provider_unavailable"), 503);
       }
       token = gate.token;
       if (!gate.allowed) {
@@ -316,7 +316,7 @@ Deno.serve(async (req) => {
             await close(decision.status, decision.reason);
             await recordBackendError("stripe-record-bag-count", e instanceof Error ? e.message : "create failed", { orderId, paymentId });
             logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, outcome: decision.reason });
-            return json({ ok: false, message: "The charge could not be started. It is safe to retry." }, 503);
+            return json(laundryClientHold("payment_provider_unavailable"), 503);
           }
         }
       } else {
@@ -397,9 +397,8 @@ Deno.serve(async (req) => {
             await recordBackendError("stripe-record-bag-count", e instanceof Error ? e.message : "intent status unreadable", { orderId, paymentId, intentId });
             logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
             return json({
-              ok: false,
+              ...laundryClientHold("payment_provider_unavailable"),
               countSaved: true,
-              message: "Count saved. The charge status could not be read. It is safe to retry.",
               paymentIntentId: intentId,
             }, 503);
           }
@@ -448,9 +447,8 @@ Deno.serve(async (req) => {
           await recordBackendError("stripe-record-bag-count", "intent status unreadable", { orderId, paymentId, intentId });
           logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
           return json({
-            ok: false,
+            ...laundryClientHold("payment_provider_unavailable"),
             countSaved: true,
-            message: "Count saved. The charge status could not be read. It is safe to retry.",
             paymentIntentId: intentId,
           }, 503);
         }
@@ -494,7 +492,13 @@ Deno.serve(async (req) => {
         message: "Charge submitted. The order is marked paid when the webhook verifies the amount and customer.",
       });
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Error";
+      const failure = confirmFailureResult(e);
+      if (failure.kind === "unavailable") {
+        await recordBackendError("stripe-record-bag-count", failure.stripeText, { orderId, paymentId, intentId, code: "stripe_5xx" });
+        logPayment("stripe-record-bag-count", "stripe_5xx", { orderId, paymentId, intentId, message: failure.stripeText });
+        return json(laundryClientHold("payment_provider_unavailable"), 503);
+      }
+      const message = failure.kind === "declined" ? failure.stripeText : (e instanceof Error ? e.message : "Error");
       if (disposition === "open") {
         const decision = exitDecision({
           intentId: intentId || null,

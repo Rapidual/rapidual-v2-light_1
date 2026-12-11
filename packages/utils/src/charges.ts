@@ -4,7 +4,12 @@
  */
 import { countedBagsPush, laundryReturnLabel, paymentNeededPush } from "@rapidual/shared";
 import { laundryChargeIdempotencyKey } from "./billing.ts";
-import { isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE } from "./laundryLedger.ts";
+import {
+  createIntentForClaim,
+  isLaundryAuthenticationFailure,
+  LAUNDRY_AUTHENTICATION_FAILURE,
+  laundryConfirmIdempotencyKey,
+} from "./laundryLedger.ts";
 
 export { isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE };
 
@@ -257,47 +262,80 @@ export function bagCountAuthenticationBody(input: {
   return body;
 }
 
-/** Server flag. Unset, empty, and any value other than 1/true/on/yes leave 3DS holds off. */
+/**
+ * Strict flag. Only the exact string true turns holds on for everyone.
+ * false is the kill switch. Unset and empty defer to the allowlist.
+ * Any other value, including 1, on, and yes, is invalid.
+ */
+export type Laundry3dsFlag = "everyone" | "kill" | "allowlist" | "invalid";
+
+export function parseLaundry3dsFlag(value: string | null | undefined): Laundry3dsFlag {
+  if (value == null) return "allowlist";
+  const raw = value.trim();
+  if (raw === "") return "allowlist";
+  if (raw === "true") return "everyone";
+  if (raw === "false") return "kill";
+  return "invalid";
+}
+
 export function laundry3dsHoldsEnabled(value: string | null | undefined): boolean {
-  const raw = (value ?? "").trim().toLowerCase();
-  return raw === "1" || raw === "true" || raw === "on" || raw === "yes";
+  return parseLaundry3dsFlag(value) === "everyone";
 }
 
 const LAUNDRY_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export type Laundry3dsHoldDecision =
-  | { enabled: boolean; malformed: false }
-  | { enabled: false; malformed: true; reason: string };
+export type Laundry3dsHoldDecision = {
+  enabled: boolean;
+  malformed: boolean;
+  flagInvalid: boolean;
+  reason?: string;
+};
+
+/** Empty tokens from a trailing or doubled comma are ignored. A non-UUID fails closed. */
+export function parseLaundry3dsAllowlist(value: string | null | undefined): { ok: true; ids: Set<string> } | { ok: false } {
+  const ids = new Set<string>();
+  for (const part of (value ?? "").split(",")) {
+    const id = part.trim().toLowerCase();
+    if (id === "") continue;
+    if (!LAUNDRY_USER_ID.test(id)) return { ok: false };
+    ids.add(id);
+  }
+  return { ok: true, ids };
+}
 
 /**
- * Holds are on when the global flag is on, or when the order's customer is
- * on the allowlist. The allowlist is comma-separated auth user ids. Empty is
- * nobody. A token that is not a user id disables holds for everyone.
+ * true: on for everyone. false: off for everyone, including the allowlist.
+ * Unset or empty: allowlist only. Any other flag: off for everyone.
+ * A non-UUID allowlist token is off for everyone even when the flag is true.
  */
 export function laundry3dsHoldsForCustomer(input: {
   flag: string | null | undefined;
   allowlist: string | null | undefined;
   customerId: string | null | undefined;
 }): Laundry3dsHoldDecision {
-  const raw = (input.allowlist ?? "").trim();
-  const ids = new Set<string>();
-  if (raw !== "") {
-    for (const part of raw.split(",")) {
-      const id = part.trim().toLowerCase();
-      if (!LAUNDRY_USER_ID.test(id)) {
-        return {
-          enabled: false,
-          malformed: true,
-          reason: "LAUNDRY_3DS_HOLDS_ALLOWLIST has a value that is not a user id",
-        };
-      }
-      ids.add(id);
-    }
+  const list = parseLaundry3dsAllowlist(input.allowlist);
+  if (!list.ok) {
+    return {
+      enabled: false,
+      malformed: true,
+      flagInvalid: false,
+      reason: "LAUNDRY_3DS_HOLDS_ALLOWLIST has a value that is not a user id",
+    };
   }
-  if (laundry3dsHoldsEnabled(input.flag)) return { enabled: true, malformed: false };
+  const flag = parseLaundry3dsFlag(input.flag);
+  if (flag === "invalid") {
+    return {
+      enabled: false,
+      malformed: false,
+      flagInvalid: true,
+      reason: "LAUNDRY_3DS_HOLDS_ENABLED must be true, false, or unset",
+    };
+  }
+  if (flag === "kill") return { enabled: false, malformed: false, flagInvalid: false };
+  if (flag === "everyone") return { enabled: true, malformed: false, flagInvalid: false };
   const customerId = (input.customerId ?? "").trim().toLowerCase();
-  if (!LAUNDRY_USER_ID.test(customerId)) return { enabled: false, malformed: false };
-  return { enabled: ids.has(customerId), malformed: false };
+  if (!LAUNDRY_USER_ID.test(customerId)) return { enabled: false, malformed: false, flagInvalid: false };
+  return { enabled: list.ids.has(customerId), malformed: false, flagInvalid: false };
 }
 
 function intentErrorCode(existing: BagIntentView): string | null {
@@ -735,6 +773,191 @@ export function confirmModeAfterAuthenticationFailure(input: {
   if (!input.failedAuthentication) return "off_session";
   if (!input.ownerRetry) return "decline_only";
   return "on_session";
+}
+
+/** Customer copy for a 402. Stripe's own sentence stays in the server log. */
+export function customerDeclineMessage(code: string | null | undefined): string {
+  switch (code) {
+    case "insufficient_funds":
+      return "The card does not have enough funds. You can try another card.";
+    case "expired_card":
+      return "This card is expired. You can try another card.";
+    case "incorrect_cvc":
+      return "The card security code was not accepted. You can try another card.";
+    case "stolen_card":
+    case "lost_card":
+      return "This card cannot be used. You can try another card.";
+    default:
+      return "The card was declined. You can try another card.";
+  }
+}
+
+export function stripeDeclineCode(error: unknown): string | null {
+  if (!error || typeof error !== "object") return null;
+  const row = error as Record<string, unknown>;
+  if (typeof row.code === "string") return row.code;
+  const raw = row.raw;
+  if (raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).code === "string") {
+    return (raw as Record<string, unknown>).code as string;
+  }
+  return null;
+}
+
+export function confirmFailureResult(error: unknown):
+  | { kind: "unavailable"; stripeText: string }
+  | { kind: "declined"; message: string; stripeText: string } {
+  const stripeText = error instanceof Error ? error.message : "Card was declined";
+  if (stripeUnavailable(error)) return { kind: "unavailable", stripeText };
+  return { kind: "declined", message: customerDeclineMessage(stripeDeclineCode(error)), stripeText };
+}
+
+export interface LaundryStripeClient {
+  paymentIntents: {
+    create: (params: Record<string, unknown>, options: { idempotencyKey: string }) => Promise<{ id: string }>;
+    confirm: (
+      id: string,
+      params: Record<string, unknown>,
+      options: { idempotencyKey: string },
+    ) => Promise<{ status: string; client_secret?: string | null }>;
+    cancel: (id: string, params: Record<string, unknown>, options: { idempotencyKey: string }) => Promise<{ status: string }>;
+  };
+}
+
+export type AuthenticationRetryResult = {
+  status: number;
+  body: Record<string, unknown>;
+  attempted: boolean;
+  intentId: string | null;
+  paymentId: string | null;
+  token: string | null;
+};
+
+/**
+ * The on-session retry follows the order's recorded authentication failure.
+ * A live auth-failed PaymentIntent is declined before that decision, so a
+ * webhook that already cleared the PI and a retry that still sees it both
+ * confirm one new on-session PaymentIntent.
+ */
+export async function runAuthenticationRetry(input: {
+  stripe: LaundryStripeClient;
+  ownerRetry: boolean;
+  orderId: string;
+  paymentMethodId: string;
+  amountCents: number;
+  customerId: string;
+  userId: string;
+  bagCount: number;
+  live: { id: string; status: string; errorCode: string | null } | null;
+  lastFailureReason: string | null;
+  decline: (intentId: string) => Promise<{ status: number; body: Record<string, unknown>; attempted: boolean } | null>;
+  claimPayment: () => Promise<{ ok: true; paymentId: string; token: string | null } | AuthenticationRetryResult>;
+  recordStripe5xx: (message: string) => Promise<void>;
+  logStripe: (message: string) => void;
+}): Promise<AuthenticationRetryResult> {
+  let reason = input.lastFailureReason;
+  const live = input.live;
+  if (live && isLaundryAuthenticationFailure({ status: live.status, errorCode: live.errorCode })) {
+    const stopped = await input.decline(live.id);
+    if (stopped) return { ...stopped, intentId: live.id, paymentId: null, token: null };
+    reason = LAUNDRY_AUTHENTICATION_FAILURE;
+  }
+  const mode = confirmModeAfterAuthenticationFailure({
+    failedAuthentication: reason === LAUNDRY_AUTHENTICATION_FAILURE,
+    ownerRetry: input.ownerRetry,
+  });
+  if (mode !== "on_session") {
+    return {
+      status: 402,
+      body: {
+        ok: false,
+        code: "payment_needed",
+        message: "The bank did not verify this card. You can try another card.",
+      },
+      attempted: true,
+      intentId: null,
+      paymentId: null,
+      token: null,
+    };
+  }
+  const claimed = await input.claimPayment();
+  if (!("ok" in claimed)) return claimed;
+  const created = await createIntentForClaim({
+    claim: { action: "claimed", paymentId: claimed.paymentId },
+    orderId: input.orderId,
+    create: (idempotencyKey) => input.stripe.paymentIntents.create({
+      amount: input.amountCents,
+      currency: "usd",
+      customer: input.customerId,
+      payment_method: input.paymentMethodId,
+      payment_method_types: ["card"],
+      metadata: {
+        kind: "bags",
+        order_id: input.orderId,
+        user_id: input.userId,
+        payment_id: claimed.paymentId,
+        bags: String(input.bagCount),
+        amount_cents: String(input.amountCents),
+      },
+      description: `Rapidual laundry · ${input.bagCount} bag(s)`,
+    }, { idempotencyKey }),
+  });
+  if (!created.id) {
+    return {
+      status: 503,
+      body: laundryClientHold("payment_provider_unavailable"),
+      attempted: false,
+      intentId: null,
+      paymentId: claimed.paymentId,
+      token: claimed.token,
+    };
+  }
+  try {
+    const confirmed = await input.stripe.paymentIntents.confirm(created.id, {
+      payment_method: input.paymentMethodId,
+      off_session: false,
+      use_stripe_sdk: true,
+    }, {
+      idempotencyKey: laundryConfirmIdempotencyKey({ orderId: input.orderId, paymentId: claimed.paymentId }),
+    });
+    const body = laundryRetryAuthenticationBody({
+      ownsOrder: true,
+      paymentIntentId: created.id,
+      clientSecret: confirmed.client_secret ?? null,
+    });
+    if (!body) {
+      return {
+        status: 503,
+        body: laundryClientHold("payment_provider_unavailable"),
+        attempted: true,
+        intentId: created.id,
+        paymentId: claimed.paymentId,
+        token: claimed.token,
+      };
+    }
+    return { status: 200, body, attempted: true, intentId: created.id, paymentId: claimed.paymentId, token: claimed.token };
+  } catch (error) {
+    const failure = confirmFailureResult(error);
+    if (failure.kind === "unavailable") {
+      await input.recordStripe5xx(failure.stripeText);
+      return {
+        status: 503,
+        body: laundryClientHold("payment_provider_unavailable"),
+        attempted: true,
+        intentId: created.id,
+        paymentId: claimed.paymentId,
+        token: claimed.token,
+      };
+    }
+    input.logStripe(failure.stripeText);
+    return {
+      status: 402,
+      body: { ok: false, code: "payment_needed", message: failure.message },
+      attempted: true,
+      intentId: created.id,
+      paymentId: claimed.paymentId,
+      token: claimed.token,
+    };
+  }
 }
 
 /** Cancel lost the race to a success. Finish that PaymentIntent once. */

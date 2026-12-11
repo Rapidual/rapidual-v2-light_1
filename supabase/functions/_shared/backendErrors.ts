@@ -48,6 +48,29 @@ export async function recordBackendInfo(
   }
 }
 
+/** One open row per source and message. A repeat refreshes last_seen instead of inserting. */
+export async function recordOpenBackendError(
+  source: string,
+  message: string,
+  context: Record<string, string> = {},
+): Promise<void> {
+  try {
+    const { error } = await adminClient.rpc("record_open_backend_error", {
+      p_source: source,
+      p_message: message,
+      p_context: context,
+    });
+    if (error) {
+      console.error("record_open_backend_error", source, error);
+      throw new BackendErrorNotRecorded(source, error);
+    }
+  } catch (error) {
+    if (error instanceof BackendErrorNotRecorded) throw error;
+    console.error("record_open_backend_error", source, error);
+    throw new BackendErrorNotRecorded(source, error);
+  }
+}
+
 export async function recordBackendError(
   source: string,
   message: string,

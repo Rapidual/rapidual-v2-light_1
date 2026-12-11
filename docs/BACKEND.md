@@ -26,9 +26,20 @@ A succeeded PaymentIntent writes `paid` from `finish_laundry_charge`, in the sam
 
 There is one hosted project, `iqnmpvxgdwoixfxmqhba`, and it serves TestFlight.
 
-Deploy #35 only after migrations 0013 through 0024 are applied, in order. `0027` is #45's requeue migration and is not this change. The acknowledged info-row writer is `0030_backend_info_rows`. `0019` and `0023` are retired. Leave `LAUNDRY_3DS_HOLDS_ENABLED` unset. Set `LAUNDRY_3DS_HOLDS_ALLOWLIST` to the comma-separated auth user ids for the device test. The functions read both values with `Deno.env.get` on each request and decide from the order's `user_id`. Nothing the client sends selects the path.
+Deploy #35 only after migrations 0013 through 0024 are applied, in order. `0027` is #45's requeue migration and is not this change. The acknowledged info-row writer is `0030_backend_info_rows`. `0019` and `0023` are retired. These flag rules land before `LAUNDRY_3DS_HOLDS_ENABLED` is ever set to `true`. Set `LAUNDRY_3DS_HOLDS_ALLOWLIST` to the comma-separated auth user ids for the device test. The functions read both values with `Deno.env.get` on each request and decide from the order's `user_id`. Nothing the client sends selects the path.
 
-A hold is enabled when the global flag is on, or when that customer id is on a well-formed allowlist. Unset and empty allowlists match nobody. A token that is not a user id makes the allowlist malformed: holds stay off for every customer, and the request writes one `laundry-3ds-allowlist` row in `private.backend_errors`.
+`LAUNDRY_3DS_HOLDS_ENABLED` is parsed strictly:
+
+| Value | Holds |
+| --- | --- |
+| `true` | On for every customer |
+| `false` | Kill switch. Off for every customer, including the allowlist |
+| Unset or empty | Allowlist only |
+| Any other value, including `1`, `on`, and `yes` | Off for every customer, and one `laundry-3ds-flag` error row |
+
+Whitespace around the flag is ignored. `TRUE` is not `true`. The allowlist ignores blank tokens, so a trailing comma or a doubled comma is valid. A token that is not a user id fails closed for every customer, including when the flag is `true`, and writes at most one open `laundry-3ds-allowlist` row. A repeat refreshes `last_seen` instead of inserting another row.
+
+Rollback deploys the previous laundry functions before it drops `0030_backend_info_rows`. Those functions call `record_backend_info`. Drop `0035_open_backend_error` only after the functions that call `record_open_backend_error` are gone.
 
 1. Deploy the #35 migrations and functions with the global flag unset and the allowlist set to the test ids.
 2. Ship the TestFlight build that contains #41.
