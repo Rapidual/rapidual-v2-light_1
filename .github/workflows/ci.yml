@@ -182,6 +182,7 @@ jobs:
           diff -u supabase/rollbacks/0025_laundry_charge_followups.sql supabase/tests/0025_rollback_body.sqlinc
           diff -u supabase/rollbacks/0026_backend_error_alerts.sql supabase/tests/0026_rollback_body.sqlinc
           diff -u supabase/rollbacks/0027_requeue_mismatch_reopen.sql supabase/tests/0027_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0028_lease_predicate.sql supabase/tests/0028_rollback_body.sqlinc
       - name: Full pgTAP on this merged stack
         run: supabase test db --local
       - name: 0025 rollback round trip
@@ -194,6 +195,37 @@ jobs:
         run: bash supabase/tests/race-mark.sh
       - name: Alert claim race
         run: bash supabase/tests/race-alert.sh
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - name: Webhook lease e2e
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          DB_URL=$(sed -n 's/^DB_URL=//p' /tmp/supabase-env | tr -d '"')
+          export PGPASSWORD PGPORT
+          PGPASSWORD=$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlparse(os.environ["DB_URL"]).password or "")')
+          PGPORT=$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlparse(os.environ["DB_URL"]).port or "")')
+          test -n "$PGPORT"
+          mkdir -p /tmp/pr31wt/deno-cache /workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin
+          ln -sfn "$(command -v deno)" /workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin/deno
+          export WT="$GITHUB_WORKSPACE"
+          export DB_URL
+          node qa/pr45-webhook/w45-e2e.mjs /tmp/pr31wt/e2e-results.json
+          node -e 'const r=require("/tmp/pr31wt/e2e-results.json"); const bad=r.filter(x=>!x.ok); if(!r.length||bad.length){ console.error(bad); process.exit(1); }'
+          web="$GITHUB_WORKSPACE/supabase/functions/stripe-webhook/index.ts"
+          cp "$web" /tmp/webhook.good.ts
+          python3 qa/pr45-webhook/mutate-lease.py "$web"
+          set +e
+          node qa/pr45-webhook/w45-e2e.mjs /tmp/pr31wt/mutant.json
+          mutant_code=$?
+          set -e
+          cp /tmp/webhook.good.ts "$web"
+          if [ "$mutant_code" -ne 0 ] && [ ! -f /tmp/pr31wt/mutant.json ]; then
+            echo "mutant harness failed to start"
+            exit 1
+          fi
+          node -e 'const r=require("/tmp/pr31wt/mutant.json"); const bad=r.filter(x=>!x.ok); if(!bad.length){ console.error("a wrong lease was not caught"); process.exit(1); } console.log("wrong-lease mutant failed:", bad.map(x=>x.id).join(", "));'
 
   # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
   e2e:

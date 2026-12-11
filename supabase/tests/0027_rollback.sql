@@ -1,7 +1,7 @@
 -- Applies the 0027 rollback. Mirrored by 0027_rollback_body.sqlinc.
 
 begin;
-select plan(5);
+select plan(7);
 
 \ir 0027_rollback_body.sqlinc
 
@@ -21,6 +21,14 @@ select ok(
     and not has_function_privilege('authenticated', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)', 'execute')
     and has_function_privilege('service_role', 'public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)', 'execute'),
   'rollback does not leave the restored mismatch function executable by anon'
+);
+select ok(
+  obj_description('public.complete_stripe_event(text,uuid,text)'::regprocedure, 'pg_proc') is null,
+  'rollback clears the 0027 comment on complete_stripe_event'
+);
+select ok(
+  obj_description('public.requeue_stripe_event(text,text)'::regprocedure, 'pg_proc') is null,
+  'rollback clears the 0027 comment on requeue_stripe_event'
 );
 
 select * from finish();

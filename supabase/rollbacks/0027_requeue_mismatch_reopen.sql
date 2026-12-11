@@ -177,6 +177,10 @@ begin
 end;
 $$;
 
+-- CREATE OR REPLACE keeps the 0027 comments. The restored bodies are 0013's.
+comment on function public.complete_stripe_event(text, uuid, text) is null;
+comment on function public.requeue_stripe_event(text, text) is null;
+
 alter table private.backend_errors drop column if exists seen_count;
 alter table private.backend_errors drop column if exists last_seen;
 alter table private.backend_errors drop column if exists first_message;
