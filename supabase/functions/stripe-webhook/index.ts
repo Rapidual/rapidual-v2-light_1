@@ -351,6 +351,7 @@ async function settle(
         expected.orderId,
         "Laundry order missing for a succeeded charge",
         typeof expected.expectedAmountCents === "number" ? expected.expectedAmountCents : null,
+        lease,
       );
     }
     if (settled.applied !== true) {
@@ -418,7 +419,7 @@ async function rejectCharge(
   }
 }
 
-function paymentClaimId(metadata: Record<string, string> | null | undefined): string | null {
+function paymentClaimId(metadata: Record<string, string | undefined> | null | undefined): string | null {
   const id = (metadata?.payment_id || "").trim();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   return id;
