@@ -1,5 +1,5 @@
 import { priceCartLines, type CartRequestLine } from "../../../packages/utils/src/billing.ts";
-import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured, customerErrorResponse } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
 // Creates the retail order server-side (pending_payment) and a PaymentIntent
@@ -74,6 +74,8 @@ Deno.serve(async (req) => {
       amountCents: priced.subtotalCents,
     });
   } catch (e) {
+    const customerError = customerErrorResponse(e);
+    if (customerError) return json({ ok: false, code: customerError.code, message: customerError.message }, customerError.status);
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });

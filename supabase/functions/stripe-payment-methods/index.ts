@@ -1,4 +1,4 @@
-import { stripe, userClient, ensureCustomer, stripeConfigured } from "../_shared/clients.ts";
+import { stripe, userClient, ensureCustomer, stripeConfigured, customerErrorResponse } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
 // One endpoint, three actions:
@@ -50,6 +50,8 @@ Deno.serve(async (req) => {
 
     return json({ ok: false, message: "Unknown action" }, 400);
   } catch (e) {
+    const customerError = customerErrorResponse(e);
+    if (customerError) return json({ ok: false, code: customerError.code, message: customerError.message }, customerError.status);
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });
