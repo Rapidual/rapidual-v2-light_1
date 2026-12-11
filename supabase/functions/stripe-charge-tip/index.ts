@@ -1,4 +1,4 @@
-import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured, customerErrorResponse } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
 // 100% of tips go to the driver. The amount is stored on the order before the
@@ -42,6 +42,8 @@ Deno.serve(async (req) => {
 
     return json({ ok: true, clientSecret: intent.client_secret, amountCents: cents });
   } catch (e) {
+    const customerError = customerErrorResponse(e);
+    if (customerError) return json({ ok: false, code: customerError.code, message: customerError.message }, customerError.status);
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });
