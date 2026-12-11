@@ -75,6 +75,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: No duplicate migration prefixes
         run: python3 scripts/check-migration-prefixes.py
       - uses: supabase/setup-cli@v1
@@ -86,7 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/migration_order.py | tee /tmp/order-g.txt
-          grep -F "15/15" /tmp/order-g.txt
+          grep -F "16/16" /tmp/order-g.txt
       - name: Real checkout apply and pr modes
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -110,11 +112,29 @@ jobs:
             echo "refuse: PR base sha is empty" >&2
             exit 1
           fi
+          BASE_RESOLVED="$(git rev-parse --verify "${BASE_SHA}^{commit}")"
+          MAIN_RESOLVED="$(git rev-parse --verify 'origin/main^{commit}')"
+          if [[ -z "$BASE_RESOLVED" || -z "$MAIN_RESOLVED" ]]; then
+            echo "refuse: PR base sha is empty" >&2
+            exit 1
+          fi
           echo "pr base ref: $BASE_REF"
-          echo "pr base sha: $BASE_SHA"
-          git cat-file -e "${BASE_SHA}^{commit}"
-          python3 scripts/apply_migs.py --mode pr --base "$BASE_SHA" --base-ref "$BASE_REF"
-          python3 scripts/migration_order.py --fixture-bad-0010 "$BASE_SHA"
+          echo "pr base sha: $BASE_RESOLVED"
+          echo "origin/main sha: $MAIN_RESOLVED"
+          python3 scripts/apply_migs.py --mode pr --base "$BASE_RESOLVED" --base-ref "$BASE_REF"
+          python3 scripts/migration_order.py --fixture-bad-0010 "$BASE_RESOLVED"
+          set +e
+          python3 scripts/apply_migs.py --mode pr --base 0000000000000000000000000000000000000000 --base-ref missing-ref \
+            >/tmp/missing-base.out 2>/tmp/missing-base.err
+          missing_status=$?
+          set -e
+          if [[ "$missing_status" -eq 0 ]] || grep -q Traceback /tmp/missing-base.err; then
+            echo "missing base ref did not fail closed" >&2
+            cat /tmp/missing-base.err >&2
+            exit 1
+          fi
+          grep -E "empty|does not resolve|cannot read" /tmp/missing-base.err
+          echo "missing base ref failed closed"
           RECORDED="$(git ls-tree -r --name-only "$BASE_SHA" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | paste -sd, -)"
           set +e
           APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --mode apply --check-only \

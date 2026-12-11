@@ -1,0 +1,25 @@
+name: migration-siblings
+
+# Sibling stacks. A conflict between two open PRs fails this job on every
+# open PR, so it is not a required status check. It still fails closed.
+on:
+  pull_request:
+  schedule:
+    - cron: "0 * * * *"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  migration-siblings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Compare migration blobs across open PRs and main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/migration-siblings.py

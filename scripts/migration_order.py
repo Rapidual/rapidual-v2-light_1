@@ -192,6 +192,23 @@ def migration_blobs(ref: str) -> dict[str, str]:
     return found
 
 
+def migration_blob_lines(head: dict[str, str], base: dict[str, str], main: dict[str, str]) -> list[str]:
+    """One line per new or changed migration: version, filename, git blob id."""
+    lines: list[str] = []
+    for path in sorted(head):
+        name = Path(path).name
+        match = PREFIX.match(name)
+        if not match:
+            continue
+        blob = head[path]
+        is_new = path not in base
+        changed = (path in base and base[path] != blob) or (path in main and main[path] != blob)
+        if not is_new and not changed:
+            continue
+        lines.append(f"migration-blob {int(match.group(1)):04d} {name} {blob}")
+    return lines
+
+
 def frozen_offenses(frozen: dict[str, str], head: dict[str, str], label: str) -> list[str]:
     """Modify, rename, or delete of a migration that already exists on label."""
     head_by_blob: dict[str, list[str]] = {}
@@ -417,7 +434,21 @@ def self_check() -> None:
     if reason is None or "0010" not in reason:
         raise SystemExit(f"bad 0010 slipped through against the #37-shaped base: {reason!r}")
     print("G15 ok")
-    print("15/15")
+
+    base_blobs = {"supabase/migrations/0001_init.sql": "aaa"}
+    main_blobs = {"supabase/migrations/0001_init.sql": "aaa"}
+    head_blobs = {
+        "supabase/migrations/0001_init.sql": "bbb",
+        "supabase/migrations/0024_live_charge_duplicates.sql": "ccc",
+    }
+    blob_lines = migration_blob_lines(head_blobs, base_blobs, main_blobs)
+    if blob_lines != [
+        "migration-blob 0001 0001_init.sql bbb",
+        "migration-blob 0024 0024_live_charge_duplicates.sql ccc",
+    ]:
+        raise SystemExit(f"blob log lines: {blob_lines!r}")
+    print("G16 ok")
+    print("16/16")
 
 
 def fixture_bad_0010(ref: str) -> int:

@@ -20,6 +20,7 @@ from migration_order import (
     frozen_offenses,
     list_migrations,
     load_retired,
+    migration_blob_lines,
     migration_blobs,
     migrations_at_ref,
     out_of_order,
@@ -116,15 +117,35 @@ def resolve_pr_base(explicit_sha: str | None, explicit_ref: str | None) -> tuple
     return ref, resolved.stdout.strip()
 
 
+def _verified_sha(ref: str) -> str:
+    resolved = subprocess.run(
+        ["git", "rev-parse", "--verify", f"{ref}^{{commit}}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    sha = resolved.stdout.strip()
+    if resolved.returncode != 0 or not sha:
+        raise CatalogError(f"refuse: git ref does not resolve: {ref}")
+    return sha
+
+
 def _pr(base: str | None, base_ref: str | None) -> None:
     ref_name, sha = resolve_pr_base(base, base_ref)
+    main_sha = _verified_sha("origin/main")
     print(f"pr base ref: {ref_name}")
     print(f"pr base sha: {sha}")
+    print(f"origin/main sha: {main_sha}")
     retired = load_retired()
     head = list_migrations(ROOT)
     head_blobs = migration_blobs("HEAD")
-    offenses = frozen_offenses(migration_blobs(sha), head_blobs, f"base {sha}")
-    offenses.extend(frozen_offenses(migration_blobs("origin/main"), head_blobs, "origin/main"))
+    base_blobs = migration_blobs(sha)
+    main_blobs = migration_blobs(main_sha)
+    for line in migration_blob_lines(head_blobs, base_blobs, main_blobs):
+        print(line)
+    offenses = frozen_offenses(base_blobs, head_blobs, f"base {sha}")
+    offenses.extend(frozen_offenses(main_blobs, head_blobs, "origin/main"))
     if offenses:
         print("\n".join(offenses), file=sys.stderr)
         sys.exit(1)

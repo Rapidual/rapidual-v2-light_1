@@ -31,6 +31,12 @@ New files must be numbered above every file on that base commit, with no duplica
 
 Once a migration has a QA GO it is frozen. PR mode fails on any modify, rename, or delete of a migration file that exists on the PR's base sha, and also on `origin/main`. It compares git blob ids and lists each offending file. That covers migrations already merged to `main` and migrations that exist only on a stacked parent. There is no hand-maintained manifest, and a future PR does not edit a list to freeze a file.
 
+PR mode also prints one log line for each new or changed migration file: `migration-blob`, the four-digit version, the filename, and the git blob id. Both the PR base sha and `origin/main` must resolve. A missing ref fails the check.
+
 A new migration is the next file at the end of the sequence, `supabase/migrations/NNNN_description.sql`. That PR does not edit a required-version list.
+
+### Sibling pull requests
+
+`scripts/migration-siblings.py` lists open pull requests and `main` through the GitHub API. It does not check those heads out. It reads each `supabase/migrations` tree and fails when one version number maps to two different blobs, naming the pull requests that hold them. An API error fails the job. The workflow runs on pull requests and hourly. It is not a required check: a conflict between two open pull requests fails the job on every open pull request, which would block unrelated merges.
 
 A malformed or duplicate line in the retired file, a malformed migration filename, or two files with the same numeric prefix exits 1 with one line. It does not print a traceback.
