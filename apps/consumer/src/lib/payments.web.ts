@@ -53,7 +53,9 @@ export async function presentTipPayment(orderId: string, tipCents: number): Prom
     const { data, error } = await supabase.functions.invoke("stripe-charge-tip", { body: { orderId, tipCents } });
     const payload = (data ?? null) as { ok?: boolean; code?: string; message?: string; amountCents?: number; alreadyCharged?: boolean } | null;
     if (error) {
-      return { ok: false, code: "network", message: payload?.message || tipFailureCopy("network").message };
+      const raw = payload?.message?.trim() ?? "";
+      const unsafe = !raw || /edge function returned a non-2xx|no such |idempotency|resource_missing|_secret_/i.test(raw);
+      return { ok: false, code: "network", message: unsafe ? tipFailureCopy("network").message : raw };
     }
     if (payload?.ok) {
       return {
@@ -67,7 +69,9 @@ export async function presentTipPayment(orderId: string, tipCents: number): Prom
     if (code === "declined" || code === "authentication_required" || code === "network" || code === "no_card" || code === "not_delivered" || code === "unpaid" || code === "invalid" || code === "in_progress") {
       return { ok: false, code, message: tipFailureCopy(code).message };
     }
-    return { ok: false, code: "network", message: payload?.message || tipFailureCopy("network").message };
+    const raw = payload?.message?.trim() ?? "";
+    const unsafe = !raw || /edge function returned a non-2xx|no such |idempotency|resource_missing|_secret_/i.test(raw);
+    return { ok: false, code: "network", message: unsafe ? tipFailureCopy("network").message : raw };
   } catch {
     return { ok: false, code: "network", message: tipFailureCopy("network").message };
   }

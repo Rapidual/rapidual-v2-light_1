@@ -79,9 +79,10 @@ export default function Cart() {
         }
         const res = await presentCartPayment(lines);
         if (!res.ok) {
+          const message = res.message.trim() || "The payment didn't go through. Nothing was charged. Try again.";
           if (mountedRef.current) {
-            setPayError(res.message);
-            AccessibilityInfo.announceForAccessibility(res.message);
+            setPayError(message);
+            AccessibilityInfo.announceForAccessibility(message);
             if (res.checkoutCode === "route_invalid") router.back();
           }
           return;
