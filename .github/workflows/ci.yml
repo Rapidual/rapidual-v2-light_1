@@ -221,6 +221,8 @@ jobs:
           export DB_URL
           node qa/pr45-webhook/w45-e2e.mjs /tmp/pr31wt/e2e-results.json
           node -e 'const r=require("/tmp/pr31wt/e2e-results.json"); const bad=r.filter(x=>!x.ok); if(!r.length||bad.length){ console.error(bad); process.exit(1); }'
+          psql -h 127.0.0.1 -p "$PGPORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
+            "delete from public.retail_order_items where retail_order_id in (select id from public.retail_orders where user_id in (select id from auth.users where email like 'qa-pr31-%@rapidual.test')); delete from public.retail_orders where user_id in (select id from auth.users where email like 'qa-pr31-%@rapidual.test'); delete from public.orders where user_id in (select id from auth.users where email like 'qa-pr31-%@rapidual.test'); delete from auth.users where email like 'qa-pr31-%@rapidual.test';"
           web="$GITHUB_WORKSPACE/supabase/functions/stripe-webhook/index.ts"
           cp "$web" /tmp/webhook.good.ts
           python3 qa/pr45-webhook/mutate-lease.py "$web"
@@ -233,7 +235,7 @@ jobs:
             echo "mutant harness failed to start"
             exit 1
           fi
-          node -e 'const r=require("/tmp/pr31wt/mutant.json"); const bad=r.filter(x=>!x.ok); if(!bad.length){ console.error("a wrong lease was not caught"); process.exit(1); } console.log("wrong-lease mutant failed:", bad.map(x=>x.id).join(", "));'
+          node -e 'const r=require("/tmp/pr31wt/mutant.json"); const e1=r.find(x=>x.id==="E1"); if(!e1||e1.ok){ console.error("a wrong lease was not caught", r); process.exit(1); } console.log("wrong-lease mutant failed E1:", e1.detail);'
 
   # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
   e2e:
