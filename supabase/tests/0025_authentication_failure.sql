@@ -3,7 +3,7 @@
 -- still wins.
 
 begin;
-select plan(9);
+select plan(11);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -109,6 +109,20 @@ select is(
   (select paid::text || '/' || payment_status from public.orders where id = 'b35af001-0000-4000-8000-0000000000af'),
   'true/paid',
   'finish marks the same charge paid'
+);
+select is(
+  (public.finish_laundry_charge(
+    'b35af001-0000-4000-8000-0000000000af',
+    'pi_auth_fail'
+  )->>'applied')::boolean,
+  true,
+  'a webhook replay of the same success still applies'
+);
+select is(
+  (select count(*)::int from public.payments where order_id = 'b35af001-0000-4000-8000-0000000000af')::text
+    || '/' || (select paid::text || '/' || payment_status from public.orders where id = 'b35af001-0000-4000-8000-0000000000af'),
+  '1/true/paid',
+  'the replay does not open a second charge'
 );
 
 select * from finish();
