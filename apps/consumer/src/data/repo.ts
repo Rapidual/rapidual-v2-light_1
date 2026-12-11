@@ -7,17 +7,16 @@ import { supabase } from "@/lib/supabase";
 import { isLive, currentUserId } from "@/lib/live";
 import { parseLaundryPaymentConfig, unpaidChargeBlocksBooking } from "@rapidual/utils";
 import { listSavedCards } from "@/lib/payments";
-
-export interface UnpaidCharge {
-  orderId: string;
-  amountCents: number;
-  bagCount: number;
-  scheduledFor: string;
-  brand: string;
-  last4: string;
-  blockBooking: boolean;
-}
+import {
+  UNPAID_CHARGE_STATUSES,
+  laundryActivitySubtitle,
+  mapUnpaidChargeRow,
+  type UnpaidCharge,
+  type UnpaidChargeRow,
+} from "@/data/unpaidCharge";
 import type { ActivityItem, ActivityStatus } from "@/mock/activity";
+
+export type { UnpaidCharge, UnpaidChargeKind } from "@/data/unpaidCharge";
 
 // ── Loyalty ────────────────────────────────────────────────
 export async function fetchPoints(): Promise<number | null> {
@@ -62,7 +61,12 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
     const amount = counted && o.amount_cents != null ? (o.amount_cents as number) / 100 : bags * Number(o.per_bag_price ?? 7);
     items.push({
       id: o.id as string, kind: "laundry", title: "Wash · Dry · Fold",
-      subtitle: `${bags} bag${bags === 1 ? "" : "s"} · ${status === "in_progress" ? "In progress" : status === "upcoming" ? "Scheduled" : "Delivered"}${counted ? "" : " · billed after count"}`,
+      subtitle: laundryActivitySubtitle({
+        bagCount: bags,
+        activityStatus: status,
+        counted,
+        paymentStatus: o.payment_status,
+      }),
       date: fmtDate((o.scheduled_for ?? o.created_at) as string),
       amount,
       status, icon: "shirt",
@@ -258,37 +262,120 @@ export async function committedBagsFor(routeId: string, isoDate: string): Promis
 }
 
 // ── Account ─────────────────────────────────────────────────
+const CHARGE_COLUMNS = "id, amount_cents, bag_count, scheduled_for, stripe_payment_method_id, payment_status, counted_at, paid";
+
+export type UnpaidChargeLoad =
+  | { status: "empty" }
+  | { status: "error" }
+  | { status: "charge"; charge: UnpaidCharge };
+
+interface ChargeQuery {
+  eq: (column: string, value: string) => ChargeQuery;
+  order: (column: string, options: { ascending: boolean }) => ChargeQuery;
+  limit: (count: number) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
+}
+
+function chargeQuery(orderId?: string): PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }> {
+  let query = supabase.from("orders")
+    .select(CHARGE_COLUMNS)
+    .in("payment_status", [...UNPAID_CHARGE_STATUSES])
+    .eq("paid", false)
+    .not("counted_at", "is", null) as unknown as ChargeQuery;
+  if (orderId) query = query.eq("id", orderId);
+  return query.order("counted_at", { ascending: false }).limit(1);
+}
+
+function firstRow(data: unknown): UnpaidChargeRow | null {
+  if (!Array.isArray(data) || data.length === 0) return null;
+  const row = data[0];
+  if (!row || typeof row !== "object") return null;
+  return row as UnpaidChargeRow;
+}
+
+async function bookingBlocked(): Promise<boolean> {
+  try {
+    const { data: config } = await supabase.rpc("laundry_payment_config");
+    return unpaidChargeBlocksBooking(parseLaundryPaymentConfig(config), true);
+  } catch {
+    return unpaidChargeBlocksBooking(parseLaundryPaymentConfig(null), true);
+  }
+}
+
+/** Counted charge that still needs a card update or bank verification. */
+export async function loadUnpaidCharge(orderId?: string): Promise<UnpaidChargeLoad> {
+  if (!(await isLive())) return { status: "empty" };
+  try {
+    const result = await chargeQuery(orderId);
+    if (result.error) return { status: "error" };
+    const row = firstRow(result.data);
+    if (!row) return { status: "empty" };
+    const methodId = row.stripe_payment_method_id;
+    if (typeof methodId !== "string") return { status: "empty" };
+    const cards = await listSavedCards();
+    const card = cards?.find((item) => item.id === methodId) ?? null;
+    const charge = mapUnpaidChargeRow(
+      row,
+      card ? { brand: card.brand, last4: card.last4 } : null,
+      await bookingBlocked(),
+    );
+    return charge ? { status: "charge", charge } : { status: "empty" };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+/**
+ * Owner-readable settlement for one order. RLS `own orders` lets the customer
+ * select `paid` and `payment_status`. Writes to those columns are blocked;
+ * reads are not. Empty or unknown is not a paid signal.
+ */
+export type HeldOrderRead =
+  | { status: "paid" }
+  | { status: "needs_card"; charge: UnpaidCharge | null }
+  | { status: "holding" }
+  | { status: "closed"; message: string }
+  | { status: "unknown" };
+
+export async function readHeldOrder(orderId: string): Promise<HeldOrderRead> {
+  if (!(await isLive())) return { status: "unknown" };
+  try {
+    const { data, error } = await supabase.from("orders")
+      .select("id, paid, payment_status, amount_cents, bag_count, scheduled_for, stripe_payment_method_id, counted_at")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (error || !data || typeof data !== "object") return { status: "unknown" };
+    const row = data as UnpaidChargeRow;
+    const paymentStatus = typeof row.payment_status === "string" ? row.payment_status : "";
+    if (row.paid === true || paymentStatus === "charged" || paymentStatus === "paid") return { status: "paid" };
+    if (paymentStatus === "authentication_required") return { status: "holding" };
+    if (paymentStatus === "canceled") {
+      return { status: "closed", message: "This charge was canceled." };
+    }
+    if (paymentStatus === "failed") {
+      return { status: "closed", message: "This charge didn't go through. It can't be retried from the app." };
+    }
+    if (paymentStatus === "payment_needed") {
+      const methodId = row.stripe_payment_method_id;
+      const cards = typeof methodId === "string" ? await listSavedCards() : null;
+      const card = cards?.find((item) => item.id === methodId) ?? null;
+      const charge = mapUnpaidChargeRow(
+        { ...row, payment_status: "payment_needed" },
+        card ? { brand: card.brand, last4: card.last4 } : null,
+        false,
+      );
+      return { status: "needs_card", charge };
+    }
+    return { status: "unknown" };
+  } catch {
+    return { status: "unknown" };
+  }
+}
+
 /** Real unpaid counted charge, or null when there isn't one with a known card. */
 export async function fetchUnpaidCharge(orderId?: string): Promise<UnpaidCharge | null> {
-  if (!(await isLive())) return null;
   try {
-  let query = supabase.from("orders")
-    .select("id, amount_cents, bag_count, scheduled_for, stripe_payment_method_id, payment_status, counted_at, paid")
-    .eq("payment_status", "payment_needed")
-    .eq("paid", false)
-    .not("counted_at", "is", null)
-    .order("counted_at", { ascending: false })
-    .limit(1);
-  if (orderId) query = query.eq("id", orderId);
-  const { data, error } = await query;
-  const row = data?.[0];
-  if (error || !row || typeof row.amount_cents !== "number" || typeof row.bag_count !== "number") return null;
-  const methodId = row.stripe_payment_method_id;
-  if (typeof methodId !== "string" || typeof row.scheduled_for !== "string") return null;
-  const cards = await listSavedCards();
-  const card = cards?.find((item) => item.id === methodId);
-  if (!card?.brand || !card.last4) return null;
-  const { data: config } = await supabase.rpc("laundry_payment_config");
-  const parsed = parseLaundryPaymentConfig(config);
-  return {
-    orderId: row.id as string,
-    amountCents: row.amount_cents,
-    bagCount: row.bag_count,
-    scheduledFor: row.scheduled_for,
-    brand: card.brand,
-    last4: card.last4,
-    blockBooking: unpaidChargeBlocksBooking(parsed, true),
-  };
+    const loaded = await loadUnpaidCharge(orderId);
+    return loaded.status === "charge" ? loaded.charge : null;
   } catch {
     return null;
   }

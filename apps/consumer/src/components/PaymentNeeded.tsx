@@ -2,7 +2,8 @@ import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Button } from "@rapidual/ui";
 import { currency, shortDate } from "@rapidual/utils";
-import type { UnpaidCharge } from "@/data/repo";
+import type { UnpaidCharge } from "@/data/unpaidCharge";
+import { receiptAttentionCopy } from "@/data/unpaidCharge";
 
 export type { UnpaidCharge };
 
@@ -29,6 +30,16 @@ export function paymentNeededBody(charge: UnpaidCharge): string {
 export function paymentNeededAccessibilityLabel(charge: UnpaidCharge): string {
   return `Payment needed. We couldn't charge ${charge.brand} ending ${charge.last4} for ${speakMoney(charge.amountCents)}. Your bags are still coming back. We'll retry automatically.`;
 }
+
+export function verifyCardBody(charge: UnpaidCharge): string {
+  return `Your bank needs to verify ${cardMark(charge.brand, charge.last4)} for ${currency(charge.amountCents / 100)} before this laundry charge can finish. Your bags are still coming back.`;
+}
+
+export function verifyCardAccessibilityLabel(charge: UnpaidCharge): string {
+  return `Verify your card. Your bank needs to verify ${charge.brand} ending ${charge.last4} for ${speakMoney(charge.amountCents)}. Your bags are still coming back.`;
+}
+
+export { receiptAttentionCopy };
 
 export function PaymentNeededBanner({
   charge,
@@ -59,13 +70,198 @@ export function PaymentNeededBanner({
       <Button
         testID="payment-update-card"
         title={busy ? "Updating card…" : "Update card"}
-        accessibilityLabel="Update card"
+        accessibilityLabel={busy ? "Updating card" : "Update card"}
+        accessibilityState={{ disabled: busy === true, busy: busy === true }}
         accessibilityRole="button"
         className="mt-3"
         style={{ minHeight: 44 }}
         disabled={busy}
         onPress={onUpdateCard}
       />
+    </View>
+  );
+}
+
+export function VerifyCardBanner({
+  charge,
+  onVerify,
+  busy,
+  message,
+}: {
+  charge: UnpaidCharge;
+  onVerify: () => void;
+  busy?: boolean;
+  message?: string | null;
+}) {
+  return (
+    <View>
+      <View
+        testID="verify-card-banner"
+        accessible
+        accessibilityRole="text"
+        accessibilityLabel={verifyCardAccessibilityLabel(charge)}
+        style={{ backgroundColor: DANGER_SOFT, borderColor: DANGER, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+      >
+        <View accessible={false} importantForAccessibility="no-hide-descendants">
+          <View className="flex-row items-center">
+            <Ionicons name="card" size={22} color={DANGER} />
+            <Text variant="heading" className="ml-2" style={{ color: DANGER }}>Verify your card</Text>
+          </View>
+          <Text variant="body" className="mt-2" style={{ color: "#17181C" }}>{verifyCardBody(charge)}</Text>
+        </View>
+      </View>
+      <Button
+        testID="verify-card-action"
+        title={busy ? "Verifying…" : "Verify your card"}
+        accessibilityLabel={busy ? "Verifying your card" : "Verify your card"}
+        accessibilityHint="Opens your bank's check for this laundry charge"
+        accessibilityState={{ disabled: busy === true, busy: busy === true }}
+        className="mt-3"
+        style={{ minHeight: 44 }}
+        disabled={busy}
+        onPress={onVerify}
+      />
+      {message ? (
+        <Text
+          testID="verify-card-message"
+          variant="body"
+          className="mt-3"
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={{ color: DANGER }}
+        >
+          {message}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+export function ChargeStatusToast({ message }: { message: string }) {
+  return (
+    <View
+      testID="verify-card-toast"
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={message}
+      style={{ backgroundColor: "#E5F6ED", borderColor: "#0E7A4B", borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+    >
+      <View className="flex-row items-center">
+        <Ionicons name="checkmark-circle" size={22} color="#0E7A4B" />
+        <Text variant="heading" className="ml-2 flex-1" style={{ color: "#0E7A4B" }}>{message}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function ChargeAttentionLoading() {
+  return (
+    <View
+      testID="charge-attention-loading"
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel="Checking your payment"
+      style={{ backgroundColor: "#F4F6F8", borderColor: "#E6E8EC", borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+    >
+      <Text variant="heading" style={{ color: "#17181C" }}>Checking your payment…</Text>
+    </View>
+  );
+}
+
+export function ChargeAttentionError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <View
+      testID="charge-attention-error"
+      accessibilityRole="alert"
+      accessibilityLabel="Couldn't check your payment. Nothing was charged."
+      style={{ backgroundColor: DANGER_SOFT, borderColor: DANGER, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+    >
+      <Text variant="heading" style={{ color: DANGER }}>Couldn't check your payment</Text>
+      <Text variant="body" className="mt-2" style={{ color: "#17181C" }}>
+        Check your connection and try again. Nothing was charged.
+      </Text>
+      <Button
+        testID="charge-attention-retry"
+        title="Try again"
+        accessibilityLabel="Try again"
+        className="mt-3"
+        style={{ minHeight: 44 }}
+        onPress={onRetry}
+      />
+    </View>
+  );
+}
+
+export function VerifyingNotice({ message }: { message: string }) {
+  return (
+    <View
+      testID="verify-card-pending"
+      accessible
+      accessibilityRole="text"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={message}
+      style={{ backgroundColor: "#E8EEF6", borderColor: "#1B365D", borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+    >
+      <View accessible={false} importantForAccessibility="no-hide-descendants" className="flex-row items-center">
+        <Ionicons name="time" size={22} color="#1B365D" />
+        <Text variant="heading" className="ml-2 flex-1" style={{ color: "#1B365D" }}>{message}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function ChargeAttention({
+  load,
+  charge,
+  busy,
+  message,
+  toast,
+  notice,
+  onVerify,
+  onUpdateCard,
+  onRetry,
+  className = "",
+}: {
+  load: "loading" | "ready" | "error";
+  charge: UnpaidCharge | null;
+  busy?: boolean;
+  message?: string | null;
+  toast?: string | null;
+  /** Calm status while the bank step settles. Never the red Verify banner. */
+  notice?: string | null;
+  onVerify: () => void;
+  onUpdateCard: () => void;
+  onRetry: () => void;
+  className?: string;
+}) {
+  if (load === "loading") {
+    return (
+      <View className={className}>
+        <ChargeAttentionLoading />
+      </View>
+    );
+  }
+  if (load === "error") {
+    return (
+      <View className={className}>
+        <ChargeAttentionError onRetry={onRetry} />
+      </View>
+    );
+  }
+  if (!charge && !toast && !notice) return null;
+  return (
+    <View className={className}>
+      {notice ? <VerifyingNotice message={notice} /> : toast ? <ChargeStatusToast message={toast} /> : null}
+      {charge?.kind === "authentication_required" ? (
+        <View className={toast ? "mt-3" : ""}>
+          <VerifyCardBanner charge={charge} busy={busy} message={message} onVerify={onVerify} />
+        </View>
+      ) : null}
+      {charge?.kind === "payment_needed" ? (
+        <View className={toast ? "mt-3" : ""}>
+          <PaymentNeededBanner charge={charge} busy={busy} onUpdateCard={onUpdateCard} />
+        </View>
+      ) : null}
     </View>
   );
 }

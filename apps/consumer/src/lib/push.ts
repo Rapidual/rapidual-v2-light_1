@@ -188,7 +188,7 @@ export function subscribePushTokenChanges(): () => void {
   const notifications = loadNotifications();
   if (!notifications) return () => undefined;
   const sub = notifications.addPushTokenListener(() => {
-    void syncPushRegistration("refresh");
+    void syncPushRegistration("refresh").catch(() => undefined);
   });
   return () => sub.remove();
 }
@@ -243,14 +243,14 @@ export function usePushRegistration(): void {
 
   useEffect(() => {
     if (!userId) return;
-    void syncPushRegistration("sign_in");
+    void syncPushRegistration("sign_in").catch(() => undefined);
     const stopTokens = subscribePushTokenChanges();
     const app = AppState.addEventListener("change", (next) => {
-      if (next === "active") void syncPushRegistration("refresh");
+      if (next === "active") void syncPushRegistration("refresh").catch(() => undefined);
     });
     const { data } = supabase.auth.onAuthStateChange((event) => {
       const action = shouldRefreshPush(event);
-      if (action === "sign_in" || action === "refresh") void syncPushRegistration(action);
+      if (action === "sign_in" || action === "refresh") void syncPushRegistration(action).catch(() => undefined);
     });
     return () => {
       stopTokens();
