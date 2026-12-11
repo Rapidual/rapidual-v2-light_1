@@ -21,6 +21,8 @@ export interface ChargeRejectInput {
   amountReceivedCents: number | null;
   currency: string | null;
   stripeCustomerId: string | null;
+  /** Processing lease held by this delivery. A stale lease does not reopen the row. */
+  lease: string;
 }
 
 export interface ChargeRejectArgs {
@@ -35,6 +37,7 @@ export interface ChargeRejectArgs {
   p_amount_received_cents: number | null;
   p_currency: string | null;
   p_stripe_customer_id: string | null;
+  p_lease: string;
 }
 
 const KINDS = new Set<ChargeRejectKind>(["bags", "tip", "cart", "setup", "unknown"]);
@@ -81,6 +84,7 @@ export function chargeRejectArgs(input: ChargeRejectInput): ChargeRejectArgs {
     p_amount_received_cents: cents(input.amountReceivedCents),
     p_currency: currency(input.currency),
     p_stripe_customer_id: clipOrNull(input.stripeCustomerId, 255),
+    p_lease: input.lease,
   };
 }
 

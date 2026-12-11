@@ -25,6 +25,33 @@ export function walletSetupRecordsMismatch(
   return (metadata?.kind || "").trim() === "laundry_setup";
 }
 
+export interface LaundrySetupMismatch {
+  orderId: string | null;
+  reason: string;
+  lease: string;
+}
+
+/**
+ * Both SetupIntent mismatch branches. The lease is part of the result so the
+ * webhook cannot record the alert without the processing lease it holds.
+ */
+export function laundrySetupMismatch(
+  metadata: Record<string, string | undefined> | null | undefined,
+  lease: string,
+  orderId: string | null,
+  reason: string | null,
+): LaundrySetupMismatch | null {
+  if (!walletSetupRecordsMismatch(metadata)) return null;
+  if (!(metadata?.order_id || "").trim()) {
+    return { orderId: null, reason: "Missing order id", lease };
+  }
+  return {
+    orderId: orderId ?? metadata?.order_id ?? null,
+    reason: reason && reason.trim() ? reason : "Order not found",
+    lease,
+  };
+}
+
 export function rpcMeansMigrationMissing(error: { message?: string; code?: string } | null | undefined): boolean {
   if (!error) return false;
   const text = `${error.code ?? ""} ${error.message ?? ""}`.toLowerCase();

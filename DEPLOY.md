@@ -53,6 +53,12 @@ Fill `apps/consumer/.env` (driver needs the Mapbox + Supabase values too):
 
 ---
 
+## Stripe webhook and migration 0027
+
+Apply `0027_requeue_mismatch_reopen` and deploy `stripe-webhook` as one step. Apply the migration first, then deploy the function immediately.
+
+The function sends `record_stripe_mismatch` a lease argument. Before 0027 that argument does not exist, so every mismatch returns 500 and Stripe retries until the migration is applied. After 0027, a function that omits the lease is treated as not owning the processing row: no alert is written, the webhook returns 500, and Stripe retries for days. A laundry SetupIntent mismatch (`kind = setup`) is lost that way.
+
 ## 2. Supabase: schema
 
 ```bash

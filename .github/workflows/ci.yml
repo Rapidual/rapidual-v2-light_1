@@ -61,7 +61,16 @@ jobs:
           DENO_NO_PACKAGE_JSON: "1"
         run: |
           set -euo pipefail
-          deno check --config supabase/functions/deno.json --no-lock supabase/functions/*/index.ts
+          found=0
+          for entry in supabase/functions/*/index.ts; do
+            found=$((found + 1))
+            echo "deno check ${entry}"
+            deno check --config supabase/functions/deno.json --no-lock "$entry"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "no edge function entries found" >&2
+            exit 1
+          fi
       - name: Bundle every edge function
         env:
           DENO_NO_PACKAGE_JSON: "1"
@@ -125,12 +134,44 @@ jobs:
           version: 2.72.7
       - name: Start local database
         run: supabase db start
-      - name: Migration 0013 applies a second time
+      - name: Replay 0013 forward through head
         run: |
+          set -euo pipefail
           db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -1)
           test -n "$db"
-          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
-            < supabase/migrations/0013_stripe_charge_rejects.sql
+          # db start already applied every file. The applier refuses a lower
+          # version than the highest recorded one, so a lone re-apply of 0013
+          # is not a deploy. Replay 0013 and every later file, in order, and
+          # require the 0027 bodies at the end.
+          for f in supabase/migrations/*.sql; do
+            base=$(basename "$f")
+            ver=${base%%_*}
+            if [[ "$ver" < "0013" ]]; then
+              continue
+            fi
+            echo "replay $base"
+            docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$f"
+          done
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
+            "do \$\$ begin
+               if position('seen_count' in pg_get_functiondef('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure)) = 0
+                  or position('p_lease' in pg_get_functiondef('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure)) = 0
+                  or obj_description('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure, 'pg_proc') is distinct from '0027' then
+                 raise exception 'forward replay undid record_stripe_mismatch';
+               end if;
+               if position('set acknowledged_at = now()' in pg_get_functiondef('public.requeue_stripe_event(text,text)'::regprocedure)) > 0
+                  or obj_description('public.requeue_stripe_event(text,text)'::regprocedure, 'pg_proc') is distinct from '0027' then
+                 raise exception 'forward replay made requeue acknowledge the mismatch again';
+               end if;
+               if position('p_outcome = ''settled''' in pg_get_functiondef('public.complete_stripe_event(text,uuid,text)'::regprocedure)) = 0
+                  or position('lease = p_lease' in pg_get_functiondef('public.complete_stripe_event(text,uuid,text)'::regprocedure)) = 0
+                  or obj_description('public.complete_stripe_event(text,uuid,text)'::regprocedure, 'pg_proc') is distinct from '0027' then
+                 raise exception 'forward replay undid complete_stripe_event';
+               end if;
+               if to_regprocedure('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)') is not null then
+                 raise exception 'forward replay left the 11-arg record_stripe_mismatch';
+               end if;
+             end \$\$;"
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
@@ -140,9 +181,11 @@ jobs:
           diff -u supabase/rollbacks/0017_push_outbox.sql supabase/tests/0017_rollback_body.sqlinc
           diff -u supabase/rollbacks/0025_laundry_charge_followups.sql supabase/tests/0025_rollback_body.sqlinc
           diff -u supabase/rollbacks/0026_backend_error_alerts.sql supabase/tests/0026_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0027_requeue_mismatch_reopen.sql supabase/tests/0027_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0028_lease_predicate.sql supabase/tests/0028_rollback_body.sqlinc
           diff -u supabase/rollbacks/0030_backend_info_rows.sql supabase/tests/0030_rollback_body.sqlinc
           diff -u supabase/rollbacks/0031_alert_redaction_and_flap.sql supabase/tests/0031_rollback_body.sqlinc
-      - name: pgTAP
+      - name: Full pgTAP on this merged stack
         run: supabase test db --local
       - name: 0025 rollback round trip
         run: bash supabase/tests/rollback-0025.sh
@@ -154,6 +197,46 @@ jobs:
         run: bash supabase/tests/race-mark.sh
       - name: Alert claim race
         run: bash supabase/tests/race-alert.sh
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - name: Webhook lease e2e
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          DB_URL=$(sed -n 's/^DB_URL=//p' /tmp/supabase-env | tr -d '"')
+          if [ -z "$DB_URL" ]; then
+            echo "supabase status did not print DB_URL" >&2
+            sed -n 's/=.*/=.../' /tmp/supabase-env >&2
+            exit 1
+          fi
+          export DB_URL PGPASSWORD PGPORT
+          PGPASSWORD=$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlparse(os.environ["DB_URL"]).password or "")')
+          PGPORT=$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlparse(os.environ["DB_URL"]).port or "")')
+          test -n "$PGPORT"
+          mkdir -p /tmp/pr31wt/deno-cache
+          sudo mkdir -p /workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin
+          sudo ln -sfn "$(command -v deno)" /workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin/deno
+          sudo chmod -R a+rX /workspace
+          export WT="$GITHUB_WORKSPACE"
+          export DB_URL
+          node qa/pr45-webhook/w45-e2e.mjs /tmp/pr31wt/e2e-results.json
+          node -e 'const r=require("/tmp/pr31wt/e2e-results.json"); const bad=r.filter(x=>!x.ok); if(!r.length||bad.length){ console.error(bad); process.exit(1); }'
+          psql -h 127.0.0.1 -p "$PGPORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
+            "delete from public.retail_order_items where retail_order_id in (select id from public.retail_orders where user_id in (select id from auth.users where email like 'qa-pr31-%@rapidual.test')); delete from public.retail_orders where user_id in (select id from auth.users where email like 'qa-pr31-%@rapidual.test'); delete from public.orders where user_id in (select id from auth.users where email like 'qa-pr31-%@rapidual.test'); delete from auth.users where email like 'qa-pr31-%@rapidual.test';"
+          web="$GITHUB_WORKSPACE/supabase/functions/stripe-webhook/index.ts"
+          cp "$web" /tmp/webhook.good.ts
+          python3 qa/pr45-webhook/mutate-lease.py "$web"
+          set +e
+          node qa/pr45-webhook/w45-e2e.mjs /tmp/pr31wt/mutant.json
+          mutant_code=$?
+          set -e
+          cp /tmp/webhook.good.ts "$web"
+          if [ "$mutant_code" -ne 0 ] && [ ! -f /tmp/pr31wt/mutant.json ]; then
+            echo "mutant harness failed to start"
+            exit 1
+          fi
+          node -e 'const r=require("/tmp/pr31wt/mutant.json"); const e1=r.find(x=>x.id==="E1"); if(!e1||e1.ok){ console.error("a wrong lease was not caught", r); process.exit(1); } console.log("wrong-lease mutant failed E1:", e1.detail);'
 
   # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
   e2e:
