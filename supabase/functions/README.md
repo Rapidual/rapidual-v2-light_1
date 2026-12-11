@@ -27,6 +27,8 @@ supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
 supabase secrets set PUSH_FN_SECRET=...     # required. send-push rejects calls without it.
 supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
+# Leave unset until build 7 ships the Verify your card banner. Default is off.
+# supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 

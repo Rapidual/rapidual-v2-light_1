@@ -1,4 +1,5 @@
 import { decideSetupIntent } from "../../../packages/utils/src/billing.ts";
+import { cardSaveKeepsPaymentStatus } from "../../../packages/utils/src/charges.ts";
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
@@ -30,7 +31,7 @@ Deno.serve(async (req) => {
       .eq("user_id", user.id)
       .maybeSingle();
     if (!order) return json({ ok: false, message: "Order not found" }, 404);
-    if (order.paid === true || order.payment_status === "charged") {
+    if (order.paid === true || order.payment_status === "charged" || order.payment_status === "paid") {
       return json({ ok: false, message: "Order already charged" }, 409);
     }
 
@@ -46,17 +47,19 @@ Deno.serve(async (req) => {
         alreadyCharged: false,
       });
       if (decision.action !== "save") return json({ ok: false, message: decision.reason }, 400);
-      const stillDue = order.payment_status === "payment_needed";
+      const keepStatus = cardSaveKeepsPaymentStatus(order.payment_status as string);
       const { error } = await adminClient.from("orders").update({
         stripe_payment_method_id: decision.paymentMethodId,
-        ...(stillDue ? {} : { payment_status: "method_saved" }),
+        ...(keepStatus ? {} : { payment_status: "method_saved" }),
       }).eq("id", order.id).eq("user_id", user.id);
       if (error) return json({ ok: false, message: error.message }, 500);
       return json({
         ok: true,
-        message: stillDue
-          ? "Card updated. We'll retry this charge."
-          : "Card saved. You'll be charged after we count the bags.",
+        message: order.payment_status === "authentication_required"
+          ? "Card saved. Your bank still needs to verify this charge."
+          : keepStatus
+            ? "Card updated. We'll retry this charge."
+            : "Card saved. You'll be charged after we count the bags.",
       });
     }
 

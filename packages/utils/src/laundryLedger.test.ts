@@ -70,15 +70,42 @@ describe("decideClaimedExit", () => {
       reportError: false,
       cancelIntent: false,
     });
+    expect(decideClaimedExit({ intentId: "pi_1", intentStatus: "requires_action", holdsEnabled: true })).toEqual({
+      status: "processing",
+      cancelIntent: false,
+      reportError: true,
+      reason: "authentication_required",
+    });
     expect(decideClaimedExit({ intentId: "pi_1", intentStatus: "requires_action" })).toMatchObject({
       status: "failed",
       cancelIntent: true,
-      reason: "authentication_required",
     });
     expect(decideClaimedExit({ intentId: "pi_1", intentStatus: "canceled" }).status).toBe("canceled");
     expect(decideClaimedExit({ intentId: "pi_1", intentStatus: "requires_payment_method" })).toMatchObject({
       status: "failed",
       cancelIntent: true,
+    });
+    expect(decideClaimedExit({
+      intentId: "pi_1",
+      intentStatus: "requires_payment_method",
+      errorCode: "authentication_required",
+      holdsEnabled: true,
+    })).toEqual({
+      status: "processing",
+      cancelIntent: false,
+      reportError: true,
+      reason: "authentication_required",
+    });
+    expect(decideClaimedExit({
+      intentId: "pi_1",
+      intentStatus: "requires_payment_method",
+      errorCode: "payment_intent_authentication_failure",
+      holdsEnabled: true,
+    })).toEqual({
+      status: "failed",
+      cancelIntent: true,
+      reportError: true,
+      reason: "payment_intent_authentication_failure",
     });
   });
 
@@ -209,6 +236,21 @@ describe("resolveInFlightClaim", () => {
     const { result, cancels } = harness("processing");
     await expect(result).resolves.toEqual({ action: "pending", paymentIntentId: "pi_live" });
     expect(cancels()).toBe(0);
+  });
+
+  it("does not cancel a 3DS hold when a second caller finds the in-flight row", async () => {
+    await expect(resolveInFlightClaim({
+      paymentId: "pay_live",
+      paymentIntentId: "pi_live",
+      holdsEnabled: true,
+      loadIntent: async () => ({ status: "requires_action" }),
+      cancelIntent: async () => {
+        throw new Error("should not cancel");
+      },
+      transition: async () => {
+        throw new Error("should not transition");
+      },
+    })).resolves.toEqual({ action: "needs_authentication", paymentIntentId: "pi_live" });
   });
 
   it("cancels a dead open intent and releases the row for one new claim", async () => {

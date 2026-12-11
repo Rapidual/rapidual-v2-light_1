@@ -11,3 +11,44 @@ select public.requeue_stripe_event('evt_...', 'operator name');
 ```
 
 The function records the operator on an acknowledged `backend_errors` row and sets the event to `failed` so Stripe's next delivery can be claimed. See `qa/RUNBOOK.md`.
+
+## Laundry payment signal
+
+The app reads `orders.payment_status` on the order row (`orders.id`). The owner can select it. `orders_protect_payment` blocks authenticated and anon updates, including the owner, a driver, and WashHQ. `service_role` writes it.
+
+Allowed values:
+
+`unpaid`, `none`, `method_saved`, `charging`, `processing`, `authentication_required`, `payment_needed`, `charged`, `paid`, `failed`, `canceled`
+
+A succeeded PaymentIntent writes `paid` from `finish_laundry_charge`, in the same transaction that clears `authentication_expires_at` and `sweep_leased_until`. `charged` remains allowed for rows settled before that. `orders.paid` is also true. A retryable decline stays `payment_needed`. Terminal `failed` and `canceled` are written by `apply_laundry_payment_signal`.
+
+## Turning on laundry 3DS holds
+
+There is one hosted project, `iqnmpvxgdwoixfxmqhba`, and it serves TestFlight.
+
+Deploy #35 only after migrations 0013 through 0024 are applied, in order. `0027` is #45's requeue migration and is not this change. The acknowledged info-row writer is `0030_backend_info_rows`. `0019` and `0023` are retired. Leave `LAUNDRY_3DS_HOLDS_ENABLED` unset. Set `LAUNDRY_3DS_HOLDS_ALLOWLIST` to the comma-separated auth user ids for the device test. The functions read both values with `Deno.env.get` on each request and decide from the order's `user_id`. Nothing the client sends selects the path.
+
+A hold is enabled when the global flag is on, or when that customer id is on a well-formed allowlist. Unset and empty allowlists match nobody. A token that is not a user id makes the allowlist malformed: holds stay off for every customer, and the request writes one `laundry-3ds-allowlist` row in `private.backend_errors`.
+
+1. Deploy the #35 migrations and functions with the global flag unset and the allowlist set to the test ids.
+2. Ship the TestFlight build that contains #41.
+3. On that TestFlight build, complete a device 3DS check with card `4000 0027 6000 3184` while signed in as an allowlisted user. Do not set the global flag before that check passes. With the customer allowlisted, an owner retry reconfirms the same PaymentIntent on-session (`off_session=false`, `use_stripe_sdk=true`, idempotency key `laundry-3ds-confirm:<pi_id>:<claim_nonce>`) so the app can call `handleNextAction`. It does not create a second PaymentIntent.
+
+```bash
+supabase secrets set LAUNDRY_3DS_HOLDS_ALLOWLIST=<test-user-uuid> --project-ref iqnmpvxgdwoixfxmqhba
+```
+
+4. After the device check passes, the global flag turns holds on for every customer. A function redeploy is not required.
+
+```bash
+supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true --project-ref iqnmpvxgdwoixfxmqhba
+```
+
+5. Rollback is unsetting the flag and clearing the allowlist. Behavior returns to `payment_needed`. No function redeploy.
+
+```bash
+supabase secrets unset LAUNDRY_3DS_HOLDS_ENABLED --project-ref iqnmpvxgdwoixfxmqhba
+supabase secrets unset LAUNDRY_3DS_HOLDS_ALLOWLIST --project-ref iqnmpvxgdwoixfxmqhba
+```
+
+Older TestFlight builds that do not contain #41 have no Verify your card banner. While the flag is on, those builds can land on `authentication_required` and show nothing for the hold.

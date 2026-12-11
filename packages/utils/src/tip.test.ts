@@ -159,6 +159,25 @@ describe("planBagCharge", () => {
         existing: { id: "pi_bag", status: "requires_confirmation", amount: 1800 },
       }),
     ).toMatchObject({ action: "create", cancelPaymentIntentId: "pi_bag" });
+    expect(
+      planBagCharge({
+        ...bag,
+        bagCount: 4,
+        amountCents: 2200,
+        storedBagCount: 2,
+        holdsEnabled: true,
+        existing: { id: "pi_3ds", status: "requires_action", amount: 1200 },
+      }),
+    ).toEqual({ action: "authenticate", paymentIntentId: "pi_3ds" });
+    expect(
+      planBagCharge({
+        ...bag,
+        bagCount: 4,
+        amountCents: 2200,
+        storedBagCount: 2,
+        existing: { id: "pi_3ds", status: "requires_action", amount: 1200, errorCode: "authentication_required" },
+      }),
+    ).toMatchObject({ action: "create", cancelPaymentIntentId: "pi_3ds" });
   });
 
   it("does not open a second charge after the first one succeeded", () => {

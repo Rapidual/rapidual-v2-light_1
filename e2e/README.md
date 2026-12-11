@@ -1,5 +1,7 @@
 # Hosted end-to-end checks
 
+`node --experimental-strip-types e2e/laundry-3ds-flag.mjs` checks both `LAUNDRY_3DS_HOLDS_ENABLED` states without Stripe. The flag defaults off (`payment_needed`, the PaymentIntent may be canceled). `true` keeps the open 3DS PaymentIntent and does not create a second one on a double tap or a `cardUpdated` retry. CI runs this even when the hosted secrets are missing.
+
 `node e2e/run.mjs` signs up a throwaway member on the hosted Supabase project, saves a Stripe test card, charges the bag-count ladder, and checks the tamper and cart guards. It prints `e2e summary: N passed, M failed` and exits non-zero when anything fails. Cleanup runs in a `finally` block: refund or cancel the test PaymentIntents, delete the Stripe test customer, and delete the auth user so orders cascade.
 
 The two flows share one in-memory session. They do not read or write a user file under a secrets directory.

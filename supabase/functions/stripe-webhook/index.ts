@@ -18,12 +18,14 @@ import {
   deliverStripeEvent,
   livemodeMatchesKey,
   parseStripeClaim,
-  queryData,
+  RetryableQueryError,
   type HandlerResult,
   type StripeEventOutcome,
 } from "../../../packages/utils/src/stripeEvents.ts";
 import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
-import { countedChargeNotice } from "../../../packages/utils/src/charges.ts";
+import { cardSaveKeepsPaymentStatus, countedChargeNotice, isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE, stripeUnavailable } from "../../../packages/utils/src/charges.ts";
+import { laundryCancelIdempotencyKey } from "../../../packages/utils/src/laundryLedger.ts";
+import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
@@ -162,8 +164,8 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
       const patch: { stripe_payment_method_id: string; payment_status?: "method_saved" } = {
         stripe_payment_method_id: decision.paymentMethodId,
       };
-      // payment_needed stays until a bag charge succeeds. Saving a card must not clear it.
-      if (expected.paymentStatus !== "payment_needed") patch.payment_status = "method_saved";
+      // payment_needed and a 3DS hold stay until the PaymentIntent succeeds or the hold window expires.
+      if (!cardSaveKeepsPaymentStatus(expected.paymentStatus)) patch.payment_status = "method_saved";
       const { error } = await adminClient.from("orders").update(patch)
         .eq("id", expected.orderId)
         .eq("user_id", expected.userId)
@@ -183,7 +185,12 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
   }
 
   if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
-    const pi = event.data.object as { id: string; metadata?: Record<string, string> | null };
+    const pi = event.data.object as {
+      id: string;
+      status?: string;
+      metadata?: Record<string, string> | null;
+      last_payment_error?: { code?: string | null } | null;
+    };
     const kind = pi.metadata?.kind || "bags";
     if (kind === "tip") {
       const failed = await markTipFailed(pi);
@@ -191,6 +198,29 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
       return { ok: failed.applied };
     }
     if (kind !== "bags") return { ok: false };
+    if (
+      event.type === "payment_intent.payment_failed"
+      && isLaundryAuthenticationFailure({
+        status: typeof pi.status === "string" ? pi.status : "requires_payment_method",
+        errorCode: pi.last_payment_error?.code ?? null,
+      })
+    ) {
+      const orderId = (pi.metadata?.order_id || "").trim();
+      if (!orderId) {
+        await recordBackendError("stripe-webhook", LAUNDRY_AUTHENTICATION_FAILURE, { intentId: pi.id, code: LAUNDRY_AUTHENTICATION_FAILURE });
+        return { ok: false, retry: false };
+      }
+      const failed = await settleAuthenticationFailure({
+        source: "stripe-webhook",
+        orderId,
+        intentId: pi.id,
+        paymentId: paymentClaimId(pi.metadata),
+        cancel: () => cancelBagIntent(pi.id),
+        finishSucceeded: () => finishLaundryCharge(orderId, pi.id).then((ok) => ok ? null : "laundry charge was not finished"),
+      });
+      if (failed === "retry") return { ok: false, retry: true };
+      return { ok: true };
+    }
     const outcome = event.type === "payment_intent.canceled" ? "canceled" : "failed";
     const settled = await settleBag(pi, outcome);
     if (settled.retry) return { ok: false, retry: true };
@@ -215,7 +245,7 @@ async function enqueueCountedCharge(
   intentId: string,
   row?: Record<string, unknown>,
 ): Promise<{ retry: boolean }> {
-  const loaded = row ?? queryData(await adminClient.from("orders").select(
+  const loaded = row ?? readRow(await adminClient.from("orders").select(
     "user_id, bag_count, estimated_bag_count, amount_cents, scheduled_for, stripe_payment_method_id",
   ).eq("id", orderId).maybeSingle()) ?? undefined;
   if (!loaded || typeof loaded.user_id !== "string" || typeof loaded.bag_count !== "number" || typeof loaded.amount_cents !== "number") {
@@ -283,6 +313,10 @@ async function settle(
     );
   }
   if (classified.action === "already_settled") {
+    if (kind === "bags" && orderId) {
+      const cleared = await finishLaundryCharge(orderId, view.id);
+      if (!cleared) return { ok: false, retry: true };
+    }
     if (bagAckEnqueuesCountedPush({ kind, action: "already_settled" }) && orderId) {
       const push = await enqueueCountedCharge(orderId, view.id);
       if (push.retry) return { ok: false, retry: true };
@@ -291,7 +325,8 @@ async function settle(
   }
 
   if (kind === "cart") {
-    if (expected && expected.status === "pending_payment") {
+    const retailStatus = expected && "status" in expected ? expected.status : undefined;
+    if (retailStatus === "pending_payment" && expected) {
       const { error } = await adminClient.from("retail_orders")
         .update({ status: "paid", stripe_payment_intent_id: view.id })
         .eq("id", expected.orderId)
@@ -341,6 +376,8 @@ async function settle(
       });
       return { ok: false, retry: true };
     }
+    const cleared = await finishLaundryCharge(expected.orderId, view.id);
+    if (!cleared) return { ok: false, retry: true };
     if (bagAckEnqueuesCountedPush({ kind: "bags", action: "settle" })) {
       const push = await enqueueCountedCharge(expected.orderId, view.id, settled);
       if (push.retry) return { ok: false, retry: true };
@@ -396,10 +433,60 @@ async function rejectCharge(
   }
 }
 
-function paymentClaimId(metadata: Record<string, string> | null | undefined): string | null {
+function readRow(result: unknown): Record<string, unknown> | null {
+  const row = result as { data: unknown; error: { message: string } | null };
+  if (row.error) throw new RetryableQueryError(row.error.message);
+  if (!row.data || typeof row.data !== "object" || Array.isArray(row.data)) return null;
+  return row.data as Record<string, unknown>;
+}
+
+function paymentClaimId(metadata: Record<string, string | undefined> | null | undefined): string | null {
   const id = (metadata?.payment_id || "").trim();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   return id;
+}
+
+async function cancelBagIntent(id: string): Promise<"canceled" | "succeeded" | "processing" | "open" | "failed"> {
+  try {
+    const canceled = await stripe.paymentIntents.cancel(id, {}, {
+      idempotencyKey: laundryCancelIdempotencyKey(id),
+    });
+    if (canceled.status === "canceled") return "canceled";
+    if (canceled.status === "succeeded") return "succeeded";
+    if (canceled.status === "processing") return "processing";
+  } catch (error) {
+    if (stripeUnavailable(error)) throw error;
+  }
+  try {
+    const current = await stripe.paymentIntents.retrieve(id);
+    if (current.status === "succeeded") return "succeeded";
+    if (current.status === "canceled") return "canceled";
+    if (current.status === "processing") return "processing";
+  } catch (error) {
+    if (stripeUnavailable(error)) throw error;
+    return "failed";
+  }
+  return "open";
+}
+
+async function finishLaundryCharge(orderId: string, intentId: string): Promise<boolean> {
+  const finished = await adminClient.rpc("finish_laundry_charge", {
+    p_order: orderId,
+    p_intent: intentId,
+  });
+  if (finished.error) {
+    await recordBackendError("stripe-webhook", finished.error.message, { orderId, intentId, step: "finish" });
+    return false;
+  }
+  const applied = isRecord(finished.data) && finished.data.applied === true;
+  if (!applied) {
+    const reason = isRecord(finished.data) && typeof finished.data.reason === "string"
+      ? finished.data.reason
+      : "laundry charge was not finished";
+    await recordBackendError("stripe-webhook", reason, { orderId, intentId, step: "finish" });
+    return false;
+  }
+  return true;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -458,14 +545,14 @@ async function loadPushCard(paymentMethodId: string): Promise<{ brand: string; l
 }
 
 async function customerFor(userId: string): Promise<string | null> {
-  const data = queryData(
+  const data = readRow(
     await adminClient.from("profiles").select("stripe_customer_id").eq("id", userId).maybeSingle(),
   );
   return (data?.stripe_customer_id as string | null) ?? null;
 }
 
 async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrderPayment | null> {
-  const order = queryData(await adminClient.from("orders").select(
+  const order = readRow(await adminClient.from("orders").select(
     "id, user_id, amount_cents, stripe_payment_intent_id, stripe_tip_payment_intent_id, pending_tip_cents, paid, tip_cents, tip_status",
   ).eq("id", orderId).maybeSingle());
   if (!order) return null;
@@ -493,7 +580,7 @@ async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrder
 }
 
 async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { status: string; blocked: boolean }) | null> {
-  const order = queryData(await adminClient.from("retail_orders").select(
+  const order = readRow(await adminClient.from("retail_orders").select(
     "id, user_id, subtotal_cents, stripe_payment_intent_id, status",
   ).eq("id", orderId).maybeSingle());
   if (!order) return null;
@@ -511,7 +598,7 @@ async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { st
 }
 
 async function loadSetup(orderId: string) {
-  const order = queryData(await adminClient.from("orders").select(
+  const order = readRow(await adminClient.from("orders").select(
     "id, user_id, payment_status, paid",
   ).eq("id", orderId).maybeSingle());
   if (!order) return null;
@@ -520,6 +607,6 @@ async function loadSetup(orderId: string) {
     userId: order.user_id as string,
     stripeCustomerId: await customerFor(order.user_id as string),
     paymentStatus: order.payment_status as string,
-    alreadyCharged: order.paid === true || order.payment_status === "charged",
+    alreadyCharged: order.paid === true || order.payment_status === "charged" || order.payment_status === "paid",
   };
 }
