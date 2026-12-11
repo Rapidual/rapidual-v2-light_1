@@ -22,6 +22,7 @@ from migration_order import (
     load_retired,
     migration_blob_lines,
     migration_blobs,
+    working_tree_blobs,
     migrations_at_ref,
     out_of_order,
     pr_mode,
@@ -91,30 +92,22 @@ def command_options(argv: list[str]) -> tuple[str, str | None, str | None, bool]
 
 
 def resolve_pr_base(explicit_sha: str | None, explicit_ref: str | None) -> tuple[str, str]:
-    """Return (ref name, commit sha). A push with no PR uses origin/main."""
+    """Return (label, commit sha). --base alone is enough. Nothing is assumed."""
     sha = (explicit_sha or os.environ.get("PR_BASE_SHA", "")).strip()
     ref = (explicit_ref or os.environ.get("PR_BASE_REF", "")).strip()
     if not sha and not ref:
-        sha = subprocess.run(
-            ["git", "rev-parse", "--verify", "origin/main^{commit}"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout.strip()
-        ref = "origin/main"
-    if not sha or not ref:
-        raise CatalogError("refuse: PR base sha is empty")
+        raise CatalogError("refuse: pass --base (a ref or sha); --base-ref is optional")
+    target = sha or ref
     resolved = subprocess.run(
-        ["git", "rev-parse", "--verify", f"{sha}^{{commit}}"],
+        ["git", "rev-parse", "--verify", f"{target}^{{commit}}"],
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=False,
     )
     if resolved.returncode != 0 or not resolved.stdout.strip():
-        raise CatalogError(f"refuse: PR base sha is empty: {sha}")
-    return ref, resolved.stdout.strip()
+        raise CatalogError(f"refuse: PR base does not resolve: {target}")
+    return ref or target, resolved.stdout.strip()
 
 
 def _verified_sha(ref: str) -> str:
@@ -139,7 +132,7 @@ def _pr(base: str | None, base_ref: str | None) -> None:
     print(f"origin/main sha: {main_sha}")
     retired = load_retired()
     head = list_migrations(ROOT)
-    head_blobs = migration_blobs("HEAD")
+    head_blobs = working_tree_blobs(ROOT)
     base_blobs = migration_blobs(sha)
     main_blobs = migration_blobs(main_sha)
     for line in migration_blob_lines(head_blobs, base_blobs, main_blobs):

@@ -1,11 +1,13 @@
 name: migration-siblings
 
-# Sibling stacks. A conflict between two open PRs fails this job on every
-# open PR, so it is not a required status check. It still fails closed.
+# Advisory. A conflict this PR authors fails the job, but the check is not
+# required: other open pull requests can still make a run red, and a required
+# check would block unrelated merges. The hourly schedule is omitted because
+# a schedule runs only after this file is on the default branch; run the
+# script by hand before each deploy (docs/BACKEND.md).
 on:
   pull_request:
-  schedule:
-    - cron: "0 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,8 +20,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - name: Compare migration blobs across open PRs and main
+      - name: Unit tests
+        run: python3 scripts/migration-siblings.py --self-test
+      - name: Compare authored migration blobs with other open PRs and main
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: python3 scripts/migration-siblings.py

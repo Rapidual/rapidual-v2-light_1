@@ -24,7 +24,7 @@ def fail(message: str) -> None:
 
 
 def api(url: str) -> object:
-    token = os.environ.get("GITHUB_TOKEN", "").strip() or os.environ.get("GH_TOKEN", "").strip()
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
     if not token:
         fail("refuse: GITHUB_TOKEN is empty")
     request = urllib.request.Request(
@@ -61,70 +61,148 @@ def open_pulls(repo: str) -> list[dict]:
         page += 1
 
 
-def migration_blobs(repo: str, ref: str) -> dict[int, dict[str, list[str]]]:
-    """version -> blob -> filenames at ref. One version may hold two blobs."""
-    payload = api(f"{API}/repos/{repo}/contents/supabase/migrations?ref={ref}")
-    if isinstance(payload, dict):
-        payload = [payload]
-    if not isinstance(payload, list):
-        fail(f"refuse: GitHub API returned an unexpected migrations tree for {ref}")
-    found: dict[int, dict[str, list[str]]] = {}
-    for item in payload:
-        if not isinstance(item, dict) or item.get("type") != "file":
+# version -> (blob, mode, filename)
+Tree = dict[int, tuple[str, str, str]]
+
+
+def migrations_from_entries(entries: list[dict]) -> Tree:
+    """Keep .sql migrations. README.md and .gitkeep are ignored."""
+    found: Tree = {}
+    for entry in entries:
+        if entry.get("type") not in (None, "blob"):
             continue
-        name = str(item.get("name", ""))
-        blob = str(item.get("sha", ""))
+        path = str(entry.get("path") or entry.get("name") or "")
+        name = path.rsplit("/", 1)[-1]
+        if not name.endswith(".sql"):
+            continue
         match = PREFIX.match(name)
+        blob = str(entry.get("sha", ""))
         if not match or not blob:
-            fail(f"refuse: malformed migration filename on {ref}: {name}")
-        number = int(match.group(1))
-        found.setdefault(number, {}).setdefault(blob, []).append(name)
+            fail(f"refuse: malformed migration filename: {name}")
+        found[int(match.group(1))] = (blob, str(entry.get("mode", "")), name)
     return found
 
 
-def conflicts(sources: list[tuple[str, dict[int, dict[str, list[str]]]]]) -> list[str]:
-    """Lines naming each version whose blobs disagree, and the PRs that hold them."""
-    grouped: dict[int, dict[str, list[str]]] = {}
-    for label, tree in sources:
-        for number, blobs in tree.items():
-            for blob in blobs:
-                bucket = grouped.setdefault(number, {}).setdefault(blob, [])
-                if label not in bucket:
-                    bucket.append(label)
-    lines: list[str] = []
-    for number, blobs in sorted(grouped.items()):
-        if len(blobs) < 2:
+def tree_at(repo: str, commit: str) -> Tree:
+    commit_obj = api(f"{API}/repos/{repo}/git/commits/{commit}")
+    if not isinstance(commit_obj, dict) or not isinstance(commit_obj.get("tree"), dict):
+        fail(f"refuse: GitHub API did not return a tree for {commit}")
+    tree_sha = str(commit_obj["tree"].get("sha", ""))
+    if not tree_sha:
+        fail(f"refuse: GitHub API did not return a tree for {commit}")
+    payload = api(f"{API}/repos/{repo}/git/trees/{tree_sha}?recursive=1")
+    if not isinstance(payload, dict) or not isinstance(payload.get("tree"), list):
+        fail(f"refuse: GitHub API returned an unexpected tree for {commit}")
+    rows = [
+        item
+        for item in payload["tree"]
+        if isinstance(item, dict) and str(item.get("path", "")).startswith("supabase/migrations/")
+    ]
+    return migrations_from_entries(rows)
+
+
+def judge(
+    label: str,
+    head: Tree,
+    base: Tree,
+    main: Tree,
+    others: list[tuple[str, Tree]],
+) -> tuple[list[str], list[str]]:
+    """Authored blob collisions fail. Stale copies and mode-only edits are info."""
+    failures: list[str] = []
+    infos: list[str] = []
+    for number, (blob, mode, name) in sorted(head.items()):
+        base_entry = base.get(number)
+        if base_entry and base_entry[0] == blob and base_entry[1] != mode:
+            infos.append(f"info: mode-only change {number:04d} {name} on {label}")
+        authored = base_entry is None or base_entry[0] != blob
+        main_entry = main.get(number)
+        if not authored:
+            if main_entry and main_entry[0] != blob:
+                infos.append(f"info: stale inherited {number:04d} {name} on {label}")
             continue
-        lines.append(f"refuse: version {number:04d} maps to more than one blob")
-        for blob, labels in sorted(blobs.items()):
-            for label in labels:
-                lines.append(f"  {blob} {label}")
-    return lines
+        if main_entry and main_entry[0] != blob:
+            failures.append(
+                f"refuse: version {number:04d} on {label} blob {blob} collides with main blob {main_entry[0]}"
+            )
+        for other_label, other in others:
+            other_entry = other.get(number)
+            if other_entry and other_entry[0] != blob:
+                failures.append(
+                    f"refuse: version {number:04d} on {label} blob {blob} "
+                    f"collides with {other_label} blob {other_entry[0]}"
+                )
+    return failures, infos
+
+
+def self_test() -> int:
+    stale_head = {6: ("inherit", "100644", "0006_impact.sql")}
+    stale_base = {6: ("inherit", "100644", "0006_impact.sql")}
+    stale_main = {6: ("mainblob", "100644", "0006_impact.sql")}
+    failures, infos = judge("#14 branch", stale_head, stale_base, stale_main, [])
+    if failures or not any("stale inherited" in line for line in infos):
+        fail(f"stale copy was flagged: {failures!r} {infos!r}")
+    authored = {26: ("new", "100644", "0026_x.sql")}
+    others = [("#42 other", {26: ("other", "100644", "0026_y.sql")})]
+    failures, _infos = judge("#40 me", authored, {}, {}, others)
+    if not any("#42 other" in line and "0026" in line for line in failures):
+        fail(f"authored conflict was not flagged: {failures!r}")
+    parsed = migrations_from_entries(
+        [
+            {"type": "blob", "path": "supabase/migrations/README.md", "sha": "readme", "mode": "100644"},
+            {"type": "blob", "path": "supabase/migrations/.gitkeep", "sha": "keep", "mode": "100644"},
+            {"type": "blob", "path": "supabase/migrations/0001_init.sql", "sha": "init", "mode": "100644"},
+        ]
+    )
+    if set(parsed) != {1}:
+        fail(f"non-sql file was not ignored: {parsed!r}")
+    mode_head = {1: ("same", "100755", "0001_init.sql")}
+    mode_base = {1: ("same", "100644", "0001_init.sql")}
+    failures, infos = judge("#1", mode_head, mode_base, mode_base, [])
+    if failures or not any("mode-only" in line for line in infos):
+        fail(f"mode-only change was not info: {failures!r} {infos!r}")
+    print("migration-siblings self-test ok")
+    return 0
 
 
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "--self-test":
+        return self_test()
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if not repo or "/" not in repo:
         fail("refuse: GITHUB_REPOSITORY is empty")
+    current = os.environ.get("PR_NUMBER", "").strip()
     main_ref = api(f"{API}/repos/{repo}/commits/main")
     if not isinstance(main_ref, dict) or not main_ref.get("sha"):
         fail("refuse: GitHub API did not return the main commit")
-    sources: list[tuple[str, dict[int, dict[str, list[str]]]]] = [
-        ("main", migration_blobs(repo, str(main_ref["sha"])))
-    ]
-    for pull in open_pulls(repo):
+    main_tree = tree_at(repo, str(main_ref["sha"]))
+    pulls = open_pulls(repo)
+    heads: list[tuple[str, str, str, Tree]] = []
+    for pull in pulls:
         number = pull.get("number")
         head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+        base = pull.get("base") if isinstance(pull.get("base"), dict) else {}
         sha = str(head.get("sha", ""))
         branch = str(head.get("ref", ""))
-        if not sha or number is None:
-            fail("refuse: GitHub API returned a pull request without a head sha")
-        sources.append((f"#{number} {branch}", migration_blobs(repo, sha)))
-    found = conflicts(sources)
-    if found:
-        print("\n".join(found), file=sys.stderr)
+        base_sha = str(base.get("sha", ""))
+        if not sha or not base_sha or number is None:
+            fail("refuse: GitHub API returned a pull request without a head or base sha")
+        heads.append((f"#{number} {branch}", sha, base_sha, tree_at(repo, sha)))
+    failures: list[str] = []
+    infos: list[str] = []
+    for label, _sha, base_sha, head_tree in heads:
+        if current and not label.startswith(f"#{current} "):
+            continue
+        others = [(other, tree) for other, _s, _b, tree in heads if other != label]
+        found, notes = judge(label, head_tree, tree_at(repo, base_sha), main_tree, others)
+        failures.extend(found)
+        infos.extend(notes)
+    for line in infos:
+        print(line)
+    if failures:
+        print("\n".join(failures), file=sys.stderr)
         return 1
-    print(f"migration siblings: {len(sources) - 1} open pull requests agree with main")
+    print(f"migration siblings: {len(heads)} open pull requests checked")
     return 0
 
 

@@ -192,6 +192,26 @@ def migration_blobs(ref: str) -> dict[str, str]:
     return found
 
 
+def working_tree_blobs(root: Path) -> dict[str, str]:
+    """Blob id of every migration file on disk, including uncommitted and untracked files."""
+    folder = root / "supabase" / "migrations"
+    if not folder.is_dir():
+        return {}
+    found: dict[str, str] = {}
+    for path in sorted(folder.glob("*.sql")):
+        proc = subprocess.run(
+            ["git", "-C", str(root), "hash-object", "--", str(path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        blob = proc.stdout.strip()
+        if proc.returncode != 0 or not blob:
+            raise CatalogError(f"refuse: cannot hash {path.name}")
+        found[f"supabase/migrations/{path.name}"] = blob
+    return found
+
+
 def migration_blob_lines(head: dict[str, str], base: dict[str, str], main: dict[str, str]) -> list[str]:
     """One line per new or changed migration: version, filename, git blob id."""
     lines: list[str] = []
@@ -448,7 +468,80 @@ def self_check() -> None:
     ]:
         raise SystemExit(f"blob log lines: {blob_lines!r}")
     print("G16 ok")
-    print("16/16")
+
+    env = os.environ.copy()
+    env.pop("PR_BASE_SHA", None)
+    env.pop("PR_BASE_REF", None)
+    env.pop("DATABASE_URL", None)
+    missing = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parent / "apply_migs.py"), "--mode", "pr"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if missing.returncode == 0 or "pass --base" not in missing.stderr or "origin/main sha:" in missing.stdout:
+        raise SystemExit(f"missing --base fell back or passed: {missing.returncode} {missing.stderr!r} {missing.stdout!r}")
+    bad_sha = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parent / "apply_migs.py"), "--mode", "pr", "--base", "0000000000000000000000000000000000000000"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if bad_sha.returncode == 0 or "does not resolve" not in bad_sha.stderr or "empty" in bad_sha.stderr:
+        raise SystemExit(f"bad sha wording: {bad_sha.stderr!r}")
+    base_only = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parent / "apply_migs.py"), "--mode", "pr", "--base", "0b771182b076136d469a82c01b1965593f425e26"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if base_only.returncode != 0 or "0b771182b076136d469a82c01b1965593f425e26" not in base_only.stdout:
+        raise SystemExit(f"--base alone failed: {base_only.returncode} {base_only.stderr!r} {base_only.stdout!r}")
+    print("G17 ok")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        def git(*args: str) -> str:
+            proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=False)
+            if proc.returncode != 0:
+                raise SystemExit(proc.stderr)
+            return proc.stdout.strip()
+        git("init", "-q")
+        git("config", "user.email", "t@example.com")
+        git("config", "user.name", "t")
+        mig = repo / "supabase" / "migrations"
+        mig.mkdir(parents=True)
+        frozen = mig / "0015_driver_tips.sql"
+        frozen.write_text("v1\n")
+        git("add", "supabase/migrations/0015_driver_tips.sql")
+        git("commit", "-q", "-m", "base")
+        committed = git("hash-object", str(frozen))
+        frozen.write_text("v2\n")
+        dirty = working_tree_blobs(repo)
+        if dirty.get("supabase/migrations/0015_driver_tips.sql") == committed:
+            raise SystemExit("uncommitted edit was not hashed")
+        edited = frozen_offenses(
+            {"supabase/migrations/0015_driver_tips.sql": committed},
+            dirty,
+            "base",
+        )
+        if not any("modified" in line for line in edited):
+            raise SystemExit(f"uncommitted edit was not frozen: {edited!r}")
+        (mig / "0025_new.sql").write_text("new\n")
+        with_new = working_tree_blobs(repo)
+        logged = migration_blob_lines(
+            with_new,
+            {"supabase/migrations/0015_driver_tips.sql": committed},
+            {},
+        )
+        expected_blob = git("hash-object", str(mig / "0025_new.sql"))
+        if f"migration-blob 0025 0025_new.sql {expected_blob}" not in logged:
+            raise SystemExit(f"untracked 0025 missing from blob log: {logged!r}")
+    print("G18 ok")
+    print("18/18")
 
 
 def fixture_bad_0010(ref: str) -> int:

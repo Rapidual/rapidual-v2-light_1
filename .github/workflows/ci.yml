@@ -88,7 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/migration_order.py | tee /tmp/order-g.txt
-          grep -F "16/16" /tmp/order-g.txt
+          grep -F "18/18" /tmp/order-g.txt
       - name: Real checkout apply and pr modes
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -133,7 +133,7 @@ jobs:
             cat /tmp/missing-base.err >&2
             exit 1
           fi
-          grep -E "empty|does not resolve|cannot read" /tmp/missing-base.err
+          grep -F "does not resolve" /tmp/missing-base.err
           echo "missing base ref failed closed"
           RECORDED="$(git ls-tree -r --name-only "$BASE_SHA" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | paste -sd, -)"
           set +e
