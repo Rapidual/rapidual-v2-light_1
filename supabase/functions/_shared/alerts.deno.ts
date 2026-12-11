@@ -94,6 +94,17 @@ Deno.test("P42-10 phone numbers are redacted at send time", () => {
   assertEquals(redactAlertText("call +1 415 555 1212"), "call [phone]");
 });
 
+Deno.test("P42-18 unseparated and E.164 phone numbers are redacted at send time", () => {
+  assertEquals(redactAlertText("call 7145551234 or +17145551234"), "call [phone] or [phone]");
+});
+
+Deno.test("P42-18 setup-intent secrets and live keys are redacted at send time", () => {
+  assertEquals(
+    redactAlertText("token seti_1Habc_secret_QQQ1234 key sk_live_51Habc rk_live_51Habc pk_live_51Habc whsec_abc"),
+    "token [secret] key [key] [key] [key] [key]",
+  );
+});
+
 Deno.test("P42-10 bearer tokens are redacted at send time", () => {
   assertEquals(redactAlertText("Authorization Bearer abc.def.ghi"), "Authorization Bearer [token]");
 });

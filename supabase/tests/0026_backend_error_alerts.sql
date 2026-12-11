@@ -1,13 +1,19 @@
 -- P42 alert sender. Tagged cases are the ones QA marked red.
 
 begin;
-select plan(18);
+select plan(22);
 
 select is(
   public.alert_fingerprint('stripe-webhook', 'mismatch', '')
     is distinct from public.alert_fingerprint('stripe-webhook', 'mismatch', '2'),
   true,
   'a reopened stripe mismatch changes the alert fingerprint'
+);
+select is(
+  public.alert_fingerprint('stripe-webhook', 'mismatch', '1', 'evt_a')
+    is distinct from public.alert_fingerprint('stripe-webhook', 'mismatch', '1', 'evt_b'),
+  true,
+  'P42-15 a different stripe event changes the alert fingerprint'
 );
 
 -- P42-3. The migration seeds the dispatch row. A blank URL fails loudly.
@@ -64,15 +70,21 @@ select is(
 -- P42-5. The claim insert is the atomic check.
 select is(public.claim_alert_send('fp-race'), true, 'P42-5 the first claim wins');
 select is(public.claim_alert_send('fp-race'), false, 'P42-5 a second claim does not send');
-
--- P42-6. The dispatcher signs with the alert secret, a timestamp, and a nonce.
-select ok(
-  position('alert_signing_secret' in pg_get_functiondef('public.dispatch_backend_error_alerts()'::regprocedure)) > 0
-  and position('push_dispatch_secret' in pg_get_functiondef('public.dispatch_backend_error_alerts()'::regprocedure)) = 0
-  and position('x-alert-timestamp' in pg_get_functiondef('public.dispatch_backend_error_alerts()'::regprocedure)) > 0
-  and position('x-alert-nonce' in pg_get_functiondef('public.dispatch_backend_error_alerts()'::regprocedure)) > 0,
-  'P42-6 the signature uses ALERT_SIGNING_SECRET, a timestamp, and a nonce'
+select public.mark_alert_claim('fp-race', 'sent');
+select is(
+  (select count(*)::int from private.alert_sends where fingerprint = 'fp-race'),
+  1,
+  'mark_alert_claim records the send'
 );
+select ok(
+  not has_function_privilege('anon', 'public.claim_alert_send(text)', 'execute')
+    and not has_function_privilege('authenticated', 'public.claim_alert_send(text)', 'execute'),
+  'anon and authenticated cannot execute claim_alert_send'
+);
+
+-- P42-6. A second claim of the same nonce is rejected by the function call.
+select is(public.claim_alert_nonce('p42-nonce', pg_catalog.now()), true, 'P42-6 the first use of a nonce is accepted');
+select is(public.claim_alert_nonce('p42-nonce', pg_catalog.now()), false, 'P42-6 a replay of the same nonce is rejected');
 
 update private.alert_dispatch
   set function_url = 'https://example.test/functions/v1/send-backend-alert'

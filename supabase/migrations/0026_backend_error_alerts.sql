@@ -25,9 +25,22 @@ create table if not exists private.alert_dispatch (
 alter table private.alert_dispatch enable row level security;
 revoke all on table private.alert_dispatch from public, anon, authenticated;
 
+-- Re-applying this file deletes a still-blank seed and inserts it again.
+-- A copy of the file that skips the insert cannot leave the old blank row
+-- in place and look configured.
+delete from private.alert_dispatch
+where id = 1
+  and function_url = ''
+  and request_id is null;
+
 insert into private.alert_dispatch (id, function_url)
 values (1, '')
 on conflict (id) do nothing;
+
+-- 0013 owns private.backend_errors. This column is the alert-sender incident
+-- clearing mark. A later successful send sets it and acknowledged_at together,
+-- which is what check-backend-errors reads.
+alter table private.backend_errors add column if not exists resolved_at timestamptz;
 
 create table if not exists private.alert_claims (
   fingerprint text primary key,
@@ -57,11 +70,20 @@ create table if not exists private.alert_heartbeats (
 alter table private.alert_heartbeats enable row level security;
 revoke all on table private.alert_heartbeats from public, anon, authenticated;
 
+-- dispatch calls alert_fingerprint, so it has to go before the signature changes.
+drop function if exists public.dispatch_backend_error_alerts();
+drop function if exists public.alert_fingerprint(text, text, text);
 drop function if exists public.alert_fingerprint(text, text);
 
--- p_generation is the reopen count for a stripe mismatch. A repeat of the same
--- source and message still pages when seen_count changes. Other sources pass ''.
-create or replace function public.alert_fingerprint(p_source text, p_message text, p_generation text default '')
+-- p_generation is the reopen count (seen_count) for a stripe mismatch.
+-- p_event_id is the Stripe event id. A different event with the same reason
+-- pages inside the hour. Other sources pass '' for both.
+create or replace function public.alert_fingerprint(
+  p_source text,
+  p_message text,
+  p_generation text default '',
+  p_event_id text default ''
+)
 returns text
 language sql
 immutable
@@ -70,7 +92,9 @@ as $$
   select encode(
     extensions.digest(
       convert_to(
-        coalesce(p_source, '') || E'\n' || pg_catalog.left(coalesce(p_message, ''), 500) || E'\n' || coalesce(p_generation, ''),
+        coalesce(p_source, '') || E'\n' || pg_catalog.left(coalesce(p_message, ''), 500)
+          || E'\n' || coalesce(p_generation, '')
+          || E'\n' || coalesce(p_event_id, ''),
         'utf8'
       ),
       'sha256'
@@ -112,7 +136,9 @@ $$;
 
 drop function if exists public.note_backend_alert_failure(text);
 
-create or replace function public.redact_alert_text(p_text text)
+-- Shared send-time redaction. record_backend_error is not the only writer.
+-- The dispatcher payload builder calls public.redact_alert_text, which is this.
+create or replace function private.redact_text(p_text text)
 returns text
 language sql
 immutable
@@ -123,14 +149,33 @@ as $$
       regexp_replace(
         regexp_replace(
           regexp_replace(
-            regexp_replace(coalesce(p_text, ''),
-              '\mBearer\s+[A-Za-z0-9\-._~+/]+=*', 'Bearer [token]', 'gi'),
-            '\meyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\M', '[jwt]', 'g'),
-          '\m[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\M', '[email]', 'gi'),
-        '\m(?:[0-9]{4}[ -]){3}[0-9]{4}\M', '[card]', 'g'),
-      '\m[0-9]{13,19}\M', '[card]', 'g'),
-    '(?:\+[0-9]{1,3}[\s.-]*)?(?:\([0-9]{3}\)|[0-9]{3})[\s.-][0-9]{3}[\s.-][0-9]{4}\M', '[phone]', 'g'
+            regexp_replace(
+              regexp_replace(
+                regexp_replace(
+                  regexp_replace(
+                    regexp_replace(
+                      regexp_replace(coalesce(p_text, ''),
+                        '\mBearer\s+[A-Za-z0-9\-._~+/]+=*', 'Bearer [token]', 'gi'),
+                      '\meyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\M', '[jwt]', 'g'),
+                    '\m[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\M', '[email]', 'gi'),
+                  '(sk|rk|pk)_(test|live)_[A-Za-z0-9]+', '[key]', 'gi'),
+                'whsec_[A-Za-z0-9]+', '[key]', 'gi'),
+              '(seti|pi)_[A-Za-z0-9]+_secret_[A-Za-z0-9]+', '[secret]', 'gi'),
+            '\m(?:[0-9]{4}[ -]){3}[0-9]{4}\M', '[card]', 'g'),
+          '\m[0-9]{13,19}\M', '[card]', 'g'),
+        '\+[1-9][0-9]{10,14}', '[phone]', 'g'),
+      '(?:\+[0-9]{1,3}[\s.-]*)?(?:\([0-9]{3}\)|[0-9]{3})[\s.-][0-9]{3}[\s.-][0-9]{4}\M', '[phone]', 'g'),
+    '\m[0-9]{10}\M', '[phone]', 'g'
   );
+$$;
+
+create or replace function public.redact_alert_text(p_text text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select private.redact_text(p_text);
 $$;
 
 create or replace function public.alert_signing_secret()
@@ -158,6 +203,8 @@ begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'alerts are service-role only' using errcode = '42501';
   end if;
+  -- Unmarked claims expire after 2 minutes. A sent claim still blocks for 60.
+  perform private.expire_alert_send_leases();
   delete from private.alert_claims
   where fingerprint = p_fingerprint
     and (status = 'failed' or claimed_at < pg_catalog.now() - interval '60 minutes');
@@ -189,6 +236,12 @@ begin
       and status = 'claimed';
   if p_status = 'sent' then
     perform public.record_alert_sent(p_fingerprint, 'sent');
+    update private.backend_errors
+      set resolved_at = pg_catalog.now(),
+          acknowledged_at = coalesce(acknowledged_at, pg_catalog.now())
+      where source = 'alert-sender'
+        and acknowledged_at is null
+        and context->>'fingerprint' = p_fingerprint;
   end if;
 end;
 $$;
@@ -287,6 +340,36 @@ begin
 end;
 $$;
 
+-- A claimed row that was never marked is a send that died. Two minutes is
+-- longer than the 5 second fetch timeout. The 60-minute dedupe stays on
+-- alert_sends and on sent claims.
+create or replace function private.expire_alert_send_leases()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_fp text;
+begin
+  for v_fp in
+    select c.fingerprint
+    from private.alert_claims c
+    where c.status = 'claimed'
+      and c.claimed_at < pg_catalog.now() - interval '2 minutes'
+  loop
+    perform public.note_backend_alert_failure(
+      'alert send lease expired before it was marked',
+      v_fp
+    );
+    delete from private.alert_claims
+    where fingerprint = v_fp
+      and status = 'claimed'
+      and claimed_at < pg_catalog.now() - interval '2 minutes';
+  end loop;
+end;
+$$;
+
 -- Pages every un-alerted fingerprint. A missing seed or a failed post is
 -- recorded and the function returns, so the health check can raise.
 create or replace function public.dispatch_backend_error_alerts()
@@ -314,6 +397,8 @@ declare
   v_count integer := 0;
   v_fp text;
 begin
+  perform private.expire_alert_send_leases();
+
   select d.function_url, d.request_id, d.requested_at
     into v_url, v_prev, v_requested
   from private.alert_dispatch d
@@ -335,6 +420,13 @@ begin
         'alert destination returned ' || coalesce(v_status::text, 'timeout'),
         'alert-dispatch'
       );
+    elsif found and v_status >= 200 and v_status < 300 then
+      update private.backend_errors
+        set resolved_at = pg_catalog.now(),
+            acknowledged_at = coalesce(acknowledged_at, pg_catalog.now())
+        where source = 'alert-sender'
+          and acknowledged_at is null
+          and context->>'fingerprint' = 'alert-dispatch';
     elsif not found and v_requested is not null and v_requested <= pg_catalog.now() - interval '2 minutes' then
       perform public.note_backend_alert_failure('alert destination timed out', 'alert-dispatch');
     end if;
@@ -363,11 +455,15 @@ begin
           case
             when be.source = 'stripe-webhook' then coalesce(to_jsonb(be) ->> 'seen_count', '')
             else ''
+          end,
+          case
+            when be.source = 'stripe-webhook' then coalesce(be.stripe_event_id, '')
+            else ''
           end
         ) as fingerprint
       from private.backend_errors be
       where be.acknowledged_at is null
-        and be.source is distinct from 'alert-sender'
+        and source is distinct from 'alert-sender'
         and be.id > v_after
         and not exists (
           select 1 from private.alert_sends s
@@ -376,6 +472,10 @@ begin
               be.message,
               case
                 when be.source = 'stripe-webhook' then coalesce(to_jsonb(be) ->> 'seen_count', '')
+                else ''
+              end,
+              case
+                when be.source = 'stripe-webhook' then coalesce(be.stripe_event_id, '')
                 else ''
               end
             )
@@ -433,7 +533,9 @@ begin
 end;
 $$;
 
-revoke all on function public.alert_fingerprint(text, text, text) from public, anon, authenticated;
+revoke all on function private.redact_text(text) from public, anon, authenticated;
+revoke all on function private.expire_alert_send_leases() from public, anon, authenticated;
+revoke all on function public.alert_fingerprint(text, text, text, text) from public, anon, authenticated;
 revoke all on function public.alert_last_sent(text) from public, anon, authenticated;
 revoke all on function public.record_alert_sent(text, text) from public, anon, authenticated;
 revoke all on function public.note_backend_alert_failure(text, text) from public, anon, authenticated;
@@ -444,7 +546,7 @@ revoke all on function public.claim_alert_send(text) from public, anon, authenti
 revoke all on function public.mark_alert_claim(text, text) from public, anon, authenticated;
 revoke all on function public.claim_alert_nonce(text, timestamptz) from public, anon, authenticated;
 revoke all on function public.record_alert_heartbeat(text, text) from public, anon, authenticated;
-grant execute on function public.alert_fingerprint(text, text, text) to service_role;
+grant execute on function public.alert_fingerprint(text, text, text, text) to service_role;
 grant execute on function public.alert_last_sent(text) to service_role;
 grant execute on function public.record_alert_sent(text, text) to service_role;
 grant execute on function public.dispatch_backend_error_alerts() to service_role;
