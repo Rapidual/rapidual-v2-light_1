@@ -82,7 +82,7 @@ export const useBooking = create<BookingState>((set, get) => ({
   setPendingOrderId: (pendingOrderId) => set({ pendingOrderId }),
   refresh: async () => {
     set({ load: "loading" });
-    const [addresses, lastBags, cards] = await Promise.all([
+    const [addresses, lastBags, savedCards] = await Promise.all([
       fetchAddresses(),
       fetchLastBagCount(),
       listSavedCards(),
@@ -125,7 +125,8 @@ export const useBooking = create<BookingState>((set, get) => ({
     const windowId = get().windowId ?? PICKUP_WINDOWS[0].id;
     const keptBags = get().bagCount;
     const bagCount = keptBags ?? (lastBags != null ? Math.min(MAX_BAGS, lastBags) : null);
-    const card = cards?.find((c) => c.isDefault) ?? cards?.[0] ?? null;
+    const cards = savedCards.ok ? savedCards.cards : [];
+    const card = cards.find((c) => c.isDefault) ?? cards[0] ?? null;
     set({
       load: "ready",
       addresses,
