@@ -108,18 +108,16 @@ export default function Cart() {
           </View>
           <Text variant="title" className="mt-4 text-center">Order placed!</Text>
           <Text variant="label" className="mt-1 text-center">It'll ride your next laundry route — no extra trip.</Text>
-          <View testID="cart-pay" accessibilityState={{ disabled: false }}>
-            <Button
-              title="Done"
-              testID="cart-done"
-              accessibilityLabel="Done"
-              className="mt-6"
-              onPress={() => {
-                useCart.getState().clear();
-                router.back();
-              }}
-            />
-          </View>
+          <Button
+            title="Done"
+            testID="cart-done"
+            accessibilityLabel="Done"
+            className="mt-6"
+            onPress={() => {
+              useCart.getState().clear();
+              router.back();
+            }}
+          />
         </View>
       </SafeAreaView>
     );

@@ -86,7 +86,12 @@ describe("cart checkout attempt id (B-212 client side)", () => {
       .mockResolvedValueOnce({ data: { ok: false, code: "checkout_restart", paymentCancelled: true }, error: { name: "FunctionsHttpError", context: { status: 500 } } })
       .mockResolvedValueOnce(ok(1));
     const u = await renderCart();
-    for (let i = 0; i < 3; i += 1) { await tapPay(u); await waitFor(() => expect(mockInvoke).toHaveBeenCalledTimes(i + 1)); await waitFor(() => expect(u.getByTestId("cart-pay").props.accessibilityState?.disabled).toBeFalsy()); }
+    for (let i = 0; i < 3; i += 1) {
+      await tapPay(u);
+      await waitFor(() => expect(mockInvoke).toHaveBeenCalledTimes(i + 1));
+      if (i < 2) await waitFor(() => expect(u.getByTestId("cart-pay").props.accessibilityState?.disabled).toBeFalsy());
+      else await waitFor(() => expect(u.getByTestId("cart-done")).toBeTruthy());
+    }
     const ids = sentIds();
     expect(ids[0]).toMatch(UUID_V4);
     expect(new Set(ids).size).toBe(1);

@@ -1,5 +1,6 @@
 import {
   checkoutAttemptIdForCart,
+  commitPaidCheckout,
   finishCheckoutAttempt,
   restoreCheckoutAttempt,
   type CheckoutAttemptLine,
@@ -165,7 +166,6 @@ function outcomeFrom(invoked: CartInvoke): CartChargeResult {
   if (invoked.network) return failed(NETWORK, retailOrderId);
 
   if (body?.code === "already_paid") {
-    finishCheckoutAttempt();
     return { ok: true, kind: "already_paid", message: "Payment complete.", retailOrderId };
   }
 
@@ -212,6 +212,12 @@ function outcomeFrom(invoked: CartInvoke): CartChargeResult {
   return failed(FAILED, retailOrderId);
 }
 
+async function settle(invoked: CartInvoke): Promise<CartChargeResult> {
+  const result = outcomeFrom(invoked);
+  if (result.ok && result.kind === "already_paid") await commitPaidCheckout();
+  return result;
+}
+
 export async function chargeCart(items: readonly CartChargeLine[]): Promise<CartChargeResult> {
   await restoreCheckoutAttempt();
   const firstId = checkoutAttemptIdForCart(items);
@@ -220,9 +226,9 @@ export async function chargeCart(items: readonly CartChargeLine[]): Promise<Cart
     await delay(backoffMs);
     const second = await invokeCart(items, checkoutAttemptIdForCart(items));
     if (second.status === 503) return failed(TRY_AGAIN, second.body?.retailOrderId);
-    return outcomeFrom(second);
+    return settle(second);
   }
-  return outcomeFrom(first);
+  return settle(first);
 }
 
 const SHEET_CANCELED = "Payment canceled. You have not been charged.";

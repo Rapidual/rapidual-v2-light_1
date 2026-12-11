@@ -1,7 +1,7 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
 import { applyPaymentSheetError, chargeCart, type CartChargeLine, type SheetError } from "./cartCharge";
-import { finishCheckoutAttempt } from "./checkoutAttempt";
+import { commitPaidCheckout } from "./checkoutAttempt";
 import { supabase } from "./supabase";
 
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
@@ -186,7 +186,7 @@ export async function presentCartPayment(
     if (presented.error) {
       return { ok: false, message: applyPaymentSheetError(presented.error).message, retailOrderId: res.retailOrderId };
     }
-    finishCheckoutAttempt();
+    await commitPaidCheckout();
     return { ok: true, message: "Payment complete.", amountCents: res.amountCents, retailOrderId: res.retailOrderId };
   } catch (e) {
     const message = e instanceof Error ? e.message : "";
