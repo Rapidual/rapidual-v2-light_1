@@ -8,26 +8,24 @@ Hosted already has 0012_pg_net_schema_fix, so another 0012_*.sql collides.
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 
-ROOT = Path("supabase/migrations")
-PREFIX = re.compile(r"^(\d+)_")
+from migration_order import duplicate_prefixes, list_migrations
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def main() -> int:
-    if not ROOT.is_dir():
-        print(f"missing {ROOT}", file=sys.stderr)
+    if not (ROOT / "supabase" / "migrations").is_dir():
+        print("missing supabase/migrations", file=sys.stderr)
         return 1
-    groups: dict[str, list[str]] = {}
-    for path in sorted(ROOT.glob("*.sql")):
-        match = PREFIX.match(path.name)
-        if not match:
-            print(f"migration filename must start with digits and an underscore: {path.name}", file=sys.stderr)
-            return 1
-        groups.setdefault(match.group(1), []).append(path.name)
-    duplicates = {prefix: names for prefix, names in groups.items() if len(names) > 1}
+    try:
+        files = list_migrations(ROOT)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    duplicates = duplicate_prefixes(files)
     if duplicates:
         print("duplicate migration prefixes:", file=sys.stderr)
         for prefix, names in sorted(duplicates.items()):

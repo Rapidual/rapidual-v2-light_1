@@ -124,8 +124,21 @@ jobs:
             echo "0015 was allowed onto a target that lacks 0013 and 0014" >&2
             exit 1
           fi
+          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012 \
+              python3 scripts/apply_migs.py --check-only; then
+            echo "hosted apply_migs.py allowed 0015 without 0013 and 0014" >&2
+            exit 1
+          fi
+          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012,0024 \
+              python3 scripts/apply_migs.py --check-only; then
+            echo "0015 was allowed while 0024 is already recorded" >&2
+            exit 1
+          fi
+          python3 scripts/migration_order.py
           APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012,0013,0014 \
             bash scripts/apply-migrations.sh --check-only
+          APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012,0013,0014 \
+            python3 scripts/apply_migs.py --check-only
       - name: pgTAP
         run: supabase test db --local
       - name: psql client
@@ -142,6 +155,15 @@ jobs:
           rm -f /tmp/supabase-env /tmp/supabase-env.sh
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/reapply-0015-guard.sql
           echo "reapply-0015: short guard repaired"
+          psql "$DB_URL" -f scripts/0024-duplicate-aborts.sql \
+            > /tmp/0024-dup.out 2> /tmp/0024-dup.err || true
+          grep -F "payments_one_live_charge cannot be rebuilt: orders with more than one live charge: e24b0000-0000-4000-8000-0000000000b1" /tmp/0024-dup.err
+          grep -F "0024 abort test: guard unchanged" /tmp/0024-dup.err
+          if grep -q "guard changed inside the failed" /tmp/0024-dup.err; then
+            echo "0024 changed the guard before reporting duplicates" >&2
+            exit 1
+          fi
+          echo "0024 duplicate check raised before changing the guard"
       - name: One live charge under concurrent claims
         run: |
           set -euo pipefail
