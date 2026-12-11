@@ -66,6 +66,18 @@ describe("stops with no coordinates", () => {
     expect(withGap.sequence.at(-1)).toMatchObject({ id: "bare", lat: null, lng: null });
   });
 
+  it("does not pin a legacy_default coordinate", () => {
+    const legacy = stop({
+      id: "legacy",
+      address: "Old default pin",
+      lat: MOCK_DEPOT.lat,
+      lng: MOCK_DEPOT.lng,
+      coordSource: "legacy_default",
+    });
+    expect(hasCoords(legacy)).toBe(false);
+    expect([legacy, located].filter(hasCoords).map((s) => s.id)).toEqual(["geo"]);
+  });
+
   it("still offers navigation by address", async () => {
     const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
     const view = await render(<NavigateButton stop={bare} />);

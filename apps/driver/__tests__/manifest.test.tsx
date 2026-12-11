@@ -65,8 +65,19 @@ jest.mock("@/lib/location", () => ({
 jest.mock("@/lib/broadcast", () => ({ useDriverBroadcast: () => {} }));
 jest.mock("@/components/map/ManifestMap", () => ({ ManifestMap: () => null }));
 jest.mock("@/lib/optimize", () => ({
-  planFullDay: () => ({ distanceMiles: 4, feasible: true, peakLoad: 2, capacity: 24, fill: 0.1, loadedLegRatio: 0.5 }),
-  planRemaining: () => ({ durationMinutes: 20, distanceMiles: 2 }),
+  planFullDay: () => ({
+    distanceMiles: 4,
+    feasible: true,
+    peakLoad: 2,
+    capacity: null,
+    capacityBags: null,
+    capacityParcels: null,
+    fill: null,
+    loadedLegRatio: 0.5,
+    violations: [],
+    sequence: manifest.stops,
+  }),
+  planRemaining: () => ({ durationMinutes: 20, distanceMiles: 2, violations: [] }),
 }));
 jest.mock("@/lib/auth", () => ({ signOut: jest.fn() }));
 
