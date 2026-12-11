@@ -12,7 +12,7 @@ import { signOut } from "@/lib/auth";
 import { DeskBar } from "@/components/DeskBar";
 import { ManifestMap } from "@/components/map/ManifestMap";
 import { hasCoords } from "@/components/map/projection";
-import { UnverifiedLocation } from "@/components/UnverifiedLocation";
+import { OUTSIDE_SERVICE_AREA, UnverifiedLocation } from "@/components/UnverifiedLocation";
 import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
 import { useDriverPosition, setActiveRoutes, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
@@ -127,10 +127,12 @@ export default function Manifest() {
     () => (driver ? planRemaining(manifest, driver) : planFullDay(manifest)),
     [manifest, driver],
   );
-  const finishIso = new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString();
+  const finishIso = remaining.durationMinutes == null
+    ? null
+    : new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString();
 
   // Publish live location so the customer's tracking screen moves in real time.
-  useDriverBroadcast(routeIds, driver ? {
+  useDriverBroadcast(routeIds, driver && remaining.durationMinutes != null ? {
     lat: driver.lat,
     lng: driver.lng,
     etaMinutes: remaining.durationMinutes,
@@ -224,7 +226,7 @@ export default function Manifest() {
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center">
               <Ionicons name="git-branch" size={18} color={colors.orange} />
-              <Text variant="heading" className="text-base ml-2">Sequenced · {day.distanceMiles} mi</Text>
+              <Text variant="heading" className="text-base ml-2">Sequenced · {day.distanceMiles == null ? "—" : `${day.distanceMiles} mi`}</Text>
             </View>
             {day.violations.some((v) => v.code === "negative_load") ? (
               <Badge label="Load error" tone="warning" />
@@ -232,6 +234,9 @@ export default function Manifest() {
               <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
             ) : null}
           </View>
+          {day.violations.some((v) => v.code === "outside_service_area") ? (
+            <Text variant="caption" className="mt-3">{OUTSIDE_SERVICE_AREA}</Text>
+          ) : null}
           {day.violations.some((v) => v.code === "window") ? (
             <Text variant="caption" className="mt-3">
               {day.violations.filter((v) => v.code === "window").map((v) => v.message).join(" · ")}
@@ -240,11 +245,11 @@ export default function Manifest() {
           <View className="flex-row mt-4">
             <View className="flex-1">
               <Text variant="caption">REMAINING</Text>
-              <Text variant="heading" className="mt-0.5">{remaining.distanceMiles} mi</Text>
+              <Text variant="heading" className="mt-0.5">{remaining.distanceMiles == null ? "—" : `${remaining.distanceMiles} mi`}</Text>
             </View>
             <View className="flex-1">
               <Text variant="caption">EST. FINISH</Text>
-              <Text variant="heading" className="mt-0.5">{timeOfDay(finishIso)}</Text>
+              <Text variant="heading" className="mt-0.5">{finishIso ? timeOfDay(finishIso) : "—"}</Text>
             </View>
             <View className="flex-1">
               <Text variant="caption">PEAK LOAD</Text>

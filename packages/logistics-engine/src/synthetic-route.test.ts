@@ -241,7 +241,7 @@ describe(`route invariants (${SYNTHETIC})`, () => {
     expect(ids).toEqual(["store-a", "store-b", "drop"]);
 
     const illegalOrder = [storeB, drop, storeA];
-    expect(tourMiles(depot, depot, illegalOrder)).toBeLessThan(route.distanceMiles);
+    expect(tourMiles(depot, depot, illegalOrder)).toBeLessThan(route.distanceMiles ?? Number.POSITIVE_INFINITY);
     const illegal = validateRoute(illegalOrder, stops, { depot, capacity: { parcels: 5, units: 5 } });
     expect(illegal.violations.some((v) => v.code === "precedence")).toBe(true);
     expect(illegal.violations.some((v) => v.code === "negative_load" && v.load != null && v.load < 0)).toBe(true);
@@ -335,7 +335,9 @@ describe(`route invariants (${SYNTHETIC})`, () => {
     expect(route.sequence.map((s) => s.id)).toEqual(["only"]);
     expect(route.violations.some((v) => v.code === "depot")).toBe(true);
     expect(route.feasible).toBe(false);
-    expect(Number.isFinite(route.distanceMiles)).toBe(true);
+    expect(route.distanceMiles).toBeNull();
+    expect(route.durationMinutes).toBeNull();
+    expect(route.depotLegsUnmeasured).toBe(true);
   });
 
   it("does not route from a 0,0 or out-of-range depot", () => {
@@ -352,7 +354,10 @@ describe(`route invariants (${SYNTHETIC})`, () => {
     for (const bad of badDepots) {
       const route = optimizeManifest({ depot: bad, stops: [stop], capacity: { units: 5 } });
       expect(route.depot).toBeNull();
-      expect(route.distanceMiles).toBe(open.distanceMiles);
+      expect(route.distanceMiles).toBeNull();
+      expect(route.durationMinutes).toBeNull();
+      expect(route.depotLegsUnmeasured).toBe(true);
+      expect(open.distanceMiles).not.toBeNull();
       expect(route.sequence.map((s) => s.id)).toEqual(["only"]);
       expect(route.violations.some((v) => v.code === "depot")).toBe(true);
       expect(route.feasible).toBe(false);
@@ -363,7 +368,8 @@ describe(`route invariants (${SYNTHETIC})`, () => {
       capacity: { units: 5 },
     });
     expect(split.depot).toBeNull();
-    expect(split.distanceMiles).toBe(open.distanceMiles);
+    expect(split.distanceMiles).toBeNull();
+    expect(split.depotLegsUnmeasured).toBe(true);
     expect(split.violations.some((v) => v.code === "depot")).toBe(true);
     expect(isRoutableCoordinate(90, 180)).toBe(true);
     expect(isRoutableCoordinate(-90, -180)).toBe(true);
@@ -401,7 +407,7 @@ describe(`route invariants (${SYNTHETIC})`, () => {
     const closed = optimizeManifest({ depot: start, stops: [stop], capacity: { units: 5 } });
     const open = optimizeManifest({ depot: { start, end }, stops: [stop], capacity: { units: 5 } });
     expect(open.depot).toEqual({ start, end });
-    expect(open.distanceMiles).toBeGreaterThan(closed.distanceMiles);
+    expect(open.distanceMiles ?? 0).toBeGreaterThan(closed.distanceMiles ?? 0);
     expect(open.distanceMiles).toBe(tourMiles(start, end, [stop]));
     const check = validateRoute(open.sequence, [stop], { depot: { start, end }, capacity: { units: 5 } });
     expect(check.ok).toBe(true);

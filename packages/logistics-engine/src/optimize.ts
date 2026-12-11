@@ -17,9 +17,10 @@ import {
   assumedDepartureMinute,
   hasTimeWindow,
   isLockedStop,
+  parseClock,
 } from "./schedule";
 import { isInsideServiceArea, OC_SERVICE_AREA_BBOX, type ServiceAreaBBox } from "./serviceArea";
-import type { DepotEnds, LatLng, OptimizeInput, OptimizedRoute, RouteViolation, SequenceStop } from "./types";
+import type { DepotEnds, ExcludedStop, LatLng, OptimizeInput, OptimizedRoute, RouteViolation, SequenceStop } from "./types";
 
 export { isInsideServiceArea, OC_SERVICE_AREA_BBOX };
 export type { ServiceAreaBBox } from "./serviceArea";
@@ -37,10 +38,12 @@ export type {
   OptimizeInput,
   OptimizedRoute,
   RouteCheck,
+  ExcludedStop,
   RouteViolation,
   RouteViolationCode,
   SequenceStop,
   ValidateRouteOptions,
+  ViolationSeverity,
 } from "./types";
 
 export { isRoutableCoordinate, validateRoute } from "./invariants";
@@ -261,7 +264,7 @@ function seatLegal(seated: SequenceStop[], stop: SequenceStop, index: number): b
 }
 
 /** Move unroutable stops only when that is the only way to honor a window. */
-function seatUnroutable(order: SequenceStop[], timing: Timing): SequenceStop[] {
+function seatUnroutable(order: SequenceStop[], timing: Timing, holdIds?: ReadonlySet<string>): SequenceStop[] {
   if (!timing.useWindows) return order;
   const placed = order.filter(isPlaced);
   const loose = order.filter((stop) => !isPlaced(stop)).sort(byId);
@@ -274,7 +277,7 @@ function seatUnroutable(order: SequenceStop[], timing: Timing): SequenceStop[] {
       if (!seatLegal(seated, stop, index)) continue;
       const next = seated.slice();
       next.splice(index, 0, stop);
-      const late = assessSchedule(next, timing.start, timing.departAt, timing.service, timing.speed).totalLateness;
+      const late = assessSchedule(next, timing.start, timing.departAt, timing.service, timing.speed, holdIds).totalLateness;
       if (late < bestLate) {
         bestLate = late;
         ties.length = 0;
@@ -295,49 +298,112 @@ function activeArea(input: OptimizeInput): ServiceAreaBBox {
   return input.serviceArea ?? OC_SERVICE_AREA_BBOX;
 }
 
-/**
- * A routable stop outside the service area is not sequenced.
- * A routable depot outside it is not used, and the generic depot code is
- * not also reported. A routable GPS start outside it is not the leg start;
- * an in-area depot stays. Unroutable points (null, 0,0, legacy_default)
- * keep the address path and are not given this violation.
- */
-function applyServiceArea(input: OptimizeInput): {
+function isRetailLeg(stop: SequenceStop): boolean {
+  return !!stop.retailOrderId && (stop.kind === "retail_store_pickup" || stop.kind === "retail_dropoff");
+}
+
+function legOutside(stop: SequenceStop, area: ServiceAreaBBox): boolean {
+  return isPlaced(stop) && outsideArea(stop, area);
+}
+
+interface AreaGate {
+  /** Stops that stay on the sequence, locked ones included. */
   stops: SequenceStop[];
+  /** Free stops left out. Locked stops are never here. */
+  excludedStops: SequenceStop[];
+  /** Free outside stops kept on the list so a retail order is not split. They are not route points. */
+  holdIds: ReadonlySet<string>;
   ends: DepotEnds | null;
   origin: LatLng | null;
   violations: RouteViolation[];
-  /** Pass through to validateRoute. Undefined when the caller gave no depot, or the depot was rejected for area. */
+  /** Undefined when no depot was supplied, or an outside depot was dropped. Invalid depots pass through. */
   depotForCheck: OptimizeInput["depot"];
-} {
+  area: ServiceAreaBBox;
+}
+
+/**
+ * Laundry outside the area is excluded per stop. A retail order with any
+ * outside leg is excluded as a whole, one warning listing every leg id,
+ * unless a leg is already done or active: those stay, and the other legs
+ * stay with them so a drop-off is not left without its pickup. Locked
+ * stops are never excluded. A supplied depot that cannot be used is
+ * dropped and reported as a depot violation.
+ */
+function applyServiceArea(input: OptimizeInput): AreaGate {
   const area = activeArea(input);
   const violations: RouteViolation[] = [];
-  const stops: SequenceStop[] = [];
+  const orders = new Map<string, SequenceStop[]>();
   for (const stop of input.stops) {
-    if (isPlaced(stop) && outsideArea(stop, area)) {
-      violations.push({
-        code: "outside_service_area",
-        stopId: stop.id,
-        lat: stop.lat,
-        lng: stop.lng,
-        message: `Stop ${stop.id} is outside the service area`,
-      });
+    if (!isRetailLeg(stop)) continue;
+    const id = stop.retailOrderId!;
+    const legs = orders.get(id);
+    if (legs) legs.push(stop);
+    else orders.set(id, [stop]);
+  }
+  const tainted = new Set<string>();
+  const anchored = new Set<string>();
+  for (const [id, legs] of orders) {
+    if (legs.some((leg) => legOutside(leg, area))) tainted.add(id);
+    if (legs.some((leg) => isLockedStop(leg.status))) anchored.add(id);
+  }
+
+  const excludedStops: SequenceStop[] = [];
+  const stops: SequenceStop[] = [];
+  const holdIds = new Set<string>();
+  for (const stop of input.stops) {
+    const orderId = isRetailLeg(stop) ? stop.retailOrderId! : null;
+    const orderTainted = orderId != null && tainted.has(orderId);
+    if (isLockedStop(stop.status)) {
+      stops.push(stop);
       continue;
     }
+    if (orderTainted && !anchored.has(orderId!)) {
+      excludedStops.push(stop);
+      continue;
+    }
+    if (!orderTainted && !isRetailLeg(stop) && legOutside(stop, area)) {
+      excludedStops.push(stop);
+      continue;
+    }
+    if (legOutside(stop, area)) holdIds.add(stop.id);
     stops.push(stop);
+  }
+
+  for (const [id, legs] of orders) {
+    if (!tainted.has(id)) continue;
+    violations.push({
+      code: "outside_service_area",
+      severity: "warning",
+      retailOrderId: id,
+      stopIds: legs.map((leg) => leg.id),
+      message: `Retail order ${id} is outside the service area (${legs.map((leg) => leg.id).join(", ")})`,
+    });
+  }
+  for (const stop of input.stops) {
+    if (isRetailLeg(stop) || !legOutside(stop, area)) continue;
+    violations.push({
+      code: "outside_service_area",
+      severity: "warning",
+      stopId: stop.id,
+      lat: stop.lat as number,
+      lng: stop.lng as number,
+      message: `Stop ${stop.id} is outside the service area`,
+    });
   }
 
   const resolved = input.depot == null ? null : resolveDepot(input.depot);
   let ends = resolved;
+  let depotForCheck: OptimizeInput["depot"] = input.depot == null ? undefined : input.depot;
   if (resolved && (outsideArea(resolved.start, area) || outsideArea(resolved.end, area))) {
     const point = outsideArea(resolved.start, area) ? resolved.start : resolved.end;
     violations.push({
-      code: "outside_service_area",
+      code: "depot",
       lat: point.lat,
       lng: point.lng,
       message: "Depot is outside the service area",
     });
     ends = null;
+    depotForCheck = undefined;
   }
 
   const originCandidate = input.origin && isRoutableCoordinate(input.origin.lat, input.origin.lng) ? input.origin : null;
@@ -345,20 +411,14 @@ function applyServiceArea(input: OptimizeInput): {
   if (originCandidate && !origin) {
     violations.push({
       code: "outside_service_area",
+      severity: "warning",
       lat: originCandidate.lat,
       lng: originCandidate.lng,
       message: "Start is outside the service area",
     });
   }
 
-  const depotRejected = resolved != null && ends == null;
-  return {
-    stops,
-    ends,
-    origin,
-    violations,
-    depotForCheck: input.depot == null || depotRejected ? undefined : input.depot,
-  };
+  return { stops, excludedStops, holdIds, ends, origin, violations, depotForCheck, area };
 }
 
 export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
@@ -371,7 +431,12 @@ export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
   const locked = gated.stops.filter((stop) => isLockedStop(stop.status));
   const free = gated.stops.filter((stop) => !isLockedStop(stop.status));
   const origin = gated.origin;
-  const lastLocked = [...locked].reverse().find(isPlaced) ?? null;
+  let lastLocked: PlacedStop | null = null;
+  for (const stop of [...locked].reverse()) {
+    if (!isPlaced(stop) || gated.holdIds.has(stop.id) || legOutside(stop, gated.area)) continue;
+    lastLocked = stop;
+    break;
+  }
   const start = origin ?? (lastLocked ? { lat: lastLocked.lat, lng: lastLocked.lng } : (ends?.start ?? null));
   const departAt = assumedDepartureMinute(free, input.departAtMinutes);
   const timing: Timing = {
@@ -382,26 +447,46 @@ export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
     start,
   };
 
-  const placed = free.filter(isPlaced);
-  const unroutable = free.filter((stop) => !isPlaced(stop));
+  const placed = free.filter(isPlaced).filter((stop) => !gated.holdIds.has(stop.id));
+  const unroutable = free.filter((stop) => !isPlaced(stop) || gated.holdIds.has(stop.id));
   const placedOrder = twoOpt(ends, nearestNeighbor(start, placed, timing), timing, start);
   const mixed = displayOrder(placedOrder, unroutable, free);
-  const freeSequence = seatUnroutable(mixed, timing);
+  const freeSequence = seatUnroutable(mixed, timing, gated.holdIds);
   const sequence = [...locked, ...freeSequence];
   const miles = tourDistance(ends, placedOrder, start);
-  const windowPlan = assessSchedule(freeSequence, start, departAt, service, speed);
+  const windowPlan = assessSchedule(freeSequence, start, departAt, service, speed, gated.holdIds);
   const walked = walkLoad(sequence, capacity);
   const check = validateRoute(sequence, gated.stops, {
     depot: gated.depotForCheck == null ? undefined : gated.depotForCheck,
     capacity,
   });
-  const durationMinutes = Math.round((miles / speed) * 60 + service * placedOrder.length + windowPlan.waitMinutes);
+  const excludedWindows: RouteViolation[] = [];
+  for (const stop of gated.excludedStops) {
+    const close = parseClock(stop.windowEnd);
+    if (close == null || close < departAt || close > windowPlan.finishMinute) continue;
+    excludedWindows.push({
+      code: "window",
+      severity: "warning",
+      stopId: stop.id,
+      message: `Stop ${stop.id} window closes during the route`,
+    });
+  }
+  const violations = [...check.violations, ...windowPlan.violations, ...gated.violations, ...excludedWindows];
+  const depotUnmeasured = input.depot != null && ends == null;
+  const excluded: ExcludedStop[] = gated.excludedStops.map((stop) => ({
+    id: stop.id,
+    reason: "outside_service_area",
+    windowStart: stop.windowStart ?? null,
+    windowEnd: stop.windowEnd ?? null,
+    serviceMinutes: service,
+    eta: null,
+  }));
 
   return {
     sequence,
     depot: ends,
-    distanceMiles: Number(miles.toFixed(2)),
-    durationMinutes,
+    distanceMiles: depotUnmeasured ? null : Number(miles.toFixed(2)),
+    durationMinutes: depotUnmeasured ? null : Math.round((miles / speed) * 60 + service * placedOrder.length + windowPlan.waitMinutes),
     initialLoad: walked.initialLoad,
     peakLoad: walked.peakLoad,
     capacity: unitsCap,
@@ -410,10 +495,12 @@ export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
     fill: fillRatio(walked.peakLoad, unitsCap),
     utilization: Number(Math.min(0.99, walked.peakLoad ? walked.averageLoad / walked.peakLoad : 0).toFixed(3)),
     loadedLegRatio: Number((walked.totalLegs ? walked.loadedLegs / walked.totalLegs : 0).toFixed(3)),
-    feasible: check.ok && windowPlan.violations.length === 0 && gated.violations.length === 0,
-    violations: [...check.violations, ...windowPlan.violations, ...gated.violations],
+    feasible: !violations.some((violation) => violation.severity !== "warning"),
+    violations,
     laundryLegs: sequence.filter((s) => !isRetailKind(s.kind)).length,
     parcelLegs: sequence.filter((s) => isRetailKind(s.kind)).length,
     loadProfile: walked.profile,
+    ...(excluded.length ? { excluded } : {}),
+    ...(depotUnmeasured ? { depotLegsUnmeasured: true as const } : {}),
   };
 }

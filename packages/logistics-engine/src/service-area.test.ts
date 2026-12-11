@@ -82,13 +82,25 @@ describe("Orange County service area", () => {
         stops: [stop("in", IRVINE_92618.lat, IRVINE_92618.lng), stop(edge.name, edge.outside.lat, edge.outside.lng)],
       });
       expect(dropped.sequence.map((s) => s.id), edge.name).toEqual(["in"]);
+      expect(dropped.feasible, edge.name).toBe(true);
       expect(dropped.violations, edge.name).toEqual([
         {
           code: "outside_service_area",
+          severity: "warning",
           stopId: edge.name,
           lat: edge.outside.lat,
           lng: edge.outside.lng,
           message: `Stop ${edge.name} is outside the service area`,
+        },
+      ]);
+      expect(dropped.excluded, edge.name).toEqual([
+        {
+          id: edge.name,
+          reason: "outside_service_area",
+          windowStart: null,
+          windowEnd: null,
+          serviceMinutes: 4,
+          eta: null,
         },
       ]);
       expect(dropped.distanceMiles, edge.name).toBe(
@@ -114,9 +126,11 @@ describe("Orange County service area", () => {
     expect(isInsideServiceArea(LOS_ANGELES_COUNTY.lat, LOS_ANGELES_COUNTY.lng)).toBe(false);
     expect(isInsideServiceArea(SAN_DIEGO_COUNTY.lat, SAN_DIEGO_COUNTY.lng)).toBe(false);
     expect(route.sequence.map((s) => s.id)).toEqual(["92618"]);
+    expect(route.feasible).toBe(true);
     expect(route.violations).toEqual([
       {
         code: "outside_service_area",
+        severity: "warning",
         stopId: "la",
         lat: LOS_ANGELES_COUNTY.lat,
         lng: LOS_ANGELES_COUNTY.lng,
@@ -124,12 +138,15 @@ describe("Orange County service area", () => {
       },
       {
         code: "outside_service_area",
+        severity: "warning",
         stopId: "sd",
         lat: SAN_DIEGO_COUNTY.lat,
         lng: SAN_DIEGO_COUNTY.lng,
         message: "Stop sd is outside the service area",
       },
     ]);
+    expect(route.excluded?.map((stop) => stop.id)).toEqual(["la", "sd"]);
+    expect(route.excluded?.every((stop) => stop.eta === null)).toBe(true);
   });
 
   it("does not treat 0,0 as a service-area rejection", () => {
@@ -153,11 +170,15 @@ describe("Orange County service area", () => {
     const route = optimizeManifest({ depot: LOS_ANGELES_COUNTY, stops: [real] });
     expect(route.depot).toBeNull();
     expect(route.sequence.map((s) => s.id)).toEqual(["92618"]);
-    expect(route.distanceMiles).toBe(open.distanceMiles);
+    expect(route.distanceMiles).toBeNull();
+    expect(route.durationMinutes).toBeNull();
+    expect(route.depotLegsUnmeasured).toBe(true);
+    expect(open.distanceMiles).not.toBeNull();
+    expect(route.distanceMiles).not.toBe(open.distanceMiles);
     expect(route.feasible).toBe(false);
     expect(route.violations).toEqual([
       {
-        code: "outside_service_area",
+        code: "depot",
         lat: LOS_ANGELES_COUNTY.lat,
         lng: LOS_ANGELES_COUNTY.lng,
         message: "Depot is outside the service area",
@@ -174,10 +195,11 @@ describe("Orange County service area", () => {
     });
     expect(route.depot).toBeNull();
     expect(route.sequence.map((s) => s.id)).toEqual(open.sequence.map((s) => s.id));
-    expect(route.distanceMiles).toBe(open.distanceMiles);
+    expect(route.distanceMiles).toBeNull();
+    expect(route.depotLegsUnmeasured).toBe(true);
     expect(route.violations).toEqual([
       {
-        code: "outside_service_area",
+        code: "depot",
         lat: SAN_DIEGO_COUNTY.lat,
         lng: SAN_DIEGO_COUNTY.lng,
         message: "Depot is outside the service area",
@@ -196,10 +218,11 @@ describe("Orange County service area", () => {
     expect(route.sequence.map((s) => s.id)).toEqual(clean.sequence.map((s) => s.id));
     expect(route.distanceMiles).toBe(clean.distanceMiles);
     expect(route.durationMinutes).toBe(clean.durationMinutes);
-    expect(route.feasible).toBe(false);
+    expect(route.feasible).toBe(true);
     expect(route.violations).toEqual([
       {
         code: "outside_service_area",
+        severity: "warning",
         lat: LOS_ANGELES_COUNTY.lat,
         lng: LOS_ANGELES_COUNTY.lng,
         message: "Start is outside the service area",
@@ -222,12 +245,16 @@ describe("Orange County service area", () => {
     expect(route.depot).toBeNull();
     expect(route.sequence.map((s) => s.id)).toEqual(["92618"]);
     expect(route.violations.map((v) => v.code)).toEqual(["depot"]);
+    expect(route.distanceMiles).toBeNull();
+    expect(route.depotLegsUnmeasured).toBe(true);
 
     const zero = optimizeManifest({
       depot: { lat: 0, lng: 0 },
       stops: [stop("92618", IRVINE_92618.lat, IRVINE_92618.lng)],
     });
     expect(zero.violations.map((v) => v.code)).toEqual(["depot"]);
+    expect(zero.distanceMiles).toBeNull();
+    expect(zero.depotLegsUnmeasured).toBe(true);
   });
 
   it("leaves windows, the locked prefix, precedence, and service time unchanged inside the box", () => {
@@ -265,13 +292,15 @@ describe("Orange County service area", () => {
     expect(inside.sequence.map((s) => s.id)).toEqual(["done", "store", "drop"]);
     expect(inside.violations).toEqual([]);
     expect(inside.feasible).toBe(true);
-    expect(withOutside.sequence).toEqual(inside.sequence);
+    expect(withOutside.sequence.map((s) => s.id)).toEqual(["la", "done", "store", "drop"]);
+    expect(withOutside.excluded).toBeUndefined();
     expect(withOutside.distanceMiles).toBe(inside.distanceMiles);
     expect(withOutside.durationMinutes).toBe(inside.durationMinutes);
-    expect(withOutside.peakLoad).toBe(inside.peakLoad);
+    expect(withOutside.feasible).toBe(true);
     expect(withOutside.violations).toEqual([
       {
         code: "outside_service_area",
+        severity: "warning",
         stopId: "la",
         lat: LOS_ANGELES_COUNTY.lat,
         lng: LOS_ANGELES_COUNTY.lng,
@@ -310,13 +339,173 @@ describe("Orange County service area", () => {
     const accepted = optimizeManifest({ depot: atx, stops: [atxStop], serviceArea: otherMetro });
     expect(rejected.depot).toBeNull();
     expect(rejected.sequence).toEqual([]);
-    expect(rejected.violations.map((v) => v.code)).toEqual(["outside_service_area", "outside_service_area"]);
+    expect(rejected.violations.map((v) => v.code)).toEqual(["outside_service_area", "depot"]);
+    expect(rejected.distanceMiles).toBeNull();
+    expect(rejected.depotLegsUnmeasured).toBe(true);
+    expect(rejected.excluded?.[0]).toMatchObject({ id: "atx", eta: null, reason: "outside_service_area" });
     expect(accepted.violations).toEqual([]);
     expect(accepted.sequence.map((s) => s.id)).toEqual(["atx"]);
     expect(accepted.depot).toEqual({ start: atx, end: atx });
   });
 
-  it("never puts a routable out-of-bbox stop in the sequence", () => {
+  it("matches the in-area closed tour from 82b37f0", () => {
+    const depot = { lat: 33.73, lng: -117.87 };
+    const stops: SequenceStop[] = [
+      { id: "s1", kind: "pickup", lat: 33.7455, lng: -117.8677, units: 2 },
+      { id: "s2", kind: "parcel", lat: 33.7489, lng: -117.8601, units: 1 },
+      { id: "s3", kind: "redeliver", lat: 33.7512, lng: -117.8541, units: 2 },
+      { id: "s4", kind: "parcel", lat: 33.7455, lng: -117.8482, units: 3 },
+      { id: "s5", kind: "pickup", lat: 33.7398, lng: -117.8423, units: 1 },
+      { id: "s6", kind: "pickup", lat: 33.736, lng: -117.85, units: 2 },
+      { id: "s7", kind: "parcel", lat: 33.7321, lng: -117.8602, units: 1 },
+      { id: "s8", kind: "redeliver", lat: 33.738, lng: -117.865, units: 4 },
+    ];
+    const route = optimizeManifest({ depot, stops, vehicleCapacity: 24 });
+    expect(JSON.stringify(route)).toBe(
+      "{\"sequence\":[{\"id\":\"s7\",\"kind\":\"parcel\",\"lat\":33.7321,\"lng\":-117.8602,\"units\":1},{\"id\":\"s6\",\"kind\":\"pickup\",\"lat\":33.736,\"lng\":-117.85,\"units\":2},{\"id\":\"s5\",\"kind\":\"pickup\",\"lat\":33.7398,\"lng\":-117.8423,\"units\":1},{\"id\":\"s4\",\"kind\":\"parcel\",\"lat\":33.7455,\"lng\":-117.8482,\"units\":3},{\"id\":\"s3\",\"kind\":\"redeliver\",\"lat\":33.7512,\"lng\":-117.8541,\"units\":2},{\"id\":\"s2\",\"kind\":\"parcel\",\"lat\":33.7489,\"lng\":-117.8601,\"units\":1},{\"id\":\"s1\",\"kind\":\"pickup\",\"lat\":33.7455,\"lng\":-117.8677,\"units\":2},{\"id\":\"s8\",\"kind\":\"redeliver\",\"lat\":33.738,\"lng\":-117.865,\"units\":4}],\"depot\":{\"start\":{\"lat\":33.73,\"lng\":-117.87},\"end\":{\"lat\":33.73,\"lng\":-117.87}},\"distanceMiles\":4.82,\"durationMinutes\":48,\"initialLoad\":11,\"peakLoad\":13,\"capacity\":24,\"capacityBags\":null,\"capacityParcels\":null,\"fill\":0.542,\"utilization\":0.726,\"loadedLegRatio\":1,\"feasible\":true,\"violations\":[],\"laundryLegs\":5,\"parcelLegs\":3,\"loadProfile\":[{\"afterStopId\":\"s7\",\"load\":10,\"bags\":6,\"parcels\":4},{\"afterStopId\":\"s6\",\"load\":12,\"bags\":8,\"parcels\":4},{\"afterStopId\":\"s5\",\"load\":13,\"bags\":9,\"parcels\":4},{\"afterStopId\":\"s4\",\"load\":10,\"bags\":9,\"parcels\":1},{\"afterStopId\":\"s3\",\"load\":8,\"bags\":7,\"parcels\":1},{\"afterStopId\":\"s2\",\"load\":7,\"bags\":7,\"parcels\":0},{\"afterStopId\":\"s1\",\"load\":9,\"bags\":9,\"parcels\":0},{\"afterStopId\":\"s8\",\"load\":5,\"bags\":5,\"parcels\":0}]}",
+    );
+    expect(route.excluded).toBeUndefined();
+    expect(route.depotLegsUnmeasured).toBeUndefined();
+  });
+
+  it("excludes every free leg of a retail order that touches the outside", () => {
+    const store = stop("store", IRVINE_92618.lat, IRVINE_92618.lng, {
+      kind: "retail_store_pickup",
+      retailOrderId: "ord",
+      units: 2,
+    });
+    const drop = stop("drop", LOS_ANGELES_COUNTY.lat, LOS_ANGELES_COUNTY.lng, {
+      kind: "retail_dropoff",
+      retailOrderId: "ord",
+      units: 2,
+      windowStart: "8:00 AM",
+      windowEnd: "8:10 AM",
+    });
+    const bag = stop("bag", 33.7, -117.8);
+    const route = optimizeManifest({
+      depot: IRVINE_92618,
+      stops: [drop, bag, store],
+      departAtMinutes: 8 * 60,
+    });
+    expect(route.sequence.map((s) => s.id)).toEqual(["bag"]);
+    expect(route.excluded?.map((s) => s.id)).toEqual(["drop", "store"]);
+    expect(route.excluded?.every((s) => s.eta === null && s.serviceMinutes === 4)).toBe(true);
+    expect(route.feasible).toBe(true);
+    expect(route.loadProfile.every((leg) => leg.parcels >= 0 && leg.bags >= 0)).toBe(true);
+    expect(route.violations).toEqual([
+      {
+        code: "outside_service_area",
+        severity: "warning",
+        retailOrderId: "ord",
+        stopIds: ["drop", "store"],
+        message: "Retail order ord is outside the service area (drop, store)",
+      },
+      {
+        code: "window",
+        severity: "warning",
+        stopId: "drop",
+        message: "Stop drop window closes during the route",
+      },
+    ]);
+  });
+
+  it("keeps a done stop in place and does not split an order that already started", () => {
+    const store = stop("store", LOS_ANGELES_COUNTY.lat, LOS_ANGELES_COUNTY.lng, {
+      kind: "retail_store_pickup",
+      retailOrderId: "ord",
+      units: 2,
+      status: "done",
+    });
+    const drop = stop("drop", IRVINE_92618.lat, IRVINE_92618.lng, {
+      kind: "retail_dropoff",
+      retailOrderId: "ord",
+      units: 2,
+    });
+    const route = optimizeManifest({ depot: IRVINE_92618, stops: [drop, store] });
+    expect(route.sequence.map((s) => s.id)).toEqual(["store", "drop"]);
+    expect(route.excluded).toBeUndefined();
+    expect(route.feasible).toBe(true);
+    expect(route.loadProfile.every((leg) => leg.parcels >= 0)).toBe(true);
+    expect(route.violations).toEqual([
+      {
+        code: "outside_service_area",
+        severity: "warning",
+        retailOrderId: "ord",
+        stopIds: ["drop", "store"],
+        message: "Retail order ord is outside the service area (drop, store)",
+      },
+    ]);
+  });
+
+  it("never splits a retail order and never goes negative", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const rnd = mulberry32(80_000 + seed);
+      const stops: SequenceStop[] = [stop("anchor", IRVINE_92618.lat, IRVINE_92618.lng)];
+      const orders: { id: string; legs: SequenceStop[] }[] = [];
+      const nOrders = 1 + Math.floor(rnd() * 3);
+      for (let o = 0; o < nOrders; o++) {
+        const retailOrderId = `ord-${seed}-${o}`;
+        const legs: SequenceStop[] = [];
+        const nPickups = 1 + Math.floor(rnd() * 2);
+        let units = 0;
+        for (let p = 0; p < nPickups; p++) {
+          const point = rnd() < 0.45 ? pointOutside(rnd) : pointInside(rnd);
+          const leg = stop(`pu-${seed}-${o}-${p}`, point.lat, point.lng, {
+            kind: "retail_store_pickup",
+            retailOrderId,
+            units: 1,
+            status: rnd() < 0.25 ? "done" : "upcoming",
+          });
+          units += 1;
+          legs.push(leg);
+        }
+        const dropPoint = rnd() < 0.45 ? pointOutside(rnd) : pointInside(rnd);
+        legs.push(stop(`do-${seed}-${o}`, dropPoint.lat, dropPoint.lng, {
+          kind: "retail_dropoff",
+          retailOrderId,
+          units,
+          status: "upcoming",
+        }));
+        orders.push({ id: retailOrderId, legs });
+        stops.push(...legs);
+      }
+      const loose = rnd() < 0.5 ? pointOutside(rnd) : pointInside(rnd);
+      stops.push(stop(`bag-${seed}`, loose.lat, loose.lng, { status: rnd() < 0.2 ? "done" : "upcoming" }));
+      const route = optimizeManifest({ depot: IRVINE_92618, stops });
+      const sequenced = new Set(route.sequence.map((s) => s.id));
+      const excluded = new Set((route.excluded ?? []).map((s) => s.id));
+      for (const order of orders) {
+        const pickups = order.legs.filter((leg) => leg.kind === "retail_store_pickup");
+        const drops = order.legs.filter((leg) => leg.kind === "retail_dropoff");
+        const pickupIn = pickups.some((leg) => sequenced.has(leg.id));
+        const dropIn = drops.some((leg) => sequenced.has(leg.id));
+        if (dropIn) expect(pickups.every((leg) => sequenced.has(leg.id)), `seed ${seed} ${order.id} pickups`).toBe(true);
+        if (pickupIn) expect(drops.every((leg) => sequenced.has(leg.id)), `seed ${seed} ${order.id} drops`).toBe(true);
+        const free = order.legs.filter((leg) => leg.status !== "done" && leg.status !== "active");
+        const freeIn = free.filter((leg) => sequenced.has(leg.id));
+        expect(freeIn.length === 0 || freeIn.length === free.length, `seed ${seed} ${order.id} split`).toBe(true);
+      }
+      for (const stop of stops) {
+        if (stop.status === "done" || stop.status === "active") {
+          expect(sequenced.has(stop.id), `seed ${seed} locked ${stop.id}`).toBe(true);
+          expect(excluded.has(stop.id), `seed ${seed} locked excluded ${stop.id}`).toBe(false);
+        }
+      }
+      expect(route.loadProfile.every((leg) => leg.load >= 0 && leg.bags >= 0 && leg.parcels >= 0), `seed ${seed} load`).toBe(true);
+      expect(route.feasible, `seed ${seed}`).toBe(true);
+      for (const row of route.excluded ?? []) expect(row.eta, row.id).toBeNull();
+      const tainted = orders.filter((order) => order.legs.some((leg) => isRoutableCoordinate(leg.lat, leg.lng) && !isInsideServiceArea(leg.lat as number, leg.lng as number)));
+      const reported = route.violations.filter((v) => v.code === "outside_service_area" && v.retailOrderId);
+      expect(reported, `seed ${seed} orders`).toHaveLength(tainted.length);
+      for (const violation of reported) {
+        const order = orders.find((item) => item.id === violation.retailOrderId);
+        expect(violation.severity).toBe("warning");
+        expect(violation.stopIds).toEqual(order?.legs.map((leg) => leg.id));
+      }
+    }
+  });
+
+  it("never puts a routable out-of-bbox laundry stop in the sequence", () => {
     for (let seed = 1; seed <= 80; seed++) {
       const rnd = mulberry32(50_000 + seed);
       const stops: SequenceStop[] = [stop("anchor", IRVINE_92618.lat, IRVINE_92618.lng)];

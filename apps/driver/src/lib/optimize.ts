@@ -1,6 +1,7 @@
 import { isRoutableCoordinate, optimizeManifest, type OptimizedRoute, type SequenceStop } from "@rapidual/logistics-engine";
 import type { DriverManifest, ManifestStop } from "@rapidual/shared";
 import { isRetailKind } from "@rapidual/utils";
+import { driverServiceArea } from "@/lib/serviceArea";
 
 function toSequence(stops: ManifestStop[]): SequenceStop[] {
   return stops.map((s) => ({
@@ -37,6 +38,7 @@ export function planFullDay(
   origin?: { lat: number; lng: number } | null,
 ): OptimizedRoute {
   return optimizeManifest({
+    serviceArea: driverServiceArea(),
     depot: usableDepot(depot),
     origin: usableDepot(origin),
     departAtMinutes: clockMinutes(),
@@ -50,6 +52,7 @@ export function planFullDay(
  */
 export function planRemaining(m: DriverManifest, from: { lat: number; lng: number } | null): OptimizedRoute {
   return optimizeManifest({
+    serviceArea: driverServiceArea(),
     origin: usableDepot(from),
     departAtMinutes: clockMinutes(),
     stops: toSequence(m.stops),
