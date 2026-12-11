@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExpectedOrderPayment, StripeChargeView } from "./billing";
-import { classifySucceededCharge } from "./webhookMismatch";
+import { canceledRetailRefundKey, classifySucceededCharge, refundCanceledRetailCharge, shouldRefundCanceledRetail } from "./webhookMismatch";
 
 function view(overrides: Partial<StripeChargeView> = {}): StripeChargeView {
   return {
@@ -127,5 +127,40 @@ describe("classifySucceededCharge", () => {
       expected: expected(),
     });
     expect(result).toMatchObject({ action: "mismatch", kind: "unknown", reason: "Unknown payment kind" });
+  });
+
+  it("records a mismatch when a paid cart charge arrives for a canceled order", () => {
+    const result = classifySucceededCharge({
+      kind: "cart",
+      orderId: "ord_1",
+      view: view({ id: "pi_captured", metadata: { kind: "cart", retail_order_id: "ord_1", user_id: "user_1" } }),
+      expected: { ...expected(), blocked: true },
+    });
+    expect(result).toMatchObject({ action: "mismatch", reason: "Retail order is canceled" });
+    expect(shouldRefundCanceledRetail(result.kind, result.reason)).toBe(true);
+    expect(canceledRetailRefundKey("pi_captured")).toBe("refund-canceled:pi_captured");
+  });
+});
+
+describe("refundCanceledRetailCharge", () => {
+  it("issues one full refund when two webhooks race", async () => {
+    const stored = new Map<string, { id: string }>();
+    let creates = 0;
+    const createRefund = (idempotencyKey: string) => {
+      const existing = stored.get(idempotencyKey);
+      if (existing) return Promise.resolve(existing);
+      creates += 1;
+      const refund = { id: "re_once" };
+      stored.set(idempotencyKey, refund);
+      return Promise.resolve(refund);
+    };
+    const [first, second] = await Promise.all([
+      refundCanceledRetailCharge(createRefund, "pi_captured"),
+      refundCanceledRetailCharge(createRefund, "pi_captured"),
+    ]);
+    expect(first.id).toBe("re_once");
+    expect(second.id).toBe(first.id);
+    expect(creates).toBe(1);
+    expect(stored.size).toBe(1);
   });
 });

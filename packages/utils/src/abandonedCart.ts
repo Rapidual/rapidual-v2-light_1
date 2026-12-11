@@ -2,7 +2,27 @@
 export type SweepAction = "too_new" | "leave_succeeded" | "already_canceled" | "cancel" | "unknown";
 
 /** Do not cancel a PaymentIntent younger than this. The clock is the PaymentIntent's created time. */
-export const SWEEP_MARGIN_SECONDS = 30 * 60;
+export const SWEEP_MARGIN_SECONDS = 60 * 60;
+
+/** A requires_action PaymentIntent waits at least this long, matching the laundry 3DS window. */
+export const SWEEP_REQUIRES_ACTION_SECONDS = 6 * 60 * 60;
+
+/** Orders handled in one pg_net request. */
+export const SWEEP_BATCH_LIMIT = 8;
+
+/** Stripe retrieve/cancel calls in flight at once. */
+export const SWEEP_STRIPE_CONCURRENCY = 4;
+
+/** pg_net timeout for the sweep POST. A full batch must finish inside this. */
+export const SWEEP_HTTP_TIMEOUT_MS = 15_000;
+
+/** Above the 330ms QA measured for one order, so the budget test has headroom. */
+export const SWEEP_MEASURED_ORDER_MS = 400;
+
+export function requiresActionWindowSeconds(configured?: number | null): number {
+  if (configured == null || !Number.isFinite(configured) || configured <= 0) return SWEEP_REQUIRES_ACTION_SECONDS;
+  return Math.max(SWEEP_REQUIRES_ACTION_SECONDS, Math.floor(configured));
+}
 
 export function paymentIntentIsOldEnough(createdUnix: number, nowUnix: number): boolean {
   return nowUnix - createdUnix >= SWEEP_MARGIN_SECONDS;
@@ -10,10 +30,18 @@ export function paymentIntentIsOldEnough(createdUnix: number, nowUnix: number): 
 
 /**
  * A succeeded PaymentIntent is a normal pay-between outcome, not an error.
- * A PaymentIntent inside the 30-minute margin is left alone even when the order is older.
+ * requires_action waits at least six hours. Any other status uses the 60-minute margin.
  */
-export function sweepPaymentIntent(status: string, createdUnix: number, nowUnix: number): SweepAction {
-  if (!paymentIntentIsOldEnough(createdUnix, nowUnix)) return "too_new";
+export function sweepPaymentIntent(
+  status: string,
+  createdUnix: number,
+  nowUnix: number,
+  requiresActionSeconds?: number | null,
+): SweepAction {
+  const window = status === "requires_action"
+    ? requiresActionWindowSeconds(requiresActionSeconds)
+    : SWEEP_MARGIN_SECONDS;
+  if (nowUnix - createdUnix < window) return "too_new";
   if (status === "succeeded") return "leave_succeeded";
   if (status === "canceled") return "already_canceled";
   return "cancel";
@@ -22,4 +50,38 @@ export function sweepPaymentIntent(status: string, createdUnix: number, nowUnix:
 export function isUnknownPaymentIntent(error: unknown): boolean {
   const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
   return /resource_missing/i.test(text) || /no such payment_intent/i.test(text);
+}
+
+/** Cancel threw because the PaymentIntent succeeded between retrieve and cancel. */
+export function isSucceededDuringCancel(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  return /succeeded/i.test(text) && /cancel/i.test(text);
+}
+
+/** How long one pass takes when each order costs perOrderMs and calls run with a concurrency limit. */
+export function sweepPassBudgetMs(
+  batch = SWEEP_BATCH_LIMIT,
+  concurrency = SWEEP_STRIPE_CONCURRENCY,
+  perOrderMs = SWEEP_MEASURED_ORDER_MS,
+): number {
+  return Math.ceil(batch / concurrency) * perOrderMs;
+}
+
+export async function mapWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (limit < 1) throw new Error("sweep concurrency must be at least 1");
+  let next = 0;
+  const lanes = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: lanes }, async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      const item = items[index];
+      if (item === undefined) throw new Error("sweep worker missed an order");
+      await worker(item);
+    }
+  }));
 }

@@ -1,4 +1,12 @@
-import { isUnknownPaymentIntent, sweepPaymentIntent } from "../../../packages/utils/src/abandonedCart.ts";
+import {
+  isSucceededDuringCancel,
+  isUnknownPaymentIntent,
+  mapWithConcurrency,
+  requiresActionWindowSeconds,
+  SWEEP_BATCH_LIMIT,
+  SWEEP_STRIPE_CONCURRENCY,
+  sweepPaymentIntent,
+} from "../../../packages/utils/src/abandonedCart.ts";
 import { secretsEqual } from "../../../packages/utils/src/billing.ts";
 import { BackendErrorNotRecorded, recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
@@ -7,9 +15,10 @@ import { json } from "../_shared/cors.ts";
 // pg_cron calls run_abandoned_cart_sweep, which POSTs here. verify_jwt is false.
 // CART_SWEEP_SECRET authenticates the call. It is not in git.
 //
-// Age is the PaymentIntent created time, with a 30-minute margin. A succeeded
-// PaymentIntent is a normal outcome and is not logged. The order is marked
-// canceled only after Stripe says the PaymentIntent is canceled.
+// Age is the PaymentIntent created time, with a 60-minute margin. requires_action
+// waits at least six hours. A succeeded PaymentIntent, including one that
+// succeeds between retrieve and cancel, is a normal outcome and is not logged.
+// The order is marked canceled only through cancel_abandoned_retail_order.
 Deno.serve(async (req) => {
   if (!secretsEqual(req.headers.get("x-sweep-secret"), Deno.env.get("CART_SWEEP_SECRET"))) {
     return json({ ok: false, message: "Not authenticated" }, 401);
@@ -24,6 +33,7 @@ Deno.serve(async (req) => {
   let left = 0;
   let recordFailures = 0;
   const now = Math.floor(Date.now() / 1000);
+  const actionWindow = requiresActionWindowSeconds(Number(Deno.env.get("CART_SWEEP_REQUIRES_ACTION_SECONDS")));
 
   const note = async (message: string, context: Record<string, string>) => {
     try {
@@ -34,31 +44,55 @@ Deno.serve(async (req) => {
     }
   };
 
+  const park = async (orderId: string) => {
+    const parked = await adminClient.rpc("note_sweep_attempt", { p_order: orderId });
+    if (parked.error) await note(parked.error.message, { order_id: orderId, step: "park" });
+  };
+
   try {
     const listed = await adminClient.rpc("list_abandoned_retail_orders");
     if (listed.error) {
       await note(listed.error.message, { step: "list" });
     } else {
-      const rows = Array.isArray(listed.data) ? listed.data : [];
-      for (const row of rows) {
+      const rows = (Array.isArray(listed.data) ? listed.data : []).slice(0, SWEEP_BATCH_LIMIT);
+      await mapWithConcurrency(rows, SWEEP_STRIPE_CONCURRENCY, async (row) => {
         const orderId = typeof row?.order_id === "string" ? row.order_id : "";
         const paymentIntentId = typeof row?.payment_intent_id === "string" ? row.payment_intent_id : "";
-        if (!orderId || !paymentIntentId) continue;
+        if (!orderId) return;
+        if (!paymentIntentId) {
+          const confirmed = await adminClient.rpc("cancel_abandoned_retail_order", {
+            p_order: orderId,
+            p_intent: null,
+          });
+          if (confirmed.error) {
+            await note(confirmed.error.message, { order_id: orderId, step: "no_payment_intent" });
+            await park(orderId);
+            return;
+          }
+          if (confirmed.data === true) canceled += 1;
+          else left += 1;
+          return;
+        }
         try {
           const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
-          const action = sweepPaymentIntent(intent.status, intent.created, now);
+          const action = sweepPaymentIntent(intent.status, intent.created, now, actionWindow);
           if (action === "too_new" || action === "leave_succeeded") {
             left += 1;
-            continue;
+            return;
           }
           if (action === "cancel") {
             const result = await stripe.paymentIntents.cancel(paymentIntentId);
+            if (result.status === "succeeded") {
+              left += 1;
+              return;
+            }
             if (result.status !== "canceled") {
               await note(`cancel returned ${result.status}`, {
                 order_id: orderId,
                 payment_intent_id: paymentIntentId,
               });
-              continue;
+              await park(orderId);
+              return;
             }
           }
           const confirmed = await adminClient.rpc("cancel_abandoned_retail_order", {
@@ -67,22 +101,29 @@ Deno.serve(async (req) => {
           });
           if (confirmed.error) {
             await note(confirmed.error.message, { order_id: orderId, payment_intent_id: paymentIntentId });
-            continue;
+            await park(orderId);
+            return;
           }
           await adminClient.rpc("clear_unknown_sweep_intent", { p_intent: paymentIntentId });
           canceled += 1;
         } catch (error) {
+          if (isSucceededDuringCancel(error)) {
+            left += 1;
+            return;
+          }
           if (isUnknownPaymentIntent(error)) {
             const noted = await adminClient.rpc("note_unknown_sweep_intent", { p_intent: paymentIntentId });
             if (noted.error) await note(noted.error.message, { payment_intent_id: paymentIntentId });
-            continue;
+            await park(orderId);
+            return;
           }
           await note(error instanceof Error ? error.message : "cancel failed", {
             order_id: orderId,
             payment_intent_id: paymentIntentId,
           });
+          await park(orderId);
         }
-      }
+      });
     }
   } finally {
     const finished = await adminClient.rpc("finish_abandoned_cart_sweep", { p_owner: token });

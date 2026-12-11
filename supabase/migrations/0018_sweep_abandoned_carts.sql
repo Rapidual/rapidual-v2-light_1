@@ -1,7 +1,8 @@
 -- Cancels PaymentIntents left on pending_payment retail orders. Age is the
--- PaymentIntent created time, with a 30-minute margin, decided by
--- stripe-sweep-abandoned-carts. The order moves to canceled only after Stripe
--- says that PaymentIntent is canceled. A succeeded PaymentIntent is left alone.
+-- PaymentIntent created time, with a 60-minute margin. requires_action waits
+-- at least six hours. An order with no PaymentIntent is canceled directly
+-- once it is older than that margin. Unresolvable orders are parked with
+-- sweep_attempts and next_sweep_at so they do not fill the batch.
 --
 -- pg_cron calls public.run_abandoned_cart_sweep every 5 minutes. That command
 -- stores no URL and no secret. The URL and secret live in private.cart_sweep,
@@ -45,6 +46,14 @@ comment on table private.cart_sweep_run is
   'One heartbeat per sweep post. check_abandoned_cart_sweep raises when the latest row is stale or the pg_net response was not 2xx.';
 
 alter table private.cart_sweep_lease add column if not exists owner uuid;
+
+alter table public.retail_orders add column if not exists sweep_attempts integer not null default 0;
+alter table public.retail_orders add column if not exists next_sweep_at timestamptz;
+
+comment on column public.retail_orders.sweep_attempts is
+  'How many times the abandoned-cart sweep failed to resolve this order.';
+comment on column public.retail_orders.next_sweep_at is
+  'The order is skipped until this time. Null means it is due.';
 
 insert into private.cart_sweep_lease (id, locked_until)
 values (1, '-infinity')
@@ -94,8 +103,9 @@ begin
 end;
 $$;
 
--- Oldest pending orders that still have a PaymentIntent. At most 50.
--- The sweep decides age from the PaymentIntent created time, not created_at.
+-- Due pending orders, oldest first. At most 8, so one pass fits the pg_net timeout.
+-- Parked rows (next_sweep_at in the future) are skipped. An order with no
+-- PaymentIntent is included only after the 60-minute margin.
 create or replace function public.list_abandoned_retail_orders()
 returns jsonb
 language plpgsql
@@ -109,15 +119,20 @@ begin
   return coalesce((
     select jsonb_agg(jsonb_build_object(
       'order_id', q.id,
-      'payment_intent_id', q.stripe_payment_intent_id
-    ) order by q.created_at)
+      'payment_intent_id', q.stripe_payment_intent_id,
+      'created_at', q.created_at
+    ) order by q.next_sweep_at nulls first, q.created_at)
     from (
-      select o.id, o.stripe_payment_intent_id, o.created_at
+      select o.id, o.stripe_payment_intent_id, o.created_at, o.next_sweep_at
       from public.retail_orders o
       where o.status = 'pending_payment'
-        and o.stripe_payment_intent_id is not null
-      order by o.created_at
-      limit 50
+        and (o.next_sweep_at is null or o.next_sweep_at <= now())
+        and (
+          o.stripe_payment_intent_id is not null
+          or o.created_at <= now() - interval '60 minutes'
+        )
+      order by o.next_sweep_at nulls first, o.created_at
+      limit 8
     ) q
   ), '[]'::jsonb);
 end;
@@ -128,6 +143,11 @@ returns trigger
 language plpgsql
 as $$
 begin
+  if tg_op = 'UPDATE'
+     and old.status = 'canceled'
+     and new.status is distinct from 'canceled' then
+    raise exception 'canceled retail orders stay canceled' using errcode = '42501';
+  end if;
   if tg_op = 'UPDATE'
      and new.status = 'canceled'
      and old.status is distinct from 'canceled'
@@ -149,13 +169,18 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_intent text := nullif(btrim(coalesce(p_intent, '')), '');
+  v_ok boolean := false;
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'abandoned cart sweep is service-role only' using errcode = '42501';
   end if;
   if exists (
     select 1 from public.retail_orders
-    where id = p_order and status = 'canceled' and stripe_payment_intent_id = p_intent
+    where id = p_order
+      and status = 'canceled'
+      and stripe_payment_intent_id is not distinct from v_intent
   ) then
     return true;
   end if;
@@ -164,12 +189,69 @@ begin
     set status = 'canceled'
     where id = p_order
       and status = 'pending_payment'
-      and stripe_payment_intent_id = p_intent;
-  return found;
+      and stripe_payment_intent_id is not distinct from v_intent;
+  v_ok := found;
+  perform set_config('app.abandon_retail_order', 'off', true);
+  return v_ok;
+exception
+  when others then
+    perform set_config('app.abandon_retail_order', 'off', true);
+    raise;
 end;
 $$;
 
-create or replace function public.note_unknown_sweep_intent(p_intent text)
+drop function if exists public.note_unknown_sweep_intent(text);
+
+create or replace function public.note_unknown_sweep_intent(p_intent text, p_state text default 'unknown')
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_intent text := left(btrim(coalesce(p_intent, '')), 255);
+  v_state text := left(btrim(coalesce(p_state, 'unknown')), 80);
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'abandoned cart sweep is service-role only' using errcode = '42501';
+  end if;
+  if v_intent = '' then
+    return;
+  end if;
+  if v_state = '' then
+    v_state := 'unknown';
+  end if;
+  if exists (
+    select 1 from private.backend_errors
+    where intent_id = v_intent
+      and source = 'stripe-sweep-abandoned-carts'
+      and acknowledged_at is null
+  ) then
+    return;
+  end if;
+  -- An acknowledged row stays quiet until the state changes.
+  if exists (
+    select 1 from private.backend_errors
+    where intent_id = v_intent
+      and source = 'stripe-sweep-abandoned-carts'
+      and acknowledged_at is not null
+      and context->>'state' = v_state
+  ) then
+    return;
+  end if;
+  insert into private.backend_errors (source, message, intent_id, context)
+  values (
+    'stripe-sweep-abandoned-carts',
+    'unknown payment intent',
+    v_intent,
+    jsonb_build_object('state', v_state)
+  )
+  on conflict (intent_id) where source = 'stripe-sweep-abandoned-carts' and acknowledged_at is null
+  do nothing;
+end;
+$$;
+
+create or replace function public.note_sweep_attempt(p_order uuid)
 returns void
 language plpgsql
 security definer
@@ -179,18 +261,11 @@ begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'abandoned cart sweep is service-role only' using errcode = '42501';
   end if;
-  if p_intent is null or btrim(p_intent) = '' then
-    return;
-  end if;
-  insert into private.backend_errors (source, message, intent_id, context)
-  values (
-    'stripe-sweep-abandoned-carts',
-    'unknown payment intent',
-    left(btrim(p_intent), 255),
-    '{}'::jsonb
-  )
-  on conflict (intent_id) where source = 'stripe-sweep-abandoned-carts' and acknowledged_at is null
-  do nothing;
+  update public.retail_orders
+    set sweep_attempts = sweep_attempts + 1,
+        next_sweep_at = now() + (interval '15 minutes' * power(2, least(sweep_attempts, 6)))
+    where id = p_order
+      and status = 'pending_payment';
 end;
 $$;
 
@@ -262,7 +337,7 @@ begin
       'Content-Type', 'application/json',
       'x-sweep-secret', v_secret
     ),
-    timeout_milliseconds := 5000
+    timeout_milliseconds := 15000
   )
   into v_request_id;
 
@@ -281,6 +356,7 @@ declare
   v_at timestamptz;
   v_req bigint;
   v_status integer;
+  v_timed_out boolean;
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'abandoned cart sweep is service-role only' using errcode = '42501';
@@ -302,9 +378,12 @@ begin
   end if;
 
   if v_req is not null then
-    select r.status_code into v_status
+    select r.status_code, r.timed_out into v_status, v_timed_out
     from net._http_response r
     where r.id = v_req;
+    if coalesce(v_timed_out, false) then
+      raise exception 'abandoned cart sweep pg_net response timed out' using errcode = 'P0001';
+    end if;
     if v_status is not null and (v_status < 200 or v_status >= 300) then
       raise exception 'abandoned cart sweep pg_net response was %', v_status using errcode = 'P0001';
     end if;
@@ -318,7 +397,8 @@ revoke all on function public.finish_abandoned_cart_sweep(uuid) from public, ano
 revoke all on function public.list_abandoned_retail_orders() from public, anon, authenticated;
 revoke all on function public.run_abandoned_cart_sweep() from public, anon, authenticated;
 revoke all on function public.cancel_abandoned_retail_order(uuid, text) from public, anon, authenticated;
-revoke all on function public.note_unknown_sweep_intent(text) from public, anon, authenticated;
+revoke all on function public.note_unknown_sweep_intent(text, text) from public, anon, authenticated;
+revoke all on function public.note_sweep_attempt(uuid) from public, anon, authenticated;
 revoke all on function public.clear_unknown_sweep_intent(text) from public, anon, authenticated;
 revoke all on function public.check_abandoned_cart_sweep() from public, anon, authenticated;
 grant execute on function public.begin_abandoned_cart_sweep() to service_role;
@@ -326,19 +406,18 @@ grant execute on function public.finish_abandoned_cart_sweep(uuid) to service_ro
 grant execute on function public.list_abandoned_retail_orders() to service_role;
 grant execute on function public.run_abandoned_cart_sweep() to service_role;
 grant execute on function public.cancel_abandoned_retail_order(uuid, text) to service_role;
-grant execute on function public.note_unknown_sweep_intent(text) to service_role;
+grant execute on function public.note_unknown_sweep_intent(text, text) to service_role;
+grant execute on function public.note_sweep_attempt(uuid) to service_role;
 grant execute on function public.clear_unknown_sweep_intent(text) to service_role;
 grant execute on function public.check_abandoned_cart_sweep() to service_role;
 
+-- The predicate is the stable part of list_abandoned_retail_orders: every
+-- listed row has status pending_payment. next_sweep_at <= now() cannot be
+-- indexed. Null, drv:, and UUID attempt ids are all pending_payment rows.
 drop index if exists public.retail_orders_abandoned_pending_idx;
 create index retail_orders_abandoned_pending_idx
-  on public.retail_orders (created_at)
-  where status = 'pending_payment'
-    and (
-      checkout_attempt_id is null
-      or checkout_attempt_id like 'drv:%'
-      or checkout_attempt_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
-    );
+  on public.retail_orders (next_sweep_at, created_at)
+  where status = 'pending_payment';
 
 do $$
 begin
@@ -369,5 +448,23 @@ begin
   exception
     when others then
       raise warning 'abandoned cart sweep was not scheduled: %', sqlerrm;
+  end;
+  begin
+    perform cron.unschedule(jobid)
+    from cron.job
+    where jobname = 'check-abandoned-cart-sweep';
+  exception
+    when others then
+      null;
+  end;
+  begin
+    perform cron.schedule(
+      'check-abandoned-cart-sweep',
+      '*/5 * * * *',
+      'select public.check_abandoned_cart_sweep()'
+    );
+  exception
+    when others then
+      raise warning 'abandoned cart sweep health check was not scheduled: %', sqlerrm;
   end;
 end $$;

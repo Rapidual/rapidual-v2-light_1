@@ -30,7 +30,7 @@ Roll back the function first. Then roll back 0014 if the new columns must go. Le
 
 ## Abandoned cart sweep (0018)
 
-Deploy in this order: `0013`, then `0014`, then the cart function for build 7, then `0018`, then `stripe-sweep-abandoned-carts` with `verify_jwt = false` and `CART_SWEEP_SECRET`. Insert the `private.cart_sweep` row last. The cron command has no URL and no secret. The sweep uses the PaymentIntent `created` time and a 30-minute margin, not the order age.
+Deploy in this order: `0013`, then `0014`, then the cart function for build 7, then `0018`, then `stripe-sweep-abandoned-carts` with `verify_jwt = false` and `CART_SWEEP_SECRET`. Insert the `private.cart_sweep` row last. The cron command has no URL and no secret. The sweep uses the PaymentIntent `created` time and a 60-minute margin, not the order age. A `requires_action` PaymentIntent waits at least six hours (`CART_SWEEP_REQUIRES_ACTION_SECONDS` can only make that longer). `check-abandoned-cart-sweep` runs `check_abandoned_cart_sweep` every 5 minutes and raises when the heartbeat is stale, the pg_net call timed out, or the response was not 2xx.
 
 ```sql
 insert into private.cart_sweep (id, function_url, secret)
@@ -41,4 +41,6 @@ values (
 );
 ```
 
-Set the same secret as `CART_SWEEP_SECRET` on the function. A second run while the lease is held does nothing. A succeeded PaymentIntent is left alone. The order is marked canceled only after Stripe says the PaymentIntent is canceled. `check_abandoned_cart_sweep` raises when the heartbeat is stale or the last `net._http_response` was not 2xx.
+Set the same secret as `CART_SWEEP_SECRET` on the function. A second run while the lease is held does nothing. A succeeded PaymentIntent is left alone, including one that succeeds between retrieve and cancel. The order is marked canceled only through `cancel_abandoned_retail_order`. An order with no PaymentIntent is canceled by that same RPC once it is older than 60 minutes. Unresolvable orders are parked on `next_sweep_at` so they do not block a newer one. An acknowledged unknown PaymentIntent stays acknowledged until its state changes.
+
+A `payment_intent.succeeded` for a canceled retail order records a mismatch and refunds the charge in full. The Stripe idempotency key is `refund-canceled:<payment_intent_id>`, so a racing delivery refunds it once.

@@ -4,7 +4,7 @@ import {
   chargeRejectWasRecorded,
   type ChargeRejectInput,
 } from "../../../packages/utils/src/chargeReject.ts";
-import { classifySucceededCharge } from "../../../packages/utils/src/webhookMismatch.ts";
+import { classifySucceededCharge, refundCanceledRetailCharge, shouldRefundCanceledRetail } from "../../../packages/utils/src/webhookMismatch.ts";
 import {
   MigrationNotAppliedError,
   isRetryableQueryError,
@@ -219,7 +219,7 @@ async function settle(
       : null;
   const classified = classifySucceededCharge({ kind, orderId, view, expected });
   if (classified.action === "mismatch") {
-    return rejectCharge(
+    const rejected = await rejectCharge(
       eventId,
       "payment_intent.succeeded",
       view,
@@ -228,6 +228,21 @@ async function settle(
       classified.reason ?? "Charge rejected",
       classified.expectedAmountCents,
     );
+    if (rejected.outcome === "mismatch" && shouldRefundCanceledRetail(classified.kind, classified.reason)) {
+      try {
+        await refundCanceledRetailCharge(
+          (idempotencyKey) => stripe.refunds.create(
+            { payment_intent: view.id },
+            { idempotencyKey },
+          ),
+          view.id,
+        );
+      } catch (error) {
+        console.error("canceled retail refund failed", view.id, error);
+        return { ok: false, retry: true };
+      }
+    }
+    return rejected;
   }
   if (classified.action === "already_settled") return { ok: true, outcome: "settled" };
 

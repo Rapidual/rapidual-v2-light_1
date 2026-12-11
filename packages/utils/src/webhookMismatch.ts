@@ -78,3 +78,23 @@ function fromDecision(
     expectedAmountCents: expected?.expectedAmountCents ?? null,
   };
 }
+
+/** Stripe idempotency key for the one full refund of a charge on a canceled retail order. */
+export function canceledRetailRefundKey(paymentIntentId: string): string {
+  return `refund-canceled:${paymentIntentId}`;
+}
+
+export function shouldRefundCanceledRetail(kind: string, reason: string | null): boolean {
+  return kind === "cart" && reason === "Retail order is canceled" && reason.length > 0;
+}
+
+/**
+ * One full refund. A second call with the same PaymentIntent uses the same
+ * Stripe idempotency key, so a racing webhook does not refund twice.
+ */
+export async function refundCanceledRetailCharge(
+  createRefund: (idempotencyKey: string) => Promise<{ id: string }>,
+  paymentIntentId: string,
+): Promise<{ id: string }> {
+  return createRefund(canceledRetailRefundKey(paymentIntentId));
+}
