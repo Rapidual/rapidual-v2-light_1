@@ -491,14 +491,26 @@ def self_check() -> None:
     )
     if bad_sha.returncode == 0 or "does not resolve" not in bad_sha.stderr or "empty" in bad_sha.stderr:
         raise SystemExit(f"bad sha wording: {bad_sha.stderr!r}")
+    # A base whose migration blobs match this tree. The pre-restack #37 commit
+    # 0b77118 still has the old 0006/0008/0009 blobs, so the freeze check refuses it.
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if head.returncode != 0 or not head.stdout.strip():
+        raise SystemExit(f"HEAD does not resolve: {head.stderr!r}")
+    head_sha = head.stdout.strip()
     base_only = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve().parent / "apply_migs.py"), "--mode", "pr", "--base", "0b771182b076136d469a82c01b1965593f425e26"],
+        [sys.executable, str(Path(__file__).resolve().parent / "apply_migs.py"), "--mode", "pr", "--base", head_sha],
         cwd=ROOT,
         env=env,
         capture_output=True,
         text=True,
     )
-    if base_only.returncode != 0 or "0b771182b076136d469a82c01b1965593f425e26" not in base_only.stdout:
+    if base_only.returncode != 0 or head_sha not in base_only.stdout:
         raise SystemExit(f"--base alone failed: {base_only.returncode} {base_only.stderr!r} {base_only.stdout!r}")
     print("G17 ok")
 
