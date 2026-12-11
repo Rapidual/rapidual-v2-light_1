@@ -114,3 +114,15 @@ select status_code from net._http_response order by created desc limit 1;
 ```
 
 A malformed or duplicate line in the retired file, a malformed migration filename, or two files with the same numeric prefix exits 1 with one line. It does not print a traceback.
+
+### Rollbacks for 0015, 0016, and 0017
+
+These files undo only what that migration added. They are not applied by `supabase db push`.
+
+| Rollback | How it runs | Data impact |
+| --- | --- | --- |
+| `supabase/rollbacks/0015_driver_tips.sql` | The file has its own `BEGIN`/`COMMIT`. Run it **without** `psql -1`. `python3 scripts/rollback-migration.py 0015` | Drops `driver_charged_tips` and the four earnings functions. Does not drop `orders.tip_charged_at` (0009 owns it) and does not replace `protect_order_payment_fields`. No rows are destroyed. Backfilled `tip_charged_at` values stay. |
+| `supabase/rollbacks/0016_laundry_payment_ledger.sql` | No transaction of its own. Run it under `psql -1`. `python3 scripts/rollback-migration.py 0016` | Drops `payments.failure_reason`, `payments.finished_at`, and `orders.laundry_retry_leased_until`. Refuses, and drops nothing, when any of those columns holds a non-null value. `--force-data-loss` is the override. Restores the 0009 laundry claim functions. Leaves `private.backend_errors` (0013). |
+| `supabase/rollbacks/0017_push_outbox.sql` | No transaction of its own. Run it under `psql -1`. `python3 scripts/rollback-migration.py 0017` | Drops the six `push_dispatches` retry columns and `push_dispatches_retry_idx`. Refuses when `attempt_count` is not 0 or any of the new texts or timestamps is set. `--force-data-loss` is the override. `flush-push-queue` returns to every 15 minutes. `push-dead-letters` is unscheduled. The `push_dispatches` table stays. |
+
+`scripts/rollback-roundtrip.py` applies 0013–0018 on a scratch database, refuses 0016 and 0017 while a marker row exists, rolls 0018 back with that migration's own script, puts back the 0014 abandoned-cart index that script does not restore, then rolls 0017, 0016, and 0015. The catalog must match the pre-0015 snapshot. Re-applying 0015–0018 must match the post-0018 snapshot.
