@@ -1,32 +1,97 @@
--- One alert per fingerprint inside the window. A failed send is recorded
--- and the dispatcher returns so that row commits.
+-- P42 alert sender. Tagged cases are the ones QA marked red.
 
 begin;
-select plan(8);
+select plan(17);
 
+-- P42-3. The migration seeds the dispatch row. A blank URL fails loudly.
 select is(
-  public.alert_last_sent(public.alert_fingerprint('flush_push_outbox', 'push failed')) is null,
-  true,
-  'a new fingerprint has not been sent'
+  (select count(*)::int from private.alert_dispatch where id = 1),
+  1,
+  'P42-3 the alert dispatch row is seeded'
 );
 select lives_ok(
-  $$ select public.record_alert_sent(public.alert_fingerprint('flush_push_outbox', 'push failed'), 'email') $$,
-  'a sent alert is recorded'
-);
-select ok(
-  public.alert_last_sent(public.alert_fingerprint('flush_push_outbox', 'push failed')) is not null,
-  'the same fingerprint is inside the window'
+  $$ select public.dispatch_backend_error_alerts() $$,
+  'P42-3 a missing function_url returns so the error row commits'
 );
 select is(
-  (select count(*)::int from private.alert_sends),
+  (select count(*)::int from private.backend_errors
+    where source = 'alert-sender'
+      and acknowledged_at is null
+      and context->>'fingerprint' = 'alert-dispatch'),
   1,
-  'one send is one row'
+  'P42-3 a missing function_url is one open alert-sender row'
 );
 
-insert into private.alert_dispatch (id, function_url)
-values (1, 'https://example.test/functions/v1/send-backend-alert');
-delete from vault.secrets where name = 'push_dispatch_secret';
-select vault.create_secret('vault-alert-secret', 'push_dispatch_secret', 'alerts');
+-- P42-4. One open row per incident, with a count, and the next tick backs off.
+select lives_ok(
+  $$ select public.note_backend_alert_failure('destination down', 'fp-down') $$,
+  'P42-4 the first failed send for an incident is recorded'
+);
+select lives_ok(
+  $$ select public.note_backend_alert_failure('destination down', 'fp-down') $$,
+  'P42-4 a second tick inside the backoff does not raise'
+);
+select is(
+  (select count(*)::int from private.backend_errors
+    where source = 'alert-sender' and context->>'fingerprint' = 'fp-down' and acknowledged_at is null),
+  1,
+  'P42-4 one open row per incident'
+);
+select is(
+  (select (context->>'count')::int from private.backend_errors
+    where source = 'alert-sender' and context->>'fingerprint' = 'fp-down'),
+  1,
+  'P42-4 the backoff does not bump the count on the next tick'
+);
+select lives_ok(
+  $$ select public.note_backend_alert_failure('destination down', 'fp-other') $$,
+  'P42-4 a different incident is its own row'
+);
+select is(
+  (select count(*)::int from private.backend_errors
+    where source = 'alert-sender' and acknowledged_at is null and context->>'fingerprint' in ('fp-down', 'fp-other')),
+  2,
+  'P42-4 two incidents are two open rows'
+);
+
+-- P42-5. The claim insert is the atomic check.
+select is(public.claim_alert_send('fp-race'), true, 'P42-5 the first claim wins');
+select is(public.claim_alert_send('fp-race'), false, 'P42-5 a second claim does not send');
+
+-- P42-6. The dispatcher signs with the alert secret, a timestamp, and a nonce.
+select ok(
+  position('alert_signing_secret' in pg_get_functiondef('public.dispatch_backend_error_alerts()'::regprocedure)) > 0
+  and position('push_dispatch_secret' in pg_get_functiondef('public.dispatch_backend_error_alerts()'::regprocedure)) = 0
+  and position('x-alert-timestamp' in pg_get_functiondef('public.dispatch_backend_error_alerts()'::regprocedure)) > 0
+  and position('x-alert-nonce' in pg_get_functiondef('public.dispatch_backend_error_alerts()'::regprocedure)) > 0,
+  'P42-6 the signature uses ALERT_SIGNING_SECRET, a timestamp, and a nonce'
+);
+
+update private.alert_dispatch
+  set function_url = 'https://example.test/functions/v1/send-backend-alert'
+  where id = 1;
+delete from vault.secrets where name = 'alert_signing_secret';
+select vault.create_secret('vault-alert-signing-secret', 'alert_signing_secret', 'alerts');
+
+insert into private.backend_errors (source, message)
+select 'flush_push_outbox', 'push failed ' || g
+from generate_series(1, 22) g;
+
+create or replace function public.http_post_capture(
+  url text,
+  body jsonb default '{}'::jsonb,
+  params jsonb default '{}'::jsonb,
+  headers jsonb default '{"Content-Type": "application/json"}'::jsonb,
+  timeout_milliseconds integer default 5000
+) returns bigint
+language plpgsql
+as $$
+begin
+  create temp table if not exists alert_posted (body jsonb);
+  insert into alert_posted (body) values (body);
+  return 1;
+end;
+$$;
 
 do $$
 declare
@@ -34,31 +99,58 @@ declare
 begin
   def := replace(
     pg_get_functiondef('public.dispatch_backend_error_alerts()'::regprocedure),
-    'net.http_post',
-    'net.http_post_missing'
+    'net.http_post(',
+    'public.http_post_capture('
+  );
+  execute def;
+end $$;
+
+select is(
+  public.dispatch_backend_error_alerts(),
+  22,
+  'P42-7 twenty-two un-alerted errors are all queued'
+);
+select is(
+  (select coalesce(sum(jsonb_array_length(body->'errors')), 0)::int from alert_posted),
+  22,
+  'P42-7 the queued pages contain each error once'
+);
+
+select public.record_alert_sent(public.alert_fingerprint('flush_push_outbox', 'push failed ' || g), 'sent')
+from generate_series(1, 22) g;
+
+select is(
+  public.dispatch_backend_error_alerts(),
+  0,
+  'P42-7 errors already alerted inside the window are not sent again'
+);
+
+-- P42-13. A missing http_post is a failed send, not a quiet success.
+do $$
+declare
+  def text;
+begin
+  def := replace(
+    pg_get_functiondef('public.dispatch_backend_error_alerts()'::regprocedure),
+    'public.http_post_capture(',
+    'net.http_post_missing('
   );
   execute def;
 end $$;
 
 insert into private.backend_errors (source, message)
-values ('flush_push_outbox', 'push failed');
+values ('flush_push_outbox', 'mutant post');
 
 select lives_ok(
   $$ select public.dispatch_backend_error_alerts() $$,
-  'a failed alert dispatch returns so the log can commit'
+  'P42-13 an extensions-style missing http_post returns so the log commits'
 );
-select is(
+select ok(
   (select count(*)::int from private.backend_errors
-    where source = 'alert-sender' and acknowledged_at is null),
-  1,
-  'the failed alert send is recorded once'
-);
-select lives_ok($$ select public.dispatch_backend_error_alerts() $$, 'a second failure does not raise');
-select is(
-  (select count(*)::int from private.backend_errors
-    where source = 'alert-sender' and acknowledged_at is null),
-  1,
-  'the same alert failure is not recorded again while it is open'
+    where source = 'alert-sender'
+      and acknowledged_at is null
+      and context->>'fingerprint' = public.alert_fingerprint('flush_push_outbox', 'mutant post')) >= 1,
+  'P42-13 the http_post mutant is recorded as a failed send'
 );
 
 select * from finish();

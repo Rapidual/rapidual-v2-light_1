@@ -8,10 +8,28 @@ export interface AlertIncident {
 
 export type AlertPlan =
   | { action: "skip"; reason: "none" | "deduped" }
-  | { action: "request"; destination: "sentry" | "email"; url: string; body: string }
+  | { action: "request"; destination: "sentry" | "email"; url: string; body: string; headers: Record<string, string> }
   | { action: "misconfigured"; message: string };
 
 const WINDOW_MS = 60 * 60 * 1000;
+export const ALERT_SIGNATURE_WINDOW_MS = 5 * 60 * 1000;
+export const ALERT_FETCH_TIMEOUT_MS = 5_000;
+
+export function unconfiguredAlertResult(): {
+  ok: true;
+  destination: "none";
+  configured: false;
+  message: "no destination is configured";
+  sent: 0;
+} {
+  return {
+    ok: true,
+    destination: "none",
+    configured: false,
+    message: "no destination is configured",
+    sent: 0,
+  };
+}
 
 export function readAlertDestination(env: Record<string, string | undefined>): AlertDestination {
   const raw = (env.ALERT_DESTINATION ?? "").trim().toLowerCase();
@@ -35,34 +53,48 @@ export function planAlert(input: {
   destination: AlertDestination;
   sentryDsn?: string;
   emailWebhook?: string;
+  emailWebhookToken?: string;
   incident: AlertIncident;
   lastSentAtMs?: number | null;
   nowMs?: number;
 }): AlertPlan {
+  const incident = {
+    ...input.incident,
+    message: redactAlertText(input.incident.message),
+    source: redactAlertText(input.incident.source),
+  };
   if (alertWithinWindow(input.lastSentAtMs ?? null, input.nowMs ?? Date.now())) {
     return { action: "skip", reason: "deduped" };
   }
   if (input.destination === "none") return { action: "skip", reason: "none" };
   if (input.destination === "sentry") {
-    const url = sentryEnvelopeUrl(input.sentryDsn ?? "");
+    const dsn = (input.sentryDsn ?? "").trim();
+    const url = sentryEnvelopeUrl(dsn);
     if (!url) return { action: "misconfigured", message: "SENTRY_DSN is not configured" };
     return {
       action: "request",
       destination: "sentry",
       url,
-      body: sentryEnvelope(input.incident),
+      body: sentryEnvelope(incident, dsn),
+      headers: { "Content-Type": "application/x-sentry-envelope" },
     };
   }
   const webhook = (input.emailWebhook ?? "").trim();
+  const token = (input.emailWebhookToken ?? "").trim();
   if (!webhook) return { action: "misconfigured", message: "ALERT_EMAIL_WEBHOOK_URL is not configured" };
+  if (!token) return { action: "misconfigured", message: "ALERT_EMAIL_WEBHOOK_TOKEN is not configured" };
   return {
     action: "request",
     destination: "email",
     url: webhook,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify({
-      source: input.incident.source,
-      message: input.incident.message,
-      fingerprint: input.incident.fingerprint,
+      source: incident.source,
+      message: incident.message,
+      fingerprint: incident.fingerprint,
     }),
   };
 }
@@ -74,9 +106,9 @@ export function sentryEnvelopeUrl(dsn: string): string | null {
   return `${protocol}://${host}/api/${project}/envelope/`;
 }
 
-function sentryEnvelope(incident: AlertIncident): string {
-  const eventId = incident.fingerprint.slice(0, 32);
-  const header = JSON.stringify({ event_id: eventId, sent_at: new Date().toISOString() });
+function sentryEnvelope(incident: AlertIncident, dsn: string): string {
+  const eventId = incident.fingerprint.replace(/[^a-f0-9]/gi, "").padEnd(32, "0").slice(0, 32);
+  const header = JSON.stringify({ event_id: eventId, dsn, sent_at: new Date().toISOString() });
   const item = JSON.stringify({ type: "event" });
   const payload = JSON.stringify({
     event_id: eventId,
@@ -85,4 +117,43 @@ function sentryEnvelope(incident: AlertIncident): string {
     level: "error",
   });
   return `${header}\n${item}\n${payload}`;
+}
+
+export async function alertRequestSignature(secret: string, timestamp: string, nonce: string, body: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signed = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${timestamp}.${nonce}.${body}`));
+  return [...new Uint8Array(signed)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function alertTimestampFresh(timestamp: string, nowMs: number, windowMs = ALERT_SIGNATURE_WINDOW_MS): boolean {
+  const seconds = Number(timestamp);
+  if (!Number.isFinite(seconds)) return false;
+  const at = seconds > 10_000_000_000 ? seconds : seconds * 1000;
+  return Math.abs(nowMs - at) <= windowMs;
+}
+
+export function alertSendFailure(error: unknown): "timeout" | "send_failed" {
+  if (!error || typeof error !== "object") return "send_failed";
+  const name = "name" in error && typeof error.name === "string" ? error.name : "";
+  if (name === "TimeoutError" || name === "AbortError") return "timeout";
+  const message = "message" in error && typeof error.message === "string" ? error.message : "";
+  if (/timeout|aborted/i.test(message)) return "timeout";
+  return "send_failed";
+}
+
+/** Applied again at send time. Stored rows are not trusted to be clean. */
+export function redactAlertText(value: string): string {
+  return value
+    .replace(/\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi, "Bearer [token]")
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[jwt]")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email]")
+    .replace(/\b(?:\d{4}[ -]){3}\d{4}\b/g, "[card]")
+    .replace(/\b\d{13,19}\b/g, "[card]")
+    .replace(/(?:\+\d{1,3}[\s.-]*)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}\b/g, "[phone]");
 }

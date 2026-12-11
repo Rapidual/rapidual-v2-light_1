@@ -25,6 +25,38 @@ create table if not exists private.alert_dispatch (
 alter table private.alert_dispatch enable row level security;
 revoke all on table private.alert_dispatch from public, anon, authenticated;
 
+insert into private.alert_dispatch (id, function_url)
+values (1, '')
+on conflict (id) do nothing;
+
+create table if not exists private.alert_claims (
+  fingerprint text primary key,
+  status text not null check (status in ('claimed', 'sent', 'failed')),
+  claimed_at timestamptz not null default pg_catalog.now(),
+  sent_at timestamptz
+);
+
+alter table private.alert_claims enable row level security;
+revoke all on table private.alert_claims from public, anon, authenticated;
+
+create table if not exists private.alert_nonces (
+  nonce text primary key,
+  seen_at timestamptz not null default pg_catalog.now()
+);
+
+alter table private.alert_nonces enable row level security;
+revoke all on table private.alert_nonces from public, anon, authenticated;
+
+create table if not exists private.alert_heartbeats (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default pg_catalog.now(),
+  destination text not null,
+  detail text not null
+);
+
+alter table private.alert_heartbeats enable row level security;
+revoke all on table private.alert_heartbeats from public, anon, authenticated;
+
 create or replace function public.alert_fingerprint(p_source text, p_message text)
 returns text
 language sql
@@ -71,31 +103,185 @@ begin
 end;
 $$;
 
-create or replace function public.note_backend_alert_failure(p_message text)
+drop function if exists public.note_backend_alert_failure(text);
+
+create or replace function public.redact_alert_text(p_text text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select regexp_replace(
+    regexp_replace(
+      regexp_replace(
+        regexp_replace(
+          regexp_replace(
+            regexp_replace(coalesce(p_text, ''),
+              '\mBearer\s+[A-Za-z0-9\-._~+/]+=*', 'Bearer [token]', 'gi'),
+            '\meyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\M', '[jwt]', 'g'),
+          '\m[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\M', '[email]', 'gi'),
+        '\m(?:[0-9]{4}[ -]){3}[0-9]{4}\M', '[card]', 'g'),
+      '\m[0-9]{13,19}\M', '[card]', 'g'),
+    '(?:\+[0-9]{1,3}[\s.-]*)?(?:\([0-9]{3}\)|[0-9]{3})[\s.-][0-9]{3}[\s.-][0-9]{4}\M', '[phone]', 'g'
+  );
+$$;
+
+create or replace function public.alert_signing_secret()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select decrypted_secret
+  from vault.decrypted_secrets
+  where name = 'alert_signing_secret'
+  limit 1;
+$$;
+
+create or replace function public.claim_alert_send(p_fingerprint text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_inserted text;
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'alerts are service-role only' using errcode = '42501';
+  end if;
+  delete from private.alert_claims
+  where fingerprint = p_fingerprint
+    and (status = 'failed' or claimed_at < pg_catalog.now() - interval '60 minutes');
+  insert into private.alert_claims (fingerprint, status)
+  values (pg_catalog.left(p_fingerprint, 80), 'claimed')
+  on conflict (fingerprint) do nothing
+  returning fingerprint into v_inserted;
+  return v_inserted is not null;
+end;
+$$;
+
+create or replace function public.mark_alert_claim(p_fingerprint text, p_status text)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-  if exists (
-    select 1 from private.backend_errors
-    where source = 'alert-sender'
-      and acknowledged_at is null
-  ) then
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'alerts are service-role only' using errcode = '42501';
+  end if;
+  if p_status not in ('sent', 'failed') then
+    raise exception 'invalid alert claim status' using errcode = '22023';
+  end if;
+  update private.alert_claims
+    set status = p_status,
+        sent_at = case when p_status = 'sent' then pg_catalog.now() else sent_at end
+    where fingerprint = p_fingerprint
+      and status = 'claimed';
+  if p_status = 'sent' then
+    perform public.record_alert_sent(p_fingerprint, 'sent');
+  end if;
+end;
+$$;
+
+create or replace function public.claim_alert_nonce(p_nonce text, p_timestamp timestamptz)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_inserted text;
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'alerts are service-role only' using errcode = '42501';
+  end if;
+  if p_nonce is null or pg_catalog.btrim(p_nonce) = '' then
+    return false;
+  end if;
+  if p_timestamp is null or p_timestamp < pg_catalog.now() - interval '5 minutes'
+     or p_timestamp > pg_catalog.now() + interval '1 minute' then
+    return false;
+  end if;
+  delete from private.alert_nonces where seen_at < pg_catalog.now() - interval '10 minutes';
+  insert into private.alert_nonces (nonce)
+  values (pg_catalog.left(p_nonce, 80))
+  on conflict (nonce) do nothing
+  returning nonce into v_inserted;
+  return v_inserted is not null;
+end;
+$$;
+
+create or replace function public.record_alert_heartbeat(p_destination text, p_detail text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'alerts are service-role only' using errcode = '42501';
+  end if;
+  insert into private.alert_heartbeats (destination, detail)
+  values (
+    pg_catalog.left(coalesce(p_destination, 'none'), 20),
+    pg_catalog.left(coalesce(p_detail, 'no destination is configured'), 200)
+  );
+end;
+$$;
+
+create or replace function public.note_backend_alert_failure(p_message text, p_fingerprint text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id bigint;
+  v_count integer;
+  v_seen timestamptz;
+  v_wait interval;
+begin
+  select id,
+         coalesce((context->>'count')::integer, 1),
+         coalesce((context->>'last_seen')::timestamptz, at)
+    into v_id, v_count, v_seen
+  from private.backend_errors
+  where source = 'alert-sender'
+    and acknowledged_at is null
+    and context->>'fingerprint' = p_fingerprint
+  order by id desc
+  limit 1;
+  if v_id is not null then
+    v_wait := make_interval(mins => case when v_count < 4 then v_count * 15 else 60 end);
+    if v_seen > pg_catalog.now() - v_wait then
+      return;
+    end if;
+    update private.backend_errors
+      set context = context || pg_catalog.jsonb_build_object(
+        'count', v_count + 1,
+        'last_seen', pg_catalog.now()
+      )
+      where id = v_id;
     return;
   end if;
   perform public.record_backend_error(
     'alert-sender',
     pg_catalog.left(coalesce(p_message, 'alert send failed'), 500),
     null,
-    '{}'::jsonb
+    pg_catalog.jsonb_build_object(
+      'fingerprint', pg_catalog.left(coalesce(p_fingerprint, ''), 80),
+      'count', 1,
+      'last_seen', pg_catalog.now()
+    )
   );
 end;
 $$;
 
--- Queues one signed request. A non-2xx from the previous request is recorded
--- and the function still returns, so cron commits the log.
+-- Pages every un-alerted fingerprint. A missing seed or a failed post is
+-- recorded and the function returns, so the health check can raise.
 create or replace function public.dispatch_backend_error_alerts()
 returns integer
 language plpgsql
@@ -109,16 +295,24 @@ declare
   v_status integer;
   v_timed_out boolean;
   v_secret text;
+  v_rows jsonb;
   v_body jsonb;
   v_signature text;
   v_request_id bigint;
   v_msg text;
+  v_ts text;
+  v_nonce text;
+  v_after bigint := 0;
+  v_page_max bigint;
+  v_count integer := 0;
+  v_fp text;
 begin
   select d.function_url, d.request_id, d.requested_at
     into v_url, v_prev, v_requested
   from private.alert_dispatch d
   where d.id = 1;
   if v_url is null or pg_catalog.btrim(v_url) = '' then
+    perform public.note_backend_alert_failure('alert_dispatch is not configured', 'alert-dispatch');
     return 0;
   end if;
 
@@ -130,76 +324,114 @@ begin
     order by r.created desc
     limit 1;
     if found and (coalesce(v_timed_out, false) or v_status is null or v_status < 200 or v_status >= 300) then
-      perform public.note_backend_alert_failure('alert destination returned ' || coalesce(v_status::text, 'timeout'));
+      perform public.note_backend_alert_failure(
+        'alert destination returned ' || coalesce(v_status::text, 'timeout'),
+        'alert-dispatch'
+      );
     elsif not found and v_requested is not null and v_requested <= pg_catalog.now() - interval '2 minutes' then
-      perform public.note_backend_alert_failure('alert destination timed out');
+      perform public.note_backend_alert_failure('alert destination timed out', 'alert-dispatch');
     end if;
     update private.alert_dispatch set request_id = null, requested_at = null where id = 1;
   end if;
 
-  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
-    'source', e.source,
-    'message', e.message,
-    'fingerprint', public.alert_fingerprint(e.source, e.message)
-  )), '[]'::jsonb)
-  into v_body
-  from (
-    select source, message
-    from private.backend_errors
-    where acknowledged_at is null
-      and source is distinct from 'alert-sender'
-    order by id
-    limit 20
-  ) e;
-
-  if v_body = '[]'::jsonb then
-    return 0;
-  end if;
-
-  v_secret := public.push_dispatch_secret();
+  v_secret := public.alert_signing_secret();
   if v_secret is null or pg_catalog.btrim(v_secret) = '' then
-    perform public.note_backend_alert_failure('push_dispatch_secret is not in vault');
+    perform public.note_backend_alert_failure('alert_signing_secret is not in vault', 'alert-dispatch');
     return 0;
   end if;
 
-  v_body := pg_catalog.jsonb_build_object('errors', v_body);
-  v_signature := encode(
-    extensions.hmac(convert_to(v_body::text, 'utf8'), convert_to(v_secret, 'utf8'), 'sha256'),
-    'hex'
-  );
+  loop
+    select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+      'id', e.id,
+      'source', public.redact_alert_text(e.source),
+      'message', public.redact_alert_text(e.message),
+      'fingerprint', e.fingerprint
+    ) order by e.id), '[]'::jsonb), max(e.id)
+    into v_rows, v_page_max
+    from (
+      select id, source, message, public.alert_fingerprint(source, message) as fingerprint
+      from private.backend_errors
+      where acknowledged_at is null
+        and source is distinct from 'alert-sender'
+        and id > v_after
+        and not exists (
+          select 1 from private.alert_sends s
+          where s.fingerprint = public.alert_fingerprint(private.backend_errors.source, private.backend_errors.message)
+            and s.sent_at > pg_catalog.now() - interval '60 minutes'
+        )
+      order by id
+      limit 20
+    ) e;
+    if v_rows is null or v_rows = '[]'::jsonb then
+      exit;
+    end if;
 
-  begin
-    select net.http_post(
-      url := v_url,
-      body := v_body,
-      headers := pg_catalog.jsonb_build_object(
-        'Content-Type', 'application/json',
-        'x-alert-signature', v_signature
+    v_body := pg_catalog.jsonb_build_object('errors', v_rows);
+    v_ts := floor(extract(epoch from pg_catalog.now()))::bigint::text;
+    v_nonce := gen_random_uuid()::text;
+    v_signature := encode(
+      extensions.hmac(
+        convert_to(v_ts || '.' || v_nonce || '.' || v_body::text, 'utf8'),
+        convert_to(v_secret, 'utf8'),
+        'sha256'
       ),
-      timeout_milliseconds := 5000
-    ) into v_request_id;
-    update private.alert_dispatch
-      set request_id = v_request_id, requested_at = pg_catalog.now()
-      where id = 1;
-    return 1;
-  exception
-    when others then
-      v_msg := pg_catalog.left(sqlerrm, 500);
-      perform public.note_backend_alert_failure(v_msg);
-      return 0;
-  end;
+      'hex'
+    );
+
+    begin
+      select net.http_post(
+        url := v_url,
+        body := v_body,
+        headers := pg_catalog.jsonb_build_object(
+          'Content-Type', 'application/json',
+          'x-alert-timestamp', v_ts,
+          'x-alert-nonce', v_nonce,
+          'x-alert-signature', v_signature
+        ),
+        timeout_milliseconds := 5000
+      ) into v_request_id;
+      update private.alert_dispatch
+        set request_id = v_request_id, requested_at = pg_catalog.now()
+        where id = 1;
+      v_count := v_count + pg_catalog.jsonb_array_length(v_rows);
+    exception
+      when others then
+        v_msg := pg_catalog.left(sqlerrm, 500);
+        for v_fp in
+          select value->>'fingerprint' from pg_catalog.jsonb_array_elements(v_rows)
+        loop
+          perform public.note_backend_alert_failure(v_msg, v_fp);
+        end loop;
+        return v_count;
+    end;
+    v_after := v_page_max;
+    exit when pg_catalog.jsonb_array_length(v_rows) < 20;
+  end loop;
+  return v_count;
 end;
 $$;
 
 revoke all on function public.alert_fingerprint(text, text) from public, anon, authenticated;
 revoke all on function public.alert_last_sent(text) from public, anon, authenticated;
 revoke all on function public.record_alert_sent(text, text) from public, anon, authenticated;
-revoke all on function public.note_backend_alert_failure(text) from public, anon, authenticated;
+revoke all on function public.note_backend_alert_failure(text, text) from public, anon, authenticated;
 revoke all on function public.dispatch_backend_error_alerts() from public, anon, authenticated;
+revoke all on function public.redact_alert_text(text) from public, anon, authenticated;
+revoke all on function public.alert_signing_secret() from public, anon, authenticated;
+revoke all on function public.claim_alert_send(text) from public, anon, authenticated;
+revoke all on function public.mark_alert_claim(text, text) from public, anon, authenticated;
+revoke all on function public.claim_alert_nonce(text, timestamptz) from public, anon, authenticated;
+revoke all on function public.record_alert_heartbeat(text, text) from public, anon, authenticated;
 grant execute on function public.alert_fingerprint(text, text) to service_role;
 grant execute on function public.alert_last_sent(text) to service_role;
 grant execute on function public.record_alert_sent(text, text) to service_role;
 grant execute on function public.dispatch_backend_error_alerts() to service_role;
+grant execute on function public.note_backend_alert_failure(text, text) to service_role;
+grant execute on function public.claim_alert_send(text) to service_role;
+grant execute on function public.mark_alert_claim(text, text) to service_role;
+grant execute on function public.claim_alert_nonce(text, timestamptz) to service_role;
+grant execute on function public.record_alert_heartbeat(text, text) to service_role;
+grant execute on function public.alert_signing_secret() to service_role;
 
 do $$
 begin

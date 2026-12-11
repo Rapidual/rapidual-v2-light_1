@@ -13,9 +13,19 @@ begin
 end $$;
 
 drop function if exists public.dispatch_backend_error_alerts();
+drop function if exists public.note_backend_alert_failure(text, text);
 drop function if exists public.note_backend_alert_failure(text);
+drop function if exists public.record_alert_heartbeat(text, text);
+drop function if exists public.claim_alert_nonce(text, timestamptz);
+drop function if exists public.mark_alert_claim(text, text);
+drop function if exists public.claim_alert_send(text);
+drop function if exists public.alert_signing_secret();
+drop function if exists public.redact_alert_text(text);
 drop function if exists public.record_alert_sent(text, text);
 drop function if exists public.alert_last_sent(text);
 drop function if exists public.alert_fingerprint(text, text);
+drop table if exists private.alert_heartbeats;
+drop table if exists private.alert_nonces;
+drop table if exists private.alert_claims;
 drop table if exists private.alert_dispatch;
 drop table if exists private.alert_sends;

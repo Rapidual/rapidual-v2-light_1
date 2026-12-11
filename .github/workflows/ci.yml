@@ -47,6 +47,8 @@ jobs:
           deno-version: v2.9.9
       - name: No Node globals in the edge graph
         run: python3 scripts/check-edge-globals.py
+      - name: Functions authenticate themselves
+        run: sh scripts/check-verify-jwt.sh
       - name: Push signature
         env:
           DENO_NO_PACKAGE_JSON: "1"
@@ -148,6 +150,8 @@ jobs:
         run: bash supabase/tests/race-sweep.sh
       - name: 3DS mark does not strand a settled order
         run: bash supabase/tests/race-mark.sh
+      - name: Alert claim race
+        run: bash supabase/tests/race-alert.sh
 
   # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
   e2e:

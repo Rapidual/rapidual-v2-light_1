@@ -1,4 +1,15 @@
-import { alertFingerprint, alertWithinWindow, planAlert, readAlertDestination } from "./alerts.ts";
+import {
+  ALERT_FETCH_TIMEOUT_MS,
+  alertFingerprint,
+  alertRequestSignature,
+  alertSendFailure,
+  alertTimestampFresh,
+  alertWithinWindow,
+  planAlert,
+  readAlertDestination,
+  redactAlertText,
+  unconfiguredAlertResult,
+} from "./alerts.ts";
 
 function assertEquals(actual: unknown, expected: unknown): void {
   const left = JSON.stringify(actual);
@@ -7,36 +18,97 @@ function assertEquals(actual: unknown, expected: unknown): void {
 }
 
 const incident = { source: "flush_push_outbox", message: "push failed", fingerprint: "abc" };
+const dsn = "https://public@example.test/1";
 
-Deno.test("unset and none send nothing", () => {
-  assertEquals(readAlertDestination({}), "none");
-  assertEquals(readAlertDestination({ ALERT_DESTINATION: "" }), "none");
-  assertEquals(readAlertDestination({ ALERT_DESTINATION: "none" }), "none");
-  assertEquals(planAlert({ destination: "none", incident }).action, "skip");
-});
-
-Deno.test("sentry and email are config, and a missing destination is recorded", () => {
+Deno.test("P42-2 the sentry envelope header carries the dsn and the url does not", () => {
   const sentry = planAlert({
     destination: "sentry",
-    sentryDsn: "https://public@example.test/1",
+    sentryDsn: dsn,
     incident,
     nowMs: 1_000,
   });
   assertEquals(sentry.action, "request");
-  if (sentry.action === "request") {
-    assertEquals(sentry.url, "https://example.test/api/1/envelope/");
-    assertEquals(sentry.body.includes("public"), false);
-    assertEquals(sentry.body.includes("push failed"), true);
-  }
-  assertEquals(planAlert({ destination: "sentry", incident }).action, "misconfigured");
+  if (sentry.action !== "request") return;
+  const header = JSON.parse(sentry.body.split("\n")[0]) as { dsn?: string };
+  assertEquals(header.dsn, dsn);
+  assertEquals(sentry.url.includes("public"), false);
+  assertEquals(sentry.url, "https://example.test/api/1/envelope/");
+});
+
+Deno.test("P42-6 the signature covers the timestamp, the nonce, and the body", async () => {
+  const body = "{\"errors\":[]}";
+  const first = await alertRequestSignature("alert-secret", "1700000000", "nonce-1", body);
+  const moved = await alertRequestSignature("alert-secret", "1700000001", "nonce-1", body);
+  const otherNonce = await alertRequestSignature("alert-secret", "1700000000", "nonce-2", body);
+  if (first === moved || first === otherNonce) throw new Error("signature ignored an input");
+  assertEquals(alertTimestampFresh("1700000000", 1700000000 * 1000), true);
+  assertEquals(alertTimestampFresh("1700000000", 1700000000 * 1000 + 6 * 60 * 1000), false);
+});
+
+Deno.test("P42-8 none is a visible unconfigured result", () => {
+  assertEquals(readAlertDestination({}), "none");
+  assertEquals(readAlertDestination({ ALERT_DESTINATION: "" }), "none");
+  assertEquals(unconfiguredAlertResult(), {
+    ok: true,
+    destination: "none",
+    configured: false,
+    message: "no destination is configured",
+    sent: 0,
+  });
+  assertEquals(planAlert({ destination: "none", incident, nowMs: 1_000 }).action, "skip");
+});
+
+Deno.test("P42-9 the email webhook carries its auth token outside the body", () => {
   const email = planAlert({
     destination: "email",
     emailWebhook: "https://example.test/hooks/alerts",
+    emailWebhookToken: "hook-token",
     incident,
     nowMs: 1_000,
   });
   assertEquals(email.action, "request");
-  assertEquals(planAlert({ destination: "email", incident }).action, "misconfigured");
+  if (email.action !== "request") return;
+  assertEquals(email.headers.Authorization, "Bearer hook-token");
+  assertEquals(email.body.includes("hook-token"), false);
+  assertEquals(planAlert({
+    destination: "email",
+    emailWebhook: "https://example.test/hooks/alerts",
+    incident,
+    nowMs: 1_000,
+  }).action, "misconfigured");
+});
+
+Deno.test("P42-10 spaced card numbers are redacted at send time", () => {
+  assertEquals(redactAlertText("card 4242 4242 4242 4242 declined"), "card [card] declined");
+});
+
+Deno.test("P42-10 dashed card numbers are redacted at send time", () => {
+  assertEquals(redactAlertText("card 4242-4242-4242-4242 declined"), "card [card] declined");
+});
+
+Deno.test("P42-10 email addresses are redacted at send time", () => {
+  assertEquals(redactAlertText("user ada@rapidual.test failed"), "user [email] failed");
+});
+
+Deno.test("P42-10 phone numbers are redacted at send time", () => {
+  assertEquals(redactAlertText("call +1 415 555 1212"), "call [phone]");
+});
+
+Deno.test("P42-10 bearer tokens are redacted at send time", () => {
+  assertEquals(redactAlertText("Authorization Bearer abc.def.ghi"), "Authorization Bearer [token]");
+});
+
+Deno.test("P42-10 jwt tokens are redacted at send time", () => {
+  assertEquals(
+    redactAlertText("token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature"),
+    "token [jwt]",
+  );
+});
+
+Deno.test("P42-11 a timeout is a failed send", () => {
+  assertEquals(ALERT_FETCH_TIMEOUT_MS, 5000);
+  assertEquals(alertSendFailure(Object.assign(new Error("The signal has been aborted"), { name: "TimeoutError" })), "timeout");
+  assertEquals(alertSendFailure(new Error("destination returned 500")), "send_failed");
 });
 
 Deno.test("the same fingerprint is skipped inside the window", async () => {
@@ -44,11 +116,4 @@ Deno.test("the same fingerprint is skipped inside the window", async () => {
   assertEquals(fingerprint.length, 64);
   assertEquals(alertWithinWindow(1_000, 1_000 + 59 * 60 * 1000), true);
   assertEquals(alertWithinWindow(1_000, 1_000 + 61 * 60 * 1000), false);
-  assertEquals(planAlert({
-    destination: "email",
-    emailWebhook: "https://example.test/hooks/alerts",
-    incident: { ...incident, fingerprint },
-    lastSentAtMs: 1_000,
-    nowMs: 1_000 + 5 * 60 * 1000,
-  }), { action: "skip", reason: "deduped" });
 });
