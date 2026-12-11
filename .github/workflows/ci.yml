@@ -129,25 +129,42 @@ jobs:
           version: 2.72.7
       - name: Start local database
         run: supabase db start
-      - name: Migration 0013 applies a second time
+      - name: Replay 0013 forward through head
         run: |
+          set -euo pipefail
           db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -1)
           test -n "$db"
-          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
-            < supabase/migrations/0013_stripe_charge_rejects.sql
-          # Re-running 0013 on a database that already has 0027 must leave the
-          # 0027 function bodies in place. Do not replay 0027 to hide a clobber.
+          # db start already applied every file. The applier refuses a lower
+          # version than the highest recorded one, so a lone re-apply of 0013
+          # is not a deploy. Replay 0013 and every later file, in order, and
+          # require the 0027 bodies at the end.
+          for f in supabase/migrations/*.sql; do
+            base=$(basename "$f")
+            ver=${base%%_*}
+            if [[ "$ver" < "0013" ]]; then
+              continue
+            fi
+            echo "replay $base"
+            docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$f"
+          done
           docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
             "do \$\$ begin
-               if position('seen_count' in pg_get_functiondef('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure)) = 0 then
-                 raise exception 're-applying 0013 undid record_stripe_mismatch';
+               if position('seen_count' in pg_get_functiondef('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure)) = 0
+                  or position('p_lease' in pg_get_functiondef('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure)) = 0
+                  or obj_description('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure, 'pg_proc') is distinct from '0027' then
+                 raise exception 'forward replay undid record_stripe_mismatch';
                end if;
-               if position('set acknowledged_at = now()' in pg_get_functiondef('public.requeue_stripe_event(text,text)'::regprocedure)) > 0 then
-                 raise exception 're-applying 0013 made requeue acknowledge the mismatch again';
+               if position('set acknowledged_at = now()' in pg_get_functiondef('public.requeue_stripe_event(text,text)'::regprocedure)) > 0
+                  or obj_description('public.requeue_stripe_event(text,text)'::regprocedure, 'pg_proc') is distinct from '0027' then
+                 raise exception 'forward replay made requeue acknowledge the mismatch again';
                end if;
                if position('p_outcome = ''settled''' in pg_get_functiondef('public.complete_stripe_event(text,uuid,text)'::regprocedure)) = 0
-                  or position('lease = p_lease' in pg_get_functiondef('public.complete_stripe_event(text,uuid,text)'::regprocedure)) = 0 then
-                 raise exception 're-applying 0013 undid complete_stripe_event';
+                  or position('lease = p_lease' in pg_get_functiondef('public.complete_stripe_event(text,uuid,text)'::regprocedure)) = 0
+                  or obj_description('public.complete_stripe_event(text,uuid,text)'::regprocedure, 'pg_proc') is distinct from '0027' then
+                 raise exception 'forward replay undid complete_stripe_event';
+               end if;
+               if to_regprocedure('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)') is not null then
+                 raise exception 'forward replay left the 11-arg record_stripe_mismatch';
                end if;
              end \$\$;"
       - name: Rollback copy matches

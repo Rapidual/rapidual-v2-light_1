@@ -276,3 +276,35 @@ $$;
 
 revoke all on function public.requeue_stripe_event(text, text) from public, anon, authenticated;
 grant execute on function public.requeue_stripe_event(text, text) to service_role;
+
+-- 0013 is frozen at its QA GO. This migration replaces its functions, then
+-- refuses to finish unless those replacements are the 0027 bodies.
+comment on function public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text, uuid) is
+  '0027';
+comment on function public.complete_stripe_event(text, uuid, text) is
+  '0027';
+comment on function public.requeue_stripe_event(text, text) is
+  '0027';
+
+do $assert_0027$
+declare
+  v_record text := pg_get_functiondef('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure);
+  v_complete text := pg_get_functiondef('public.complete_stripe_event(text,uuid,text)'::regprocedure);
+  v_requeue text := pg_get_functiondef('public.requeue_stripe_event(text,text)'::regprocedure);
+begin
+  if position('seen_count' in v_record) = 0
+     or position('p_lease' in v_record) = 0
+     or position('is distinct from ''processing''' in v_record) = 0
+     or position('p_outcome = ''settled''' in v_complete) = 0
+     or position('lease = p_lease' in v_complete) = 0
+     or position('acknowledged_at is null' in v_complete) = 0
+     or position('set acknowledged_at = now()' in v_requeue) > 0
+     or to_regprocedure('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)') is not null
+     or obj_description('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure, 'pg_proc') is distinct from '0027'
+     or obj_description('public.complete_stripe_event(text,uuid,text)'::regprocedure, 'pg_proc') is distinct from '0027'
+     or obj_description('public.requeue_stripe_event(text,text)'::regprocedure, 'pg_proc') is distinct from '0027'
+  then
+    raise exception '0027 mismatch functions are not version 0027';
+  end if;
+end
+$assert_0027$;
