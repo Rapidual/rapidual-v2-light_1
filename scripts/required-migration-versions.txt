@@ -1,13 +1,12 @@
 # Migration versions, contiguous from 0001.
 # A plain number is required: it must be recorded on the target or present
 # as a file in this checkout before any higher number is applied.
-# `NNNN reserved <why>` occupies that number but is not a gap. Gap checks
-# skip it. A pending file with a reserved number is refused. The commit that
-# adds the file removes `reserved` from this line. 0023 stays reserved until
-# the Shop hold-then-capture PR adds its file and un-reserves 0023 together.
-# 0025 is 0025_laundry_charge_followups.sql on #35. It is required. This
-# checkout does not contain that file. Only lower gaps block a pending file,
-# so 0025's absence does not block 0024.
+# `NNNN retired` keeps the number in the sequence and is not a gap. Gap
+# checks skip it forever. A file with that number is refused. A retired
+# number is never reused.
+# A new migration takes the next number at the end of this list, in the
+# same commit as its file. Once a higher number exists on hosted, a lower
+# number is not applied out of order.
 # How to add a version: docs/BACKEND.md.
 0001
 0002
@@ -31,6 +30,6 @@
 0020
 0021
 0022
-0023 reserved shop
+0023 retired
 0024
 0025

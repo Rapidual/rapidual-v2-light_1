@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from migration_order import duplicate_prefixes, list_migrations, refusal
+from migration_order import CatalogError, duplicate_prefixes, list_migrations, refusal
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -48,6 +48,14 @@ def versions_on_target() -> set[str]:
 
 
 def main() -> None:
+    try:
+        _apply()
+    except CatalogError as exc:
+        print(exc.message, file=sys.stderr)
+        sys.exit(1)
+
+
+def _apply() -> None:
     check_only = "--check-only" in sys.argv
     os.chdir(ROOT)
     try:

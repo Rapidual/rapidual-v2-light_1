@@ -128,13 +128,13 @@ jobs:
           grep -F "would apply 0015_driver_tips.sql" /tmp/apply-0015.out
           grep -F "0016" /tmp/apply-0015.out
           if grep -F "0023" /tmp/apply-0015.out; then
-            echo "reserved 0023 was treated as a gap" >&2
+            echo "retired 0023 was treated as a gap" >&2
             exit 1
           fi
-          # P40-1: record 0001-0022, leave reserved 0023 unrecorded, 0024 pending.
+          # Record 0001-0022. 0023 is retired and must not be recorded. 0024 is pending.
           RECORDED="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from migration_order import required_version_numbers; print(",".join(f"{n:04d}" for n in required_version_numbers() if n <= 22))')"
           case "$RECORDED" in
-            *0023*) echo "repro recorded reserved 0023" >&2; exit 1 ;;
+            *0023*) echo "repro recorded retired 0023" >&2; exit 1 ;;
           esac
           APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --check-only | tee /tmp/apply-0024.out
           grep -F "would apply 0024_live_charge_duplicates.sql" /tmp/apply-0024.out
