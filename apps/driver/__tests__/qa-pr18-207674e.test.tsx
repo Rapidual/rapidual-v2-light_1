@@ -100,6 +100,19 @@ describe("manifest with the real loadWashHq", () => {
     expect(v.getByTestId("route-miles-hidden")).toBeOnTheScreen();
     for (const id of ["done1", "act", "bare"]) expect(v.queryByTestId("stop-card-" + id)).toBeTruthy();
   });
+  it("an excluded stop is address-only, with no ETA and no pin", async () => {
+    mockRow.data = { lat: 33.745, lng: -117.867, address_line: "x" };
+    mockState.stops = [
+      ...stops(),
+      st("la", { seq: 4, lat: 34.05, lng: -118.25, address: "1 Synthetic Los Angeles Ave" }),
+    ];
+    const v = await render(<Manifest />);
+    await settle();
+    expect(v.getByTestId("stop-card-la")).toBeOnTheScreen();
+    expect(v.getAllByText("Outside service area - navigate by address").length).toBeGreaterThan(0);
+    expect(v.queryByText(/ETA/)).toBeNull();
+    expect(v.queryByTestId("pin-la")).toBeNull();
+  });
   it("B-250: an outside depot gets its own card through the real loader", async () => {
     mockRow.data = { lat: 34.05, lng: -118.25, address_line: "x" };
     const v = await render(<Manifest />);

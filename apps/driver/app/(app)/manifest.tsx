@@ -13,7 +13,7 @@ import { signOut } from "@/lib/auth";
 import { DeskBar } from "@/components/DeskBar";
 import { ManifestMap } from "@/components/map/ManifestMap";
 import { hasCoords } from "@/components/map/projection";
-import { UnverifiedLocation } from "@/components/UnverifiedLocation";
+import { OUTSIDE_SERVICE_AREA, UnverifiedLocation } from "@/components/UnverifiedLocation";
 import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
 import { useDriverPosition, setActiveRoutes, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
@@ -138,16 +138,21 @@ export default function Manifest() {
     return ordered;
   }, [day, stops]);
   const remaining = useMemo(() => planRemaining(manifest, liveFix), [manifest, liveFix]);
-  const finishIso = remaining
-    ? new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString()
-    : null;
-  const showMiles = day != null && day.depot != null;
+  const measuredMinutes = remaining?.durationMinutes;
+  const finishIso = measuredMinutes == null
+    ? null
+    : new Date(Date.now() + measuredMinutes * 60_000).toISOString();
+  const showMiles = day != null
+    && day.depot != null
+    && day.distanceMiles != null
+    && day.durationMinutes != null
+    && !day.depotLegsUnmeasured;
 
-  // Publish only a live fix or a midpoint of real stops. A missing coordinate is not a pin.
-  useDriverBroadcast(routeIds, driver ? {
+  // Publish a real fix or a midpoint of in-area stops. An unmeasured duration is not sent as 0.
+  useDriverBroadcast(routeIds, driver && measuredMinutes != null ? {
     lat: driver.lat,
     lng: driver.lng,
-    etaMinutes: remaining?.durationMinutes ?? 0,
+    etaMinutes: measuredMinutes,
     stage: stops.find((s) => s.status === "active")?.stage,
   } : null);
 
@@ -257,7 +262,7 @@ export default function Manifest() {
         </Card>
 
         <Text variant="heading" className="mt-6 mb-3">Route optimization</Text>
-        {showMiles && day ? <Card elevated>
+        {showMiles && day && day.distanceMiles != null ? <Card elevated>
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center">
               <Ionicons name="git-branch" size={18} color={colors.orange} />
@@ -269,6 +274,9 @@ export default function Manifest() {
               <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
             ) : null}
           </View>
+          {day.violations.some((v) => v.code === "outside_service_area") ? (
+            <Text variant="caption" className="mt-3">{OUTSIDE_SERVICE_AREA}</Text>
+          ) : null}
           {day.violations.some((v) => v.code === "window") ? (
             <Text variant="caption" className="mt-3">
               {day.violations.filter((v) => v.code === "window").map((v) => v.message).join(" · ")}
@@ -277,7 +285,7 @@ export default function Manifest() {
           <View className="flex-row mt-4">
             <View className="flex-1">
               <Text variant="caption">REMAINING</Text>
-              <Text variant="heading" className="mt-0.5">{remaining ? `${remaining.distanceMiles} mi` : "—"}</Text>
+              <Text variant="heading" className="mt-0.5">{remaining?.distanceMiles == null ? "—" : `${remaining.distanceMiles} mi`}</Text>
             </View>
             <View className="flex-1">
               <Text variant="caption">EST. FINISH</Text>
