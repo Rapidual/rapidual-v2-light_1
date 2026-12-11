@@ -57,7 +57,11 @@ create table if not exists private.alert_heartbeats (
 alter table private.alert_heartbeats enable row level security;
 revoke all on table private.alert_heartbeats from public, anon, authenticated;
 
-create or replace function public.alert_fingerprint(p_source text, p_message text)
+drop function if exists public.alert_fingerprint(text, text);
+
+-- p_generation is the reopen count for a stripe mismatch. A repeat of the same
+-- source and message still pages when seen_count changes. Other sources pass ''.
+create or replace function public.alert_fingerprint(p_source text, p_message text, p_generation text default '')
 returns text
 language sql
 immutable
@@ -65,7 +69,10 @@ set search_path = ''
 as $$
   select encode(
     extensions.digest(
-      convert_to(coalesce(p_source, '') || E'\n' || pg_catalog.left(coalesce(p_message, ''), 500), 'utf8'),
+      convert_to(
+        coalesce(p_source, '') || E'\n' || pg_catalog.left(coalesce(p_message, ''), 500) || E'\n' || coalesce(p_generation, ''),
+        'utf8'
+      ),
       'sha256'
     ),
     'hex'
@@ -349,14 +356,30 @@ begin
     ) order by e.id), '[]'::jsonb), max(e.id)
     into v_rows, v_page_max
     from (
-      select id, source, message, public.alert_fingerprint(source, message) as fingerprint
+      select id, source, message,
+        public.alert_fingerprint(
+          source,
+          message,
+          case
+            when source = 'stripe-webhook' then coalesce(to_jsonb(private.backend_errors) ->> 'seen_count', '')
+            else ''
+          end
+        ) as fingerprint
       from private.backend_errors
       where acknowledged_at is null
         and source is distinct from 'alert-sender'
         and id > v_after
         and not exists (
           select 1 from private.alert_sends s
-          where s.fingerprint = public.alert_fingerprint(private.backend_errors.source, private.backend_errors.message)
+          where s.fingerprint = public.alert_fingerprint(
+              private.backend_errors.source,
+              private.backend_errors.message,
+              case
+                when private.backend_errors.source = 'stripe-webhook'
+                  then coalesce(to_jsonb(private.backend_errors) ->> 'seen_count', '')
+                else ''
+              end
+            )
             and s.sent_at > pg_catalog.now() - interval '60 minutes'
         )
       order by id
@@ -411,7 +434,7 @@ begin
 end;
 $$;
 
-revoke all on function public.alert_fingerprint(text, text) from public, anon, authenticated;
+revoke all on function public.alert_fingerprint(text, text, text) from public, anon, authenticated;
 revoke all on function public.alert_last_sent(text) from public, anon, authenticated;
 revoke all on function public.record_alert_sent(text, text) from public, anon, authenticated;
 revoke all on function public.note_backend_alert_failure(text, text) from public, anon, authenticated;
@@ -422,7 +445,7 @@ revoke all on function public.claim_alert_send(text) from public, anon, authenti
 revoke all on function public.mark_alert_claim(text, text) from public, anon, authenticated;
 revoke all on function public.claim_alert_nonce(text, timestamptz) from public, anon, authenticated;
 revoke all on function public.record_alert_heartbeat(text, text) from public, anon, authenticated;
-grant execute on function public.alert_fingerprint(text, text) to service_role;
+grant execute on function public.alert_fingerprint(text, text, text) to service_role;
 grant execute on function public.alert_last_sent(text) to service_role;
 grant execute on function public.record_alert_sent(text, text) to service_role;
 grant execute on function public.dispatch_backend_error_alerts() to service_role;

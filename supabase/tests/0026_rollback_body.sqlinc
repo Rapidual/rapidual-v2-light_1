@@ -23,6 +23,7 @@ drop function if exists public.alert_signing_secret();
 drop function if exists public.redact_alert_text(text);
 drop function if exists public.record_alert_sent(text, text);
 drop function if exists public.alert_last_sent(text);
+drop function if exists public.alert_fingerprint(text, text, text);
 drop function if exists public.alert_fingerprint(text, text);
 drop table if exists private.alert_heartbeats;
 drop table if exists private.alert_nonces;
