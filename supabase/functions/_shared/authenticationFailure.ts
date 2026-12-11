@@ -1,5 +1,5 @@
 import { LAUNDRY_AUTHENTICATION_FAILURE } from "../../../packages/utils/src/laundryLedger.ts";
-import { recordBackendError } from "./backendErrors.ts";
+import { recordBackendError, recordBackendInfo } from "./backendErrors.ts";
 import { adminClient } from "./clients.ts";
 
 export type AuthenticationCancelResult = "canceled" | "succeeded" | "processing" | "open" | "failed";
@@ -66,7 +66,7 @@ export async function settleAuthenticationFailure(input: {
     return "retry";
   }
   if (prior.data?.failure_reason !== LAUNDRY_AUTHENTICATION_FAILURE) {
-    await recordBackendError(input.source, LAUNDRY_AUTHENTICATION_FAILURE, {
+    await recordBackendInfo(input.source, LAUNDRY_AUTHENTICATION_FAILURE, {
       orderId: input.orderId,
       intentId: input.intentId,
       code: LAUNDRY_AUTHENTICATION_FAILURE,

@@ -23,7 +23,7 @@ import {
   type StripeEventOutcome,
 } from "../../../packages/utils/src/stripeEvents.ts";
 import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
-import { cardSaveKeepsPaymentStatus, countedChargeNotice, isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE } from "../../../packages/utils/src/charges.ts";
+import { cardSaveKeepsPaymentStatus, countedChargeNotice, isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE, stripeUnavailable } from "../../../packages/utils/src/charges.ts";
 import { laundryCancelIdempotencyKey } from "../../../packages/utils/src/laundryLedger.ts";
 import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
@@ -454,15 +454,16 @@ async function cancelBagIntent(id: string): Promise<"canceled" | "succeeded" | "
     if (canceled.status === "canceled") return "canceled";
     if (canceled.status === "succeeded") return "succeeded";
     if (canceled.status === "processing") return "processing";
-  } catch {
-    // A success that landed during cancel is read below.
+  } catch (error) {
+    if (stripeUnavailable(error)) throw error;
   }
   try {
     const current = await stripe.paymentIntents.retrieve(id);
     if (current.status === "succeeded") return "succeeded";
     if (current.status === "canceled") return "canceled";
     if (current.status === "processing") return "processing";
-  } catch {
+  } catch (error) {
+    if (stripeUnavailable(error)) throw error;
     return "failed";
   }
   return "open";

@@ -642,6 +642,75 @@ export function sweepPaymentIntent(input: {
 }
 
 /** The retry cron body. sweepStuck must survive parsing or every sweep tick is a 400. */
+export type LaundryClientCode =
+  | "payment_in_progress"
+  | "previous_charge_open"
+  | "payment_provider_unavailable";
+
+const LAUNDRY_CLIENT_COPY: Record<LaundryClientCode, { message: string; retry_after: number }> = {
+  payment_in_progress: {
+    message: "A payment is already in progress. Try again in a moment.",
+    retry_after: 30,
+  },
+  previous_charge_open: {
+    message: "The previous charge is still open. Try again in a moment.",
+    retry_after: 30,
+  },
+  payment_provider_unavailable: {
+    message: "The card network is unavailable. Try again in a moment.",
+    retry_after: 30,
+  },
+};
+
+/** Stable body for the app when a retry cannot proceed. */
+export function laundryClientHold(code: LaundryClientCode): {
+  ok: false;
+  code: LaundryClientCode;
+  message: string;
+  retry_after: number;
+} {
+  return { ok: false, code, ...LAUNDRY_CLIENT_COPY[code] };
+}
+
+export function stripeHttpStatus(error: unknown): number | null {
+  if (!error || typeof error !== "object") return null;
+  const row = error as { statusCode?: unknown; status?: unknown };
+  if (typeof row.statusCode === "number") return row.statusCode;
+  if (typeof row.status === "number") return row.status;
+  return null;
+}
+
+/** Stripe 5xx and connection failures page. A failed bank step does not. */
+export function stripeUnavailable(error: unknown): boolean {
+  const status = stripeHttpStatus(error);
+  return status != null && status >= 500;
+}
+
+/**
+ * A PI that already failed 3DS is declined first. Only the customer's own
+ * retry then confirms a new PaymentIntent on-session. A cron tick does not
+ * open an off-session hold.
+ */
+export function confirmModeAfterAuthenticationFailure(input: {
+  failedAuthentication: boolean;
+  ownerRetry: boolean;
+}): "on_session" | "off_session" | "decline_only" {
+  if (!input.failedAuthentication) return "off_session";
+  if (!input.ownerRetry) return "decline_only";
+  return "on_session";
+}
+
+/** Cancel lost the race to a success. Finish that PaymentIntent once. */
+export async function payOrderIfCancelSucceeded(input: {
+  cancelResult: "canceled" | "succeeded" | "processing" | "open" | "failed";
+  finish: () => Promise<string | null>;
+}): Promise<"paid" | "pending" | "not_succeeded" | "finish_failed"> {
+  if (input.cancelResult === "processing") return "pending";
+  if (input.cancelResult !== "succeeded") return "not_succeeded";
+  const problem = await input.finish();
+  return problem ? "finish_failed" : "paid";
+}
+
 export function parseLaundryRetryBody(value: unknown): {
   orderId?: string;
   cardUpdated?: boolean;
