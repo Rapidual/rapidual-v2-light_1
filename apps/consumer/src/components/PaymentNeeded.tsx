@@ -70,7 +70,8 @@ export function PaymentNeededBanner({
       <Button
         testID="payment-update-card"
         title={busy ? "Updating card…" : "Update card"}
-        accessibilityLabel="Update card"
+        accessibilityLabel={busy ? "Updating card" : "Update card"}
+        accessibilityState={{ disabled: busy === true, busy: busy === true }}
         accessibilityRole="button"
         className="mt-3"
         style={{ minHeight: 44 }}

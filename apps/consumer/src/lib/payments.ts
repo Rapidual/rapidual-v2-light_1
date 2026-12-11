@@ -3,8 +3,8 @@ import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
 import { handleCardNextAction } from "@/lib/cardAuthentication";
 import {
   authenticateLaundryCharge,
+  classifyLaundryRetry,
   readInvokeJson,
-  secretFromRetryPayload,
   verifyResultFromEvent,
   VERIFY_COPY,
   type LaundryVerifyResult,
@@ -48,6 +48,7 @@ interface InvokeResult {
   /** The device could not reach the function. Tips must not be treated as paid. */
   network: boolean;
   message: string;
+  status?: number;
 }
 
 function backendMissing(error: { name?: string; context?: { status?: number } } | null, data: FnBody | null): boolean {
@@ -84,15 +85,17 @@ async function invokeFunction(name: string, body: Record<string, unknown>): Prom
     const parsed = await readInvokeJson(data, error);
     const payload = fnBodyFromRecord(parsed);
     const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
+    const status = typeof err?.context?.status === "number" ? err.context.status : undefined;
     const network = !!err && (err.name === "FunctionsFetchError" || err.name === "FunctionsRelayError");
+    const message = payload?.message ?? (err ? err.message ?? "Payment failed." : "");
     if (network) {
-      return { data: payload, missing: true, network: true, message: payload?.message ?? "We couldn't reach payments." };
+      return { data: payload, missing: true, network: true, status, message: payload?.message ?? "We couldn't reach payments." };
     }
     if (backendMissing(err, payload)) {
-      return { data: payload, missing: true, network: false, message: payload?.message ?? "Payments backend is not available." };
+      return { data: payload, missing: true, network: false, status, message: payload?.message ?? "Payments backend is not available." };
     }
-    if (err) return { data: payload, missing: false, network: false, message: payload?.message ?? err.message ?? "Payment failed." };
-    return { data: payload, missing: false, network: false, message: payload?.message ?? "" };
+    if (err) return { data: payload, missing: false, network: false, status, message };
+    return { data: payload, missing: false, network: false, status, message };
   } catch {
     return { data: null, missing: true, network: true, message: "We couldn't reach payments." };
   }
@@ -231,7 +234,7 @@ export async function presentCartPayment(items: CartChargeLine[]): Promise<PayRe
 async function lookupLaundrySecret(orderId: string) {
   const res = await invokeFunction("stripe-retry-laundry", { orderId });
   if (res.network || res.missing) return { kind: "network" as const };
-  return secretFromRetryPayload(res.data);
+  return classifyLaundryRetry({ status: res.status, payload: res.data, message: res.message });
 }
 
 /**
@@ -264,15 +267,18 @@ async function verifyLaundryCardAfterUpdate(orderId: string): Promise<PayResult 
   if (res.network || res.missing) {
     return { ok: false, code: "network", message: "We couldn't reach payments. Nothing else was charged." };
   }
-  const found = secretFromRetryPayload(res.data);
+  const found = classifyLaundryRetry({ status: res.status, payload: res.data, message: res.message });
   if (found.kind === "secret") {
     const next = await handleCardNextAction(found.clientSecret);
     if (next.ok) return { ok: true, message: VERIFY_COPY.success };
     if (next.reason === "canceled") return { ok: false, message: VERIFY_COPY.canceled };
     return { ok: false, message: next.message || VERIFY_COPY.failed };
   }
-  if (found.kind === "pending") {
+  if (found.kind === "pending" || found.kind === "in_progress") {
     return { ok: true, message: VERIFY_COPY.pending, pending: true };
+  }
+  if (found.kind === "temporary") {
+    return { ok: false, message: VERIFY_COPY.server };
   }
   if (found.kind === "settled") {
     return { ok: true, message: res.message || "Card updated. We'll retry this charge." };

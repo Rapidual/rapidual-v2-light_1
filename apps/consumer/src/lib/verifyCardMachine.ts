@@ -2,6 +2,7 @@ export const VERIFY_COPY = {
   success: "Card verified. We'll finish this charge.",
   pending: "Verifying your card…",
   still: "Still verifying your card. You can leave this screen.",
+  server: "Couldn't reach the server, try again",
   canceled: "Verification was canceled. Your card still needs a check.",
   failed: "We couldn't verify this card. Try again.",
   network: "We couldn't reach payments. Nothing else was charged.",
@@ -16,6 +17,8 @@ export type VerifyCardEvent =
   | { type: "canceled" }
   | { type: "failed"; message: string }
   | { type: "missing_secret" }
+  | { type: "in_progress" }
+  | { type: "temporary" }
   | { type: "network" }
   | { type: "card_updated" }
   | { type: "card_update_failed"; message: string }
@@ -45,7 +48,10 @@ export function reduceVerifyCard(state: VerifyCardState, event: VerifyCardEvent)
     case "card_updated":
       return { busy: false, banner: "hidden", message: null, toast: VERIFY_COPY.success };
     case "pending":
+    case "in_progress":
       return { busy: false, banner: "hidden", message: VERIFY_COPY.pending, toast: null };
+    case "temporary":
+      return { busy: false, banner: "visible", message: VERIFY_COPY.server, toast: null };
     case "canceled":
       return { busy: false, banner: "visible", message: VERIFY_COPY.canceled, toast: null };
     case "failed":
@@ -80,7 +86,9 @@ export type SecretLookup =
   | { kind: "none" }
   | { kind: "network" }
   | { kind: "pending" }
-  | { kind: "settled" };
+  | { kind: "settled" }
+  | { kind: "in_progress" }
+  | { kind: "temporary" };
 
 export type NextActionResult =
   | { ok: true; status: "succeeded" | "processing" }
@@ -88,7 +96,7 @@ export type NextActionResult =
 
 export type LaundryVerifyResult =
   | { ok: true; message: string; pending?: boolean }
-  | { ok: false; reason: "canceled" | "failed" | "network" | "needs_card"; message: string };
+  | { ok: false; reason: "canceled" | "failed" | "network" | "needs_card" | "unavailable"; message: string };
 
 /**
  * Every laundry verification asks stripe-retry-laundry. The order row never
@@ -102,6 +110,8 @@ export async function authenticateLaundryCharge(input: {
 }): Promise<VerifyCardEvent> {
   const found = await input.lookupSecret(input.orderId);
   if (found.kind === "network") return { type: "network" };
+  if (found.kind === "temporary") return { type: "temporary" };
+  if (found.kind === "in_progress") return { type: "in_progress" };
   if (found.kind === "pending") return { type: "pending" };
   if (found.kind === "settled") return { type: "authenticated" };
   if (found.kind === "none") return { type: "missing_secret" };
@@ -118,7 +128,10 @@ export function verifyResultFromEvent(event: VerifyCardEvent): LaundryVerifyResu
     case "card_updated":
       return { ok: true, message: VERIFY_COPY.success };
     case "pending":
+    case "in_progress":
       return { ok: true, message: VERIFY_COPY.pending, pending: true };
+    case "temporary":
+      return { ok: false, reason: "unavailable", message: VERIFY_COPY.server };
     case "canceled":
       return { ok: false, reason: "canceled", message: VERIFY_COPY.canceled };
     case "network":
@@ -159,6 +172,15 @@ export function secretFromRetryPayload(payload: unknown): SecretLookup {
   if (payload.pending === true) return { kind: "pending" };
   if (payload.ok === true) return { kind: "settled" };
   return { kind: "none" };
+}
+
+/** 409 in progress stays on the hold. 503 is a temporary miss. Other failures stay needs_card. */
+export function classifyLaundryRetry(input: { status?: number; payload: unknown; message?: string }): SecretLookup {
+  if (input.status === 503) return { kind: "temporary" };
+  const body = isRecord(input.payload) ? input.payload : null;
+  const message = body && typeof body.message === "string" ? body.message : input.message ?? "";
+  if (input.status === 409 && /verification is already in progress/i.test(message)) return { kind: "in_progress" };
+  return secretFromRetryPayload(input.payload);
 }
 
 async function readContextJson(error: unknown): Promise<unknown> {

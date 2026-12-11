@@ -293,6 +293,11 @@ export function useChargeAttention(orderId?: string) {
         await beginHold(targetId, result.pending ? "pending" : "verified");
         return;
       }
+      if (result.reason === "unavailable") {
+        setNotice(result.message);
+        setPhase({ busy: false, banner: "visible", message: null, toast: null });
+        return;
+      }
       if (result.reason === "needs_card") {
         setPhase((current) => reduceVerifyCard(current, { type: "missing_secret" }));
         const saved = await fixUnpaidCharge(targetId);

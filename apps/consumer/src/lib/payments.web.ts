@@ -1,8 +1,8 @@
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
 import {
   authenticateLaundryCharge,
+  classifyLaundryRetry,
   readInvokeJson,
-  secretFromRetryPayload,
   verifyResultFromEvent,
   VERIFY_COPY,
   type LaundryVerifyResult,
@@ -35,11 +35,15 @@ export async function verifyLaundryCard(input: { orderId: string }): Promise<Lau
     lookupSecret: async (orderId) => {
       try {
         const { data, error } = await supabase.functions.invoke("stripe-retry-laundry", { body: { orderId } });
-        const err = error as { name?: string } | null;
+        const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
         if (err && (err.name === "FunctionsFetchError" || err.name === "FunctionsRelayError")) {
           return { kind: "network" };
         }
-        return secretFromRetryPayload(await readInvokeJson(data, error));
+        const payload = await readInvokeJson(data, error);
+        const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
+          ? payload.message
+          : err?.message;
+        return classifyLaundryRetry({ status: err?.context?.status, payload, message });
       } catch {
         return { kind: "network" };
       }
@@ -54,19 +58,25 @@ export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
     const saved = await presentSavePaymentMethod(orderId);
     if (!saved.ok) return saved;
     const { data, error } = await supabase.functions.invoke("stripe-retry-laundry", { body: { orderId, cardUpdated: true } });
-    const err = error as { name?: string } | null;
+    const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
     if (err && (err.name === "FunctionsFetchError" || err.name === "FunctionsRelayError")) {
       return { ok: false, message: "We couldn't reach payments. Nothing else was charged." };
     }
     const payload = await readInvokeJson(data, error);
-    const found = secretFromRetryPayload(payload);
-    if (found.kind === "pending") return { ok: true, message: VERIFY_COPY.pending, pending: true };
+    const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
+      ? payload.message
+      : err?.message;
+    const found = classifyLaundryRetry({ status: err?.context?.status, payload, message });
+    if (found.kind === "pending" || found.kind === "in_progress") {
+      return { ok: true, message: VERIFY_COPY.pending, pending: true };
+    }
+    if (found.kind === "temporary") return { ok: false, message: VERIFY_COPY.server };
     if (found.kind === "secret") return { ok: false, message: VERIFY_COPY.unavailable };
     if (found.kind === "settled") {
-      const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
+      const settled = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
         ? payload.message
         : "Card updated. We'll retry this charge.";
-      return { ok: true, message };
+      return { ok: true, message: settled };
     }
     return { ok: false, message: "The card was updated, but the charge still needs attention." };
   } catch {
