@@ -1,5 +1,6 @@
 import Stripe from "npm:stripe@17.5.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { resolveStripeCustomer } from "../../../packages/utils/src/stripeCustomer.ts";
 
 // Deno-compatible Stripe client (fetch transport + SubtleCrypto for webhooks).
 export const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") ?? "", {
@@ -29,14 +30,29 @@ export const adminClient = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SER
 
 /** Returns the Stripe customer id for a user, creating one if needed. */
 export async function ensureCustomer(userId: string, email?: string): Promise<string> {
-  const { data: prof } = await adminClient
-    .from("profiles")
-    .select("stripe_customer_id")
-    .eq("id", userId)
-    .single();
-  if (prof?.stripe_customer_id) return prof.stripe_customer_id as string;
-
-  const customer = await stripe.customers.create({ email, metadata: { user_id: userId } });
-  await adminClient.from("profiles").update({ stripe_customer_id: customer.id }).eq("id", userId);
-  return customer.id;
+  return resolveStripeCustomer(userId, {
+    read: async () => {
+      const { data } = await adminClient
+        .from("profiles")
+        .select("stripe_customer_id")
+        .eq("id", userId)
+        .single();
+      const id = data?.stripe_customer_id;
+      return typeof id === "string" && id.length > 0 ? id : null;
+    },
+    create: async (idempotencyKey) => {
+      const customer = await stripe.customers.create(
+        { email, metadata: { user_id: userId } },
+        { idempotencyKey },
+      );
+      return customer.id;
+    },
+    claimIfNull: async (customerId) => {
+      await adminClient
+        .from("profiles")
+        .update({ stripe_customer_id: customerId })
+        .eq("id", userId)
+        .is("stripe_customer_id", null);
+    },
+  });
 }
