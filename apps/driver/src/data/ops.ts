@@ -39,6 +39,7 @@ interface StopRecord {
   address_line: string;
   lat: number | null;
   lng: number | null;
+  coord_source: string | null;
   route_id: string | null;
   expected_bag_count: number | null;
   parcel_count: number | null;
@@ -54,6 +55,16 @@ function prefsOf(row: StopRecord): LaundryPreferences | undefined {
   const embedded = row.orders;
   const order = Array.isArray(embedded) ? embedded[0] : embedded;
   return order?.preferences;
+}
+
+/** The fake 0005 point stays in the row. Callers must not route to it. */
+export function liveStopPoint(row: {
+  lat: number | null;
+  lng: number | null;
+  coord_source?: string | null;
+}): { lat: number | null; lng: number | null } {
+  if (row.coord_source === "legacy_default") return { lat: null, lng: null };
+  return { lat: row.lat, lng: row.lng };
 }
 
 export function supabaseConfigured(): boolean {
@@ -116,8 +127,8 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       retailOrderId: row.retail_order_id,
       customerName: row.customer_name,
       address: row.address_line,
-      lat: row.lat,
-      lng: row.lng,
+      ...liveStopPoint(row),
+      coordSource: row.coord_source,
       routeId: row.route_id ?? undefined,
       expectedBagCount: row.expected_bag_count ?? undefined,
       parcelCount: row.parcel_count ?? undefined,
