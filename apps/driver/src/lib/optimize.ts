@@ -1,6 +1,7 @@
 import { isRoutableCoordinate, optimizeManifest, type OptimizedRoute, type SequenceStop } from "@rapidual/logistics-engine";
 import type { DriverManifest, ManifestStop } from "@rapidual/shared";
 import { isRetailKind } from "@rapidual/utils";
+import { ocClockMinutes } from "@/lib/ocDate";
 
 function toSequence(stops: ManifestStop[]): SequenceStop[] {
   return stops.map((s) => ({
@@ -19,7 +20,7 @@ function toSequence(stops: ManifestStop[]): SequenceStop[] {
 }
 
 function clockMinutes(now = new Date()): number {
-  return now.getHours() * 60 + now.getMinutes();
+  return ocClockMinutes(now);
 }
 
 function usableDepot(depot: { lat: number; lng: number } | null | undefined): { lat: number; lng: number } | null {

@@ -114,6 +114,7 @@ export default function Manifest() {
 
   const day = useMemo(() => planFullDay(manifest, depotPoint, livePos), [manifest, depotPoint, livePos]);
   const orderedStops = useMemo(() => {
+    if (!day?.sequence) return stops;
     const byId = new Map(stops.map((s) => [s.id, s]));
     const seen = new Set<string>();
     const ordered: ManifestStop[] = [];
@@ -127,9 +128,15 @@ export default function Manifest() {
       if (!seen.has(row.id)) ordered.push(row);
     }
     return ordered;
-  }, [day.sequence, stops]);
+  }, [day, stops]);
   const remaining = useMemo(() => planRemaining(manifest, livePos), [manifest, livePos]);
-  const finishIso = new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString();
+  const finishIso = remaining
+    ? new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString()
+    : null;
+  const showMiles = day != null
+    && day.depot != null
+    && day.sequence.length > 0
+    && !day.violations.some((v) => v.code === "depot");
 
   // Publish only a live fix or a midpoint of real stops. A missing coordinate is not a pin.
   useDriverBroadcast(routeIds, driver ? {
@@ -153,6 +160,16 @@ export default function Manifest() {
             <Text variant="title" className="mt-1">{manifest.routeName}</Text>
           </View>
           <View className="flex-row gap-2">
+            <Pressable
+              testID="earnings-entry"
+              accessibilityRole="button"
+              accessibilityLabel="Earnings"
+              onPress={() => router.push("/(app)/earnings")}
+              style={{ minWidth: 56, minHeight: 56 }}
+              className="w-14 h-14 rounded-full bg-surface border border-line items-center justify-center"
+            >
+              <Ionicons name="cash-outline" size={22} color={colors.ink} />
+            </Pressable>
             <Pressable onPress={() => router.push("/(app)/dispatch")} accessibilityRole="button" accessibilityLabel="Dispatch" testID="driver-dispatch" className="w-14 h-14 rounded-full bg-surface border border-line items-center justify-center">
               <Ionicons name="grid-outline" size={22} color={colors.ink} />
             </Pressable>
@@ -211,7 +228,7 @@ export default function Manifest() {
             <Text variant="caption"><Text className="text-primary text-base font-medium">{laundry}</Text> laundry</Text>
             <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
             <View className="ml-auto">
-              <Text variant="caption"><Text className="text-success text-base font-medium">{day.fill == null ? "—" : `${Math.round(day.fill * 100)}%`}</Text> loaded</Text>
+              <Text variant="caption"><Text className="text-success text-base font-medium">{day?.fill == null ? "—" : `${Math.round(day.fill * 100)}%`}</Text> loaded</Text>
             </View>
           </View>
           <Pressable
@@ -227,7 +244,7 @@ export default function Manifest() {
         </Card>
 
         <Text variant="heading" className="mt-6 mb-3">Route optimization</Text>
-        <Card elevated>
+        {showMiles && day ? <Card elevated>
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center">
               <Ionicons name="git-branch" size={18} color={colors.orange} />
@@ -247,11 +264,11 @@ export default function Manifest() {
           <View className="flex-row mt-4">
             <View className="flex-1">
               <Text variant="caption">REMAINING</Text>
-              <Text variant="heading" className="mt-0.5">{remaining.distanceMiles} mi</Text>
+              <Text variant="heading" className="mt-0.5">{remaining ? `${remaining.distanceMiles} mi` : "—"}</Text>
             </View>
             <View className="flex-1">
               <Text variant="caption">EST. FINISH</Text>
-              <Text variant="heading" className="mt-0.5">{timeOfDay(finishIso)}</Text>
+              <Text variant="heading" className="mt-0.5">{finishIso ? timeOfDay(finishIso) : "—"}</Text>
             </View>
             <View className="flex-1">
               <Text variant="caption">PEAK LOAD</Text>
@@ -263,7 +280,12 @@ export default function Manifest() {
             <Text variant="label" className="ml-2 flex-1">Loaded both directions</Text>
             <Text variant="body" className="text-primary font-medium">{Math.round(day.loadedLegRatio * 100)}%</Text>
           </View>
-        </Card>
+        </Card> : (
+          <Card testID="route-miles-hidden">
+            <Text variant="heading" className="text-base">Route distance isn't available</Text>
+            <Text variant="caption" className="mt-2">Miles stay hidden until WashHQ and every stop have coordinates.</Text>
+          </Card>
+        )}
 
         <Text variant="heading" className="mt-6 mb-3">Stops</Text>
         <View className="gap-2.5" testID="stop-list">
