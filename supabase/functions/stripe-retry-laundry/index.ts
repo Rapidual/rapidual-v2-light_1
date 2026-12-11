@@ -287,16 +287,13 @@ async function retryOrder(
       status: existing.status,
       errorCode: existing.errorCode,
     })) {
-      const attempt = await claim3dsConfirm(order.id as string, existing.id);
       const resumed = await resumeOwnerLaundry3ds({
         holdsEnabled,
         ownsOrder: true,
         paymentIntentId: existing.id,
-        status: existing.status,
-        errorCode: existing.errorCode,
-        clientSecret: existing.clientSecret,
-        paymentAttempt: attempt,
         paymentMethodId,
+        retrieve: () => retrieveFreshIntent(existing.id),
+        claim: () => claim3dsConfirm(order.id as string, existing.id),
         confirm: (args) => confirmOnSession(args.paymentIntentId, args.paymentMethodId, args.idempotencyKey),
       });
       if (resumed.action === "finish") {
@@ -768,6 +765,24 @@ async function claim3dsConfirm(orderId: string, intentId: string): Promise<strin
   });
   if (error || typeof data !== "string" || data.length === 0) return null;
   return data;
+}
+
+async function retrieveFreshIntent(paymentIntentId: string): Promise<{
+  status: string;
+  errorCode: string | null;
+  clientSecret: string | null;
+  nextAction: string | null;
+}> {
+  const loaded = await stripe.paymentIntents.retrieve(paymentIntentId);
+  const snap = readPaymentIntentSnapshot(loaded);
+  const next = loaded.next_action;
+  const nextAction = next && typeof next === "object" && typeof next.type === "string" ? next.type : null;
+  return {
+    status: snap.status,
+    errorCode: snap.lastErrorCode,
+    clientSecret: snap.clientSecret,
+    nextAction,
+  };
 }
 
 async function confirmOnSession(

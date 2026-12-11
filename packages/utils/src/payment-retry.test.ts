@@ -301,27 +301,31 @@ describe("laundry payment config", () => {
 });
 
 describe("on-session 3DS confirm", () => {
-  const key = laundry3dsConfirmIdempotencyKey("pi_3ds", "pay_1");
+  const nonce = "11111111-1111-4111-8111-111111111111";
+  const key = laundry3dsConfirmIdempotencyKey("pi_3ds", nonce);
 
-  function confirmFrom(status: string, secret: string | null) {
-    return async (args: { paymentIntentId: string; idempotencyKey: string; paymentMethodId: string }) => {
-      expect(args.idempotencyKey).toBe(key);
-      expect(args.paymentMethodId).toBe("pm_saved");
-      expect(args.paymentIntentId).toBe("pi_3ds");
-      return { status, clientSecret: secret };
+  function declined(): FreshIntent {
+    return {
+      status: "requires_payment_method",
+      errorCode: "authentication_required",
+      clientSecret: "stale",
+      nextAction: null,
     };
   }
 
-  it("reconfirms requires_payment_method plus authentication_required onto requires_action", async () => {
+  it("confirms requires_payment_method and returns the new requires_action secret", async () => {
     const result = await resumeOwnerLaundry3ds({
       holdsEnabled: true,
       ownsOrder: true,
       paymentIntentId: "pi_3ds",
-      status: "requires_payment_method",
-      errorCode: "authentication_required",
-      paymentAttempt: "pay_1",
       paymentMethodId: "pm_saved",
-      confirm: confirmFrom("requires_action", "pi_3ds_secret"),
+      retrieve: async () => declined(),
+      claim: async () => nonce,
+      confirm: async (args) => {
+        expect(args.idempotencyKey).toBe(key);
+        expect(args.paymentIntentId).toBe("pi_3ds");
+        return { status: "requires_action", errorCode: "authentication_required", clientSecret: "pi_3ds_secret", nextAction: "use_stripe_sdk" };
+      },
     });
     expect(result).toEqual({
       action: "authentication_required",
@@ -331,65 +335,117 @@ describe("on-session 3DS confirm", () => {
     });
   });
 
-  it("reconfirms a PaymentIntent that is already requires_action", async () => {
+  it("returns a live requires_action secret without confirming", async () => {
     const result = await resumeOwnerLaundry3ds({
       holdsEnabled: true,
       ownsOrder: true,
       paymentIntentId: "pi_3ds",
-      status: "requires_action",
-      errorCode: null,
-      clientSecret: "old",
-      paymentAttempt: "pay_1",
       paymentMethodId: "pm_saved",
-      confirm: confirmFrom("requires_action", "pi_3ds_secret"),
+      retrieve: async () => ({
+        status: "requires_action",
+        errorCode: "authentication_required",
+        clientSecret: "pi_3ds_secret",
+        nextAction: "use_stripe_sdk",
+      }),
+      claim: async () => {
+        throw new Error("a live requires_action intent is not claimed");
+      },
+      confirm: async () => {
+        throw new Error("a live requires_action intent is not confirmed");
+      },
     });
-    expect(result.action).toBe("authentication_required");
+    expect(result).toEqual({
+      action: "authentication_required",
+      paymentIntentId: "pi_3ds",
+      clientSecret: "pi_3ds_secret",
+      idempotencyKey: null,
+    });
   });
 
-  it("finishes a confirm that succeeds without 3DS", async () => {
+  it("finishes succeeded and processing without confirming", async () => {
     const succeeded = await resumeOwnerLaundry3ds({
       holdsEnabled: true,
       ownsOrder: true,
       paymentIntentId: "pi_3ds",
-      status: "requires_payment_method",
-      errorCode: "authentication_required",
-      paymentAttempt: "pay_1",
       paymentMethodId: "pm_saved",
-      confirm: confirmFrom("succeeded", null),
+      retrieve: async () => ({ status: "succeeded", errorCode: null, clientSecret: null, nextAction: null }),
+      claim: async () => nonce,
+      confirm: async () => {
+        throw new Error("succeeded is not confirmed");
+      },
     });
     expect(succeeded).toEqual({ action: "finish", paymentIntentId: "pi_3ds", status: "succeeded" });
     const processing = await resumeOwnerLaundry3ds({
       holdsEnabled: true,
       ownsOrder: true,
       paymentIntentId: "pi_3ds",
-      status: "processing",
-      errorCode: null,
-      paymentAttempt: "pay_1",
       paymentMethodId: "pm_saved",
+      retrieve: async () => ({ status: "processing", errorCode: null, clientSecret: null, nextAction: null }),
+      claim: async () => nonce,
       confirm: async () => {
-        throw new Error("already processing is not confirmed again");
+        throw new Error("processing is not confirmed");
       },
     });
     expect(processing).toEqual({ action: "finish", paymentIntentId: "pi_3ds", status: "processing" });
   });
 
-  it("replays the same idempotency key and does not open a second PaymentIntent", async () => {
+  it("uses a new key after the customer abandons and the lease is claimed again", async () => {
+    let current = declined();
     const keys: string[] = [];
-    const ids = new Set<string>();
     const confirm = async (args: { paymentIntentId: string; idempotencyKey: string }) => {
       keys.push(args.idempotencyKey);
-      ids.add(args.paymentIntentId);
-      return { status: "requires_action", clientSecret: "pi_3ds_secret" };
+      current = {
+        status: "requires_action",
+        errorCode: "authentication_required",
+        clientSecret: `secret-${keys.length}`,
+        nextAction: "use_stripe_sdk",
+      };
+      return current;
     };
+    const first = await resumeOwnerLaundry3ds({
+      holdsEnabled: true,
+      ownsOrder: true,
+      paymentIntentId: "pi_3ds",
+      paymentMethodId: "pm_saved",
+      retrieve: async () => current,
+      claim: async () => "nonce-1",
+      confirm,
+    });
+    current = declined();
+    const second = await resumeOwnerLaundry3ds({
+      holdsEnabled: true,
+      ownsOrder: true,
+      paymentIntentId: "pi_3ds",
+      paymentMethodId: "pm_saved",
+      retrieve: async () => current,
+      claim: async () => "nonce-2",
+      confirm,
+    });
+    expect(first.action).toBe("authentication_required");
+    expect(second.action).toBe("authentication_required");
+    expect(keys).toEqual([
+      laundry3dsConfirmIdempotencyKey("pi_3ds", "nonce-1"),
+      laundry3dsConfirmIdempotencyKey("pi_3ds", "nonce-2"),
+    ]);
+    expect(keys[0]).not.toBe(keys[1]);
+    if (second.action === "authentication_required") expect(second.clientSecret).toBe("secret-2");
+  });
+
+  it("reuses the key when the same claim confirms twice", async () => {
+    const keys: string[] = [];
+    const ids = new Set<string>();
     const input = {
       holdsEnabled: true,
       ownsOrder: true,
       paymentIntentId: "pi_3ds",
-      status: "requires_payment_method" as const,
-      errorCode: "authentication_required",
-      paymentAttempt: "pay_1",
       paymentMethodId: "pm_saved",
-      confirm,
+      retrieve: async () => declined(),
+      claim: async () => nonce,
+      confirm: async (args: { paymentIntentId: string; idempotencyKey: string }) => {
+        keys.push(args.idempotencyKey);
+        ids.add(args.paymentIntentId);
+        return { status: "requires_action", errorCode: "authentication_required", clientSecret: "pi_3ds_secret", nextAction: "use_stripe_sdk" };
+      },
     };
     await resumeOwnerLaundry3ds(input);
     await resumeOwnerLaundry3ds(input);
@@ -400,29 +456,29 @@ describe("on-session 3DS confirm", () => {
   it("two concurrent owner retries confirm at most once", async () => {
     let taken = false;
     let confirms = 0;
-    const run = async () => {
-      const attempt = taken ? null : ((taken = true), "pay_1");
-      return resumeOwnerLaundry3ds({
-        holdsEnabled: true,
-        ownsOrder: true,
-        paymentIntentId: "pi_3ds",
-        status: "requires_action",
-        errorCode: null,
-        clientSecret: "pi_3ds_secret",
-        paymentAttempt: attempt,
-        paymentMethodId: "pm_saved",
-        confirm: async () => {
-          confirms += 1;
-          return { status: "requires_action", clientSecret: "pi_3ds_secret" };
-        },
-      });
-    };
+    const run = async () => resumeOwnerLaundry3ds({
+      holdsEnabled: true,
+      ownsOrder: true,
+      paymentIntentId: "pi_3ds",
+      paymentMethodId: "pm_saved",
+      retrieve: async () => declined(),
+      claim: async () => (taken ? null : ((taken = true), nonce)),
+      confirm: async () => {
+        confirms += 1;
+        return { status: "requires_action", errorCode: "authentication_required", clientSecret: "pi_3ds_secret", nextAction: "use_stripe_sdk" };
+      },
+    });
     const [first, second] = await Promise.all([run(), run()]);
     expect(confirms).toBe(1);
-    expect(first.action).toBe("authentication_required");
-    expect(second.action).toBe("authentication_required");
-    if (first.action === "authentication_required" && second.action === "authentication_required") {
-      expect(first.paymentIntentId).toBe(second.paymentIntentId);
-    }
+    expect([first.action, second.action].sort()).toEqual(["authentication_required", "in_progress"]);
+    expect(first.paymentIntentId).toBe("pi_3ds");
+    expect(second.paymentIntentId).toBe("pi_3ds");
   });
 });
+
+interface FreshIntent {
+  status: string;
+  errorCode: string | null;
+  clientSecret: string | null;
+  nextAction: string | null;
+}

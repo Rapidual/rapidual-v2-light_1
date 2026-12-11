@@ -36,6 +36,7 @@ drop function if exists public.claim_laundry_3ds_confirm(uuid, text);
 
 alter table public.payments drop column if exists sweep_leased_until;
 alter table public.payments drop column if exists authentication_expires_at;
+alter table public.payments drop column if exists confirm_claim_nonce;
 alter table private.laundry_retry drop column if exists sweep_request_id;
 alter table private.laundry_retry drop column if exists sweep_requested_at;
 

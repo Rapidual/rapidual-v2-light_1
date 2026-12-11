@@ -30,6 +30,12 @@ alter table public.payments
 alter table public.payments
   add column if not exists authentication_expires_at timestamptz;
 
+alter table public.payments
+  add column if not exists confirm_claim_nonce uuid;
+
+comment on column public.payments.confirm_claim_nonce is
+  'Nonce for the latest owner 3DS confirm lease. A new claim replaces it so Stripe does not replay the previous confirm.';
+
 comment on column public.payments.sweep_leased_until is
   'Short claim lease so two sweepers cannot settle the same PaymentIntent. It is not renewed for a 3DS hold.';
 
@@ -473,19 +479,20 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_id uuid;
+  v_nonce uuid := gen_random_uuid();
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'laundry payments are service-role only' using errcode = '42501';
   end if;
   update public.payments
-    set sweep_leased_until = pg_catalog.now() + interval '2 minutes'
+    set sweep_leased_until = pg_catalog.now() + interval '2 minutes',
+        confirm_claim_nonce = v_nonce
     where order_id = p_order
       and stripe_payment_intent_id = p_intent
       and status = 'processing'
       and (sweep_leased_until is null or sweep_leased_until <= pg_catalog.now())
-    returning id into v_id;
-  return v_id::text;
+    returning confirm_claim_nonce into v_nonce;
+  return v_nonce::text;
 end;
 $$;
 

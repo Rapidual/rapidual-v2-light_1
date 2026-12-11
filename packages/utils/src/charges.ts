@@ -264,9 +264,13 @@ function intentErrorCode(existing: BagIntentView): string | null {
   return existing.errorCode ?? existing.lastErrorCode ?? null;
 }
 
-/** Stable Stripe idempotency key for the on-session 3DS confirm. One PI, one attempt. */
-export function laundry3dsConfirmIdempotencyKey(paymentIntentId: string, paymentAttempt: string): string {
-  return `laundry-3ds-confirm:${paymentIntentId}:${paymentAttempt}`;
+/** One Stripe idempotency key per lease claim. A new claim after the lease expires uses a new nonce. */
+export function laundry3dsConfirmIdempotencyKey(paymentIntentId: string, claimNonce: string): string {
+  return `laundry-3ds-confirm:${paymentIntentId}:${claimNonce}`;
+}
+
+export function laundry3dsNextActionUsable(nextAction: string | null | undefined): boolean {
+  return typeof nextAction === "string" && nextAction.length > 0;
 }
 
 /**
@@ -292,47 +296,62 @@ export type Laundry3dsResume =
   | { action: "not_ready"; paymentIntentId: string }
   | { action: "in_progress"; paymentIntentId: string };
 
+export interface FreshLaundryIntent {
+  status: string;
+  errorCode: string | null;
+  clientSecret: string | null;
+  nextAction: string | null;
+}
+
 export async function resumeOwnerLaundry3ds(input: {
   holdsEnabled: boolean;
   ownsOrder: boolean;
   holdExpired?: boolean;
   paymentIntentId: string;
-  status: string;
-  errorCode?: string | null;
-  clientSecret?: string | null;
-  /** Null when another owner retry already holds the confirm lease. */
-  paymentAttempt: string | null;
   paymentMethodId: string;
+  /** Reads the PaymentIntent immediately before any confirm. */
+  retrieve: () => Promise<FreshLaundryIntent>;
+  /** A new nonce when this call won the lease. Null when another retry holds it. */
+  claim: () => Promise<string | null>;
   confirm: (args: {
     paymentIntentId: string;
     idempotencyKey: string;
     paymentMethodId: string;
   }) => Promise<{ status: string; clientSecret: string | null }>;
 }): Promise<Laundry3dsResume> {
-  if (input.status === "succeeded" || input.status === "processing") {
-    return { action: "finish", paymentIntentId: input.paymentIntentId, status: input.status };
+  const current = await input.retrieve();
+  if (current.status === "succeeded" || current.status === "processing") {
+    return { action: "finish", paymentIntentId: input.paymentIntentId, status: current.status };
   }
-  if (!shouldReconfirmLaundry3ds(input)) {
+  if (
+    current.status === "requires_action"
+    && laundry3dsNextActionUsable(current.nextAction)
+    && current.clientSecret
+  ) {
+    return {
+      action: "authentication_required",
+      paymentIntentId: input.paymentIntentId,
+      clientSecret: current.clientSecret,
+      idempotencyKey: null,
+    };
+  }
+  const needsConfirm = input.holdsEnabled && input.ownsOrder && input.holdExpired !== true
+    && current.status === "requires_payment_method"
+    && current.errorCode === "authentication_required";
+  if (!needsConfirm) {
     return { action: "not_ready", paymentIntentId: input.paymentIntentId };
   }
-  if (!input.paymentAttempt) {
-    if (input.status === "requires_action" && input.clientSecret) {
-      return {
-        action: "authentication_required",
-        paymentIntentId: input.paymentIntentId,
-        clientSecret: input.clientSecret,
-        idempotencyKey: null,
-      };
-    }
+  const claimNonce = await input.claim();
+  if (!claimNonce) {
     return { action: "in_progress", paymentIntentId: input.paymentIntentId };
   }
-  const idempotencyKey = laundry3dsConfirmIdempotencyKey(input.paymentIntentId, input.paymentAttempt);
+  const idempotencyKey = laundry3dsConfirmIdempotencyKey(input.paymentIntentId, claimNonce);
   const confirmed = await input.confirm({
     paymentIntentId: input.paymentIntentId,
     idempotencyKey,
     paymentMethodId: input.paymentMethodId,
   });
-  if ((confirmed.status === "succeeded" || confirmed.status === "processing")) {
+  if (confirmed.status === "succeeded" || confirmed.status === "processing") {
     return { action: "finish", paymentIntentId: input.paymentIntentId, status: confirmed.status };
   }
   if (confirmed.status === "requires_action" && confirmed.clientSecret) {

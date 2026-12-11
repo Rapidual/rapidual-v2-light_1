@@ -2,7 +2,7 @@
 -- clearing the lease in one call. Rolled back with the rest of pgTAP.
 
 begin;
-select plan(22);
+select plan(25);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -74,6 +74,27 @@ update public.payments set status = 'failed', finished_at = now() where id = 'c3
 select is(public.mark_laundry_authentication_required('b35b1003-0000-4000-8000-000000000003', 'pi_rg_fail')->>'applied', 'false', 'a late mark on a settled payment does not apply');
 select is((select payment_status from public.orders where id = 'b35b1003-0000-4000-8000-000000000003'), 'payment_needed', 'a late mark leaves payment_needed untouched');
 
+create temp table n1 as
+  select public.claim_laundry_3ds_confirm('b35b1001-0000-4000-8000-000000000001', 'pi_rg_hold') as n;
+select ok(
+  (select n from n1) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  and (select n from n1) = (select confirm_claim_nonce::text from public.payments where id = 'c35c1001-0000-4000-8000-000000000001'),
+  'a 3DS confirm claim returns the nonce stored on the payment'
+);
+select is(
+  public.claim_laundry_3ds_confirm('b35b1001-0000-4000-8000-000000000001', 'pi_rg_hold') is null,
+  true,
+  'a second claim inside the lease does not take a new nonce'
+);
+update public.payments
+  set sweep_leased_until = now() - interval '1 second'
+  where id = 'c35c1001-0000-4000-8000-000000000001';
+select is(
+  public.claim_laundry_3ds_confirm('b35b1001-0000-4000-8000-000000000001', 'pi_rg_hold')
+    is distinct from (select n from n1),
+  true,
+  'a reclaimed lease returns a different nonce'
+);
 select is(public.finish_laundry_charge('b35b1001-0000-4000-8000-000000000001', 'pi_rg_hold')->>'applied', 'true', 'success finishes the held order');
 select is((
   select paid::text || '/' || payment_status || '/' || (authentication_expires_at is null)::text || '/' || (sweep_leased_until is null)::text
