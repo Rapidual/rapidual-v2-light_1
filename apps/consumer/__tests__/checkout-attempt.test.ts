@@ -1,10 +1,16 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "../src/lib/supabase";
 import { chargeCart, resetCheckoutBackoffForTests, resetCheckoutTimeoutForTests, setCheckoutBackoffForTests, setCheckoutTimeoutForTests } from "../src/lib/cartCharge";
+import { signOut } from "../src/lib/auth";
 import { presentCartPayment as presentCartPaymentWeb } from "../src/lib/payments.web";
+import { useCart } from "../src/store/cart";
+import { useSession } from "../src/store/session";
 import {
   cartFingerprint,
   checkoutAttemptIdForCart,
+  checkoutStorageKey,
   claimPayTap,
+  commitPaidCheckout,
   finishCheckoutAttempt,
   flushCheckoutAttemptPersistence,
   forgetCheckoutAttemptMemory,
@@ -27,6 +33,7 @@ function attemptId(call: number): string {
 }
 
 beforeEach(() => {
+  useSession.setState({ session: null, user: null, initializing: false });
   resetCheckoutAttemptForTests();
   resetCheckoutBackoffForTests();
   resetCheckoutTimeoutForTests();
@@ -196,6 +203,50 @@ describe("checkout attempt persistence and timeout", () => {
     expect(result.message).toMatch(/reach payments/);
     expect(checkoutAttemptIdForCart([MILK])).toBe(attemptId(0));
     jest.useRealTimers();
+  });
+});
+
+describe("checkout attempt account and paid-cart order", () => {
+  it("scopes the stored id to the signed-in user and clears it on sign-out", async () => {
+    useSession.setState({ user: { id: "user-a" } as never, session: { user: { id: "user-a" } } as never, initializing: false });
+    resetCheckoutAttemptForTests();
+    const idA = checkoutAttemptIdForCart([MILK]);
+    await flushCheckoutAttemptPersistence();
+    expect(checkoutStorageKey()).toBe("rapidual.checkoutAttempt:user-a");
+    expect(JSON.parse((await AsyncStorage.getItem("rapidual.checkoutAttempt:user-a")) as string).id).toBe(idA);
+    expect(await AsyncStorage.getItem("rapidual.checkoutAttempt")).toBeNull();
+    useCart.setState({ items: { wm1: 2 } });
+    await signOut();
+    expect(await AsyncStorage.getItem("rapidual.checkoutAttempt:user-a")).toBeNull();
+    expect(useCart.getState().items).toEqual({});
+    useSession.setState({ user: { id: "user-b" } as never, session: { user: { id: "user-b" } } as never, initializing: false });
+    expect(checkoutAttemptIdForCart([MILK])).not.toBe(idA);
+    expect(checkoutStorageKey()).toBe("rapidual.checkoutAttempt:user-b");
+  });
+
+  it("persists the empty cart before it removes the attempt id", async () => {
+    useCart.setState({ items: { wm1: 2 } });
+    checkoutAttemptIdForCart([MILK]);
+    await flushCheckoutAttemptPersistence();
+    const events: string[] = [];
+    const internal = (AsyncStorage as unknown as { __INTERNAL_MOCK_STORAGE__: Record<string, string> }).__INTERNAL_MOCK_STORAGE__;
+    jest.spyOn(AsyncStorage, "setItem").mockImplementation(async (key, value) => {
+      events.push(`set:${String(key)}`);
+      internal[String(key)] = String(value);
+    });
+    jest.spyOn(AsyncStorage, "removeItem").mockImplementation(async (key) => {
+      if (String(key).startsWith("rapidual.checkoutAttempt")) {
+        expect(internal["rapidual-cart"] ?? "").toContain('"items":{}');
+      }
+      events.push(`del:${String(key)}`);
+      delete internal[String(key)];
+    });
+    await commitPaidCheckout();
+    const cartWrite = events.findIndex((event) => event === "set:rapidual-cart");
+    const idDelete = events.findIndex((event) => event.startsWith("del:rapidual.checkoutAttempt"));
+    expect(cartWrite).toBeGreaterThanOrEqual(0);
+    expect(idDelete).toBeGreaterThan(cartWrite);
+    jest.restoreAllMocks();
   });
 });
 

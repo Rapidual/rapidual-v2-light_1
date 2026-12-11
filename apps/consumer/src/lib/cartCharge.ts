@@ -1,5 +1,6 @@
 import {
   checkoutAttemptIdForCart,
+  commitPaidCheckout,
   finishCheckoutAttempt,
   restoreCheckoutAttempt,
   type CheckoutAttemptLine,
@@ -164,7 +165,6 @@ function outcomeFrom(invoked: CartInvoke): CartChargeResult {
   if (invoked.network) return failed(NETWORK, retailOrderId);
 
   if (body?.code === "already_paid") {
-    finishCheckoutAttempt();
     return { ok: true, kind: "already_paid", message: "Payment complete.", retailOrderId };
   }
 
@@ -202,9 +202,19 @@ function outcomeFrom(invoked: CartInvoke): CartChargeResult {
 
   if (status === 404 || body?.code === "not_configured") return failed(UNAVAILABLE, retailOrderId);
   if (status === 503) return failed(TRY_AGAIN, retailOrderId);
+  if (status === 409 && body?.code === "checkout_restart") {
+    finishCheckoutAttempt();
+    return failed(RESTART, retailOrderId);
+  }
   if (body?.code === "checkout_restart" || status === 500) return failed(body?.code === "checkout_restart" ? RESTART : FAILED, retailOrderId);
   if (invoked.errored || !clientSecret) return failed(FAILED, retailOrderId);
   return failed(FAILED, retailOrderId);
+}
+
+async function settle(invoked: CartInvoke): Promise<CartChargeResult> {
+  const result = outcomeFrom(invoked);
+  if (result.ok && result.kind === "already_paid") await commitPaidCheckout();
+  return result;
 }
 
 export async function chargeCart(items: readonly CartChargeLine[]): Promise<CartChargeResult> {
@@ -215,9 +225,9 @@ export async function chargeCart(items: readonly CartChargeLine[]): Promise<Cart
     await delay(backoffMs);
     const second = await invokeCart(items, checkoutAttemptIdForCart(items));
     if (second.status === 503) return failed(TRY_AGAIN, second.body?.retailOrderId);
-    return outcomeFrom(second);
+    return settle(second);
   }
-  return outcomeFrom(first);
+  return settle(first);
 }
 
 const CHECKOUT_TIMED_OUT = "Your checkout timed out. Tap to try again.";

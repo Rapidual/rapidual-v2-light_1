@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
+import { checkoutStorageKey, clearCheckoutOnSignOut } from "./checkoutAttempt";
 import { unregisterCurrentPushToken } from "./push";
 import { supabase } from "./supabase";
 
@@ -71,6 +72,8 @@ export async function signInWithGoogle() {
 
 export async function signOut() {
   await unregisterCurrentPushToken();
+  const key = checkoutStorageKey();
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
+  await clearCheckoutOnSignOut(key);
 }
