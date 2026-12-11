@@ -205,6 +205,48 @@ export interface BagIntentView {
   id: string;
   status: string;
   amount: number;
+  errorCode?: string | null;
+  lastErrorCode?: string | null;
+  clientSecret?: string | null;
+}
+
+/** Server flag. Unset, empty, and any value other than 1/true/on/yes leave 3DS holds off. */
+export function laundry3dsHoldsEnabled(value: string | null | undefined): boolean {
+  const raw = (value ?? "").trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "on" || raw === "yes";
+}
+
+function intentErrorCode(existing: BagIntentView): string | null {
+  return existing.errorCode ?? existing.lastErrorCode ?? null;
+}
+
+/** A live 3DS hold. The PaymentIntent stays; a retry must not create another one. */
+export function openLaundryAuthentication(input: {
+  holdsEnabled: boolean;
+  status: string;
+  errorCode?: string | null;
+  holdExpired?: boolean;
+}): boolean {
+  if (!input.holdsEnabled || input.holdExpired === true) return false;
+  return input.status === "requires_action" || input.errorCode === "authentication_required";
+}
+
+/** Stripe's client_secret is returned to the app and is not stored on the order. */
+export function readPaymentIntentSnapshot(pi: {
+  id: string;
+  status: string;
+  amount: number;
+  client_secret?: string | null;
+  last_payment_error?: { code?: string | null } | null;
+}): { id: string; status: string; amount: number; clientSecret: string | null; lastErrorCode: string | null } {
+  const secret = pi.client_secret;
+  return {
+    id: pi.id,
+    status: pi.status,
+    amount: pi.amount,
+    clientSecret: typeof secret === "string" && secret.length > 0 ? secret : null,
+    lastErrorCode: pi.last_payment_error?.code ?? null,
+  };
 }
 
 export type BagChargePlan =
@@ -238,6 +280,8 @@ export function planBagCharge(input: {
   storedBagCount: number | null;
   paid: boolean;
   existing: BagIntentView | null;
+  /** When false, a 3DS PaymentIntent is declined into payment_needed and may be canceled. */
+  holdsEnabled?: boolean;
 }): BagChargePlan {
   const key = laundryChargeIdempotencyKey({
     orderId: input.orderId,
@@ -263,7 +307,10 @@ export function planBagCharge(input: {
   if (existing.status === "processing") {
     return { action: "pending", amountCents: existing.amount, paymentIntentId: existing.id };
   }
-  if (existing.status === "requires_action") {
+  if (
+    input.holdsEnabled === true
+    && (existing.status === "requires_action" || intentErrorCode(existing) === "authentication_required")
+  ) {
     return { action: "authenticate", paymentIntentId: existing.id };
   }
   if (BAG_OPEN.has(existing.status) && existing.amount === input.amountCents) {
@@ -413,11 +460,13 @@ export function sweepPaymentIntent(input: {
   attempted: boolean;
   errorCode?: string | null;
   authenticationHoldExpired?: boolean;
+  /** Unset means off: a 3DS intent is released to payment_needed instead of held. */
+  holdsEnabled?: boolean;
 }): SweepOutcome {
   if (input.status === "succeeded") return "succeeded";
   if (input.status === "canceled") return "canceled";
   if (input.status === "processing") return "skip";
-  if (input.errorCode === "authentication_required" || input.status === "requires_action") {
+  if (input.holdsEnabled === true && (input.errorCode === "authentication_required" || input.status === "requires_action")) {
     return input.authenticationHoldExpired ? "expire_authentication" : "authentication_required";
   }
   if (input.status === "requires_payment_method" || input.status === "requires_confirmation") {
@@ -459,9 +508,16 @@ export function planLaundryRetry(input: {
   paid: boolean;
   existing: BagIntentView | null;
   cardUpdated: boolean;
+  holdsEnabled?: boolean;
+  holdExpired?: boolean;
 }): LaundryRetryPlan {
   const existing = input.existing;
-  if (existing?.status === "requires_action" && !input.cardUpdated) {
+  if (existing && openLaundryAuthentication({
+    holdsEnabled: input.holdsEnabled === true,
+    status: existing.status,
+    errorCode: intentErrorCode(existing),
+    holdExpired: input.holdExpired,
+  })) {
     return { action: "needs_authentication", paymentIntentId: existing.id };
   }
   if (input.cardUpdated && existing && RETRY_OPEN.has(existing.status)) {

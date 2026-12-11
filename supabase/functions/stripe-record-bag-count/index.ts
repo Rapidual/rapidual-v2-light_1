@@ -1,5 +1,5 @@
 import { MIN_CHARGE_CENTS, applyChargeFailure, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
-import { classifyStripeTipError, paymentNeededNotice, planAfterReleasedClaim, planBagCharge, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { classifyStripeTipError, laundry3dsHoldsEnabled, paymentNeededNotice, planAfterReleasedClaim, planBagCharge, readLaundryChargeGate, readPaymentIntentSnapshot, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import {
   createIntentForClaim,
   decideClaimedExit,
@@ -111,6 +111,7 @@ Deno.serve(async (req) => {
       storedBagCount: typeof order.bag_count === "number" ? order.bag_count : null,
       paid: false,
       existing,
+      holdsEnabled: laundry3dsHoldsEnabled(Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED")),
     });
 
     if (plan.action === "already_charged") {
@@ -127,6 +128,11 @@ Deno.serve(async (req) => {
     }
     if (plan.action === "reject_recount") return json({ ok: false, message: plan.message }, 409);
     if (plan.action === "authenticate") {
+      const secret = await clientSecretOf(plan.paymentIntentId);
+      if (!secret) {
+        await recordBackendError("stripe-record-bag-count", "3DS client secret missing", { orderId, intentId: plan.paymentIntentId });
+        return json({ ok: false, message: "The card verification could not be read. It is safe to retry." }, 503);
+      }
       if (existing && existing.amount !== quote.amountCents) {
         await stripe.paymentIntents.update(plan.paymentIntentId, { amount: quote.amountCents });
       }
@@ -148,7 +154,6 @@ Deno.serve(async (req) => {
         userId: order.user_id as string,
         intentId: plan.paymentIntentId,
       });
-      const secret = await clientSecretOf(plan.paymentIntentId);
       logPayment("stripe-record-bag-count", "exit", { orderId, intentId: plan.paymentIntentId, outcome: "authentication_required" });
       return json({
         ok: false,
@@ -186,7 +191,22 @@ Deno.serve(async (req) => {
           return result === "failed" ? "open" : result;
         },
         transition: transitionLaundryPayment,
+        holdsEnabled: laundry3dsHoldsEnabled(Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED")),
       });
+      if (resolved.action === "needs_authentication") {
+        const secret = await clientSecretOf(resolved.paymentIntentId);
+        if (!secret) {
+          return json({ ok: false, message: "The card verification could not be read. It is safe to retry." }, 503);
+        }
+        return json({
+          ok: false,
+          code: "authentication_required",
+          countSaved: true,
+          paymentIntentId: resolved.paymentIntentId,
+          clientSecret: secret,
+          message: "Count saved. The bank needs to verify the card. Bags can still be returned.",
+        }, 402);
+      }
       if (resolved.action === "already_paid") {
         return json({
           ok: true,
@@ -307,7 +327,7 @@ Deno.serve(async (req) => {
         } catch (e) {
           intentId = intentIdFromStripeError(e) ?? "";
           if (!intentId) {
-            const decision = decideClaimedExit({ intentId: null, intentStatus: null, createUncertain: true });
+            const decision = exitDecision({ intentId: null, intentStatus: null, createUncertain: true });
             await close(decision.status, decision.reason);
             await recordBackendError("stripe-record-bag-count", e instanceof Error ? e.message : "create failed", { orderId, paymentId });
             logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, outcome: decision.reason });
@@ -324,7 +344,7 @@ Deno.serve(async (req) => {
       const committed = await commitCharge(order.id as string, token, intentId);
       if (!committed?.allowed) {
         const current = await loadIntent(intentId);
-        const decision = decideClaimedExit({ intentId, intentStatus: current?.status ?? null });
+        const decision = exitDecision({ intentId, intentStatus: current?.status ?? null });
         if (decision.cancelIntent) await cancelIfOpen(intentId);
         await close(decision.status, decision.reason);
         if (committed?.reason === "already_paid" || decision.status === "succeeded") {
@@ -364,7 +384,7 @@ Deno.serve(async (req) => {
         confirmed = await loadIntent(intentId);
         if (!confirmed || (confirmed.status !== "succeeded" && confirmed.status !== "processing")) {
           const card = readCardError(e);
-          const decision = decideClaimedExit({
+          const decision = exitDecision({
             intentId,
             intentStatus: confirmed?.status ?? card.paymentIntentStatus ?? null,
             errorCode: card.code === "authentication_required" ? card.code : confirmed?.lastErrorCode ?? card.code ?? null,
@@ -376,13 +396,23 @@ Deno.serve(async (req) => {
               userId: order.user_id as string,
               intentId,
             });
+            const secret = confirmed?.clientSecret ?? clientSecretFromError(e);
+            if (!secret) {
+              await recordBackendError("stripe-record-bag-count", "3DS client secret missing", { orderId, paymentId, intentId });
+              return json({
+                ok: false,
+                countSaved: true,
+                message: "The card verification could not be read. It is safe to retry.",
+                paymentIntentId: intentId,
+              }, 503);
+            }
             logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
             return json({
               ok: false,
               code: "authentication_required",
               countSaved: true,
               paymentIntentId: intentId,
-              clientSecret: clientSecretFromError(e),
+              clientSecret: secret,
               message: "Count saved. The bank needs to verify the card. Bags can still be returned.",
             }, 402);
           }
@@ -405,18 +435,16 @@ Deno.serve(async (req) => {
           logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
           return json({
             ok: false,
-            code: decision.reason === "authentication_required" ? "authentication_required" : "payment_needed",
+            code: "payment_needed",
             countSaved: true,
-            message: decision.reason === "authentication_required"
-              ? "Count saved. The bank needs to verify the card. Bags can still be returned."
-              : "Count saved. The card was not charged. Bags can still be returned.",
+            message: "Count saved. The card was not charged. Bags can still be returned.",
             paymentIntentId: intentId,
           }, 402);
         }
       }
 
       if (!confirmed || (confirmed.status !== "succeeded" && confirmed.status !== "processing")) {
-        const decision = decideClaimedExit({
+        const decision = exitDecision({
           intentId,
           intentStatus: confirmed?.status ?? null,
           errorCode: confirmed?.lastErrorCode ?? null,
@@ -428,13 +456,23 @@ Deno.serve(async (req) => {
             userId: order.user_id as string,
             intentId,
           });
+          const secret = confirmed?.clientSecret ?? null;
+          if (!secret) {
+            await recordBackendError("stripe-record-bag-count", "3DS client secret missing", { orderId, paymentId, intentId });
+            return json({
+              ok: false,
+              countSaved: true,
+              message: "The card verification could not be read. It is safe to retry.",
+              paymentIntentId: intentId,
+            }, 503);
+          }
           logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
           return json({
             ok: false,
             code: "authentication_required",
             countSaved: true,
             paymentIntentId: intentId,
-            clientSecret: confirmed?.clientSecret ?? null,
+            clientSecret: secret,
             message: "Count saved. The bank needs to verify the card. Bags can still be returned.",
           }, 402);
         }
@@ -457,7 +495,7 @@ Deno.serve(async (req) => {
         logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
         return json({
           ok: false,
-          code: decision.reason === "authentication_required" ? "authentication_required" : "payment_needed",
+          code: "payment_needed",
           countSaved: true,
           message: "Count saved. The card was not charged. Bags can still be returned.",
           status: confirmed?.status,
@@ -491,7 +529,7 @@ Deno.serve(async (req) => {
     } catch (e) {
       const message = e instanceof Error ? e.message : "Error";
       if (disposition === "open") {
-        const decision = decideClaimedExit({
+        const decision = exitDecision({
           intentId: intentId || null,
           intentStatus: intentId ? (await loadIntent(intentId))?.status ?? null : null,
           createUncertain: !intentId,
@@ -695,13 +733,19 @@ function viewIntent(pi: {
   client_secret?: string | null;
   last_payment_error?: { code?: string | null } | null;
 }): IntentSnapshot {
-  return {
-    id: pi.id,
-    status: pi.status,
-    amount: pi.amount,
-    lastErrorCode: pi.last_payment_error?.code ?? null,
-    clientSecret: typeof pi.client_secret === "string" ? pi.client_secret : null,
-  };
+  return readPaymentIntentSnapshot(pi);
+}
+
+function exitDecision(input: {
+  intentId: string | null;
+  intentStatus: string | null;
+  createUncertain?: boolean;
+  errorCode?: string | null;
+}) {
+  return decideClaimedExit({
+    ...input,
+    holdsEnabled: laundry3dsHoldsEnabled(Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED")),
+  });
 }
 
 async function readJson(req: Request): Promise<Record<string, unknown>> {

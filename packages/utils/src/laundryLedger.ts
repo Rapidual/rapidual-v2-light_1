@@ -42,6 +42,8 @@ export function decideClaimedExit(input: {
   createUncertain?: boolean;
   /** Stripe error.code or last_payment_error.code. Checked before a retrieved requires_payment_method status. */
   errorCode?: string | null;
+  /** When false, authentication_required is a decline: cancel the PaymentIntent and leave payment_needed. */
+  holdsEnabled?: boolean;
 }): ExitDecision {
   if (input.createUncertain && !input.intentId) {
     return {
@@ -67,7 +69,7 @@ export function decideClaimedExit(input: {
     return { status: "processing", cancelIntent: false, reportError: false, reason: "intent_processing" };
   }
   // pm_card_authenticationRequired retrieves as requires_payment_method. The error code is the signal.
-  if (input.errorCode === "authentication_required" || status === "requires_action") {
+  if (input.holdsEnabled === true && (input.errorCode === "authentication_required" || status === "requires_action")) {
     return {
       status: "processing",
       cancelIntent: false,
@@ -100,7 +102,8 @@ export type InFlightResolution =
   | { action: "busy" }
   | { action: "pending"; paymentIntentId: string }
   | { action: "already_paid"; paymentIntentId: string }
-  | { action: "released" };
+  | { action: "released" }
+  | { action: "needs_authentication"; paymentIntentId: string };
 
 export interface InFlightDeps {
   paymentId: string | null;
@@ -108,6 +111,8 @@ export interface InFlightDeps {
   loadIntent: (id: string) => Promise<{ status: string } | null>;
   cancelIntent: (id: string) => Promise<"canceled" | "succeeded" | "processing" | "open">;
   transition: (paymentId: string, status: LedgerStatus, reason: string) => Promise<unknown>;
+  /** A requires_action intent is a 3DS hold. Leave it in place. */
+  holdsEnabled?: boolean;
 }
 
 /**
@@ -125,6 +130,9 @@ export async function resolveInFlightClaim(deps: InFlightDeps): Promise<InFlight
   }
   if (current.status === "processing") {
     return { action: "pending", paymentIntentId: deps.paymentIntentId };
+  }
+  if (deps.holdsEnabled === true && current.status === "requires_action") {
+    return { action: "needs_authentication", paymentIntentId: deps.paymentIntentId };
   }
   const canceled = await deps.cancelIntent(deps.paymentIntentId);
   if (canceled === "succeeded") {

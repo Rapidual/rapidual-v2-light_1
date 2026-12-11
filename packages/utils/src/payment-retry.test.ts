@@ -9,9 +9,13 @@ import {
   planLaundryRetry,
   readLaundryChargeGate,
   parseLaundryRetryBody,
+  laundry3dsHoldsEnabled,
+  openLaundryAuthentication,
+  readPaymentIntentSnapshot,
   sweepPaymentIntent,
   unpaidChargeBlocksBooking,
 } from "./charges";
+import { createIntentForClaim, decideClaimedExit, laundryConfirmIdempotencyKey } from "./laundryLedger";
 
 const hour = 60 * 60 * 1000;
 
@@ -42,17 +46,25 @@ describe("stuck payment sweep", () => {
   it("resolves a stuck intent and keeps a live 3DS hold", () => {
     expect(sweepPaymentIntent({ status: "succeeded", attempted: true })).toBe("succeeded");
     expect(sweepPaymentIntent({ status: "canceled", attempted: true })).toBe("canceled");
-    expect(sweepPaymentIntent({ status: "requires_action", attempted: true })).toBe("authentication_required");
+    expect(sweepPaymentIntent({ status: "requires_action", attempted: true, holdsEnabled: true })).toBe("authentication_required");
     expect(sweepPaymentIntent({
       status: "requires_payment_method",
       attempted: true,
       errorCode: "authentication_required",
+      holdsEnabled: true,
     })).toBe("authentication_required");
     expect(sweepPaymentIntent({
       status: "requires_action",
       attempted: true,
       authenticationHoldExpired: true,
+      holdsEnabled: true,
     })).toBe("expire_authentication");
+    expect(sweepPaymentIntent({ status: "requires_action", attempted: true })).toBe("payment_needed");
+    expect(sweepPaymentIntent({
+      status: "requires_payment_method",
+      attempted: true,
+      errorCode: "authentication_required",
+    })).toBe("failed");
     expect(sweepPaymentIntent({ status: "requires_payment_method", attempted: false })).toBe("payment_needed");
     expect(sweepPaymentIntent({ status: "requires_payment_method", attempted: true })).toBe("failed");
     expect(sweepPaymentIntent({ status: "processing", attempted: true })).toBe("skip");
@@ -138,9 +150,88 @@ describe("laundry retry", () => {
   it("sends bank verification back to the customer instead of charging off-session again", () => {
     const plan = planLaundryRetry({
       ...base,
+      holdsEnabled: true,
       existing: { id: "pi_3ds", status: "requires_action", amount: 1800 },
     });
     expect(plan).toEqual({ action: "needs_authentication", paymentIntentId: "pi_3ds" });
+  });
+
+  it("keeps the same PaymentIntent when a 3DS hold is tapped twice, including after a card update", async () => {
+    expect(laundry3dsHoldsEnabled(undefined)).toBe(false);
+    expect(laundry3dsHoldsEnabled("")).toBe(false);
+    expect(laundry3dsHoldsEnabled("false")).toBe(false);
+    expect(laundry3dsHoldsEnabled("true")).toBe(true);
+    expect(laundry3dsHoldsEnabled("on")).toBe(true);
+
+    const existing = {
+      id: "pi_3ds",
+      status: "requires_action",
+      amount: 1800,
+      errorCode: "authentication_required",
+      clientSecret: "pi_3ds_secret_test",
+    };
+    const first = planLaundryRetry({ ...base, holdsEnabled: true, cardUpdated: false, existing });
+    const second = planLaundryRetry({ ...base, holdsEnabled: true, cardUpdated: true, existing });
+    expect(first).toEqual({ action: "needs_authentication", paymentIntentId: "pi_3ds" });
+    expect(second).toEqual(first);
+    expect(openLaundryAuthentication({
+      holdsEnabled: true,
+      status: "requires_payment_method",
+      errorCode: "authentication_required",
+    })).toBe(true);
+    expect(openLaundryAuthentication({
+      holdsEnabled: true,
+      status: "requires_action",
+      holdExpired: true,
+    })).toBe(false);
+
+    const off = planLaundryRetry({ ...base, existing });
+    expect(off).toEqual({ action: "confirm_existing", paymentIntentId: "pi_3ds" });
+    expect(decideClaimedExit({
+      intentId: "pi_3ds",
+      intentStatus: "requires_action",
+      errorCode: "authentication_required",
+    })).toMatchObject({ status: "failed", cancelIntent: true });
+    expect(decideClaimedExit({
+      intentId: "pi_3ds",
+      intentStatus: "requires_payment_method",
+      errorCode: "authentication_required",
+      holdsEnabled: true,
+    }).cancelIntent).toBe(false);
+
+    const keys: string[] = [];
+    const claim = { action: "claimed" as const, paymentId: "pay_1" };
+    await createIntentForClaim({
+      claim,
+      orderId: "ord_1",
+      create: async (idempotencyKey) => {
+        keys.push(idempotencyKey);
+        return { id: "pi_3ds" };
+      },
+    });
+    await createIntentForClaim({
+      claim,
+      orderId: "ord_1",
+      create: async (idempotencyKey) => {
+        keys.push(idempotencyKey);
+        return { id: "pi_3ds" };
+      },
+    });
+    expect(keys).toEqual(["laundry-ord_1-pay_1", "laundry-ord_1-pay_1"]);
+    expect(laundryConfirmIdempotencyKey({ orderId: "ord_1", paymentId: "pay_1" })).toBe("laundry-confirm-ord_1-pay_1");
+    expect(readPaymentIntentSnapshot({
+      id: "pi_3ds",
+      status: "requires_action",
+      amount: 1800,
+      client_secret: "pi_3ds_secret_test",
+      last_payment_error: { code: "authentication_required" },
+    })).toEqual({
+      id: "pi_3ds",
+      status: "requires_action",
+      amount: 1800,
+      clientSecret: "pi_3ds_secret_test",
+      lastErrorCode: "authentication_required",
+    });
   });
 });
 
