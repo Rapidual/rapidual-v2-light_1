@@ -10,6 +10,7 @@ import {
   bagCountAuthenticationBody,
   cardSaveKeepsPaymentStatus,
   laundry3dsHoldsEnabled,
+  laundry3dsHoldsForCustomer,
   laundry3dsConfirmIdempotencyKey,
   laundryRetryAuthenticationBody,
   openLaundryAuthentication,
@@ -41,6 +42,11 @@ assert.equal(laundry3dsHoldsEnabled(undefined), false);
 assert.equal(laundry3dsHoldsEnabled(""), false);
 assert.equal(laundry3dsHoldsEnabled("false"), false);
 assert.equal(laundry3dsHoldsEnabled("true"), true);
+const tester = "a35af001-0000-4000-8000-0000000000af";
+assert.equal(laundry3dsHoldsForCustomer({ flag: undefined, allowlist: tester, customerId: "b35af002-0000-4000-8000-0000000000b2" }).enabled, false);
+assert.equal(laundry3dsHoldsForCustomer({ flag: "", allowlist: tester, customerId: tester }).enabled, true);
+assert.equal(laundry3dsHoldsForCustomer({ flag: "true", allowlist: `${tester},nope`, customerId: tester }).enabled, false);
+assert.equal(laundry3dsHoldsForCustomer({ flag: "true", allowlist: "", customerId: tester }).enabled, true);
 
 const off = planLaundryRetry({ ...order, cardUpdated: true, existing });
 assert.equal(off.action, "confirm_existing");
