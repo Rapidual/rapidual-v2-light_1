@@ -1,13 +1,18 @@
 import type { StopKind } from "@rapidual/shared";
-import { isRoutableCoordinate } from "@rapidual/logistics-engine";
+import { isInsideServiceArea, isRoutableCoordinate } from "@rapidual/logistics-engine";
 
 export interface LatLng { lat: number; lng: number }
 
-/** Same rule as the optimizer: null, NaN, 0,0, and legacy_default have no pin. */
+/**
+ * Same rule as the optimizer. Null, NaN, 0,0, legacy_default, and a point
+ * outside the Orange County envelope have no pin, so the map skips them
+ * and navigation uses the street address.
+ */
 export function hasCoords<T extends { lat: number | null; lng: number | null; coordSource?: string | null }>(
   point: T,
 ): point is T & LatLng {
-  return isRoutableCoordinate(point.lat, point.lng, point.coordSource);
+  if (!isRoutableCoordinate(point.lat, point.lng, point.coordSource)) return false;
+  return isInsideServiceArea(point.lat as number, point.lng as number);
 }
 
 /** Bounds of real points only. An empty list has no span. */
