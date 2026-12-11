@@ -97,10 +97,23 @@ function readCartBody(value: unknown): CartFunctionBody | null {
   };
 }
 
+function scrubCustomerText(message: string | undefined): string | undefined {
+  if (!message) return undefined;
+  if (/edge function returned a non-2xx|functionshttperror|no such |idempotency|resource_missing|_secret_/i.test(message)) {
+    return undefined;
+  }
+  return message;
+}
+
 async function bodyFrom(data: unknown, error: CartFunctionError | null): Promise<CartFunctionBody | null> {
   const direct = readCartBody(data);
-  if (direct) return direct;
-  const context = error?.context;
+  const parsed = direct ?? await readResponseBody(error?.context);
+  if (!parsed) return null;
+  return { ...parsed, message: scrubCustomerText(parsed.message) };
+}
+
+/** FunctionsHttpError.context is the Fetch Response. supabase-js leaves data null on every non-2xx. */
+async function readResponseBody(context: CartFunctionError["context"]): Promise<CartFunctionBody | null> {
   const read = context?.json;
   if (!context || typeof read !== "function") return null;
   try {

@@ -160,13 +160,38 @@ export async function loadLiveOps(): Promise<LiveLoad> {
   }
 }
 
+const BAG_CHARGE_FAILED = "Could not record the count.";
+
+function safeChargeCopy(message: string | undefined, fallback: string): string {
+  const text = message?.trim() ?? "";
+  if (!text || /edge function returned a non-2xx|functionshttperror|no such |idempotency|resource_missing|_secret_/i.test(text)) {
+    return fallback;
+  }
+  return text;
+}
+
+async function messageFromFunctionError(error: { context?: { json?: () => Promise<unknown> } } | null): Promise<string | undefined> {
+  const context = error?.context;
+  const read = context?.json;
+  if (!context || typeof read !== "function") return undefined;
+  try {
+    const parsed = await read.call(context);
+    if (!parsed || typeof parsed !== "object" || !("message" in parsed)) return undefined;
+    const message = (parsed as { message?: unknown }).message;
+    return typeof message === "string" ? message : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function submitBagCount(orderId: string, bagCount: number): Promise<{ ok: boolean; simulated: boolean; paymentNeeded: boolean; message: string }> {
   try {
     const { data, error } = await supabase.functions.invoke("stripe-record-bag-count", {
       body: { orderId, bagCount },
     });
+    const err = error as { name?: string; message?: string; context?: { status?: number; json?: () => Promise<unknown> } } | null;
+    const fromResponse = data == null ? await messageFromFunctionError(err) : undefined;
     const body = (data ?? null) as { ok?: boolean; code?: string; message?: string; countSaved?: boolean } | null;
-    const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
     const missing =
       body?.code === "not_configured" ||
       err?.name === "FunctionsFetchError" ||
@@ -177,9 +202,9 @@ export async function submitBagCount(orderId: string, bagCount: number): Promise
       return { ok: true, simulated: true, paymentNeeded: false, message: "Count saved. Stripe is not configured, so the card was not charged." };
     }
     if (err || body?.ok === false) {
-      return { ok: false, simulated: false, paymentNeeded, message: body?.message ?? err?.message ?? "Could not record the count" };
+      return { ok: false, simulated: false, paymentNeeded, message: safeChargeCopy(body?.message ?? fromResponse, BAG_CHARGE_FAILED) };
     }
-    return { ok: true, simulated: false, paymentNeeded: false, message: body?.message ?? "Charge submitted. The order is marked paid when the webhook verifies it." };
+    return { ok: true, simulated: false, paymentNeeded: false, message: safeChargeCopy(body?.message, "Charge submitted. The order is marked paid when the webhook verifies it.") };
   } catch {
     return { ok: true, simulated: true, paymentNeeded: false, message: "Count saved on this device. Stripe is not configured, so the card was not charged." };
   }

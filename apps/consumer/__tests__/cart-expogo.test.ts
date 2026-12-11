@@ -12,9 +12,11 @@ it("J3 Expo Go: cart checkout fails closed, no sheet, nothing simulated", async 
   expect(res.ok).toBe(false);
   expect(res.message).toMatch(/Nothing was charged/);
   expect(mockSheet).not.toHaveBeenCalled();
+  expect(mockInvoke).not.toHaveBeenCalled();
 });
-it("J3b Expo Go and the function is missing: still ok:false", async () => {
+it("J3b Expo Go and the function is missing: still ok:false, and still no charge call", async () => {
   mockInvoke.mockResolvedValue({ data: null, error: { name: "FunctionsFetchError", message: "x" } });
   const res = await presentCartPayment([{ productId: "wm1", retailerId: "walmart", name: "Milk", qty: 2, unitPriceCents: 348 }]);
   expect(res.ok).toBe(false);
+  expect(mockInvoke).not.toHaveBeenCalled();
 });
