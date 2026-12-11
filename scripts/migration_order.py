@@ -1,43 +1,32 @@
 """Shared rule for applying numbered migrations in order.
 
-Both the operator script and the hosted applier call this. A file is refused
-when its number is not on scripts/required-migration-versions.txt, when that
-number is retired, when the target already has a higher version and not this
-one, or when a lower required number is neither recorded nor in this checkout.
-Retired numbers are skipped by the gap check. duplicate_prefixes is the one
-duplicate-prefix check.
+Versions come from the files in supabase/migrations. Those numbers must form
+a contiguous sequence from 0001. The only numbers that may be missing are
+listed in scripts/retired-migration-versions.txt, which is rarely edited.
+A new migration takes the next number at the end and does not edit a
+required-version list.
 
-The list file is the only source of versions and statuses. This module does
-not special-case a number.
-
-Adding a version
-----------------
-A number is never reused. Once a higher number exists on hosted, a lower
-number is not applied out of order. A new migration always takes the next
-number at the end of scripts/required-migration-versions.txt, added in the
-same commit as supabase/migrations/NNNN_*.sql. The list stays contiguous
-from 0001.
-
-`NNNN retired` keeps that number in the sequence. Gap checks skip it forever,
-and a file with that number is refused. See docs/BACKEND.md.
+0023 is retired. Shop takes the next free number when its PR opens. A number
+is never reused. Once a higher number is recorded on the target, a pending
+file with a lower number is refused. See docs/BACKEND.md.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-PREFIX_RE = re.compile(r"^(\d+)_")
-REQUIRED_PATH = Path(__file__).resolve().parent / "required-migration-versions.txt"
-
-Catalog = tuple[list[int], set[int]]
+PREFIX = re.compile(r"^(\d+)_")
+ROOT = Path(__file__).resolve().parent.parent
+RETIRED_PATH = Path(__file__).resolve().parent / "retired-migration-versions.txt"
 
 
 class CatalogError(Exception):
-    """One-line refusal for a bad version list. No traceback."""
+    """One-line refusal. No traceback."""
 
     def __init__(self, message: str):
         if "\n" in message:
@@ -46,204 +35,208 @@ class CatalogError(Exception):
         self.message = message
 
 
-def list_migrations(root: Path) -> list[tuple[int, str, Path]]:
-    files: list[tuple[int, str, Path]] = []
-    for path in sorted((root / "supabase" / "migrations").glob("*.sql")):
-        match = PREFIX_RE.match(path.name)
-        if not match:
-            raise ValueError(f"migration filename must start with digits: {path.name}")
-        files.append((int(match.group(1)), match.group(1), path))
-    return files
+def migrations_folder(root: Path | None = None) -> Path:
+    override = os.environ.get("MIGRATIONS_DIR", "").strip()
+    if override:
+        return Path(override)
+    base = ROOT if root is None else root
+    return base / "supabase" / "migrations"
 
 
-def parse_catalog(text: str) -> Catalog:
-    """Read a version list. A bad line raises CatalogError with one line."""
-    numbers: list[int] = []
-    retired: set[int] = set()
-    seen: set[int] = set()
+def retired_file() -> Path:
+    override = os.environ.get("RETIRED_VERSIONS_FILE", "").strip()
+    if override:
+        return Path(override)
+    return RETIRED_PATH
+
+
+def parse_retired(text: str) -> set[int]:
+    """Retired version numbers. A bad line raises CatalogError."""
+    found: set[int] = set()
     for raw in text.splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
         parts = line.split()
-        if len(parts) == 1 and parts[0].isdigit():
-            number = int(parts[0])
-            status = None
-        elif len(parts) == 2 and parts[0].isdigit():
-            number = int(parts[0])
-            status = parts[1]
-            if status != "retired":
-                raise CatalogError(f"refuse: unknown migration version status: {line}")
-        else:
-            raise CatalogError(f"refuse: malformed migration version line: {line}")
-        if number in seen:
-            raise CatalogError(f"refuse: duplicate migration version {number:04d}")
-        seen.add(number)
-        numbers.append(number)
-        if status == "retired":
-            retired.add(number)
-    if not numbers or numbers != list(range(1, numbers[-1] + 1)):
-        raise CatalogError("refuse: required migration versions must be contiguous from 0001")
-    return numbers, retired
+        if len(parts) != 1 or not parts[0].isdigit():
+            raise CatalogError(f"refuse: malformed retired migration version line: {raw.strip()}")
+        number = int(parts[0])
+        if number in found:
+            raise CatalogError(f"refuse: duplicate retired migration version {number:04d}")
+        found.add(number)
+    return found
 
 
-def version_catalog() -> Catalog:
-    """The committed list. Retired numbers are in the sequence and not gaps."""
-    return parse_catalog(REQUIRED_PATH.read_text())
+def load_retired() -> set[int]:
+    path = retired_file()
+    if not path.is_file():
+        raise CatalogError(f"refuse: missing retired migration list: {path.name}")
+    return parse_retired(path.read_text())
 
 
-def required_version_numbers() -> list[int]:
-    """Versions that must be recorded or present. Retired numbers are omitted."""
-    numbers, retired = version_catalog()
-    return [number for number in numbers if number not in retired]
+def list_migrations(root: Path | None = None) -> list[tuple[int, str, Path]]:
+    folder = migrations_folder(root)
+    files: list[tuple[int, str, Path]] = []
+    if not folder.is_dir():
+        raise CatalogError(f"refuse: missing migrations directory: {folder}")
+    for path in sorted(folder.glob("*.sql")):
+        match = PREFIX.match(path.name)
+        if not match:
+            raise CatalogError(f"refuse: malformed migration filename: {path.name}")
+        files.append((int(match.group(1)), match.group(1), path))
+    return files
 
 
-def missing_required_before(
-    num: int,
-    files: list[tuple[int, str, Path]],
-    applied: set[str],
-    catalog: Catalog | None = None,
-) -> list[int]:
-    """Required versions below num that are neither recorded nor in this checkout."""
-    numbers, retired = version_catalog() if catalog is None else catalog
-    present = {item for item, _, _ in files}
-    present.update(int(version) for version in applied if version.isdigit())
-    required = [item for item in numbers if item not in retired]
-    return [item for item in required if item < num and item not in present]
-
-
-def duplicate_prefixes(files: list[tuple[int, str, Path]]) -> dict[str, list[str]]:
-    """Same grouping as scripts/check-migration-prefixes.py."""
+def duplicate_prefix_line(files: list[tuple[int, str, Path]]) -> str | None:
     groups: dict[str, list[str]] = {}
     for _, text, path in files:
         groups.setdefault(text, []).append(path.name)
-    return {prefix: names for prefix, names in groups.items() if len(names) > 1}
+    dupes = {prefix: names for prefix, names in groups.items() if len(names) > 1}
+    if not dupes:
+        return None
+    parts = [f"{prefix} ({', '.join(names)})" for prefix, names in sorted(dupes.items())]
+    return "refuse: duplicate migration prefix " + "; ".join(parts)
 
 
-def refusal(
-    num: int,
-    name: str,
-    files: list[tuple[int, str, Path]],
-    applied: set[str],
-    catalog: Catalog | None = None,
-) -> str | None:
-    """Return the refuse line for this file, or None when it may be applied."""
-    numbers, retired = version_catalog() if catalog is None else catalog
-    if num not in numbers:
-        return f"refuse {name}: {num:04d} is not on the required version list"
-    if num in retired:
-        return f"refuse {name}: {num:04d} is retired"
-    higher = sorted(
-        (version for version in applied if version.isdigit() and int(version) > num),
-        key=int,
-    )
-    if higher:
-        return f"refuse {name}: target already has {', '.join(higher)} but not {num:04d}"
-    gaps = missing_required_before(num, files, applied, catalog=(numbers, retired))
+def file_gaps(files: list[tuple[int, str, Path]], retired: set[int]) -> list[int]:
+    numbers = {num for num, _, _ in files}
+    if not numbers and not retired:
+        return []
+    top = max(numbers | retired)
+    return [num for num in range(1, top + 1) if num not in numbers and num not in retired]
+
+
+def checkout_block(files: list[tuple[int, str, Path]], retired: set[int], applied: set[str]) -> str | None:
+    """Gaps, retired files, and recorded versions that have no file."""
+    for num, _, path in files:
+        if num in retired:
+            return f"refuse {path.name}: {num:04d} is retired"
+    gaps = file_gaps(files, retired)
     if gaps:
-        return (
-            f"refuse {name}: required versions missing from the target and this checkout: "
-            + ", ".join(f"{item:04d}" for item in gaps)
-        )
-    missing_files = [
-        f"{earlier:04d}"
-        for earlier, _, _ in files
-        if earlier < num and f"{earlier:04d}" not in applied
-    ]
-    if missing_files:
-        return (
-            f"refuse {name}: lower migration numbers are not on the target: "
-            + ", ".join(missing_files)
-        )
+        return "refuse: migration files have a gap: " + ", ".join(f"{num:04d}" for num in gaps)
+    numbers = {num for num, _, _ in files}
+    missing = sorted(version for version in applied if not (version.isdigit() and int(version) in numbers))
+    if missing:
+        return "refuse: recorded versions with no file in this checkout: " + ", ".join(missing)
     return None
 
 
-def _assert_list_refusal(body: str, needle: str) -> None:
-    """A bad list exits 1 with one line and no traceback."""
-    try:
-        parse_catalog(body)
-    except CatalogError as exc:
-        if needle not in exc.message or "\n" in exc.message or "Traceback" in exc.message:
-            raise SystemExit(f"bad list refusal: {exc.message}")
-    else:
-        raise SystemExit(f"bad list was accepted: {body!r}")
-    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as handle:
-        handle.write(body)
-        path = handle.name
-    proc = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--check-list", path],
-        capture_output=True,
-        text=True,
-    )
-    Path(path).unlink(missing_ok=True)
-    if proc.returncode == 0 or "Traceback" in proc.stderr or proc.stderr.strip().count("\n") != 0:
-        raise SystemExit(f"check-list {needle!r} was not a one-line refusal: {proc.returncode} {proc.stderr!r}")
-    if needle not in proc.stderr:
-        raise SystemExit(f"check-list missed {needle!r}: {proc.stderr!r}")
+def highest_recorded(applied: set[str]) -> int | None:
+    numbers = [int(version) for version in applied if version.isdigit()]
+    if not numbers:
+        return None
+    return max(numbers)
+
+
+def out_of_order(num: int, name: str, applied: set[str]) -> str | None:
+    high = highest_recorded(applied)
+    if high is not None and num < high:
+        return f"refuse {name}: {num:04d} is lower than the highest recorded version {high:04d}"
+    return None
+
+
+def _run_apply(files: dict[str, str], retired: str, applied: str) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "migrations"
+        folder.mkdir()
+        for name, body in files.items():
+            (folder / name).write_text(body)
+        retired_path = Path(tmp) / "retired.txt"
+        retired_path.write_text(retired)
+        env = os.environ.copy()
+        env["MIGRATIONS_DIR"] = str(folder)
+        env["RETIRED_VERSIONS_FILE"] = str(retired_path)
+        env["APPLIED_VERSIONS"] = applied
+        env.pop("DATABASE_URL", None)
+        return subprocess.run(
+            [sys.executable, str(Path(__file__).resolve().parent / "apply_migs.py"), "--check-only"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+
+def _one_line_failure(proc: subprocess.CompletedProcess[str], needle: str) -> None:
+    err = proc.stderr
+    if proc.returncode == 0 or "Traceback" in err or err.strip().count("\n") != 0 or needle not in err:
+        raise SystemExit(f"expected one-line refusal containing {needle!r}, got {proc.returncode} {err!r} {proc.stdout!r}")
+
+
+def _ok(proc: subprocess.CompletedProcess[str], *needles: str) -> None:
+    if proc.returncode != 0 or "Traceback" in proc.stderr:
+        raise SystemExit(f"expected success, got {proc.returncode} {proc.stderr!r} {proc.stdout!r}")
+    for needle in needles:
+        if needle not in proc.stdout:
+            raise SystemExit(f"missing {needle!r} in {proc.stdout!r}")
 
 
 def self_check() -> None:
-    """Offline checks. Version numbers and statuses come from the list file."""
-    numbers, retired = version_catalog()
-    if numbers != list(range(1, numbers[-1] + 1)) or numbers[0] != 1:
-        raise SystemExit(f"required versions must be contiguous from 0001: {numbers}")
-    root = Path(__file__).resolve().parent.parent
-    checkout = list_migrations(root)
-    for num, _, path in checkout:
-        if num not in numbers:
-            raise SystemExit(f"{path.name} is not on the required version list")
-        if num in retired:
-            raise SystemExit(f"refuse {path.name}: {num:04d} is retired")
-    dupes = duplicate_prefixes(
-        [
-            (15, "0015", Path("0015_a.sql")),
-            (15, "0015", Path("0015_b.sql")),
-        ]
+    """G1–G10. The retired file is data; these cases do not pin a version in code."""
+    load_retired()
+    numbered = {f"{num:04d}_m.sql": "--\n" for num in range(1, 4)}
+    _ok(
+        _run_apply(numbered, "", ""),
+        "would apply 0001_m.sql",
+        "would apply 0002_m.sql",
+        "would apply 0003_m.sql",
     )
-    if sorted(dupes) != ["0015"] or len(dupes["0015"]) != 2:
-        raise SystemExit(f"duplicate prefix check failed: {dupes}")
-    applied = {f"{item:04d}" for item in (1, 2, 3, 4, 5, 6, 8, 9)} | {"0023", "0024"}
-    files = [(item, f"{item:04d}", Path(f"{item:04d}_x.sql")) for item in (1, 2, 3, 4, 5, 6, 8, 9, 15)]
-    message = refusal(15, "0015_driver_tips.sql", files, applied)
-    if message is None or "0023" not in message or "0024" not in message or "0015" not in message:
-        raise SystemExit(f"higher-version refusal failed: {message}")
-    recorded = {f"{item:04d}" for item in list(range(1, 10)) + list(range(11, 15))}
-    partial = [
-        (item, f"{item:04d}", Path(f"{item:04d}_x.sql"))
-        for item in list(range(1, 10)) + list(range(11, 16))
-    ]
-    gaps = missing_required_before(15, partial, recorded)
-    if gaps != [10]:
-        raise SystemExit(f"0010 gap was not reported: {gaps}")
-    sample = parse_catalog("0001\n0002 retired\n0003\n")
-    sample_files = [(1, "0001", Path("0001_a.sql")), (3, "0003", Path("0003_a.sql"))]
-    if refusal(3, "0003_a.sql", sample_files, {"0001"}, catalog=sample) is not None:
-        raise SystemExit("a retired number blocked a higher file")
-    retired_file = refusal(
-        2,
-        "0002_retired.sql",
-        sample_files + [(2, "0002", Path("0002_retired.sql"))],
-        {"0001"},
-        catalog=sample,
+    print("G1 ok")
+
+    gap_files = {f"{num:04d}_m.sql": "--\n" for num in list(range(1, 10)) + list(range(11, 15))}
+    recorded = ",".join(f"{num:04d}" for num in list(range(1, 10)) + list(range(11, 15)))
+    _one_line_failure(_run_apply(gap_files, "", recorded), "0010")
+    print("G2 ok")
+
+    _one_line_failure(
+        _run_apply({"0001_m.sql": "--\n", "0002_m.sql": "--\n"}, "", "0001,0009"),
+        "0009",
     )
-    if retired_file != "refuse 0002_retired.sql: 0002 is retired":
-        raise SystemExit(f"retired file message: {retired_file}")
-    message = refusal(99, "0099_extra.sql", checkout + [(99, "0099", Path("0099_extra.sql"))], set())
-    if message is None or "not on the required version list" not in message:
-        raise SystemExit(f"unknown version was allowed: {message}")
-    _assert_list_refusal("nope\n", "malformed")
-    _assert_list_refusal("0001\n0001\n", "duplicate")
-    _assert_list_refusal("0001 reserved\n", "unknown")
+    print("G3 ok")
+
+    _one_line_failure(
+        _run_apply({"0001_m.sql": "--\n", "0023_qa_placeholder.sql": "--\n"}, "0023  # retired\n", "0001"),
+        "is retired",
+    )
+    print("G4 ok")
+
+    four = {f"{num:04d}_m.sql": "--\n" for num in range(1, 5)}
+    _one_line_failure(_run_apply(four, "", "0004"), "lower than the highest recorded version 0004")
+    print("G5 ok")
+
+    _one_line_failure(_run_apply({"0001_m.sql": "--\n"}, "nope\n", ""), "malformed retired")
+    print("G6 ok")
+
+    _one_line_failure(_run_apply({"0001_m.sql": "--\n"}, "0023\n0023\n", ""), "duplicate retired")
+    print("G7 ok")
+
+    _one_line_failure(
+        _run_apply({"0001_a.sql": "--\n", "0001_b.sql": "--\n"}, "", ""),
+        "duplicate migration prefix",
+    )
+    print("G8 ok")
+
+    _one_line_failure(_run_apply({"notes.sql": "--\n"}, "", ""), "malformed migration filename")
+    print("G9 ok")
+
+    sequence = {f"{num:04d}_m.sql": "--\n" for num in list(range(1, 23)) + [24]}
+    applied = ",".join(f"{num:04d}" for num in range(1, 23))
+    proc = _run_apply(sequence, "0023  # retired 2026-12-10, Shop renumbered\n", applied)
+    _ok(proc, "would apply 0024_m.sql")
+    if "would apply 0001" in proc.stdout or "0023" in proc.stderr:
+        raise SystemExit(f"G10 applied the wrong files: {proc.stdout!r} {proc.stderr!r}")
+    print("G10 ok")
+    print("10/10")
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv if argv is None else argv)
     try:
-        if len(args) >= 2 and args[1] == "--check-list":
+        if len(args) >= 2 and args[1] == "--check-retired":
             if len(args) != 3:
-                print("refuse: --check-list needs a file", file=sys.stderr)
+                print("refuse: --check-retired needs a file", file=sys.stderr)
                 return 1
-            parse_catalog(Path(args[2]).read_text())
+            parse_retired(Path(args[2]).read_text())
             return 0
         self_check()
     except CatalogError as exc:

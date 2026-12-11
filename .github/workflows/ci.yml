@@ -82,64 +82,11 @@ jobs:
           version: 2.72.7
       - name: Start local database
         run: supabase db start
-      - name: Migration apply refuses 0015 before 0013 and 0014
+      - name: Migration order G1-G10
         run: |
           set -euo pipefail
-          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009 \
-              bash scripts/apply-migrations.sh --check-only; then
-            echo "0015 was allowed onto a target that lacks 0013 and 0014" >&2
-            exit 1
-          fi
-          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009 \
-              python3 scripts/apply_migs.py --check-only; then
-            echo "hosted apply_migs.py allowed 0015 without 0013 and 0014" >&2
-            exit 1
-          fi
-          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0008,0009,0024 \
-              python3 scripts/apply_migs.py --check-only; then
-            echo "0015 was allowed while 0024 is already recorded" >&2
-            exit 1
-          fi
-          python3 scripts/migration_order.py
-          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0011,0012,0013,0014 \
-              python3 scripts/apply_migs.py --check-only > /tmp/gap.out 2>&1; then
-            echo "check-only allowed a gap at 0010" >&2
-            cat /tmp/gap.out >&2
-            exit 1
-          fi
-          grep -F "0010" /tmp/gap.out
-          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0011,0012,0013,0014 \
-              bash scripts/apply-migrations.sh --check-only > /tmp/gap.out 2>&1; then
-            echo "apply-migrations.sh allowed a gap at 0010" >&2
-            exit 1
-          fi
-          grep -F "0010" /tmp/gap.out
-          RECORDED="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from migration_order import required_version_numbers; print(",".join(f"{n:04d}" for n in required_version_numbers() if n < 15))')"
-          set +e
-          APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --check-only \
-            > /tmp/apply-0015.out 2>&1
-          status=$?
-          set -e
-          if [[ "$status" -eq 0 ]]; then
-            echo "0024 was allowed while 0016-0022 are absent" >&2
-            cat /tmp/apply-0015.out >&2
-            exit 1
-          fi
-          grep -F "would apply 0015_driver_tips.sql" /tmp/apply-0015.out
-          grep -F "0016" /tmp/apply-0015.out
-          if grep -F "0023" /tmp/apply-0015.out; then
-            echo "retired 0023 was treated as a gap" >&2
-            exit 1
-          fi
-          # Record 0001-0022. 0023 is retired and must not be recorded. 0024 is pending.
-          RECORDED="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from migration_order import required_version_numbers; print(",".join(f"{n:04d}" for n in required_version_numbers() if n <= 22))')"
-          case "$RECORDED" in
-            *0023*) echo "repro recorded retired 0023" >&2; exit 1 ;;
-          esac
-          APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --check-only | tee /tmp/apply-0024.out
-          grep -F "would apply 0024_live_charge_duplicates.sql" /tmp/apply-0024.out
-          APPLIED_VERSIONS="$RECORDED" bash scripts/apply-migrations.sh --check-only | tee /tmp/apply-0024-sh.out
-          grep -F "would apply 0024_live_charge_duplicates.sql" /tmp/apply-0024-sh.out
+          python3 scripts/migration_order.py | tee /tmp/order-g.txt
+          grep -F "10/10" /tmp/order-g.txt
       - name: pgTAP
         run: supabase test db --local
       - name: psql client

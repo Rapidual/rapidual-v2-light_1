@@ -12,7 +12,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from migration_order import CatalogError, duplicate_prefixes, list_migrations, refusal
+from migration_order import (
+    CatalogError,
+    checkout_block,
+    duplicate_prefix_line,
+    list_migrations,
+    load_retired,
+    out_of_order,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -58,27 +65,25 @@ def main() -> None:
 def _apply() -> None:
     check_only = "--check-only" in sys.argv
     os.chdir(ROOT)
-    try:
-        files = list_migrations(ROOT)
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        sys.exit(1)
-
-    dupes = duplicate_prefixes(files)
+    retired = load_retired()
+    files = list_migrations(ROOT)
+    dupes = duplicate_prefix_line(files)
     if dupes:
-        print("duplicate migration prefixes:", file=sys.stderr)
-        for prefix, names in sorted(dupes.items()):
-            print(f"  {prefix}: {', '.join(names)}", file=sys.stderr)
+        print(dupes, file=sys.stderr)
         sys.exit(1)
 
     applied = versions_on_target()
+    blocked = checkout_block(files, retired, applied)
+    if blocked:
+        print(blocked, file=sys.stderr)
+        sys.exit(1)
     pending = [(num, text, path) for num, text, path in files if text not in applied]
     if not pending:
         print("migrations are in sync")
         return
 
     for num, text, path in pending:
-        reason = refusal(num, path.name, files, applied)
+        reason = out_of_order(num, path.name, applied)
         if reason:
             print(reason, file=sys.stderr)
             sys.exit(1)
