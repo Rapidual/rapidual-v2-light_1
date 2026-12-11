@@ -67,7 +67,8 @@ export default function PaymentMethods() {
         <SavedCardRow
           key={card.id}
           card={card}
-          pending={pendingId !== null}
+          locked={pendingId !== null}
+          busy={pendingId === card.id}
           onMakeDefault={(id) => {
             void (async () => {
               setActionError(null);
@@ -122,12 +123,14 @@ export default function PaymentMethods() {
 
 function SavedCardRow({
   card,
-  pending,
+  locked,
+  busy,
   onMakeDefault,
   onRemove,
 }: {
   card: SavedCard;
-  pending: boolean;
+  locked: boolean;
+  busy: boolean;
   onMakeDefault: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
@@ -143,12 +146,12 @@ function SavedCardRow({
       ) : (
         <Pressable
           onPress={() => onMakeDefault(card.id)}
-          disabled={pending}
+          disabled={locked}
           accessibilityRole="button"
           accessibilityLabel={`Make ${card.brand} card ending in ${card.last4} the default`}
-          accessibilityState={{ disabled: pending, busy: pending }}
+          accessibilityState={{ disabled: locked, busy }}
           testID={`payment-default-${card.id}`}
-          className={`mr-3 items-center justify-center ${pending ? "opacity-50" : ""}`}
+          className={`mr-3 items-center justify-center ${locked ? "opacity-50" : ""}`}
           style={{ minHeight: 44 }}
         >
           <Text variant="caption" className="text-primary">Default</Text>
@@ -157,12 +160,12 @@ function SavedCardRow({
       {!card.isDefault ? (
         <Pressable
           onPress={() => onRemove(card.id)}
-          disabled={pending}
+          disabled={locked}
           accessibilityRole="button"
           accessibilityLabel={`Remove ${card.brand} card ending in ${card.last4}`}
-          accessibilityState={{ disabled: pending, busy: pending }}
+          accessibilityState={{ disabled: locked, busy }}
           testID={`payment-remove-${card.id}`}
-          className={`items-center justify-center ${pending ? "opacity-50" : ""}`}
+          className={`items-center justify-center ${locked ? "opacity-50" : ""}`}
           style={{ width: 44, height: 44 }}
         >
           <Ionicons name="trash-outline" size={20} color={colors.ink3} />

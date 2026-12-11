@@ -42,14 +42,32 @@ export function savedCardsFromPayload(data: unknown): SavedCardsResult {
   return { ok: true, cards };
 }
 
+/** A list that never answers becomes an error the screen can retry. */
+const LIST_TIMEOUT_MS = 15_000;
+
+let dropInFlight: (() => void) | undefined;
+
+async function invokeList(): Promise<SavedCardsResult> {
+  const { data, error } = await supabase.functions.invoke("stripe-payment-methods", {
+    body: { action: "list" },
+  });
+  if (error) return { ok: false };
+  return savedCardsFromPayload(data);
+}
+
 export async function listSavedCards(): Promise<SavedCardsResult> {
-  try {
-    const { data, error } = await supabase.functions.invoke("stripe-payment-methods", {
-      body: { action: "list" },
-    });
-    if (error) return { ok: false };
-    return savedCardsFromPayload(data);
-  } catch {
-    return { ok: false };
-  }
+  dropInFlight?.();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: SavedCardsResult) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      resolve(value);
+    };
+    dropInFlight = () => finish({ ok: false });
+    timer = setTimeout(() => finish({ ok: false }), LIST_TIMEOUT_MS);
+    invokeList().then(finish, () => finish({ ok: false }));
+  });
 }

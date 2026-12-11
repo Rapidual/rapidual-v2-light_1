@@ -16,6 +16,8 @@ import {
 
 export type BookingStep = "review" | "address" | "window" | "bags" | "done";
 export type BookingLoad = "idle" | "loading" | "ready" | "error";
+/** Separate from `card`. A failed list is not the same as a customer with no card. */
+export type CardLoad = "idle" | "loading" | "ready" | "error";
 
 interface BookingState {
   load: BookingLoad;
@@ -29,6 +31,7 @@ interface BookingState {
   /** Windows the server returned. The sheet cannot offer a time that is not here. */
   slots: PickupSlot[];
   card: StripeCard | null;
+  cardLoad: CardLoad;
   step: BookingStep;
   pendingOrderId: string | null;
   setStep: (step: BookingStep) => void;
@@ -54,6 +57,7 @@ export const useBooking = create<BookingState>((set, get) => ({
   days: [],
   slots: [],
   card: null,
+  cardLoad: "idle",
   step: "review",
   pendingOrderId: null,
   setStep: (step) => set({ step }),
@@ -81,14 +85,17 @@ export const useBooking = create<BookingState>((set, get) => ({
   },
   setPendingOrderId: (pendingOrderId) => set({ pendingOrderId }),
   refresh: async () => {
-    set({ load: "loading" });
+    set({ load: "loading", cardLoad: "loading" });
     const [addresses, lastBags, savedCards] = await Promise.all([
       fetchAddresses(),
       fetchLastBagCount(),
       listSavedCards(),
     ]);
+    const cardLoad: CardLoad = savedCards.ok ? "ready" : "error";
+    const cards = savedCards.ok ? savedCards.cards : [];
+    const card = cards.find((c) => c.isDefault) ?? cards[0] ?? null;
     if (addresses === null) {
-      set({ load: "error", addresses: [], card: null });
+      set({ load: "error", addresses: [], card: null, cardLoad });
       return;
     }
     const bookable = addresses.filter(canBookAddress);
@@ -125,8 +132,6 @@ export const useBooking = create<BookingState>((set, get) => ({
     const windowId = get().windowId ?? PICKUP_WINDOWS[0].id;
     const keptBags = get().bagCount;
     const bagCount = keptBags ?? (lastBags != null ? Math.min(MAX_BAGS, lastBags) : null);
-    const cards = savedCards.ok ? savedCards.cards : [];
-    const card = cards.find((c) => c.isDefault) ?? cards[0] ?? null;
     set({
       load: "ready",
       addresses,
@@ -138,6 +143,7 @@ export const useBooking = create<BookingState>((set, get) => ({
       days,
       slots,
       card,
+      cardLoad,
     });
   },
 }));

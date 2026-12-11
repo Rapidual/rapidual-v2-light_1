@@ -14,6 +14,8 @@ interface WalletState {
   /** Card id whose default/remove call is in flight. */
   pendingId: string | null;
   hydrate: () => Promise<void>;
+  /** Sign-out. Drops any list response still in flight for this session. */
+  reset: () => void;
   addCard: () => Promise<{ ok: boolean; message: string }>;
   makeDefault: (id: string) => Promise<CardActionResult>;
   remove: (id: string) => Promise<CardActionResult>;
@@ -56,9 +58,14 @@ export const useWallet = create<WalletState>((set, get) => {
     status: "idle",
     busy: false,
     pendingId: null,
+    reset: () => {
+      listGeneration += 1;
+      set({ cards: [], status: "idle", pendingId: null, busy: false });
+    },
     hydrate: async () => {
       const generation = ++listGeneration;
-      set({ status: "loading", cards: [], pendingId: null });
+      const background = get().status === "loaded";
+      if (!background) set({ status: "loading", cards: [] });
       const result = await listSavedCards();
       if (generation !== listGeneration) return;
       if (result.ok) set({ cards: result.cards, status: "loaded" });
