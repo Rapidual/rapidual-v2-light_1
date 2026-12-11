@@ -76,6 +76,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: No duplicate migration prefixes
         run: python3 scripts/check-migration-prefixes.py
       - name: No SQL delete of storage.objects
@@ -116,29 +118,77 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
           diff -u supabase/rollbacks/0012_pg_net_schema_fix.sql supabase/tests/0012_rollback_body.sqlinc
-      - name: Migration apply refuses 0015 before 0013 and 0014
+      - name: Migration order checks
         run: |
           set -euo pipefail
-          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012 \
-              bash scripts/apply-migrations.sh --check-only; then
-            echo "0015 was allowed onto a target that lacks 0013 and 0014" >&2
+          python3 scripts/migration_order.py | tee /tmp/order-g.txt
+          grep -F "19/19" /tmp/order-g.txt
+      - name: Real checkout apply and pr modes
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin main
+          if [[ -n "${PR_BASE_SHA:-}" ]]; then
+            if [[ -z "${PR_BASE_REF:-}" ]]; then
+              echo "refuse: PR base ref is empty" >&2
+              exit 1
+            fi
+            BASE_SHA="$PR_BASE_SHA"
+            BASE_REF="$PR_BASE_REF"
+            git fetch --depth=1 origin "$BASE_SHA"
+          else
+            BASE_REF="origin/main"
+            BASE_SHA="$(git rev-parse --verify 'origin/main^{commit}')"
+          fi
+          if [[ -z "$BASE_SHA" || -z "$BASE_REF" ]]; then
+            echo "refuse: PR base sha is empty" >&2
             exit 1
           fi
-          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012 \
-              python3 scripts/apply_migs.py --check-only; then
-            echo "hosted apply_migs.py allowed 0015 without 0013 and 0014" >&2
+          BASE_RESOLVED="$(git rev-parse --verify "${BASE_SHA}^{commit}")"
+          MAIN_RESOLVED="$(git rev-parse --verify 'origin/main^{commit}')"
+          if [[ -z "$BASE_RESOLVED" || -z "$MAIN_RESOLVED" ]]; then
+            echo "refuse: PR base sha is empty" >&2
             exit 1
           fi
-          if APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012,0024 \
-              python3 scripts/apply_migs.py --check-only; then
-            echo "0015 was allowed while 0024 is already recorded" >&2
+          echo "pr base ref: $BASE_REF"
+          echo "pr base sha: $BASE_RESOLVED"
+          echo "origin/main sha: $MAIN_RESOLVED"
+          python3 scripts/apply_migs.py --mode pr --base "$BASE_RESOLVED" --base-ref "$BASE_REF"
+          python3 scripts/migration_order.py --fixture-bad-0010 "$BASE_RESOLVED"
+          set +e
+          python3 scripts/apply_migs.py --mode pr --base 0000000000000000000000000000000000000000 --base-ref missing-ref \
+            >/tmp/missing-base.out 2>/tmp/missing-base.err
+          missing_status=$?
+          set -e
+          if [[ "$missing_status" -eq 0 ]] || grep -q Traceback /tmp/missing-base.err; then
+            echo "missing base ref did not fail closed" >&2
+            cat /tmp/missing-base.err >&2
             exit 1
           fi
-          python3 scripts/migration_order.py
-          APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012,0013,0014 \
-            bash scripts/apply-migrations.sh --check-only
-          APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012,0013,0014 \
-            python3 scripts/apply_migs.py --check-only
+          grep -F "does not resolve" /tmp/missing-base.err
+          echo "missing base ref failed closed"
+          RECORDED="$(git ls-tree -r --name-only "$BASE_SHA" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | paste -sd, -)"
+          set +e
+          APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --mode apply --check-only \
+            > /tmp/apply-real.out 2> /tmp/apply-real.err
+          status=$?
+          set -e
+          if grep -q Traceback /tmp/apply-real.err; then
+            cat /tmp/apply-real.err >&2
+            exit 1
+          fi
+          if python3 -c 'import sys; sys.path.insert(0,"scripts"); from migration_order import file_gaps, list_migrations, load_retired; raise SystemExit(1 if file_gaps(list_migrations(), load_retired()) else 0)'; then
+            test "$status" -eq 0
+            echo "apply mode accepted the real checkout"
+          else
+            test "$status" -eq 1
+            test "$(grep -cve '^$' /tmp/apply-real.err)" -eq 1
+            grep -F "migration files have a gap" /tmp/apply-real.err
+            echo "apply mode refused the real checkout's gaps"
+            cat /tmp/apply-real.err
+          fi
       - name: pgTAP
         run: supabase test db --local
       - name: psql client
@@ -155,15 +205,7 @@ jobs:
           rm -f /tmp/supabase-env /tmp/supabase-env.sh
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/reapply-0015-guard.sql
           echo "reapply-0015: short guard repaired"
-          psql "$DB_URL" -f scripts/0024-duplicate-aborts.sql \
-            > /tmp/0024-dup.out 2> /tmp/0024-dup.err || true
-          grep -F "payments_one_live_charge cannot be rebuilt: orders with more than one live charge: e24b0000-0000-4000-8000-0000000000b1" /tmp/0024-dup.err
-          grep -F "0024 abort test: guard unchanged" /tmp/0024-dup.err
-          if grep -q "guard changed inside the failed" /tmp/0024-dup.err; then
-            echo "0024 changed the guard before reporting duplicates" >&2
-            exit 1
-          fi
-          echo "0024 duplicate check raised before changing the guard"
+          DATABASE_URL="$DB_URL" bash scripts/0024-order-proof.sh
       - name: One live charge under concurrent claims
         run: |
           set -euo pipefail

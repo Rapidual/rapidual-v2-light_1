@@ -1,8 +1,13 @@
--- One transaction: duplicates make 0024 raise before it changes the guard.
--- Run with psql -f from the repo. \ir needs this file's directory.
+-- Committed baseline: the short guard and two live charges.
+-- The order proof runs 0024 after this commits, so a later rollback cannot
+-- hide a guard change that already landed.
 
-\set ON_ERROR_STOP on
 begin;
+
+delete from public.payments where order_id = 'e24b0000-0000-4000-8000-0000000000b1';
+delete from public.orders where id = 'e24b0000-0000-4000-8000-0000000000b1';
+delete from public.addresses where id = 'e24a0000-0000-4000-8000-0000000000a1';
+delete from auth.users where id = 'e24c0000-0000-4000-8000-0000000000c1';
 
 create or replace function public.protect_order_payment_fields()
 returns trigger
@@ -62,9 +67,6 @@ begin
 end;
 $$;
 
-create temp table guard_before as
-select pg_get_functiondef('public.protect_order_payment_fields()'::regprocedure) as def;
-
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -113,19 +115,4 @@ values
   ('e24b0000-0000-4000-8000-0000000000b1', 'processing', 1400, 2),
   ('e24b0000-0000-4000-8000-0000000000b1', 'succeeded', 1400, 2);
 
-savepoint before_migration;
-\set ON_ERROR_STOP off
-\ir ../supabase/migrations/0024_live_charge_duplicates.sql
-\set ON_ERROR_STOP on
-rollback to savepoint before_migration;
-
-do $$
-begin
-  if pg_get_functiondef('public.protect_order_payment_fields()'::regprocedure)
-     is distinct from (select def from guard_before) then
-    raise exception 'guard changed inside the failed 0024 transaction';
-  end if;
-  raise notice '0024 abort test: guard unchanged';
-end $$;
-
-rollback;
+commit;
