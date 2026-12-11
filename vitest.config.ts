@@ -9,5 +9,8 @@ export default defineConfig({
       "@rapidual/logistics-engine": path.resolve(__dirname, "packages/logistics-engine/src"),
     },
   },
-  test: { include: ["packages/**/*.test.ts", "supabase/functions/_shared/**/*.test.ts"] },
+  test: {
+    include: ["packages/**/*.test.ts", "supabase/functions/_shared/**/*.test.ts", "supabase/functions/stripe-retry-laundry/**/*.test.ts"],
+    setupFiles: ["supabase/functions/_shared/vitest-deno-setup.ts"],
+  },
 });

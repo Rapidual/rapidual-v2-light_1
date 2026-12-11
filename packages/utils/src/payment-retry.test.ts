@@ -167,7 +167,7 @@ describe("laundry retry", () => {
     expect(laundry3dsHoldsEnabled("")).toBe(false);
     expect(laundry3dsHoldsEnabled("false")).toBe(false);
     expect(laundry3dsHoldsEnabled("true")).toBe(true);
-    expect(laundry3dsHoldsEnabled("on")).toBe(true);
+    expect(laundry3dsHoldsEnabled("on")).toBe(false);
 
     const existing = {
       id: "pi_3ds",

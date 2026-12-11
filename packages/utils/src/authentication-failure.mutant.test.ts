@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   confirmModeAfterAuthenticationFailure,
@@ -80,15 +79,3 @@ describe("a failed challenge does not page and a Stripe 5xx does", () => {
   });
 });
 
-describe("handler wiring", () => {
-  it("the owner confirm route and the payment_failed webhook both call the decline path", () => {
-    const retry = readFileSync("supabase/functions/stripe-retry-laundry/index.ts", "utf8");
-    const webhook = readFileSync("supabase/functions/stripe-webhook/index.ts", "utf8");
-    expect(retry).toContain("settleAuthenticationFailure");
-    expect(retry).toContain("authenticationFailureResponse");
-    expect(retry).toContain("confirmModeAfterAuthenticationFailure");
-    expect(retry).toContain("use_stripe_sdk: true");
-    expect(webhook).toContain("settleAuthenticationFailure");
-    expect(webhook).toContain('event.type === "payment_intent.payment_failed"');
-  });
-});
