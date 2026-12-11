@@ -29,9 +29,9 @@ export default function Chat() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.navy900 }} edges={["top", "bottom"]}>
       <View className="flex-row items-center px-5 py-3 border-b border-navy-600/60">
-        <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
-        <View className="w-10 h-10 rounded-full bg-orange-500/15 items-center justify-center">
-          <Text className="text-orange-400 font-bold">M</Text>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <View className="w-10 h-10 rounded-full bg-primary/15 items-center justify-center">
+          <Text className="text-primary font-bold">M</Text>
         </View>
         <View className="ml-3">
           <Text variant="heading" className="text-base">Maya</Text>
@@ -53,7 +53,7 @@ export default function Chat() {
             const mine = m.role === "user";
             return (
               <View key={m.id} className={`mb-3 max-w-[80%] ${mine ? "self-end items-end" : "self-start items-start"}`}>
-                <View className={`rounded-2xl px-4 py-2.5 ${mine ? "bg-orange-500 rounded-br-md" : "bg-navy-700 border border-navy-600/60 rounded-bl-md"}`}>
+                <View className={`rounded-2xl px-4 py-2.5 ${mine ? "bg-primary rounded-br-md" : "bg-navy-700 border border-navy-600/60 rounded-bl-md"}`}>
                   <Text className={mine ? "text-white" : "text-ink"}>{m.text}</Text>
                 </View>
                 <Text variant="caption" className="mt-1 text-ink-faint">{m.at}</Text>
@@ -82,7 +82,7 @@ export default function Chat() {
               returnKeyType="send"
             />
           </View>
-          <Pressable onPress={() => send(input)} className="w-11 h-11 rounded-full bg-orange-500 items-center justify-center ml-2">
+          <Pressable onPress={() => send(input)} className="w-11 h-11 rounded-full bg-primary items-center justify-center ml-2">
             <Ionicons name="send" size={18} color="#FFFFFF" />
           </Pressable>
         </View>

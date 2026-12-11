@@ -49,7 +49,7 @@ export function CustodyTimeline({
             <View className="items-center mr-4" style={{ width: 22 }}>
               <View
                 className={`w-5 h-5 rounded-full items-center justify-center ${
-                  done || isCurrent ? "bg-orange-500" : "bg-navy-600 border border-navy-500"
+                  done || isCurrent ? "bg-primary" : "bg-navy-600 border border-navy-500"
                 }`}
               >
                 {done ? (
@@ -59,7 +59,7 @@ export function CustodyTimeline({
                 ) : null}
               </View>
               {!isLast ? (
-                <View className={`w-0.5 flex-1 my-1 ${done ? "bg-orange-500" : "bg-navy-600"}`} />
+                <View className={`w-0.5 flex-1 my-1 ${done ? "bg-primary" : "bg-navy-600"}`} />
               ) : null}
             </View>
 
@@ -75,7 +75,7 @@ export function CustodyTimeline({
                 </Pressable>
               ) : null}
               {isCurrent ? (
-                <Text variant="caption" className="mt-0.5 text-orange-400">In progress now</Text>
+                <Text variant="caption" className="mt-0.5 text-primary">In progress now</Text>
               ) : null}
 
               {photos.length ? (

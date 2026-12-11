@@ -18,7 +18,7 @@ export function MapboxManifestMap({ stops, driver, height = 220 }: ManifestMapPr
     type: "FeatureCollection" as const,
     features: stops.map((s) => ({
       type: "Feature" as const,
-      properties: { color: stopColor(s.kind), opacity: s.status === "done" ? 0.5 : 1 },
+      properties: { color: s.status === "done" ? "#8C99AE" : stopColor(s.kind), opacity: 1 },
       geometry: { type: "Point" as const, coordinates: [s.lng, s.lat] },
     })),
   };

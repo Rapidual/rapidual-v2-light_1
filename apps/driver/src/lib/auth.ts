@@ -1,4 +1,5 @@
 import { forgetEarningsCache } from "@/data/earnings";
+import { unregisterCurrentPushToken } from "./push";
 import { supabase } from "./supabase";
 
 export async function signInWithEmail(email: string, password: string) {
@@ -13,5 +14,6 @@ export async function signOut() {
   } catch {
     await forgetEarningsCache(null);
   }
+  await unregisterCurrentPushToken();
   await supabase.auth.signOut();
 }

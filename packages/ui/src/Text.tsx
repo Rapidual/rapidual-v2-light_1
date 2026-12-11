@@ -1,20 +1,70 @@
-import { Text as RNText, type TextProps } from "react-native";
+import { Text as RNText, type TextProps, type TextStyle } from "react-native";
+import { typeScale } from "./theme/tokens";
 
-type Variant = "display" | "title" | "heading" | "body" | "label" | "caption";
+type Variant =
+  | "display"
+  | "title"
+  | "title1"
+  | "title2"
+  | "heading"
+  | "headline"
+  | "body"
+  | "callout"
+  | "subhead"
+  | "label"
+  | "footnote"
+  | "caption"
+  | "eyebrow"
+  | "metric"
+  | "eta";
 
-const STYLES: Record<Variant, string> = {
-  display: "text-ink text-4xl font-bold tracking-tight",
-  title: "text-ink text-2xl font-bold tracking-tight",
-  heading: "text-ink text-lg font-semibold",
-  body: "text-ink text-base",
-  label: "text-ink-muted text-sm font-medium",
-  caption: "text-ink-faint text-xs",
+const STYLE: Record<Variant, TextStyle> = {
+  display: typeScale.display,
+  title: typeScale.title1,
+  title1: typeScale.title1,
+  title2: typeScale.title2,
+  heading: typeScale.headline,
+  headline: typeScale.headline,
+  body: typeScale.body,
+  callout: typeScale.callout,
+  subhead: typeScale.subhead,
+  label: { ...typeScale.subhead, fontWeight: "500" },
+  footnote: typeScale.footnote,
+  caption: typeScale.caption,
+  eyebrow: { ...typeScale.caption, letterSpacing: 0.6 },
+  metric: { ...typeScale.metric, fontVariant: ["tabular-nums"] },
+  eta: { ...typeScale.eta, fontVariant: ["tabular-nums"] },
+};
+
+const COLOR: Record<Variant, string> = {
+  display: "text-ink",
+  title: "text-ink",
+  title1: "text-ink",
+  title2: "text-ink",
+  heading: "text-ink",
+  headline: "text-ink",
+  body: "text-ink",
+  callout: "text-ink",
+  subhead: "text-ink-2",
+  label: "text-ink-2",
+  footnote: "text-ink-2",
+  caption: "text-ink-3",
+  eyebrow: "text-ink-3",
+  metric: "text-ink",
+  eta: "text-ink",
 };
 
 export function Text({
   variant = "body",
   className = "",
+  style,
   ...rest
 }: TextProps & { variant?: Variant }) {
-  return <RNText className={`${STYLES[variant]} ${className}`} {...rest} />;
+  return (
+    <RNText
+      className={`${COLOR[variant]} ${variant === "eyebrow" ? "uppercase" : ""} ${className}`}
+      style={[STYLE[variant], style]}
+      {...rest}
+    />
+  );
 }

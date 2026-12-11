@@ -31,9 +31,9 @@ export function FallbackManifestMap({ stops, driver, height = 220 }: ManifestMap
           const c = stopColor(s.kind);
           const done = s.status === "done";
           return (
-            <G key={s.id} opacity={done ? 0.5 : 1}>
-              {s.status === "active" ? <Circle cx={p.x} cy={p.y} r={12} fill={c} opacity={0.2} /> : null}
-              <Circle cx={p.x} cy={p.y} r={6} fill={c} stroke={done ? "none" : "#fff"} strokeWidth={done ? 0 : 1.5} />
+            <G key={s.id}>
+              {s.status === "active" ? <Circle cx={p.x} cy={p.y} r={12} fill={colors.accent} /> : null}
+              <Circle cx={p.x} cy={p.y} r={6} fill={done ? colors.ink3 : c} stroke={colors.surface} strokeWidth={1.5} />
             </G>
           );
         })}
