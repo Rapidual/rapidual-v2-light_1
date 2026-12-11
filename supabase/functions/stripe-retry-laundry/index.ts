@@ -1,5 +1,5 @@
 import { applyChargeFailure, quoteLaundryCharge, secretsEqual } from "../../../packages/utils/src/billing.ts";
-import { laundry3dsHoldsEnabled, laundryRetryAuthenticationBody, openLaundryAuthentication, parseLaundryRetryBody, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { laundry3dsHoldsEnabled, laundryRetryAuthenticationBody, openLaundryAuthentication, parseLaundryRetryBody, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, resumeOwnerLaundry3ds, shouldReconfirmLaundry3ds, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import {
   createIntentForClaim,
   decideClaimedExit,
@@ -281,13 +281,52 @@ async function retryOrder(
     errorCode: existing.errorCode,
   })) {
     const expired = await intentHoldExpired(existing.id);
+    if (!expired && shouldReconfirmLaundry3ds({
+      holdsEnabled,
+      ownsOrder: userId !== null,
+      status: existing.status,
+      errorCode: existing.errorCode,
+    })) {
+      const attempt = await claim3dsConfirm(order.id as string, existing.id);
+      const resumed = await resumeOwnerLaundry3ds({
+        holdsEnabled,
+        ownsOrder: true,
+        paymentIntentId: existing.id,
+        status: existing.status,
+        errorCode: existing.errorCode,
+        clientSecret: existing.clientSecret,
+        paymentAttempt: attempt,
+        paymentMethodId,
+        confirm: (args) => confirmOnSession(args.paymentIntentId, args.paymentMethodId, args.idempotencyKey),
+      });
+      if (resumed.action === "finish") {
+        const problem = await finishLaundryCharge(order.id as string, resumed.paymentIntentId);
+        if (problem) {
+          await recordBackendError("stripe-retry-laundry", problem, { orderId, intentId: resumed.paymentIntentId, step: "finish" });
+          return { status: 500, body: { ok: false, message: "The charge could not be finished. It is safe to retry." }, attempted: false };
+        }
+        return { status: 200, body: { ok: true, status: resumed.status, paymentIntentId: resumed.paymentIntentId }, attempted: false };
+      }
+      if (resumed.action === "authentication_required") {
+        await holdLaundryAuthentication({
+          orderId: order.id as string,
+          userId: order.user_id as string,
+          intentId: existing.id,
+        });
+        return authenticationHoldResponse(existing.id, resumed.clientSecret, true);
+      }
+      if (resumed.action === "in_progress") {
+        return { status: 409, body: { ok: false, message: "A card verification is already in progress." }, attempted: false };
+      }
+      return { status: 503, body: { ok: false, message: "The card verification could not be started. It is safe to retry." }, attempted: false };
+    }
     if (!expired) {
       await holdLaundryAuthentication({
         orderId: order.id as string,
         userId: order.user_id as string,
         intentId: existing.id,
       });
-      return authenticationHoldResponse(existing.id, existing.clientSecret, userId !== null);
+      return authenticationHoldResponse(existing.id, existing.clientSecret, false);
     }
     protectHold = false;
   }
@@ -720,6 +759,35 @@ async function authenticationHoldResponse(
     };
   }
   return { status: 200, body, attempted: false };
+}
+
+async function claim3dsConfirm(orderId: string, intentId: string): Promise<string | null> {
+  const { data, error } = await adminClient.rpc("claim_laundry_3ds_confirm", {
+    p_order: orderId,
+    p_intent: intentId,
+  });
+  if (error || typeof data !== "string" || data.length === 0) return null;
+  return data;
+}
+
+async function confirmOnSession(
+  paymentIntentId: string,
+  paymentMethodId: string,
+  idempotencyKey: string,
+): Promise<{ status: string; clientSecret: string | null }> {
+  try {
+    const confirmed = await stripe.paymentIntents.confirm(paymentIntentId, {
+      payment_method: paymentMethodId,
+      off_session: false,
+      use_stripe_sdk: true,
+    }, { idempotencyKey });
+    const snap = readPaymentIntentSnapshot(confirmed);
+    return { status: snap.status, clientSecret: snap.clientSecret };
+  } catch {
+    const loaded = await stripe.paymentIntents.retrieve(paymentIntentId);
+    const snap = readPaymentIntentSnapshot(loaded);
+    return { status: snap.status, clientSecret: snap.clientSecret };
+  }
 }
 
 async function finishLaundryCharge(orderId: string, intentId: string): Promise<string | null> {

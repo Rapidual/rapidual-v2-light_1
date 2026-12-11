@@ -2,6 +2,17 @@
 -- private.backend_errors and record_backend_error stay. 0013 owns both.
 -- Forward fix: re-apply 0025_laundry_charge_followups.sql and redeploy
 -- stripe-retry-laundry and stripe-record-bag-count.
+--
+-- New payment_status values are mapped onto the previous check before it
+-- is restored, in this same transaction:
+--   paid -> charged
+--   processing -> charging
+--   none -> unpaid
+--   canceled -> failed
+--   authentication_required -> payment_needed
+-- A failure before commit leaves the database unchanged.
+
+begin;
 
 do $$
 begin
@@ -21,11 +32,28 @@ drop function if exists public.claim_stuck_laundry_payments(timestamptz);
 drop function if exists public.mark_laundry_authentication_required(uuid, text);
 drop function if exists public.finish_laundry_charge(uuid, text);
 drop function if exists public.apply_laundry_payment_signal(uuid, text, text);
+drop function if exists public.claim_laundry_3ds_confirm(uuid, text);
 
 alter table public.payments drop column if exists sweep_leased_until;
 alter table public.payments drop column if exists authentication_expires_at;
 alter table private.laundry_retry drop column if exists sweep_request_id;
 alter table private.laundry_retry drop column if exists sweep_requested_at;
+
+update public.orders
+  set payment_status = 'charged'
+  where payment_status = 'paid';
+
+update public.orders
+  set payment_status = 'charging'
+  where payment_status = 'processing';
+
+update public.orders
+  set payment_status = 'unpaid'
+  where payment_status = 'none';
+
+update public.orders
+  set payment_status = 'failed'
+  where payment_status = 'canceled';
 
 update public.orders
   set payment_status = 'payment_needed',
@@ -89,3 +117,5 @@ alter table public.orders add constraint orders_payment_status_check
   check (payment_status in (
     'unpaid', 'method_saved', 'charging', 'charged', 'failed', 'payment_needed'
   ));
+
+commit;

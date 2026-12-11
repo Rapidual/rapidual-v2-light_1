@@ -136,6 +136,8 @@ jobs:
           diff -u supabase/rollbacks/0025_laundry_charge_followups.sql supabase/tests/0025_rollback_body.sqlinc
       - name: pgTAP
         run: supabase test db --local
+      - name: 0025 rollback round trip
+        run: bash supabase/tests/rollback-0025.sh
       - name: Overlapping claim race
         run: bash supabase/tests/race-claims.sh
       - name: Overlapping sweep race

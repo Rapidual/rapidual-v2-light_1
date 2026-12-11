@@ -464,7 +464,33 @@ begin
 end;
 $$;
 
+-- One owner retry holds the existing sweep lease for two minutes so a second
+-- tap does not confirm the same PaymentIntent again. The intent is not replaced.
+create or replace function public.claim_laundry_3ds_confirm(p_order uuid, p_intent text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_id uuid;
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'laundry payments are service-role only' using errcode = '42501';
+  end if;
+  update public.payments
+    set sweep_leased_until = pg_catalog.now() + interval '2 minutes'
+    where order_id = p_order
+      and stripe_payment_intent_id = p_intent
+      and status = 'processing'
+      and (sweep_leased_until is null or sweep_leased_until <= pg_catalog.now())
+    returning id into v_id;
+  return v_id::text;
+end;
+$$;
+
 revoke all on function public.mark_laundry_authentication_required(uuid, text) from public, anon, authenticated;
+revoke all on function public.claim_laundry_3ds_confirm(uuid, text) from public, anon, authenticated;
 revoke all on function public.finish_laundry_charge(uuid, text) from public, anon, authenticated;
 revoke all on function public.apply_laundry_payment_signal(uuid, text, text) from public, anon, authenticated;
 revoke all on function public.claim_stuck_laundry_payments(timestamptz) from public, anon, authenticated;
@@ -472,6 +498,7 @@ revoke all on function public.release_stuck_laundry_payment(uuid, uuid, text) fr
 revoke all on function public.wake_laundry_payment_sweep() from public, anon, authenticated;
 revoke all on function public.note_laundry_sweep_failure(text, text) from public, anon, authenticated;
 grant execute on function public.mark_laundry_authentication_required(uuid, text) to service_role;
+grant execute on function public.claim_laundry_3ds_confirm(uuid, text) to service_role;
 grant execute on function public.finish_laundry_charge(uuid, text) to service_role;
 grant execute on function public.apply_laundry_payment_signal(uuid, text, text) to service_role;
 grant execute on function public.claim_stuck_laundry_payments(timestamptz) to service_role;

@@ -264,6 +264,88 @@ function intentErrorCode(existing: BagIntentView): string | null {
   return existing.errorCode ?? existing.lastErrorCode ?? null;
 }
 
+/** Stable Stripe idempotency key for the on-session 3DS confirm. One PI, one attempt. */
+export function laundry3dsConfirmIdempotencyKey(paymentIntentId: string, paymentAttempt: string): string {
+  return `laundry-3ds-confirm:${paymentIntentId}:${paymentAttempt}`;
+}
+
+/**
+ * Owner retry of a 3DS hold. Off-session declines sit in requires_payment_method
+ * with no next_action, so the same PaymentIntent is confirmed on-session.
+ * Already succeeded or processing finishes that PI. Nothing here creates one.
+ */
+export function shouldReconfirmLaundry3ds(input: {
+  holdsEnabled: boolean;
+  ownsOrder: boolean;
+  status: string;
+  errorCode?: string | null;
+  holdExpired?: boolean;
+}): boolean {
+  if (!input.holdsEnabled || !input.ownsOrder || input.holdExpired === true) return false;
+  if (input.status === "requires_action") return true;
+  return input.status === "requires_payment_method" && input.errorCode === "authentication_required";
+}
+
+export type Laundry3dsResume =
+  | { action: "authentication_required"; paymentIntentId: string; clientSecret: string; idempotencyKey: string | null }
+  | { action: "finish"; paymentIntentId: string; status: "succeeded" | "processing" }
+  | { action: "not_ready"; paymentIntentId: string }
+  | { action: "in_progress"; paymentIntentId: string };
+
+export async function resumeOwnerLaundry3ds(input: {
+  holdsEnabled: boolean;
+  ownsOrder: boolean;
+  holdExpired?: boolean;
+  paymentIntentId: string;
+  status: string;
+  errorCode?: string | null;
+  clientSecret?: string | null;
+  /** Null when another owner retry already holds the confirm lease. */
+  paymentAttempt: string | null;
+  paymentMethodId: string;
+  confirm: (args: {
+    paymentIntentId: string;
+    idempotencyKey: string;
+    paymentMethodId: string;
+  }) => Promise<{ status: string; clientSecret: string | null }>;
+}): Promise<Laundry3dsResume> {
+  if (input.status === "succeeded" || input.status === "processing") {
+    return { action: "finish", paymentIntentId: input.paymentIntentId, status: input.status };
+  }
+  if (!shouldReconfirmLaundry3ds(input)) {
+    return { action: "not_ready", paymentIntentId: input.paymentIntentId };
+  }
+  if (!input.paymentAttempt) {
+    if (input.status === "requires_action" && input.clientSecret) {
+      return {
+        action: "authentication_required",
+        paymentIntentId: input.paymentIntentId,
+        clientSecret: input.clientSecret,
+        idempotencyKey: null,
+      };
+    }
+    return { action: "in_progress", paymentIntentId: input.paymentIntentId };
+  }
+  const idempotencyKey = laundry3dsConfirmIdempotencyKey(input.paymentIntentId, input.paymentAttempt);
+  const confirmed = await input.confirm({
+    paymentIntentId: input.paymentIntentId,
+    idempotencyKey,
+    paymentMethodId: input.paymentMethodId,
+  });
+  if ((confirmed.status === "succeeded" || confirmed.status === "processing")) {
+    return { action: "finish", paymentIntentId: input.paymentIntentId, status: confirmed.status };
+  }
+  if (confirmed.status === "requires_action" && confirmed.clientSecret) {
+    return {
+      action: "authentication_required",
+      paymentIntentId: input.paymentIntentId,
+      clientSecret: confirmed.clientSecret,
+      idempotencyKey,
+    };
+  }
+  return { action: "not_ready", paymentIntentId: input.paymentIntentId };
+}
+
 /** A live 3DS hold. The PaymentIntent stays; a retry must not create another one. */
 export function openLaundryAuthentication(input: {
   holdsEnabled: boolean;

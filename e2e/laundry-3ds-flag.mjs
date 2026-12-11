@@ -10,8 +10,10 @@ import {
   bagCountAuthenticationBody,
   cardSaveKeepsPaymentStatus,
   laundry3dsHoldsEnabled,
+  laundry3dsConfirmIdempotencyKey,
   laundryRetryAuthenticationBody,
   openLaundryAuthentication,
+  resumeOwnerLaundry3ds,
   planLaundryRetry,
   readPaymentIntentSnapshot,
   sweepPaymentIntent,
@@ -132,5 +134,38 @@ assert.equal(laundryRetryAuthenticationBody({
 const washBody = bagCountAuthenticationBody({ paymentIntentId: "pi_3ds", countSaved: true, bagCount: 2 });
 assert.equal(washBody.code, "authentication_required");
 assert.equal(Object.hasOwn(washBody, "clientSecret"), false);
+
+const confirmKey = laundry3dsConfirmIdempotencyKey("pi_3ds", "pay_1");
+let confirms = 0;
+const resumed = await resumeOwnerLaundry3ds({
+  holdsEnabled: true,
+  ownsOrder: true,
+  paymentIntentId: "pi_3ds",
+  status: "requires_payment_method",
+  errorCode: "authentication_required",
+  paymentAttempt: "pay_1",
+  paymentMethodId: "pm_saved",
+  confirm: async (args) => {
+    confirms += 1;
+    assert.equal(args.idempotencyKey, confirmKey);
+    assert.equal(args.paymentIntentId, "pi_3ds");
+    return { status: "requires_action", clientSecret: "pi_3ds_secret_test" };
+  },
+});
+assert.equal(resumed.action, "authentication_required");
+assert.equal(confirms, 1);
+const finished = await resumeOwnerLaundry3ds({
+  holdsEnabled: true,
+  ownsOrder: true,
+  paymentIntentId: "pi_3ds",
+  status: "succeeded",
+  errorCode: null,
+  paymentAttempt: "pay_1",
+  paymentMethodId: "pm_saved",
+  confirm: async () => {
+    throw new Error("a succeeded PaymentIntent is not confirmed again");
+  },
+});
+assert.equal(finished.action, "finish");
 
 console.log("e2e laundry 3ds flag: both states passed");
