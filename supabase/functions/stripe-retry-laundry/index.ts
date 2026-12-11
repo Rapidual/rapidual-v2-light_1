@@ -1,5 +1,5 @@
 import { applyChargeFailure, quoteLaundryCharge, secretsEqual } from "../../../packages/utils/src/billing.ts";
-import { isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE, laundry3dsHoldsEnabled, laundryRetryAuthenticationBody, openLaundryAuthentication, parseLaundryRetryBody, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, resumeOwnerLaundry3ds, shouldReconfirmLaundry3ds, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { confirmModeAfterAuthenticationFailure, isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE, laundry3dsHoldsEnabled, laundryClientHold, laundryRetryAuthenticationBody, openLaundryAuthentication, parseLaundryRetryBody, payOrderIfCancelSucceeded, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, resumeOwnerLaundry3ds, shouldReconfirmLaundry3ds, stripeUnavailable, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import {
   createIntentForClaim,
@@ -297,7 +297,8 @@ async function retryOrder(
     status: existing.status,
     errorCode: existing.errorCode,
   })) {
-    const expired = await intentHoldExpired(existing.id);
+    const held = existing;
+    const expired = await intentHoldExpired(held.id);
     if (!expired && shouldReconfirmLaundry3ds({
       holdsEnabled,
       ownsOrder: userId !== null,
@@ -309,8 +310,8 @@ async function retryOrder(
         ownsOrder: true,
         paymentIntentId: existing.id,
         paymentMethodId,
-        retrieve: () => retrieveFreshIntent(existing.id),
-        claim: () => claim3dsConfirm(order.id as string, existing.id),
+        retrieve: () => retrieveFreshIntent(held.id),
+        claim: () => claim3dsConfirm(order.id as string, held.id),
         confirm: (args) => confirmOnSession(args.paymentIntentId, args.paymentMethodId, args.idempotencyKey),
       });
       if (resumed.action === "finish") {
@@ -328,12 +329,12 @@ async function retryOrder(
         await holdLaundryAuthentication({
           orderId: order.id as string,
           userId: order.user_id as string,
-          intentId: existing.id,
+          intentId: held.id,
         });
-        return authenticationHoldResponse(existing.id, resumed.clientSecret, true);
+        return authenticationHoldResponse(held.id, resumed.clientSecret, true);
       }
       if (resumed.action === "in_progress") {
-        return { status: 409, body: { ok: false, message: "A card verification is already in progress." }, attempted: false };
+        return { status: 409, body: laundryClientHold("payment_in_progress"), attempted: false };
       }
       return { status: 503, body: { ok: false, message: "The card verification could not be started. It is safe to retry." }, attempted: false };
     }
@@ -341,11 +342,24 @@ async function retryOrder(
       await holdLaundryAuthentication({
         orderId: order.id as string,
         userId: order.user_id as string,
-        intentId: existing.id,
+        intentId: held.id,
       });
-      return authenticationHoldResponse(existing.id, existing.clientSecret, false);
+      return authenticationHoldResponse(held.id, held.clientSecret, false);
     }
     protectHold = false;
+  }
+  let confirmOnSessionRetry = false;
+  if (existing && isLaundryAuthenticationFailure({ status: existing.status, errorCode: existing.errorCode })) {
+    const declined = await authenticationFailureResponse(order.id as string, existing.id, null);
+    if (confirmModeAfterAuthenticationFailure({
+      failedAuthentication: true,
+      ownerRetry: userId !== null,
+    }) !== "on_session") {
+      return declined;
+    }
+    if (declined.status !== 402) return declined;
+    confirmOnSessionRetry = true;
+    existing = null;
   }
   const quote = quoteLaundryCharge(count, (order.promo_code as string | null) ?? null);
   let plan = planLaundryRetry({
@@ -407,6 +421,14 @@ async function retryOrder(
       return authenticationHoldResponse(claim.paymentIntentId, null, userId !== null);
     }
     if (resolved.action === "already_paid") {
+      const paid = await payOrderIfCancelSucceeded({
+        cancelResult: "succeeded",
+        finish: () => finishLaundryCharge(order.id as string, resolved.paymentIntentId),
+      });
+      if (paid === "finish_failed") {
+        await recordBackendError("stripe-retry-laundry", "laundry charge was not finished", { orderId, intentId: resolved.paymentIntentId, step: "finish" });
+        return { status: 500, body: { ok: false, message: "The charge could not be finished. It is safe to retry." }, attempted: false };
+      }
       return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: resolved.paymentIntentId, message: "This order is already paid." }, attempted: false };
     }
     if (resolved.action === "pending") {
@@ -417,7 +439,7 @@ async function retryOrder(
       claim = await claimLaundryPayment(order.id as string, amountCents, count);
     }
     if (!claim || claim.action !== "claimed" || !claim.paymentId) {
-      return { status: 409, body: { ok: false, paymentIntentId: claim?.paymentIntentId ?? null, message: "A charge for this order is already in progress." }, attempted: false };
+      return { status: 409, body: { ...laundryClientHold("payment_in_progress"), paymentIntentId: claim?.paymentIntentId ?? null }, attempted: false };
     }
   }
   if (!claim.paymentId) {
@@ -449,7 +471,7 @@ async function retryOrder(
       if (gate.reason === "already_paid") {
         return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: gate.paymentIntentId, message: "This order is already paid." }, attempted: false };
       }
-      return { status: 409, body: { ok: false, message: "A charge for this order is already in progress." }, attempted: false };
+      return { status: 409, body: laundryClientHold("payment_in_progress"), attempted: false };
     }
     if (plan.action === "confirm_existing") {
       intentId = plan.paymentIntentId;
@@ -457,17 +479,26 @@ async function retryOrder(
       const cancelId = plan.cancelPaymentIntentId ?? gate.cancelIntentId;
       if (cancelId) {
         const canceled = await cancelIfOpen(cancelId);
-        if (canceled === "succeeded") {
+        const paidNow = await payOrderIfCancelSucceeded({
+          cancelResult: canceled,
+          finish: () => finishLaundryCharge(order.id as string, cancelId),
+        });
+        if (paidNow === "paid") {
           await close("canceled", "previous_intent_succeeded");
           return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: cancelId, message: "This order is already paid." }, attempted: false };
         }
-        if (canceled === "processing") {
+        if (paidNow === "finish_failed") {
+          await close("canceled", "previous_intent_succeeded");
+          await recordBackendError("stripe-retry-laundry", "laundry charge was not finished", { orderId, intentId: cancelId, step: "finish" });
+          return { status: 500, body: { ok: false, message: "The charge could not be finished. It is safe to retry." }, attempted: false };
+        }
+        if (paidNow === "pending") {
           await close("canceled", "previous_intent_processing");
           return { status: 200, body: { ok: true, pending: true, paymentIntentId: cancelId }, attempted: false };
         }
         if (canceled !== "canceled") {
           await close("canceled", "previous_intent_open");
-          return { status: 409, body: { ok: false, message: "The previous charge is still open." }, attempted: false };
+          return { status: 409, body: laundryClientHold("previous_charge_open"), attempted: false };
         }
       }
       try {
@@ -520,7 +551,7 @@ async function retryOrder(
       if (committed?.reason === "already_paid" || decision.status === "succeeded") {
         return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: committed?.paymentIntentId ?? intentId, message: "This order is already paid." }, attempted: false };
       }
-      return { status: 409, body: { ok: false, message: "This order already has a charge in progress." }, attempted: false };
+      return { status: 409, body: laundryClientHold("payment_in_progress"), attempted: false };
     }
     token = null;
     attempted = true;
@@ -529,7 +560,11 @@ async function retryOrder(
     let confirmedStatus = "";
     let confirmedCode: string | null = null;
     try {
-      const confirmed = await stripe.paymentIntents.confirm(intentId, {
+      const confirmed = await stripe.paymentIntents.confirm(intentId, confirmOnSessionRetry ? {
+        payment_method: paymentMethodId,
+        off_session: false,
+        use_stripe_sdk: true,
+      } : {
         payment_method: paymentMethodId,
         off_session: true,
         error_on_requires_action: true,
@@ -644,6 +679,10 @@ async function retryOrder(
       if (decision.cancelIntent && intentId) await cancelIfOpen(intentId);
       await close(decision.status, decision.reason);
     }
+    if (stripeUnavailable(e)) {
+      await recordBackendError("stripe-retry-laundry", message, { orderId, paymentId, intentId, code: "stripe_5xx" });
+      return { status: 503, body: laundryClientHold("payment_provider_unavailable"), attempted };
+    }
     await recordBackendError("stripe-retry-laundry", message, { orderId, paymentId, intentId });
     return { status: 500, body: { ok: false, message }, attempted };
   } finally {
@@ -732,15 +771,16 @@ async function cancelIfOpen(id: string): Promise<"canceled" | "succeeded" | "pro
     if (canceled.status === "canceled") return "canceled";
     if (canceled.status === "succeeded") return "succeeded";
     if (canceled.status === "processing") return "processing";
-  } catch {
-    // A success that landed during cancel is read below.
+  } catch (error) {
+    if (stripeUnavailable(error)) throw error;
   }
   try {
     const current = await stripe.paymentIntents.retrieve(id);
     if (current.status === "succeeded") return "succeeded";
     if (current.status === "canceled") return "canceled";
     if (current.status === "processing") return "processing";
-  } catch {
+  } catch (error) {
+    if (stripeUnavailable(error)) throw error;
     return "open";
   }
   return "open";
