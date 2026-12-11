@@ -182,8 +182,18 @@ export function redactAlertText(value: string): string {
       .replace(/\b(?:seti|pi)_[A-Za-z0-9]+_secret_[A-Za-z0-9]+\b/gi, "[secret]"),
   );
   return cards
-    .replace(/\+[1-9]\d{0,2}(?:[\s.-]+\d{2,4}){2,4}\b/g, "[phone]")
+    .replace(/\+[1-9](?:\d|[\s.-]){7,30}\d/g, (match) => {
+      const digits = match.replace(/\D/g, "");
+      if (digits.length < 8 || digits.length > 15) return match;
+      if (!/[\s.-]/.test(match)) return match;
+      if (/\d{10}/.test(match.slice(1))) return match;
+      return "[phone]";
+    })
     .replace(/\+[1-9]\d{10,14}\b/g, "[phone]")
     .replace(/\(\d{3}\)[\s.-]*\d{3}[\s.-]\d{4}\b/g, "[phone]")
-    .replace(/\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b/g, "[phone]");
+    .replace(/\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b/g, "[phone]")
+    // NANP: optional leading 1, then NXX NXX XXXX.
+    // 10-digit epoch seconds stay below 2[0-9]... only until 2033 (epoch seconds
+    // pass 2,000,000,000 in 2033 and would then match), so revisit before then.
+    .replace(/\b1?[2-9]\d{2}[2-9]\d{6}\b/g, "[phone]");
 }

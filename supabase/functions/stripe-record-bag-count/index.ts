@@ -1,5 +1,5 @@
 import { MIN_CHARGE_CENTS, applyChargeFailure, quoteLaundryCharge } from "../../../packages/utils/src/billing.ts";
-import { bagCountAuthenticationBody, classifyStripeTipError, laundry3dsHoldsEnabled, LAUNDRY_AUTHENTICATION_FAILURE, paymentNeededNotice, planAfterReleasedClaim, planBagCharge, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { bagCountAuthenticationBody, classifyStripeTipError, LAUNDRY_AUTHENTICATION_FAILURE, paymentNeededNotice, planAfterReleasedClaim, planBagCharge, readLaundryChargeGate, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import {
   createIntentForClaim,
@@ -11,6 +11,7 @@ import {
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
+import { holdsEnabledForOrderCustomer } from "../_shared/holds.ts";
 import { holdLaundryAuthentication, intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
 import { authorizeWashhq } from "../_shared/staff.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
@@ -81,6 +82,7 @@ Deno.serve(async (req) => {
       return json({ ok: false, message: "Computed charge is below the minimum" }, 400);
     }
 
+    const holdsEnabled = await holdsEnabledForOrderCustomer(order.user_id as string);
     const { data: profile } = await adminClient.from("profiles")
       .select("stripe_customer_id")
       .eq("id", order.user_id as string)
@@ -111,7 +113,7 @@ Deno.serve(async (req) => {
       storedBagCount: typeof order.bag_count === "number" ? order.bag_count : null,
       paid: false,
       existing,
-      holdsEnabled: laundry3dsHoldsEnabled(Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED")),
+      holdsEnabled,
     });
 
     if (plan.action === "already_charged") {
@@ -182,7 +184,7 @@ Deno.serve(async (req) => {
           return result === "failed" ? "open" : result;
         },
         transition: transitionLaundryPayment,
-        holdsEnabled: laundry3dsHoldsEnabled(Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED")),
+        holdsEnabled,
       });
       if (resolved.action === "needs_authentication") {
         return json(bagCountAuthenticationBody({
@@ -310,7 +312,7 @@ Deno.serve(async (req) => {
         } catch (e) {
           intentId = intentIdFromStripeError(e) ?? "";
           if (!intentId) {
-            const decision = exitDecision({ intentId: null, intentStatus: null, createUncertain: true });
+            const decision = exitDecision({ intentId: null, intentStatus: null, createUncertain: true, holdsEnabled });
             await close(decision.status, decision.reason);
             await recordBackendError("stripe-record-bag-count", e instanceof Error ? e.message : "create failed", { orderId, paymentId });
             logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, outcome: decision.reason });
@@ -327,7 +329,7 @@ Deno.serve(async (req) => {
       const committed = await commitCharge(order.id as string, token, intentId);
       if (!committed?.allowed) {
         const current = await loadIntent(intentId);
-        const decision = exitDecision({ intentId, intentStatus: current?.status ?? null });
+        const decision = exitDecision({ intentId, intentStatus: current?.status ?? null, holdsEnabled });
         if (decision.cancelIntent) await cancelIfOpen(intentId);
         await close(decision.status, decision.reason);
         if (committed?.reason === "already_paid" || decision.status === "succeeded") {
@@ -371,6 +373,7 @@ Deno.serve(async (req) => {
             intentId,
             intentStatus: confirmed?.status ?? card.paymentIntentStatus ?? null,
             errorCode: card.code === "authentication_required" ? card.code : confirmed?.lastErrorCode ?? card.code ?? null,
+            holdsEnabled,
           });
           if (decision.reason === LAUNDRY_AUTHENTICATION_FAILURE) {
             disposition = "closed";
@@ -421,6 +424,7 @@ Deno.serve(async (req) => {
           intentId,
           intentStatus: confirmed?.status ?? null,
           errorCode: confirmed?.lastErrorCode ?? null,
+          holdsEnabled,
         });
         if (decision.reason === LAUNDRY_AUTHENTICATION_FAILURE) {
           disposition = "closed";
@@ -496,6 +500,7 @@ Deno.serve(async (req) => {
           intentId: intentId || null,
           intentStatus: intentId ? (await loadIntent(intentId))?.status ?? null : null,
           createUncertain: !intentId,
+          holdsEnabled,
         });
         if (decision.cancelIntent && intentId) await cancelIfOpen(intentId);
         await close(decision.status, decision.reason);
@@ -727,10 +732,11 @@ function exitDecision(input: {
   intentStatus: string | null;
   createUncertain?: boolean;
   errorCode?: string | null;
+  holdsEnabled: boolean;
 }) {
   return decideClaimedExit({
     ...input,
-    holdsEnabled: laundry3dsHoldsEnabled(Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED")),
+    holdsEnabled: input.holdsEnabled,
   });
 }
 

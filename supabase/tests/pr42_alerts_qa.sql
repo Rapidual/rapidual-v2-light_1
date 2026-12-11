@@ -149,12 +149,11 @@ select is((select count(*)::int from pg_class c join pg_namespace n on n.oid = c
 
 -- ===== R redaction on the wire =====
 select is(
-  private.redact_text('7145551234 +17145551234 seti_1Habc_secret_QQQ sk_live_abc rk_live_def pk_live_ghi whsec_zzz task_test_runner epoch 1700000000000 +44 20 7946 0958')
-    ~ '7145551234' and private.redact_text('7145551234 +17145551234 seti_1Habc_secret_QQQ sk_live_abc rk_live_def pk_live_ghi whsec_zzz task_test_runner epoch 1700000000000 +44 20 7946 0958')
-    !~ '\+17145551234|seti_1Habc_secret|sk_live_abc|rk_live_def|pk_live_ghi|whsec_zzz|\+44 20 7946 0958'
-    and private.redact_text('task_test_runner epoch 1700000000000') = 'task_test_runner epoch 1700000000000',
+  private.redact_text('7145551234 +17145551234 seti_1Habc_secret_QQQ sk_live_abc rk_live_def pk_live_ghi whsec_zzz task_test_runner epoch 1700000000000 +44 20 7946 0958 +44 7911 123456')
+    !~ '7145551234|\+17145551234|seti_1Habc_secret|sk_live_abc|rk_live_def|pk_live_ghi|whsec_zzz|\+44 20 7946 0958|\+44 7911 123456'
+    and private.redact_text('task_test_runner epoch 1700000000 epoch 1700000000000') = 'task_test_runner epoch 1700000000 epoch 1700000000000',
   true,
-  'R0 phones need a plus or separators, keys need a word boundary, and epochs are not cards'
+  'R0 NANP and spaced international phones are redacted; keys need a word boundary; epoch seconds and milliseconds stay'
 );
 
 delete from private.backend_errors;
@@ -204,7 +203,7 @@ select public.record_backend_error(
 select public.dispatch_backend_error_alerts();
 create temp table t_body3 as select convert_from(body, 'utf8') b from net.http_request_queue order by id desc limit 1;
 grant all on t_body3 to public;
-select is((select b ~ '7145550100' and b !~ '\+17145550100' from t_body3), true, 'R9 a bare 10-digit run stays and the E.164 number is redacted');
+select is((select b !~ '7145550100' and b !~ '\+17145550100' from t_body3), true, 'R9 a NANP number and the E.164 number are redacted');
 select is((select b !~ '555-0100' from t_body3), true, 'R9b parenthesised phone redacted');
 select is((select b !~ 'seti_1Habc_secret' from t_body3), true, 'R10 seti_ client secret redacted');
 select is((select b !~ 'rk_live_' from t_body3), true, 'R10b rk_live_ key redacted');

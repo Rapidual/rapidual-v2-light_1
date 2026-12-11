@@ -263,6 +263,43 @@ export function laundry3dsHoldsEnabled(value: string | null | undefined): boolea
   return raw === "1" || raw === "true" || raw === "on" || raw === "yes";
 }
 
+const LAUNDRY_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export type Laundry3dsHoldDecision =
+  | { enabled: boolean; malformed: false }
+  | { enabled: false; malformed: true; reason: string };
+
+/**
+ * Holds are on when the global flag is on, or when the order's customer is
+ * on the allowlist. The allowlist is comma-separated auth user ids. Empty is
+ * nobody. A token that is not a user id disables holds for everyone.
+ */
+export function laundry3dsHoldsForCustomer(input: {
+  flag: string | null | undefined;
+  allowlist: string | null | undefined;
+  customerId: string | null | undefined;
+}): Laundry3dsHoldDecision {
+  const raw = (input.allowlist ?? "").trim();
+  const ids = new Set<string>();
+  if (raw !== "") {
+    for (const part of raw.split(",")) {
+      const id = part.trim().toLowerCase();
+      if (!LAUNDRY_USER_ID.test(id)) {
+        return {
+          enabled: false,
+          malformed: true,
+          reason: "LAUNDRY_3DS_HOLDS_ALLOWLIST has a value that is not a user id",
+        };
+      }
+      ids.add(id);
+    }
+  }
+  if (laundry3dsHoldsEnabled(input.flag)) return { enabled: true, malformed: false };
+  const customerId = (input.customerId ?? "").trim().toLowerCase();
+  if (!LAUNDRY_USER_ID.test(customerId)) return { enabled: false, malformed: false };
+  return { enabled: ids.has(customerId), malformed: false };
+}
+
 function intentErrorCode(existing: BagIntentView): string | null {
   return existing.errorCode ?? existing.lastErrorCode ?? null;
 }

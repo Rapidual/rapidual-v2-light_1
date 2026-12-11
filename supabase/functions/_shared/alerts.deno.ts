@@ -94,10 +94,14 @@ Deno.test("P42-10 phone numbers are redacted at send time", () => {
   assertEquals(redactAlertText("call +1 415 555 1212"), "call [phone]");
 });
 
-Deno.test("P42-24 a bare 10-digit run and a 13-digit epoch stay, formatted phones do not", () => {
-  assertEquals(redactAlertText("call 7145551234 or +17145551234"), "call 7145551234 or [phone]");
-  assertEquals(redactAlertText("epoch 1700000000000"), "epoch 1700000000000");
+Deno.test("P42-27 NANP numbers are redacted and a 10-digit epoch second is not", () => {
+  assertEquals(redactAlertText("call 7145551234 or +17145551234"), "call [phone] or [phone]");
+  assertEquals(redactAlertText("epoch 1700000000 and 1700000000000"), "epoch 1700000000 and 1700000000000");
+});
+
+Deno.test("P42-28 spaced international numbers with a long group are redacted", () => {
   assertEquals(redactAlertText("call +44 20 7946 0958"), "call [phone]");
+  assertEquals(redactAlertText("call +44 7911 123456"), "call [phone]");
   assertEquals(redactAlertText("task_test_runner and sk_live_abc"), "task_test_runner and [key]");
 });
 
