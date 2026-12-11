@@ -46,11 +46,12 @@ export default function Cart() {
       const p = productById(id)!;
       return { productId: p.id, retailerId: p.retailerId, name: p.name, qty, unitPriceCents: Math.round(p.price * 100) };
     });
-    const res = await presentCartPayment(lines); // real PaymentSheet when live, simulated otherwise
+    const res = await presentCartPayment(lines);
     setPaying(false);
     if (!res.ok) {
-      setPayError(res.message);
-      AccessibilityInfo.announceForAccessibility(res.message);
+      const message = res.message.trim() || "Checkout failed. Nothing was charged.";
+      setPayError(message);
+      AccessibilityInfo.announceForAccessibility(message);
       return;
     }
     earn(Math.round(subtotal * 10), "retail order");
@@ -135,7 +136,14 @@ export default function Cart() {
                 <Text variant="caption" className="text-danger ml-1 flex-1">{payError}</Text>
               </View>
             ) : null}
-            <Button title={paying ? "Processing…" : "Pay"} testID="cart-pay" accessibilityLabel="Pay" disabled={paying} loading={paying} onPress={checkout} />
+            <Button
+              title={paying ? "Processing…" : payError ? "Retry" : "Pay"}
+              testID={payError ? "cart-retry" : "cart-pay"}
+              accessibilityLabel={paying ? "Processing payment" : payError ? "Retry" : "Pay"}
+              disabled={paying}
+              loading={paying}
+              onPress={checkout}
+            />
           </View>
         </>
       )}
