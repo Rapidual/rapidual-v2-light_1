@@ -120,6 +120,10 @@ jobs:
           test -n "$db"
           docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
             < supabase/migrations/0013_stripe_charge_rejects.sql
+          # 0013 replaces record_stripe_mismatch, requeue_stripe_event, and
+          # complete_stripe_event. 0027 is the later body of those functions.
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < supabase/migrations/0027_requeue_mismatch_reopen.sql
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
