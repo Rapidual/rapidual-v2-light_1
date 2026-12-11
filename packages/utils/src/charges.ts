@@ -1,0 +1,465 @@
+/**
+ * Pure charge decisions shared by the edge functions and unit tests.
+ * No Stripe SDK and no I/O, so a retry plan can be tested without a card.
+ */
+import { countedBagsPush, laundryReturnLabel, paymentNeededPush } from "@rapidual/shared";
+import { laundryChargeIdempotencyKey } from "./billing.ts";
+
+export { laundryChargeIdempotencyKey };
+
+export const TIP_MIN_CENTS = 50;
+export const TIP_MAX_CENTS = 20_000;
+
+export type TipValidation =
+  | { ok: true; action: "skip" }
+  | { ok: true; action: "charge"; cents: number }
+  | { ok: false; message: string };
+
+/** Accept only an integer number of cents. Strings are not coerced. Zero skips the charge. */
+export function validateTip(cents: unknown): TipValidation {
+  if (cents === 0) return { ok: true, action: "skip" };
+  if (typeof cents !== "number" || !Number.isInteger(cents) || cents < TIP_MIN_CENTS || cents > TIP_MAX_CENTS) {
+    return { ok: false, message: "Invalid tip" };
+  }
+  return { ok: true, action: "charge", cents };
+}
+
+export type TipStatus = "none" | "pending" | "charged" | "failed";
+
+/** Driver earnings count a tip only after it is charged. Failed is not pending. */
+export function chargedTipCents(status: TipStatus, tipCents: number): number {
+  return status === "charged" && tipCents > 0 ? tipCents : 0;
+}
+
+export function isTipPending(status: TipStatus): boolean {
+  return status === "pending";
+}
+
+/** One Stripe create per order and amount. A retry returns the same PaymentIntent. */
+export function tipIdempotencyKey(orderId: string, tipCents: number): string {
+  return `tip-${orderId}-${tipCents}`;
+}
+
+export interface TipIntentView {
+  id: string;
+  status: string;
+  amount: number;
+  clientSecret: string | null;
+}
+
+export type TipPlan =
+  | { action: "invalid"; message: string }
+  | { action: "not_delivered"; message: string }
+  | { action: "unpaid"; message: string }
+  | { action: "no_card"; message: string }
+  | { action: "already_tipped"; amountCents: number; paymentIntentId: string | null }
+  | { action: "pending"; amountCents: number; paymentIntentId: string }
+  | { action: "authenticate"; amountCents: number; paymentIntentId: string; clientSecret: string | null }
+  | { action: "confirm_existing"; paymentIntentId: string }
+  | { action: "create"; idempotencyKey: string; cancelPaymentIntentId: string | null };
+
+const TIP_CANCELABLE = new Set([
+  "requires_payment_method",
+  "requires_confirmation",
+  "requires_action",
+  "requires_capture",
+]);
+
+/**
+ * Decide the next tip charge without creating a second PaymentIntent.
+ * A succeeded intent is final even when the requested amount differs.
+ * An open intent for a different amount is cancelled before a new one is created.
+ */
+export function planTipCharge(input: {
+  orderId: string;
+  requestedCents: number;
+  stage: string;
+  paid: boolean;
+  tipCents: number;
+  paymentMethodId: string | null;
+  existing: TipIntentView | null;
+}): TipPlan {
+  const valid = validateTip(input.requestedCents);
+  if (!valid.ok || valid.action !== "charge") return { action: "invalid", message: "Invalid tip" };
+  if (input.stage !== "delivered") return { action: "not_delivered", message: "Order is not delivered" };
+  if (!input.paid) return { action: "unpaid", message: "Order is not paid" };
+  if (!input.paymentMethodId) return { action: "no_card", message: "No saved card" };
+
+  if (input.tipCents >= TIP_MIN_CENTS) {
+    return {
+      action: "already_tipped",
+      amountCents: input.tipCents,
+      paymentIntentId: input.existing?.id ?? null,
+    };
+  }
+
+  const existing = input.existing;
+  if (existing?.status === "succeeded") {
+    return { action: "already_tipped", amountCents: existing.amount, paymentIntentId: existing.id };
+  }
+  if (existing?.status === "processing") {
+    return { action: "pending", amountCents: existing.amount, paymentIntentId: existing.id };
+  }
+  if (existing && existing.status === "requires_action" && existing.amount === input.requestedCents) {
+    return {
+      action: "authenticate",
+      amountCents: existing.amount,
+      paymentIntentId: existing.id,
+      clientSecret: existing.clientSecret,
+    };
+  }
+  if (existing && TIP_CANCELABLE.has(existing.status) && existing.amount === input.requestedCents && existing.status !== "requires_action") {
+    return { action: "confirm_existing", paymentIntentId: existing.id };
+  }
+
+  const cancelPaymentIntentId = existing && TIP_CANCELABLE.has(existing.status) ? existing.id : null;
+  return {
+    action: "create",
+    idempotencyKey: tipIdempotencyKey(input.orderId, input.requestedCents),
+    cancelPaymentIntentId,
+  };
+}
+
+export interface StripeErrorView {
+  type?: string;
+  code?: string;
+  declineCode?: string;
+  statusCode?: number;
+  paymentIntentStatus?: string;
+}
+
+export function classifyStripeTipError(err: StripeErrorView): "authentication_required" | "declined" | "network" {
+  if (
+    err.code === "authentication_required" ||
+    err.declineCode === "authentication_required" ||
+    err.paymentIntentStatus === "requires_action"
+  ) {
+    return "authentication_required";
+  }
+  if (
+    err.type === "StripeConnectionError" ||
+    err.code === "api_connection_error" ||
+    (err.type === "StripeAPIError" && (err.statusCode == null || err.statusCode >= 500))
+  ) {
+    return "network";
+  }
+  if (err.paymentIntentStatus === "requires_payment_method" || err.type === "StripeCardError" || err.code === "card_declined") {
+    return "declined";
+  }
+  return "network";
+}
+
+export type TipClientCode =
+  | "declined"
+  | "authentication_required"
+  | "network"
+  | "no_card"
+  | "not_delivered"
+  | "unpaid"
+  | "invalid"
+  | "in_progress"
+  | "already_charged";
+
+export function tipFailureCopy(code: TipClientCode): { title: string; message: string } {
+  switch (code) {
+    case "declined":
+      return { title: "Card declined", message: "Your card was declined. The tip was not charged." };
+    case "authentication_required":
+      return {
+        title: "Verification needed",
+        message: "Your bank needs to verify this card. The tip was not charged.",
+      };
+    case "network":
+      return {
+        title: "Connection problem",
+        message: "We couldn't reach payments. The tip was not charged. You can try again.",
+      };
+    case "no_card":
+      return { title: "No saved card", message: "This order has no saved card. The tip was not charged." };
+    case "not_delivered":
+      return {
+        title: "Not delivered yet",
+        message: "You can tip after this order is delivered. The tip was not charged.",
+      };
+    case "unpaid":
+      return {
+        title: "Not charged yet",
+        message: "This order has not been charged yet. The tip was not charged.",
+      };
+    case "in_progress":
+      return {
+        title: "Tip in progress",
+        message: "A tip is already in progress for this order. The new amount was not charged.",
+      };
+    case "invalid":
+      return { title: "Tip not charged", message: "That tip amount cannot be charged." };
+    case "already_charged":
+      return {
+        title: "Tip already sent",
+        message: "A tip was already charged for this order. You were not charged again.",
+      };
+  }
+}
+
+export interface BagIntentView {
+  id: string;
+  status: string;
+  amount: number;
+}
+
+export type BagChargePlan =
+  | { action: "already_charged"; amountCents: number; paymentIntentId: string | null }
+  | { action: "pending"; amountCents: number; paymentIntentId: string }
+  | { action: "reject_recount"; message: string }
+  | { action: "confirm_existing"; paymentIntentId: string }
+  | { action: "create"; idempotencyKey: string; cancelPaymentIntentId: string | null };
+
+const BAG_OPEN = new Set([
+  "requires_payment_method",
+  "requires_confirmation",
+  "requires_action",
+  "requires_capture",
+]);
+
+/**
+ * Reuse an open PaymentIntent when the amount still matches.
+ * A recount cancels that open intent before creating the replacement.
+ * A succeeded intent is never replaced here.
+ */
+export function planBagCharge(input: {
+  orderId: string;
+  bagCount: number;
+  amountCents: number;
+  promoCode: string | null;
+  paymentMethodId: string;
+  /** Stored on the order so a retry uses the same Stripe key as the first attempt. */
+  rush: boolean;
+  storedBagCount: number | null;
+  paid: boolean;
+  existing: BagIntentView | null;
+}): BagChargePlan {
+  const key = laundryChargeIdempotencyKey({
+    orderId: input.orderId,
+    bagCount: input.bagCount,
+    rush: input.rush,
+    promoCode: input.promoCode,
+    paymentMethodId: input.paymentMethodId,
+  });
+  if (input.paid) {
+    return { action: "already_charged", amountCents: input.amountCents, paymentIntentId: input.existing?.id ?? null };
+  }
+  const existing = input.existing;
+  if (!existing) return { action: "create", idempotencyKey: key, cancelPaymentIntentId: null };
+  if (existing.status === "succeeded") {
+    if (input.storedBagCount != null && input.storedBagCount !== input.bagCount) {
+      return {
+        action: "reject_recount",
+        message: `Already charged for ${input.storedBagCount} bags. Refund that payment in Stripe before recounting.`,
+      };
+    }
+    return { action: "already_charged", amountCents: existing.amount, paymentIntentId: existing.id };
+  }
+  if (existing.status === "processing") {
+    return { action: "pending", amountCents: existing.amount, paymentIntentId: existing.id };
+  }
+  if (BAG_OPEN.has(existing.status) && existing.amount === input.amountCents) {
+    return { action: "confirm_existing", paymentIntentId: existing.id };
+  }
+  if (BAG_OPEN.has(existing.status)) {
+    return { action: "create", idempotencyKey: key, cancelPaymentIntentId: existing.id };
+  }
+  return { action: "create", idempotencyKey: key, cancelPaymentIntentId: null };
+}
+
+export function formatUsdFromCents(cents: number): string {
+  const negative = cents < 0;
+  const abs = Math.abs(Math.trunc(cents));
+  const dollars = Math.floor(abs / 100);
+  const rem = abs % 100;
+  return `${negative ? "-" : ""}$${dollars}.${rem.toString().padStart(2, "0")}`;
+}
+
+/** Customer copy for a verified laundry charge. The amount is the stored charge, not a new quote. */
+export function countedChargeNotice(input: {
+  bagCount: number;
+  bookedBagCount: number | null;
+  amountCents: number;
+  brand: string;
+  last4: string;
+  scheduledFor: string;
+}): { title: string; body: string } | null {
+  return countedBagsPush({
+    bagCount: input.bagCount,
+    bookedBagCount: input.bookedBagCount,
+    amount: formatUsdFromCents(input.amountCents),
+    brand: input.brand,
+    last4: input.last4,
+    returnDate: laundryReturnLabel(input.scheduledFor),
+  });
+}
+
+export async function notifyCountedCharge(
+  input: {
+    transitioned: boolean;
+    userId: string;
+    orderId: string;
+    bagCount: number;
+    bookedBagCount: number | null;
+    amountCents: number;
+    brand: string;
+    last4: string;
+    scheduledFor: string;
+  },
+  post: (payload: { userId: string; title: string; body: string; url?: string }) => Promise<unknown>,
+): Promise<{ sent: boolean }> {
+  if (!input.transitioned) return { sent: false };
+  if (!Number.isInteger(input.amountCents) || input.amountCents < 0) return { sent: false };
+  const notice = countedChargeNotice(input);
+  if (!notice) return { sent: false };
+  try {
+    await post({
+      userId: input.userId,
+      title: notice.title,
+      body: notice.body,
+      url: `/orders/${input.orderId}`,
+    });
+    return { sent: true };
+  } catch {
+    return { sent: false };
+  }
+}
+
+export const DEFAULT_RETRY_AFTER_HOURS = [1, 24, 72] as const;
+
+export interface LaundryPaymentConfig {
+  retryAfterHours: number[];
+  blockBookingWhenUnpaid: boolean;
+}
+
+export const DEFAULT_LAUNDRY_PAYMENT: LaundryPaymentConfig = {
+  retryAfterHours: [...DEFAULT_RETRY_AFTER_HOURS],
+  blockBookingWhenUnpaid: true,
+};
+
+/** One settings document. Missing fields keep the defaults. */
+export function parseLaundryPaymentConfig(raw: unknown): LaundryPaymentConfig {
+  if (!raw || typeof raw !== "object") {
+    return { retryAfterHours: [...DEFAULT_RETRY_AFTER_HOURS], blockBookingWhenUnpaid: true };
+  }
+  const row = raw as Record<string, unknown>;
+  const hours = Array.isArray(row.retry_after_hours)
+    ? row.retry_after_hours.filter((n): n is number => typeof n === "number" && Number.isFinite(n) && n > 0)
+    : [];
+  return {
+    retryAfterHours: hours.length > 0 ? hours : [...DEFAULT_RETRY_AFTER_HOURS],
+    blockBookingWhenUnpaid: typeof row.block_booking_when_unpaid === "boolean" ? row.block_booking_when_unpaid : true,
+  };
+}
+
+export function unpaidChargeBlocksBooking(config: LaundryPaymentConfig, hasUnpaidCountedOrder: boolean): boolean {
+  return config.blockBookingWhenUnpaid && hasUnpaidCountedOrder;
+}
+
+/** True when the next slot, counted from the first failure, has arrived. */
+export function laundryRetryDue(input: {
+  failedAtMs: number;
+  nowMs: number;
+  attemptsUsed: number;
+  retryAfterHours: readonly number[];
+}): boolean {
+  const slot = input.retryAfterHours[input.attemptsUsed];
+  if (slot == null || !Number.isFinite(input.failedAtMs) || !Number.isFinite(input.nowMs)) return false;
+  return input.nowMs - input.failedAtMs >= slot * 60 * 60 * 1000;
+}
+
+export type LaundryRetryPlan =
+  | BagChargePlan
+  | { action: "needs_authentication"; paymentIntentId: string };
+
+const RETRY_OPEN = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"]);
+
+/**
+ * A same-card retry confirms the open PaymentIntent.
+ * A replacement card cancels that intent before a new one is created.
+ * Bank verification stays in the app instead of another off-session confirm.
+ */
+export function planLaundryRetry(input: {
+  orderId: string;
+  bagCount: number;
+  amountCents: number;
+  promoCode: string | null;
+  paymentMethodId: string;
+  rush: boolean;
+  storedBagCount: number | null;
+  paid: boolean;
+  existing: BagIntentView | null;
+  cardUpdated: boolean;
+}): LaundryRetryPlan {
+  const existing = input.existing;
+  if (existing?.status === "requires_action" && !input.cardUpdated) {
+    return { action: "needs_authentication", paymentIntentId: existing.id };
+  }
+  if (input.cardUpdated && existing && RETRY_OPEN.has(existing.status)) {
+    // Same PaymentIntent. Confirm passes the new card. A new key would be a second charge.
+    return { action: "confirm_existing", paymentIntentId: existing.id };
+  }
+  return planBagCharge(input);
+}
+
+export function paymentNeededNotice(input: {
+  orderId: string;
+  amountCents: number;
+  brand: string;
+  last4: string;
+}): { title: string; body: string; url: string } | null {
+  const notice = paymentNeededPush({
+    brand: input.brand,
+    last4: input.last4,
+    amount: formatUsdFromCents(input.amountCents),
+  });
+  if (!notice) return null;
+  return { ...notice, url: `/orders/${input.orderId}` };
+}
+
+export interface LaundryChargeGate {
+  allowed: boolean;
+  reason: string;
+  token: string | null;
+  cancelIntentId: string | null;
+  paymentIntentId: string | null;
+}
+
+/** Reads prepare_laundry_charge / commit_laundry_charge_intent. A paid row never proceeds. */
+export function readLaundryChargeGate(data: unknown): LaundryChargeGate | null {
+  if (!data || typeof data !== "object") return null;
+  const row = data as Record<string, unknown>;
+  if (typeof row.allowed !== "boolean" || typeof row.reason !== "string") return null;
+  return {
+    allowed: row.allowed,
+    reason: row.reason,
+    token: typeof row.token === "string" ? row.token : null,
+    cancelIntentId: typeof row.cancel_intent_id === "string" ? row.cancel_intent_id : null,
+    paymentIntentId: typeof row.payment_intent_id === "string" ? row.payment_intent_id : null,
+  };
+}
+
+export async function postCustomerPush(
+  fetchImpl: typeof fetch,
+  env: { supabaseUrl: string; pushSecret: string | undefined },
+  payload: { userId: string; title: string; body: string; url?: string },
+): Promise<{ ok: boolean }> {
+  if (!env.supabaseUrl || !env.pushSecret) return { ok: false };
+  try {
+    const res = await fetchImpl(`${env.supabaseUrl.replace(/\/$/, "")}/functions/v1/send-push`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-push-secret": env.pushSecret,
+      },
+      body: JSON.stringify(payload),
+    });
+    return { ok: res.ok };
+  } catch {
+    return { ok: false };
+  }
+}

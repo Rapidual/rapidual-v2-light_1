@@ -1,25 +1,41 @@
-/**
- * Brand tokens mirrored from tailwind.config.js for places that can't use
- * className strings (Mapbox layer styles, StatusBar, ActivityIndicator, etc.).
- */
+import { palette } from "@rapidual/ui";
+
+/** Dark driver theme. Captions use ink3. Legacy keys point at the locked tokens. */
+const c = palette.dark;
+
 export const colors = {
-  navy950: "#070C1C",
-  navy900: "#0A1124",
-  navy800: "#0D1530",
-  navy700: "#131C3A",
-  navy600: "#1B2748",
-  navy500: "#27365F",
-  navy400: "#3A4C7A",
-  orange: "#FF6B2C",
-  orange400: "#FF8552",
-  orange600: "#F2540E",
-  ink: "#EAF0FF",
-  inkMuted: "#9AA7C7",
-  inkFaint: "#5C6B91",
+  bg: c.bg,
+  surface: c.surface,
+  surface2: c.surface2,
+  line: c.line,
+  ink: c.ink,
+  ink2: c.ink2,
+  ink3: c.ink3,
+  primary: c.primary,
+  primaryPressed: c.primaryPressed,
+  onPrimary: c.onPrimary,
+  primarySoft: c.primarySoft,
+  accent: c.accent,
+  onAccent: c.onAccent,
+  danger: c.danger,
+  info: c.info,
+  navy950: "#070C18",
+  navy900: c.bg,
+  navy800: c.surface,
+  navy700: c.surface,
+  navy600: c.surface2,
+  navy500: c.line,
+  navy400: "#3D5278",
+  orange: c.primary,
+  orange400: c.primary,
+  orange600: c.primaryPressed,
+  inkMuted: c.ink2,
+  inkFaint: c.ink3,
   success: "#34D399",
-  warning: "#FBBF24",
-  danger: "#F87171",
+  warning: "#FDBA74",
+  background: c.bg,
+  chip: c.surface2,
+  border: c.line,
 } as const;
 
-// Mapbox dark style tuned to the Rapidual palette.
 export const MAP_STYLE_URL = "mapbox://styles/mapbox/dark-v11";

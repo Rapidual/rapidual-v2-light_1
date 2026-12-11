@@ -31,7 +31,7 @@ export default function Retailer() {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="flex-row items-center px-5 py-3">
-        <Pressable onPress={() => router.back()} hitSlop={12}><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <View className="w-9 h-9 rounded-xl items-center justify-center ml-2" style={{ backgroundColor: partner.accent + "22" }}>
           <Text className="font-extrabold text-xs" style={{ color: partner.accent }}>{partner.short}</Text>
         </View>
@@ -39,7 +39,7 @@ export default function Retailer() {
         <Pressable onPress={() => router.push("/cart")} hitSlop={12}>
           <Ionicons name="cart" size={24} color={colors.ink} />
           {count > 0 ? (
-            <View className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-orange-500 items-center justify-center">
+            <View className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-primary items-center justify-center">
               <Text className="text-white text-[10px] font-bold">{count}</Text>
             </View>
           ) : null}
@@ -51,7 +51,7 @@ export default function Retailer() {
           <Ionicons name="star" size={13} color={colors.orange} />
           <Text variant="caption" className="ml-1">{partner.rating.toFixed(1)} · {partner.category} · {partner.etaMinutes} min · min {currency(partner.minOrder)}</Text>
         </View>
-        {partner.deal ? <Text variant="caption" className="text-orange-400 mb-2">{partner.deal}</Text> : null}
+        {partner.deal ? <Text variant="caption" className="text-primary mb-2">{partner.deal}</Text> : null}
 
         <View className="gap-2.5 mt-3">
           {products.map((p) => {
@@ -66,14 +66,14 @@ export default function Retailer() {
                   <Text variant="heading" className="text-base mt-0.5">{currency(p.price)}</Text>
                 </View>
                 {qty === 0 ? (
-                  <Pressable onPress={() => add(p.id)} className="rounded-full bg-orange-500 px-4 py-2 active:opacity-80">
+                  <Pressable onPress={() => add(p.id)} className="rounded-full bg-primary px-4 py-2 active:opacity-80">
                     <Text className="text-white font-bold text-xs">Add</Text>
                   </Pressable>
                 ) : (
                   <View className="flex-row items-center">
                     <Pressable onPress={() => dec(p.id)} className="w-8 h-8 rounded-full bg-navy-600 border border-navy-500 items-center justify-center"><Ionicons name="remove" size={18} color={colors.ink} /></Pressable>
                     <Text variant="body" className="w-7 text-center">{qty}</Text>
-                    <Pressable onPress={() => add(p.id)} className="w-8 h-8 rounded-full bg-orange-500 items-center justify-center"><Ionicons name="add" size={18} color="#FFFFFF" /></Pressable>
+                    <Pressable onPress={() => add(p.id)} className="w-8 h-8 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={18} color="#FFFFFF" /></Pressable>
                   </View>
                 )}
               </Card>
@@ -84,7 +84,7 @@ export default function Retailer() {
 
       {count > 0 ? (
         <View className="absolute left-0 right-0 bottom-0 px-5 pb-7 pt-3 bg-navy-900 border-t border-navy-700">
-          <Pressable onPress={() => router.push("/cart")} className="flex-row items-center justify-between rounded-2xl bg-orange-500 px-5 py-3.5 active:opacity-90">
+          <Pressable onPress={() => router.push("/cart")} className="flex-row items-center justify-between rounded-2xl bg-primary px-5 py-3.5 active:opacity-90">
             <Text className="text-white font-bold">View cart · {count} item{count === 1 ? "" : "s"}</Text>
             <Text className="text-white font-bold">{currency(subtotal)}</Text>
           </Pressable>

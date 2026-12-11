@@ -28,7 +28,7 @@ export default function Login() {
     <Screen scroll>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <View className="pt-16 pb-8 items-center">
-          <View className="w-16 h-16 rounded-2xl bg-orange-500/15 items-center justify-center">
+          <View className="w-16 h-16 rounded-2xl bg-primary/15 items-center justify-center">
             <Ionicons name="car" size={30} color={colors.orange} />
           </View>
           <Badge label="Driver" tone="orange" />

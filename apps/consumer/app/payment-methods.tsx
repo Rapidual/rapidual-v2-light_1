@@ -16,7 +16,7 @@ export default function PaymentMethods() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Payment methods</Text>
       </View>
 
@@ -30,9 +30,20 @@ export default function PaymentMethods() {
           {c.isDefault ? (
             <View className="rounded-full bg-success/15 px-3 py-1"><Text className="text-success text-xs font-semibold">Default</Text></View>
           ) : (
-            <Pressable onPress={() => makeDefault(c.id)} className="mr-3"><Text variant="caption" className="text-orange-400">Default</Text></Pressable>
+            <Pressable onPress={() => makeDefault(c.id)} className="mr-3"><Text variant="caption" className="text-primary">Default</Text></Pressable>
           )}
-          {!c.isDefault ? <Pressable onPress={() => remove(c.id)} hitSlop={8}><Ionicons name="trash-outline" size={20} color={colors.inkFaint} /></Pressable> : null}
+          {!c.isDefault ? (
+            <Pressable
+              onPress={() => remove(c.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${c.brand} card ending in ${c.last4}`}
+              testID={`payment-remove-${c.id}`}
+              className="items-center justify-center"
+              style={{ width: 44, height: 44 }}
+            >
+              <Ionicons name="trash-outline" size={20} color={colors.ink3} />
+            </Pressable>
+          ) : null}
         </Card>
       ))}
 

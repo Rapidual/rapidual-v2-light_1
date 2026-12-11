@@ -2,36 +2,57 @@ import { useEffect, useRef, useState } from "react";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import { driverChannel, DRIVER_LOCATION_EVENT } from "@rapidual/shared";
+import { authorizeRealtime } from "./realtime";
 import { supabase } from "./supabase";
 
 export const LOCATION_TASK = "rapidual-driver-location";
 
-// The background task runs outside React, so the active route is kept module-level.
-let activeRouteId: string | null = null;
-export const setActiveRoute = (routeId: string | null) => {
-  activeRouteId = routeId;
+// The background task runs outside React, so the active routes are module-level.
+let activeRouteIds: string[] = [];
+export const setActiveRoutes = (routeIds: readonly string[]) => {
+  activeRouteIds = [...new Set(routeIds.filter((id) => id.trim().length > 0))];
 };
 
-// Background task: broadcasts the latest fix to the route channel even when
-// the app is backgrounded. Requires a dev build (background location + task manager).
+function subscribeWithTimeout(channel: ReturnType<typeof supabase.channel>): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), 4000);
+    channel.subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        clearTimeout(timer);
+        resolve(true);
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        clearTimeout(timer);
+        resolve(false);
+      }
+    });
+  });
+}
+
+// Background task: broadcasts the latest fix on each private route channel
+// even when the app is backgrounded. A denied or timed-out join must not hang
+// the task. Requires a dev build (background location + task manager).
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
-  if (error || !activeRouteId) return;
+  if (error || activeRouteIds.length === 0) return;
   const locations = (data as { locations?: Location.LocationObject[] })?.locations ?? [];
   const last = locations[locations.length - 1];
   if (!last) return;
 
-  const ch = supabase.channel(driverChannel(activeRouteId));
-  await new Promise<void>((resolve) => ch.subscribe((s) => s === "SUBSCRIBED" && resolve()));
-  await ch.send({
-    type: "broadcast",
-    event: DRIVER_LOCATION_EVENT,
-    payload: { lat: last.coords.latitude, lng: last.coords.longitude, etaMinutes: 0 },
-  });
-  await supabase.removeChannel(ch);
+  await authorizeRealtime();
+  const payload = { lat: last.coords.latitude, lng: last.coords.longitude, etaMinutes: 0 };
+  for (const routeId of activeRouteIds) {
+    const ch = supabase.channel(driverChannel(routeId), {
+      config: { private: true, broadcast: { self: false } },
+    });
+    const joined = await subscribeWithTimeout(ch);
+    if (joined) {
+      await ch.send({ type: "broadcast", event: DRIVER_LOCATION_EVENT, payload });
+    }
+    await supabase.removeChannel(ch);
+  }
 });
 
-export async function startBackgroundLocation(routeId: string): Promise<boolean> {
-  setActiveRoute(routeId);
+export async function startBackgroundLocation(routeIds: readonly string[]): Promise<boolean> {
+  setActiveRoutes(routeIds);
   const fg = await Location.requestForegroundPermissionsAsync();
   if (!fg.granted) return false;
   await Location.requestBackgroundPermissionsAsync();
@@ -54,7 +75,7 @@ export async function startBackgroundLocation(routeId: string): Promise<boolean>
 }
 
 export async function stopBackgroundLocation(): Promise<void> {
-  setActiveRoute(null);
+  setActiveRoutes([]);
   const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
   if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
 }

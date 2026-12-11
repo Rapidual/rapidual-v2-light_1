@@ -1,8 +1,10 @@
 -- Real sustainability numbers. Nothing here is a marketing estimate.
 --
 -- Bags washed are orders.bag_count where counted_at is set (WashHQ counted them).
--- Store deliveries that shared a route are completed retail stops on a driver-day
--- that also completed at least one laundry stop.
+-- Shared store stops are completed retail_store_pickup stops on a driver-day
+-- that also completed at least one laundry stop. A retail_dropoff does not count.
+-- A day stays dual when any completed retail stop shares it with a laundry stop,
+-- and miles still use that broader day.
 -- Miles saved on a dual day are
 --   max(0, laundry_only_m + retail_only_m - combined_m)
 -- from route_day_distances. A member's share is that many meters times their
@@ -81,6 +83,7 @@ select
   service_date,
   count(*) filter (where kind in ('laundry_pickup', 'laundry_return')) as laundry_stops,
   count(*) filter (where kind in ('retail_store_pickup', 'retail_dropoff')) as retail_stops,
+  count(*) filter (where kind = 'retail_store_pickup') as store_pickups,
   count(*) as completed_stops
 from public.stops
 where status = 'completed'
@@ -88,7 +91,7 @@ where status = 'completed'
 group by assigned_driver_id, service_date;
 
 comment on view public.impact_driver_days is
-  'Completed stops per driver-day. A dual day has at least one laundry stop and one retail stop.';
+  'Completed stops per driver-day. retail_stops (a store pickup or a retail_dropoff) still makes a day dual with a laundry stop. store_pickups counts only retail_store_pickup.';
 
 -- Meters saved on one driver-day. Null when the depot is unconfigured or no
 -- distance row exists. Not granted to client roles.
@@ -202,6 +205,7 @@ begin
       service_date,
       count(*) filter (where kind in ('laundry_pickup', 'laundry_return')) as laundry_stops,
       count(*) filter (where kind in ('retail_store_pickup', 'retail_dropoff')) as retail_stops,
+      count(*) filter (where kind = 'retail_store_pickup') as store_pickups,
       count(*) as completed_stops,
       count(*) filter (
         where (p_order is not null and order_id = p_order)
@@ -232,9 +236,11 @@ begin
       )
   )
   select
+    -- store_stops_shared counts store pickups only. retail_stops still decides
+    -- whether the day is dual for miles.
     coalesce(sum(
       case
-        when (p_user is null and p_order is null) or subject_laundry > 0 then retail_stops
+        when (p_user is null and p_order is null) or subject_laundry > 0 then store_pickups
         else 0
       end
     ), 0)::int,

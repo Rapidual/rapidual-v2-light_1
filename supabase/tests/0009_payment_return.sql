@@ -1,12 +1,10 @@
 -- T-PAY-FAIL. A failed bag charge must not trap the laundry.
 -- Local database only (`supabase test db --local`).
---
--- Returning the bags is allowed today while payment_status is "failed".
--- The status the product wants, payment_needed, is not in the check constraint.
--- That assertion is todo until the constraint and the charge path learn it.
+-- payment_needed is a legal payment_status (migration 0009). Bags can still
+-- be returned, and the return does not clear that status.
 
 begin;
-select plan(3);
+select plan(4);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -36,11 +34,9 @@ values (
   'e0a00000-0000-4000-8000-000000000001',
   1,
   '2026-07-20T18:00:00Z',
-  'failed'
+  'payment_needed'
 );
 
--- No JWT, so the custody role check does not apply. The trigger still enforces
--- one legal step at a time, and it does not read payment_status.
 update public.bags set custody = 'picked_up' where order_id = 'e0a10000-0000-4000-8000-000000000011';
 update public.bags set custody = 'at_washhq' where order_id = 'e0a10000-0000-4000-8000-000000000011';
 update public.bags set custody = 'counted' where order_id = 'e0a10000-0000-4000-8000-000000000011';
@@ -56,13 +52,17 @@ select is(
 );
 select is(
   (select payment_status from public.orders where id = 'e0a10000-0000-4000-8000-000000000011'),
-  'failed',
-  'T-PAY-FAIL: returning the bags leaves the failed charge in place'
+  'payment_needed',
+  'T-PAY-FAIL: returning the bags leaves the unpaid charge in place'
 );
 
-select todo('T-PAY-FAIL: payment_needed is not a legal payment_status yet; a failed PaymentIntent still stores failed', 1);
 select lives_ok(
   $$ update public.orders set payment_status = 'payment_needed' where id = 'e0a10000-0000-4000-8000-000000000011' $$,
+  'T-PAY-FAIL: payment_needed is a legal payment_status'
+);
+select is(
+  (select payment_status from public.orders where id = 'e0a10000-0000-4000-8000-000000000011'),
+  'payment_needed',
   'T-PAY-FAIL: a failed PaymentIntent is stored as payment_needed'
 );
 

@@ -1,4 +1,5 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
+import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
 import { supabase } from "./supabase";
 
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
@@ -6,25 +7,31 @@ const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreCl
 export interface PayResult {
   ok: boolean;
   message: string;
+  code?: TipClientCode;
+  amountCents?: number;
 }
 
 interface FnBody {
   ok?: boolean;
   code?: string;
   message?: string;
-  clientSecret?: string;
+  clientSecret?: string | null;
   retailOrderId?: string;
   setupIntent?: string;
   setupIntentId?: string;
   ephemeralKey?: string;
   customer?: string;
   amountCents?: number;
+  alreadyCharged?: boolean;
+  title?: string;
 }
 
 interface InvokeResult {
   data: FnBody | null;
   /** No Stripe key, or the function is not deployed. Callers may simulate. */
   missing: boolean;
+  /** The device could not reach the function. Tips must not be treated as paid. */
+  network: boolean;
   message: string;
 }
 
@@ -40,13 +47,17 @@ async function invokeFunction(name: string, body: Record<string, unknown>): Prom
     const { data, error } = await supabase.functions.invoke(name, { body });
     const payload = (data ?? null) as FnBody | null;
     const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
-    if (backendMissing(err, payload)) {
-      return { data: payload, missing: true, message: payload?.message ?? "Payments backend is not available." };
+    const network = !!err && (err.name === "FunctionsFetchError" || err.name === "FunctionsRelayError");
+    if (network) {
+      return { data: payload, missing: true, network: true, message: payload?.message ?? "We couldn't reach payments." };
     }
-    if (err) return { data: payload, missing: false, message: payload?.message ?? err.message ?? "Payment failed." };
-    return { data: payload, missing: false, message: payload?.message ?? "" };
+    if (backendMissing(err, payload)) {
+      return { data: payload, missing: true, network: false, message: payload?.message ?? "Payments backend is not available." };
+    }
+    if (err) return { data: payload, missing: false, network: false, message: payload?.message ?? err.message ?? "Payment failed." };
+    return { data: payload, missing: false, network: false, message: payload?.message ?? "" };
   } catch {
-    return { data: null, missing: true, message: "Payments backend is not available." };
+    return { data: null, missing: true, network: true, message: "We couldn't reach payments." };
   }
 }
 
@@ -56,21 +67,57 @@ function simulate(message: string): Promise<PayResult> {
   });
 }
 
+const CARD_UNAVAILABLE = "Couldn't save a card. This pickup isn't booked.";
+
+function sheetCanceled(error: { code?: string; message?: string } | undefined): boolean {
+  return error?.code === "Canceled" || /cancel/i.test(error?.message ?? "");
+}
+
 /**
- * Saves a card on the laundry order (SetupIntent). Nothing is charged here —
- * WashHQ counts the bags later and stripe-record-bag-count charges the ladder.
- * Simulates success in Expo Go or when Stripe is not configured.
+ * Attach a card already saved on the customer to this order, using the existing
+ * SetupIntent endpoints. Opens the PaymentSheet when the silent confirm fails.
+ * Never reports success unless the server confirms the saved payment method.
  */
+export async function saveKnownCard(orderId: string, paymentMethodId: string): Promise<PayResult> {
+  const setup = await invokeFunction("stripe-setup-laundry", { orderId });
+  if (setup.missing || isExpoGo) return { ok: false, message: CARD_UNAVAILABLE };
+  const secret = setup.data?.setupIntent;
+  const setupIntentId = setup.data?.setupIntentId;
+  if (!secret || !setupIntentId) return presentSavePaymentMethod(orderId);
+  try {
+    const Stripe = require("@stripe/stripe-react-native") as {
+      confirmSetupIntent: (
+        clientSecret: string,
+        params: { paymentMethodType: "Card"; paymentMethodData: { paymentMethodId: string } },
+      ) => Promise<{ error?: { code?: string; message?: string } }>;
+    };
+    const confirmed = await Stripe.confirmSetupIntent(secret, {
+      paymentMethodType: "Card",
+      paymentMethodData: { paymentMethodId },
+    });
+    if (confirmed.error) {
+      if (sheetCanceled(confirmed.error)) return { ok: false, message: "Card save was canceled." };
+      return presentSavePaymentMethod(orderId);
+    }
+  } catch {
+    return presentSavePaymentMethod(orderId);
+  }
+  const done = await invokeFunction("stripe-setup-laundry", { orderId, action: "confirm", setupIntentId });
+  if (done.missing || !done.data?.ok) {
+    return { ok: false, message: done.message || "Couldn't save the card for this pickup." };
+  }
+  return { ok: true, message: done.message || "Card saved. You'll be charged after we count the bags." };
+}
+
+/** SetupIntent + PaymentSheet. Success only after stripe-setup-laundry confirms the card. */
 export async function presentSavePaymentMethod(orderId?: string): Promise<PayResult> {
-  if (!orderId) return simulate("Card save simulated. You'll be charged after we count the bags.");
+  if (!orderId) return { ok: false, message: "Save the pickup before adding a card." };
 
   const setup = await invokeFunction("stripe-setup-laundry", { orderId });
   const setupIntent = setup.data?.setupIntent;
   const customerId = setup.data?.customer;
   const ephemeralKey = setup.data?.ephemeralKey;
-  if (setup.missing || isExpoGo) {
-    return simulate("Card save simulated (PaymentSheet needs a dev build + Stripe). You'll be charged after we count the bags.");
-  }
+  if (setup.missing || isExpoGo) return { ok: false, message: CARD_UNAVAILABLE };
   if (!setupIntent || !customerId || !ephemeralKey) {
     return { ok: false, message: setup.message || "Could not save a card for this pickup." };
   }
@@ -83,9 +130,13 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
       customerEphemeralKeySecret: ephemeralKey,
       merchantDisplayName: "Rapidual",
     });
-    if (init.error) return { ok: false, message: init.error.message };
+    if (init.error) {
+      return { ok: false, message: sheetCanceled(init.error) ? "Card save was canceled." : init.error.message };
+    }
     const res = await Stripe.presentPaymentSheet();
-    if (res.error) return { ok: false, message: res.error.message };
+    if (res.error) {
+      return { ok: false, message: sheetCanceled(res.error) ? "Card save was canceled." : res.error.message };
+    }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Could not save card." };
   }
@@ -95,8 +146,9 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
     action: "confirm",
     setupIntentId: setup.data?.setupIntentId,
   });
-  if (confirmed.missing) return simulate("Card save simulated. You'll be charged after we count the bags.");
-  if (!confirmed.data?.ok) return { ok: false, message: confirmed.message || "Could not save the card for this pickup." };
+  if (confirmed.missing || !confirmed.data?.ok) {
+    return { ok: false, message: confirmed.message || "Could not save the card for this pickup." };
+  }
   return { ok: true, message: confirmed.message || "Card saved. You'll be charged after we count the bags." };
 }
 
@@ -104,7 +156,7 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
  * @deprecated Scheduling no longer charges. Kept so older call sites save a card
  * instead of creating a PaymentIntent from a client bag count.
  */
-export async function presentBagPayment(_bags: number, orderId?: string, _rush?: boolean): Promise<PayResult> {
+export async function presentBagPayment(_bags: number, orderId?: string): Promise<PayResult> {
   return presentSavePaymentMethod(orderId);
 }
 
@@ -140,22 +192,79 @@ export async function presentCartPayment(items: CartChargeLine[]): Promise<PayRe
   }
 }
 
-// ── Tip after delivery ─────────────────────────────────────────
+// ── Tip after delivery (off-session on the saved card) ─────────
+/** Saves a new card, then retries the counted charge on that card. */
+export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
+  const saved = await presentSavePaymentMethod(orderId);
+  if (!saved.ok) return saved;
+  const res = await invokeFunction("stripe-retry-laundry", { orderId, cardUpdated: true });
+  if (res.network) return { ok: false, code: "network", message: "We couldn't reach payments. Nothing else was charged." };
+  if (res.data?.ok) return { ok: true, message: res.message || "Card updated. We'll retry this charge." };
+  return { ok: false, message: res.message || "The card was updated, but the charge still needs attention." };
+}
+
 export async function presentTipPayment(orderId: string, tipCents: number): Promise<PayResult> {
   if (tipCents < 50) return { ok: true, message: "No tip." };
   const res = await invokeFunction("stripe-charge-tip", { orderId, tipCents });
-  const clientSecret = res.data?.clientSecret ?? null;
-  if (res.missing || isExpoGo) return simulate("Tip simulated (needs a dev build + Stripe).");
-  if (!clientSecret) return { ok: false, message: res.message || "Tip failed." };
+  if (res.network) return tipResult("network");
+  if (res.missing || res.data?.code === "not_configured") {
+    return { ok: false, code: "network", message: "Tips can't be charged right now. Nothing was charged." };
+  }
+
+  const code = res.data?.code;
+  const amountCents = res.data?.amountCents;
+  if (res.data?.ok && (code === "already_charged" || res.data.alreadyCharged)) {
+    return {
+      ok: true,
+      code: "already_charged",
+      amountCents,
+      message: tipFailureCopy("already_charged").message,
+    };
+  }
+  if (res.data?.ok) {
+    return { ok: true, amountCents, message: res.message || "Tip sent — 100% goes to your driver." };
+  }
+  if (code === "authentication_required") {
+    const clientSecret = res.data?.clientSecret;
+    if (clientSecret && !isExpoGo) {
+      const finished = await completeTipAuthentication(clientSecret, amountCents);
+      if (finished) return finished;
+    }
+    return tipResult("authentication_required", amountCents);
+  }
+  if (isTipCode(code)) return tipResult(code, amountCents);
+  if (res.network) return tipResult("network");
+  return { ok: false, code: "network", message: res.message || tipFailureCopy("network").message };
+}
+
+function isTipCode(code: string | undefined): code is TipClientCode {
+  return code === "declined" || code === "authentication_required" || code === "network"
+    || code === "no_card" || code === "not_delivered" || code === "unpaid"
+    || code === "invalid" || code === "in_progress" || code === "already_charged";
+}
+
+function tipResult(code: TipClientCode, amountCents?: number): PayResult {
+  return { ok: false, code, amountCents, message: tipFailureCopy(code).message };
+}
+
+async function completeTipAuthentication(clientSecret: string, amountCents?: number): Promise<PayResult | null> {
   try {
-    const Stripe = require("@stripe/stripe-react-native");
-    const init = await Stripe.initPaymentSheet({ paymentIntentClientSecret: clientSecret, merchantDisplayName: "Rapidual" });
-    if (init.error) return { ok: false, message: init.error.message };
-    const presented = await Stripe.presentPaymentSheet();
-    if (presented.error) return { ok: false, message: presented.error.message };
-    return { ok: true, message: "Tip sent — 100% goes to your driver." };
-  } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Tip failed." };
+    const Stripe = require("@stripe/stripe-react-native") as {
+      handleNextAction?: (secret: string) => Promise<{
+        error?: { message?: string };
+        paymentIntent?: { status?: string };
+      }>;
+    };
+    if (typeof Stripe.handleNextAction !== "function") return null;
+    const next = await Stripe.handleNextAction(clientSecret);
+    if (next.error) return null;
+    const status = next.paymentIntent?.status?.toLowerCase();
+    if (status === "succeeded" || status === "processing") {
+      return { ok: true, amountCents, message: "Tip sent — 100% goes to your driver." };
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 

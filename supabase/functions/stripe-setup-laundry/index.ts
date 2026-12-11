@@ -1,5 +1,6 @@
 import { decideSetupIntent } from "../../../packages/utils/src/billing.ts";
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { setupView } from "../_shared/stripeView.ts";
 
@@ -20,9 +21,11 @@ Deno.serve(async (req) => {
 
     const { data: { user } } = await userClient(req).auth.getUser();
     if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
+    const pending = await refuseIfDeletionPending(user.id);
+    if (pending) return pending;
 
     const { data: order } = await adminClient.from("orders")
-      .select("id, user_id, payment_status, paid")
+      .select("id, user_id, payment_status, paid, counted_at")
       .eq("id", orderId)
       .eq("user_id", user.id)
       .maybeSingle();
@@ -43,12 +46,18 @@ Deno.serve(async (req) => {
         alreadyCharged: false,
       });
       if (decision.action !== "save") return json({ ok: false, message: decision.reason }, 400);
+      const stillDue = order.payment_status === "payment_needed";
       const { error } = await adminClient.from("orders").update({
         stripe_payment_method_id: decision.paymentMethodId,
-        payment_status: "method_saved",
+        ...(stillDue ? {} : { payment_status: "method_saved" }),
       }).eq("id", order.id).eq("user_id", user.id);
       if (error) return json({ ok: false, message: error.message }, 500);
-      return json({ ok: true, message: "Card saved. You'll be charged after we count the bags." });
+      return json({
+        ok: true,
+        message: stillDue
+          ? "Card updated. We'll retry this charge."
+          : "Card saved. You'll be charged after we count the bags.",
+      });
     }
 
     const key = await stripe.ephemeralKeys.create({ customer }, { apiVersion: "2024-06-20" });

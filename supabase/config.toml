@@ -39,14 +39,44 @@ secret = "env(SUPABASE_AUTH_GOOGLE_SECRET)"
 enabled = true
 file_size_limit = "20MiB"
 
+# Every function uses the shared import map. The path is relative to this
+# file. `supabase functions deploy <name>` reads it, so --import-map is not
+# required. The map sits next to the functions directory, not inside one
+# function, so the CLI still passes it to the bundler.
 # Stripe signs this request; there is no Supabase user JWT.
 [functions.stripe-webhook]
 verify_jwt = false
+import_map = "./functions/deno.json"
 
 # Shared-secret callers authenticate inside the function.
 [functions.send-push]
 verify_jwt = false
+import_map = "./functions/deno.json"
 
 # WashHQ secret or an is_washhq user. The function checks both itself.
 [functions.stripe-record-bag-count]
 verify_jwt = false
+import_map = "./functions/deno.json"
+
+# Customer JWT, or the WashHQ secret for the scheduled retry batch.
+[functions.stripe-retry-laundry]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.stripe-charge-cart]
+import_map = "./functions/deno.json"
+
+[functions.stripe-charge-tip]
+import_map = "./functions/deno.json"
+
+[functions.stripe-payment-methods]
+import_map = "./functions/deno.json"
+
+[functions.stripe-setup-laundry]
+import_map = "./functions/deno.json"
+
+[functions.delete-account]
+import_map = "./functions/deno.json"
+
+[functions.stripe-charge-bag]
+import_map = "./functions/deno.json"
