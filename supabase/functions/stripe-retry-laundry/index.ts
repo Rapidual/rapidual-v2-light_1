@@ -1,6 +1,7 @@
 import { applyChargeFailure, quoteLaundryCharge, secretsEqual } from "../../../packages/utils/src/billing.ts";
-import { confirmModeAfterAuthenticationFailure, isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE, laundry3dsHoldsEnabled, laundryClientHold, laundryRetryAuthenticationBody, openLaundryAuthentication, parseLaundryRetryBody, payOrderIfCancelSucceeded, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, resumeOwnerLaundry3ds, shouldReconfirmLaundry3ds, stripeUnavailable, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { confirmModeAfterAuthenticationFailure, isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE, laundryClientHold, laundryRetryAuthenticationBody, openLaundryAuthentication, parseLaundryRetryBody, payOrderIfCancelSucceeded, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, resumeOwnerLaundry3ds, shouldReconfirmLaundry3ds, stripeUnavailable, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
+import { holdsEnabledForOrderCustomer } from "../_shared/holds.ts";
 import {
   createIntentForClaim,
   decideClaimedExit,
@@ -135,12 +136,16 @@ async function sweepStuckPayments(): Promise<{ claimed: number; settled: number;
         settled += 1;
         continue;
       }
+      const { data: customer } = await adminClient.from("orders").select("user_id").eq("id", orderId).maybeSingle();
+      const holdsEnabled = await holdsEnabledForOrderCustomer(
+        typeof customer?.user_id === "string" ? customer.user_id : null,
+      );
       const outcome = sweepPaymentIntent({
         status: pi.status,
         attempted: pi.last_payment_error != null,
         errorCode: lastCode,
         authenticationHoldExpired: holdExpired,
-        holdsEnabled: laundry3dsHoldsEnabled(Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED")),
+        holdsEnabled,
       });
       if (outcome === "skip") continue;
       if (outcome === "payment_needed" || outcome === "expire_authentication") {
@@ -263,7 +268,7 @@ async function retryOrder(
   if (!waiting || !order.counted_at || !order.stripe_payment_method_id) {
     return { status: 409, body: { ok: false, message: "This order is not waiting on a card." }, attempted: false };
   }
-  const holdsEnabled = laundry3dsHoldsEnabled(Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED"));
+  const holdsEnabled = await holdsEnabledForOrderCustomer(order.user_id as string);
   let protectHold = holdsEnabled;
   const amountCents = order.amount_cents as number;
   const count = order.bag_count as number;

@@ -229,6 +229,7 @@ export {
   laundryRetryDue,
   planLaundryRetry,
   laundry3dsHoldsEnabled,
+  laundry3dsHoldsForCustomer,
   cardSaveKeepsPaymentStatus,
   laundryRetryAuthenticationBody,
   bagCountAuthenticationBody,
