@@ -333,6 +333,7 @@ export type HeldOrderRead =
   | { status: "paid" }
   | { status: "needs_card"; charge: UnpaidCharge | null }
   | { status: "holding" }
+  | { status: "closed"; message: string }
   | { status: "unknown" };
 
 export async function readHeldOrder(orderId: string): Promise<HeldOrderRead> {
@@ -345,9 +346,15 @@ export async function readHeldOrder(orderId: string): Promise<HeldOrderRead> {
     if (error || !data || typeof data !== "object") return { status: "unknown" };
     const row = data as UnpaidChargeRow;
     const paymentStatus = typeof row.payment_status === "string" ? row.payment_status : "";
-    if (row.paid === true || paymentStatus === "charged") return { status: "paid" };
+    if (row.paid === true || paymentStatus === "charged" || paymentStatus === "paid") return { status: "paid" };
     if (paymentStatus === "authentication_required") return { status: "holding" };
-    if (paymentStatus === "payment_needed" || paymentStatus === "failed") {
+    if (paymentStatus === "canceled") {
+      return { status: "closed", message: "This charge was canceled." };
+    }
+    if (paymentStatus === "failed") {
+      return { status: "closed", message: "This charge didn't go through. It can't be retried from the app." };
+    }
+    if (paymentStatus === "payment_needed") {
       const methodId = row.stripe_payment_method_id;
       const cards = typeof methodId === "string" ? await listSavedCards() : null;
       const card = cards?.find((item) => item.id === methodId) ?? null;

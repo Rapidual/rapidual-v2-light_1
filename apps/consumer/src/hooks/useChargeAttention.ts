@@ -19,8 +19,12 @@ type HoldKind = "verified" | "pending";
 type Judgement =
   | { type: "paid" }
   | { type: "needs_card"; charge: UnpaidCharge }
+  | { type: "closed"; message: string }
   | { type: "still" }
   | { type: "wait" };
+
+/** Survives leaving the screen. Only orders the customer tried to verify. */
+const verifyAttempts = new Map<string, string>();
 
 /**
  * Home and Track share this. After the bank step, the red banner stays down
@@ -68,6 +72,8 @@ export function useChargeAttention(orderId?: string) {
   }, [stopPoll]);
 
   const showVerified = useCallback(() => {
+    const id = heldId.current;
+    if (id) verifyAttempts.delete(id);
     clearHold();
     setNotice(null);
     setLoad("ready");
@@ -78,6 +84,7 @@ export function useChargeAttention(orderId?: string) {
   }, [clearHold]);
 
   const showNeedsCard = useCallback((nextCharge: UnpaidCharge) => {
+    verifyAttempts.delete(nextCharge.orderId);
     clearHold();
     setNotice(null);
     setLoad("ready");
@@ -85,8 +92,18 @@ export function useChargeAttention(orderId?: string) {
     setCharge(nextCharge);
   }, [clearHold]);
 
+  const showClosed = useCallback((targetId: string, message: string) => {
+    verifyAttempts.delete(targetId);
+    clearHold();
+    setLoad("ready");
+    setCharge(null);
+    setNotice(message);
+    setPhase({ busy: false, banner: "hidden", message: null, toast: null });
+  }, [clearHold]);
+
   const keepWaiting = useCallback((calm: string) => {
     if (fallenBack.current && calm !== VERIFY_COPY.still) return;
+    if (heldId.current) verifyAttempts.set(heldId.current, calm);
     setLoad("ready");
     setCharge(null);
     setNotice(calm);
@@ -95,14 +112,13 @@ export function useChargeAttention(orderId?: string) {
 
   const judge = useCallback(async (targetId: string): Promise<Judgement> => {
     let direct: HeldOrderRead = { status: "unknown" };
-    if (typeof readHeldOrder === "function") {
-      try {
-        direct = await readHeldOrder(targetId);
-      } catch {
-        direct = { status: "unknown" };
-      }
+    try {
+      direct = await readHeldOrder(targetId);
+    } catch {
+      direct = { status: "unknown" };
     }
     if (direct.status === "paid") return { type: "paid" };
+    if (direct.status === "closed") return { type: "closed", message: direct.message };
     const loaded = await loadUnpaidCharge(targetId);
     if (direct.status === "needs_card") {
       const fromList = loaded.status === "charge" && loaded.charge.orderId === targetId ? loaded.charge : null;
@@ -129,9 +145,13 @@ export function useChargeAttention(orderId?: string) {
       showNeedsCard(outcome.charge);
       return outcome.type;
     }
+    if (outcome.type === "closed") {
+      showClosed(targetId, outcome.message);
+      return outcome.type;
+    }
     keepWaiting(outcome.type === "still" && calm === VERIFY_COPY.still ? VERIFY_COPY.still : calm);
     return outcome.type;
-  }, [judge, keepWaiting, showNeedsCard, showVerified]);
+  }, [judge, keepWaiting, showClosed, showNeedsCard, showVerified]);
 
   const startPoll = useCallback((targetId: string) => {
     stopPoll();
@@ -149,6 +169,7 @@ export function useChargeAttention(orderId?: string) {
           pollGen.current += 1;
           fallenBack.current = true;
           calmRef.current = VERIFY_COPY.still;
+          verifyAttempts.set(targetId, VERIFY_COPY.still);
           stopPoll();
           if (!mounted.current) return;
           setPhase({ busy: false, banner: "hidden", message: VERIFY_COPY.still, toast: null });
@@ -176,7 +197,7 @@ export function useChargeAttention(orderId?: string) {
       const outcome = await applyJudgement(holding, calmRef.current);
       if (!mounted.current || token !== epoch.current) return;
       if (slow.current) clearTimeout(slow.current);
-      if (outcome !== "paid" && outcome !== "needs_card" && heldId.current === holding && poll.current == null) {
+      if (outcome !== "paid" && outcome !== "needs_card" && outcome !== "closed" && heldId.current === holding && poll.current == null) {
         startPoll(holding);
       }
       return;
@@ -184,6 +205,44 @@ export function useChargeAttention(orderId?: string) {
     const loaded = await loadUnpaidCharge(orderId);
     if (!mounted.current || token !== epoch.current) return;
     if (slow.current) clearTimeout(slow.current);
+    const remembered = orderId && verifyAttempts.has(orderId)
+      ? orderId
+      : loaded.status === "charge" && verifyAttempts.has(loaded.charge.orderId)
+        ? loaded.charge.orderId
+        : null;
+    if (remembered) {
+      let direct: HeldOrderRead = { status: "unknown" };
+      try {
+        direct = await readHeldOrder(remembered);
+      } catch {
+        direct = { status: "unknown" };
+      }
+      if (!mounted.current || token !== epoch.current) return;
+      if (direct.status === "holding") {
+        heldId.current = remembered;
+        const calm = verifyAttempts.get(remembered) ?? VERIFY_COPY.pending;
+        calmRef.current = calm;
+        setNotice(calm);
+        setPhase({ busy: false, banner: "hidden", message: null, toast: null });
+        setCharge(null);
+        setLoad("ready");
+        if (poll.current == null) startPoll(remembered);
+        return;
+      }
+      verifyAttempts.delete(remembered);
+      if (direct.status === "paid") {
+        showVerified();
+        return;
+      }
+      if (direct.status === "needs_card" && direct.charge) {
+        showNeedsCard(direct.charge);
+        return;
+      }
+      if (direct.status === "closed") {
+        showClosed(remembered, direct.message);
+        return;
+      }
+    }
     if (loaded.status === "error") {
       setLoad("error");
       setCharge(null);
@@ -191,7 +250,7 @@ export function useChargeAttention(orderId?: string) {
     }
     setLoad("ready");
     setCharge(loaded.status === "charge" ? loaded.charge : null);
-  }, [applyJudgement, orderId, startPoll]);
+  }, [applyJudgement, orderId, showClosed, showNeedsCard, showVerified, startPoll]);
 
   useEffect(() => {
     if (seenOrder.current === orderId) return;
@@ -207,6 +266,7 @@ export function useChargeAttention(orderId?: string) {
 
   const beginHold = useCallback(async (targetId: string, kind: HoldKind) => {
     heldId.current = targetId;
+    verifyAttempts.set(targetId, VERIFY_COPY.pending);
     calmRef.current = VERIFY_COPY.pending;
     setNotice(VERIFY_COPY.pending);
     setPhase({ busy: false, banner: "hidden", message: null, toast: null });
@@ -276,7 +336,6 @@ export function useChargeAttention(orderId?: string) {
       await fixUnpaidCharge(charge.orderId);
     } finally {
       busyRef.current = false;
-      if (heldId.current) return;
       const token = ++epoch.current;
       setPhase(idleVerifyState);
       const loaded = await loadUnpaidCharge(orderId);

@@ -3,7 +3,7 @@
 import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react-native";
 import { ChargeAttention } from "../src/components/PaymentNeeded";
 import { useChargeAttention } from "../src/hooks/useChargeAttention";
-import { loadUnpaidCharge } from "../src/data/repo";
+import { loadUnpaidCharge, readHeldOrder } from "../src/data/repo";
 import { fixUnpaidCharge, verifyLaundryCard } from "../src/lib/payments";
 import {
   countedChargeStatus,
@@ -20,7 +20,10 @@ jest.mock("expo-router", () => {
   const React = jest.requireActual("react") as typeof import("react");
   return { useFocusEffect: (cb: () => void) => React.useEffect(cb, [cb]), useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) };
 });
-jest.mock("../src/data/repo", () => ({ loadUnpaidCharge: jest.fn() }));
+jest.mock("../src/data/repo", () => ({
+  loadUnpaidCharge: jest.fn(),
+  readHeldOrder: jest.fn(),
+}));
 jest.mock("../src/lib/payments", () => {
   const actual = jest.requireActual("../src/lib/payments") as typeof import("../src/lib/payments");
   return { ...actual, verifyLaundryCard: jest.fn(), fixUnpaidCharge: jest.fn() };
@@ -33,11 +36,18 @@ const base: UnpaidCharge = {
   brand: "Visa", last4: "4242", blockBooking: false,
 };
 const load = loadUnpaidCharge as jest.Mock;
+const read = readHeldOrder as jest.Mock;
 const verify = verifyLaundryCard as jest.Mock;
 const fix = fixUnpaidCharge as jest.Mock;
 const tick = () => act(async () => { await Promise.resolve(); });
 
-beforeEach(() => { load.mockReset(); verify.mockReset(); fix.mockReset(); });
+beforeEach(() => {
+  load.mockReset();
+  read.mockReset();
+  read.mockResolvedValue({ status: "unknown" });
+  verify.mockReset();
+  fix.mockReset();
+});
 
 describe("2 rendering: only authentication_required shows Verify", () => {
   const noop = { onVerify: jest.fn(), onUpdateCard: jest.fn(), onRetry: jest.fn() };

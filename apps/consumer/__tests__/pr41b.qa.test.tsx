@@ -1,9 +1,9 @@
-// PR #41 re-gate tests (36a2b74). Copy to apps/consumer/__tests__/pr41b.qa.test.tsx and run: cd apps/consumer && npx jest pr41b.qa
+// PR #41 re-gate tests (36a2b74, updated for 7d006c8: held order settles only on a positive paid read). Copy to apps/consumer/__tests__/pr41b.qa.test.tsx and run: cd apps/consumer && npx jest pr41b.qa
 // Tests named "TODO P41-n" assert the CORRECT behavior and fail until fixed.
 import { act, renderHook } from "@testing-library/react-native";
 import { AccessibilityInfo } from "react-native";
 import { useChargeAttention } from "../src/hooks/useChargeAttention";
-import { loadUnpaidCharge } from "../src/data/repo";
+import { loadUnpaidCharge, readHeldOrder } from "../src/data/repo";
 import { fixUnpaidCharge, verifyLaundryCard } from "../src/lib/payments";
 import { secretFromRetryPayload } from "../src/lib/verifyCardMachine";
 import type { UnpaidCharge } from "../src/data/unpaidCharge";
@@ -12,7 +12,7 @@ jest.mock("expo-router", () => {
   const React = jest.requireActual("react") as typeof import("react");
   return { useFocusEffect: (cb: () => void) => React.useEffect(cb, [cb]), useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) };
 });
-jest.mock("../src/data/repo", () => ({ loadUnpaidCharge: jest.fn() }));
+jest.mock("../src/data/repo", () => ({ loadUnpaidCharge: jest.fn(), readHeldOrder: jest.fn() }));
 jest.mock("../src/lib/payments", () => {
   const actual = jest.requireActual("../src/lib/payments") as typeof import("../src/lib/payments");
   return { ...actual, verifyLaundryCard: jest.fn(), fixUnpaidCharge: jest.fn() };
@@ -25,6 +25,7 @@ const charge = (orderId: string, kind: UnpaidCharge["kind"] = "authentication_re
 });
 const auth = (id = A) => ({ status: "charge", charge: charge(id) });
 const load = loadUnpaidCharge as jest.Mock;
+const read = readHeldOrder as jest.Mock;
 const verify = verifyLaundryCard as jest.Mock;
 const fix = fixUnpaidCharge as jest.Mock;
 const flush = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
@@ -35,7 +36,8 @@ let announce: jest.SpyInstance;
 beforeEach(() => {
   jest.useFakeTimers();
   jest.spyOn(global, "setInterval"); jest.spyOn(global, "clearInterval");
-  load.mockReset(); verify.mockReset(); fix.mockReset();
+  load.mockReset(); read.mockReset(); verify.mockReset(); fix.mockReset();
+  read.mockResolvedValue({ status: "unknown" }); // no positive per-order read unless a test sets one
   announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
 });
 afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); announce.mockRestore(); });
@@ -88,10 +90,12 @@ describe("poll lifecycle", () => {
     await advance(30_000);
     expect(load).not.toHaveBeenCalled();
   });
-  it("poll stops once the charge settles (order no longer authentication_required, not paid-or-failed known) and shows 'Card verified'", async () => {
+  it("poll stops once the held order reads paid (paid=true or payment_status charged/paid) and shows 'Card verified'", async () => {
     const h = await mountHeld();
+    read.mockResolvedValue({ status: "paid" });
     load.mockResolvedValue({ status: "empty" });
     await advance(3_000);
+    expect(read).toHaveBeenCalledWith(A);
     expect(h.result.current.notice).toBeNull();
     expect(h.result.current.toast).toMatch(/Card verified/);
     expect(livePolls()).toBe(0);
@@ -106,13 +110,35 @@ describe("poll lifecycle", () => {
     await advance(30_000);
     expect(load).not.toHaveBeenCalled();
   });
-  it("after the 60 s fallback, a later focus that finds the order settled releases the hold", async () => {
+  it("after the 60 s fallback, a later focus that reads the held order as paid releases the hold", async () => {
     const h = await mountHeld();
     await advance(60_000);
+    read.mockResolvedValue({ status: "paid" });
     load.mockResolvedValue({ status: "empty" });
     await act(async () => { await h.result.current.refresh(); });
     expect(h.result.current.notice).toBeNull();
     expect(h.result.current.toast).toMatch(/Card verified/);
+  });
+  it("NEGATIVE twin: unpaid query empty and no paid read (unknown) keeps 'Verifying your card…' and never says verified", async () => {
+    const h = await mountHeld();
+    read.mockResolvedValue({ status: "unknown" });
+    load.mockResolvedValue({ status: "empty" });
+    await advance(9_000);
+    expect(h.result.current.notice).toBe("Verifying your card…");
+    expect(h.result.current.toast).toBeNull();
+    expect(announce.mock.calls.flat().join(" ")).not.toMatch(/verified/i);
+    expect(livePolls()).toBe(1);
+  });
+  it("NEGATIVE twin after the 60 s fallback: a focus with an empty query and no paid read keeps 'Still verifying…' and restarts polling", async () => {
+    const h = await mountHeld();
+    await advance(60_000);
+    read.mockResolvedValue({ status: "unknown" });
+    load.mockResolvedValue({ status: "empty" });
+    await act(async () => { await h.result.current.refresh(); });
+    expect(h.result.current.notice).toBe("Still verifying your card. You can leave this screen.");
+    expect(h.result.current.toast).toBeNull();
+    expect(announce.mock.calls.flat().join(" ")).not.toMatch(/Card verified/i);
+    expect(livePolls()).toBe(1);
   });
   it("a polling error never claims success and keeps the calm notice", async () => {
     const h = await mountHeld();

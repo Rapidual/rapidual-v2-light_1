@@ -196,13 +196,24 @@ describe("readHeldOrder", () => {
     expect(await readHeldOrder(ORDER)).toEqual({ status: "unknown" });
   });
 
-  it("turns payment_needed and failed into the update-card charge", async () => {
+  it("treats payment_status paid as settled even when the paid flag is false", async () => {
     const client = supabase as unknown as { from: jest.Mock };
+    client.from = jest.fn(() => single({ data: { ...row, paid: false, payment_status: "paid" }, error: null }));
+    expect(await readHeldOrder(ORDER)).toEqual({ status: "paid" });
+  });
+
+  it("payment_needed can update the card; failed and canceled cannot be retried", async () => {
+    const client = supabase as unknown as { from: jest.Mock };
+    client.from = jest.fn(() => single({ data: { ...row, payment_status: "payment_needed" }, error: null }));
+    const needed = await readHeldOrder(ORDER);
+    expect(needed.status).toBe("needs_card");
+    if (needed.status === "needs_card") expect(needed.charge?.orderId).toBe(ORDER);
     client.from = jest.fn(() => single({ data: { ...row, payment_status: "failed" }, error: null }));
     const failed = await readHeldOrder(ORDER);
-    expect(failed.status).toBe("needs_card");
-    if (failed.status !== "needs_card") return;
-    expect(failed.charge?.kind).toBe("payment_needed");
-    expect(failed.charge?.orderId).toBe(ORDER);
+    expect(failed.status).toBe("closed");
+    client.from = jest.fn(() => single({ data: { ...row, payment_status: "canceled" }, error: null }));
+    const canceled = await readHeldOrder(ORDER);
+    expect(canceled.status).toBe("closed");
+    if (canceled.status === "closed") expect(canceled.message).toMatch(/canceled/i);
   });
 });
