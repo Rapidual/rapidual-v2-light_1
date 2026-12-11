@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
       "id, user_id, rush, promo_code, payment_status, stripe_payment_method_id, paid, amount_cents, stripe_payment_intent_id, bag_count",
     ).eq("id", orderId).maybeSingle();
     if (!order) return json({ ok: false, message: "Order not found" }, 404);
-    if (order.paid === true || order.payment_status === "charged") {
+    if (order.paid === true || order.payment_status === "charged" || order.payment_status === "paid") {
       return json({
         ok: true,
         alreadyCharged: true,

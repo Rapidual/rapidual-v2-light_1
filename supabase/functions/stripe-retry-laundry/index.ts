@@ -231,7 +231,7 @@ async function retryOrder(
   if (userId) query = query.eq("user_id", userId);
   const { data: order } = await query.maybeSingle();
   if (!order) return { status: 404, body: { ok: false, message: "Order not found" }, attempted: false };
-  if (order.paid === true || order.payment_status === "charged") {
+  if (order.paid === true || order.payment_status === "charged" || order.payment_status === "paid") {
     const paidIntent = order.stripe_payment_intent_id as string | null;
     if (paidIntent) {
       const problem = await finishLaundryCharge(order.id as string, paidIntent);

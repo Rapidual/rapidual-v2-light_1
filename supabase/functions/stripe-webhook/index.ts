@@ -554,6 +554,6 @@ async function loadSetup(orderId: string) {
     userId: order.user_id as string,
     stripeCustomerId: await customerFor(order.user_id as string),
     paymentStatus: order.payment_status as string,
-    alreadyCharged: order.paid === true || order.payment_status === "charged",
+    alreadyCharged: order.paid === true || order.payment_status === "charged" || order.payment_status === "paid",
   };
 }

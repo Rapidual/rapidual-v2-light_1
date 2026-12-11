@@ -16,9 +16,13 @@
 alter table public.orders drop constraint if exists orders_payment_status_check;
 alter table public.orders add constraint orders_payment_status_check
   check (payment_status in (
-    'unpaid', 'method_saved', 'charging', 'charged', 'failed',
-    'payment_needed', 'authentication_required'
+    'unpaid', 'none', 'method_saved', 'charging', 'processing',
+    'authentication_required', 'payment_needed', 'charged', 'paid',
+    'failed', 'canceled'
   ));
+
+comment on column public.orders.payment_status is
+  'Owner-readable laundry payment signal, keyed by orders.id. New success writes paid. charged remains valid for rows settled earlier. The orders_protect_payment trigger rejects authenticated and anon updates, including the owner, a driver, and WashHQ.';
 
 alter table public.payments
   add column if not exists sweep_leased_until timestamptz;
@@ -63,7 +67,7 @@ begin
   if not found then
     return pg_catalog.jsonb_build_object('applied', false, 'reason', 'missing');
   end if;
-  if v.paid is true or v.payment_status = 'charged' then
+  if v.paid is true or v.payment_status in ('charged', 'paid') then
     return pg_catalog.jsonb_build_object('applied', false, 'reason', 'already_paid');
   end if;
   if v.stripe_payment_intent_id is not null and v.stripe_payment_intent_id is distinct from p_intent then
@@ -350,8 +354,8 @@ end;
 $$;
 
 -- A succeeded PaymentIntent leaves authentication_required immediately.
--- The order becomes charged and the hold lease is cleared. The webhook and
--- the customer retry both call this. It does not store a client secret.
+-- The order becomes paid and the hold lease is cleared in this same transaction.
+-- The webhook and the customer retry both call this. It does not store a client secret.
 create or replace function public.finish_laundry_charge(p_order uuid, p_intent text)
 returns jsonb
 language plpgsql
@@ -390,24 +394,86 @@ begin
 
   update public.orders
     set paid = true,
-        payment_status = 'charged',
+        payment_status = 'paid',
         stripe_payment_intent_id = p_intent
     where id = p_order
-      and (paid is not true or payment_status is distinct from 'charged')
+      and (paid is not true or payment_status is distinct from 'paid')
       and (stripe_payment_intent_id is null or stripe_payment_intent_id = p_intent);
 
   return pg_catalog.jsonb_build_object('applied', true, 'payments', n);
 end;
 $$;
 
+-- Terminal failed and canceled signals. A retryable decline stays payment_needed
+-- and does not call this. paid is finish_laundry_charge, which clears the hold
+-- lease in the same transaction.
+create or replace function public.apply_laundry_payment_signal(
+  p_order uuid,
+  p_intent text,
+  p_signal text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v public.orders%rowtype;
+  v_payment_status text;
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'laundry payments are service-role only' using errcode = '42501';
+  end if;
+  if p_signal is null or p_signal not in ('failed', 'canceled') then
+    raise exception 'invalid laundry payment signal' using errcode = '22023';
+  end if;
+  if p_intent is null or pg_catalog.btrim(p_intent) = '' then
+    raise exception 'payment intent required' using errcode = '22023';
+  end if;
+
+  select * into v from public.orders where id = p_order for update;
+  if not found then
+    return pg_catalog.jsonb_build_object('applied', false, 'reason', 'missing');
+  end if;
+  if v.paid is true or v.payment_status in ('charged', 'paid') then
+    return pg_catalog.jsonb_build_object('applied', false, 'reason', 'already_paid');
+  end if;
+  if v.stripe_payment_intent_id is not null and v.stripe_payment_intent_id is distinct from p_intent then
+    return pg_catalog.jsonb_build_object('applied', false, 'reason', 'order_intent_mismatch');
+  end if;
+
+  v_payment_status := case when p_signal = 'canceled' then 'canceled' else 'failed' end;
+
+  update public.payments
+    set status = v_payment_status,
+        authentication_expires_at = null,
+        sweep_leased_until = null,
+        finished_at = coalesce(finished_at, pg_catalog.now())
+    where order_id = p_order
+      and stripe_payment_intent_id = p_intent
+      and status = 'processing';
+
+  update public.orders
+    set paid = false,
+        payment_status = v_payment_status,
+        stripe_payment_intent_id = coalesce(stripe_payment_intent_id, p_intent)
+    where id = p_order
+      and paid is not true
+      and (stripe_payment_intent_id is null or stripe_payment_intent_id = p_intent);
+
+  return pg_catalog.jsonb_build_object('applied', true, 'payment_status', v_payment_status);
+end;
+$$;
+
 revoke all on function public.mark_laundry_authentication_required(uuid, text) from public, anon, authenticated;
 revoke all on function public.finish_laundry_charge(uuid, text) from public, anon, authenticated;
+revoke all on function public.apply_laundry_payment_signal(uuid, text, text) from public, anon, authenticated;
 revoke all on function public.claim_stuck_laundry_payments(timestamptz) from public, anon, authenticated;
 revoke all on function public.release_stuck_laundry_payment(uuid, uuid, text) from public, anon, authenticated;
 revoke all on function public.wake_laundry_payment_sweep() from public, anon, authenticated;
 revoke all on function public.note_laundry_sweep_failure(text, text) from public, anon, authenticated;
 grant execute on function public.mark_laundry_authentication_required(uuid, text) to service_role;
 grant execute on function public.finish_laundry_charge(uuid, text) to service_role;
+grant execute on function public.apply_laundry_payment_signal(uuid, text, text) to service_role;
 grant execute on function public.claim_stuck_laundry_payments(timestamptz) to service_role;
 grant execute on function public.release_stuck_laundry_payment(uuid, uuid, text) to service_role;
 grant execute on function public.wake_laundry_payment_sweep() to service_role;

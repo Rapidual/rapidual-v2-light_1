@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
       .eq("user_id", user.id)
       .maybeSingle();
     if (!order) return json({ ok: false, message: "Order not found" }, 404);
-    if (order.paid === true || order.payment_status === "charged") {
+    if (order.paid === true || order.payment_status === "charged" || order.payment_status === "paid") {
       return json({ ok: false, message: "Order already charged" }, 409);
     }
 

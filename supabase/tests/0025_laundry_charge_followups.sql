@@ -2,7 +2,7 @@
 -- is claimed once, and settling it twice does not open a second charge.
 
 begin;
-select plan(32);
+select plan(40);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -276,8 +276,8 @@ select is(
 );
 select is(
   (select payment_status::text from public.orders where id = 'f19f19f1-19f1-4191-8191-191919191924'),
-  'charged',
-  'finishing the hold clears authentication_required'
+  'paid',
+  'finishing the hold sets payment_status to paid and clears authentication_required'
 );
 select is(
   (select paid from public.orders where id = 'f19f19f1-19f1-4191-8191-191919191924'),
@@ -312,6 +312,135 @@ select is(
   )->>'reason',
   'order_intent_mismatch',
   'a different PaymentIntent does not clear this hold'
+);
+
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, email_change, email_change_token_new, recovery_token,
+  is_sso_user, is_anonymous
+) values (
+  '00000000-0000-0000-0000-000000000000',
+  'a19a19a1-19a2-4191-8191-191919191925',
+  'authenticated', 'authenticated', 'driver-signal@rapidual.test', 'test-not-a-login', now(),
+  '{"provider":"email","providers":["email"]}', '{}',
+  now(), now(), '', '', '', '', false, false
+), (
+  '00000000-0000-0000-0000-000000000000',
+  'a19a19a1-19a3-4191-8191-191919191926',
+  'authenticated', 'authenticated', 'washhq-signal@rapidual.test', 'test-not-a-login', now(),
+  '{"provider":"email","providers":["email"]}', '{}',
+  now(), now(), '', '', '', '', false, false
+);
+update public.profiles
+  set is_washhq = true
+  where id = 'a19a19a1-19a3-4191-8191-191919191926';
+
+insert into public.orders (
+  id, user_id, stage, bag_count, scheduled_for, paid, payment_status,
+  stripe_payment_intent_id, amount_cents
+) values (
+  'a29a29a2-29a2-4292-8292-292929292927',
+  'a19a19a1-19a1-4191-8191-191919191919',
+  'delivered', 1, '2026-08-04T18:00:00Z', false, 'authentication_required',
+  'pi_fail_signal', 600
+), (
+  'b29b29b2-29b2-4292-8292-292929292928',
+  'a19a19a1-19a1-4191-8191-191919191919',
+  'delivered', 1, '2026-08-04T19:00:00Z', false, 'authentication_required',
+  'pi_cancel_signal', 600
+);
+insert into public.payments (
+  id, order_id, status, amount_cents, bag_count, stripe_payment_intent_id,
+  failure_reason, authentication_expires_at, sweep_leased_until, created_at
+) values (
+  'c29c29c2-29c2-4292-8292-292929292927',
+  'a29a29a2-29a2-4292-8292-292929292927',
+  'processing', 600, 1, 'pi_fail_signal',
+  'authentication_required', now() + interval '6 hours', now() + interval '10 minutes', now()
+), (
+  'd29d29d2-29d2-4292-8292-292929292928',
+  'b29b29b2-29b2-4292-8292-292929292928',
+  'processing', 600, 1, 'pi_cancel_signal',
+  'authentication_required', now() + interval '6 hours', now() + interval '10 minutes', now()
+);
+
+select is(
+  (public.apply_laundry_payment_signal(
+    'a29a29a2-29a2-4292-8292-292929292927',
+    'pi_fail_signal',
+    'failed'
+  )->>'payment_status'),
+  'failed',
+  'a terminal failure sets payment_status to failed'
+);
+select is(
+  (select authentication_expires_at is null and sweep_leased_until is null and status = 'failed'
+     from public.payments where id = 'c29c29c2-29c2-4292-8292-292929292927'),
+  true,
+  'a terminal failure clears the 3DS hold lease'
+);
+select is(
+  (public.apply_laundry_payment_signal(
+    'b29b29b2-29b2-4292-8292-292929292928',
+    'pi_cancel_signal',
+    'canceled'
+  )->>'payment_status'),
+  'canceled',
+  'a terminal cancel sets payment_status to canceled'
+);
+select is(
+  (select authentication_expires_at is null and sweep_leased_until is null and status = 'canceled'
+     from public.payments where id = 'd29d29d2-29d2-4292-8292-292929292928'),
+  true,
+  'a terminal cancel clears the 3DS hold lease'
+);
+
+select set_config('request.jwt.claims', '{"sub":"a19a19a1-19a1-4191-8191-191919191919","role":"authenticated"}', true);
+select set_config('request.jwt.claim.sub', 'a19a19a1-19a1-4191-8191-191919191919', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+select is(
+  (select payment_status::text from public.orders where id = 'f19f19f1-19f1-4191-8191-191919191924'),
+  'paid',
+  'the order owner can read payment_status'
+);
+update public.orders
+  set payment_status = 'failed'
+  where id = 'f19f19f1-19f1-4191-8191-191919191924';
+select is(
+  (select payment_status::text from public.orders where id = 'f19f19f1-19f1-4191-8191-191919191924'),
+  'paid',
+  'the order owner cannot write payment_status'
+);
+reset role;
+
+select set_config('request.jwt.claims', '{"sub":"a19a19a1-19a2-4191-8191-191919191925","role":"authenticated"}', true);
+select set_config('request.jwt.claim.sub', 'a19a19a1-19a2-4191-8191-191919191925', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+update public.orders
+  set payment_status = 'canceled'
+  where id = 'f19f19f1-19f1-4191-8191-191919191924';
+reset role;
+select is(
+  (select payment_status::text from public.orders where id = 'f19f19f1-19f1-4191-8191-191919191924'),
+  'paid',
+  'a driver cannot write payment_status'
+);
+
+select set_config('request.jwt.claims', '{"sub":"a19a19a1-19a3-4191-8191-191919191926","role":"authenticated"}', true);
+select set_config('request.jwt.claim.sub', 'a19a19a1-19a3-4191-8191-191919191926', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+set local role authenticated;
+update public.orders
+  set payment_status = 'payment_needed'
+  where id = 'f19f19f1-19f1-4191-8191-191919191924';
+reset role;
+select is(
+  (select payment_status::text from public.orders where id = 'f19f19f1-19f1-4191-8191-191919191924'),
+  'paid',
+  'WashHQ cannot write payment_status'
 );
 
 select ok(

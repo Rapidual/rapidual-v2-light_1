@@ -82,7 +82,7 @@ export async function handleRecordBagCount(
 
   const order = await deps.getOrder(orderId);
   if (!order) return { status: 404, body: { ok: false, message: "Order not found" } };
-  if (order.paid === true || order.payment_status === "charged") {
+  if (order.paid === true || order.payment_status === "charged" || order.payment_status === "paid") {
     return {
       status: 200,
       body: {

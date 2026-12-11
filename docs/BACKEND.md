@@ -11,3 +11,33 @@ select public.requeue_stripe_event('evt_...', 'operator name');
 ```
 
 The function records the operator on an acknowledged `backend_errors` row and sets the event to `failed` so Stripe's next delivery can be claimed. See `qa/RUNBOOK.md`.
+
+## Laundry payment signal
+
+The app reads `orders.payment_status` on the order row (`orders.id`). The owner can select it. `orders_protect_payment` blocks authenticated and anon updates, including the owner, a driver, and WashHQ. `service_role` writes it.
+
+Allowed values:
+
+`unpaid`, `none`, `method_saved`, `charging`, `processing`, `authentication_required`, `payment_needed`, `charged`, `paid`, `failed`, `canceled`
+
+A succeeded PaymentIntent writes `paid` from `finish_laundry_charge`, in the same transaction that clears `authentication_expires_at` and `sweep_leased_until`. `charged` remains allowed for rows settled before that. `orders.paid` is also true. A retryable decline stays `payment_needed`. Terminal `failed` and `canceled` are written by `apply_laundry_payment_signal`.
+
+## Turning on laundry 3DS holds
+
+There is one hosted project, `iqnmpvxgdwoixfxmqhba`, and it serves TestFlight.
+
+1. Deploy the #35 migrations and functions with `LAUNDRY_3DS_HOLDS_ENABLED` unset. Unset is off, so a bank challenge stays `payment_needed`.
+2. Ship the TestFlight build that contains #41.
+3. After testers are on that build, set the secret on that project. `stripe-retry-laundry` and `stripe-record-bag-count` call `Deno.env.get("LAUNDRY_3DS_HOLDS_ENABLED")` on each request. Supabase serves a new secret to the next invocation without a function redeploy. Setting the secret recycles the running isolates, so the first call after the change can be a cold start.
+
+```bash
+supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true --project-ref iqnmpvxgdwoixfxmqhba
+```
+
+4. Rollback is unsetting the flag. Behavior returns to `payment_needed`. No function redeploy.
+
+```bash
+supabase secrets unset LAUNDRY_3DS_HOLDS_ENABLED --project-ref iqnmpvxgdwoixfxmqhba
+```
+
+Older TestFlight builds that do not contain #41 have no Verify your card banner. While the flag is on, those builds can land on `authentication_required` and show nothing for the hold.
