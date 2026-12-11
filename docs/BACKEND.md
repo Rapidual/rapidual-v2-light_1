@@ -17,10 +17,15 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0025 | #35, laundry charge follow-ups. |
 | 0026 | #42. |
 | 0027 | P31-6 follow-up. |
-| 0032–0035 | Reserved. #36, #45, the #42 follow-up, and the #35 follow-up. Not reused here. |
-| 0036 | Checksum ledger. sha256 of each migration file from 0013 on. |
+| 0032 | #36. |
+| 0033 | Retired 2026-12-11. #45 needed no 0033. |
+| 0034 | #53, `0034_alert_redaction_followups`. |
+| 0035 | #55, `0035_open_backend_error`. Not retired. |
+| 0036 | #54, checksum ledger. sha256 of each migration file from 0013 on. |
+| 0037 | B-251. |
+| 0038–0039 | Reserved for Routing. |
 
-Shop takes the next free number when its PR opens. 0036 is the next free number after those reservations.
+Shop takes the next free number when its PR opens. The next free number is 0040.
 
 ### Apply mode
 
@@ -58,12 +63,14 @@ From 0013 on, `scripts/apply_migs.py` records each applied file in `supabase_mig
 
 Statements are the Supabase CLI 2.72.7 split (`SplitAndTrim`): a semicolon ends a statement only outside quotes, dollar quotes, comments, parentheses, and `BEGIN ATOMIC` bodies. The stored text has trailing semicolons and surrounding whitespace removed. Empty pieces are dropped.
 
-Before it writes, apply checks the file's sha256 against the frozen git blob on `HEAD`, on `origin/main` when the file exists there, and on `--base` when that was passed. A mismatch refuses. The same blob freeze as PR mode, compared as sha256 of the bytes.
+Before it writes, apply compares the git blob id of each version with the blob on `HEAD`, on `origin/main` when that version exists there, and on `--base` when that was passed. The comparison is by version number, so a rename plus an edit still refuses. `MIGRATIONS_DIR` does not skip it. A mismatch refuses. Two files with the same raw sha256 are also refused.
+
+The checksum table is created before the first pending file, from the same SQL as `0036_migration_checksums.sql`. Each file then runs in its own transaction, and the `schema_migrations` and checksum rows are written in that same transaction. A failure leaves neither. The ledger is insert-only: a version that already has a row is compared, and a sha256 or statements mismatch refuses without changing `applied_at`. A file that cannot run inside a transaction, such as `CREATE INDEX CONCURRENTLY`, is refused. SQL is passed to `psql` on stdin. `--fail-on-warning` rolls that file back when the server emits a WARNING. `--to 0018` stops after 0018 and does not treat a later file as a gap.
 
 Verify is read-only. It reads `private.migration_checksums` and reports any version from 0013 on whose stored sha256 differs from the repo file, or that has no stored sha256.
 
 ```bash
-python3 scripts/apply_migs.py --mode apply
+python3 scripts/apply_migs.py --fail-on-warning
 python3 scripts/apply_migs.py --mode verify
 ```
 
@@ -71,10 +78,11 @@ python3 scripts/apply_migs.py --mode verify
 
 ### Before 0017
 
-Do these in order. Do not apply `0017_push_outbox.sql` until the last one has passed. The applier refuses 0017 when `vault.secrets` has no row named `push_dispatch_secret`. The check is `count(*)` by name. It does not read the secret.
+`send-push` reads the dispatch secret from Vault through `public.push_dispatch_secret()`, which `0017_push_outbox.sql` creates. It does not read an environment variable. Do these in order. Steps 1 through 3 are one timed step: finish them within 5 minutes.
 
-1. Deploy `send-push` with the `x-push-signature` check.
-2. Create the Vault secret `push_dispatch_secret`. Its value is the `PUSH_DISPATCH` secret. Read that value from the environment or a secrets file. Do not echo it and do not log it. With the value alone in `$PUSH_DISPATCH_FILE`:
+The applier refuses 0017 when `vault.secrets` has no row named `push_dispatch_secret`. The check is `count(*)` by name. It does not read the secret.
+
+1. Create the Vault secret `push_dispatch_secret`. Its value is the `PUSH_DISPATCH` secret. Read that value from the environment or a secrets file. Do not echo it and do not log it. With the value alone in `$PUSH_DISPATCH_FILE`:
 
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q >/dev/null <<SQL
@@ -83,7 +91,7 @@ select vault.create_secret(:'v', 'push_dispatch_secret');
 SQL
 ```
 
-3. Confirm the name, and nothing else:
+Confirm the name, and nothing else:
 
 ```sql
 select count(*) from vault.secrets where name = 'push_dispatch_secret';
@@ -91,6 +99,18 @@ select count(*) from vault.secrets where name = 'push_dispatch_secret';
 
 The count is 1.
 
-4. Apply 0017.
+2. Apply 0017 through the applier. Hosted applies pass `--fail-on-warning`, so a WARNING rolls that file's transaction back.
+
+```bash
+python3 scripts/apply_migs.py --fail-on-warning --to 0017
+```
+
+3. Deploy `send-push` with the `x-push-signature` check.
+
+4. Verify one signed dispatch. Read the status only. A 2xx status passes. Do not select the body, the headers, or the secret.
+
+```sql
+select status_code from net._http_response order by created desc limit 1;
+```
 
 A malformed or duplicate line in the retired file, a malformed migration filename, or two files with the same numeric prefix exits 1 with one line. It does not print a traceback.

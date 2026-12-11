@@ -79,10 +79,27 @@ def main() -> None:
             _die(setup, "could not prepare scratch database")
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
+            prerecorded: list[str] = []
             for number in range(1, 18):
                 if number in _retired():
                     continue
-                (folder / f"{number:04d}_noop.sql").write_text(f"select {number};\n")
+                dest = folder / f"{number:04d}_noop.sql"
+                existing = list((ROOT / "supabase" / "migrations").glob(f"{number:04d}_*.sql"))
+                if len(existing) == 1:
+                    dest.write_bytes(existing[0].read_bytes())
+                else:
+                    dest.write_text(f"select {number};\n")
+                if number < 17:
+                    prerecorded.append(f"{number:04d}")
+            if prerecorded:
+                values = ", ".join(f"('{version}', 'kept', '{{}}')" for version in prerecorded)
+                seeded = _psql(
+                    url,
+                    "insert into supabase_migrations.schema_migrations (version, name, statements) values "
+                    + values,
+                )
+                if seeded.returncode != 0:
+                    _die(seeded, "could not record the migrations already on this branch")
             env = os.environ.copy()
             env["DATABASE_URL"] = url
             env["MIGRATIONS_DIR"] = str(folder)

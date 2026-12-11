@@ -1,7 +1,8 @@
 -- Ledger for migration bytes from 0013 on.
 --
--- 0032, 0033, 0034, and 0035 are reserved (PR #36, #45, #42 follow-up,
--- and #35 follow-up), so this file is 0036, the next free number.
+-- 0032 is #36. 0033 is retired (#45 needed no 0033). 0034 is #53.
+-- 0035 is #55 and is not retired. This file is 0036. 0037 is B-251.
+-- 0038 and 0039 are reserved for Routing.
 -- supabase_migrations.schema_migrations is not altered. The sha256 of the
 -- raw file lives here. The applier still writes version, name, and the
 -- CLI statement split into schema_migrations when those columns exist.

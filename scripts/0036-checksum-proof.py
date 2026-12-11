@@ -75,15 +75,28 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             retired = _retired()
+            prerecorded: list[str] = []
             for number in range(1, 37):
                 if number in retired:
                     continue
                 name = f"{number:04d}_migration_checksums.sql" if number == 36 else f"{number:04d}_noop.sql"
                 dest = folder / name
+                existing = list((ROOT / "supabase" / "migrations").glob(f"{number:04d}_*.sql"))
                 if number == 36:
                     shutil.copyfile(SOURCE, dest)
+                elif len(existing) == 1:
+                    shutil.copyfile(existing[0], dest)
+                    prerecorded.append(f"{number:04d}")
                 else:
                     dest.write_text("-- noop\n")
+                    prerecorded.append(f"{number:04d}")
+            if prerecorded:
+                values = ", ".join(f"('{version}', 'kept', '{{}}')" for version in prerecorded)
+                _psql(
+                    url,
+                    "insert into supabase_migrations.schema_migrations (version, name, statements) values "
+                    + values,
+                )
             env = os.environ.copy()
             env["DATABASE_URL"] = url
             env["MIGRATIONS_DIR"] = str(folder)
@@ -100,6 +113,18 @@ def main() -> None:
                 err = (proc.stderr or proc.stdout).strip().splitlines()
                 print(err[-1] if err else "apply failed", file=sys.stderr)
                 sys.exit(proc.returncode)
+            again = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "apply_migs.py"), "--mode", "apply"],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if again.returncode != 0:
+                err = (again.stderr or again.stdout).strip().splitlines()
+                print(err[-1] if err else "checksum backfill failed", file=sys.stderr)
+                sys.exit(again.returncode)
             row = _psql(
                 url,
                 "select c.version, c.name, c.sha256, cardinality(s.statements) "
