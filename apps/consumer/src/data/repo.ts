@@ -275,8 +275,8 @@ export async function fetchUnpaidCharge(orderId?: string): Promise<UnpaidCharge 
   if (error || !row || typeof row.amount_cents !== "number" || typeof row.bag_count !== "number") return null;
   const methodId = row.stripe_payment_method_id;
   if (typeof methodId !== "string" || typeof row.scheduled_for !== "string") return null;
-  const cards = await listSavedCards();
-  const card = cards?.find((item) => item.id === methodId);
+  const saved = await listSavedCards();
+  const card = saved.ok ? saved.cards.find((item) => item.id === methodId) : undefined;
   if (!card?.brand || !card.last4) return null;
   const { data: config } = await supabase.rpc("laundry_payment_config");
   const parsed = parseLaundryPaymentConfig(config);

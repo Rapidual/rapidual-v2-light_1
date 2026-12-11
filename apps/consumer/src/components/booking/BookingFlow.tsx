@@ -51,6 +51,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
   const slots = useBooking((s) => s.slots);
   const bagsMatchLast = useBooking((s) => s.bagsMatchLast);
   const card = useBooking((s) => s.card);
+  const cardLoad = useBooking((s) => s.cardLoad);
   const setAddress = useBooking((s) => s.setAddress);
   const setWhen = useBooking((s) => s.setWhen);
   const setBags = useBooking((s) => s.setBags);
@@ -101,6 +102,13 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
 
   const confirm = async () => {
     if (!address || !dateISO || !window || !bagCount || !isSavedAddressId(address.id) || !canBookAddress(address) || !chosenSlot) return;
+    if (cardLoad === "error") {
+      setConfirmError({
+        title: "Couldn't load your card",
+        body: "Try again before booking this pickup.",
+      });
+      return;
+    }
     const held = await fetchUnpaidCharge();
     if (held?.blockBooking) {
       setUnpaid(held);
@@ -452,11 +460,15 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
             </View>
             <Pressable
               onPress={() => {
+                if (cardLoad === "error") {
+                  void refresh();
+                  return;
+                }
                 if (card) router.push("/payment-methods");
                 else void presentAddCard().then(() => refresh());
               }}
               accessibilityRole="button"
-              accessibilityLabel={card ? `Payment, ${card.brand} ending in ${card.last4}` : "Payment, add a card"}
+              accessibilityLabel={cardLoad === "error" ? "Couldn't load your card. Try again." : card ? `Payment, ${card.brand} ending in ${card.last4}` : "Payment, add a card"}
               testID="book-payment"
               className="flex-row items-center mt-4 py-3 border-t border-line"
               style={{ minHeight: 62 }}
@@ -466,7 +478,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
               </View>
               <View className="flex-1 ml-3">
                 <Text variant="eyebrow">Payment</Text>
-                <Text variant="headline">{card ? `${card.brand} ·· ${card.last4}` : "Add a card"}</Text>
+                <Text variant="headline">{cardLoad === "error" ? "Couldn't load your card. Try again." : card ? `${card.brand} ·· ${card.last4}` : "Add a card"}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
             </Pressable>

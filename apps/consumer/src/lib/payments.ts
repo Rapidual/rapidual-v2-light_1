@@ -269,18 +269,8 @@ async function completeTipAuthentication(clientSecret: string, amountCents?: num
 }
 
 // ── Saved cards (Stripe is the source of truth) ────────────────
-export interface StripeCard { id: string; brand: string; last4: string; exp: string; isDefault: boolean }
-
-export async function listSavedCards(): Promise<StripeCard[] | null> {
-  try {
-    const { data, error } = await supabase.functions.invoke("stripe-payment-methods", { body: { action: "list" } });
-    if (error) return null;
-    const out = data as { ok: boolean; cards?: StripeCard[] };
-    return out.ok ? (out.cards ?? []) : null;
-  } catch {
-    return null;
-  }
-}
+export { listSavedCards } from "./savedCards";
+export type { SavedCardsResult, StripeCard } from "./savedCards";
 
 interface SetupSheetParams {
   setupIntent: string;
