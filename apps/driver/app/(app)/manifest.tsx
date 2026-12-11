@@ -107,7 +107,22 @@ export default function Manifest() {
     if (sharing) setActiveRoutes(routeIds);
   }, [sharing, routeIds]);
 
-  const day = useMemo(() => planFullDay(manifest), [manifest]);
+  const day = useMemo(() => planFullDay(manifest, null, driver), [manifest, driver]);
+  const orderedStops = useMemo(() => {
+    const byId = new Map(stops.map((s) => [s.id, s]));
+    const seen = new Set<string>();
+    const ordered: ManifestStop[] = [];
+    for (const stop of day.sequence) {
+      const row = byId.get(stop.id);
+      if (!row || seen.has(row.id)) continue;
+      seen.add(row.id);
+      ordered.push(row);
+    }
+    for (const row of stops) {
+      if (!seen.has(row.id)) ordered.push(row);
+    }
+    return ordered;
+  }, [day.sequence, stops]);
   const remaining = useMemo(
     () => (driver ? planRemaining(manifest, driver) : planFullDay(manifest)),
     [manifest, driver],
@@ -166,12 +181,12 @@ export default function Manifest() {
             <Text variant="caption" className="mt-2">An admin places laundry pickups, returns, store pickups, and drop-offs on your route.</Text>
           </Card>
         ) : driver ? (
-          <ManifestMap stops={stops} driver={driver} height={210} />
+          <ManifestMap stops={orderedStops} driver={driver} height={210} />
         ) : (
           <Card className="mb-4" testID="address-only-route">
             <Text variant="heading">No map pin yet</Text>
             <Text variant="caption" className="mt-2">These stops have an address and no coordinates, so they stay off the map.</Text>
-            {stops.map((s) => (
+            {orderedStops.map((s) => (
               <Text key={s.id} variant="caption" className="mt-2">{s.customerName} · {s.address}</Text>
             ))}
           </Card>
@@ -189,7 +204,7 @@ export default function Manifest() {
             <Text variant="caption"><Text className="text-primary text-base font-medium">{laundry}</Text> laundry</Text>
             <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
             <View className="ml-auto">
-              <Text variant="caption"><Text className="text-success text-base font-medium">{Math.round(day.fill * 100)}%</Text> loaded</Text>
+              <Text variant="caption"><Text className="text-success text-base font-medium">{day.fill == null ? "—" : `${Math.round(day.fill * 100)}%`}</Text> loaded</Text>
             </View>
           </View>
           <Pressable
@@ -211,8 +226,17 @@ export default function Manifest() {
               <Ionicons name="git-branch" size={18} color={colors.orange} />
               <Text variant="heading" className="text-base ml-2">Sequenced · {day.distanceMiles} mi</Text>
             </View>
-            <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
+            {day.violations.some((v) => v.code === "negative_load") ? (
+              <Badge label="Load error" tone="warning" />
+            ) : day.capacity != null || day.capacityBags != null || day.capacityParcels != null ? (
+              <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
+            ) : null}
           </View>
+          {day.violations.some((v) => v.code === "window") ? (
+            <Text variant="caption" className="mt-3">
+              {day.violations.filter((v) => v.code === "window").map((v) => v.message).join(" · ")}
+            </Text>
+          ) : null}
           <View className="flex-row mt-4">
             <View className="flex-1">
               <Text variant="caption">REMAINING</Text>
@@ -224,7 +248,7 @@ export default function Manifest() {
             </View>
             <View className="flex-1">
               <Text variant="caption">PEAK LOAD</Text>
-              <Text variant="heading" className="mt-0.5">{day.peakLoad}/{day.capacity}</Text>
+              <Text variant="heading" className="mt-0.5">{day.peakLoad}/{day.capacity ?? "—"}</Text>
             </View>
           </View>
           <View className="flex-row items-center mt-4 pt-3 border-t border-navy-600/60">
@@ -235,8 +259,8 @@ export default function Manifest() {
         </Card>
 
         <Text variant="heading" className="mt-6 mb-3">Stops</Text>
-        <View className="gap-2.5">
-          {stops.map((s) => {
+        <View className="gap-2.5" testID="stop-list">
+          {orderedStops.map((s) => {
             const m = meta(s);
             const isDone = s.status === "done";
             const isActive = s.status === "active";
