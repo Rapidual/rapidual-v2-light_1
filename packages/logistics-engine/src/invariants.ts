@@ -33,8 +33,8 @@ interface Sample {
 }
 
 /**
- * A pin the van can drive to. Null, NaN, 0,0, and a legacy_default source
- * (the old mock WashHQ point kept for audit) are not route points.
+ * A pin the van can drive to. Null, non-finite, out-of-range, 0,0, and a
+ * legacy_default source (the old mock WashHQ point kept for audit) are not route points.
  */
 export function isRoutableCoordinate(
   lat: number | null | undefined,
@@ -42,28 +42,30 @@ export function isRoutableCoordinate(
   coordSource?: string | null,
 ): boolean {
   if (coordSource === "legacy_default") return false;
-  return lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
-}
-
-function finitePoint(p: LatLng | undefined | null): p is LatLng {
-  return !!p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
+  if (typeof lat !== "number" || typeof lng !== "number") return false;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
+  if (lat === 0 && lng === 0) return false;
+  return true;
 }
 
 function isDepotEnds(depot: LatLng | DepotEnds): depot is DepotEnds {
   return "start" in depot || "end" in depot;
 }
 
-/** A single point is both ends. Incomplete or non-finite coordinates do not resolve. */
+/** A single point is both ends. Out-of-range, non-finite, and 0,0 do not resolve. */
 export function resolveDepot(depot: LatLng | DepotEnds | undefined | null): DepotEnds | null {
   if (!depot) return null;
   if (isDepotEnds(depot)) {
-    if (!finitePoint(depot.start) || !finitePoint(depot.end)) return null;
+    if (!isRoutableCoordinate(depot.start?.lat, depot.start?.lng) || !isRoutableCoordinate(depot.end?.lat, depot.end?.lng)) {
+      return null;
+    }
     return {
       start: { lat: depot.start.lat, lng: depot.start.lng },
       end: { lat: depot.end.lat, lng: depot.end.lng },
     };
   }
-  if (!finitePoint(depot)) return null;
+  if (!isRoutableCoordinate(depot.lat, depot.lng)) return null;
   return { start: { lat: depot.lat, lng: depot.lng }, end: { lat: depot.lat, lng: depot.lng } };
 }
 
@@ -278,7 +280,7 @@ export function validateRoute(route: SequenceStop[], stops: SequenceStop[], opts
   if (opts.depot != null && !resolveDepot(opts.depot)) {
     violations.push({
       code: "depot",
-      message: "Depot start and end must be finite coordinates other than 0,0. No depot point is assumed.",
+      message: "Depot start and end must be finite, inside lat [-90, 90] and lng [-180, 180], and not 0,0. No depot point is assumed.",
     });
   }
   violations.push(...visitViolations(route, stops));

@@ -17,7 +17,7 @@ import {
 
 const SYNTHETIC = "SYNTHETIC TEST DATA — not real customers, addresses, or depot";
 
-const depot: LatLng = { lat: 0, lng: 0 };
+const depot: LatLng = { lat: 0.000001, lng: 0 };
 
 function tourMiles(start: LatLng, end: LatLng, stops: Array<{ lat: number | null; lng: number | null }>): number {
   const at = (p: { lat: number | null; lng: number | null }): LatLng => {
@@ -324,6 +324,53 @@ describe(`route invariants (${SYNTHETIC})`, () => {
     expect(Number.isFinite(route.distanceMiles)).toBe(true);
   });
 
+  it("does not route from a 0,0 or out-of-range depot", () => {
+    const stop: SequenceStop = { id: "only", kind: "pickup", lat: 0.01, lng: 0, units: 1 };
+    const open = optimizeManifest({ depot: null, stops: [stop], capacity: { units: 5 } });
+    const badDepots = [
+      { lat: 0, lng: 0 },
+      { lat: 91, lng: 0 },
+      { lat: -91, lng: 0 },
+      { lat: 0, lng: 181 },
+      { lat: 0, lng: -181 },
+      { lat: Number.POSITIVE_INFINITY, lng: 1 },
+    ];
+    for (const bad of badDepots) {
+      const route = optimizeManifest({ depot: bad, stops: [stop], capacity: { units: 5 } });
+      expect(route.depot).toBeNull();
+      expect(route.distanceMiles).toBe(open.distanceMiles);
+      expect(route.sequence.map((s) => s.id)).toEqual(["only"]);
+      expect(route.violations.some((v) => v.code === "depot")).toBe(true);
+      expect(route.feasible).toBe(false);
+    }
+    const split = optimizeManifest({
+      depot: { start: { lat: 0, lng: 0 }, end: { lat: 0.2, lng: 0 } },
+      stops: [stop],
+      capacity: { units: 5 },
+    });
+    expect(split.depot).toBeNull();
+    expect(split.distanceMiles).toBe(open.distanceMiles);
+    expect(split.violations.some((v) => v.code === "depot")).toBe(true);
+    expect(isRoutableCoordinate(90, 180)).toBe(true);
+    expect(isRoutableCoordinate(-90, -180)).toBe(true);
+    expect(isRoutableCoordinate(0, 1)).toBe(true);
+    expect(isRoutableCoordinate(1, 0)).toBe(true);
+    expect(isRoutableCoordinate(91, 0)).toBe(false);
+    expect(isRoutableCoordinate(0, 181)).toBe(false);
+    expect(isRoutableCoordinate(Number.NaN, 1)).toBe(false);
+    expect(isRoutableCoordinate(0, 0)).toBe(false);
+  });
+
+  it("does not route a stop outside the coordinate range", () => {
+    const real: SequenceStop = { id: "real", kind: "pickup", lat: 0.02, lng: 0.01, units: 1 };
+    const bad: SequenceStop = { id: "bad", kind: "pickup", lat: 91, lng: 0, units: 1 };
+    const only = optimizeManifest({ depot, stops: [real], capacity: { units: 5 } });
+    const route = optimizeManifest({ depot, stops: [bad, real], capacity: { units: 5 } });
+    expect(isRoutableCoordinate(bad.lat, bad.lng)).toBe(false);
+    expect(route.distanceMiles).toBe(only.distanceMiles);
+    expect(route.sequence.map((s) => s.id)).toContain("bad");
+  });
+
   it("breaks an equal-distance tie by stop id, independent of input order", () => {
     const a: SequenceStop = { id: "a", kind: "pickup", lat: 0.1, lng: 0.1, units: 1 };
     const b: SequenceStop = { id: "b", kind: "pickup", lat: 0.1, lng: 0.1, units: 1 };
@@ -334,7 +381,7 @@ describe(`route invariants (${SYNTHETIC})`, () => {
   });
 
   it("returns to the caller-supplied depot end", () => {
-    const start = { lat: 0, lng: 0 };
+    const start = { lat: 0.000001, lng: 0 };
     const end = { lat: 0.2, lng: 0 };
     const stop: SequenceStop = { id: "only", kind: "pickup", lat: 0, lng: 0.05, units: 1 };
     const closed = optimizeManifest({ depot: start, stops: [stop], capacity: { units: 5 } });
@@ -438,7 +485,7 @@ describe(`route invariants (${SYNTHETIC})`, () => {
 });
 
 describe(`windows and locked stops (${SYNTHETIC})`, () => {
-  const depot = { lat: 0, lng: 0 };
+  const depot = { lat: 0.000001, lng: 0 };
   const departAtMinutes = 8 * 60;
 
   it("waits for a window and prefers a feasible order over the shorter late one", () => {
@@ -554,7 +601,7 @@ describe(`windows and locked stops (${SYNTHETIC})`, () => {
 });
 
 describe(`unroutable stops (${SYNTHETIC})`, () => {
-  const depot = { lat: 0, lng: 0 };
+  const depot = { lat: 0.000001, lng: 0 };
 
   it("keeps a store pickup with no pin ahead of its drop-off and out of the mileage", () => {
     const store: SequenceStop = {
