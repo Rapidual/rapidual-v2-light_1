@@ -22,7 +22,6 @@ export default function Cart() {
   const add = useCart((s) => s.add);
   const dec = useCart((s) => s.dec);
   const remove = useCart((s) => s.remove);
-  const clear = useCart((s) => s.clear);
   const subtotal = useCart((s) => s.subtotal)();
   const earn = useLoyalty((s) => s.earn);
   const [placed, setPlaced] = useState(false);
@@ -49,18 +48,9 @@ export default function Cart() {
     return byRetailer;
   }, [items]);
 
-  useEffect(() => {
-    if (!placed) return undefined;
-    const timer = setTimeout(() => {
-      clear();
-      router.back();
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, [placed, clear, router]);
-
   const checkout = () => {
     if (!claimPayTap(payingRef)) return;
-    setPayError(null);
+    if (mountedRef.current) setPayError(null);
     queueMicrotask(() => {
       if (mountedRef.current) setPaying(true);
     });
@@ -80,21 +70,25 @@ export default function Cart() {
     }
     void (async () => {
       try {
-        if (!mountedRef.current) return;
         if (lines.length === 0) {
-          setPayError("Your cart is empty.");
-          AccessibilityInfo.announceForAccessibility("Your cart is empty.");
+          if (mountedRef.current) {
+            setPayError("Your cart is empty.");
+            AccessibilityInfo.announceForAccessibility("Your cart is empty.");
+          }
           return;
         }
         const res = await presentCartPayment(lines);
-        if (!mountedRef.current) return;
         if (!res.ok) {
-          setPayError(res.message);
-          AccessibilityInfo.announceForAccessibility(res.message);
-          if (res.checkoutCode === "route_invalid") router.back();
+          if (mountedRef.current) {
+            setPayError(res.message);
+            AccessibilityInfo.announceForAccessibility(res.message);
+            if (res.checkoutCode === "route_invalid") router.back();
+          }
           return;
         }
+        useCart.getState().clear();
         earn(Math.round(chargedSubtotal * 10), "retail order");
+        if (!mountedRef.current) return;
         setPlaced(true);
         AccessibilityInfo.announceForAccessibility("Order placed");
         void useActivity.getState().hydrate();
@@ -114,7 +108,18 @@ export default function Cart() {
           </View>
           <Text variant="title" className="mt-4 text-center">Order placed!</Text>
           <Text variant="label" className="mt-1 text-center">It'll ride your next laundry route — no extra trip.</Text>
-          <Button title="Done" testID="cart-pay" accessibilityLabel="Order placed" className="mt-6" onPress={() => router.back()} />
+          <View testID="cart-pay" accessibilityState={{ disabled: false }}>
+            <Button
+              title="Done"
+              testID="cart-done"
+              accessibilityLabel="Done"
+              className="mt-6"
+              onPress={() => {
+                useCart.getState().clear();
+                router.back();
+              }}
+            />
+          </View>
         </View>
       </SafeAreaView>
     );

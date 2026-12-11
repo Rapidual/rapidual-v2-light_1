@@ -1,13 +1,16 @@
 import { supabase } from "../src/lib/supabase";
-import { chargeCart, resetCheckoutBackoffForTests, setCheckoutBackoffForTests } from "../src/lib/cartCharge";
+import { chargeCart, resetCheckoutBackoffForTests, resetCheckoutTimeoutForTests, setCheckoutBackoffForTests, setCheckoutTimeoutForTests } from "../src/lib/cartCharge";
 import { presentCartPayment as presentCartPaymentWeb } from "../src/lib/payments.web";
 import {
   cartFingerprint,
   checkoutAttemptIdForCart,
   claimPayTap,
   finishCheckoutAttempt,
+  flushCheckoutAttemptPersistence,
+  forgetCheckoutAttemptMemory,
   releasePayTap,
   resetCheckoutAttemptForTests,
+  restoreCheckoutAttempt,
 } from "../src/lib/checkoutAttempt";
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -26,6 +29,7 @@ function attemptId(call: number): string {
 beforeEach(() => {
   resetCheckoutAttemptForTests();
   resetCheckoutBackoffForTests();
+  resetCheckoutTimeoutForTests();
   invoke.mockReset();
 });
 
@@ -161,20 +165,37 @@ describe("checkout attempt id", () => {
     expect(attemptId(1)).toBe(id);
   });
 
-  it("does not award a web success when the charge fails or only returns a client secret", async () => {
-    invoke.mockResolvedValueOnce({ data: null, error: { name: "FunctionsFetchError", message: "Network request failed" } });
-    const failed = await presentCartPaymentWeb([MILK]);
-    expect(failed.ok).toBe(false);
-    expect(failed.message.toLowerCase()).not.toContain("simulated");
+  it("does not call stripe-charge-cart from web", async () => {
+    const result = await presentCartPaymentWeb([MILK]);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/Rapidual app/);
+    expect(result.message.toLowerCase()).not.toContain("simulated");
+  });
+});
 
-    invoke.mockResolvedValueOnce({
-      data: { ok: true, retailOrderId: "ord_1", clientSecret: "pi_1_secret_x", amountCents: 696 },
-      error: null,
-    });
-    const unconfirmed = await presentCartPaymentWeb([MILK]);
-    expect(unconfirmed.ok).toBe(false);
-    expect(unconfirmed.message).toMatch(/have not been charged/);
-    expect(attemptId(0)).toBe(attemptId(1));
+describe("checkout attempt persistence and timeout", () => {
+  it("restores the same id after the in-memory copy is dropped", async () => {
+    const first = checkoutAttemptIdForCart([MILK]);
+    await flushCheckoutAttemptPersistence();
+    forgetCheckoutAttemptMemory();
+    await restoreCheckoutAttempt();
+    expect(checkoutAttemptIdForCart([MILK])).toBe(first);
+  });
+
+  it("aborts a hung charge after the client timeout and keeps the id", async () => {
+    jest.useFakeTimers();
+    setCheckoutTimeoutForTests(30);
+    invoke.mockImplementation(() => new Promise(() => undefined));
+    const pending = chargeCart([MILK]);
+    await jest.advanceTimersByTimeAsync(29);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    const result = await pending;
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/reach payments/);
+    expect(checkoutAttemptIdForCart([MILK])).toBe(attemptId(0));
+    jest.useRealTimers();
   });
 });
 

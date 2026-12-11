@@ -10,8 +10,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "jest --testPathIgnorePatterns cart-checkout-attempt.j1.test.tsx",
-    "test:j1": "node scripts/j1-isolated.mjs"
+    "test": "jest"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
