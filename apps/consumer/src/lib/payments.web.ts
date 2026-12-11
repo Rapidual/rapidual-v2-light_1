@@ -71,6 +71,7 @@ export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
       return { ok: true, message: VERIFY_COPY.pending, pending: true };
     }
     if (found.kind === "temporary") return { ok: false, message: VERIFY_COPY.server };
+    if (found.kind === "moved") return { ok: false, message: "This charge is no longer waiting on a card." };
     if (found.kind === "secret") return { ok: false, message: VERIFY_COPY.unavailable };
     if (found.kind === "settled") {
       const settled = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"

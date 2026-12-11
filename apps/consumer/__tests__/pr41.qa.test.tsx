@@ -221,10 +221,10 @@ describe("5 real retry contract through verifyLaundryCard (supabase.functions.in
   const http = (status: number, body: unknown) => ({ data: null, error: { name: "FunctionsHttpError", message: "non-2xx", context: { status, json: async () => body } } });
   beforeEach(() => { invoke.mockReset(); (jest.requireMock("@stripe/stripe-react-native") as { handleNextAction?: jest.Mock }).handleNextAction = jest.fn(async () => ({ paymentIntent: { status: "Succeeded" } })); });
 
-  it("409 'not waiting on a card' becomes needs_card, never opens the bank sheet", async () => {
+  it("409 'not waiting on a card' means the order moved on, never opens Update card or the bank sheet", async () => {
     invoke.mockResolvedValue(http(409, { ok: false, message: "This order is not waiting on a card." }));
     const r = await real({ orderId: ORDER });
-    expect(r).toMatchObject({ ok: false, reason: "needs_card" });
+    expect(r).toMatchObject({ ok: false, reason: "moved" });
     expect((jest.requireMock("@stripe/stripe-react-native") as { handleNextAction: jest.Mock }).handleNextAction).not.toHaveBeenCalled();
   });
   it("404 (function missing) is a network message; 500 falls to Update card; neither is a success", async () => {

@@ -56,6 +56,13 @@ describe("retry 409 and 503 do not open Update card", () => {
     expect(sheet().handleNextAction).not.toHaveBeenCalled();
   });
 
+  it("409 'not waiting on a card' means the order moved on and does not open a card sheet", async () => {
+    invoke.mockResolvedValue(http(409, { ok: false, message: "This order is not waiting on a card." }));
+    const result = await real({ orderId: ORDER });
+    expect(result).toMatchObject({ ok: false, reason: "moved" });
+    expect(sheet().handleNextAction).not.toHaveBeenCalled();
+  });
+
   it("503 is a temporary miss with a calm retry message and no card sheet", async () => {
     invoke.mockResolvedValue(http(503, { ok: false, message: "The card verification could not be started. It is safe to retry." }));
     const result = await real({ orderId: ORDER });
@@ -108,6 +115,38 @@ describe("hook keeps verifying on 409 and stays tappable after 503", () => {
     expect(hook.result.current.notice).toBe("Couldn't reach the server, try again");
     expect(hook.result.current.charge?.kind).toBe("authentication_required");
     expect(hook.result.current.busy).toBe(false);
+  });
+
+  it("a 409 not waiting drops the hold and shows the paid order", async () => {
+    const id = "33333333-3333-4333-8333-333333333333";
+    load.mockResolvedValue({ status: "charge", charge: { ...charge, orderId: id } });
+    read.mockResolvedValue({ status: "unknown" });
+    const hook = await renderHook(() => useChargeAttention(id));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    read.mockClear();
+    read.mockResolvedValue({ status: "paid" });
+    verify.mockResolvedValue({ ok: false, reason: "moved", message: "" });
+    await act(async () => { await hook.result.current.onVerify(); });
+    expect(fix).not.toHaveBeenCalled();
+    expect(read).toHaveBeenCalledWith(id);
+    expect(hook.result.current.toast).toBe("Card verified. We'll finish this charge.");
+    expect(hook.result.current.notice).toBeNull();
+    expect(hook.result.current.charge).toBeNull();
+  });
+
+  it("a 409 not waiting refetches a canceled order and does not open Update card", async () => {
+    const id = "44444444-4444-4444-8444-444444444444";
+    load.mockResolvedValue({ status: "charge", charge: { ...charge, orderId: id } });
+    read.mockResolvedValue({ status: "unknown" });
+    const hook = await renderHook(() => useChargeAttention(id));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    read.mockResolvedValue({ status: "closed", message: "This charge was canceled." });
+    verify.mockResolvedValue({ ok: false, reason: "moved", message: "" });
+    await act(async () => { await hook.result.current.onVerify(); });
+    expect(fix).not.toHaveBeenCalled();
+    expect(hook.result.current.notice).toBe("This charge was canceled.");
+    expect(hook.result.current.charge).toBeNull();
+    expect(hook.result.current.toast).toBeNull();
   });
 });
 

@@ -19,6 +19,7 @@ export type VerifyCardEvent =
   | { type: "missing_secret" }
   | { type: "in_progress" }
   | { type: "temporary" }
+  | { type: "moved" }
   | { type: "network" }
   | { type: "card_updated" }
   | { type: "card_update_failed"; message: string }
@@ -52,6 +53,8 @@ export function reduceVerifyCard(state: VerifyCardState, event: VerifyCardEvent)
       return { busy: false, banner: "hidden", message: VERIFY_COPY.pending, toast: null };
     case "temporary":
       return { busy: false, banner: "visible", message: VERIFY_COPY.server, toast: null };
+    case "moved":
+      return { busy: false, banner: "hidden", message: null, toast: null };
     case "canceled":
       return { busy: false, banner: "visible", message: VERIFY_COPY.canceled, toast: null };
     case "failed":
@@ -88,7 +91,8 @@ export type SecretLookup =
   | { kind: "pending" }
   | { kind: "settled" }
   | { kind: "in_progress" }
-  | { kind: "temporary" };
+  | { kind: "temporary" }
+  | { kind: "moved" };
 
 export type NextActionResult =
   | { ok: true; status: "succeeded" | "processing" }
@@ -96,7 +100,7 @@ export type NextActionResult =
 
 export type LaundryVerifyResult =
   | { ok: true; message: string; pending?: boolean }
-  | { ok: false; reason: "canceled" | "failed" | "network" | "needs_card" | "unavailable"; message: string };
+  | { ok: false; reason: "canceled" | "failed" | "network" | "needs_card" | "unavailable" | "moved"; message: string };
 
 /**
  * Every laundry verification asks stripe-retry-laundry. The order row never
@@ -112,6 +116,7 @@ export async function authenticateLaundryCharge(input: {
   if (found.kind === "network") return { type: "network" };
   if (found.kind === "temporary") return { type: "temporary" };
   if (found.kind === "in_progress") return { type: "in_progress" };
+  if (found.kind === "moved") return { type: "moved" };
   if (found.kind === "pending") return { type: "pending" };
   if (found.kind === "settled") return { type: "authenticated" };
   if (found.kind === "none") return { type: "missing_secret" };
@@ -132,6 +137,8 @@ export function verifyResultFromEvent(event: VerifyCardEvent): LaundryVerifyResu
       return { ok: true, message: VERIFY_COPY.pending, pending: true };
     case "temporary":
       return { ok: false, reason: "unavailable", message: VERIFY_COPY.server };
+    case "moved":
+      return { ok: false, reason: "moved", message: "" };
     case "canceled":
       return { ok: false, reason: "canceled", message: VERIFY_COPY.canceled };
     case "network":
@@ -174,12 +181,16 @@ export function secretFromRetryPayload(payload: unknown): SecretLookup {
   return { kind: "none" };
 }
 
-/** 409 in progress stays on the hold. 503 is a temporary miss. Other failures stay needs_card. */
+/**
+ * 409 in progress stays on the hold. 409 "not waiting on a card" means the
+ * order already moved on. 503 is a temporary miss. A 500 stays needs_card.
+ */
 export function classifyLaundryRetry(input: { status?: number; payload: unknown; message?: string }): SecretLookup {
   if (input.status === 503) return { kind: "temporary" };
   const body = isRecord(input.payload) ? input.payload : null;
   const message = body && typeof body.message === "string" ? body.message : input.message ?? "";
   if (input.status === 409 && /verification is already in progress/i.test(message)) return { kind: "in_progress" };
+  if (input.status === 409 && /not waiting on a card/i.test(message)) return { kind: "moved" };
   return secretFromRetryPayload(input.payload);
 }
 

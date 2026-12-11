@@ -264,6 +264,39 @@ export function useChargeAttention(orderId?: string) {
     void refresh();
   }, [refresh]));
 
+  const releaseAndRefetch = useCallback(async (targetId: string) => {
+    verifyAttempts.delete(targetId);
+    clearHold();
+    setNotice(null);
+    setPhase(idleVerifyState);
+    const outcome = await judge(targetId);
+    if (!mounted.current) return;
+    if (outcome.type === "paid") {
+      showVerified();
+      return;
+    }
+    if (outcome.type === "closed") {
+      showClosed(targetId, outcome.message);
+      return;
+    }
+    if (outcome.type === "needs_card") {
+      showNeedsCard(outcome.charge);
+      return;
+    }
+    verifyAttempts.delete(targetId);
+    const loaded = await loadUnpaidCharge(orderId);
+    if (!mounted.current) return;
+    if (loaded.status === "error") {
+      setLoad("error");
+      setCharge(null);
+      return;
+    }
+    setLoad("ready");
+    setPhase(idleVerifyState);
+    setNotice(null);
+    setCharge(loaded.status === "charge" ? loaded.charge : null);
+  }, [clearHold, judge, orderId, showClosed, showNeedsCard, showVerified]);
+
   const beginHold = useCallback(async (targetId: string, kind: HoldKind) => {
     heldId.current = targetId;
     verifyAttempts.set(targetId, VERIFY_COPY.pending);
@@ -296,6 +329,10 @@ export function useChargeAttention(orderId?: string) {
       if (result.reason === "unavailable") {
         setNotice(result.message);
         setPhase({ busy: false, banner: "visible", message: null, toast: null });
+        return;
+      }
+      if (result.reason === "moved") {
+        await releaseAndRefetch(targetId);
         return;
       }
       if (result.reason === "needs_card") {
@@ -331,7 +368,7 @@ export function useChargeAttention(orderId?: string) {
     } finally {
       busyRef.current = false;
     }
-  }, [beginHold, charge]);
+  }, [beginHold, charge, releaseAndRefetch]);
 
   const onUpdateCard = useCallback(async () => {
     if (!charge || busyRef.current) return;

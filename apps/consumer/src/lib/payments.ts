@@ -280,6 +280,9 @@ async function verifyLaundryCardAfterUpdate(orderId: string): Promise<PayResult 
   if (found.kind === "temporary") {
     return { ok: false, message: VERIFY_COPY.server };
   }
+  if (found.kind === "moved") {
+    return { ok: false, message: "This charge is no longer waiting on a card." };
+  }
   if (found.kind === "settled") {
     return { ok: true, message: res.message || "Card updated. We'll retry this charge." };
   }
