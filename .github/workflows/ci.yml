@@ -142,6 +142,7 @@ jobs:
           diff -u supabase/rollbacks/0026_backend_error_alerts.sql supabase/tests/0026_rollback_body.sqlinc
           diff -u supabase/rollbacks/0030_backend_info_rows.sql supabase/tests/0030_rollback_body.sqlinc
           diff -u supabase/rollbacks/0031_alert_redaction_and_flap.sql supabase/tests/0031_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0034_alert_redaction_followups.sql supabase/tests/0034_rollback_body.sqlinc
       - name: pgTAP
         run: supabase test db --local
       - name: 0025 rollback round trip

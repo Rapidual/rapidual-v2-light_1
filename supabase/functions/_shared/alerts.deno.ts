@@ -99,6 +99,20 @@ Deno.test("P42-27 NANP numbers are redacted and a 10-digit epoch second is not",
   assertEquals(redactAlertText("epoch 1700000000 and 1700000000000"), "epoch 1700000000 and 1700000000000");
 });
 
+Deno.test("P42-31 card numbers with uneven groups, double spaces, or dots are redacted", () => {
+  assertEquals(redactAlertText("card 3782 822463 10005 declined"), "card [card] declined");
+  assertEquals(redactAlertText("card 3782  822463  10005 declined"), "card [card] declined");
+  assertEquals(redactAlertText("card 3782.822463.10005 declined"), "card [card] declined");
+  assertEquals(redactAlertText("card 1111 1111 1111 1111 declined"), "card 1111 1111 1111 1111 declined");
+  assertEquals(redactAlertText("epoch 1700000000000"), "epoch 1700000000000");
+});
+
+Deno.test("P42-32 a spaced international number keeps the date that follows it", () => {
+  assertEquals(redactAlertText("call +44 7911 123456 - 2026-12-10"), "call [phone] - 2026-12-10");
+  assertEquals(redactAlertText("call +44 20 7946 0958 - 2026-12-10"), "call [phone] - 2026-12-10");
+  assertEquals(redactAlertText("call +44 7911 123456"), "call [phone]");
+});
+
 Deno.test("P42-28 spaced international numbers with a long group are redacted", () => {
   assertEquals(redactAlertText("call +44 20 7946 0958"), "call [phone]");
   assertEquals(redactAlertText("call +44 7911 123456"), "call [phone]");

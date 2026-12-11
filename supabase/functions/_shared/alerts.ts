@@ -163,11 +163,86 @@ function cardLuhnOk(digits: string): boolean {
   return sum % 10 === 0;
 }
 
+function isCardSeparator(ch: string): boolean {
+  return /[\s.-]/.test(ch);
+}
+
+// A candidate card is a run of 13-19 digits with spaces, dots, or dashes
+// between them. Separators are stripped, then the Luhn check decides.
 function redactCards(value: string): string {
-  const grouped = value.replace(/\b(?:\d{4}[ -]){3}\d{4}\b/g, (match) => {
-    return cardLuhnOk(match.replace(/\D/g, "")) ? "[card]" : match;
-  });
-  return grouped.replace(/\b\d{13,19}\b/g, (match) => cardLuhnOk(match) ? "[card]" : match);
+  let out = "";
+  let i = 0;
+  while (i < value.length) {
+    const prev = i === 0 ? "" : value[i - 1];
+    if (/\d/.test(value[i]) && !/\d/.test(prev)) {
+      const groups: Array<{ start: number; end: number }> = [];
+      let j = i;
+      while (j < value.length && /\d/.test(value[j])) {
+        const start = j;
+        while (j < value.length && /\d/.test(value[j])) j += 1;
+        groups.push({ start, end: j });
+        let k = j;
+        while (k < value.length && isCardSeparator(value[k])) k += 1;
+        if (k > j && k < value.length && /\d/.test(value[k])) j = k;
+        else break;
+      }
+      const digits = groups.map((group) => value.slice(group.start, group.end)).join("");
+      const end = groups[groups.length - 1].end;
+      if (digits.length >= 13 && digits.length <= 19 && cardLuhnOk(digits)) out += "[card]";
+      else out += value.slice(i, end);
+      i = end;
+      continue;
+    }
+    out += value[i];
+    i += 1;
+  }
+  return out;
+}
+
+// Leading E.164 prefix: groups of 1-9 digits, at least 8 and at most 15.
+function internationalPhonePrefix(text: string): string | null {
+  if (!text.startsWith("+") || !/[\s.-]/.test(text) || !/^\+[1-9]/.test(text)) return null;
+  const body = text.slice(1);
+  let i = 0;
+  let digits = 0;
+  let end = 0;
+  let sawSep = false;
+  while (i < body.length) {
+    if (!/\d/.test(body[i])) break;
+    const groupStart = i;
+    while (i < body.length && /\d/.test(body[i])) i += 1;
+    const groupLen = i - groupStart;
+    if (groupLen < 1 || groupLen > 9 || digits + groupLen > 15) break;
+    digits += groupLen;
+    end = i + 1;
+    if (i >= body.length) break;
+    if (!/[\s.-]/.test(body[i])) break;
+    while (i < body.length && /[\s.-]/.test(body[i])) i += 1;
+    sawSep = true;
+    if (i >= body.length || !/\d/.test(body[i])) break;
+  }
+  if (digits < 8 || !sawSep) return null;
+  return text.slice(0, end);
+}
+
+function redactSpacedPhones(value: string): string {
+  let out = "";
+  let i = 0;
+  while (i < value.length) {
+    if (value[i] === "+" && i + 1 < value.length && /[1-9]/.test(value[i + 1])) {
+      let j = i + 1;
+      while (j < value.length && /[\d\s.-]/.test(value[j])) j += 1;
+      const prefix = internationalPhonePrefix(value.slice(i, j));
+      if (prefix) {
+        out += "[phone]";
+        i += prefix.length;
+        continue;
+      }
+    }
+    out += value[i];
+    i += 1;
+  }
+  return out;
 }
 
 /** Applied again at send time. Stored rows are not trusted to be clean. Mirrors private.redact_text. */
@@ -181,14 +256,7 @@ export function redactAlertText(value: string): string {
       .replace(/\bwhsec_[A-Za-z0-9]+\b/gi, "[key]")
       .replace(/\b(?:seti|pi)_[A-Za-z0-9]+_secret_[A-Za-z0-9]+\b/gi, "[secret]"),
   );
-  return cards
-    .replace(/\+[1-9](?:\d|[\s.-]){7,30}\d/g, (match) => {
-      const digits = match.replace(/\D/g, "");
-      if (digits.length < 8 || digits.length > 15) return match;
-      if (!/[\s.-]/.test(match)) return match;
-      if (/\d{10}/.test(match.slice(1))) return match;
-      return "[phone]";
-    })
+  return redactSpacedPhones(cards)
     .replace(/\+[1-9]\d{10,14}\b/g, "[phone]")
     .replace(/\(\d{3}\)[\s.-]*\d{3}[\s.-]\d{4}\b/g, "[phone]")
     .replace(/\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b/g, "[phone]")
