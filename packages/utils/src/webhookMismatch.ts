@@ -88,13 +88,67 @@ export function shouldRefundCanceledRetail(kind: string, reason: string | null):
   return kind === "cart" && reason === "Retail order is canceled" && reason.length > 0;
 }
 
+export type CanceledRefundStatus = "pending" | "succeeded" | "failed";
+
+export interface CanceledRetailRefund {
+  id: string;
+  status: CanceledRefundStatus;
+}
+
+/** pending stays open. succeeded is the auto-ack. failed and canceled alert. */
+export function normalizeRefundStatus(status: string | null | undefined): CanceledRefundStatus {
+  if (status === "succeeded") return "succeeded";
+  if (status === "failed" || status === "canceled") return "failed";
+  return "pending";
+}
+
+export function autoAckNote(refundId: string): string {
+  return `auto: refund succeeded ${refundId}`;
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof Error) return `${error.name} ${error.message}`;
+  return String(error);
+}
+
+function stripeErrorCode(error: unknown): string {
+  if (!error || typeof error !== "object") return "";
+  const record = error as { code?: unknown; raw?: { code?: unknown } };
+  if (typeof record.code === "string") return record.code;
+  if (record.raw && typeof record.raw.code === "string") return record.raw.code;
+  return "";
+}
+
+/** The charge was already refunded, including when an operator refunded it first. */
+export function isChargeAlreadyRefunded(error: unknown): boolean {
+  if (stripeErrorCode(error) === "charge_already_refunded") return true;
+  return /charge_already_refunded|already been refunded/i.test(errorText(error));
+}
+
+/** A restricted key without refunds:write. The caller records one error row. */
+export function isRefundPermissionError(error: unknown): boolean {
+  if (stripeErrorCode(error) === "more_permissions_required") return true;
+  const text = errorText(error);
+  return /refund/i.test(text) && /permission|refunds:write/i.test(text);
+}
+
 /**
  * One full refund. A second call with the same PaymentIntent uses the same
  * Stripe idempotency key, so a racing webhook does not refund twice.
  */
 export async function refundCanceledRetailCharge(
-  createRefund: (idempotencyKey: string) => Promise<{ id: string }>,
+  createRefund: (idempotencyKey: string) => Promise<{ id: string; status?: string | null }>,
   paymentIntentId: string,
-): Promise<{ id: string }> {
-  return createRefund(canceledRetailRefundKey(paymentIntentId));
+): Promise<CanceledRetailRefund> {
+  const created = await createRefund(canceledRetailRefundKey(paymentIntentId));
+  return { id: created.id, status: normalizeRefundStatus(created.status) };
+}
+
+/** The refund Stripe already has for this PaymentIntent, if the create was refused. */
+export function existingCanceledRefund(
+  refunds: ReadonlyArray<{ id: string; status?: string | null }>,
+): CanceledRetailRefund | null {
+  const found = refunds.find((refund) => refund.id.trim().length > 0);
+  if (!found) return null;
+  return { id: found.id, status: normalizeRefundStatus(found.status) };
 }

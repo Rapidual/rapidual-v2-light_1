@@ -75,6 +75,8 @@ Deno.serve(async (req) => {
         }
         try {
           const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+          const cleared = await adminClient.rpc("clear_unknown_sweep_streak", { p_order: orderId });
+          if (cleared.error) await note(cleared.error.message, { order_id: orderId, step: "clear_streak" });
           const action = sweepPaymentIntent(intent.status, intent.created, now, actionWindow);
           if (action === "too_new" || action === "leave_succeeded") {
             left += 1;
@@ -114,7 +116,17 @@ Deno.serve(async (req) => {
           if (isUnknownPaymentIntent(error)) {
             const noted = await adminClient.rpc("note_unknown_sweep_intent", { p_intent: paymentIntentId });
             if (noted.error) await note(noted.error.message, { payment_intent_id: paymentIntentId });
-            await park(orderId);
+            const abandoned = await adminClient.rpc("abandon_unknown_sweep_order", {
+              p_order: orderId,
+              p_intent: paymentIntentId,
+            });
+            if (abandoned.error) {
+              await note(abandoned.error.message, { order_id: orderId, payment_intent_id: paymentIntentId });
+              await park(orderId);
+              return;
+            }
+            if (abandoned.data === true) canceled += 1;
+            else left += 1;
             return;
           }
           await note(error instanceof Error ? error.message : "cancel failed", {

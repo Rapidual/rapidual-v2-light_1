@@ -21,13 +21,14 @@ select is(public.run_abandoned_cart_sweep(), 0, 'an unconfigured sweep does noth
 select ok(
   position('net.http_post' in pg_get_functiondef('public.run_abandoned_cart_sweep()'::regprocedure)) > 0
     and position('extnamespace' in pg_get_functiondef('public.run_abandoned_cart_sweep()'::regprocedure)) = 0
-    and position('timeout_milliseconds := 15000' in pg_get_functiondef('public.run_abandoned_cart_sweep()'::regprocedure)) > 0,
-  'the sweep calls net.http_post with a 15 second timeout and does not look up extensions.http_post'
+    and position('timeout_milliseconds := 30000' in pg_get_functiondef('public.run_abandoned_cart_sweep()'::regprocedure)) > 0,
+  'the sweep calls net.http_post with a 30 second timeout and does not look up extensions.http_post'
 );
 select ok(
-  position('limit 8' in pg_get_functiondef('public.list_abandoned_retail_orders()'::regprocedure)) > 0
-    and position('timed_out' in pg_get_functiondef('public.check_abandoned_cart_sweep()'::regprocedure)) > 0,
-  'the batch is 8 and a pg_net timeout fails the health check'
+  position('limit 24' in pg_get_functiondef('public.list_abandoned_retail_orders()'::regprocedure)) > 0
+    and position('timed_out' in pg_get_functiondef('public.check_abandoned_cart_sweep()'::regprocedure)) > 0
+    and position('error_msg' in pg_get_functiondef('public.check_abandoned_cart_sweep()'::regprocedure)) > 0,
+  'the batch is 24 and a pg_net timeout or transport error fails the health check'
 );
 select ok(
   pg_get_indexdef('public.retail_orders_abandoned_pending_idx'::regclass) like '%status = ''pending_payment''%'
@@ -73,8 +74,8 @@ begin
         o.stripe_payment_intent_id is not null
         or o.created_at <= now() - interval '60 minutes'
       )
-    order by o.next_sweep_at nulls first, o.created_at
-    limit 8
+    order by (o.sweep_attempts > 0), o.next_sweep_at nulls first, o.created_at
+    limit 24
   $e$
   loop
     insert into explain_plan values (line);
@@ -251,8 +252,9 @@ select throws_ok(
   'abandoned cart sweep heartbeat is stale',
   'a configured sweep with no heartbeat fails loudly'
 );
-insert into private.cart_sweep_run (at) values (now());
-select is(public.check_abandoned_cart_sweep(), 0, 'a fresh heartbeat passes');
+insert into private.cart_sweep_run (at, request_id) values (now() - interval '2 minutes', 18001);
+insert into net._http_response (id, status_code, timed_out) values (18001, 200, false);
+select is(public.check_abandoned_cart_sweep(), 0, 'a settled 200 passes');
 
 do $$
 declare

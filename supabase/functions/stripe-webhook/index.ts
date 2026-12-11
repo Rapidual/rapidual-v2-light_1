@@ -4,7 +4,16 @@ import {
   chargeRejectWasRecorded,
   type ChargeRejectInput,
 } from "../../../packages/utils/src/chargeReject.ts";
-import { classifySucceededCharge, refundCanceledRetailCharge, shouldRefundCanceledRetail } from "../../../packages/utils/src/webhookMismatch.ts";
+import {
+  classifySucceededCharge,
+  existingCanceledRefund,
+  isChargeAlreadyRefunded,
+  isRefundPermissionError,
+  normalizeRefundStatus,
+  refundCanceledRetailCharge,
+  shouldRefundCanceledRetail,
+  type CanceledRetailRefund,
+} from "../../../packages/utils/src/webhookMismatch.ts";
 import {
   MigrationNotAppliedError,
   isRetryableQueryError,
@@ -187,6 +196,14 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
     return { ok: failed.applied };
   }
 
+  if (
+    event.type === "refund.failed"
+    || event.type === "refund.updated"
+    || event.type === "charge.refund.updated"
+  ) {
+    return applyRefundEvent(event.type, event.data.object);
+  }
+
   if (event.type === "payment_intent.succeeded") {
     const pi = event.data.object as {
       id: string; amount: number; amount_received?: number | null; currency: string;
@@ -229,18 +246,8 @@ async function settle(
       classified.expectedAmountCents,
     );
     if (rejected.outcome === "mismatch" && shouldRefundCanceledRetail(classified.kind, classified.reason)) {
-      try {
-        await refundCanceledRetailCharge(
-          (idempotencyKey) => stripe.refunds.create(
-            { payment_intent: view.id },
-            { idempotencyKey },
-          ),
-          view.id,
-        );
-      } catch (error) {
-        console.error("canceled retail refund failed", view.id, error);
-        return { ok: false, retry: true };
-      }
+      const refunded = await refundCanceledRetailOrder(view.id);
+      if (!refunded) return { ok: false, retry: true };
     }
     return rejected;
   }
@@ -302,6 +309,94 @@ async function settle(
     tip_charged_at: new Date().toISOString(),
   }).eq("id", expected.orderId).eq("stripe_tip_payment_intent_id", view.id).neq("tip_status", "charged");
   if (error) return { ok: false, retry: true };
+  return { ok: true, outcome: "settled" };
+}
+
+function refundIntentId(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (value && typeof value === "object" && "id" in value && typeof (value as { id: unknown }).id === "string") {
+    const id = (value as { id: string }).id.trim();
+    return id.length > 0 ? id : null;
+  }
+  return null;
+}
+
+async function rememberRefund(
+  paymentIntentId: string,
+  refundId: string | null,
+  status: "pending" | "succeeded" | "failed",
+  detail: string | null,
+): Promise<boolean> {
+  const noted = await adminClient.rpc("note_canceled_retail_refund", {
+    p_intent: paymentIntentId,
+    p_refund_id: refundId,
+    p_status: status,
+    p_detail: detail,
+  });
+  if (noted.error) {
+    console.error("canceled retail refund was not recorded", paymentIntentId, noted.error);
+    return false;
+  }
+  return true;
+}
+
+async function refundCanceledRetailOrder(paymentIntentId: string): Promise<boolean> {
+  let refund: CanceledRetailRefund;
+  try {
+    refund = await refundCanceledRetailCharge(
+      (idempotencyKey) => stripe.refunds.create(
+        { payment_intent: paymentIntentId },
+        { idempotencyKey },
+      ),
+      paymentIntentId,
+    );
+  } catch (error) {
+    if (isRefundPermissionError(error)) {
+      const noted = await adminClient.rpc("note_refund_permission_error", { p_intent: paymentIntentId });
+      if (noted.error) {
+        console.error("refund permission error was not recorded", paymentIntentId, noted.error);
+      }
+      return false;
+    }
+    if (isChargeAlreadyRefunded(error)) {
+      try {
+        const listed = await stripe.refunds.list({ payment_intent: paymentIntentId, limit: 10 });
+        const existing = existingCanceledRefund(listed.data);
+        if (!existing) {
+          await rememberRefund(paymentIntentId, null, "failed", "charge already refunded but no refund was found");
+          return false;
+        }
+        return rememberRefund(paymentIntentId, existing.id, existing.status, null);
+      } catch (lookupError) {
+        console.error("existing refund lookup failed", paymentIntentId, lookupError);
+        await rememberRefund(paymentIntentId, null, "failed", "could not look up the existing refund");
+        return false;
+      }
+    }
+    const detail = error instanceof Error ? error.message : "refund failed";
+    console.error("canceled retail refund failed", paymentIntentId, error);
+    await rememberRefund(paymentIntentId, null, "failed", detail);
+    return false;
+  }
+  return rememberRefund(paymentIntentId, refund.id, refund.status, null);
+}
+
+async function applyRefundEvent(eventType: string, object: unknown): Promise<HandlerResult> {
+  const refund = object && typeof object === "object" ? object as {
+    id?: unknown;
+    status?: unknown;
+    payment_intent?: unknown;
+    failure_reason?: unknown;
+  } : {};
+  const paymentIntentId = refundIntentId(refund.payment_intent);
+  const refundId = typeof refund.id === "string" ? refund.id : null;
+  if (!paymentIntentId || !refundId) return { ok: true, outcome: "ignored" };
+  const status = eventType === "refund.failed"
+    ? "failed"
+    : normalizeRefundStatus(typeof refund.status === "string" ? refund.status : null);
+  const detail = typeof refund.failure_reason === "string" ? refund.failure_reason : null;
+  const noted = await rememberRefund(paymentIntentId, refundId, status, detail);
+  if (!noted) return { ok: false, retry: true };
   return { ok: true, outcome: "settled" };
 }
 

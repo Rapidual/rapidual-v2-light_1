@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { ExpectedOrderPayment, StripeChargeView } from "./billing";
-import { canceledRetailRefundKey, classifySucceededCharge, refundCanceledRetailCharge, shouldRefundCanceledRetail } from "./webhookMismatch";
+import {
+  autoAckNote,
+  canceledRetailRefundKey,
+  classifySucceededCharge,
+  existingCanceledRefund,
+  isChargeAlreadyRefunded,
+  isRefundPermissionError,
+  normalizeRefundStatus,
+  refundCanceledRetailCharge,
+  shouldRefundCanceledRetail,
+} from "./webhookMismatch";
 
 function view(overrides: Partial<StripeChargeView> = {}): StripeChargeView {
   return {
@@ -150,7 +160,7 @@ describe("refundCanceledRetailCharge", () => {
       const existing = stored.get(idempotencyKey);
       if (existing) return Promise.resolve(existing);
       creates += 1;
-      const refund = { id: "re_once" };
+      const refund = { id: "re_once", status: "succeeded" };
       stored.set(idempotencyKey, refund);
       return Promise.resolve(refund);
     };
@@ -158,9 +168,29 @@ describe("refundCanceledRetailCharge", () => {
       refundCanceledRetailCharge(createRefund, "pi_captured"),
       refundCanceledRetailCharge(createRefund, "pi_captured"),
     ]);
-    expect(first.id).toBe("re_once");
+    expect(first).toEqual({ id: "re_once", status: "succeeded" });
     expect(second.id).toBe(first.id);
     expect(creates).toBe(1);
     expect(stored.size).toBe(1);
+    expect(autoAckNote(first.id)).toBe("auto: refund succeeded re_once");
+  });
+
+  it("treats an already-refunded charge as the existing refund", () => {
+    const already = Object.assign(new Error("Charge ch_1 has already been refunded"), { code: "charge_already_refunded" });
+    expect(isChargeAlreadyRefunded(already)).toBe(true);
+    expect(isChargeAlreadyRefunded(new Error("network down"))).toBe(false);
+    expect(existingCanceledRefund([{ id: "re_old", status: "succeeded" }])).toEqual({
+      id: "re_old",
+      status: "succeeded",
+    });
+    expect(existingCanceledRefund([])).toBeNull();
+    expect(normalizeRefundStatus("pending")).toBe("pending");
+    expect(normalizeRefundStatus("canceled")).toBe("failed");
+  });
+
+  it("recognizes a restricted key that cannot write refunds", () => {
+    expect(isRefundPermissionError(Object.assign(new Error("no"), { code: "more_permissions_required" }))).toBe(true);
+    expect(isRefundPermissionError(new Error("This API key does not have the required refunds:write permission"))).toBe(true);
+    expect(isRefundPermissionError(new Error("card declined"))).toBe(false);
   });
 });

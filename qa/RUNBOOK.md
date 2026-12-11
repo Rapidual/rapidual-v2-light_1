@@ -16,7 +16,7 @@ select public.requeue_stripe_event('evt_...', 'operator name');
 
 That sets the event to `failed`, so the next delivery can claim it, and writes an acknowledged audit row with the operator's name. An acknowledged audit row does not trip `check-backend-errors`. If the charge now matches, the webhook settles the order and marks the event `processed`. If it still does not match, the same error row is kept and the event returns to `mismatch`.
 
-`check-backend-errors` raises while any `private.backend_errors` row has `acknowledged_at` null. Set `acknowledged_at` after the PaymentIntent is refunded or reconciled.
+`check-backend-errors` raises while any `private.backend_errors` row has `acknowledged_at` null. Before setting `acknowledged_at` on a canceled-order refund, open that refund in Stripe and confirm its status. A refund whose status is `succeeded` acks the mismatch itself, with `ack_note` `auto: refund succeeded <re_id>`, and the row stays as the audit trail. `pending` and `failed` stay open. `failed` also writes one `canceled retail refund failed` row.
 
 ## Deploy order for cart checkout (0014)
 
@@ -30,7 +30,11 @@ Roll back the function first. Then roll back 0014 if the new columns must go. Le
 
 ## Abandoned cart sweep (0018)
 
-Deploy in this order: `0013`, then `0014`, then the cart function for build 7, then `0018`, then `stripe-sweep-abandoned-carts` with `verify_jwt = false` and `CART_SWEEP_SECRET`. Insert the `private.cart_sweep` row last. The cron command has no URL and no secret. The sweep uses the PaymentIntent `created` time and a 60-minute margin, not the order age. A `requires_action` PaymentIntent waits at least six hours (`CART_SWEEP_REQUIRES_ACTION_SECONDS` can only make that longer). `check-abandoned-cart-sweep` runs `check_abandoned_cart_sweep` every 5 minutes and raises when the heartbeat is stale, the pg_net call timed out, or the response was not 2xx.
+Deploy in this order: `0013`, then `0014`, then the cart function for build 7, then `0018`, then `stripe-sweep-abandoned-carts` with `verify_jwt = false` and `CART_SWEEP_SECRET`, then redeploy `stripe-webhook`, then insert the `private.cart_sweep` row. The webhook redeploy has to land before that config row, so a canceled order can be refunded before the sweep starts. The cron command has no URL and no secret. The Stripe restricted key needs `refunds:write`. A refund call that comes back as a permission error writes one `stripe key is missing refunds:write` row and the webhook returns 500.
+
+The sweep uses the PaymentIntent `created` time and a 60-minute margin, not the order age. A `requires_action` PaymentIntent waits at least six hours (`CART_SWEEP_REQUIRES_ACTION_SECONDS` can only make that longer). Never-tried orders are listed before retries. One pass lists at most 24, with 6 Stripe calls in flight, inside a 30 second pg_net timeout. An unknown PaymentIntent (`resource_missing`) is canceled through `cancel_abandoned_retail_order` after 6 consecutive misses that span at least 2 hours, and that writes one info row. No charge can exist for a PaymentIntent Stripe does not have.
+
+`sweep-abandoned-carts` runs at minute 0, 5, 10, and so on. `check-abandoned-cart-sweep` runs at minute 2, 7, 12, and so on (`2-59/5`). It judges the newest request that is older than the 30 second timeout plus 15 seconds of slack. It raises when that request has a transport `error_msg`, timed out, returned a non-2xx status, or has no response row. It also raises when no sweep request was posted in the last 10 minutes. A request that is still in flight does not hide an older answer. No `private.cart_sweep` row means the check stays quiet, so a forgotten insert does not page.
 
 ```sql
 insert into private.cart_sweep (id, function_url, secret)
@@ -43,4 +47,4 @@ values (
 
 Set the same secret as `CART_SWEEP_SECRET` on the function. A second run while the lease is held does nothing. A succeeded PaymentIntent is left alone, including one that succeeds between retrieve and cancel. The order is marked canceled only through `cancel_abandoned_retail_order`. An order with no PaymentIntent is canceled by that same RPC once it is older than 60 minutes. Unresolvable orders are parked on `next_sweep_at` so they do not block a newer one. An acknowledged unknown PaymentIntent stays acknowledged until its state changes.
 
-A `payment_intent.succeeded` for a canceled retail order records a mismatch and refunds the charge in full. The Stripe idempotency key is `refund-canceled:<payment_intent_id>`, so a racing delivery refunds it once.
+A `payment_intent.succeeded` for a canceled retail order records a mismatch and refunds the charge in full. The Stripe idempotency key is `refund-canceled:<payment_intent_id>`, so a racing delivery refunds it once. The mismatch row stores `refund_status` (`pending`, `succeeded`, or `failed`) and the refund id. `refund.failed`, `refund.updated`, and `charge.refund.updated` are signature-verified and idempotent on the Stripe event id, and they update that status. `charge_already_refunded`, or a refund that already exists for the PaymentIntent, uses that refund's status and returns 200. Check the refund in Stripe before acking a row by hand.

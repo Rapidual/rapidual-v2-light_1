@@ -3,6 +3,10 @@ import {
   SWEEP_HTTP_TIMEOUT_MS,
   SWEEP_MARGIN_SECONDS,
   SWEEP_REQUIRES_ACTION_SECONDS,
+  SWEEP_BATCH_LIMIT,
+  SWEEP_STRIPE_CONCURRENCY,
+  UNKNOWN_SWEEP_GIVE_UP_ATTEMPTS,
+  UNKNOWN_SWEEP_GIVE_UP_SECONDS,
   isSucceededDuringCancel,
   isUnknownPaymentIntent,
   mapWithConcurrency,
@@ -10,6 +14,7 @@ import {
   requiresActionWindowSeconds,
   sweepPassBudgetMs,
   sweepPaymentIntent,
+  unknownSweepShouldCancel,
 } from "./abandonedCart";
 
 const NOW = 1_700_000_000;
@@ -56,20 +61,31 @@ describe("sweep age", () => {
   });
 
   it("finishes a full batch inside the pg_net timeout", () => {
+    expect(SWEEP_BATCH_LIMIT).toBe(24);
+    expect(SWEEP_STRIPE_CONCURRENCY).toBe(6);
+    expect(sweepPassBudgetMs()).toBe(4 * 400);
     expect(sweepPassBudgetMs()).toBeLessThan(SWEEP_HTTP_TIMEOUT_MS);
     expect(sweepPassBudgetMs(50, 1, 330)).toBeGreaterThan(5_000);
+  });
+
+  it("cancels an unknown PaymentIntent after six misses across two hours", () => {
+    const since = NOW - UNKNOWN_SWEEP_GIVE_UP_SECONDS;
+    expect(unknownSweepShouldCancel(UNKNOWN_SWEEP_GIVE_UP_ATTEMPTS, since, NOW)).toBe(true);
+    expect(unknownSweepShouldCancel(UNKNOWN_SWEEP_GIVE_UP_ATTEMPTS - 1, since, NOW)).toBe(false);
+    expect(unknownSweepShouldCancel(UNKNOWN_SWEEP_GIVE_UP_ATTEMPTS, NOW - 90 * 60, NOW)).toBe(false);
   });
 
   it("caps Stripe calls at the concurrency limit", async () => {
     let active = 0;
     let max = 0;
-    await mapWithConcurrency([1, 2, 3, 4, 5, 6, 7, 8], 4, async () => {
+    const items = Array.from({ length: SWEEP_BATCH_LIMIT }, (_, index) => index);
+    await mapWithConcurrency(items, SWEEP_STRIPE_CONCURRENCY, async () => {
       active += 1;
       max = Math.max(max, active);
-      await new Promise((resolve) => setTimeout(resolve, 15));
+      await new Promise((resolve) => setTimeout(resolve, 5));
       active -= 1;
     });
-    expect(max).toBeLessThanOrEqual(4);
+    expect(max).toBeLessThanOrEqual(SWEEP_STRIPE_CONCURRENCY);
     expect(max).toBeGreaterThan(1);
   });
 });

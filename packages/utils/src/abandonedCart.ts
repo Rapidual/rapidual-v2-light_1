@@ -7,14 +7,20 @@ export const SWEEP_MARGIN_SECONDS = 60 * 60;
 /** A requires_action PaymentIntent waits at least this long, matching the laundry 3DS window. */
 export const SWEEP_REQUIRES_ACTION_SECONDS = 6 * 60 * 60;
 
-/** Orders handled in one pg_net request. */
-export const SWEEP_BATCH_LIMIT = 8;
+/** Orders handled in one pg_net request. Never-tried rows are listed first. */
+export const SWEEP_BATCH_LIMIT = 24;
 
 /** Stripe retrieve/cancel calls in flight at once. */
-export const SWEEP_STRIPE_CONCURRENCY = 4;
+export const SWEEP_STRIPE_CONCURRENCY = 6;
 
 /** pg_net timeout for the sweep POST. A full batch must finish inside this. */
-export const SWEEP_HTTP_TIMEOUT_MS = 15_000;
+export const SWEEP_HTTP_TIMEOUT_MS = 30_000;
+
+/** resource_missing misses before the order is canceled. Matches abandon_unknown_sweep_order. */
+export const UNKNOWN_SWEEP_GIVE_UP_ATTEMPTS = 6;
+
+/** The miss streak must cover at least this long. Matches abandon_unknown_sweep_order. */
+export const UNKNOWN_SWEEP_GIVE_UP_SECONDS = 2 * 60 * 60;
 
 /** Above the 330ms QA measured for one order, so the budget test has headroom. */
 export const SWEEP_MEASURED_ORDER_MS = 400;
@@ -45,6 +51,12 @@ export function sweepPaymentIntent(
   if (status === "succeeded") return "leave_succeeded";
   if (status === "canceled") return "already_canceled";
   return "cancel";
+}
+
+/** Cancel only after six misses and a streak that already covers two hours. */
+export function unknownSweepShouldCancel(attempts: number, sinceUnix: number, nowUnix: number): boolean {
+  return attempts >= UNKNOWN_SWEEP_GIVE_UP_ATTEMPTS
+    && nowUnix - sinceUnix >= UNKNOWN_SWEEP_GIVE_UP_SECONDS;
 }
 
 export function isUnknownPaymentIntent(error: unknown): boolean {
