@@ -2,6 +2,7 @@ import { render } from "@testing-library/react-native";
 import { BlockedBooking, PaymentNeededBanner, type UnpaidCharge } from "../src/components/PaymentNeeded";
 
 const charge: UnpaidCharge = {
+  kind: "payment_needed",
   orderId: "ord_1",
   amountCents: 1800,
   bagCount: 3,

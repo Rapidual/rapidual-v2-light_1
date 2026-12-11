@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import { View, Pressable } from "react-native";
 import BottomSheet, { BottomSheetModal, BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,9 +9,8 @@ import { useSession } from "@/store/session";
 import { useNotifications } from "@/store/notifications";
 import { useImpact } from "@/store/impact";
 import { useBooking } from "@/store/booking";
-import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
-import { PaymentNeededBanner } from "@/components/PaymentNeeded";
-import { fixUnpaidCharge } from "@/lib/payments";
+import { ChargeAttention } from "@/components/PaymentNeeded";
+import { useChargeAttention } from "@/hooks/useChargeAttention";
 import { HomeMap } from "@/components/home/HomeMap";
 import { ImpactCard } from "@/components/home/ImpactCard";
 import { BookingSheet } from "@/components/booking/BookingSheet";
@@ -48,13 +47,11 @@ export default function Home() {
   const price = bagCount && ready ? priceView(bagCount) : null;
   const isNew = impactStatus === "ready" && snapshot != null && snapshot.ordersCounted === 0 && snapshot.bagsWashed === 0;
   const hour = new Date().getHours();
-  const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
-  const [fixing, setFixing] = useState(false);
+  const attention = useChargeAttention();
 
   useFocusEffect(useCallback(() => {
     void refreshBooking();
     void hydrateImpact();
-    void fetchUnpaidCharge().then(setUnpaid);
   }, [refreshBooking, hydrateImpact]));
 
   const open = (step: BookingStep) => {
@@ -116,21 +113,18 @@ export default function Home() {
               : "Choose a pickup window"}
           </Text>
         )}
-        {unpaid ? (
-          <View className="mt-4">
-            <PaymentNeededBanner
-              charge={unpaid}
-              busy={fixing}
-              onUpdateCard={() => {
-                setFixing(true);
-                void fixUnpaidCharge(unpaid.orderId).finally(() => {
-                  setFixing(false);
-                  void fetchUnpaidCharge().then(setUnpaid);
-                });
-              }}
-            />
-          </View>
-        ) : null}
+        <ChargeAttention
+          className="mt-4"
+          load={attention.load}
+          charge={attention.charge}
+          busy={attention.busy}
+          message={attention.message}
+          toast={attention.toast}
+          notice={attention.notice}
+          onVerify={() => void attention.onVerify()}
+          onUpdateCard={() => void attention.onUpdateCard()}
+          onRetry={() => void attention.refresh()}
+        />
         <View className="flex-row flex-wrap gap-2 mt-4">
           <Chip testID="home-chip-address" icon="location" label={address?.label ?? "Choose"} accessibilityLabel={address ? `Pickup address, ${address.label}` : "Pickup address, choose"} onPress={() => open("address")} />
           <Chip testID="home-chip-window" icon="calendar" eta label={dateISO && window ? `${dayLabel(dateISO).split(",")[0]} ${window.label}` : "Choose"} accessibilityLabel={dateISO && window ? `Pickup window, ${dayLabel(dateISO)}, ${window.label}` : "Pickup window, choose"} onPress={() => open("window")} />

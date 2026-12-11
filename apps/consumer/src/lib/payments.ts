@@ -1,6 +1,17 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
+import { handleCardNextAction } from "@/lib/cardAuthentication";
+import {
+  authenticateLaundryCharge,
+  classifyLaundryRetry,
+  readInvokeJson,
+  verifyResultFromEvent,
+  VERIFY_COPY,
+  type LaundryVerifyResult,
+} from "@/lib/verifyCardMachine";
 import { supabase } from "./supabase";
+
+export type { LaundryVerifyResult };
 
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
@@ -9,6 +20,8 @@ export interface PayResult {
   message: string;
   code?: TipClientCode;
   amountCents?: number;
+  /** Bank step is still processing. Not a verified charge. */
+  pending?: boolean;
 }
 
 interface FnBody {
@@ -23,7 +36,9 @@ interface FnBody {
   customer?: string;
   amountCents?: number;
   alreadyCharged?: boolean;
+  pending?: boolean;
   title?: string;
+  status?: string;
 }
 
 interface InvokeResult {
@@ -33,6 +48,7 @@ interface InvokeResult {
   /** The device could not reach the function. Tips must not be treated as paid. */
   network: boolean;
   message: string;
+  status?: number;
 }
 
 function backendMissing(error: { name?: string; context?: { status?: number } } | null, data: FnBody | null): boolean {
@@ -42,29 +58,47 @@ function backendMissing(error: { name?: string; context?: { status?: number } } 
   return error.context?.status === 404;
 }
 
+function fnBodyFromRecord(value: unknown): FnBody | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const body: FnBody = {};
+  if (typeof row.ok === "boolean") body.ok = row.ok;
+  if (typeof row.code === "string") body.code = row.code;
+  if (typeof row.message === "string") body.message = row.message;
+  if (typeof row.clientSecret === "string" || row.clientSecret === null) body.clientSecret = row.clientSecret;
+  if (typeof row.retailOrderId === "string") body.retailOrderId = row.retailOrderId;
+  if (typeof row.setupIntent === "string") body.setupIntent = row.setupIntent;
+  if (typeof row.setupIntentId === "string") body.setupIntentId = row.setupIntentId;
+  if (typeof row.ephemeralKey === "string") body.ephemeralKey = row.ephemeralKey;
+  if (typeof row.customer === "string") body.customer = row.customer;
+  if (typeof row.amountCents === "number") body.amountCents = row.amountCents;
+  if (typeof row.alreadyCharged === "boolean") body.alreadyCharged = row.alreadyCharged;
+  if (typeof row.pending === "boolean") body.pending = row.pending;
+  if (typeof row.title === "string") body.title = row.title;
+  if (typeof row.status === "string") body.status = row.status;
+  return body;
+}
+
 async function invokeFunction(name: string, body: Record<string, unknown>): Promise<InvokeResult> {
   try {
     const { data, error } = await supabase.functions.invoke(name, { body });
-    const payload = (data ?? null) as FnBody | null;
+    const parsed = await readInvokeJson(data, error);
+    const payload = fnBodyFromRecord(parsed);
     const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
+    const status = typeof err?.context?.status === "number" ? err.context.status : undefined;
     const network = !!err && (err.name === "FunctionsFetchError" || err.name === "FunctionsRelayError");
+    const message = payload?.message ?? (err ? err.message ?? "Payment failed." : "");
     if (network) {
-      return { data: payload, missing: true, network: true, message: payload?.message ?? "We couldn't reach payments." };
+      return { data: payload, missing: true, network: true, status, message: payload?.message ?? "We couldn't reach payments." };
     }
     if (backendMissing(err, payload)) {
-      return { data: payload, missing: true, network: false, message: payload?.message ?? "Payments backend is not available." };
+      return { data: payload, missing: true, network: false, status, message: payload?.message ?? "Payments backend is not available." };
     }
-    if (err) return { data: payload, missing: false, network: false, message: payload?.message ?? err.message ?? "Payment failed." };
-    return { data: payload, missing: false, network: false, message: payload?.message ?? "" };
+    if (err) return { data: payload, missing: false, network: false, status, message };
+    return { data: payload, missing: false, network: false, status, message };
   } catch {
     return { data: null, missing: true, network: true, message: "We couldn't reach payments." };
   }
-}
-
-function simulate(message: string): Promise<PayResult> {
-  return new Promise((resolve) => {
-    setTimeout(() => resolve({ ok: true, message }), 300);
-  });
 }
 
 const CARD_UNAVAILABLE = "Couldn't save a card. This pickup isn't booked.";
@@ -85,6 +119,8 @@ export async function saveKnownCard(orderId: string, paymentMethodId: string): P
   const setupIntentId = setup.data?.setupIntentId;
   if (!secret || !setupIntentId) return presentSavePaymentMethod(orderId);
   try {
+    // Optional native module. Expo Go does not ship it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native") as {
       confirmSetupIntent: (
         clientSecret: string,
@@ -123,6 +159,7 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
   }
 
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
     const init = await Stripe.initPaymentSheet({
       setupIntentClientSecret: setupIntent,
@@ -181,6 +218,7 @@ export async function presentCartPayment(items: CartChargeLine[]): Promise<PayRe
   }
   if (!clientSecret) return { ok: false, message: res.message || "Checkout failed.", retailOrderId };
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
     const init = await Stripe.initPaymentSheet({ paymentIntentClientSecret: clientSecret, merchantDisplayName: "Rapidual" });
     if (init.error) return { ok: false, message: init.error.message };
@@ -193,14 +231,62 @@ export async function presentCartPayment(items: CartChargeLine[]): Promise<PayRe
 }
 
 // ── Tip after delivery (off-session on the saved card) ─────────
+async function lookupLaundrySecret(orderId: string) {
+  const res = await invokeFunction("stripe-retry-laundry", { orderId });
+  if (res.network || res.missing) return { kind: "network" as const };
+  return classifyLaundryRetry({ status: res.status, payload: res.data, message: res.message });
+}
+
+/**
+ * Bank step for a laundry charge in authentication_required.
+ * The order row has no client secret. Every tap calls stripe-retry-laundry.
+ * A 200 { code: "authentication_required", clientSecret } runs handleNextAction
+ * on that same PaymentIntent.
+ */
+export async function verifyLaundryCard(input: { orderId: string }): Promise<LaundryVerifyResult> {
+  const event = await authenticateLaundryCharge({
+    orderId: input.orderId,
+    lookupSecret: lookupLaundrySecret,
+    nextAction: (clientSecret) => handleCardNextAction(clientSecret),
+  });
+  return verifyResultFromEvent(event);
+}
+
 /** Saves a new card, then retries the counted charge on that card. */
 export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
   const saved = await presentSavePaymentMethod(orderId);
   if (!saved.ok) return saved;
+  const verified = await verifyLaundryCardAfterUpdate(orderId);
+  if (verified) return verified;
+  return { ok: false, message: "The card was updated, but the charge still needs attention." };
+}
+
+/** cardUpdated retry uses the same 200 authentication_required contract. */
+async function verifyLaundryCardAfterUpdate(orderId: string): Promise<PayResult | null> {
   const res = await invokeFunction("stripe-retry-laundry", { orderId, cardUpdated: true });
-  if (res.network) return { ok: false, code: "network", message: "We couldn't reach payments. Nothing else was charged." };
-  if (res.data?.ok) return { ok: true, message: res.message || "Card updated. We'll retry this charge." };
-  return { ok: false, message: res.message || "The card was updated, but the charge still needs attention." };
+  if (res.network || res.missing) {
+    return { ok: false, code: "network", message: "We couldn't reach payments. Nothing else was charged." };
+  }
+  const found = classifyLaundryRetry({ status: res.status, payload: res.data, message: res.message });
+  if (found.kind === "secret") {
+    const next = await handleCardNextAction(found.clientSecret);
+    if (next.ok) return { ok: true, message: VERIFY_COPY.success };
+    if (next.reason === "canceled") return { ok: false, message: VERIFY_COPY.canceled };
+    return { ok: false, message: next.message || VERIFY_COPY.failed };
+  }
+  if (found.kind === "pending" || found.kind === "in_progress") {
+    return { ok: true, message: VERIFY_COPY.pending, pending: true };
+  }
+  if (found.kind === "temporary") {
+    return { ok: false, message: VERIFY_COPY.server };
+  }
+  if (found.kind === "moved") {
+    return { ok: false, message: "This charge is no longer waiting on a card." };
+  }
+  if (found.kind === "settled") {
+    return { ok: true, message: res.message || "Card updated. We'll retry this charge." };
+  }
+  return null;
 }
 
 export async function presentTipPayment(orderId: string, tipCents: number): Promise<PayResult> {
@@ -248,24 +334,9 @@ function tipResult(code: TipClientCode, amountCents?: number): PayResult {
 }
 
 async function completeTipAuthentication(clientSecret: string, amountCents?: number): Promise<PayResult | null> {
-  try {
-    const Stripe = require("@stripe/stripe-react-native") as {
-      handleNextAction?: (secret: string) => Promise<{
-        error?: { message?: string };
-        paymentIntent?: { status?: string };
-      }>;
-    };
-    if (typeof Stripe.handleNextAction !== "function") return null;
-    const next = await Stripe.handleNextAction(clientSecret);
-    if (next.error) return null;
-    const status = next.paymentIntent?.status?.toLowerCase();
-    if (status === "succeeded" || status === "processing") {
-      return { ok: true, amountCents, message: "Tip sent — 100% goes to your driver." };
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  const next = await handleCardNextAction(clientSecret);
+  if (!next.ok) return null;
+  return { ok: true, amountCents, message: "Tip sent — 100% goes to your driver." };
 }
 
 // ── Saved cards (Stripe is the source of truth) ────────────────
@@ -302,6 +373,7 @@ export async function presentAddCard(): Promise<PayResult> {
     return { ok: false, message: "Adding cards needs a dev build + Stripe backend." };
   }
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
     const init = await Stripe.initPaymentSheet({
       setupIntentClientSecret: params.setupIntent,

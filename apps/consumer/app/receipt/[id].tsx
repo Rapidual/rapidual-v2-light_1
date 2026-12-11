@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
-import { cardMark } from "@/components/PaymentNeeded";
+import { receiptAttentionCopy } from "@/components/PaymentNeeded";
 
 function Row({ label, value, strong, testID }: { label: string; value: string; strong?: boolean; testID?: string }) {
   return (
@@ -58,8 +58,14 @@ export default function Receipt() {
         <Row testID="receipt-total" label={due ? "Payment due" : "Total paid"} value={currency(due ? due.amountCents / 100 : q.total + tipAmount)} strong />
       </Card>
       {due ? (
-        <Text variant="body" className="mt-4" style={{ color: "#17181C" }}>
-          {`We couldn't charge ${cardMark(due.brand, due.last4)}. We'll return your bags anyway. We'll retry automatically.`}
+        <Text
+          variant="body"
+          className="mt-4"
+          testID="receipt-payment-status"
+          accessibilityLabel={due.kind === "authentication_required" ? "Verify your card" : "Payment needed"}
+          style={{ color: "#17181C" }}
+        >
+          {receiptAttentionCopy(due)}
         </Text>
       ) : null}
 

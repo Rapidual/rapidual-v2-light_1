@@ -12,9 +12,9 @@ import { TrackMap } from "@/components/map/TrackMap";
 import { CustodyTimeline } from "@/components/track/CustodyTimeline";
 import { pickCustodyPhoto, uploadCustodyPhoto } from "@/lib/photos";
 import { fetchTrackedOrder } from "@/lib/orders";
-import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
-import { PaymentNeededBanner } from "@/components/PaymentNeeded";
-import { fixUnpaidCharge } from "@/lib/payments";
+import { ChargeAttention } from "@/components/PaymentNeeded";
+import { countedChargeStatus } from "@/data/unpaidCharge";
+import { useChargeAttention } from "@/hooks/useChargeAttention";
 import { useBagTags } from "@/hooks/useBagTags";
 
 const ACTIVE = ["driver_enroute_pickup", "driver_enroute_delivery"];
@@ -37,20 +37,20 @@ export default function Track() {
   }, [id]);
   if (!ready) {
     return (
-      <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
+      <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]} testID="track-loading" accessibilityLabel="Loading this order">
         <Text variant="label" className="px-5 pt-6">Loading this order.</Text>
       </SafeAreaView>
     );
   }
   if (!order) {
     return (
-      <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
+      <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]} testID="track-empty" accessibilityLabel="No order to track. Open an order from your activity to follow it.">
         <Text variant="title" className="px-5 pt-6">No order to track</Text>
         <Text variant="label" className="px-5 mt-2">Open an order from your activity to follow it.</Text>
       </SafeAreaView>
     );
   }
-  return <TrackBody order={order} />;
+  return <TrackBody key={order.id} order={order} />;
 }
 
 function TrackBody({ order: initial }: { order: Order }) {
@@ -58,12 +58,7 @@ function TrackBody({ order: initial }: { order: Order }) {
   const { order, path, driver, destination, etaMinutes, isLive, addPhoto } = useTrackedOrder(initial);
   const tags = useBagTags(order.id, order.bagCount);
   const [capturing, setCapturing] = useState(false);
-  const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
-  const [fixing, setFixing] = useState(false);
-  useEffect(() => {
-    if (!order.id) return;
-    void fetchUnpaidCharge(order.id).then(setUnpaid);
-  }, [order.id]);
+  const attention = useChargeAttention(order.id);
 
   const onCapture = async () => {
     setCapturing(true);
@@ -80,21 +75,18 @@ function TrackBody({ order: initial }: { order: Order }) {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <ScrollView className="flex-1 px-5" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
-        {unpaid ? (
-          <View className="pt-2">
-            <PaymentNeededBanner
-              charge={unpaid}
-              busy={fixing}
-              onUpdateCard={() => {
-                setFixing(true);
-                void fixUnpaidCharge(unpaid.orderId).finally(() => {
-                  setFixing(false);
-                  void fetchUnpaidCharge(unpaid.orderId).then(setUnpaid);
-                });
-              }}
-            />
-          </View>
-        ) : null}
+        <ChargeAttention
+          className="pt-2"
+          load={attention.load}
+          charge={attention.charge}
+          busy={attention.busy}
+          message={attention.message}
+          toast={attention.toast}
+          notice={attention.notice}
+          onVerify={() => void attention.onVerify()}
+          onUpdateCard={() => void attention.onUpdateCard()}
+          onRetry={() => void attention.refresh()}
+        />
         <View className="flex-row items-center justify-between pt-2 pb-4">
           <View>
             <Text variant="label">Order #{order.id.slice(-4)}</Text>
@@ -172,7 +164,11 @@ function TrackBody({ order: initial }: { order: Order }) {
           order={order}
           capturing={capturing}
           onCapture={onCapture}
-          paymentNeeded={unpaid ? { bagCount: unpaid.bagCount, onReceipt: () => router.push(`/receipt/${order.id}`) } : null}
+          paymentNeeded={attention.charge ? {
+            bagCount: attention.charge.bagCount,
+            statusLine: countedChargeStatus(attention.charge.kind, attention.charge.bagCount),
+            onReceipt: () => router.push(`/receipt/${order.id}`),
+          } : null}
         />
       </ScrollView>
     </SafeAreaView>
