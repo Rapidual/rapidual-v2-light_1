@@ -40,7 +40,12 @@ jest.mock("expo-location", () => ({
 }));
 jest.mock("@/lib/supabase", () => ({
   supabase: {
-    auth: { signOut: jest.fn().mockResolvedValue({ error: null }), signInWithPassword: jest.fn() },
+    auth: {
+      signOut: jest.fn().mockResolvedValue({ error: null }),
+      signInWithPassword: jest.fn(),
+      getSession: jest.fn().mockResolvedValue({ data: { session: null } }),
+      onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })),
+    },
     channel: jest.fn(() => ({ subscribe: jest.fn(), send: jest.fn() })),
     removeChannel: jest.fn(),
   },

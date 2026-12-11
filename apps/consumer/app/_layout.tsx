@@ -1,5 +1,6 @@
 import "../global.css";
 import { useEffect } from "react";
+import { Text } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -8,7 +9,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { ThemeProvider } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
-import { supabase } from "@/lib/supabase";
+import { useAuthBootstrap } from "@/lib/authBootstrap";
 import { initMonitoring } from "@/lib/monitoring";
 import { useLiveHydration } from "@/lib/hydrate";
 import { useSession } from "@/store/session";
@@ -17,22 +18,8 @@ import { usePushRegistration } from "@/lib/push";
 
 SplashScreen.preventAutoHideAsync();
 
-/** Load the persisted session and keep the store in sync with Supabase. */
-function useAuthBootstrap() {
-  const { setSession, setInitializing } = useSession();
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setInitializing(false);
-      SplashScreen.hideAsync();
-    });
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, [setSession, setInitializing]);
+function isLaunchRoute(segments: readonly string[]): boolean {
+  return segments.length === 0 || segments[0] === "index";
 }
 
 /** Redirect between the (auth) group and the app based on session state. */
@@ -43,11 +30,12 @@ function useProtectedRoute() {
 
   useEffect(() => {
     if (initializing) return;
+    const atLaunch = isLaunchRoute(segments);
     const inAuthGroup = segments[0] === "(auth)";
 
     if (!session && !inAuthGroup) {
       router.replace("/(auth)/welcome");
-    } else if (session && inAuthGroup) {
+    } else if (session && (inAuthGroup || atLaunch)) {
       router.replace("/(tabs)");
     }
   }, [session, initializing, segments, router]);
@@ -56,7 +44,7 @@ function useProtectedRoute() {
 initMonitoring();
 
 export default function RootLayout() {
-  useAuthBootstrap();
+  const { offline } = useAuthBootstrap();
   useLiveHydration();
   useProtectedRoute();
   usePushRegistration();
@@ -68,6 +56,11 @@ export default function RootLayout() {
         <StripeGate>
           <BottomSheetModalProvider>
           <StatusBar style="dark" />
+          {offline ? (
+            <Text accessibilityLiveRegion="polite" style={{ textAlign: "center", color: colors.ink, paddingTop: 54, paddingHorizontal: 16 }}>
+              You're offline.
+            </Text>
+          ) : null}
           <Stack
           screenOptions={{
             headerShown: false,

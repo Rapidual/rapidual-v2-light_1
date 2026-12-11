@@ -7,21 +7,27 @@ import { useNotifications } from "@/store/notifications";
 import { useImpact } from "@/store/impact";
 import { useWallet } from "@/store/wallet";
 
-/** Pulls every live-backed store once per sign-in. Safe no-ops offline. */
-export function hydrateAll(): void {
-  void useLoyalty.getState().hydrate();
-  void useActivity.getState().hydrate();
-  void useRecurring.getState().hydrate();
-  void useNotifications.getState().hydrate();
-  void useImpact.getState().hydrate();
-  void useWallet.getState().hydrate();
+/** Pulls every live-backed store once per sign-in. Failures stay in each store. */
+export async function hydrateAll(): Promise<void> {
+  await Promise.allSettled([
+    useLoyalty.getState().hydrate(),
+    useActivity.getState().hydrate(),
+    useRecurring.getState().hydrate(),
+    useNotifications.getState().hydrate(),
+    useImpact.getState().hydrate(),
+    useWallet.getState().hydrate(),
+  ]);
+}
+
+async function pullStores(): Promise<void> {
+  await hydrateAll();
 }
 
 export function useLiveHydration(): void {
   useEffect(() => {
-    hydrateAll();
+    void pullStores().catch(() => undefined);
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") hydrateAll();
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") void pullStores().catch(() => undefined);
     });
     return () => sub.subscription.unsubscribe();
   }, []);
