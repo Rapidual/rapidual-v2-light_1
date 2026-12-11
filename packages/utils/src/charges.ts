@@ -210,6 +210,50 @@ export interface BagIntentView {
   clientSecret?: string | null;
 }
 
+/** A saved card must not clear payment_needed or a live 3DS hold. */
+export function cardSaveKeepsPaymentStatus(status: string): boolean {
+  return status === "payment_needed" || status === "authentication_required";
+}
+
+/**
+ * Only the customer who owns the order receives clientSecret.
+ * A missing secret for that caller is not a hold response.
+ */
+export function laundryRetryAuthenticationBody(input: {
+  ownsOrder: boolean;
+  paymentIntentId: string;
+  clientSecret: string | null;
+}): { ok: true; code: "authentication_required"; paymentIntentId: string; message: string; clientSecret?: string } | null {
+  const body: { ok: true; code: "authentication_required"; paymentIntentId: string; message: string; clientSecret?: string } = {
+    ok: true,
+    code: "authentication_required",
+    paymentIntentId: input.paymentIntentId,
+    message: "The bank needs to verify this card.",
+  };
+  if (!input.ownsOrder) return body;
+  if (!input.clientSecret) return null;
+  return { ...body, clientSecret: input.clientSecret };
+}
+
+/** WashHQ and the driver app count bags. They do not receive a client secret. */
+export function bagCountAuthenticationBody(input: {
+  paymentIntentId: string;
+  countSaved: boolean;
+  amountCents?: number;
+  bagCount?: number;
+}): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    ok: false,
+    code: "authentication_required",
+    countSaved: input.countSaved,
+    paymentIntentId: input.paymentIntentId,
+    message: "Count saved. The bank needs to verify the card. Bags can still be returned.",
+  };
+  if (typeof input.amountCents === "number") body.amountCents = input.amountCents;
+  if (typeof input.bagCount === "number") body.bagCount = input.bagCount;
+  return body;
+}
+
 /** Server flag. Unset, empty, and any value other than 1/true/on/yes leave 3DS holds off. */
 export function laundry3dsHoldsEnabled(value: string | null | undefined): boolean {
   const raw = (value ?? "").trim().toLowerCase();

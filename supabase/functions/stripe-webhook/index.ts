@@ -23,7 +23,7 @@ import {
   type StripeEventOutcome,
 } from "../../../packages/utils/src/stripeEvents.ts";
 import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
-import { countedChargeNotice } from "../../../packages/utils/src/charges.ts";
+import { cardSaveKeepsPaymentStatus, countedChargeNotice } from "../../../packages/utils/src/charges.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { chargeView, setupView } from "../_shared/stripeView.ts";
@@ -162,8 +162,8 @@ async function applyEvent(event: { id: string; type: string; data: { object: unk
       const patch: { stripe_payment_method_id: string; payment_status?: "method_saved" } = {
         stripe_payment_method_id: decision.paymentMethodId,
       };
-      // payment_needed stays until a bag charge succeeds. Saving a card must not clear it.
-      if (expected.paymentStatus !== "payment_needed") patch.payment_status = "method_saved";
+      // payment_needed and a 3DS hold stay until the PaymentIntent succeeds or the hold window expires.
+      if (!cardSaveKeepsPaymentStatus(expected.paymentStatus)) patch.payment_status = "method_saved";
       const { error } = await adminClient.from("orders").update(patch)
         .eq("id", expected.orderId)
         .eq("user_id", expected.userId)
@@ -283,6 +283,10 @@ async function settle(
     );
   }
   if (classified.action === "already_settled") {
+    if (kind === "bags" && orderId) {
+      const cleared = await finishLaundryCharge(orderId, view.id);
+      if (!cleared) return { ok: false, retry: true };
+    }
     if (bagAckEnqueuesCountedPush({ kind, action: "already_settled" }) && orderId) {
       const push = await enqueueCountedCharge(orderId, view.id);
       if (push.retry) return { ok: false, retry: true };
@@ -342,6 +346,8 @@ async function settle(
       });
       return { ok: false, retry: true };
     }
+    const cleared = await finishLaundryCharge(expected.orderId, view.id);
+    if (!cleared) return { ok: false, retry: true };
     if (bagAckEnqueuesCountedPush({ kind: "bags", action: "settle" })) {
       const push = await enqueueCountedCharge(expected.orderId, view.id, settled);
       if (push.retry) return { ok: false, retry: true };
@@ -408,6 +414,26 @@ function paymentClaimId(metadata: Record<string, string | undefined> | null | un
   const id = (metadata?.payment_id || "").trim();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
   return id;
+}
+
+async function finishLaundryCharge(orderId: string, intentId: string): Promise<boolean> {
+  const finished = await adminClient.rpc("finish_laundry_charge", {
+    p_order: orderId,
+    p_intent: intentId,
+  });
+  if (finished.error) {
+    await recordBackendError("stripe-webhook", finished.error.message, { orderId, intentId, step: "finish" });
+    return false;
+  }
+  const applied = isRecord(finished.data) && finished.data.applied === true;
+  if (!applied) {
+    const reason = isRecord(finished.data) && typeof finished.data.reason === "string"
+      ? finished.data.reason
+      : "laundry charge was not finished";
+    await recordBackendError("stripe-webhook", reason, { orderId, intentId, step: "finish" });
+    return false;
+  }
+  return true;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

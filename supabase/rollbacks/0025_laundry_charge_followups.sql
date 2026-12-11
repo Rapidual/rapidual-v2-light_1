@@ -19,6 +19,7 @@ drop function if exists public.note_laundry_sweep_failure(text, text);
 drop function if exists public.release_stuck_laundry_payment(uuid, uuid, text);
 drop function if exists public.claim_stuck_laundry_payments(timestamptz);
 drop function if exists public.mark_laundry_authentication_required(uuid, text);
+drop function if exists public.finish_laundry_charge(uuid, text);
 
 alter table public.payments drop column if exists sweep_leased_until;
 alter table public.payments drop column if exists authentication_expires_at;

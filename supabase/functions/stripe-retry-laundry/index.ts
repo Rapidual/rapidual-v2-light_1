@@ -1,5 +1,5 @@
 import { applyChargeFailure, quoteLaundryCharge, secretsEqual } from "../../../packages/utils/src/billing.ts";
-import { laundry3dsHoldsEnabled, openLaundryAuthentication, parseLaundryRetryBody, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
+import { laundry3dsHoldsEnabled, laundryRetryAuthenticationBody, openLaundryAuthentication, parseLaundryRetryBody, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, sweepPaymentIntent, type LaundryChargeGate } from "../../../packages/utils/src/charges.ts";
 import {
   createIntentForClaim,
   decideClaimedExit,
@@ -232,6 +232,14 @@ async function retryOrder(
   const { data: order } = await query.maybeSingle();
   if (!order) return { status: 404, body: { ok: false, message: "Order not found" }, attempted: false };
   if (order.paid === true || order.payment_status === "charged") {
+    const paidIntent = order.stripe_payment_intent_id as string | null;
+    if (paidIntent) {
+      const problem = await finishLaundryCharge(order.id as string, paidIntent);
+      if (problem) {
+        await recordBackendError("stripe-retry-laundry", problem, { orderId, intentId: paidIntent, step: "finish" });
+        return { status: 500, body: { ok: false, message: "The charge could not be finished. It is safe to retry." }, attempted: false };
+      }
+    }
     return { status: 200, body: { ok: true, alreadyCharged: true, message: "This order is already paid." }, attempted: false };
   }
   const waiting = order.payment_status === "payment_needed" || order.payment_status === "authentication_required";
@@ -279,7 +287,7 @@ async function retryOrder(
         userId: order.user_id as string,
         intentId: existing.id,
       });
-      return authenticationHoldResponse(existing.id, existing.clientSecret);
+      return authenticationHoldResponse(existing.id, existing.clientSecret, userId !== null);
     }
     protectHold = false;
   }
@@ -299,6 +307,13 @@ async function retryOrder(
     holdExpired: !protectHold,
   });
   if (plan.action === "already_charged" || plan.action === "pending") {
+    if (plan.action === "already_charged" && plan.paymentIntentId) {
+      const problem = await finishLaundryCharge(order.id as string, plan.paymentIntentId);
+      if (problem) {
+        await recordBackendError("stripe-retry-laundry", problem, { orderId, intentId: plan.paymentIntentId, step: "finish" });
+        return { status: 500, body: { ok: false, message: "The charge could not be finished. It is safe to retry." }, attempted: false };
+      }
+    }
     return { status: 200, body: { ok: true, alreadyCharged: plan.action === "already_charged", paymentIntentId: plan.paymentIntentId }, attempted: false };
   }
   if (plan.action === "needs_authentication") {
@@ -307,7 +322,7 @@ async function retryOrder(
       userId: order.user_id as string,
       intentId: plan.paymentIntentId,
     });
-    return authenticationHoldResponse(plan.paymentIntentId, existing?.clientSecret ?? null);
+    return authenticationHoldResponse(plan.paymentIntentId, existing?.clientSecret ?? null, userId !== null);
   }
   if (plan.action === "reject_recount") return { status: 409, body: { ok: false, message: plan.message }, attempted: false };
 
@@ -333,7 +348,7 @@ async function retryOrder(
       holdsEnabled: protectHold,
     });
     if (resolved.action === "needs_authentication" && claim.paymentIntentId) {
-      return authenticationHoldResponse(claim.paymentIntentId, null);
+      return authenticationHoldResponse(claim.paymentIntentId, null, userId !== null);
     }
     if (resolved.action === "already_paid") {
       return { status: 200, body: { ok: true, alreadyCharged: true, paymentIntentId: resolved.paymentIntentId, message: "This order is already paid." }, attempted: false };
@@ -498,7 +513,7 @@ async function retryOrder(
             userId: order.user_id as string,
             intentId,
           });
-          return authenticationHoldResponse(intentId, typeof current.client_secret === "string" ? current.client_secret : null);
+          return authenticationHoldResponse(intentId, typeof current.client_secret === "string" ? current.client_secret : null, userId !== null);
         }
         if (decision.status === "processing") {
           await close("processing", decision.reason);
@@ -525,7 +540,7 @@ async function retryOrder(
           intentId,
         });
         const refreshed = await stripe.paymentIntents.retrieve(intentId).catch(() => null);
-        return authenticationHoldResponse(intentId, typeof refreshed?.client_secret === "string" ? refreshed.client_secret : null);
+        return authenticationHoldResponse(intentId, typeof refreshed?.client_secret === "string" ? refreshed.client_secret : null, userId !== null);
       }
       if (decision.status === "processing") {
         await close("processing", decision.reason);
@@ -544,6 +559,11 @@ async function retryOrder(
       return { status: 200, body: { ok: true, status: confirmedStatus, paymentIntentId: intentId }, attempted: true };
     }
     await close("succeeded", "confirmed");
+    const problem = await finishLaundryCharge(order.id as string, intentId);
+    if (problem) {
+      await recordBackendError("stripe-retry-laundry", problem, { orderId, paymentId, intentId, step: "finish" });
+      return { status: 500, body: { ok: false, message: "The charge could not be finished. It is safe to retry." }, attempted: true };
+    }
     logPayment("stripe-retry-laundry", "exit", { orderId, paymentId, intentId, outcome: "succeeded" });
     return { status: 200, body: { ok: true, status: confirmedStatus, paymentIntentId: intentId, message: "Card updated. We'll retry this charge." }, attempted: true };
   } catch (e) {
@@ -684,30 +704,33 @@ function readStripeCode(error: unknown): string | null {
 async function authenticationHoldResponse(
   intentId: string,
   knownSecret: string | null,
+  ownsOrder: boolean,
 ): Promise<{ status: number; body: Record<string, unknown>; attempted: boolean }> {
   let secret = knownSecret;
-  if (!secret) {
+  if (ownsOrder && !secret) {
     const loaded = await stripe.paymentIntents.retrieve(intentId).catch(() => null);
     secret = loaded && typeof loaded.client_secret === "string" ? loaded.client_secret : null;
   }
-  if (!secret) {
+  const body = laundryRetryAuthenticationBody({ ownsOrder, paymentIntentId: intentId, clientSecret: secret });
+  if (!body) {
     return {
       status: 503,
       body: { ok: false, message: "The card verification could not be read. It is safe to retry." },
       attempted: false,
     };
   }
-  return {
-    status: 200,
-    body: {
-      ok: true,
-      code: "authentication_required",
-      paymentIntentId: intentId,
-      clientSecret: secret,
-      message: "The bank needs to verify this card.",
-    },
-    attempted: false,
-  };
+  return { status: 200, body, attempted: false };
+}
+
+async function finishLaundryCharge(orderId: string, intentId: string): Promise<string | null> {
+  const finished = await adminClient.rpc("finish_laundry_charge", {
+    p_order: orderId,
+    p_intent: intentId,
+  });
+  if (finished.error) return finished.error.message;
+  const applied = finished.data && typeof finished.data === "object"
+    && (finished.data as { applied?: unknown }).applied === true;
+  return applied ? null : "laundry charge was not finished";
 }
 
 async function intentHoldExpired(intentId: string): Promise<boolean> {

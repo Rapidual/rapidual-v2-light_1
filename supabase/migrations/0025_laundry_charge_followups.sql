@@ -349,12 +349,65 @@ exception
 end;
 $$;
 
+-- A succeeded PaymentIntent leaves authentication_required immediately.
+-- The order becomes charged and the hold lease is cleared. The webhook and
+-- the customer retry both call this. It does not store a client secret.
+create or replace function public.finish_laundry_charge(p_order uuid, p_intent text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v public.orders%rowtype;
+  n integer;
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'laundry payments are service-role only' using errcode = '42501';
+  end if;
+  if p_intent is null or pg_catalog.btrim(p_intent) = '' then
+    raise exception 'payment intent required' using errcode = '22023';
+  end if;
+
+  select * into v from public.orders where id = p_order for update;
+  if not found then
+    return pg_catalog.jsonb_build_object('applied', false, 'reason', 'missing');
+  end if;
+  if v.stripe_payment_intent_id is not null and v.stripe_payment_intent_id is distinct from p_intent then
+    return pg_catalog.jsonb_build_object('applied', false, 'reason', 'order_intent_mismatch');
+  end if;
+
+  update public.payments
+    set status = 'succeeded',
+        failure_reason = null,
+        authentication_expires_at = null,
+        sweep_leased_until = null,
+        finished_at = coalesce(finished_at, pg_catalog.now())
+    where order_id = p_order
+      and stripe_payment_intent_id = p_intent
+      and status in ('processing', 'succeeded');
+  get diagnostics n = row_count;
+
+  update public.orders
+    set paid = true,
+        payment_status = 'charged',
+        stripe_payment_intent_id = p_intent
+    where id = p_order
+      and (paid is not true or payment_status is distinct from 'charged')
+      and (stripe_payment_intent_id is null or stripe_payment_intent_id = p_intent);
+
+  return pg_catalog.jsonb_build_object('applied', true, 'payments', n);
+end;
+$$;
+
 revoke all on function public.mark_laundry_authentication_required(uuid, text) from public, anon, authenticated;
+revoke all on function public.finish_laundry_charge(uuid, text) from public, anon, authenticated;
 revoke all on function public.claim_stuck_laundry_payments(timestamptz) from public, anon, authenticated;
 revoke all on function public.release_stuck_laundry_payment(uuid, uuid, text) from public, anon, authenticated;
 revoke all on function public.wake_laundry_payment_sweep() from public, anon, authenticated;
 revoke all on function public.note_laundry_sweep_failure(text, text) from public, anon, authenticated;
 grant execute on function public.mark_laundry_authentication_required(uuid, text) to service_role;
+grant execute on function public.finish_laundry_charge(uuid, text) to service_role;
 grant execute on function public.claim_stuck_laundry_payments(timestamptz) to service_role;
 grant execute on function public.release_stuck_laundry_payment(uuid, uuid, text) to service_role;
 grant execute on function public.wake_laundry_payment_sweep() to service_role;

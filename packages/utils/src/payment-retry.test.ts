@@ -10,6 +10,9 @@ import {
   readLaundryChargeGate,
   parseLaundryRetryBody,
   laundry3dsHoldsEnabled,
+  cardSaveKeepsPaymentStatus,
+  laundryRetryAuthenticationBody,
+  bagCountAuthenticationBody,
   openLaundryAuthentication,
   readPaymentIntentSnapshot,
   sweepPaymentIntent,
@@ -219,6 +222,32 @@ describe("laundry retry", () => {
     });
     expect(keys).toEqual(["laundry-ord_1-pay_1", "laundry-ord_1-pay_1"]);
     expect(laundryConfirmIdempotencyKey({ orderId: "ord_1", paymentId: "pay_1" })).toBe("laundry-confirm-ord_1-pay_1");
+    expect(cardSaveKeepsPaymentStatus("authentication_required")).toBe(true);
+    expect(cardSaveKeepsPaymentStatus("payment_needed")).toBe(true);
+    expect(cardSaveKeepsPaymentStatus("method_saved")).toBe(false);
+    const owner = laundryRetryAuthenticationBody({
+      ownsOrder: true,
+      paymentIntentId: "pi_3ds",
+      clientSecret: "pi_3ds_secret_test",
+    });
+    expect(owner?.code).toBe("authentication_required");
+    expect(owner?.clientSecret).toBe("pi_3ds_secret_test");
+    const stranger = laundryRetryAuthenticationBody({
+      ownsOrder: false,
+      paymentIntentId: "pi_3ds",
+      clientSecret: "pi_3ds_secret_test",
+    });
+    expect(stranger?.code).toBe("authentication_required");
+    expect(stranger).not.toHaveProperty("clientSecret");
+    expect(laundryRetryAuthenticationBody({
+      ownsOrder: true,
+      paymentIntentId: "pi_3ds",
+      clientSecret: "",
+    })).toBeNull();
+    const wash = bagCountAuthenticationBody({ paymentIntentId: "pi_3ds", countSaved: true, bagCount: 2 });
+    expect(wash.code).toBe("authentication_required");
+    expect(wash).not.toHaveProperty("clientSecret");
+
     expect(readPaymentIntentSnapshot({
       id: "pi_3ds",
       status: "requires_action",

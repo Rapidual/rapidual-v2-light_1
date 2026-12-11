@@ -2,7 +2,7 @@
 -- is claimed once, and settling it twice does not open a second charge.
 
 begin;
-select plan(25);
+select plan(32);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -245,6 +245,73 @@ select is(
   public.booking_blocked_for('a19a19a1-19a1-4191-8191-191919191919'),
   false,
   'a charged order does not block the next booking'
+);
+
+insert into public.orders (
+  id, user_id, stage, bag_count, scheduled_for, paid, payment_status,
+  stripe_payment_intent_id, amount_cents
+) values (
+  'f19f19f1-19f1-4191-8191-191919191924',
+  'a19a19a1-19a1-4191-8191-191919191919',
+  'delivered', 2, '2026-08-03T18:00:00Z', false, 'authentication_required',
+  'pi_3ds_done', 1200
+);
+insert into public.payments (
+  id, order_id, status, amount_cents, bag_count, stripe_payment_intent_id,
+  failure_reason, authentication_expires_at, sweep_leased_until, created_at
+) values (
+  'f19f19f1-19f2-4191-8191-191919191924',
+  'f19f19f1-19f1-4191-8191-191919191924',
+  'processing', 1200, 2, 'pi_3ds_done',
+  'authentication_required', now() + interval '6 hours', now() + interval '10 minutes', now()
+);
+
+select is(
+  (public.finish_laundry_charge(
+    'f19f19f1-19f1-4191-8191-191919191924',
+    'pi_3ds_done'
+  )->>'applied')::boolean,
+  true,
+  'a succeeded PaymentIntent finishes the 3DS hold'
+);
+select is(
+  (select payment_status::text from public.orders where id = 'f19f19f1-19f1-4191-8191-191919191924'),
+  'charged',
+  'finishing the hold clears authentication_required'
+);
+select is(
+  (select paid from public.orders where id = 'f19f19f1-19f1-4191-8191-191919191924'),
+  true,
+  'finishing the hold marks the order paid'
+);
+select is(
+  (select authentication_expires_at is null and sweep_leased_until is null and failure_reason is null
+     and status = 'succeeded'
+   from public.payments where id = 'f19f19f1-19f2-4191-8191-191919191924'),
+  true,
+  'finishing the hold clears the lease and the 3DS failure reason'
+);
+select is(
+  (public.finish_laundry_charge(
+    'f19f19f1-19f1-4191-8191-191919191924',
+    'pi_3ds_done'
+  )->>'applied')::boolean,
+  true,
+  'finishing the same PaymentIntent again stays charged'
+);
+select is(
+  (select count(*)::int from public.payments
+    where order_id = 'f19f19f1-19f1-4191-8191-191919191924' and status = 'succeeded'),
+  1,
+  'finishing the hold does not open a second payment'
+);
+select is(
+  public.finish_laundry_charge(
+    'f19f19f1-19f1-4191-8191-191919191924',
+    'pi_other'
+  )->>'reason',
+  'order_intent_mismatch',
+  'a different PaymentIntent does not clear this hold'
 );
 
 select ok(
