@@ -1,14 +1,25 @@
 """Shared rule for applying numbered migrations in order.
 
-Versions come from the files in supabase/migrations. Those numbers must form
-a contiguous sequence from 0001. The only numbers that may be missing are
-listed in scripts/retired-migration-versions.txt, which is rarely edited.
-A new migration takes the next number at the end and does not edit a
-required-version list.
+Versions come from the files in supabase/migrations. scripts/apply_migs.py
+has two modes.
 
-0023 is retired. Shop takes the next free number when its PR opens. A number
-is never reused. Once a higher number is recorded on the target, a pending
-file with a lower number is refused. See docs/BACKEND.md.
+--mode apply is the default and the deploy gate, together with merge order.
+The files must be contiguous from 0001 except numbers listed in
+scripts/retired-migration-versions.txt. A retired number above the highest
+file is not a gap. A file that uses a retired number is refused. Nothing
+pending may sit below the highest version recorded on the target, and every
+recorded version must have a file in the checkout.
+
+--mode pr is for CI. It compares this checkout with the base branch
+(origin/main, or the PR base ref). New files must be numbered above every
+file on the base, with no duplicates, no retired numbers, and no malformed
+names. A gap between the base's top file and the PR's files is allowed only
+in this mode, and is printed as a warning that names the numbers expected
+from other PRs.
+
+0019 and 0023 are retired. Shop takes the next free number when its PR
+opens. A new migration is the next file at the end of the sequence. See
+docs/BACKEND.md.
 """
 
 from __future__ import annotations
@@ -99,11 +110,68 @@ def duplicate_prefix_line(files: list[tuple[int, str, Path]]) -> str | None:
 
 
 def file_gaps(files: list[tuple[int, str, Path]], retired: set[int]) -> list[int]:
+    """Holes from 0001 through the highest file. Retired numbers above that file are ignored."""
     numbers = {num for num, _, _ in files}
-    if not numbers and not retired:
+    if not numbers:
         return []
-    top = max(numbers | retired)
+    top = max(numbers)
     return [num for num in range(1, top + 1) if num not in numbers and num not in retired]
+
+
+def migrations_at_ref(ref: str) -> list[tuple[int, str, Path]]:
+    """Migration files on a git ref. A bad name is a one-line refusal."""
+    proc = subprocess.run(
+        ["git", "ls-tree", "-r", "--name-only", ref, "supabase/migrations"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip().splitlines()
+        reason = detail[-1] if detail else f"cannot read {ref}"
+        raise CatalogError(f"refuse: cannot read migrations on {ref}: {reason}")
+    files: list[tuple[int, str, Path]] = []
+    for line in proc.stdout.splitlines():
+        name = Path(line).name
+        if not name.endswith(".sql"):
+            continue
+        match = PREFIX.match(name)
+        if not match:
+            raise CatalogError(f"refuse: malformed migration filename: {name}")
+        files.append((int(match.group(1)), match.group(1), Path(name)))
+    return files
+
+
+def pr_mode(
+    head: list[tuple[int, str, Path]],
+    base: list[tuple[int, str, Path]],
+    retired: set[int],
+) -> tuple[str | None, str | None]:
+    """Return (refusal, warning). A gap above the base is a warning, not a refusal."""
+    dupes = duplicate_prefix_line(head)
+    if dupes:
+        return dupes, None
+    base_nums = {num for num, _, _ in base}
+    new_files = [item for item in head if item[0] not in base_nums]
+    top = max(base_nums) if base_nums else 0
+    for num, _, path in new_files:
+        if num in retired:
+            return f"refuse {path.name}: {num:04d} is retired", None
+        if top and num <= top:
+            return f"refuse {path.name}: {num:04d} is not above every migration on the base", None
+    warning = None
+    if new_files and top:
+        new_nums = {num for num, _, _ in new_files}
+        expected = [
+            num
+            for num in range(top + 1, max(new_nums))
+            if num not in new_nums and num not in retired
+        ]
+        if expected:
+            warning = "warning: migration numbers expected from other PRs: " + ", ".join(
+                f"{num:04d}" for num in expected
+            )
+    return None, warning
 
 
 def checkout_block(files: list[tuple[int, str, Path]], retired: set[int], applied: set[str]) -> str | None:
@@ -226,7 +294,32 @@ def self_check() -> None:
     if "would apply 0001" in proc.stdout or "0023" in proc.stderr:
         raise SystemExit(f"G10 applied the wrong files: {proc.stdout!r} {proc.stderr!r}")
     print("G10 ok")
-    print("10/10")
+
+    through_26 = {f"{num:04d}_m.sql": "--\n" for num in range(1, 27)}
+    proc = _run_apply(through_26, "0099  # retired\n", "")
+    _ok(proc, "would apply 0026_m.sql")
+    if "0027" in proc.stderr or "0098" in proc.stderr or "0099" in proc.stderr:
+        raise SystemExit(f"retired 0099 was treated as a gap: {proc.stderr!r}")
+    refused = _run_apply({"0001_m.sql": "--\n", "0099_too_high.sql": "--\n"}, "0099  # retired\n", "")
+    _one_line_failure(refused, "0099 is retired")
+    if "0027" in refused.stderr:
+        raise SystemExit(f"0099 file refusal listed lower holes: {refused.stderr!r}")
+    print("G11 ok")
+
+    base_files = [(num, f"{num:04d}", Path(f"{num:04d}_m.sql")) for num in range(1, 25)]
+    head_files = base_files + [(26, "0026", Path("0026_m.sql")), (28, "0028", Path("0028_m.sql"))]
+    reason, warning = pr_mode(head_files, base_files, {19, 23})
+    if reason is not None or warning is None or "0025" not in warning or "0027" not in warning:
+        raise SystemExit(f"pr-mode warning: {reason!r} {warning!r}")
+    if "0019" in warning or "0023" in warning:
+        raise SystemExit(f"pr-mode warning listed retired numbers: {warning}")
+    low_base = [(1, "0001", Path("0001_m.sql")), (10, "0010", Path("0010_m.sql"))]
+    low = low_base + [(5, "0005", Path("0005_m.sql"))]
+    reason, _warning = pr_mode(low, low_base, set())
+    if reason is None or "not above every migration on the base" not in reason:
+        raise SystemExit(f"pr-mode allowed a low number: {reason!r}")
+    print("G12 ok")
+    print("12/12")
 
 
 def main(argv: list[str] | None = None) -> int:
