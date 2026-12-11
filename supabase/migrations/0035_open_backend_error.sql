@@ -1,4 +1,5 @@
--- 0032 is #36. 0033 is #45. 0034 is the redaction follow-up.
+-- 0032 is #36. 0033 is retired and unused. #45 owns 0027 and 0028.
+-- 0034 is the redaction follow-up.
 -- One open paging row per source and message. A repeat refreshes last_seen.
 
 create or replace function public.record_open_backend_error(
