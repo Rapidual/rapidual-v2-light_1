@@ -13,6 +13,10 @@ void globalThis.fetch;
 
 require("@testing-library/react-native/matchers");
 
+jest.mock("@react-native-async-storage/async-storage", () =>
+  require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
+
 jest.mock("react-native-safe-area-context", () => require("./jest.safe-area"));
 
 jest.mock("expo-router", () => ({
@@ -44,6 +48,11 @@ jest.mock("expo-linking", () => ({
   createURL: jest.fn(() => "rapidual://"),
   parse: jest.fn(() => ({ queryParams: {} })),
 }));
+// jest-expo's expo-crypto mock returns undefined. Use the platform UUID.
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => globalThis.crypto.randomUUID(),
+}));
+
 jest.mock("expo-location", () => ({
   requestForegroundPermissionsAsync: jest.fn().mockResolvedValue({ status: "denied", granted: false }),
   getCurrentPositionAsync: jest.fn(),

@@ -15,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Tracks an order from the driver location broadcast and order stage changes.
- * There is no client-side route polyline and no simulated driver position.
+ * There is no client-side route polyline. The map shows a driver only after a live location arrives.
  */
 export function useTrackedOrder(initial: Order) {
   const [order, setOrder] = useState<Order>(initial);
@@ -26,7 +26,7 @@ export function useTrackedOrder(initial: Order) {
   const path = useMemo(() => [] as { lat: number; lng: number }[], []);
 
   // Live driver location on the private route channel. A denied or timed-out
-  // join leaves `live` null, so the map keeps the simulated van. Do not retry
+  // join leaves `live` null, so the map has no driver marker. Do not retry
   // in a loop; the effect runs again only when the route changes.
   useEffect(() => {
     if (!order.routeId) return;
@@ -44,7 +44,7 @@ export function useTrackedOrder(initial: Order) {
         .subscribe((status) => {
           if (logged || (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT")) return;
           logged = true;
-          console.warn("Route location channel closed; showing the simulated van.");
+          console.warn("Route location channel closed.");
         });
       if (cancelled) {
         void supabase.removeChannel(ch);
