@@ -147,18 +147,43 @@ export function alertSendFailure(error: unknown): "timeout" | "send_failed" {
   return "send_failed";
 }
 
+function cardLuhnOk(digits: string): boolean {
+  if (!/^\d{13,19}$/.test(digits)) return false;
+  let sum = 0;
+  let alt = false;
+  for (let i = digits.length - 1; i >= 0; i -= 1) {
+    let n = digits.charCodeAt(i) - 48;
+    if (alt) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+    alt = !alt;
+  }
+  return sum % 10 === 0;
+}
+
+function redactCards(value: string): string {
+  const grouped = value.replace(/\b(?:\d{4}[ -]){3}\d{4}\b/g, (match) => {
+    return cardLuhnOk(match.replace(/\D/g, "")) ? "[card]" : match;
+  });
+  return grouped.replace(/\b\d{13,19}\b/g, (match) => cardLuhnOk(match) ? "[card]" : match);
+}
+
 /** Applied again at send time. Stored rows are not trusted to be clean. Mirrors private.redact_text. */
 export function redactAlertText(value: string): string {
-  return value
-    .replace(/\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi, "Bearer [token]")
-    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[jwt]")
-    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email]")
-    .replace(/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]+\b/gi, "[key]")
-    .replace(/\bwhsec_[A-Za-z0-9]+\b/gi, "[key]")
-    .replace(/\b(?:seti|pi)_[A-Za-z0-9]+_secret_[A-Za-z0-9]+\b/gi, "[secret]")
-    .replace(/\b(?:\d{4}[ -]){3}\d{4}\b/g, "[card]")
-    .replace(/\b\d{13,19}\b/g, "[card]")
+  const cards = redactCards(
+    value
+      .replace(/\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi, "Bearer [token]")
+      .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[jwt]")
+      .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email]")
+      .replace(/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]+\b/gi, "[key]")
+      .replace(/\bwhsec_[A-Za-z0-9]+\b/gi, "[key]")
+      .replace(/\b(?:seti|pi)_[A-Za-z0-9]+_secret_[A-Za-z0-9]+\b/gi, "[secret]"),
+  );
+  return cards
+    .replace(/\+[1-9]\d{0,2}(?:[\s.-]+\d{2,4}){2,4}\b/g, "[phone]")
     .replace(/\+[1-9]\d{10,14}\b/g, "[phone]")
-    .replace(/(?:\+\d{1,3}[\s.-]*)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}\b/g, "[phone]")
-    .replace(/\b\d{10}\b/g, "[phone]");
+    .replace(/\(\d{3}\)[\s.-]*\d{3}[\s.-]\d{4}\b/g, "[phone]")
+    .replace(/\b\d{3}[\s.-]\d{3}[\s.-]\d{4}\b/g, "[phone]");
 }

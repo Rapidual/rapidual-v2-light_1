@@ -1,7 +1,7 @@
 -- P42 alert sender. Tagged cases are the ones QA marked red.
 
 begin;
-select plan(22);
+select plan(23);
 
 select is(
   public.alert_fingerprint('stripe-webhook', 'mismatch', '')
@@ -68,13 +68,17 @@ select is(
 );
 
 -- P42-5. The claim insert is the atomic check.
-select is(public.claim_alert_send('fp-race'), true, 'P42-5 the first claim wins');
-select is(public.claim_alert_send('fp-race'), false, 'P42-5 a second claim does not send');
-select public.mark_alert_claim('fp-race', 'sent');
+select is(public.claim_alert_send('fp-race') is not null, true, 'P42-5 the first claim wins');
+select is(public.claim_alert_send('fp-race') is null, true, 'P42-5 a second claim does not send');
+select is(
+  public.mark_alert_claim('fp-race', 'sent', (select claim_nonce::text from private.alert_claims where fingerprint = 'fp-race')),
+  true,
+  'mark_alert_claim records the send for the owning nonce'
+);
 select is(
   (select count(*)::int from private.alert_sends where fingerprint = 'fp-race'),
   1,
-  'mark_alert_claim records the send'
+  'mark_alert_claim records one send'
 );
 select ok(
   not has_function_privilege('anon', 'public.claim_alert_send(text)', 'execute')

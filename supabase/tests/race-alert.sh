@@ -21,7 +21,7 @@ for i in 1 2 3 4 5; do
 done
 wait
 
-wins=$(cat "${tmpdir}"/* | grep -c '^t$' || true)
+wins=$(cat "${tmpdir}"/* | grep -cE '^[0-9a-fA-F-]{36}$' || true)
 rm -rf "${tmpdir}"
 "${PSQL[@]}" -c "delete from private.alert_claims where fingerprint = '${FP}';" >/dev/null
 if [[ "$wins" != "1" ]]; then

@@ -46,8 +46,11 @@ create table if not exists private.alert_claims (
   fingerprint text primary key,
   status text not null check (status in ('claimed', 'sent', 'failed')),
   claimed_at timestamptz not null default pg_catalog.now(),
-  sent_at timestamptz
+  sent_at timestamptz,
+  claim_nonce uuid
 );
+
+alter table private.alert_claims add column if not exists claim_nonce uuid;
 
 alter table private.alert_claims enable row level security;
 revoke all on table private.alert_claims from public, anon, authenticated;
@@ -136,37 +139,78 @@ $$;
 
 drop function if exists public.note_backend_alert_failure(text);
 
--- Shared send-time redaction. record_backend_error is not the only writer.
--- The dispatcher payload builder calls public.redact_alert_text, which is this.
-create or replace function private.redact_text(p_text text)
-returns text
-language sql
+-- A card is 13-19 digits that pass Luhn, contiguous or in groups of four.
+-- A 13-digit epoch does not pass, so it stays. Keys need a word boundary,
+-- so task_test_runner is not a Stripe key.
+create or replace function private.card_luhn_ok(p_digits text)
+returns boolean
+language plpgsql
 immutable
 set search_path = ''
 as $$
-  select regexp_replace(
-    regexp_replace(
-      regexp_replace(
-        regexp_replace(
-          regexp_replace(
-            regexp_replace(
-              regexp_replace(
-                regexp_replace(
-                  regexp_replace(
-                    regexp_replace(
-                      regexp_replace(coalesce(p_text, ''),
-                        '\mBearer\s+[A-Za-z0-9\-._~+/]+=*', 'Bearer [token]', 'gi'),
-                      '\meyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\M', '[jwt]', 'g'),
-                    '\m[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\M', '[email]', 'gi'),
-                  '(sk|rk|pk)_(test|live)_[A-Za-z0-9]+', '[key]', 'gi'),
-                'whsec_[A-Za-z0-9]+', '[key]', 'gi'),
-              '(seti|pi)_[A-Za-z0-9]+_secret_[A-Za-z0-9]+', '[secret]', 'gi'),
-            '\m(?:[0-9]{4}[ -]){3}[0-9]{4}\M', '[card]', 'g'),
-          '\m[0-9]{13,19}\M', '[card]', 'g'),
-        '\+[1-9][0-9]{10,14}', '[phone]', 'g'),
-      '(?:\+[0-9]{1,3}[\s.-]*)?(?:\([0-9]{3}\)|[0-9]{3})[\s.-][0-9]{3}[\s.-][0-9]{4}\M', '[phone]', 'g'),
-    '\m[0-9]{10}\M', '[phone]', 'g'
-  );
+declare
+  i integer;
+  n integer;
+  v_sum integer := 0;
+  v_alt boolean := false;
+begin
+  if p_digits is null or p_digits !~ '^[0-9]{13,19}$' then
+    return false;
+  end if;
+  for i in reverse pg_catalog.length(p_digits)..1 loop
+    n := pg_catalog.ascii(pg_catalog.substr(p_digits, i, 1)) - 48;
+    if v_alt then
+      n := n * 2;
+      if n > 9 then
+        n := n - 9;
+      end if;
+    end if;
+    v_sum := v_sum + n;
+    v_alt := not v_alt;
+  end loop;
+  return v_sum % 10 = 0;
+end;
+$$;
+
+-- Shared send-time redaction. record_backend_error is not the only writer.
+-- The dispatcher payload builder calls public.redact_alert_text, which is this.
+-- Phones need a + prefix or separators. Bare digit runs are left alone.
+create or replace function private.redact_text(p_text text)
+returns text
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v text := coalesce(p_text, '');
+  m text[];
+begin
+  v := pg_catalog.regexp_replace(v, '\mBearer\s+[A-Za-z0-9\-._~+/]+=*', 'Bearer [token]', 'gi');
+  v := pg_catalog.regexp_replace(v, '\meyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\M', '[jwt]', 'g');
+  v := pg_catalog.regexp_replace(v, '\m[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\M', '[email]', 'gi');
+  v := pg_catalog.regexp_replace(v, '\m(?:sk|rk|pk)_(?:test|live)_[A-Za-z0-9]+\M', '[key]', 'gi');
+  v := pg_catalog.regexp_replace(v, '\mwhsec_[A-Za-z0-9]+\M', '[key]', 'gi');
+  v := pg_catalog.regexp_replace(v, '\m(?:seti|pi)_[A-Za-z0-9]+_secret_[A-Za-z0-9]+\M', '[secret]', 'gi');
+  for m in
+    select pg_catalog.regexp_matches(v, '\m(?:[0-9]{4}[ -]){3}[0-9]{4}\M', 'g')
+  loop
+    if private.card_luhn_ok(pg_catalog.regexp_replace(m[1], '[^0-9]', '', 'g')) then
+      v := pg_catalog.replace(v, m[1], '[card]');
+    end if;
+  end loop;
+  for m in
+    select pg_catalog.regexp_matches(v, '\m[0-9]{13,19}\M', 'g')
+  loop
+    if private.card_luhn_ok(m[1]) then
+      v := pg_catalog.replace(v, m[1], '[card]');
+    end if;
+  end loop;
+  v := pg_catalog.regexp_replace(v, '\+[1-9][0-9]{0,2}(?:[\s.-]+[0-9]{2,4}){2,4}\M', '[phone]', 'g');
+  v := pg_catalog.regexp_replace(v, '\+[1-9][0-9]{10,14}\M', '[phone]', 'g');
+  v := pg_catalog.regexp_replace(v, '\([0-9]{3}\)[\s.-]*[0-9]{3}[\s.-][0-9]{4}\M', '[phone]', 'g');
+  v := pg_catalog.regexp_replace(v, '\m[0-9]{3}[\s.-][0-9]{3}[\s.-][0-9]{4}\M', '[phone]', 'g');
+  return v;
+end;
 $$;
 
 create or replace function public.redact_alert_text(p_text text)
@@ -191,14 +235,17 @@ as $$
   limit 1;
 $$;
 
+-- Returns the claim nonce, or null when this caller did not win the lease.
+drop function if exists public.claim_alert_send(text);
 create or replace function public.claim_alert_send(p_fingerprint text)
-returns boolean
+returns text
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_inserted text;
+  v_nonce uuid;
+  n integer;
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'alerts are service-role only' using errcode = '42501';
@@ -208,20 +255,29 @@ begin
   delete from private.alert_claims
   where fingerprint = p_fingerprint
     and (status = 'failed' or claimed_at < pg_catalog.now() - interval '60 minutes');
-  insert into private.alert_claims (fingerprint, status)
-  values (pg_catalog.left(p_fingerprint, 80), 'claimed')
-  on conflict (fingerprint) do nothing
-  returning fingerprint into v_inserted;
-  return v_inserted is not null;
+  v_nonce := gen_random_uuid();
+  insert into private.alert_claims (fingerprint, status, claim_nonce)
+  values (pg_catalog.left(p_fingerprint, 80), 'claimed', v_nonce)
+  on conflict (fingerprint) do nothing;
+  get diagnostics n = row_count;
+  if n <> 1 then
+    return null;
+  end if;
+  return v_nonce::text;
 end;
 $$;
 
-create or replace function public.mark_alert_claim(p_fingerprint text, p_status text)
-returns void
+-- True only when this nonce still owns an unexpired claim. A lost or
+-- re-claimed lease does not record a send.
+drop function if exists public.mark_alert_claim(text, text);
+create or replace function public.mark_alert_claim(p_fingerprint text, p_status text, p_nonce text)
+returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  n integer;
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'alerts are service-role only' using errcode = '42501';
@@ -229,11 +285,20 @@ begin
   if p_status not in ('sent', 'failed') then
     raise exception 'invalid alert claim status' using errcode = '22023';
   end if;
+  if p_nonce is null or p_nonce !~ '^[0-9a-fA-F-]{36}$' then
+    return false;
+  end if;
   update private.alert_claims
     set status = p_status,
         sent_at = case when p_status = 'sent' then pg_catalog.now() else sent_at end
     where fingerprint = p_fingerprint
-      and status = 'claimed';
+      and status = 'claimed'
+      and claim_nonce = p_nonce::uuid
+      and claimed_at > pg_catalog.now() - interval '2 minutes';
+  get diagnostics n = row_count;
+  if n <> 1 then
+    return false;
+  end if;
   if p_status = 'sent' then
     perform public.record_alert_sent(p_fingerprint, 'sent');
     update private.backend_errors
@@ -241,8 +306,37 @@ begin
           acknowledged_at = coalesce(acknowledged_at, pg_catalog.now())
       where source = 'alert-sender'
         and acknowledged_at is null
-        and context->>'fingerprint' = p_fingerprint;
+        and resolved_at is null
+        and context->>'fingerprint' = p_fingerprint
+        and context->>'fingerprint' is distinct from 'alert-sender-flapping';
   end if;
+  return true;
+end;
+$$;
+
+create or replace function public.renew_alert_send_lease(p_fingerprint text, p_nonce text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  n integer;
+begin
+  if coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'alerts are service-role only' using errcode = '42501';
+  end if;
+  if p_nonce is null or p_nonce !~ '^[0-9a-fA-F-]{36}$' then
+    return false;
+  end if;
+  update private.alert_claims
+    set claimed_at = pg_catalog.now()
+    where fingerprint = p_fingerprint
+      and status = 'claimed'
+      and claim_nonce = p_nonce::uuid
+      and claimed_at > pg_catalog.now() - interval '2 minutes';
+  get diagnostics n = row_count;
+  return n = 1;
 end;
 $$;
 
@@ -292,6 +386,62 @@ begin
 end;
 $$;
 
+-- Three alert-sender rows in an hour, resolved or not, keep one open flap incident.
+create or replace function private.note_alert_sender_flapping()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_n integer;
+begin
+  select count(*)::integer into v_n
+  from private.backend_errors
+  where source = 'alert-sender'
+    and at > pg_catalog.now() - interval '1 hour'
+    and coalesce(context->>'fingerprint', '') is distinct from 'alert-sender-flapping';
+  if v_n < 3 then
+    return;
+  end if;
+  if exists (
+    select 1 from private.backend_errors
+    where source = 'alert-sender'
+      and acknowledged_at is null
+      and context->>'fingerprint' = 'alert-sender-flapping'
+  ) then
+    return;
+  end if;
+  perform public.record_backend_error(
+    'alert-sender',
+    'alert sender failed 3 times in an hour',
+    null,
+    pg_catalog.jsonb_build_object(
+      'fingerprint', 'alert-sender-flapping',
+      'count', v_n,
+      'last_seen', pg_catalog.now()
+    )
+  );
+end;
+$$;
+
+create or replace function private.alert_response_configured(p_content text)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  if p_content is null or pg_catalog.btrim(p_content) = '' then
+    return false;
+  end if;
+  return (p_content::jsonb ->> 'configured') = 'true';
+exception
+  when others then
+    return false;
+end;
+$$;
+
 create or replace function public.note_backend_alert_failure(p_message text, p_fingerprint text)
 returns void
 language plpgsql
@@ -325,6 +475,7 @@ begin
         'last_seen', pg_catalog.now()
       )
       where id = v_id;
+    perform private.note_alert_sender_flapping();
     return;
   end if;
   perform public.record_backend_error(
@@ -337,6 +488,7 @@ begin
       'last_seen', pg_catalog.now()
     )
   );
+  perform private.note_alert_sender_flapping();
 end;
 $$;
 
@@ -396,8 +548,11 @@ declare
   v_page_max bigint;
   v_count integer := 0;
   v_fp text;
+  v_content text;
+  v_configured boolean := false;
 begin
   perform private.expire_alert_send_leases();
+  perform private.note_alert_sender_flapping();
 
   select d.function_url, d.request_id, d.requested_at
     into v_url, v_prev, v_requested
@@ -409,24 +564,26 @@ begin
   end if;
 
   if v_prev is not null then
-    select r.status_code, r.timed_out
-      into v_status, v_timed_out
+    select r.status_code, r.timed_out, r.content
+      into v_status, v_timed_out, v_content
     from net._http_response r
     where r.id = v_prev
     order by r.created desc
     limit 1;
+    v_configured := found and v_status = 200 and private.alert_response_configured(v_content);
     if found and (coalesce(v_timed_out, false) or v_status is null or v_status < 200 or v_status >= 300) then
       perform public.note_backend_alert_failure(
         'alert destination returned ' || coalesce(v_status::text, 'timeout'),
         'alert-dispatch'
       );
-    elsif found and v_status >= 200 and v_status < 300 then
+    elsif v_configured then
       update private.backend_errors
         set resolved_at = pg_catalog.now(),
             acknowledged_at = coalesce(acknowledged_at, pg_catalog.now())
         where source = 'alert-sender'
           and acknowledged_at is null
-          and context->>'fingerprint' = 'alert-dispatch';
+          and context->>'fingerprint' = 'alert-dispatch'
+          and context->>'fingerprint' is distinct from 'alert-sender-flapping';
     elsif not found and v_requested is not null and v_requested <= pg_catalog.now() - interval '2 minutes' then
       perform public.note_backend_alert_failure('alert destination timed out', 'alert-dispatch');
     end if;
@@ -533,8 +690,45 @@ begin
 end;
 $$;
 
+create or replace function private.close_alert_lease_on_ack()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.acknowledged_at is not null and old.acknowledged_at is null then
+    delete from private.alert_claims
+    where fingerprint = public.alert_fingerprint(
+        new.source,
+        new.message,
+        case
+          when new.source = 'stripe-webhook' then coalesce(pg_catalog.to_jsonb(new) ->> 'seen_count', '')
+          else ''
+        end,
+        case
+          when new.source = 'stripe-webhook' then coalesce(new.stripe_event_id, '')
+          else ''
+        end
+      )
+      or fingerprint = coalesce(new.context->>'fingerprint', '');
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists backend_errors_close_alert_lease on private.backend_errors;
+create trigger backend_errors_close_alert_lease
+  after update of acknowledged_at on private.backend_errors
+  for each row
+  execute function private.close_alert_lease_on_ack();
+
 revoke all on function private.redact_text(text) from public, anon, authenticated;
+revoke all on function private.card_luhn_ok(text) from public, anon, authenticated;
 revoke all on function private.expire_alert_send_leases() from public, anon, authenticated;
+revoke all on function private.note_alert_sender_flapping() from public, anon, authenticated;
+revoke all on function private.alert_response_configured(text) from public, anon, authenticated;
+revoke all on function private.close_alert_lease_on_ack() from public, anon, authenticated;
 revoke all on function public.alert_fingerprint(text, text, text, text) from public, anon, authenticated;
 revoke all on function public.alert_last_sent(text) from public, anon, authenticated;
 revoke all on function public.record_alert_sent(text, text) from public, anon, authenticated;
@@ -543,7 +737,8 @@ revoke all on function public.dispatch_backend_error_alerts() from public, anon,
 revoke all on function public.redact_alert_text(text) from public, anon, authenticated;
 revoke all on function public.alert_signing_secret() from public, anon, authenticated;
 revoke all on function public.claim_alert_send(text) from public, anon, authenticated;
-revoke all on function public.mark_alert_claim(text, text) from public, anon, authenticated;
+revoke all on function public.mark_alert_claim(text, text, text) from public, anon, authenticated;
+revoke all on function public.renew_alert_send_lease(text, text) from public, anon, authenticated;
 revoke all on function public.claim_alert_nonce(text, timestamptz) from public, anon, authenticated;
 revoke all on function public.record_alert_heartbeat(text, text) from public, anon, authenticated;
 grant execute on function public.alert_fingerprint(text, text, text, text) to service_role;
@@ -552,7 +747,8 @@ grant execute on function public.record_alert_sent(text, text) to service_role;
 grant execute on function public.dispatch_backend_error_alerts() to service_role;
 grant execute on function public.note_backend_alert_failure(text, text) to service_role;
 grant execute on function public.claim_alert_send(text) to service_role;
-grant execute on function public.mark_alert_claim(text, text) to service_role;
+grant execute on function public.mark_alert_claim(text, text, text) to service_role;
+grant execute on function public.renew_alert_send_lease(text, text) to service_role;
 grant execute on function public.claim_alert_nonce(text, timestamptz) to service_role;
 grant execute on function public.record_alert_heartbeat(text, text) to service_role;
 grant execute on function public.alert_signing_secret() to service_role;

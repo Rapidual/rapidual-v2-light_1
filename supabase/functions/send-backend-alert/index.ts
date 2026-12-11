@@ -48,7 +48,17 @@ Deno.serve(async (req) => {
         await recordBackendError("alert-sender", claimed.error.message, { fingerprint });
         continue;
       }
-      if (claimed.data !== true) continue;
+      const nonce = typeof claimed.data === "string" ? claimed.data : "";
+      if (!nonce) continue;
+      const renewed = await adminClient.rpc("renew_alert_send_lease", {
+        p_fingerprint: fingerprint,
+        p_nonce: nonce,
+      });
+      if (renewed.error) {
+        await recordBackendError("alert-sender", renewed.error.message, { fingerprint });
+        continue;
+      }
+      if (renewed.data !== true) continue;
       const plan = planAlert({
         destination,
         sentryDsn: Deno.env.get("SENTRY_DSN") ?? "",
@@ -58,11 +68,11 @@ Deno.serve(async (req) => {
         nowMs: Date.now(),
       });
       if (plan.action === "skip") {
-        await markClaim(fingerprint, "failed");
+        await markClaim(fingerprint, "failed", nonce);
         continue;
       }
       if (plan.action === "misconfigured") {
-        await markClaim(fingerprint, "failed");
+        await markClaim(fingerprint, "failed", nonce);
         await noteFailure(plan.message, fingerprint);
         continue;
       }
@@ -76,10 +86,9 @@ Deno.serve(async (req) => {
         if (!response.ok) {
           throw new Error(`alert destination returned ${response.status}`);
         }
-        await markClaim(fingerprint, "sent");
-        sent += 1;
+        if (await markClaim(fingerprint, "sent", nonce)) sent += 1;
       } catch (error) {
-        await markClaim(fingerprint, "failed");
+        await markClaim(fingerprint, "failed", nonce);
         const kind = alertSendFailure(error);
         const message = kind === "timeout"
           ? "alert destination timed out"
@@ -128,9 +137,14 @@ async function claimNonce(nonce: string, timestamp: string): Promise<boolean> {
   return !error && data === true;
 }
 
-async function markClaim(fingerprint: string, status: "sent" | "failed"): Promise<void> {
-  const marked = await adminClient.rpc("mark_alert_claim", { p_fingerprint: fingerprint, p_status: status });
+async function markClaim(fingerprint: string, status: "sent" | "failed", nonce: string): Promise<boolean> {
+  const marked = await adminClient.rpc("mark_alert_claim", {
+    p_fingerprint: fingerprint,
+    p_status: status,
+    p_nonce: nonce,
+  });
   if (marked.error) throw new Error(marked.error.message);
+  return marked.data === true;
 }
 
 async function noteFailure(message: string, fingerprint: string): Promise<void> {

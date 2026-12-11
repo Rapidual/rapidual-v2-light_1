@@ -56,7 +56,7 @@ A later successful send sets `resolved_at` and `acknowledged_at` on the open `al
 
 Set the edge secrets and the Vault secret to the same signing value. Do not commit them.
 
-- `ALERT_DESTINATION` is `sentry`, `email`, or `none`. Unset is `none`. `none` still writes `private.alert_heartbeats` and the function returns `configured: false` with `no destination is configured`.
+- `ALERT_DESTINATION` must be set explicitly at deploy. It is `sentry`, `email`, or `none`. Unset is `none`. `none` still writes `private.alert_heartbeats` and returns `configured: false`. A 200 with `configured: false` does not clear an open alert-sender incident.
 - `SENTRY_DSN` is the Sentry DSN. It is placed in the envelope header and is not logged.
 - `ALERT_EMAIL_WEBHOOK_URL` is the email webhook. `ALERT_EMAIL_WEBHOOK_TOKEN` is sent as `Authorization: Bearer`.
 - `ALERT_SIGNING_SECRET` verifies `x-alert-signature` over the timestamp, nonce, and body. The same value is Vault secret `alert_signing_secret`, which the cron uses to sign. It is not the push secret.
