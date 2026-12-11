@@ -849,6 +849,8 @@ export async function runAuthenticationRetry(input: {
   bagCount: number;
   live: { id: string; status: string; errorCode: string | null } | null;
   lastFailureReason: string | null;
+  /** Read again after the charge claim, so a webhook that landed during the claim is visible. */
+  rereadFailure?: () => Promise<string | null>;
   decline: (intentId: string) => Promise<{ status: number; body: Record<string, unknown>; attempted: boolean } | null>;
   claimPayment: () => Promise<{ ok: true; paymentId: string; token: string | null } | AuthenticationRetryResult>;
   recordStripe5xx: (message: string) => Promise<void>;
@@ -861,11 +863,10 @@ export async function runAuthenticationRetry(input: {
     if (stopped) return { ...stopped, intentId: live.id, paymentId: null, token: null };
     reason = LAUNDRY_AUTHENTICATION_FAILURE;
   }
-  const mode = confirmModeAfterAuthenticationFailure({
+  if (confirmModeAfterAuthenticationFailure({
     failedAuthentication: reason === LAUNDRY_AUTHENTICATION_FAILURE,
     ownerRetry: input.ownerRetry,
-  });
-  if (mode !== "on_session") {
+  }) === "decline_only") {
     return {
       status: 402,
       body: {
@@ -881,25 +882,53 @@ export async function runAuthenticationRetry(input: {
   }
   const claimed = await input.claimPayment();
   if (!("ok" in claimed)) return claimed;
+  const freshReason = input.rereadFailure ? await input.rereadFailure() : null;
+  if (freshReason === LAUNDRY_AUTHENTICATION_FAILURE) reason = freshReason;
+  const mode = confirmModeAfterAuthenticationFailure({
+    failedAuthentication: reason === LAUNDRY_AUTHENTICATION_FAILURE,
+    ownerRetry: input.ownerRetry,
+  });
+  if (mode !== "on_session") {
+    return {
+      status: 402,
+      body: {
+        ok: false,
+        code: "payment_needed",
+        message: "The bank did not verify this card. You can try another card.",
+      },
+      attempted: true,
+      intentId: null,
+      paymentId: claimed.paymentId,
+      token: claimed.token,
+    };
+  }
   const created = await createIntentForClaim({
     claim: { action: "claimed", paymentId: claimed.paymentId },
     orderId: input.orderId,
-    create: (idempotencyKey) => input.stripe.paymentIntents.create({
-      amount: input.amountCents,
-      currency: "usd",
-      customer: input.customerId,
-      payment_method: input.paymentMethodId,
-      payment_method_types: ["card"],
-      metadata: {
-        kind: "bags",
-        order_id: input.orderId,
-        user_id: input.userId,
-        payment_id: claimed.paymentId,
-        bags: String(input.bagCount),
-        amount_cents: String(input.amountCents),
-      },
-      description: `Rapidual laundry · ${input.bagCount} bag(s)`,
-    }, { idempotencyKey }),
+    create: async (idempotencyKey) => {
+      const params = {
+        amount: input.amountCents,
+        currency: "usd",
+        customer: input.customerId,
+        payment_method: input.paymentMethodId,
+        payment_method_types: ["card"],
+        metadata: {
+          kind: "bags",
+          order_id: input.orderId,
+          user_id: input.userId,
+          payment_id: claimed.paymentId,
+          bags: String(input.bagCount),
+          amount_cents: String(input.amountCents),
+        },
+        description: `Rapidual laundry · ${input.bagCount} bag(s)`,
+      };
+      try {
+        return await input.stripe.paymentIntents.create(params, { idempotencyKey });
+      } catch (error) {
+        if (!stripeUnavailable(error)) throw error;
+        return await input.stripe.paymentIntents.create(params, { idempotencyKey });
+      }
+    },
   });
   if (!created.id) {
     return {

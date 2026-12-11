@@ -18,6 +18,8 @@ function harness(input: {
   lastFailureReason: string | null;
   ownerRetry?: boolean;
   confirm?: () => Promise<{ status: string; client_secret?: string | null }>;
+  create?: (idempotencyKey: string) => Promise<{ id: string }>;
+  rereadFailure?: () => Promise<string | null>;
 }) {
   const calls: string[] = [];
   const pages: string[] = [];
@@ -28,8 +30,9 @@ function harness(input: {
         calls.push(`cancel:${id}`);
         return { status: "canceled" };
       },
-      create: async () => {
-        calls.push("create");
+      create: async (_params, options) => {
+        calls.push(`create:${options.idempotencyKey}`);
+        if (input.create) return input.create(options.idempotencyKey);
         return { id: newIntent };
       },
       confirm: async (id, params, options) => {
@@ -58,6 +61,7 @@ function harness(input: {
       bagCount: 2,
       live: input.live,
       lastFailureReason: input.lastFailureReason,
+      rereadFailure: input.rereadFailure,
       decline,
       claimPayment: async () => {
         calls.push("claim");
@@ -92,7 +96,7 @@ describe("owner authentication retry", () => {
     expect(result.intentId).toBe(newIntent);
     expect(run.calls).toEqual([
       "claim",
-      "create",
+      `create:laundry-${orderId}-${paymentId}`,
       `confirm:${newIntent}:${JSON.stringify(onSession)}:${laundryConfirmIdempotencyKey({ orderId, paymentId })}`,
     ]);
   });
@@ -136,6 +140,7 @@ describe("owner authentication retry", () => {
     });
     const result = await run.run();
     expect(result.status).toBe(503);
+    expect(result.intentId).toBe(newIntent);
     expect(result.body).toEqual(laundryClientHold("payment_provider_unavailable"));
     expect(result.body["retry_after"]).toBe(30);
     expect(result.body["code"]).toBe("payment_provider_unavailable");
@@ -157,5 +162,36 @@ describe("owner authentication retry", () => {
     expect(result.body.message).toBe(customerDeclineMessage("insufficient_funds"));
     expect(result.body.message).not.toContain("insufficient funds");
     expect(run.logs).toEqual(["Your card has insufficient funds."]);
+    expect(customerDeclineMessage("card_declined_unknown")).toBe("The card was declined. You can try another card.");
+  });
+
+  it("replays a create 5xx with the same idempotency key and keeps that PaymentIntent", async () => {
+    let attempts = 0;
+    const run = harness({
+      live: { id: oldIntent, status: "canceled", errorCode: null },
+      lastFailureReason: LAUNDRY_AUTHENTICATION_FAILURE,
+      create: async (idempotencyKey) => {
+        attempts += 1;
+        if (attempts === 1) throw Object.assign(new Error("stripe 500 on create"), { statusCode: 500 });
+        expect(idempotencyKey).toBe(`laundry-${orderId}-${paymentId}`);
+        return { id: "pi_replay" };
+      },
+    });
+    const result = await run.run();
+    expect(result.intentId).toBe("pi_replay");
+    expect(run.calls.filter((call) => call.startsWith("create:")).length).toBe(2);
+    expect(run.calls.filter((call) => call.startsWith("confirm:")).length).toBe(1);
+    expect(run.calls.at(-1)).toContain("confirm:pi_replay:");
+  });
+
+  it("a failure recorded during the claim still confirms on-session", async () => {
+    const run = harness({
+      live: { id: oldIntent, status: "canceled", errorCode: null },
+      lastFailureReason: null,
+      rereadFailure: async () => LAUNDRY_AUTHENTICATION_FAILURE,
+    });
+    const result = await run.run();
+    expect(result.status).toBe(200);
+    expect(run.calls.at(-1)).toContain(`"off_session":false`);
   });
 });
