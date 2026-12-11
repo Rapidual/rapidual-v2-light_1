@@ -67,6 +67,13 @@ describe("laundry 3DS allowlist", () => {
     });
     expect(invalid.enabled).toBe(false);
     expect(invalid.flagInvalid).toBe(true);
+    const shouted = laundry3dsHoldsForCustomer({
+      flag: "TRUE",
+      allowlist: listed,
+      customerId: listed,
+    });
+    expect(shouted.enabled).toBe(false);
+    expect(shouted.flagInvalid).toBe(true);
   });
 
   it("ignores empty allowlist tokens and still rejects a non-UUID", () => {
