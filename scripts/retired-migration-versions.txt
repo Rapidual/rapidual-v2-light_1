@@ -1,0 +1,2 @@
+0019  # retired 2026-12-10, #35 renamed to 0025
+0023  # retired 2026-12-10, Shop renumbered
