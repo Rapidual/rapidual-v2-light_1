@@ -1,4 +1,5 @@
 import type { StopKind } from "@rapidual/shared";
+import type { ServiceAreaBBox } from "./serviceArea";
 
 export interface LatLng {
   lat: number;
@@ -64,6 +65,12 @@ export interface OptimizeInput {
   origin?: LatLng | null;
   /** Minutes from midnight the van is free to leave. Omitted: earliest booked window, else 0. */
   departAtMinutes?: number;
+  /**
+   * Inclusive service-area envelope. A routable stop outside it is left out
+   * of the sequence. A depot or GPS start outside it is not used.
+   * Omitted: Orange County, California.
+   */
+  serviceArea?: ServiceAreaBBox;
 }
 
 export interface LegLoad {
@@ -82,7 +89,8 @@ export type RouteViolationCode =
   | "negative_load"
   | "over_capacity"
   | "depot"
-  | "window";
+  | "window"
+  | "outside_service_area";
 
 export type LoadDimension = "bags" | "parcels" | "units";
 
@@ -90,6 +98,9 @@ export interface RouteViolation {
   code: RouteViolationCode;
   message: string;
   stopId?: string;
+  /** Set on outside_service_area. The point that fell outside the envelope. */
+  lat?: number;
+  lng?: number;
   retailOrderId?: string;
   /** Signed load at this point. Negative values are kept, not clamped to zero. */
   load?: number;

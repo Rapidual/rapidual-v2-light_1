@@ -5,14 +5,15 @@ import { planFullDay } from "@/lib/optimize";
 /**
  * SYNTHETIC TEST DATA — not real customers, addresses, or depot.
  * The drop-off is listed first in the manifest. The store pickup has no pin.
+ * The drop sits inside Orange County, so the service-area check leaves it on the route.
  */
 
 function stop(over: Partial<ManifestStop> & Pick<ManifestStop, "id" | "kind" | "seq">): ManifestStop {
   return {
     customerName: over.id,
     address: `${over.id} Synthetic St`,
-    lat: 0.2,
-    lng: 0.2,
+    lat: 33.74,
+    lng: -117.85,
     status: "upcoming",
     ...over,
   };
@@ -31,8 +32,8 @@ const mockManifest: DriverManifest = {
       kind: "retail_dropoff",
       customerName: "Synthetic Drop",
       address: "1 Synthetic Drop St",
-      lat: 0.001,
-      lng: 0.001,
+      lat: 33.74,
+      lng: -117.85,
       orderId: "ord-synth",
       parcelCount: 1,
       status: "upcoming",

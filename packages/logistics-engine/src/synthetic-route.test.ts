@@ -8,14 +8,28 @@ import { describe, expect, it } from "vitest";
 import { isRetailKind, milesBetween, stopAddsLoad, stopStartsLoaded } from "@rapidual/utils";
 import {
   isRoutableCoordinate,
-  optimizeManifest,
+  optimizeManifest as routeManifest,
   validateRoute,
   type CapacityConfig,
   type LatLng,
+  type OptimizeInput,
+  type OptimizedRoute,
   type SequenceStop,
 } from "./index";
 
 const SYNTHETIC = "SYNTHETIC TEST DATA — not real customers, addresses, or depot";
+
+/**
+ * This file's coordinates are a synthetic plane around 0,0, not Orange County.
+ * The plane is named here the way a new metro would pass its own box, so the
+ * seeded days stay byte-identical. The Orange County default is tested in
+ * service-area.test.ts.
+ */
+const SYNTHETIC_SERVICE_AREA = { minLat: -1, maxLat: 2, minLng: -1, maxLng: 2 };
+
+function optimizeManifest(input: OptimizeInput): OptimizedRoute {
+  return routeManifest({ ...input, serviceArea: input.serviceArea ?? SYNTHETIC_SERVICE_AREA });
+}
 
 const depot: LatLng = { lat: 0.000001, lng: 0 };
 

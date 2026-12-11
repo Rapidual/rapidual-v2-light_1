@@ -18,7 +18,11 @@ import {
   hasTimeWindow,
   isLockedStop,
 } from "./schedule";
-import type { DepotEnds, LatLng, OptimizeInput, OptimizedRoute, SequenceStop } from "./types";
+import { isInsideServiceArea, OC_SERVICE_AREA_BBOX, type ServiceAreaBBox } from "./serviceArea";
+import type { DepotEnds, LatLng, OptimizeInput, OptimizedRoute, RouteViolation, SequenceStop } from "./types";
+
+export { isInsideServiceArea, OC_SERVICE_AREA_BBOX };
+export type { ServiceAreaBBox } from "./serviceArea";
 
 export {
   ASSUMED_SERVICE_MINUTES_PER_STOP,
@@ -283,15 +287,90 @@ function seatUnroutable(order: SequenceStop[], timing: Timing): SequenceStop[] {
   return seated;
 }
 
+function outsideArea(point: LatLng, area: ServiceAreaBBox): boolean {
+  return !isInsideServiceArea(point.lat, point.lng, area);
+}
+
+function activeArea(input: OptimizeInput): ServiceAreaBBox {
+  return input.serviceArea ?? OC_SERVICE_AREA_BBOX;
+}
+
+/**
+ * A routable stop outside the service area is not sequenced.
+ * A routable depot outside it is not used, and the generic depot code is
+ * not also reported. A routable GPS start outside it is not the leg start;
+ * an in-area depot stays. Unroutable points (null, 0,0, legacy_default)
+ * keep the address path and are not given this violation.
+ */
+function applyServiceArea(input: OptimizeInput): {
+  stops: SequenceStop[];
+  ends: DepotEnds | null;
+  origin: LatLng | null;
+  violations: RouteViolation[];
+  /** Pass through to validateRoute. Undefined when the caller gave no depot, or the depot was rejected for area. */
+  depotForCheck: OptimizeInput["depot"];
+} {
+  const area = activeArea(input);
+  const violations: RouteViolation[] = [];
+  const stops: SequenceStop[] = [];
+  for (const stop of input.stops) {
+    if (isPlaced(stop) && outsideArea(stop, area)) {
+      violations.push({
+        code: "outside_service_area",
+        stopId: stop.id,
+        lat: stop.lat,
+        lng: stop.lng,
+        message: `Stop ${stop.id} is outside the service area`,
+      });
+      continue;
+    }
+    stops.push(stop);
+  }
+
+  const resolved = input.depot == null ? null : resolveDepot(input.depot);
+  let ends = resolved;
+  if (resolved && (outsideArea(resolved.start, area) || outsideArea(resolved.end, area))) {
+    const point = outsideArea(resolved.start, area) ? resolved.start : resolved.end;
+    violations.push({
+      code: "outside_service_area",
+      lat: point.lat,
+      lng: point.lng,
+      message: "Depot is outside the service area",
+    });
+    ends = null;
+  }
+
+  const originCandidate = input.origin && isRoutableCoordinate(input.origin.lat, input.origin.lng) ? input.origin : null;
+  const origin = originCandidate && !outsideArea(originCandidate, area) ? originCandidate : null;
+  if (originCandidate && !origin) {
+    violations.push({
+      code: "outside_service_area",
+      lat: originCandidate.lat,
+      lng: originCandidate.lng,
+      message: "Start is outside the service area",
+    });
+  }
+
+  const depotRejected = resolved != null && ends == null;
+  return {
+    stops,
+    ends,
+    origin,
+    violations,
+    depotForCheck: input.depot == null || depotRejected ? undefined : input.depot,
+  };
+}
+
 export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
   const capacity = resolveCapacity(input);
   const unitsCap = capacity.units ?? null;
   const speed = input.avgSpeedMph ?? ASSUMED_TRAVEL_SPEED_MPH;
   const service = input.serviceMinutesPerStop ?? ASSUMED_SERVICE_MINUTES_PER_STOP;
-  const ends = input.depot == null ? null : resolveDepot(input.depot);
-  const locked = input.stops.filter((stop) => isLockedStop(stop.status));
-  const free = input.stops.filter((stop) => !isLockedStop(stop.status));
-  const origin = input.origin && isRoutableCoordinate(input.origin.lat, input.origin.lng) ? input.origin : null;
+  const gated = applyServiceArea(input);
+  const ends = gated.ends;
+  const locked = gated.stops.filter((stop) => isLockedStop(stop.status));
+  const free = gated.stops.filter((stop) => !isLockedStop(stop.status));
+  const origin = gated.origin;
   const lastLocked = [...locked].reverse().find(isPlaced) ?? null;
   const start = origin ?? (lastLocked ? { lat: lastLocked.lat, lng: lastLocked.lng } : (ends?.start ?? null));
   const departAt = assumedDepartureMinute(free, input.departAtMinutes);
@@ -312,8 +391,8 @@ export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
   const miles = tourDistance(ends, placedOrder, start);
   const windowPlan = assessSchedule(freeSequence, start, departAt, service, speed);
   const walked = walkLoad(sequence, capacity);
-  const check = validateRoute(sequence, input.stops, {
-    depot: input.depot == null ? undefined : input.depot,
+  const check = validateRoute(sequence, gated.stops, {
+    depot: gated.depotForCheck == null ? undefined : gated.depotForCheck,
     capacity,
   });
   const durationMinutes = Math.round((miles / speed) * 60 + service * placedOrder.length + windowPlan.waitMinutes);
@@ -331,8 +410,8 @@ export function optimizeManifest(input: OptimizeInput): OptimizedRoute {
     fill: fillRatio(walked.peakLoad, unitsCap),
     utilization: Number(Math.min(0.99, walked.peakLoad ? walked.averageLoad / walked.peakLoad : 0).toFixed(3)),
     loadedLegRatio: Number((walked.totalLegs ? walked.loadedLegs / walked.totalLegs : 0).toFixed(3)),
-    feasible: check.ok && windowPlan.violations.length === 0,
-    violations: [...check.violations, ...windowPlan.violations],
+    feasible: check.ok && windowPlan.violations.length === 0 && gated.violations.length === 0,
+    violations: [...check.violations, ...windowPlan.violations, ...gated.violations],
     laundryLegs: sequence.filter((s) => !isRetailKind(s.kind)).length,
     parcelLegs: sequence.filter((s) => isRetailKind(s.kind)).length,
     loadProfile: walked.profile,
