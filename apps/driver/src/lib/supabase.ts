@@ -5,9 +5,9 @@ import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { env } from "./env";
 
-/** Empty keys used to crash createClient. A placeholder lets the demo boot; requests stay gated on real keys. */
+/** Empty keys used to crash createClient. Requests stay gated until real keys are set. */
 const url = env.supabaseUrl || "http://127.0.0.1:54321";
-const anonKey = env.supabaseAnonKey || "demo-anon-key";
+const anonKey = env.supabaseAnonKey || "missing-anon-key";
 
 /**
  * Native: store the session in the device keychain/keystore via SecureStore.

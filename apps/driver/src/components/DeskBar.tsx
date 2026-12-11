@@ -10,19 +10,17 @@ const DEST: Record<Desk, "/(app)/manifest" | "/(app)/washhq" | "/(app)/dispatch"
 };
 
 /**
- * One ops app, three desks. Without Supabase the switcher is the demo.
- * Signed in, only the roles on the profile are shown.
+ * One ops app, three desks. Only the roles on the signed-in profile are shown.
  */
 export function DeskBar({ current }: { current: Desk }) {
   const router = useRouter();
-  const live = useOps((s) => s.live);
   const roles = useOps((s) => s.roles);
   const setDesk = useOps((s) => s.setDesk);
 
   const items: { id: Desk; label: string }[] = [];
-  if (!live || roles.driver) items.push({ id: "driver", label: "Route" });
-  if (!live || roles.washhq) items.push({ id: "washhq", label: "WashHQ" });
-  if (!live || roles.admin) items.push({ id: "admin", label: "Assign" });
+  if (roles.driver) items.push({ id: "driver", label: "Route" });
+  if (roles.washhq) items.push({ id: "washhq", label: "WashHQ" });
+  if (roles.admin) items.push({ id: "admin", label: "Assign" });
   if (items.length < 2) return null;
 
   return (

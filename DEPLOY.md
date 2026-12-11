@@ -65,6 +65,8 @@ psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQ
 
 `supabase db push` needs a direct Postgres connection (the database host and password from Project Settings → Database). If that port is blocked, run the migration SQL through the Management API SQL endpoint instead, in order from `0001` through `0006`.
 
+**Build 7, before the driver binary is cut:** Apply hosted migrations 0013, 0014, 0015, 0020 before cutting build 7. Otherwise old 33.73,-117.87 stop rows broadcast as real pins.
+
 `0006_impact.sql` inserts the WashHQ depot with null coordinates. Set `lat` and `lng` only after the real address is confirmed. Miles saved stay empty until then.
 
 `db push` creates `profiles` (auto-populated on signup via trigger), `routes`,
