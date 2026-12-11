@@ -280,10 +280,10 @@ select is(
 );
 select is(public.requeue_stripe_event('evt_requeue', 'ada'), true, 'requeue of that mismatch succeeds');
 select ok(
-  (select acknowledged_at is not null
+  (select acknowledged_at is null
      from private.backend_errors
     where stripe_event_id = 'evt_requeue' and source = 'stripe-webhook'),
-  'requeue acknowledges the original mismatch so the alert stops'
+  'requeue leaves the original mismatch open'
 );
 
 set local role authenticated;

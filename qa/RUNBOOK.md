@@ -16,9 +16,9 @@ After the order row is corrected, ask Stripe to deliver the same event again onl
 select public.requeue_stripe_event('evt_...', 'operator name');
 ```
 
-That sets the event to `failed`, so the next delivery can claim it, and writes an acknowledged audit row with the operator's name. An acknowledged audit row does not trip `check-backend-errors`. If the charge now matches, the webhook settles the order and marks the event `processed`. If it still does not match, the same error row is kept and the event returns to `mismatch`.
+That sets the event to `failed`, so the next delivery can claim it, and writes an acknowledged audit row with the operator's name. The audit row does not trip `check-backend-errors`. Requeue does not acknowledge the mismatch row. The row stays open until a replay settles the event, which sets `acknowledged_at`. If the replay mismatches again, `record_stripe_mismatch` clears `acknowledged_at` and bumps `seen_count` and `last_seen`. If Stripe never redelivers, the row stays open and `check-backend-errors` keeps firing.
 
-`check-backend-errors` raises while any `private.backend_errors` row has `acknowledged_at` null. Set `acknowledged_at` after the PaymentIntent is refunded or reconciled.
+`check-backend-errors` raises while any `private.backend_errors` row has `acknowledged_at` null. A replay that settles the event acknowledges the mismatch row. Set `acknowledged_at` by hand only after the PaymentIntent is refunded or reconciled and no replay is coming.
 
 ## 0016 laundry payment ledger
 
