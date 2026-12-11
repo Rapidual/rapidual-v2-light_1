@@ -7,6 +7,7 @@ import {
   parseCheckoutAttemptId,
   paymentIntentForCheckoutAttempt,
   runCartCheckout,
+  type CanceledPaymentNote,
   type CheckoutOrder,
 } from "../../../packages/utils/src/cartCheckout.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
@@ -139,7 +140,8 @@ function checkoutIo(userId: string, customerId: string) {
       if (row.outcome !== "created" && row.outcome !== "existing") {
         return { outcome: "failed" as const, message: "checkout claim returned an unknown result" };
       }
-      return { outcome: row.outcome, order: readOrder(row, input.attemptId) };
+      const outcome: "created" | "existing" = row.outcome === "created" ? "created" : "existing";
+      return { outcome, order: readOrder(row, input.attemptId) };
     },
     async createPaymentIntent(input: {
       amount: number;
@@ -208,7 +210,7 @@ function checkoutIo(userId: string, customerId: string) {
         route_id: data.route_id as string | null,
       });
     },
-    async noteCanceledPaymentIntent(orderId: string, expectedPaymentIntentId: string, expectedAttempt: number) {
+    async noteCanceledPaymentIntent(orderId: string, expectedPaymentIntentId: string, expectedAttempt: number): Promise<CanceledPaymentNote> {
       const { data, error } = await adminClient.rpc("note_canceled_retail_payment", {
         p_order: orderId,
         p_user: userId,

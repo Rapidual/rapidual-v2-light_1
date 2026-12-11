@@ -15,7 +15,7 @@ import { adminClient } from "./clients.ts";
  */
 export class BackendErrorNotRecorded extends Error {
   readonly source: string;
-  readonly cause: unknown;
+  override readonly cause: unknown;
 
   constructor(source: string, cause: unknown) {
     super("backend error was not recorded");
