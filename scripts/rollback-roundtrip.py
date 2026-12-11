@@ -189,6 +189,11 @@ def _prepare_database(admin: str) -> str:
         "create schema if not exists extensions; "
         "create extension if not exists pgcrypto with schema extensions; "
         "create extension if not exists supabase_vault; "
+        "create schema if not exists storage; "
+        "create table if not exists storage.buckets (id text primary key, name text not null, public boolean not null default false); "
+        "create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text); "
+        "alter table storage.buckets enable row level security; "
+        "alter table storage.objects enable row level security; "
         "create schema if not exists realtime; "
         "create table if not exists realtime.messages (id bigint, extension text, topic text, payload jsonb, event text, private boolean); "
         "alter table realtime.messages enable row level security; "
@@ -263,10 +268,6 @@ def _dump_tables(admin: str) -> str:
         "--no-privileges",
         "-t",
         "auth.users",
-        "-t",
-        "storage.buckets",
-        "-t",
-        "storage.objects",
     ]
     proc = subprocess.run(
         ["pg_dump", "-h", parts.hostname or "127.0.0.1", "-p", str(parts.port or 5432), *args],
