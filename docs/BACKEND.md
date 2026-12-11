@@ -63,7 +63,7 @@ An unmarked send claim lasts 2 minutes. That lease is separate from the 60-minut
 
 A later successful send sets `resolved_at` and `acknowledged_at` on the open `alert-sender` row for that incident, and the health check clears.
 
-`private.redact_text` is the send-time redaction. The dispatcher payload builder runs it (through `public.redact_alert_text`) and `send-backend-alert` runs the same rules again, so a row inserted without `record_backend_error` is still covered. That includes unseparated and E.164 phone numbers, `seti_` secrets, and `sk_live_` / `rk_live_` / `pk_live_` / `whsec_` keys.
+`private.redact_text` is the send-time redaction. The dispatcher payload builder runs it (through `public.redact_alert_text`) and `send-backend-alert` runs the same rules again, so a row inserted without `record_backend_error` is still covered. That includes unseparated and E.164 phone numbers, `seti_` secrets, and `sk_live_` / `rk_live_` / `pk_live_` / `whsec_` keys. `0034_alert_redaction_followups` strips spaces, dots, and dashes from a 13-19 digit run before the Luhn check, and keeps only the leading E.164 prefix (15 digits max) of a spaced international number so a following date stays.
 
 Set the edge secrets and the Vault secret to the same signing value. Do not commit them.
 
