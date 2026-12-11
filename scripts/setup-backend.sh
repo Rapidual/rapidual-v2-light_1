@@ -30,7 +30,7 @@ else
 fi
 
 echo "→ Deploying edge functions"
-for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account; do
+for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push send-backend-alert delete-account; do
   supabase functions deploy "$f"
 done
 

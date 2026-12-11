@@ -30,4 +30,18 @@ Apply 0013, then `0016_laundry_payment_ledger.sql`, then deploy these functions 
 
 The new retry caller passes `p_caller = 'commit-after-attempt'` and then calls `commit_laundry_retry_attempt`. The previous `claim_due_laundry_retry()` call, with no caller, raises `P0001` and does not take the lease. That is intentional. An edge-only rollback is blocked: the old `stripe-retry-laundry` against this migration stops retries instead of charging, and the counter does not advance. Roll the migration and those three functions back together, or leave both on the new version.
 
-`private.backend_errors` and `record_backend_error` belong to migration 0013. 0016 does not create, replace, or drop them.
+`private.backend_errors` and `record_backend_error` belong to migration 0013. 0016 and 0017 do not create, replace, or drop them.
+
+## 0025 laundry charge follow-ups
+
+Apply `0025_laundry_charge_followups.sql` after 0016 and 0017, then deploy `stripe-record-bag-count` and `stripe-retry-laundry` in the same release. The sweep cron posts `sweepStuck` to the retry function that is already in `private.laundry_retry`. An edge-only rollback is blocked: the old function ignores that body and the new `authentication_required` state is unused. Roll the migration and those two functions back together.
+
+Do not add an `orders.client_secret` column. The owning customer's `stripe-retry-laundry` call is the only response that includes `clientSecret`. The caller must be that order's user. `stripe-record-bag-count` is WashHQ and does not return a client secret. Saving a card does not change `authentication_required` to `method_saved`. When the PaymentIntent succeeds, `finish_laundry_charge` sets the order to `charged` and clears `authentication_expires_at` and `sweep_leased_until`. The webhook and the retry success path both call it. A second tap, including `cardUpdated: true`, does not create another PaymentIntent and does not cancel one that is still `requires_action` inside the hold window.
+
+3DS holds stay off until the TestFlight build that contains #41 is what testers are running. The hosted project is `iqnmpvxgdwoixfxmqhba`. Leave `LAUNDRY_3DS_HOLDS_ENABLED` unset when this migration deploys. Unset, empty, and any value other than `1`, `true`, `on`, or `yes` keep today's `payment_needed` behavior: a bank challenge is declined, the PaymentIntent is canceled, and the order stays `payment_needed`. The functions read the flag with `Deno.env.get` on each request, so setting or unsetting the secret does not need a function redeploy. The next invocation sees it. Older TestFlight builds without #41 have no banner for `authentication_required`. Turn the flag on only after that build is out:
+
+```bash
+supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true
+```
+
+Then redeploy `stripe-record-bag-count` and `stripe-retry-laundry`. With the flag on, `authentication_required` and `requires_action` keep that PaymentIntent, and every response with that code includes `clientSecret`.

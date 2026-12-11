@@ -27,6 +27,8 @@ supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
 supabase secrets set PUSH_FN_SECRET=...     # required. send-push rejects calls without it.
 supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
+# Leave unset until build 7 ships the Verify your card banner. Default is off.
+# supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
@@ -39,7 +41,7 @@ There are no Stripe Price IDs to create. Laundry amounts are computed in code. M
 ## Deploy
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push send-backend-alert delete-account
 ```
 
 Apply migration `0013_stripe_charge_rejects` before deploying this `stripe-webhook`. Until that function is deployed, a mismatch is still acknowledged the old way. After it is deployed, `check-backend-errors` runs every 5 minutes and raises while `private.backend_errors.acknowledged_at` is null. Set `acknowledged_at` in the SQL editor once the PaymentIntent is refunded or reconciled. The cron command stores no secrets.
@@ -48,7 +50,7 @@ Apply migration `0013_stripe_charge_rejects` before deploying this `stripe-webho
 
 Verified locally without uploading: `deno bundle --import-map supabase/functions/deno.json` (the flag the CLI adds) bundled `stripe-webhook`, `stripe-retry-laundry`, `stripe-record-bag-count`, `stripe-charge-tip`, and `delete-account` with `node_modules` absent. `supabase functions deploy` itself stops first on this machine because there is no access token, and `functions serve` stops because Docker is not running. Neither was given credentials.
 
-`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, `stripe-record-bag-count`, and `stripe-retry-laundry`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user, or `x-retry-secret`). `send-push` does not run until `PUSH_FN_SECRET` is set.
+`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, `stripe-record-bag-count`, `stripe-retry-laundry`, and `send-backend-alert`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user, `x-retry-secret`, or `x-alert-signature` with `ALERT_SIGNING_SECRET`). `send-push` does not run until `PUSH_FN_SECRET` is set.
 
 ## WashHQ bag count
 

@@ -4,6 +4,9 @@
  */
 import { countedBagsPush, laundryReturnLabel, paymentNeededPush } from "@rapidual/shared";
 import { laundryChargeIdempotencyKey } from "./billing.ts";
+import { isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE } from "./laundryLedger.ts";
+
+export { isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE };
 
 export { laundryChargeIdempotencyKey };
 
@@ -205,12 +208,217 @@ export interface BagIntentView {
   id: string;
   status: string;
   amount: number;
+  errorCode?: string | null;
+  lastErrorCode?: string | null;
+  clientSecret?: string | null;
+}
+
+/** A saved card must not clear payment_needed or a live 3DS hold. */
+export function cardSaveKeepsPaymentStatus(status: string): boolean {
+  return status === "payment_needed" || status === "authentication_required";
+}
+
+/**
+ * Only the customer who owns the order receives clientSecret.
+ * A missing secret for that caller is not a hold response.
+ */
+export function laundryRetryAuthenticationBody(input: {
+  ownsOrder: boolean;
+  paymentIntentId: string;
+  clientSecret: string | null;
+}): { ok: true; code: "authentication_required"; paymentIntentId: string; message: string; clientSecret?: string } | null {
+  const body: { ok: true; code: "authentication_required"; paymentIntentId: string; message: string; clientSecret?: string } = {
+    ok: true,
+    code: "authentication_required",
+    paymentIntentId: input.paymentIntentId,
+    message: "The bank needs to verify this card.",
+  };
+  if (!input.ownsOrder) return body;
+  if (!input.clientSecret) return null;
+  return { ...body, clientSecret: input.clientSecret };
+}
+
+/** WashHQ and the driver app count bags. They do not receive a client secret. */
+export function bagCountAuthenticationBody(input: {
+  paymentIntentId: string;
+  countSaved: boolean;
+  amountCents?: number;
+  bagCount?: number;
+}): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    ok: false,
+    code: "authentication_required",
+    countSaved: input.countSaved,
+    paymentIntentId: input.paymentIntentId,
+    message: "Count saved. The bank needs to verify the card. Bags can still be returned.",
+  };
+  if (typeof input.amountCents === "number") body.amountCents = input.amountCents;
+  if (typeof input.bagCount === "number") body.bagCount = input.bagCount;
+  return body;
+}
+
+/** Server flag. Unset, empty, and any value other than 1/true/on/yes leave 3DS holds off. */
+export function laundry3dsHoldsEnabled(value: string | null | undefined): boolean {
+  const raw = (value ?? "").trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "on" || raw === "yes";
+}
+
+function intentErrorCode(existing: BagIntentView): string | null {
+  return existing.errorCode ?? existing.lastErrorCode ?? null;
+}
+
+/** One Stripe idempotency key per lease claim. A new claim after the lease expires uses a new nonce. */
+export function laundry3dsConfirmIdempotencyKey(paymentIntentId: string, claimNonce: string): string {
+  return `laundry-3ds-confirm:${paymentIntentId}:${claimNonce}`;
+}
+
+export function laundry3dsNextActionUsable(nextAction: string | null | undefined): boolean {
+  return typeof nextAction === "string" && nextAction.length > 0;
+}
+
+/**
+ * Owner retry of a 3DS hold. Off-session declines sit in requires_payment_method
+ * with no next_action, so the same PaymentIntent is confirmed on-session.
+ * Already succeeded or processing finishes that PI. Nothing here creates one.
+ */
+export function shouldReconfirmLaundry3ds(input: {
+  holdsEnabled: boolean;
+  ownsOrder: boolean;
+  status: string;
+  errorCode?: string | null;
+  holdExpired?: boolean;
+}): boolean {
+  if (isLaundryAuthenticationFailure(input)) return false;
+  if (!input.holdsEnabled || !input.ownsOrder || input.holdExpired === true) return false;
+  if (input.status === "requires_action") return true;
+  return input.status === "requires_payment_method" && input.errorCode === "authentication_required";
+}
+
+export type Laundry3dsResume =
+  | { action: "authentication_required"; paymentIntentId: string; clientSecret: string; idempotencyKey: string | null }
+  | { action: "authentication_failed"; paymentIntentId: string; errorCode: typeof LAUNDRY_AUTHENTICATION_FAILURE }
+  | { action: "finish"; paymentIntentId: string; status: "succeeded" | "processing" }
+  | { action: "not_ready"; paymentIntentId: string }
+  | { action: "in_progress"; paymentIntentId: string };
+
+export interface FreshLaundryIntent {
+  status: string;
+  errorCode: string | null;
+  clientSecret: string | null;
+  nextAction: string | null;
+}
+
+export async function resumeOwnerLaundry3ds(input: {
+  holdsEnabled: boolean;
+  ownsOrder: boolean;
+  holdExpired?: boolean;
+  paymentIntentId: string;
+  paymentMethodId: string;
+  /** Reads the PaymentIntent immediately before any confirm. */
+  retrieve: () => Promise<FreshLaundryIntent>;
+  /** A new nonce when this call won the lease. Null when another retry holds it. */
+  claim: () => Promise<string | null>;
+  confirm: (args: {
+    paymentIntentId: string;
+    idempotencyKey: string;
+    paymentMethodId: string;
+  }) => Promise<{ status: string; clientSecret: string | null; errorCode?: string | null }>;
+}): Promise<Laundry3dsResume> {
+  const current = await input.retrieve();
+  if (isLaundryAuthenticationFailure(current)) {
+    return {
+      action: "authentication_failed",
+      paymentIntentId: input.paymentIntentId,
+      errorCode: LAUNDRY_AUTHENTICATION_FAILURE,
+    };
+  }
+  if (current.status === "succeeded" || current.status === "processing") {
+    return { action: "finish", paymentIntentId: input.paymentIntentId, status: current.status };
+  }
+  if (
+    current.status === "requires_action"
+    && laundry3dsNextActionUsable(current.nextAction)
+    && current.clientSecret
+  ) {
+    return {
+      action: "authentication_required",
+      paymentIntentId: input.paymentIntentId,
+      clientSecret: current.clientSecret,
+      idempotencyKey: null,
+    };
+  }
+  const needsConfirm = input.holdsEnabled && input.ownsOrder && input.holdExpired !== true
+    && current.status === "requires_payment_method"
+    && current.errorCode === "authentication_required";
+  if (!needsConfirm) {
+    return { action: "not_ready", paymentIntentId: input.paymentIntentId };
+  }
+  const claimNonce = await input.claim();
+  if (!claimNonce) {
+    return { action: "in_progress", paymentIntentId: input.paymentIntentId };
+  }
+  const idempotencyKey = laundry3dsConfirmIdempotencyKey(input.paymentIntentId, claimNonce);
+  const confirmed = await input.confirm({
+    paymentIntentId: input.paymentIntentId,
+    idempotencyKey,
+    paymentMethodId: input.paymentMethodId,
+  });
+  if (confirmed.status === "succeeded" || confirmed.status === "processing") {
+    return { action: "finish", paymentIntentId: input.paymentIntentId, status: confirmed.status };
+  }
+  if (isLaundryAuthenticationFailure({ status: confirmed.status, errorCode: confirmed.errorCode })) {
+    return {
+      action: "authentication_failed",
+      paymentIntentId: input.paymentIntentId,
+      errorCode: LAUNDRY_AUTHENTICATION_FAILURE,
+    };
+  }
+  if (confirmed.status === "requires_action" && confirmed.clientSecret) {
+    return {
+      action: "authentication_required",
+      paymentIntentId: input.paymentIntentId,
+      clientSecret: confirmed.clientSecret,
+      idempotencyKey,
+    };
+  }
+  return { action: "not_ready", paymentIntentId: input.paymentIntentId };
+}
+
+/** A live 3DS hold. The PaymentIntent stays; a retry must not create another one. */
+export function openLaundryAuthentication(input: {
+  holdsEnabled: boolean;
+  status: string;
+  errorCode?: string | null;
+  holdExpired?: boolean;
+}): boolean {
+  if (isLaundryAuthenticationFailure(input)) return false;
+  if (!input.holdsEnabled || input.holdExpired === true) return false;
+  return input.status === "requires_action" || input.errorCode === "authentication_required";
+}
+
+/** Stripe's client_secret is returned to the app and is not stored on the order. */
+export function readPaymentIntentSnapshot(pi: {
+  id: string;
+  status: string;
+  amount: number;
+  client_secret?: string | null;
+  last_payment_error?: { code?: string | null } | null;
+}): { id: string; status: string; amount: number; clientSecret: string | null; lastErrorCode: string | null } {
+  const secret = pi.client_secret;
+  return {
+    id: pi.id,
+    status: pi.status,
+    amount: pi.amount,
+    clientSecret: typeof secret === "string" && secret.length > 0 ? secret : null,
+    lastErrorCode: pi.last_payment_error?.code ?? null,
+  };
 }
 
 export type BagChargePlan =
   | { action: "already_charged"; amountCents: number; paymentIntentId: string | null }
   | { action: "pending"; amountCents: number; paymentIntentId: string }
   | { action: "reject_recount"; message: string }
+  | { action: "authenticate"; paymentIntentId: string }
   | { action: "confirm_existing"; paymentIntentId: string }
   | { action: "create"; idempotencyKey: string; cancelPaymentIntentId: string | null };
 
@@ -237,6 +445,8 @@ export function planBagCharge(input: {
   storedBagCount: number | null;
   paid: boolean;
   existing: BagIntentView | null;
+  /** When false, a 3DS PaymentIntent is declined into payment_needed and may be canceled. */
+  holdsEnabled?: boolean;
 }): BagChargePlan {
   const key = laundryChargeIdempotencyKey({
     orderId: input.orderId,
@@ -261,6 +471,12 @@ export function planBagCharge(input: {
   }
   if (existing.status === "processing") {
     return { action: "pending", amountCents: existing.amount, paymentIntentId: existing.id };
+  }
+  if (
+    input.holdsEnabled === true
+    && (existing.status === "requires_action" || intentErrorCode(existing) === "authentication_required")
+  ) {
+    return { action: "authenticate", paymentIntentId: existing.id };
   }
   if (BAG_OPEN.has(existing.status) && existing.amount === input.amountCents) {
     return { action: "confirm_existing", paymentIntentId: existing.id };
@@ -379,6 +595,70 @@ export type LaundryRetryPlan =
 const RETRY_OPEN = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "requires_capture"]);
 
 /**
+ * A released claim already canceled the previous PaymentIntent. Confirming
+ * that id fails and looks like a new decline. Always create on the new
+ * payment row instead. The edge function builds the real idempotency key
+ * from the new payment id.
+ */
+export function planAfterReleasedClaim(plan: LaundryRetryPlan): BagChargePlan {
+  if (plan.action === "create") return plan;
+  return { action: "create", idempotencyKey: "released-claim", cancelPaymentIntentId: null };
+}
+
+export type SweepOutcome =
+  | "succeeded"
+  | "failed"
+  | "canceled"
+  | "authentication_required"
+  | "expire_authentication"
+  | "payment_needed"
+  | "skip";
+
+/**
+ * What the sweeper may do with a retrieved PaymentIntent.
+ * A 3DS error code wins over requires_payment_method. An unattempted intent
+ * becomes payment_needed instead of staying in charging. Stripe's own
+ * processing status is left alone. A 3DS hold past its window is expired.
+ */
+export function sweepPaymentIntent(input: {
+  status: string;
+  attempted: boolean;
+  errorCode?: string | null;
+  authenticationHoldExpired?: boolean;
+  /** Unset means off: a 3DS intent is released to payment_needed instead of held. */
+  holdsEnabled?: boolean;
+}): SweepOutcome {
+  if (isLaundryAuthenticationFailure(input)) return "failed";
+  if (input.status === "succeeded") return "succeeded";
+  if (input.status === "canceled") return "canceled";
+  if (input.status === "processing") return "skip";
+  if (input.holdsEnabled === true && (input.errorCode === "authentication_required" || input.status === "requires_action")) {
+    return input.authenticationHoldExpired ? "expire_authentication" : "authentication_required";
+  }
+  if (input.status === "requires_payment_method" || input.status === "requires_confirmation") {
+    return input.attempted ? "failed" : "payment_needed";
+  }
+  return "payment_needed";
+}
+
+/** The retry cron body. sweepStuck must survive parsing or every sweep tick is a 400. */
+export function parseLaundryRetryBody(value: unknown): {
+  orderId?: string;
+  cardUpdated?: boolean;
+  runDue?: boolean;
+  sweepStuck?: boolean;
+} {
+  if (!value || typeof value !== "object") return {};
+  const row = value as Record<string, unknown>;
+  return {
+    orderId: typeof row.orderId === "string" ? row.orderId : undefined,
+    cardUpdated: row.cardUpdated === true,
+    runDue: row.runDue === true,
+    sweepStuck: row.sweepStuck === true,
+  };
+}
+
+/**
  * A same-card retry confirms the open PaymentIntent.
  * A replacement card cancels that intent before a new one is created.
  * Bank verification stays in the app instead of another off-session confirm.
@@ -394,9 +674,16 @@ export function planLaundryRetry(input: {
   paid: boolean;
   existing: BagIntentView | null;
   cardUpdated: boolean;
+  holdsEnabled?: boolean;
+  holdExpired?: boolean;
 }): LaundryRetryPlan {
   const existing = input.existing;
-  if (existing?.status === "requires_action" && !input.cardUpdated) {
+  if (existing && openLaundryAuthentication({
+    holdsEnabled: input.holdsEnabled === true,
+    status: existing.status,
+    errorCode: intentErrorCode(existing),
+    holdExpired: input.holdExpired,
+  })) {
     return { action: "needs_authentication", paymentIntentId: existing.id };
   }
   if (input.cardUpdated && existing && RETRY_OPEN.has(existing.status)) {
