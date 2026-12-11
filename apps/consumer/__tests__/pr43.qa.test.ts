@@ -1,7 +1,7 @@
 /**
  * QA-added checks for PR #43 (6abc4be). Not in the repo.
  * Run: copy into <worktree>/apps/consumer/__tests__/ and `npx jest pr43.qa`.
- * Tests named "KNOWN DEFECT" document a bug found by QA and are expected to FAIL on 6abc4be.
+ * P43-1, P43-2, and P43-5 were open on 6abc4be and pass on this head.
  */
 import { applyPaymentSheetError, chargeCart, paymentSheetFailure } from "../src/lib/cartCharge";
 import { checkoutAttemptIdForCart, resetCheckoutAttemptForTests } from "../src/lib/checkoutAttempt";
@@ -35,12 +35,12 @@ describe("5. swept-error detection", () => {
     expect(sheet({ code: "Failed", message: SWEPT })).toBe(TIMED_OUT);
   });
 
-  it("KNOWN DEFECT P43-2: the same error carried in stripeErrorCode (Stripe RN exposes it) is not read", () => {
+  it("P43-2: stripeErrorCode payment_intent_unexpected_state maps to the timeout copy", () => {
     // Stripe RN StripeError has stripeErrorCode; code is only Failed/Canceled/Timeout.
     expect(sheet({ code: "Failed", message: "Something went wrong", stripeErrorCode: "payment_intent_unexpected_state" })).toBe(TIMED_OUT);
   });
 
-  it("KNOWN DEFECT P43-2 (decline relabel): a decline whose text mentions cancel is relabeled as a timeout", () => {
+  it("P43-2: a decline whose text mentions cancel stays a decline", () => {
     const decline = { code: "Failed", message: "Your card was declined. The payment_intent was canceled.", stripeErrorCode: "card_declined" };
     expect(sheet(decline)).toBe(DECLINED);
   });
@@ -66,13 +66,14 @@ describe("5. swept-error detection", () => {
 });
 
 describe("1. retry attempt id after a swept checkout", () => {
-  it("sheet error for a swept PI -> next id is new", () => {
+  it("a swept sheet error keeps the id; only 409 checkout_restart retires it", () => {
     const first = checkoutAttemptIdForCart([MILK]);
-    applyPaymentSheetError({ code: "Failed", message: SWEPT });
-    expect(checkoutAttemptIdForCart([MILK])).not.toBe(first);
+    const result = applyPaymentSheetError({ code: "Failed", message: SWEPT });
+    expect(result.finished).toBe(false);
+    expect(checkoutAttemptIdForCart([MILK])).toBe(first);
   });
 
-  it("KNOWN DEFECT P43-1: server 409 checkout_restart (order canceled by the #36 sweep) keeps the dead id", async () => {
+  it("P43-1: server 409 checkout_restart retires the dead id", async () => {
     const first = checkoutAttemptIdForCart([MILK]);
     mockInvoke.mockResolvedValue({
       data: null,
@@ -138,7 +139,7 @@ describe("2-4, 7. Activity rows", () => {
     expect(parseServerTimestamp("2026-12-10T19:00:00")).toBe(Date.parse("2026-12-10T19:00:00Z"));
   });
 
-  it("KNOWN DEFECT P43-5: device clock 31 min ahead hides a 1-min-old pending checkout", () => {
+  it("P43-5: a device clock 31 min ahead still shows a 1-min-old pending checkout", () => {
     const created = new Date(NOW - 60_000).toISOString();
     const deviceNow = NOW + 31 * 60_000;
     expect(retail("pending_payment", created, deviceNow)).not.toBeNull();

@@ -31,12 +31,12 @@ describe("swept PaymentIntent errors", () => {
     expect(paymentSheetFailure({ code: "Canceled", message: "The payment has been canceled" })).toBe("Payment canceled. You have not been charged.");
   });
 
-  it("mints a new checkoutAttemptId after the swept attempt", () => {
+  it("keeps the checkoutAttemptId after a swept sheet error", () => {
     const first = checkoutAttemptIdForCart([MILK]);
     const result = applyPaymentSheetError({ code: "Failed", message: SWEPT });
-    expect(result.finished).toBe(true);
+    expect(result.finished).toBe(false);
     expect(result.message).toBe("Your checkout timed out. Tap to try again.");
-    expect(checkoutAttemptIdForCart([MILK])).not.toBe(first);
+    expect(checkoutAttemptIdForCart([MILK])).toBe(first);
   });
 });
 

@@ -243,7 +243,7 @@ function isCardDecline(error: SheetError | undefined): boolean {
   return message.includes("declin") || message.includes("insufficient funds");
 }
 
-/** Stripe canceled the PaymentIntent. A decline is decided first, and a succeeded intent is not a timeout. */
+/** Copy only. A sheet error never retires the attempt; a 409 checkout_restart does. */
 export function isServerCanceledPaymentIntent(error: SheetError | undefined): boolean {
   if (error?.code === "Canceled" || isCardDecline(error)) return false;
   const stripeCode = (error?.stripeErrorCode ?? "").toLowerCase();
@@ -261,9 +261,7 @@ export function paymentSheetFailure(error: SheetError | undefined): string {
   return FAILED;
 }
 
-/** A decline or a dismissed sheet keeps the id. A server-canceled PaymentIntent does not. */
+/** Never retires the attempt. The next Pay reuses the id and the server decides. */
 export function applyPaymentSheetError(error: SheetError | undefined): { message: string; finished: boolean } {
-  const finished = isServerCanceledPaymentIntent(error);
-  if (finished) finishCheckoutAttempt();
-  return { message: paymentSheetFailure(error), finished };
+  return { message: paymentSheetFailure(error), finished: false };
 }
