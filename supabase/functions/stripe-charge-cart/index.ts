@@ -5,6 +5,7 @@ import {
   cartCheckoutHttpBody,
   decideCheckoutAttempt,
   parseCheckoutAttemptId,
+  paymentIntentForCheckoutAttempt,
   runCartCheckout,
   type CheckoutOrder,
 } from "../../../packages/utils/src/cartCheckout.ts";
@@ -81,7 +82,7 @@ Deno.serve(async (req) => {
       routeId,
       subtotalCents: priced.subtotalCents,
       items: priced.items,
-    }, checkoutIo(user.id));
+    }, checkoutIo(user.id, customer));
 
     return json(cartCheckoutHttpBody(result), result.status);
   } catch (e) {
@@ -89,7 +90,7 @@ Deno.serve(async (req) => {
   }
 });
 
-function checkoutIo(userId: string) {
+function checkoutIo(userId: string, customerId: string) {
   return {
     async claim(input: {
       userId: string;
@@ -161,13 +162,21 @@ function checkoutIo(userId: string) {
     },
     async findPaymentIntent(idempotencyKey: string) {
       try {
-        const found = await stripe.paymentIntents.search({
-          query: `metadata['checkout_idempotency_key']:'${idempotencyKey.replace(/'/g, "")}'`,
-          limit: 1,
-        });
-        const pi = found.data[0];
-        if (!pi) return null;
-        return { id: pi.id, clientSecret: pi.client_secret, status: pi.status, amount: pi.amount };
+        // List, not Search. Search can lag behind a PaymentIntent created moments ago.
+        let startingAfter: string | undefined;
+        for (let page = 0; page < 5; page += 1) {
+          const listed = await stripe.paymentIntents.list({
+            customer: customerId,
+            limit: 100,
+            ...(startingAfter ? { starting_after: startingAfter } : {}),
+          });
+          const pi = paymentIntentForCheckoutAttempt(listed.data, idempotencyKey);
+          if (pi) return { id: pi.id, clientSecret: pi.client_secret, status: pi.status, amount: pi.amount };
+          const last = listed.data[listed.data.length - 1];
+          if (!listed.has_more || !last) return null;
+          startingAfter = last.id;
+        }
+        return null;
       } catch (error) {
         console.error("checkout orphan lookup failed", error);
         return null;
