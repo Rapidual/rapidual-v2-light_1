@@ -11,6 +11,7 @@ export interface WashHqPoint {
 export type WashHqLoad =
   | { status: "unconfigured" }
   | { status: "missing" }
+  | { status: "outside"; point: WashHqPoint }
   | { status: "ready"; point: WashHqPoint }
   | { status: "error"; message: string };
 
@@ -43,6 +44,9 @@ export async function loadWashHq(): Promise<WashHqLoad> {
   if (error) return { status: "error", message: error.message };
   if (!data) return { status: "missing" };
   const point = readPoint(data);
-  if (!point || classifyDepot(point.lat, point.lng) !== "ready") return { status: "missing" };
+  if (!point) return { status: "missing" };
+  const kind = classifyDepot(point.lat, point.lng);
+  if (kind === "outside") return { status: "outside", point };
+  if (kind !== "ready") return { status: "missing" };
   return { status: "ready", point };
 }

@@ -93,9 +93,13 @@ export default function Manifest() {
   useEffect(() => {
     void loadWashHq().then(setDepot);
   }, []);
-  const reported = depot?.status === "ready" ? depot.point : null;
-  const depotClass = reported ? classifyDepot(reported.lat, reported.lng) : "unset";
-  const depotPoint = depotClass === "ready" && reported ? reported : null;
+  const reported = depot?.status === "ready" || depot?.status === "outside" ? depot.point : null;
+  const depotClass = depot?.status === "outside"
+    ? "outside"
+    : reported
+      ? classifyDepot(reported.lat, reported.lng)
+      : "unset";
+  const depotPoint = depot?.status === "ready" && depotClass === "ready" && reported ? reported : null;
   const [sharing, setSharing] = useState(false);
   const routeIds = useMemo(
     () => openRouteIdsForDriver(world.stops, userId, ocToday()),
