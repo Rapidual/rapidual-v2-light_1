@@ -212,11 +212,9 @@ async function settle(
   view: ReturnType<typeof chargeView>,
 ): Promise<HandlerResult> {
   const orderId = chargeOrderId(kind, view);
-  const expected = kind === "cart" && orderId
-    ? await loadRetail(orderId)
-    : (kind === "bags" || kind === "tip") && orderId
-      ? await loadLaundry(orderId, kind)
-      : null;
+  const retail = kind === "cart" && orderId ? await loadRetail(orderId) : null;
+  const laundry = (kind === "bags" || kind === "tip") && orderId ? await loadLaundry(orderId, kind) : null;
+  const expected = retail ?? laundry;
   const classified = classifySucceededCharge({ kind, orderId, view, expected });
   if (classified.action === "mismatch") {
     return rejectCharge(
@@ -232,10 +230,10 @@ async function settle(
   if (classified.action === "already_settled") return { ok: true, outcome: "settled" };
 
   if (kind === "cart") {
-    if (expected && expected.status === "pending_payment") {
+    if (retail && retail.status === "pending_payment") {
       const { error } = await adminClient.from("retail_orders")
         .update({ status: "paid", stripe_payment_intent_id: view.id })
-        .eq("id", expected.orderId)
+        .eq("id", retail.orderId)
         .eq("status", "pending_payment");
       if (error) return { ok: false, retry: true };
     }
@@ -354,15 +352,29 @@ async function loadPushCard(paymentMethodId: string): Promise<{ brand: string; l
   }
 }
 
+function readRow<T>(result: { data: unknown; error: { message: string } | null }): T | null {
+  return queryData({ data: result.data as T | null, error: result.error });
+}
+
 async function customerFor(userId: string): Promise<string | null> {
-  const data = queryData(
+  const data = readRow<{ stripe_customer_id: string | null }>(
     await adminClient.from("profiles").select("stripe_customer_id").eq("id", userId).maybeSingle(),
   );
-  return (data?.stripe_customer_id as string | null) ?? null;
+  return data?.stripe_customer_id ?? null;
 }
 
 async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrderPayment | null> {
-  const order = queryData(await adminClient.from("orders").select(
+  const order = readRow<{
+    id: string;
+    user_id: string;
+    amount_cents: number | null;
+    stripe_payment_intent_id: string | null;
+    stripe_tip_payment_intent_id: string | null;
+    pending_tip_cents: number | null;
+    paid: boolean | null;
+    tip_cents: number | null;
+    tip_status: string | null;
+  }>(await adminClient.from("orders").select(
     "id, user_id, amount_cents, stripe_payment_intent_id, stripe_tip_payment_intent_id, pending_tip_cents, paid, tip_cents, tip_status",
   ).eq("id", orderId).maybeSingle());
   if (!order) return null;
@@ -390,7 +402,13 @@ async function loadLaundry(orderId: string, kind: string): Promise<ExpectedOrder
 }
 
 async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { status: string; blocked: boolean }) | null> {
-  const order = queryData(await adminClient.from("retail_orders").select(
+  const order = readRow<{
+    id: string;
+    user_id: string;
+    subtotal_cents: number;
+    stripe_payment_intent_id: string | null;
+    status: string;
+  }>(await adminClient.from("retail_orders").select(
     "id, user_id, subtotal_cents, stripe_payment_intent_id, status",
   ).eq("id", orderId).maybeSingle());
   if (!order) return null;
@@ -408,7 +426,12 @@ async function loadRetail(orderId: string): Promise<(ExpectedOrderPayment & { st
 }
 
 async function loadSetup(orderId: string) {
-  const order = queryData(await adminClient.from("orders").select(
+  const order = readRow<{
+    id: string;
+    user_id: string;
+    payment_status: string | null;
+    paid: boolean | null;
+  }>(await adminClient.from("orders").select(
     "id, user_id, payment_status, paid",
   ).eq("id", orderId).maybeSingle());
   if (!order) return null;

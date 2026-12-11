@@ -234,7 +234,7 @@ async function sendAndPrune(
     res = await fetch(EXPO_PUSH_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(expoPushMessages(tokens, req.title, req.body, req.url)),
+      body: JSON.stringify(expoPushMessages(tokens, req.title ?? "Rapidual", req.body ?? "", req.url)),
     });
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Expo push failed" };
