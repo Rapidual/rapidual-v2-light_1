@@ -52,3 +52,25 @@ supabase secrets unset LAUNDRY_3DS_HOLDS_ALLOWLIST --project-ref iqnmpvxgdwoixfx
 ```
 
 Older TestFlight builds that do not contain #41 have no Verify your card banner. While the flag is on, those builds can land on `authentication_required` and show nothing for the hold.
+
+## Backend error alerts
+
+`0026_backend_error_alerts` seeds `private.alert_dispatch` (`id = 1`). `dispatch_backend_error_alerts` records an `alert-sender` error, which `check-backend-errors` then raises, when that row is missing or `function_url` is blank, and when `alert_signing_secret` is not in Vault.
+
+A stripe-webhook fingerprint is the source, the message, `seen_count`, and `stripe_event_id`. A different Stripe event with the same reason pages inside the hour. A reclaim of the same event pages when `seen_count` changes.
+
+An unmarked send claim lasts 2 minutes. That lease is separate from the 60-minute dedupe on a sent claim. When the lease expires, the dispatcher records an `alert-sender` failure and the open error is sent again.
+
+A later successful send sets `resolved_at` and `acknowledged_at` on the open `alert-sender` row for that incident, and the health check clears.
+
+`private.redact_text` is the send-time redaction. The dispatcher payload builder runs it (through `public.redact_alert_text`) and `send-backend-alert` runs the same rules again, so a row inserted without `record_backend_error` is still covered. That includes unseparated and E.164 phone numbers, `seti_` secrets, and `sk_live_` / `rk_live_` / `pk_live_` / `whsec_` keys.
+
+Set the edge secrets and the Vault secret to the same signing value. Do not commit them.
+
+- `ALERT_DESTINATION` must be set explicitly at deploy. It is `sentry`, `email`, or `none`. Unset is `none`. `none` still writes `private.alert_heartbeats` and returns `configured: false`. A 200 with `configured: false` does not clear an open alert-sender incident.
+- `SENTRY_DSN` is the Sentry DSN. It is placed in the envelope header and is not logged.
+- `ALERT_EMAIL_WEBHOOK_URL` is the email webhook. `ALERT_EMAIL_WEBHOOK_TOKEN` is sent as `Authorization: Bearer`.
+- `ALERT_SIGNING_SECRET` verifies `x-alert-signature` over the timestamp, nonce, and body. The same value is Vault secret `alert_signing_secret`, which the cron uses to sign. It is not the push secret.
+- `function_url` on `private.alert_dispatch` is the `send-backend-alert` URL, for example `https://iqnmpvxgdwoixfxmqhba.supabase.co/functions/v1/send-backend-alert`.
+
+Smoke test after deploy: insert one unacknowledged `private.backend_errors` row, wait one cron tick (`*/5`), and expect exactly one alert, a 200 in `net._http_response`, and no second send for 55 minutes.

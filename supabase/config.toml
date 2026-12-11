@@ -63,6 +63,11 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# Cron signs the body with ALERT_SIGNING_SECRET. There is no user JWT.
+[functions.send-backend-alert]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.stripe-charge-cart]
 import_map = "./functions/deno.json"
 
