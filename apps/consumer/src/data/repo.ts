@@ -51,7 +51,7 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
     supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at")
       .order("created_at", { ascending: false }).limit(30),
     supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty)")
-      .order("created_at", { ascending: false }).limit(30),
+      .order("created_at", { ascending: false }).limit(100),
   ]);
   if (laundry.error && retail.error) return null;
 

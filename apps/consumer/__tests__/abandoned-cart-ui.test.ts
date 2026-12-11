@@ -1,6 +1,6 @@
 import { applyPaymentSheetError, paymentSheetFailure } from "../src/lib/cartCharge";
 import { checkoutAttemptIdForCart, resetCheckoutAttemptForTests } from "../src/lib/checkoutAttempt";
-import { ABANDONED_CART_MS, retailActivityItem } from "../src/lib/retailActivity";
+import { retailActivityItem } from "../src/lib/retailActivity";
 
 const MILK = { productId: "wm1", retailerId: "walmart", name: "Whole Milk, 1 gal", qty: 2, unitPriceCents: 348 };
 const SWEPT = "payment_method could not be updated because it has a status of canceled";
@@ -50,13 +50,11 @@ describe("retail activity after an abandoned cart", () => {
     expect(row?.subtitle).not.toMatch(/pending payment/i);
   });
 
-  it("hides unpaid retail orders old enough for the sweep to have abandoned them", () => {
-    const stale = new Date(NOW - ABANDONED_CART_MS).toISOString();
-    const fresh = new Date(NOW - ABANDONED_CART_MS + 1).toISOString();
-    expect(retail("pending_payment", stale)).toBeNull();
-    const open = retail("pending_payment", fresh);
-    expect(open?.status).toBe("upcoming");
-    expect(open?.subtitle).toMatch(/Pending payment/);
+  it("keeps pending_payment visible until the server marks the order canceled", () => {
+    const stale = new Date(NOW - 31 * 60 * 1000).toISOString();
+    const fresh = new Date(NOW - 5 * 60 * 1000).toISOString();
+    expect(retail("pending_payment", stale)?.status).toBe("upcoming");
+    expect(retail("pending_payment", fresh)?.subtitle).toMatch(/Pending payment/);
   });
 
   it("keeps a paid or in-progress marketplace order", () => {

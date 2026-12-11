@@ -181,10 +181,10 @@ export default function Cart() {
               <Text variant="heading">{currency(subtotal)}</Text>
             </View>
             {payError ? (
-              <View accessibilityRole="alert" className="flex-row items-center mb-2">
+              <Pressable accessibilityRole="button" accessibilityLabel={payError} onPress={checkout} className="flex-row items-center mb-2">
                 <Ionicons name="alert-circle" size={16} color={colors.danger} />
                 <Text variant="caption" className="text-danger ml-1 flex-1">{payError}</Text>
-              </View>
+              </Pressable>
             ) : null}
             <Button
               title={paying ? "Processing…" : "Pay"}
