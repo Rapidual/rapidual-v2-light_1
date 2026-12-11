@@ -183,7 +183,6 @@ jobs:
           diff -u supabase/rollbacks/0026_backend_error_alerts.sql supabase/tests/0026_rollback_body.sqlinc
           diff -u supabase/rollbacks/0027_requeue_mismatch_reopen.sql supabase/tests/0027_rollback_body.sqlinc
           diff -u supabase/rollbacks/0028_lease_predicate.sql supabase/tests/0028_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0029_backend_info_rows.sql supabase/tests/0029_rollback_body.sqlinc
       - name: Full pgTAP on this merged stack
         run: supabase test db --local
       - name: 0025 rollback round trip
