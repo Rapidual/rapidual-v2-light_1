@@ -1,4 +1,5 @@
 import { priceCartLines, type CartRequestLine } from "../../../packages/utils/src/billing.ts";
+import { startCartPayment } from "../../../packages/utils/src/cartCharge.ts";
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
@@ -50,27 +51,50 @@ Deno.serve(async (req) => {
       return json({ ok: false, message: itemError.message }, 500);
     }
 
-    const customer = await ensureCustomer(user.id, user.email ?? undefined);
-    const intent = await stripe.paymentIntents.create({
-      amount: priced.subtotalCents,
-      currency: "usd",
-      customer,
-      metadata: { kind: "cart", user_id: user.id, retail_order_id: order.id, amount_cents: String(priced.subtotalCents) },
-      automatic_payment_methods: { enabled: true },
+    const payment = await startCartPayment({
+      orderId: order.id,
+      amountCents: priced.subtotalCents,
+      ensureCustomer: () => ensureCustomer(user.id, user.email ?? undefined),
+      createPaymentIntent: async ({ idempotencyKey, customerId, amountCents }) => {
+        const intent = await stripe.paymentIntents.create({
+          amount: amountCents,
+          currency: "usd",
+          customer: customerId,
+          metadata: { kind: "cart", user_id: user.id, retail_order_id: order.id, amount_cents: String(amountCents) },
+          automatic_payment_methods: { enabled: true },
+        }, { idempotencyKey });
+        return { id: intent.id, clientSecret: intent.client_secret };
+      },
+      readStatus: async () => {
+        const { data } = await adminClient.from("retail_orders").select("status").eq("id", order.id).maybeSingle();
+        return typeof data?.status === "string" ? data.status : "pending_payment";
+      },
+      cancelIfPending: async () => {
+        const { data, error } = await adminClient.from("retail_orders")
+          .update({ status: "canceled" })
+          .eq("id", order.id)
+          .eq("status", "pending_payment")
+          .select("id");
+        if (error) return { updated: false, error: error.message };
+        return { updated: (data?.length ?? 0) > 0, error: null };
+      },
+      report: (event) => console.error(JSON.stringify(event)),
     });
+    if (!payment.ok) return json({ ok: false, code: payment.code, message: payment.message }, 500);
 
     const { error: linkError } = await adminClient.from("retail_orders")
-      .update({ stripe_payment_intent_id: intent.id })
-      .eq("id", order.id);
-    if (linkError || !intent.client_secret) {
-      await stripe.paymentIntents.cancel(intent.id);
-      return json({ ok: false, message: linkError?.message ?? "Could not link payment" }, 500);
+      .update({ stripe_payment_intent_id: payment.paymentIntentId })
+      .eq("id", order.id)
+      .eq("status", "pending_payment");
+    if (linkError || !payment.clientSecret) {
+      await stripe.paymentIntents.cancel(payment.paymentIntentId);
+      return json({ ok: false, message: "Could not link payment" }, 500);
     }
 
     return json({
       ok: true,
       retailOrderId: order.id,
-      clientSecret: intent.client_secret,
+      clientSecret: payment.clientSecret,
       amountCents: priced.subtotalCents,
     });
   } catch (e) {
