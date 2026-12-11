@@ -212,9 +212,9 @@ function openPath(router: { push: (href: Href) => void }, path: string): void {
   router.push(path as Href);
 }
 
-/** Registers after a real sign-in. Demo mode has no user row, so it does not prompt. */
+/** Registers after a real sign-in. No session means there is no user row to attach a token to. */
 export function usePushRegistration(): void {
-  const userId = useSession((s) => (s.demo ? null : (s.session?.user.id ?? null)));
+  const userId = useSession((s) => s.session?.user.id ?? null);
   const router = useRouter();
   const ready = useRef(false);
   const pending = useRef<string | null>(null);
