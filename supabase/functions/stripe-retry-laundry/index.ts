@@ -1,4 +1,4 @@
-import { applyChargeFailure, quoteLaundryCharge, secretsEqual } from "../../../packages/utils/src/billing.ts";
+import { applyChargeFailure, laundryChargeIdempotencyKey, quoteLaundryCharge, secretsEqual } from "../../../packages/utils/src/billing.ts";
 import { confirmFailureResult, isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE, laundryClientHold, laundryRetryAuthenticationBody, openLaundryAuthentication, parseLaundryRetryBody, payOrderIfCancelSucceeded, planAfterReleasedClaim, planLaundryRetry, readLaundryChargeGate, readPaymentIntentSnapshot, resumeOwnerLaundry3ds, runAuthenticationRetry, shouldReconfirmLaundry3ds, stripeUnavailable, sweepPaymentIntent, type LaundryChargeGate, type LaundryStripeClient } from "../../../packages/utils/src/charges.ts";
 import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import { holdsEnabledForOrderCustomer } from "../_shared/holds.ts";
@@ -23,7 +23,7 @@ import { stripeIdOf } from "../_shared/stripeView.ts";
 //
 // The cron caller sends x-retry-secret. That value is LAUNDRY_RETRY_SECRET on
 // the function and the secret column in private.laundry_retry. It is not in git.
-Deno.serve(async (req) => {
+async function handleRetryRequest(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" }, 503);
@@ -81,7 +81,11 @@ Deno.serve(async (req) => {
     }
     return json({ ok: false, message }, 500);
   }
-});
+}
+
+if ((import.meta as { main?: boolean }).main === true) {
+  Deno.serve(handleRetryRequest);
+}
 
 async function sweepStuckPayments(): Promise<{ claimed: number; settled: number; failures: string[] }> {
   const failures: string[] = [];
@@ -242,7 +246,7 @@ async function runDueRetries(): Promise<{ claimed: number; failures: string[] }>
   return { claimed, failures };
 }
 
-async function retryOrder(
+export async function retryOrder(
   orderId: string,
   userId: string | null,
   cardUpdated: boolean,
@@ -359,6 +363,20 @@ async function retryOrder(
     errorCode: existing.errorCode,
   });
   if (liveFailed || lastFailureReason === LAUNDRY_AUTHENTICATION_FAILURE) {
+    if (!holdsEnabled) {
+      if (liveFailed && existing) {
+        return authenticationFailureResponse(order.id as string, existing.id, null);
+      }
+      return {
+        status: 402,
+        body: {
+          ok: false,
+          code: "payment_needed",
+          message: "The bank did not verify this card. You can try another card.",
+        },
+        attempted: true,
+      };
+    }
     const live = existing;
     const outcome = await runAuthenticationRetry({
       stripe: stripe as unknown as LaundryStripeClient,
@@ -371,6 +389,7 @@ async function retryOrder(
       bagCount: count,
       live: live ? { id: live.id, status: live.status, errorCode: live.errorCode } : null,
       lastFailureReason,
+      rereadFailure: () => readOrderFailureReason(order.id as string),
       decline: async (intentId) => {
         const declined = await authenticationFailureResponse(order.id as string, intentId, null);
         return declined.status === 402 ? null : declined;
@@ -401,6 +420,14 @@ async function retryOrder(
       return { status: outcome.status, body: outcome.body, attempted: outcome.attempted };
     }
     if (outcome.status === 503) {
+      let intentId = outcome.intentId;
+      if (!intentId && outcome.paymentId) {
+        intentId = await replayCreatedIntent(order.id as string, outcome.paymentId, amountCents, count, customerId, paymentMethodId, order.user_id as string);
+      }
+      if (intentId && outcome.paymentId && outcome.token) {
+        await attachLaundryPayment(outcome.paymentId, intentId);
+        await commitCharge(order.id as string, outcome.token, intentId);
+      }
       if (outcome.paymentId) await transitionLaundryPayment(outcome.paymentId, "processing", "stripe_5xx");
       if (outcome.token) await releaseCharge(order.id as string, outcome.token);
       return { status: outcome.status, body: outcome.body, attempted: outcome.attempted };
@@ -610,10 +637,16 @@ async function retryOrder(
     attempted = true;
 
     const confirmKey = laundryConfirmIdempotencyKey({ orderId: order.id as string, paymentId });
+    const recordedAfterClaim = await readOrderFailureReason(order.id as string);
+    const onSessionNow = userId !== null && protectHold && recordedAfterClaim === LAUNDRY_AUTHENTICATION_FAILURE;
     let confirmedStatus = "";
     let confirmedCode: string | null = null;
     try {
-      const confirmed = await stripe.paymentIntents.confirm(intentId, {
+      const confirmed = await stripe.paymentIntents.confirm(intentId, onSessionNow ? {
+        payment_method: paymentMethodId,
+        off_session: false,
+        use_stripe_sdk: true,
+      } : {
         payment_method: paymentMethodId,
         off_session: true,
         error_on_requires_action: true,
@@ -660,6 +693,13 @@ async function retryOrder(
           errorCode: readStripeCode(e) ?? lastCode,
           holdsEnabled: protectHold,
         });
+        if (decision.reason === LAUNDRY_AUTHENTICATION_FAILURE || decision.reason === "authentication_required" || current.status === "requires_payment_method") {
+          const switched = await switchRecordedFailureToOnSession(order.id as string, order.user_id as string, intentId, paymentId, paymentMethodId, userId !== null && protectHold);
+          if (switched) {
+            disposition = "closed";
+            return switched;
+          }
+        }
         if (decision.reason === LAUNDRY_AUTHENTICATION_FAILURE) {
           disposition = "closed";
           return authenticationFailureResponse(order.id as string, intentId, paymentId);
@@ -695,6 +735,13 @@ async function retryOrder(
         errorCode: confirmedCode,
         holdsEnabled: protectHold,
       });
+      if (decision.reason === LAUNDRY_AUTHENTICATION_FAILURE || decision.reason === "authentication_required" || confirmedStatus === "requires_payment_method") {
+        const switched = await switchRecordedFailureToOnSession(order.id as string, order.user_id as string, intentId, paymentId, paymentMethodId, userId !== null && protectHold);
+        if (switched) {
+          disposition = "closed";
+          return switched;
+        }
+      }
       if (decision.reason === LAUNDRY_AUTHENTICATION_FAILURE) {
         disposition = "closed";
         return authenticationFailureResponse(order.id as string, intentId, paymentId);
@@ -776,6 +823,62 @@ async function enqueuePaymentNeeded(orderId: string, userId: string, amountCents
     }));
     throw new Error(error.message);
   }
+}
+
+async function replayCreatedIntent(
+  orderId: string,
+  paymentId: string,
+  amountCents: number,
+  bagCount: number,
+  customerId: string,
+  paymentMethodId: string,
+  userId: string,
+): Promise<string | null> {
+  const idempotencyKey = laundryChargeIdempotencyKey({ orderId, paymentId });
+  try {
+    const pi = await stripe.paymentIntents.create({
+      amount: amountCents,
+      currency: "usd",
+      customer: customerId,
+      payment_method: paymentMethodId,
+      payment_method_types: ["card"],
+      metadata: {
+        kind: "bags",
+        order_id: orderId,
+        user_id: userId,
+        payment_id: paymentId,
+        bags: String(bagCount),
+        amount_cents: String(amountCents),
+      },
+      description: `Rapidual laundry · ${bagCount} bag(s)`,
+    }, { idempotencyKey });
+    return typeof pi.id === "string" ? pi.id : null;
+  } catch {
+    return null;
+  }
+}
+
+async function switchRecordedFailureToOnSession(
+  orderId: string,
+  userId: string,
+  intentId: string,
+  paymentId: string,
+  paymentMethodId: string,
+  ownerHolds: boolean,
+): Promise<{ status: number; body: Record<string, unknown>; attempted: boolean } | null> {
+  if (!ownerHolds) return null;
+  const recorded = await readOrderFailureReason(orderId);
+  if (recorded !== LAUNDRY_AUTHENTICATION_FAILURE) return null;
+  const confirmed = await stripe.paymentIntents.confirm(intentId, {
+    payment_method: paymentMethodId,
+    off_session: false,
+    use_stripe_sdk: true,
+  }, { idempotencyKey: laundryConfirmIdempotencyKey({ orderId, paymentId }) });
+  const secret = typeof confirmed.client_secret === "string" ? confirmed.client_secret : null;
+  await holdLaundryAuthentication({ orderId, userId, intentId });
+  const body = laundryRetryAuthenticationBody({ ownsOrder: true, paymentIntentId: intentId, clientSecret: secret });
+  if (!body) return { status: 503, body: laundryClientHold("payment_provider_unavailable"), attempted: true };
+  return { status: 200, body, attempted: true };
 }
 
 async function readOrderFailureReason(orderId: string): Promise<string | null> {
