@@ -110,6 +110,8 @@ jobs:
           version: 2.72.7
       - name: Start local database
         run: supabase db start
+      - name: 0037 rollback copy matches
+        run: diff -u supabase/rollbacks/0037_lock_profile_role_columns.sql supabase/tests/0037_rollback_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc

@@ -148,14 +148,18 @@ set local role authenticated;
 update public.orders
   set paid = true, amount_cents = 1, payment_status = 'charged', stripe_payment_intent_id = 'pi_fake', stage = 'delivered'
   where id = (select a_order from public.rls_ids);
-update public.profiles set is_driver = true where id = (select a from public.rls_ids);
+select throws_ok(
+  $$update public.profiles set is_driver = true where id = 'c0a00000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'customer cannot grant is_driver'
+);
 
 select ok((select paid = false from public.orders where id = (select a_order from public.rls_ids)), 'customer cannot set paid');
 select is((select payment_status from public.orders where id = (select a_order from public.rls_ids)), 'unpaid', 'customer cannot set payment_status');
 select ok((select amount_cents is null from public.orders where id = (select a_order from public.rls_ids)), 'customer cannot set amount_cents');
 select ok((select stripe_payment_intent_id is null from public.orders where id = (select a_order from public.rls_ids)), 'customer cannot set a payment intent id');
 select is((select stage::text from public.orders where id = (select a_order from public.rls_ids)), 'scheduled', 'customer cannot skip the order stage');
-select is((select is_driver from public.profiles where id = (select a from public.rls_ids)), false, 'customer cannot grant is_driver');
 
 select throws_ok(
   format(
