@@ -54,3 +54,20 @@ describe("Quick bag ordering (original web app flow)", () => {
     expect(onOrder).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Sustainability card on Home (original web app)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { SavingsCard } = require("@/components/SavingsPanel");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { savingsFor, pickupQuote } = require("@rapidual/utils");
+
+  it("shows the four savings tiles computed from the bag count", async () => {
+    const view = await render(<SavingsCard bagCount={2} orderTotal={pickupQuote(2).total} />);
+    const s = savingsFor(2);
+    expect(view.getByText("Environmental & Cost Savings")).toBeOnTheScreen();
+    expect(view.getByText(String(s.gallons))).toBeOnTheScreen();
+    expect(view.getByText(String(s.minutes))).toBeOnTheScreen();
+    expect(view.getByText("Total Cost Savings")).toBeOnTheScreen();
+    expect(view.getByText("Real Order Price")).toBeOnTheScreen();
+  });
+});

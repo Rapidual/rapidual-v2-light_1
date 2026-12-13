@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import { Text, Card } from "@rapidual/ui";
-import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
+import { currency, predictPickup, bagTierPrice, pickupQuote } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { MOCK_ADDRESSES } from "@/mock/addresses";
@@ -16,6 +16,7 @@ import { useActivity } from "@/store/activity";
 import { PICKUP_HISTORY } from "@/mock/history";
 import { fetchPickupHistory } from "@/data/repo";
 import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
+import { SavingsCard } from "@/components/SavingsPanel";
 
 /** Service categories — the DoorDash-style icon row. */
 const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [
@@ -114,6 +115,11 @@ export default function Home() {
           suggestedBags={pred?.typicalBags ?? null}
           onOrder={orderNow}
         />
+
+        {/* ── Environmental & cost savings (from the original web app) ── */}
+        <View className="mx-5 mt-4">
+          <SavingsCard bagCount={bags} orderTotal={pickupQuote(bags).total} />
+        </View>
 
         {/* ── In-flight order banner ── */}
         {inFlight ? (

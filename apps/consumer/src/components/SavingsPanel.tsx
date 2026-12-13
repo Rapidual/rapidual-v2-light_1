@@ -27,8 +27,13 @@ export interface SavingsPanelProps {
   pointsToEarn: number;
 }
 
-export function SavingsPanel(props: SavingsPanelProps) {
-  const { bagCount, orderTotal } = props;
+/**
+ * The original web app's "Environmental & Cost Savings" card: four tap-to-explain
+ * tiles plus Total Cost Savings and Real Order Price. Figures are computed from
+ * the cited constants in @rapidual/utils (see SOURCES.md), not hardcoded.
+ * Used on Home (live with the bag picker) and inside SavingsPanel at Review.
+ */
+export function SavingsCard({ bagCount, orderTotal }: { bagCount: number; orderTotal: number }) {
   const s = savingsFor(bagCount);
   const { savings, realPrice } = orderValue(orderTotal, bagCount);
   const [open, setOpen] = useState<MetricKey | null>(null);
@@ -84,6 +89,14 @@ export function SavingsPanel(props: SavingsPanelProps) {
           <Text className="text-white/85 text-xs text-center mt-1">after your utility, environmental &amp; time value</Text>
         </View>
       </View>
+    </View>
+  );
+}
+
+export function SavingsPanel(props: SavingsPanelProps) {
+  return (
+    <View>
+      <SavingsCard bagCount={props.bagCount} orderTotal={props.orderTotal} />
 
       <Card elevated className="mt-3">
         <View className="flex-row items-center">
