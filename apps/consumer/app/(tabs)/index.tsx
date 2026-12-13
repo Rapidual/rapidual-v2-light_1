@@ -15,6 +15,7 @@ import { useNotifications } from "@/store/notifications";
 import { useActivity } from "@/store/activity";
 import { PICKUP_HISTORY } from "@/mock/history";
 import { fetchPickupHistory } from "@/data/repo";
+import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
 
 /** Service categories — the DoorDash-style icon row. */
 const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [
@@ -48,12 +49,17 @@ export default function Home() {
   useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
   const pred = predictPickup(history);
 
+  // Bag count picked right on Home (the original web app's flow). Order Now
+  // carries it into the schedule flow, which skips straight to address.
+  const [bags, setBags] = useState(1);
+  const orderNow = () => router.push({ pathname: "/schedule", params: { bags: String(bags) } });
+
   const home = MOCK_ADDRESSES[0]!;
   const pilotPartners = RETAIL_PARTNERS.filter((p) => p.available);
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <ScrollView className="flex-1" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
+      <ScrollView className="flex-1" contentContainerClassName="pb-28" showsVerticalScrollIndicator={false}>
         {/* ── Deliver-to pill + bell (the Uber Eats header) ── */}
         <View className="flex-row items-center justify-between px-5 pt-2 pb-3">
           <Pressable onPress={() => router.push("/schedule")} className="flex-row items-center active:opacity-70">
@@ -100,6 +106,14 @@ export default function Home() {
         <View className="px-5 mt-4">
           <Text variant="title" className="text-[26px]">{greeting()}, {firstName}</Text>
         </View>
+
+        {/* ── Quick laundry order (from the original web app) ── */}
+        <QuickOrderCard
+          bags={bags}
+          onBagsChange={setBags}
+          suggestedBags={pred?.typicalBags ?? null}
+          onOrder={orderNow}
+        />
 
         {/* ── In-flight order banner ── */}
         {inFlight ? (
@@ -218,6 +232,7 @@ export default function Home() {
           </View>
         </Pressable>
       </ScrollView>
+      <OrderNowBar bags={bags} onOrder={orderNow} />
     </SafeAreaView>
   );
 }

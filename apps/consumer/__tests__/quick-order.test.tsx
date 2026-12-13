@@ -1,0 +1,56 @@
+import { useState } from "react";
+import { render, fireEvent } from "@testing-library/react-native";
+import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
+
+function Harness({ suggested, onOrder }: { suggested?: number; onOrder?: () => void }) {
+  const [bags, setBags] = useState(1);
+  return (
+    <>
+      <QuickOrderCard bags={bags} onBagsChange={setBags} suggestedBags={suggested} onOrder={onOrder ?? (() => {})} />
+      <OrderNowBar bags={bags} onOrder={onOrder ?? (() => {})} />
+    </>
+  );
+}
+
+describe("Quick bag ordering (original web app flow)", () => {
+  it("starts at one bag with the single-bag estimate", async () => {
+    const view = await render(<Harness />);
+    expect(view.getByText("How many bags?")).toBeOnTheScreen();
+    expect(view.getByText("bag")).toBeOnTheScreen();
+    // card estimate and sticky bar both show $7.00
+    expect(view.getAllByText("$7.00").length).toBe(2);
+  });
+
+  it("plus and minus change the count and the estimate stays on the v2 ladder", async () => {
+    const view = await render(<Harness />);
+    fireEvent.press(view.getByLabelText("Add a bag"));
+    fireEvent.press(view.getByLabelText("Add a bag"));
+    expect(view.getByText("bags")).toBeOnTheScreen();
+    expect(view.getAllByText("$18.00").length).toBe(2); // 3 × $6.00
+    fireEvent.press(view.getByLabelText("Remove a bag"));
+    expect(view.getAllByText("$13.00").length).toBe(2); // 2 × $6.50
+  });
+
+  it("never goes below one bag", async () => {
+    const view = await render(<Harness />);
+    fireEvent.press(view.getByLabelText("Remove a bag"));
+    expect(view.getAllByText("$7.00").length).toBe(2);
+  });
+
+  it("offers the usual bag count from history and applies it", async () => {
+    const view = await render(<Harness suggested={3} />);
+    fireEvent.press(view.getByText("Set 3 bags"));
+    expect(view.getAllByText("$18.00").length).toBe(2);
+    expect(view.queryByText("Set 3 bags")).toBeNull();
+  });
+
+  it("Order Now fires from the card and from the sticky bar", async () => {
+    const onOrder = jest.fn();
+    const view = await render(<Harness onOrder={onOrder} />);
+    const buttons = view.getAllByText("Order Now");
+    expect(buttons.length).toBe(2);
+    fireEvent.press(buttons[0]!);
+    fireEvent.press(buttons[1]!);
+    expect(onOrder).toHaveBeenCalledTimes(2);
+  });
+});

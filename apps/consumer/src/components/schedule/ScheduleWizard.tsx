@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { View, ScrollView, Pressable, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, Card, Button, Input, Badge } from "@rapidual/ui";
 import { currency, shortDate, timeOfDay, pickupQuote, quoteLaundryCharge, RUSH_FEE } from "@rapidual/utils";
 import { matchRoutes, slotStatus } from "@rapidual/logistics-engine";
@@ -19,22 +19,32 @@ import { SavingsPanel } from "@/components/SavingsPanel";
 import { useRecurring } from "@/store/recurring";
 import { useLoyalty } from "@/store/loyalty";
 import { DETERGENTS, FOLDS, TEMPS, labelOf } from "@/lib/preferences";
+import { BagStepper } from "@/components/order/BagStepper";
 import { Chip } from "./Chip";
 import { nextServiceDates } from "./dates";
 
-const STEPS = ["Address", "Date", "Bags", "Preferences", "Review"] as const;
+// Bags come first, as in the original web app. Opening this screen with
+// ?bags=N (Home's Order Now) presets the count and starts at Address.
+const STEPS = ["Bags", "Address", "Date", "Preferences", "Review"] as const;
+
+const parseBags = (raw: string | string[] | undefined): number | null => {
+  const n = Number(Array.isArray(raw) ? raw[0] : raw);
+  return Number.isInteger(n) && n >= 1 ? n : null;
+};
 
 export function ScheduleWizard() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ bags?: string }>();
+  const presetBags = parseBags(params.bags);
   const { coords } = useUserLocation();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(presetBags ? 1 : 0);
   const [addresses, setAddresses] = useState<Address[]>(MOCK_ADDRESSES);
   const [addressId, setAddressId] = useState<string | null>(MOCK_ADDRESSES[0]?.id ?? null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ label: "Home", line1: "", city: "", zip: "" });
 
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [bagCount, setBagCount] = useState(1);
+  const [bagCount, setBagCount] = useState(presetBags ?? 1);
   const [prefs, setPrefs] = useState<LaundryPreferences>(DEFAULT_PREFERENCES);
 
   const [rush, setRush] = useState(false);
@@ -106,9 +116,9 @@ export function ScheduleWizard() {
   };
 
   const canContinue =
-    (step === 0 && !!addressId && !adding) ||
-    (step === 1 && !!selectedDate) ||
-    step === 2 ||
+    step === 0 ||
+    (step === 1 && !!addressId && !adding) ||
+    (step === 2 && !!selectedDate) ||
     step === 3;
 
   const saveNewAddress = () => {
@@ -252,8 +262,8 @@ export function ScheduleWizard() {
       </View>
 
       <ScrollView className="flex-1 px-5" contentContainerClassName="pb-6" showsVerticalScrollIndicator={false}>
-        {/* ── Step 0: Address ── */}
-        {step === 0 && !adding && (
+        {/* ── Step 1: Address ── */}
+        {step === 1 && !adding && (
           <View className="gap-3">
             {addresses.map((a) => {
               const selected = a.id === addressId;
@@ -291,7 +301,7 @@ export function ScheduleWizard() {
           </View>
         )}
 
-        {step === 0 && adding && (
+        {step === 1 && adding && (
           <View>
             <View className="flex-row gap-2 mb-4">
               {["Home", "Office", "Other"].map((l) => (
@@ -309,8 +319,8 @@ export function ScheduleWizard() {
           </View>
         )}
 
-        {/* ── Step 1: Date ── */}
-        {step === 1 && (
+        {/* ── Step 2: Date ── */}
+        {step === 2 && (
           <View>
             {addressId && !route ? (
               <Card className="mb-4 flex-row items-center" style={{ borderColor: colors.orange }}>
@@ -358,27 +368,15 @@ export function ScheduleWizard() {
           </View>
         )}
 
-        {/* ── Step 2: Bags ── */}
-        {step === 2 && (
+        {/* ── Step 0: Bags (the original web app's picker) ── */}
+        {step === 0 && (
           <View>
-            <Card elevated className="items-center py-8">
-              <Text variant="label">Bags this pickup</Text>
-              <View className="flex-row items-center mt-4">
-                <Pressable
-                  onPress={() => setBagCount((b) => Math.max(1, b - 1))}
-                  className="w-12 h-12 rounded-full bg-navy-600 border border-navy-500 items-center justify-center active:opacity-80"
-                >
-                  <Ionicons name="remove" size={24} color={colors.ink} />
-                </Pressable>
-                <Text variant="display" className="mx-8 w-12 text-center">
-                  {bagCount}
-                </Text>
-                <Pressable
-                  onPress={() => setBagCount((b) => b + 1)}
-                  className="w-12 h-12 rounded-full bg-orange-500 items-center justify-center active:opacity-80"
-                >
-                  <Ionicons name="add" size={24} color="#FFFFFF" />
-                </Pressable>
+            <Card elevated className="py-6">
+              <Text variant="label" className="text-center mb-4">How many bags?</Text>
+              <BagStepper bags={bagCount} onChange={setBagCount} />
+              <View className="flex-row items-center justify-between rounded-xl bg-navy-600 px-4 py-3 mt-5">
+                <Text variant="label">Estimated cost:</Text>
+                <Text className="text-success text-lg font-extrabold">{currency(quote.total)}</Text>
               </View>
             </Card>
             <Card className="mt-3">
@@ -523,7 +521,9 @@ export function ScheduleWizard() {
               <Divider />
               <Row icon="calendar" label="Pickup" value={selectedDate ? shortDate(selectedDate) : "—"} />
               <Divider />
-              <Row icon="bag-handle" label="Bags" value={String(bagCount)} />
+              <Pressable onPress={() => setStep(0)} accessibilityRole="button" accessibilityLabel="Change bag count" className="active:opacity-70">
+                <Row icon="bag-handle" label="Bags" value={`${bagCount} · Change`} />
+              </Pressable>
               <Divider />
               <Row icon="water" label="Wash" value={`${labelOf(DETERGENTS, prefs.detergent)} · ${labelOf(TEMPS, prefs.waterTemp)} · ${labelOf(FOLDS, prefs.fold)}`} />
             </Card>
@@ -555,17 +555,16 @@ export function ScheduleWizard() {
       </ScrollView>
 
       {/* Footer */}
-      {step < 5 && !(step === 0 && adding) ? (
+      {step < 5 && !(step === 1 && adding) ? (
         <View className="px-5 pb-4 pt-3 bg-navy-800 border-t border-navy-500">
           {payError ? <Text className="text-danger text-sm mb-2 text-center">{payError}</Text> : null}
-          {step >= 2 ? (
-            <View className="flex-row items-center justify-between mb-2">
-              <Text variant="caption" className="text-ink-muted">
-                {quote.bags} bag{quote.bags === 1 ? "" : "s"} · {currency(quote.effectivePerBag)}/bag{rush ? " · rush" : ""} · charged after count
-              </Text>
-              <Text variant="body" className="font-bold">Est. {currency(estimated)}</Text>
-            </View>
-          ) : null}
+          {/* Bag count is known from the first step, so the estimate always shows. */}
+          <View className="flex-row items-center justify-between mb-2">
+            <Text variant="caption" className="text-ink-muted">
+              {quote.bags} bag{quote.bags === 1 ? "" : "s"} · {currency(quote.effectivePerBag)}/bag{rush ? " · rush" : ""} · charged after count
+            </Text>
+            <Text variant="body" className="font-bold">Est. {currency(estimated)}</Text>
+          </View>
           {step < 4 ? (
             <Button title="Continue" disabled={!canContinue} onPress={() => setStep((s) => s + 1)} />
           ) : (
