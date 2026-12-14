@@ -6,6 +6,7 @@
 import { supabase } from "@/lib/supabase";
 import { isLive, currentUserId } from "@/lib/live";
 import type { ActivityItem, ActivityStatus } from "@/mock/activity";
+import { RETAIL_PARTNERS } from "@/mock/retail-partners";
 
 // ── Loyalty ────────────────────────────────────────────────
 export async function fetchPoints(): Promise<number | null> {
@@ -29,15 +30,18 @@ const STAGE_TO_STATUS: Record<string, ActivityStatus> = {
   driver_enroute_delivery: "in_progress", delivered: "completed",
 };
 
+// A to-one embed comes back as an object, a to-many as an array; both count.
+const hasRating = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v != null);
+
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 export async function fetchActivity(): Promise<ActivityItem[] | null> {
   if (!(await isLive())) return null;
   const [laundry, retail] = await Promise.all([
-    supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at")
+    supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at, ratings(id)")
       .order("created_at", { ascending: false }).limit(30),
-    supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty)")
+    supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty, product_id, retailer_id)")
       .order("created_at", { ascending: false }).limit(30),
   ]);
   if (laundry.error && retail.error) return null;
@@ -54,18 +58,24 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
       date: fmtDate((o.scheduled_for ?? o.created_at) as string),
       amount,
       status, icon: "shirt",
+      bags, stage: o.stage as string,
+      rated: hasRating(o.ratings),
     });
   }
   for (const r of retail.data ?? []) {
     const st = r.status as string;
     const status: ActivityStatus = st === "delivered" ? "completed" : st === "out_for_delivery" ? "in_progress" : "upcoming";
-    const count = ((r.retail_order_items as { qty: number }[] | null) ?? []).reduce((s, i) => s + i.qty, 0);
+    const rows = (r.retail_order_items as { qty: number; product_id: string; retailer_id: string }[] | null) ?? [];
+    const count = rows.reduce((s, i) => s + i.qty, 0);
+    const stores = [...new Set(rows.map((i) => i.retailer_id))];
     items.push({
-      id: r.id as string, kind: "retail", title: "Marketplace order",
+      id: r.id as string, kind: "retail",
+      title: stores.length === 1 ? (RETAIL_PARTNERS.find((p) => p.id === stores[0])?.name ?? "Marketplace order") : "Marketplace order",
       subtitle: `${count} item${count === 1 ? "" : "s"} · ${st.replace(/_/g, " ")}`,
       date: fmtDate(r.created_at as string),
       amount: (r.subtotal_cents as number) / 100,
       status, icon: "basket",
+      lines: rows.map((i) => ({ productId: i.product_id, retailerId: i.retailer_id, qty: i.qty })),
     });
   }
   return items;

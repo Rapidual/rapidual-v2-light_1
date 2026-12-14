@@ -7,6 +7,8 @@ import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { type ActivityStatus } from "@/mock/activity";
 import { useActivity } from "@/store/activity";
+import { useCart } from "@/store/cart";
+import { canReorder, reorderBags, retailReorder } from "@/lib/reorder";
 
 const TABS: { key: ActivityStatus; label: string }[] = [
   { key: "in_progress", label: "In Progress" },
@@ -33,6 +35,21 @@ export default function Activity() {
   const cancel = useActivity((s) => s.cancel);
   const [status, setStatus] = useState<ActivityStatus>("in_progress");
   const [editing, setEditing] = useState<string | null>(null);
+  const addToCart = useCart((s) => s.add);
+  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
+
+  // Reorder: laundry presets the bag count in the schedule flow; retail puts
+  // the same items back in the cart (skipping anything no longer sold).
+  const reorder = (a: (typeof items)[number]) => {
+    if (a.kind === "laundry") {
+      router.push({ pathname: "/schedule", params: { bags: String(reorderBags(a)) } });
+      return;
+    }
+    const { add, skipped } = retailReorder(a);
+    for (const [id, qty] of Object.entries(add)) for (let i = 0; i < qty; i++) addToCart(id);
+    if (skipped > 0) setNote({ id: a.id, text: `${skipped} item${skipped === 1 ? "" : "s"} couldn't be added because ${skipped === 1 ? "it's" : "they're"} not available right now.` });
+    router.push("/cart");
+  };
 
   const list = useMemo(() => items.filter((a) => a.status === status), [items, status]);
 
@@ -92,18 +109,26 @@ export default function Activity() {
 
                 {a.status === "completed" && a.kind === "laundry" ? (
                   <>
-                    <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}?bags=3`)} />
-                    <Chip icon="star" label="Rate" tone="orange" onPress={() => router.push(`/rate/${a.id}`)} />
+                    <Chip icon="refresh" label="Reorder" tone="orange" onPress={() => reorder(a)} />
+                    {a.rated ? (
+                      <Chip icon="star" label="Rated" onPress={() => {}} />
+                    ) : (
+                      <Chip icon="star-outline" label="Rate" tone="orange" onPress={() => router.push(`/rate/${a.id}`)} />
+                    )}
+                    <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}?bags=${reorderBags(a)}`)} />
                     <Chip icon="alert-circle" label="Issue" onPress={() => router.push(`/report/${a.id}`)} />
                   </>
                 ) : null}
                 {a.status === "completed" && a.kind === "retail" ? (
                   <>
+                    {canReorder(a) ? <Chip icon="refresh" label="Reorder" tone="orange" onPress={() => reorder(a)} /> : null}
                     <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}?bags=1`)} />
                     <Chip icon="alert-circle" label="Issue" onPress={() => router.push(`/report/${a.id}`)} />
                   </>
                 ) : null}
               </View>
+
+              {note?.id === a.id ? <Text variant="caption" className="mt-2 text-ink-muted">{note.text}</Text> : null}
 
               {editing === a.id ? (
                 <View className="flex-row flex-wrap gap-2 mt-3">
