@@ -10,6 +10,8 @@ import { useActivity } from "@/store/activity";
 import { useCart } from "@/store/cart";
 import { canReorder, reorderBags, retailReorder } from "@/lib/reorder";
 import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
+import { SafetySection } from "@/components/activity/SafetySection";
+import type { OrderStage } from "@rapidual/shared";
 import { PersonalSuggestions } from "@/components/PersonalSuggestions";
 import { buildSuggestions, suggestionStats, type SuggestionAction } from "@/lib/suggestions";
 import { useRecurring } from "@/store/recurring";
@@ -168,6 +170,10 @@ export default function Activity() {
       <View className="mt-2">
         <PersonalSuggestions suggestions={suggestions} stats={suggestionStats(items)} onAction={onSuggestion} />
       </View>
+
+      <SafetySection
+        order={liveItem ? { id: liveItem.id, stage: (liveItem.stage as OrderStage) ?? "washing", bags: liveItem.bags ?? 1 } : null}
+      />
     </Screen>
   );
 }
