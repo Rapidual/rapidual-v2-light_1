@@ -1,30 +1,64 @@
+import { useEffect, useState } from "react";
 import { View } from "react-native";
-import Svg, { Line, Path, Circle } from "react-native-svg";
-import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "@rapidual/ui";
+import * as Location from "expo-location";
+import Mapbox, { Camera, MapView } from "@rnmapbox/maps";
+import { space } from "@rapidual/ui";
+import { env } from "@/lib/env";
+import { MAP_STYLE_URL } from "@/theme/tokens";
 
-/** Stylized map strip. The pin uses a saved address when one exists. */
-export function HomeMap({ lat, lng }: { lat: number | null; lng: number | null }) {
-  const { colors } = useTheme();
-  const x = lat == null || lng == null ? 180 : 80 + ((lng + 118) / 0.5) * 220;
-  const y = lat == null || lng == null ? 90 : 30 + ((33.85 - lat) / 0.45) * 140;
-  const pinX = Math.min(300, Math.max(60, x));
-  const pinY = Math.min(150, Math.max(40, y));
+/** Newport Beach, CA. Used until a one-time location read succeeds. Not stored or sent. */
+const NEWPORT = { lat: 33.6189, lng: -117.9298 };
+const MAP_HEIGHT = space[14] + space[14] + space[2];
+
+/**
+ * Compact Mapbox map. Centers on the device when permission is already granted
+ * or still undetermined (one prompt). Denied, missing, or failed reads stay on Newport Beach.
+ */
+export function HomeMap() {
+  const [center, setCenter] = useState(NEWPORT);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        if (typeof Location.getForegroundPermissionsAsync !== "function") return;
+        let perm = await Location.getForegroundPermissionsAsync();
+        if (!perm.granted && perm.status === "undetermined" && typeof Location.requestForegroundPermissionsAsync === "function") {
+          perm = await Location.requestForegroundPermissionsAsync();
+        }
+        if (!perm.granted || !live || typeof Location.getCurrentPositionAsync !== "function") return;
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        if (!live) return;
+        setCenter({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      } catch {
+        // Keep Newport Beach.
+      }
+    })();
+    return () => { live = false; };
+  }, []);
+
+  if (env.mapboxToken && typeof Mapbox?.setAccessToken === "function") {
+    Mapbox.setAccessToken(env.mapboxToken);
+  }
+  if (!env.mapboxToken || typeof MapView !== "function" || typeof Camera !== "function") {
+    return <View style={{ height: MAP_HEIGHT }} />;
+  }
+
   return (
-    <View className="absolute left-0 right-0 top-0 bg-surface-2" style={{ height: 280 }} accessibilityElementsHidden>
-      <Svg width="100%" height="100%" viewBox="0 0 360 220">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <Line key={`v${i}`} x1={i * 48} y1={0} x2={i * 48 + 20} y2={220} stroke={colors.line} strokeWidth={8} />
-        ))}
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Line key={`h${i}`} x1={0} y1={30 + i * 42} x2={360} y2={46 + i * 42} stroke={colors.surface} strokeWidth={6} />
-        ))}
-        <Path d={`M40 180 H${pinX - 8} V${pinY + 18}`} stroke={colors.primary} strokeWidth={4} fill="none" />
-        <Circle cx={pinX} cy={pinY} r={16} fill={colors.primary} />
-      </Svg>
-      <View style={{ position: "absolute", left: `${(pinX / 360) * 100}%`, top: pinY - 8, marginLeft: -8 }} pointerEvents="none">
-        <Ionicons name="home" size={14} color={colors.onPrimary} />
-      </View>
+    <View style={{ height: MAP_HEIGHT }} accessibilityElementsHidden>
+      <MapView
+        style={{ flex: 1 }}
+        styleURL={MAP_STYLE_URL}
+        scrollEnabled={false}
+        zoomEnabled={false}
+        rotateEnabled={false}
+        pitchEnabled={false}
+        scaleBarEnabled={false}
+        logoEnabled={false}
+        attributionEnabled={false}
+      >
+        <Camera centerCoordinate={[center.lng, center.lat]} zoomLevel={12} animationDuration={0} />
+      </MapView>
     </View>
   );
 }

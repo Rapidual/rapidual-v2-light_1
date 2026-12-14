@@ -1,13 +1,14 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Card, Text } from "@rapidual/ui";
+import { Card, Text, space } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
+import { SectionHeader } from "@/components/home/SectionHeader";
 import type { Suggestion, SuggestionAction, SuggestionStats } from "@/lib/suggestions";
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <View className="flex-1 items-center">
-      <Text className="text-ink font-extrabold text-lg">{value}</Text>
+      <Text variant="headline">{value}</Text>
       <Text variant="caption">{label}</Text>
     </View>
   );
@@ -18,45 +19,53 @@ export function PersonalSuggestions({
   suggestions,
   stats,
   onAction,
+  showStats = true,
 }: {
   suggestions: Suggestion[];
   stats: SuggestionStats;
   onAction: (a: SuggestionAction) => void;
+  /** False while the figures still come from the mock activity seed. */
+  showStats?: boolean;
 }) {
-  if (suggestions.length === 0 && stats.orders === 0) return null;
+  if (suggestions.length === 0 && (!showStats || stats.orders === 0)) return null;
   return (
     <View>
-      <View className="flex-row items-center mb-3">
-        <Ionicons name="sparkles" size={18} color={colors.orange} />
-        <Text variant="heading" className="text-base ml-2">Personalized for You</Text>
-      </View>
+      <SectionHeader title="Personalized for You" icon="sparkles" />
       {suggestions.map((s) => (
-        <Card key={s.id} className="mb-2.5">
-          <View className="flex-row items-start">
-            <View className="w-10 h-10 rounded-xl bg-orange-500/15 items-center justify-center">
+        <Card key={s.id} style={{ marginBottom: space[2] }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+            <View className="rounded-xl bg-orange-500/15 items-center justify-center" style={{ width: space[10], height: space[10] }}>
               <Ionicons name={s.icon} size={18} color={colors.orange} />
             </View>
-            <View className="flex-1 ml-3">
-              <View className="flex-row items-center">
-                <Text variant="heading" className="text-sm flex-1">{s.title}</Text>
+            <View style={{ flex: 1, marginLeft: space[3] }}>
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Text variant="headline" style={{ flex: 1 }}>{s.title}</Text>
                 {typeof s.match === "number" ? (
-                  <Text className="text-success text-xs font-bold">{s.match}% match</Text>
+                  <Text variant="caption" style={{ color: colors.success }}>{s.match}% match</Text>
                 ) : null}
               </View>
-              <Text variant="caption" className="mt-0.5">{s.reason}</Text>
-              {s.detail ? <Text className="text-success text-xs font-semibold mt-0.5">{s.detail}</Text> : null}
-              <Pressable onPress={() => onAction(s.action)} accessibilityRole="button" className="self-start mt-2 rounded-full bg-navy-600 border border-navy-500 px-3 py-1.5 active:opacity-80">
-                <Text className="text-orange-400 text-xs font-bold">{s.cta}</Text>
+              <Text variant="caption" style={{ marginTop: space[1] }}>{s.reason}</Text>
+              {s.detail ? <Text variant="caption" style={{ color: colors.success, marginTop: space[1] }}>{s.detail}</Text> : null}
+              <Pressable
+                onPress={() => onAction(s.action)}
+                accessibilityRole="button"
+                accessibilityLabel={s.cta}
+                className="self-start rounded-full bg-navy-600 border border-navy-500 active:opacity-80"
+                style={{ marginTop: space[2], paddingHorizontal: space[3], paddingVertical: space[2] }}
+              >
+                <Text variant="caption" style={{ color: colors.primary }}>{s.cta}</Text>
               </Pressable>
             </View>
           </View>
         </Card>
       ))}
-      <Card className="flex-row py-3">
-        <Stat value={String(stats.orders)} label="Orders" />
-        <Stat value={stats.avgBags == null ? "–" : String(stats.avgBags)} label="Avg Bags" />
-        <Stat value={String(stats.retailers)} label="Retailers" />
-      </Card>
+      {showStats ? (
+        <Card className="flex-row" style={{ paddingVertical: space[3] }}>
+          <Stat value={String(stats.orders)} label="Orders" />
+          <Stat value={stats.avgBags == null ? "–" : String(stats.avgBags)} label="Avg Bags" />
+          <Stat value={String(stats.retailers)} label="Retailers" />
+        </Card>
+      ) : null}
     </View>
   );
 }

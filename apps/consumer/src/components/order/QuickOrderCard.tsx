@@ -27,7 +27,7 @@ export function QuickOrderCard({
   const showSuggestion = !!suggestedBags && suggestedBags > 0 && suggestedBags !== bags;
 
   return (
-    <Card elevated className="mx-5 mt-4">
+    <Card elevated>
       <View className="items-center rounded-2xl bg-orange-500/10 py-3">
         <Ionicons name="shirt" size={22} color={colors.orange} />
         <Text className="text-orange-400 font-semibold mt-1">Laundry</Text>

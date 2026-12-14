@@ -1,10 +1,34 @@
 import { View, Pressable, Image, type StyleProp, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Card, Text } from "@rapidual/ui";
+import { Card, Text, space } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 import { RETAIL_PARTNERS, type RetailPartner } from "@/mock/retail-partners";
 import { RETAILER_LOGOS, HOME_LINK_ORDER } from "@/mock/retailer-logos";
 import { useRetail } from "@/store/retail";
+import { SectionHeader } from "@/components/home/SectionHeader";
+
+const TILE_LABEL: Record<string, string> = {
+  homedepot: "Home Depot",
+  ulta: "ULTA",
+  bedbathbeyond: "Bed Bath",
+};
+
+export function retailTileLabel(partner: RetailPartner): string {
+  return TILE_LABEL[partner.id] ?? partner.name;
+}
+
+/** Logo image, or the ULTA wordmark when no asset exists. */
+export function RetailMark({ partner }: { partner: RetailPartner }) {
+  const logo = RETAILER_LOGOS[partner.id];
+  if (logo) {
+    return <Image source={logo} resizeMode="contain" style={{ width: "100%", height: "100%" }} accessibilityIgnoresInvertColors />;
+  }
+  return (
+    <Text variant="caption" style={{ color: partner.accent }}>
+      {partner.id === "ulta" ? "ULTA" : partner.short}
+    </Text>
+  );
+}
 
 const HOME_PARTNERS: RetailPartner[] = HOME_LINK_ORDER.map((id) => RETAIL_PARTNERS.find((p) => p.id === id)).filter(
   (p): p is RetailPartner => !!p,
@@ -17,7 +41,6 @@ export function RetailLogoTile({
   onPress,
   style,
 }: { partner: RetailPartner; linked: boolean; onPress: () => void; style?: StyleProp<ViewStyle> }) {
-  const logo = RETAILER_LOGOS[partner.id];
   const soon = !partner.available;
   return (
     <Pressable
@@ -33,19 +56,15 @@ export function RetailLogoTile({
         className="w-full aspect-square rounded-2xl bg-white items-center justify-center p-1.5"
         style={{ borderWidth: linked ? 2 : 1, borderColor: linked ? colors.success : `${partner.accent}55`, opacity: soon ? 0.55 : 1 }}
       >
-        {logo ? (
-          <Image source={logo} resizeMode="contain" style={{ width: "100%", height: "100%" }} accessibilityIgnoresInvertColors />
-        ) : (
-          <Text className="font-extrabold text-base" style={{ color: partner.accent }}>{partner.short}</Text>
-        )}
+        <RetailMark partner={partner} />
         {linked ? (
           <View className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-success items-center justify-center">
             <Ionicons name="checkmark" size={12} color="#FFFFFF" />
           </View>
         ) : null}
       </View>
-      <Text variant="caption" className="mt-1 text-center text-[11px]" numberOfLines={1}>
-        {soon ? "Soon" : partner.name}
+      <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit style={{ marginTop: space[1], textAlign: "center" }}>
+        {soon ? "Soon" : retailTileLabel(partner)}
       </Text>
     </Pressable>
   );
@@ -71,12 +90,14 @@ export function RetailLinkCard({
 
   return (
     <Card>
-      <View className="flex-row items-center justify-between">
-        <Text variant="heading" className="text-base">Link Your Retail Accounts</Text>
-        <Pressable onPress={onSeeAll} hitSlop={8} accessibilityRole="link">
-          <Text variant="label" className="text-orange-400 font-bold">See all</Text>
-        </Pressable>
-      </View>
+      <SectionHeader
+        title="Link Your Retail Accounts"
+        trailing={
+          <Pressable onPress={onSeeAll} hitSlop={8} accessibilityRole="link" accessibilityLabel="See all">
+            <Text variant="label" style={{ color: colors.primary }}>See all</Text>
+          </Pressable>
+        }
+      />
       <Text className="text-success font-semibold mt-1">For Rapid Free Delivery</Text>
       <View className="h-px bg-navy-500 my-3" />
       <Text variant="label" className="mb-3">Available in your area now!</Text>

@@ -10,11 +10,12 @@ describe("Link Your Retail Accounts card (original web app)", () => {
   });
 
   it("uses the original's companies, each with an official logo", () => {
-    expect([...HOME_LINK_ORDER]).toEqual(["walmart", "target", "costco", "homedepot", "bestbuy", "kohls", "bedbathbeyond"]);
+    expect([...HOME_LINK_ORDER]).toEqual(["walmart", "target", "ulta", "costco", "homedepot", "bestbuy", "kohls", "bedbathbeyond"]);
     for (const id of HOME_LINK_ORDER) {
-      expect(RETAILER_LOGOS[id]).toBeTruthy();
       expect(RETAIL_PARTNERS.some((p) => p.id === id)).toBe(true);
+      if (id !== "ulta") expect(RETAILER_LOGOS[id]).toBeTruthy();
     }
+    expect(RETAILER_LOGOS.ulta).toBeUndefined();
   });
 
   it("shows the original's heading and lines", async () => {
@@ -32,7 +33,9 @@ describe("Link Your Retail Accounts card (original web app)", () => {
     await fireEvent.press(view.getByLabelText("Target, linked"));
     await fireEvent.press(view.getByLabelText("The Home Depot, not linked"));
     await fireEvent.press(view.getByLabelText("Kohl's, not linked"));
-    expect(onOpenStore.mock.calls.map((c) => c[0])).toEqual(["target", "homedepot", "kohls"]);
+    await fireEvent.press(view.getByLabelText("Walmart, not linked"));
+    await fireEvent.press(view.getByLabelText("Ulta Beauty, not linked"));
+    expect(onOpenStore.mock.calls.map((c) => c[0])).toEqual(["target", "homedepot", "kohls", "walmart", "ulta"]);
     expect(onOpenMarketplace).not.toHaveBeenCalled();
     // Opening a store doesn't change what's linked.
     expect(view.getByText("1 account linked. Tap a store to shop it.")).toBeOnTheScreen();
@@ -50,10 +53,10 @@ describe("Link Your Retail Accounts card (original web app)", () => {
     const onOpenStore = jest.fn();
     const onOpenMarketplace = jest.fn();
     const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={onOpenStore} onOpenMarketplace={onOpenMarketplace} />);
-    for (const label of ["Walmart", "Costco", "Best Buy", "Bed Bath & Beyond"]) {
+    for (const label of ["Costco", "Best Buy", "Bed Bath & Beyond"]) {
       await fireEvent.press(view.getByLabelText(`${label}, coming soon`));
     }
-    expect(onOpenMarketplace).toHaveBeenCalledTimes(4);
+    expect(onOpenMarketplace).toHaveBeenCalledTimes(3);
     expect(onOpenStore).not.toHaveBeenCalled();
     expect(useRetail.getState().linked.walmart).toBe(false);
   });

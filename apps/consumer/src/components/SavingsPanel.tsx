@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { View, Pressable, TextInput } from "react-native";
+import { View, Pressable, TextInput, Modal } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, Card } from "@rapidual/ui";
+import { Text, Card, space } from "@rapidual/ui";
 import { currency, savingsFor, orderValue, SAVINGS_EXPLAINERS } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 
@@ -10,6 +10,33 @@ type MetricKey = "water" | "energy" | "co2" | "time" | "value";
 // "How we calculate" text comes from the same constants file as the numbers,
 // so the explanation can never drift from what the card shows.
 const EXPLAIN: Record<MetricKey, string> = SAVINGS_EXPLAINERS;
+
+function InfoTip({ label, lines }: { label: string; lines: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={() => setOpen(true)}
+        hitSlop={space[2]}
+      >
+        <Ionicons name="information-circle-outline" size={18} color="#FFFFFF" />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable accessibilityLabel="Dismiss" onPress={() => setOpen(false)} style={{ flex: 1, justifyContent: "center", padding: space[5], backgroundColor: "rgba(0,0,0,0.4)" }}>
+          <Pressable accessibilityRole="text" onPress={() => undefined}>
+            <View style={{ backgroundColor: "#17181C", borderRadius: space[4], padding: space[4] }}>
+              {lines.map((line) => (
+                <Text key={line} variant="caption" style={{ color: "#FFFFFF", textAlign: "center", marginTop: space[1] }}>{line}</Text>
+              ))}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
+  );
+}
 
 export interface SavingsPanelProps {
   bagCount: number;
@@ -69,29 +96,39 @@ export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number
       </View>
 
       {open ? (
-        <View className="rounded-xl bg-navy-700 border border-navy-600/60 p-3 -mt-1 mb-2">
-          <Text variant="caption" className="leading-5">{EXPLAIN[open]}</Text>
+        <View className="rounded-xl bg-navy-700 border border-navy-600/60" style={{ padding: space[3], marginBottom: space[2] }}>
+          <Text variant="caption">{EXPLAIN[open]}</Text>
         </View>
-      ) : (
-        <Text variant="caption" className="text-center mb-1">💡 Tap any card to learn how we calculate savings</Text>
-      )}
+      ) : null}
 
-      <Pressable onPress={() => setOpen((o) => (o === "value" ? null : "value"))} className="flex-row gap-3 mt-2">
-        <View className="flex-1 rounded-2xl p-4 items-center" style={{ backgroundColor: "#10B981" }}>
-          <Text className="text-white/90 font-semibold text-center">Total Cost Savings</Text>
-          <Text className="text-white text-3xl font-extrabold mt-1">{currency(savings)}</Text>
-          <Text className="text-white/85 text-xs text-center mt-1">your utility, environmental &amp; time value</Text>
-          <Text className="text-white/85 text-[11px] text-center mt-1">{currency(cash)} is water and power you don't pay for</Text>
+      <View style={{ flexDirection: "row", gap: space[3], marginTop: space[2] }}>
+        <View className="flex-1 rounded-2xl items-center" style={{ backgroundColor: "#10B981", padding: space[4] }}>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text className="text-white/90 font-semibold text-center" style={{ flex: 1 }}>Total Cost Savings</Text>
+            <InfoTip
+              label="How we calculate Total Cost Savings"
+              lines={[
+                "your utility, environmental & time value",
+                `${currency(cash)} is water and power you don't pay for`,
+              ]}
+            />
+          </View>
+          <Text className="text-white text-3xl font-extrabold" style={{ marginTop: space[1] }}>{currency(savings)}</Text>
         </View>
-        <View className="flex-1 rounded-2xl p-4 items-center" style={{ backgroundColor: "#3B82F6" }}>
-          <Text className="text-white/90 font-semibold text-center">Real Order Price</Text>
-          <Text className="text-white text-3xl font-extrabold mt-1">{currency(realPrice)}</Text>
-          <Text className="text-white/85 text-xs text-center mt-1">after your utility, environmental &amp; time value</Text>
-          {realPrice < 0 ? (
-            <Text className="text-white/85 text-[11px] text-center mt-1">below zero: what you get back is worth more than the bags</Text>
-          ) : null}
+        <View className="flex-1 rounded-2xl items-center" style={{ backgroundColor: "#3B82F6", padding: space[4] }}>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text className="text-white/90 font-semibold text-center" style={{ flex: 1 }}>Real Order Price</Text>
+            <InfoTip
+              label="How we calculate Real Order Price"
+              lines={[
+                "after your utility, environmental & time value",
+                ...(realPrice < 0 ? ["below zero: what you get back is worth more than the bags"] : []),
+              ]}
+            />
+          </View>
+          <Text className="text-white text-3xl font-extrabold" style={{ marginTop: space[1] }}>{currency(realPrice)}</Text>
         </View>
-      </Pressable>
+      </View>
       {footer}
     </View>
   );
