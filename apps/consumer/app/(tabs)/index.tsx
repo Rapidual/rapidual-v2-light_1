@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import { Text, Card } from "@rapidual/ui";
-import { currency, predictPickup, bagTierPrice, pickupQuote, quoteLaundryCharge } from "@rapidual/utils";
+import { currency, predictPickup, bagTierPrice, quoteLaundryCharge } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { RETAIL_PARTNERS } from "@/mock/retail-partners";
@@ -14,12 +14,18 @@ import { useNotifications } from "@/store/notifications";
 import { useActivity } from "@/store/activity";
 import { PICKUP_HISTORY } from "@/mock/history";
 import { fetchPickupHistory } from "@/data/repo";
+import { fetchAddresses } from "@/lib/addresses";
+import { toHomeAddress, type HomeAddressView } from "@/lib/homeAddress";
+import { applicablePromo, scheduleRouteParams } from "@/lib/scheduleParams";
 import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
 import { SavingsCard } from "@/components/SavingsPanel";
 import { PromoCodeEntry } from "@/components/PromoCodeEntry";
 import { PersonalSuggestions } from "@/components/PersonalSuggestions";
 import { buildSuggestions, suggestionStats, type SuggestionAction } from "@/lib/suggestions";
 import { RetailLinkCard } from "@/components/retail/RetailLinkCard";
+import { ChargeAttention } from "@/components/PaymentNeeded";
+import { useChargeAttention } from "@/hooks/useChargeAttention";
+import { HomeMap } from "@/components/home/HomeMap";
 
 /** Service categories — the DoorDash-style icon row. */
 const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [
@@ -58,19 +64,58 @@ export default function Home() {
   const [bags, setBags] = useState(1);
   // Promo entered under Real Order Price rides along into the schedule flow.
   const [promo, setPromo] = useState<string | null>(null);
-  const charge = quoteLaundryCharge(bags, promo);
+  const shownPromo = applicablePromo(promo, bags);
+  const charge = quoteLaundryCharge(bags, shownPromo);
   const suggestions = buildSuggestions({ history, items: activity, recurringActive });
   const onSuggestion = (a: SuggestionAction) => {
     if (a.kind === "bags") setBags(a.bags);
-    else if (a.kind === "promo") setPromo(a.code);
-    else if (a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
+    else if (a.kind === "promo") setPromo(applicablePromo(a.code, bags));
+    else if (a.kind === "schedule") router.push({ pathname: "/schedule", params: scheduleRouteParams(a.bags, null) });
     else if (a.kind === "store") router.push(`/retailer/${a.retailerId}`);
     else router.push("/recurring");
   };
   const orderNow = () =>
-    router.push({ pathname: "/schedule", params: promo ? { bags: String(bags), promo } : { bags: String(bags) } });
+    router.push({ pathname: "/schedule", params: scheduleRouteParams(bags, shownPromo) });
 
-  const home = { label: "Home" }; // MOCK_ADDRESSES was removed on the launch branch
+  const [homeAddress, setHomeAddress] = useState<HomeAddressView>({ status: "loading" });
+  const loadAddress = () => {
+    setHomeAddress({ status: "loading" });
+    void fetchAddresses().then((rows) => setHomeAddress(toHomeAddress(rows)));
+  };
+  useEffect(() => {
+    let live = true;
+    void fetchAddresses().then((rows) => {
+      if (live) setHomeAddress(toHomeAddress(rows));
+    });
+    return () => { live = false; };
+  }, []);
+  const attention = useChargeAttention();
+  const attentionVisible = attention.load !== "ready" || Boolean(attention.charge || attention.toast || attention.notice);
+  const addressLabel = homeAddress.status === "ready"
+    ? homeAddress.label
+    : homeAddress.status === "empty"
+      ? "Add address"
+      : null;
+  const addressA11y = homeAddress.status === "loading"
+    ? "Loading pickup address"
+    : homeAddress.status === "error"
+      ? "Couldn't load your address"
+      : homeAddress.status === "empty"
+        ? "Add address"
+        : `Pickup at ${homeAddress.label}`;
+  const onAddressPress = () => {
+    if (homeAddress.status === "loading") return;
+    if (homeAddress.status === "error") {
+      loadAddress();
+      return;
+    }
+    if (homeAddress.status === "empty") {
+      router.push("/address/search");
+      return;
+    }
+    orderNow();
+  };
+
   const pilotPartners = RETAIL_PARTNERS.filter((p) => p.available);
 
   return (
@@ -78,9 +123,15 @@ export default function Home() {
       <ScrollView className="flex-1" contentContainerClassName="pb-28" showsVerticalScrollIndicator={false}>
         {/* ── Deliver-to pill + bell (the Uber Eats header) ── */}
         <View className="flex-row items-center justify-between px-5 pt-2 pb-3">
-          <Pressable onPress={() => router.push("/schedule")} className="flex-row items-center active:opacity-70">
+          <Pressable
+            onPress={onAddressPress}
+            accessibilityRole="button"
+            accessibilityLabel={addressA11y}
+            testID="home-address"
+            className="flex-row items-center active:opacity-70"
+          >
             <Text variant="caption" className="text-ink-muted mr-1">Pickup at</Text>
-            <Text variant="body" className="font-bold">{home.label}</Text>
+            {addressLabel ? <Text variant="body" className="font-bold">{addressLabel}</Text> : null}
             <Ionicons name="chevron-down" size={16} color={colors.ink} style={{ marginLeft: 2 }} />
           </Pressable>
           <Pressable
@@ -123,6 +174,33 @@ export default function Home() {
           <Text variant="title" className="text-[26px]">{greeting()}, {firstName}</Text>
         </View>
 
+        {attentionVisible ? (
+          <ChargeAttention
+            className="mx-5 mt-4"
+            load={attention.load}
+            charge={attention.charge}
+            busy={attention.busy}
+            message={attention.message}
+            toast={attention.toast}
+            notice={attention.notice}
+            onVerify={() => void attention.onVerify()}
+            onUpdateCard={() => void attention.onUpdateCard()}
+            onRetry={() => void attention.refresh()}
+          />
+        ) : null}
+
+        <Pressable
+          onPress={orderNow}
+          accessibilityRole="button"
+          accessibilityLabel="Map, book a pickup"
+          testID="home-map"
+          className="mx-5 mt-4 active:opacity-90"
+        >
+          <View className="rounded-2xl bg-navy-700 border border-navy-500 overflow-hidden" style={{ height: 168 }}>
+            <HomeMap lat={homeAddress.status === "ready" ? homeAddress.lat : null} lng={homeAddress.status === "ready" ? homeAddress.lng : null} />
+          </View>
+        </Pressable>
+
         {/* ── Quick laundry order (from the original web app) ── */}
         <QuickOrderCard
           bags={bags}
@@ -136,7 +214,7 @@ export default function Home() {
           <SavingsCard
             bagCount={bags}
             orderTotal={charge.amountCents / 100}
-            footer={<PromoCodeEntry applied={promo} discount={charge.discountCents / 100} onApply={setPromo} />}
+            footer={<PromoCodeEntry applied={shownPromo} discount={charge.discountCents / 100} onApply={setPromo} />}
           />
         </View>
 
