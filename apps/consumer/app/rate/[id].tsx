@@ -5,6 +5,7 @@ import { Screen, Text, Card, Button } from "@rapidual/ui";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { useLoyalty } from "@/store/loyalty";
+import { useActivity } from "@/store/activity";
 import { submitRating } from "@/data/repo";
 import { presentTipPayment } from "@/lib/payments";
 
@@ -24,6 +25,7 @@ export default function RateOrder() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const earn = useLoyalty((s) => s.earn);
+  const markRated = useActivity((s) => s.markRated);
   const [driver, setDriver] = useState(0);
   const [experience, setExperience] = useState(0);
   const [comments, setComments] = useState("");
@@ -47,6 +49,7 @@ export default function RateOrder() {
     void submitRating(String(id), { driver, timeliness: experience || driver, quality: experience || driver, tipCents: tip * 100, comments });
     earn(50, "review");
     setBusy(false);
+    markRated(String(id));
     setDone(true);
     setTimeout(() => router.back(), 1100);
   };

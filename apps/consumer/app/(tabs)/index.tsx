@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import { Text, Card } from "@rapidual/ui";
-import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
+import { currency, predictPickup, bagTierPrice, pickupQuote, quoteLaundryCharge } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { MOCK_ADDRESSES } from "@/mock/addresses";
@@ -15,6 +15,12 @@ import { useNotifications } from "@/store/notifications";
 import { useActivity } from "@/store/activity";
 import { PICKUP_HISTORY } from "@/mock/history";
 import { fetchPickupHistory } from "@/data/repo";
+import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
+import { SavingsCard } from "@/components/SavingsPanel";
+import { PromoCodeEntry } from "@/components/PromoCodeEntry";
+import { PersonalSuggestions } from "@/components/PersonalSuggestions";
+import { buildSuggestions, suggestionStats, type SuggestionAction } from "@/lib/suggestions";
+import { RetailLinkCard } from "@/components/retail/RetailLinkCard";
 
 /** Service categories — the DoorDash-style icon row. */
 const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [
@@ -48,12 +54,29 @@ export default function Home() {
   useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
   const pred = predictPickup(history);
 
+  // Bag count picked right on Home (the original web app's flow). Order Now
+  // carries it into the schedule flow, which skips straight to address.
+  const [bags, setBags] = useState(1);
+  // Promo entered under Real Order Price rides along into the schedule flow.
+  const [promo, setPromo] = useState<string | null>(null);
+  const charge = quoteLaundryCharge(bags, false, promo);
+  const suggestions = buildSuggestions({ history, items: activity, recurringActive });
+  const onSuggestion = (a: SuggestionAction) => {
+    if (a.kind === "bags") setBags(a.bags);
+    else if (a.kind === "promo") setPromo(a.code);
+    else if (a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
+    else if (a.kind === "store") router.push(`/retailer/${a.retailerId}`);
+    else router.push("/recurring");
+  };
+  const orderNow = () =>
+    router.push({ pathname: "/schedule", params: promo ? { bags: String(bags), promo } : { bags: String(bags) } });
+
   const home = MOCK_ADDRESSES[0]!;
   const pilotPartners = RETAIL_PARTNERS.filter((p) => p.available);
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <ScrollView className="flex-1" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
+      <ScrollView className="flex-1" contentContainerClassName="pb-28" showsVerticalScrollIndicator={false}>
         {/* ── Deliver-to pill + bell (the Uber Eats header) ── */}
         <View className="flex-row items-center justify-between px-5 pt-2 pb-3">
           <Pressable onPress={() => router.push("/schedule")} className="flex-row items-center active:opacity-70">
@@ -101,6 +124,32 @@ export default function Home() {
           <Text variant="title" className="text-[26px]">{greeting()}, {firstName}</Text>
         </View>
 
+        {/* ── Quick laundry order (from the original web app) ── */}
+        <QuickOrderCard
+          bags={bags}
+          onBagsChange={setBags}
+          suggestedBags={pred?.typicalBags ?? null}
+          onOrder={orderNow}
+        />
+
+        {/* ── Environmental & cost savings (from the original web app) ── */}
+        <View className="mx-5 mt-4">
+          <SavingsCard
+            bagCount={bags}
+            orderTotal={charge.amountCents / 100}
+            footer={<PromoCodeEntry applied={promo} discount={charge.discountCents / 100} onApply={setPromo} />}
+          />
+        </View>
+
+        {/* ── Link retail accounts (from the original web app) ── */}
+        <View className="mx-5 mt-4">
+          <RetailLinkCard
+            onSeeAll={() => router.push("/link-accounts")}
+            onOpenStore={(id) => router.push(`/retailer/${id}`)}
+            onOpenMarketplace={() => router.push("/marketplace")}
+          />
+        </View>
+
         {/* ── In-flight order banner ── */}
         {inFlight ? (
           <Pressable onPress={() => router.push(inFlight.kind === "laundry" ? "/track" : "/activity")} className="mx-5 mt-4 active:opacity-90">
@@ -141,6 +190,11 @@ export default function Home() {
             </View>
           </Card>
         </Pressable>
+
+        {/* ── Personalized for You (original web app) ── */}
+        <View className="mx-5 mt-5">
+          <PersonalSuggestions suggestions={suggestions} stats={suggestionStats(activity)} onAction={onSuggestion} />
+        </View>
 
         {/* ── Promo rail ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5 gap-3 mt-5">
@@ -218,6 +272,7 @@ export default function Home() {
           </View>
         </Pressable>
       </ScrollView>
+      <OrderNowBar bags={bags} onOrder={orderNow} total={charge.amountCents / 100} />
     </SafeAreaView>
   );
 }
