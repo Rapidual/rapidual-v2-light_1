@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card } from "@rapidual/ui";
@@ -10,6 +10,11 @@ import { useActivity } from "@/store/activity";
 import { useCart } from "@/store/cart";
 import { canReorder, reorderBags, retailReorder } from "@/lib/reorder";
 import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
+import { PersonalSuggestions } from "@/components/PersonalSuggestions";
+import { buildSuggestions, suggestionStats, type SuggestionAction } from "@/lib/suggestions";
+import { useRecurring } from "@/store/recurring";
+import { fetchPickupHistory } from "@/data/repo";
+import { PICKUP_HISTORY } from "@/mock/history";
 
 const TABS: { key: ActivityStatus; label: string }[] = [
   { key: "in_progress", label: "In Progress" },
@@ -50,6 +55,17 @@ export default function Activity() {
     for (const [id, qty] of Object.entries(add)) for (let i = 0; i < qty; i++) addToCart(id);
     if (skipped > 0) setNote({ id: a.id, text: `${skipped} item${skipped === 1 ? "" : "s"} couldn't be added because ${skipped === 1 ? "it's" : "they're"} not available right now.` });
     router.push("/cart");
+  };
+
+  const recurringActive = useRecurring((s) => s.active);
+  const [history, setHistory] = useState(PICKUP_HISTORY);
+  useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
+  const suggestions = useMemo(() => buildSuggestions({ history, items, recurringActive }), [history, items, recurringActive]);
+  const onSuggestion = (a: SuggestionAction) => {
+    if (a.kind === "bags" || a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
+    else if (a.kind === "promo") router.push({ pathname: "/schedule", params: { bags: "1", promo: a.code } });
+    else if (a.kind === "store") router.push(`/retailer/${a.retailerId}`);
+    else router.push("/recurring");
   };
 
   const list = useMemo(() => items.filter((a) => a.status === status), [items, status]);
@@ -147,6 +163,10 @@ export default function Activity() {
             </Card>
           ))
         )}
+      </View>
+
+      <View className="mt-2">
+        <PersonalSuggestions suggestions={suggestions} stats={suggestionStats(items)} onAction={onSuggestion} />
       </View>
     </Screen>
   );

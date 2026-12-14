@@ -18,6 +18,8 @@ import { fetchPickupHistory } from "@/data/repo";
 import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
 import { SavingsCard } from "@/components/SavingsPanel";
 import { PromoCodeEntry } from "@/components/PromoCodeEntry";
+import { PersonalSuggestions } from "@/components/PersonalSuggestions";
+import { buildSuggestions, suggestionStats, type SuggestionAction } from "@/lib/suggestions";
 import { RetailLinkCard } from "@/components/retail/RetailLinkCard";
 
 /** Service categories — the DoorDash-style icon row. */
@@ -58,6 +60,14 @@ export default function Home() {
   // Promo entered under Real Order Price rides along into the schedule flow.
   const [promo, setPromo] = useState<string | null>(null);
   const charge = quoteLaundryCharge(bags, false, promo);
+  const suggestions = buildSuggestions({ history, items: activity, recurringActive });
+  const onSuggestion = (a: SuggestionAction) => {
+    if (a.kind === "bags") setBags(a.bags);
+    else if (a.kind === "promo") setPromo(a.code);
+    else if (a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
+    else if (a.kind === "store") router.push(`/retailer/${a.retailerId}`);
+    else router.push("/recurring");
+  };
   const orderNow = () =>
     router.push({ pathname: "/schedule", params: promo ? { bags: String(bags), promo } : { bags: String(bags) } });
 
@@ -180,6 +190,11 @@ export default function Home() {
             </View>
           </Card>
         </Pressable>
+
+        {/* ── Personalized for You (original web app) ── */}
+        <View className="mx-5 mt-5">
+          <PersonalSuggestions suggestions={suggestions} stats={suggestionStats(activity)} onAction={onSuggestion} />
+        </View>
 
         {/* ── Promo rail ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5 gap-3 mt-5">
