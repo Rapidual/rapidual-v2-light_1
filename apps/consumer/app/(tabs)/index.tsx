@@ -17,6 +17,7 @@ import { PICKUP_HISTORY } from "@/mock/history";
 import { fetchPickupHistory } from "@/data/repo";
 import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
 import { SavingsCard } from "@/components/SavingsPanel";
+import { RetailLinkCard } from "@/components/retail/RetailLinkCard";
 
 /** Service categories — the DoorDash-style icon row. */
 const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [
@@ -119,6 +120,11 @@ export default function Home() {
         {/* ── Environmental & cost savings (from the original web app) ── */}
         <View className="mx-5 mt-4">
           <SavingsCard bagCount={bags} orderTotal={pickupQuote(bags).total} />
+        </View>
+
+        {/* ── Link retail accounts (from the original web app) ── */}
+        <View className="mx-5 mt-4">
+          <RetailLinkCard onSeeAll={() => router.push("/link-accounts")} />
         </View>
 
         {/* ── In-flight order banner ── */}

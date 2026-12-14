@@ -53,3 +53,17 @@ total minus that value, so it can be negative (about -$3.75 for one $7 bag;
 2. Localize the grid-carbon factor by eGRID subregion (EPA Power Profiler);
    California's grid is much cleaner than the US average.
 3. Have marketing and legal review any customer-facing dollar-equivalence claims.
+
+## Retailer logos (Link Your Retail Accounts card)
+
+Rendered from each company's logo file on Wikimedia Commons, which credits the company as author. All are tagged there as trademarks: using them in a shipped app needs each owner's permission (usually a partner or affiliate agreement).
+
+| Store | File |
+|---|---|
+| Walmart | File:Walmart_App_icon_(2025).svg (source: Walmart brand center) |
+| Target | File:Target_logo.svg |
+| Costco | File:Costco_Wholesale_logo_2010-10-26.svg |
+| The Home Depot | File:The_Home_Depot_logo.svg |
+| Best Buy | File:Best_Buy_logo_2018.svg |
+| Kohl's | File:Kohl's_logo.svg |
+| Bed Bath & Beyond | File:Bed_Bath_&_Beyond_logo_2024.svg |
