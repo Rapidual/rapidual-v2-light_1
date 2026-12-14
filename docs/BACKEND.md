@@ -120,3 +120,77 @@ select count(*) from net._http_response where status_code >= 200 and status_code
 The count rises. Do not select the body, the headers, or the secret.
 
 A malformed or duplicate line in the retired file, a malformed migration filename, or two files with the same numeric prefix exits 1 with one line. It does not print a traceback.
+
+## Hosted apply runbook: migrations 0013-0018
+
+Backend runs every hosted command. QA reads the saved evidence. Evidence files hold booleans, counts, hashes, and sizes. A secret value is never printed, logged, committed, or pasted.
+
+### Gates before T-0
+
+The pre-apply merges are #40, #54, and #28, in that order. #40 is the order checker. #54 is the sha256 ledger and the applier. #28 is the signature-verifying `send-push` and `0017`. Record the deploy SHA and show that it contains #28:
+
+```bash
+git merge-base --is-ancestor <sha-of-28> <deploy-sha>
+```
+
+Exit 0 is the pass. Do not deploy `send-push` from #36, `main`, or `release/build-6`. Those trees still send `x-push-secret`.
+
+`supabase/functions/README.md` lines 12 and 28 describe the current check: `x-push-signature` against the Vault secret read through `public.push_dispatch_secret()` (0017).
+
+B-299: migration numbers are contiguous and assigned in merge order. A filename-only renumber that keeps the same blob is accepted. #62's `0040` becomes `0038`. `0033` is retired. After that renumber, `0039` is above the top file, so it is not a gap.
+
+Frozen blobs, `git hash-object` of the file that will be applied:
+
+| file | blob |
+| --- | --- |
+| `0013_stripe_charge_rejects.sql` | `486f8fe9fb21edf7e5f7f366ad1c4caf7fa8a696` |
+| `0014_cart_checkout_attempt.sql` | `3b355927ae7bb580be751ef321c472bd710ad6b6` |
+| `0015_driver_tips.sql` | `e315456a9b6f80d0dcb8304e20ff46974757dfd6` |
+| `0016_laundry_payment_ledger.sql` | `19ba0ba647c37119785c6837a0251353b837f2ea` |
+| `0017_push_outbox.sql` | `95fb8b6f9fc8ae8b3a923673545ac03164d3f6af` |
+| `0018_sweep_abandoned_carts.sql` | `ea5b1638386f9d7e266ecc6cd1aec81a5bb274f6` |
+
+Any difference, or any extra file numbered 0013 through 0018, is a stop.
+
+The restore point is a logical dump that is test-restored and diffed clean, with the negative controls detected. That proof exists for a local seeded source. The hosted dump is still run on the day, and the first migration starts within 30 minutes of that dump finishing. There is no tested procedure that restores the dump into hosted.
+
+### How the applier actually runs a file
+
+`python3 scripts/apply_migs.py --fail-on-warning --to 0018` applies each pending file up to 0018. One invocation walks the pending files in order. To stop after a single version, pass `--to` as that version.
+
+Each file is one transaction. The applier writes `BEGIN`, the file bytes, the `schema_migrations` insert, and the checksum insert on psql's stdin, then `COMMIT`. It does not pass `--single-transaction` / `psql -1`. A statement error closes the session without `COMMIT`, so the objects and the ledger rows are both absent. A file that cannot run inside a transaction, such as `CREATE INDEX CONCURRENTLY`, is refused before psql starts.
+
+psql's stderr is captured and printed. `--fail-on-warning` rolls that file's transaction back and exits non-zero when the server emits `WARNING`. Hosted applies pass the flag. Without the flag, a `WARNING` is still printed and the file commits. `NOTICE` lines are printed and do not fail the file.
+
+The ledger rows for 0013 through 0018 are written only by this applier.
+
+### Apply-day order
+
+1. Create `push_dispatch_secret` from a fresh random value. `openssl rand -hex 32` goes into a mode-600 file. psql reads that file into `\set` or `\bind` and calls `vault.create_secret`. `postgres` can execute that function and cannot insert into `vault.secrets`. The value is not echoed. Shred the file when the call returns. Confirm with `select count(*) from vault.secrets where name = 'push_dispatch_secret'`. The count is 1. A length check is a boolean (`length(decrypted_secret) >= 32`), not the value.
+2. Apply 0017. The applier refuses 0017 when that name is absent. The check is `count(*)` by name.
+3. Deploy `send-push` from the recorded SHA that contains #28.
+4. An empty signed body returns 400 by design. Send one real push to the smoke consumer account. The count of rows in `net._http_response` with `status_code` from 200 through 299 rises. Read status codes only.
+
+Steps 2 through 4 finish within 5 minutes. `0017` dead-letters a 4xx at once (`408` and `429` stay retryable), so a push that has not yet received a 4xx stays recoverable. The secret exists before 0017, because `post_push_http` returns null when the Vault row is missing.
+
+The other files use the same applier, one ceiling at a time: `--fail-on-warning --to 0013`, then `0014`, `0015`, `0016`, then steps 2 through 4, then `--to 0018`.
+
+### Read-only checks
+
+Fixed query files go through the read-only guard. Do not run ad hoc SQL. The guard refuses whole-row references and the vault, private, auth, net, and supabase_functions schemas except the reviewed column lists. Two limits stay open: `select *` on a public view is allowed even if that view reads a secret column, and public columns such as `apple_refresh_tokens.refresh_token`, `push_tokens.token`, and `orders.laundry_charge_token` are not on the deny list. Neither is a reason to run an ad hoc query.
+
+`r2f` is an aggregate count of recent `net._http_response` rows. A higher 2xx count means recent pg_net calls returned 2xx. It does not by itself prove that each cron job reached its own function.
+
+### After 0018
+
+The cron set is the six jobs from 0013, 0017, and 0018, each name once. The ledger lists 0013 through 0018 with sha256, and nothing else from this apply. Orders, retail orders, and payments counts match the pre-apply counts plus real traffic only.
+
+### Stop and roll back
+
+Stop when a gate is open, a blob differs, the applier exits non-zero, or a log contains `WARNING` under `--fail-on-warning`. A failed file leaves no objects and no ledger row.
+
+Rollback files run newest first. `0015_driver_tips.sql` has its own `BEGIN`/`COMMIT` and is not run under `psql -1`. `0016` and `0017` have no transaction of their own and run under `psql -1`. A rollback that would drop a non-null value written into a column it added refuses, unless `--force-data-loss` is passed. These rollbacks do not delete `orders` or `payments` rows. `0015` does not drop `tip_charged_at`. The logical dump is the data restore point, and restoring it into hosted is a separate CTO decision.
+
+### Evidence
+
+Save the read-only check output, the dump sha256 and size, each applier log, the signed-probe status code (400 for the empty body), the before-and-after 2xx counts, the deploy SHA and the ancestry check, the cron list, and a one-line timeline. No secret values.

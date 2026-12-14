@@ -25,9 +25,8 @@ The bag count happens at WashHQ after the route runs, and a pickup can be schedu
 supabase secrets set STRIPE_SECRET_KEY=sk_test_...
 supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
+# send-push verifies x-push-signature with the Vault secret read through public.push_dispatch_secret() (0017).
 supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
-# send-push has no function secret. It verifies x-push-signature with the
-# Vault secret read through public.push_dispatch_secret() (0017).
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
