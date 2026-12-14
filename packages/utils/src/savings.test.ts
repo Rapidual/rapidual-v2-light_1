@@ -35,7 +35,8 @@ describe("orderValue", () => {
     expect(realPrice).toBe(REAL_PRICE_FLOOR);
     expect(r2(savings + realPrice)).toBe(total);
   });
-  it("never returns a negative real price", () => {
+  it("never returns a negative real price (cap on)", () => {
+    if (!CAP_REAL_PRICE) return;
     const { realPrice } = orderValue(5, 10);
     expect(realPrice).toBeGreaterThanOrEqual(0);
   });
@@ -62,10 +63,11 @@ describe("per-bag figures (15-lb bag vs home laundry)", () => {
 });
 
 describe("orderValue with the cap off", () => {
-  it("shows the full value and floors the real price at zero", () => {
+  it("shows the full value and lets the real price go negative", () => {
     if (CAP_REAL_PRICE) return;
     const { savings, realPrice } = orderValue(7, 1);
     expect(savings).toBe(savingsFor(1).value.total);
-    expect(realPrice).toBe(0);
+    expect(realPrice).toBeLessThan(0);
+    expect(r2(savings + realPrice)).toBe(7);
   });
 });

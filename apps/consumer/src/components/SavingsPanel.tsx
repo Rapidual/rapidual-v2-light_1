@@ -87,8 +87,8 @@ export function SavingsCard({ bagCount, orderTotal }: { bagCount: number; orderT
           <Text className="text-white/90 font-semibold text-center">Real Order Price</Text>
           <Text className="text-white text-3xl font-extrabold mt-1">{currency(realPrice)}</Text>
           <Text className="text-white/85 text-xs text-center mt-1">after your utility, environmental &amp; time value</Text>
-          {realPrice === 0 ? (
-            <Text className="text-white/85 text-[11px] text-center mt-1">your time back is worth more than the bags</Text>
+          {realPrice < 0 ? (
+            <Text className="text-white/85 text-[11px] text-center mt-1">below zero: what you get back is worth more than the bags</Text>
           ) : null}
         </View>
       </Pressable>

@@ -149,9 +149,10 @@ export function savingsFor(bagCount: number): SavingsBreakdown {
 /** The smallest "real order price" we ever show (keeps a token amount visible). */
 export const REAL_PRICE_FLOOR = 0.47;
 /**
- * When false, the card shows the full uncapped value and the real price floors
- * at 0. Off: realistic per-bag figures already exceed the bag price (mostly
- * time value), and a token floor would understate the savings shown.
+ * When false, the card shows the full uncapped value and the real price is
+ * order total minus that value, which can go below zero. Off: realistic per-bag
+ * figures already exceed the bag price (mostly time value), and a floor would
+ * understate the savings shown.
  */
 export const CAP_REAL_PRICE: boolean = false;
 
@@ -163,7 +164,7 @@ export const CAP_REAL_PRICE: boolean = false;
 export function orderValue(orderTotal: number, bagCount: number): { savings: number; realPrice: number } {
   const raw = savingsFor(bagCount).value.total;
   if (!CAP_REAL_PRICE) {
-    return { savings: raw, realPrice: Math.max(0, round2(orderTotal - raw)) };
+    return { savings: raw, realPrice: round2(orderTotal - raw) };
   }
   if (raw >= orderTotal - REAL_PRICE_FLOOR) {
     const realPrice = Math.min(orderTotal, REAL_PRICE_FLOOR);

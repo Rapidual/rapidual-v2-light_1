@@ -43,8 +43,9 @@ energy figure conservative.
 
 ## What this means in-app
 The value of one bag (about $10.75) is more than the bag price, almost all of it
-from time. The card shows the full value, and the Real Order Price floors at $0
-(`CAP_REAL_PRICE` is off). The checkout always shows the true charge.
+from time. The card shows the full value, and the Real Order Price is the order
+total minus that value, so it can be negative (about -$3.75 for one $7 bag;
+`CAP_REAL_PRICE` is off). The checkout always shows the true charge.
 
 ## Before launch
 1. Replace the WashHQ energy assumption and the 2 gal/lb water bound with
