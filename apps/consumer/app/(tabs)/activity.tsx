@@ -9,6 +9,7 @@ import { type ActivityStatus } from "@/mock/activity";
 import { useActivity } from "@/store/activity";
 import { useCart } from "@/store/cart";
 import { canReorder, reorderBags, retailReorder } from "@/lib/reorder";
+import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
 
 const TABS: { key: ActivityStatus; label: string }[] = [
   { key: "in_progress", label: "In Progress" },
@@ -52,11 +53,15 @@ export default function Activity() {
   };
 
   const list = useMemo(() => items.filter((a) => a.status === status), [items, status]);
+  // The most recent laundry order in progress gets the live card at the top.
+  const liveItem = useMemo(() => items.find((a) => a.kind === "laundry" && a.status === "in_progress") ?? null, [items]);
 
   return (
     <Screen scroll>
       <Text variant="title" className="pt-2">Activity</Text>
       <Text variant="label" className="mt-1 mb-4">Track your orders and manage your laundry</Text>
+
+      {liveItem ? <LiveOrderCard item={liveItem} /> : null}
 
       <View className="flex-row rounded-2xl bg-navy-700 border border-navy-600/60 p-1">
         {TABS.map((t) => (
