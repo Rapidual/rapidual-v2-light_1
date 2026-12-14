@@ -22,10 +22,10 @@ export function RetailLogoTile({
   return (
     <Pressable
       onPress={onPress}
-      disabled={soon}
       accessibilityRole="button"
       accessibilityLabel={`${partner.name}${soon ? ", coming soon" : linked ? ", linked" : ", not linked"}`}
-      accessibilityState={{ selected: linked, disabled: soon }}
+      accessibilityHint={soon ? "Opens the marketplace" : `Opens the ${partner.name} store`}
+      accessibilityState={{ selected: linked }}
       className="w-[23%] items-center mb-3 active:opacity-80"
       style={style}
     >
@@ -51,10 +51,22 @@ export function RetailLogoTile({
   );
 }
 
-/** The original web app's "Link Your Retail Accounts" card, for Home. */
-export function RetailLinkCard({ onSeeAll }: { onSeeAll: () => void }) {
+/**
+ * The original web app's "Link Your Retail Accounts" card, for Home.
+ * A tile opens that store in the marketplace (/retailer/[id]); a coming-soon
+ * store has no store page yet, so its tile opens the marketplace tab, where it
+ * is listed under Coming soon. Linking itself lives on the See all screen.
+ */
+export function RetailLinkCard({
+  onSeeAll,
+  onOpenStore,
+  onOpenMarketplace,
+}: {
+  onSeeAll: () => void;
+  onOpenStore: (id: string) => void;
+  onOpenMarketplace: () => void;
+}) {
   const linked = useRetail((s) => s.linked);
-  const toggle = useRetail((s) => s.toggle);
   const count = HOME_PARTNERS.filter((p) => linked[p.id]).length;
 
   return (
@@ -75,14 +87,14 @@ export function RetailLinkCard({ onSeeAll }: { onSeeAll: () => void }) {
             key={p.id}
             partner={p}
             linked={!!linked[p.id]}
-            onPress={() => toggle(p.id)}
+            onPress={() => (p.available ? onOpenStore(p.id) : onOpenMarketplace())}
             style={{ marginRight: i % 4 === 3 ? 0 : "2.66%" }}
           />
         ))}
       </View>
 
       <Text variant="caption" className="text-ink-muted">
-        {count === 0 ? "Tap a store to link it." : `${count} account${count === 1 ? "" : "s"} linked.`}
+        {count === 0 ? "Tap a store to shop it." : `${count} account${count === 1 ? "" : "s"} linked. Tap a store to shop it.`}
       </Text>
     </Card>
   );

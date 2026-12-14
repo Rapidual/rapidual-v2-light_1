@@ -124,7 +124,11 @@ export default function Home() {
 
         {/* ── Link retail accounts (from the original web app) ── */}
         <View className="mx-5 mt-4">
-          <RetailLinkCard onSeeAll={() => router.push("/link-accounts")} />
+          <RetailLinkCard
+            onSeeAll={() => router.push("/link-accounts")}
+            onOpenStore={(id) => router.push(`/retailer/${id}`)}
+            onOpenMarketplace={() => router.push("/marketplace")}
+          />
         </View>
 
         {/* ── In-flight order banner ── */}
