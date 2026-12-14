@@ -34,7 +34,9 @@ const parseBags = (raw: string | string[] | undefined): number | null => {
 
 export function ScheduleWizard() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ bags?: string }>();
+  const params = useLocalSearchParams<{ bags?: string; promo?: string }>();
+  // ?promo=CODE (from Home's Add Promo Code) arrives already applied, if it's valid.
+  const presetPromo = quoteLaundryCharge(1, false, Array.isArray(params.promo) ? params.promo[0] : params.promo).promoCode;
   const presetBags = parseBags(params.bags);
   const { coords } = useUserLocation();
   const [step, setStep] = useState(presetBags ? 1 : 0);
@@ -56,10 +58,14 @@ export function ScheduleWizard() {
   const setRecurringActive = useRecurring((s) => s.setActive);
   const setRecurringWeekday = useRecurring((s) => s.setWeekday);
   const setRecurringBags = useRecurring((s) => s.setBags);
-  const [promoCode, setPromoCode] = useState("");
-  const [promoKind, setPromoKind] = useState<"pct15" | "cred5" | null>(null);
-  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
-  const [promoNote, setPromoNote] = useState<string | null>(null);
+  const [promoCode, setPromoCode] = useState(presetPromo ?? "");
+  const [promoKind, setPromoKind] = useState<"pct15" | "cred5" | null>(
+    presetPromo === "FREEDEL" ? "cred5" : presetPromo ? "pct15" : null,
+  );
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(presetPromo);
+  const [promoNote, setPromoNote] = useState<string | null>(
+    presetPromo ? (presetPromo === "FREEDEL" ? "$5 credit applied" : "15% off applied") : null,
+  );
   const earnPoints = useLoyalty((s) => s.earn);
 
   const selectedAddress = addresses.find((a) => a.id === addressId) ?? null;

@@ -63,13 +63,15 @@ export function QuickOrderCard({
 }
 
 /** Sticky Order Now bar pinned above the tab bar, like the original web app. */
-export function OrderNowBar({ bags, onOrder }: { bags: number; onOrder: () => void }) {
+export function OrderNowBar({ bags, onOrder, total }: { bags: number; onOrder: () => void; total?: number }) {
   const quote = pickupQuote(bags);
+  // `total` is the price after a Home promo code; without one it's the ladder price.
+  const price = total ?? quote.total;
   return (
     <View className="absolute left-0 right-0 bottom-0 px-4 pb-3 pt-2">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Order now, ${bags} ${bags === 1 ? "bag" : "bags"}, ${currency(quote.total)}`}
+        accessibilityLabel={`Order now, ${bags} ${bags === 1 ? "bag" : "bags"}, ${currency(price)}`}
         onPress={onOrder}
         className="flex-row items-center rounded-2xl bg-orange-500 px-4 py-3 active:opacity-90"
       >
@@ -80,7 +82,7 @@ export function OrderNowBar({ bags, onOrder }: { bags: number; onOrder: () => vo
           <Text className="text-white font-bold text-base">Order Now</Text>
           <Text className="text-white/80 text-xs">{bags} {bags === 1 ? "bag" : "bags"} · pick your pickup day next</Text>
         </View>
-        <Text className="text-white font-extrabold text-xl">{currency(quote.total)}</Text>
+        <Text className="text-white font-extrabold text-xl">{currency(price)}</Text>
       </Pressable>
     </View>
   );

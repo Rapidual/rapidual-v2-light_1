@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { View, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Card } from "@rapidual/ui";
@@ -30,7 +30,7 @@ export interface SavingsPanelProps {
  * the cited constants in @rapidual/utils (see SOURCES.md), not hardcoded.
  * Used on Home (live with the bag picker) and inside SavingsPanel at Review.
  */
-export function SavingsCard({ bagCount, orderTotal }: { bagCount: number; orderTotal: number }) {
+export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number; orderTotal: number; footer?: ReactNode }) {
   const s = savingsFor(bagCount);
   const { savings, realPrice } = orderValue(orderTotal, bagCount);
   // Out-of-pocket part only: water and electricity. CO2 and time are assigned values.
@@ -92,6 +92,7 @@ export function SavingsCard({ bagCount, orderTotal }: { bagCount: number; orderT
           ) : null}
         </View>
       </Pressable>
+      {footer}
     </View>
   );
 }

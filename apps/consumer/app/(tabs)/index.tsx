@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import { Text, Card } from "@rapidual/ui";
-import { currency, predictPickup, bagTierPrice, pickupQuote } from "@rapidual/utils";
+import { currency, predictPickup, bagTierPrice, pickupQuote, quoteLaundryCharge } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { MOCK_ADDRESSES } from "@/mock/addresses";
@@ -17,6 +17,7 @@ import { PICKUP_HISTORY } from "@/mock/history";
 import { fetchPickupHistory } from "@/data/repo";
 import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
 import { SavingsCard } from "@/components/SavingsPanel";
+import { PromoCodeEntry } from "@/components/PromoCodeEntry";
 import { RetailLinkCard } from "@/components/retail/RetailLinkCard";
 
 /** Service categories — the DoorDash-style icon row. */
@@ -54,7 +55,11 @@ export default function Home() {
   // Bag count picked right on Home (the original web app's flow). Order Now
   // carries it into the schedule flow, which skips straight to address.
   const [bags, setBags] = useState(1);
-  const orderNow = () => router.push({ pathname: "/schedule", params: { bags: String(bags) } });
+  // Promo entered under Real Order Price rides along into the schedule flow.
+  const [promo, setPromo] = useState<string | null>(null);
+  const charge = quoteLaundryCharge(bags, false, promo);
+  const orderNow = () =>
+    router.push({ pathname: "/schedule", params: promo ? { bags: String(bags), promo } : { bags: String(bags) } });
 
   const home = MOCK_ADDRESSES[0]!;
   const pilotPartners = RETAIL_PARTNERS.filter((p) => p.available);
@@ -119,7 +124,11 @@ export default function Home() {
 
         {/* ── Environmental & cost savings (from the original web app) ── */}
         <View className="mx-5 mt-4">
-          <SavingsCard bagCount={bags} orderTotal={pickupQuote(bags).total} />
+          <SavingsCard
+            bagCount={bags}
+            orderTotal={charge.amountCents / 100}
+            footer={<PromoCodeEntry applied={promo} discount={charge.discountCents / 100} onApply={setPromo} />}
+          />
         </View>
 
         {/* ── Link retail accounts (from the original web app) ── */}
@@ -248,7 +257,7 @@ export default function Home() {
           </View>
         </Pressable>
       </ScrollView>
-      <OrderNowBar bags={bags} onOrder={orderNow} />
+      <OrderNowBar bags={bags} onOrder={orderNow} total={charge.amountCents / 100} />
     </SafeAreaView>
   );
 }
