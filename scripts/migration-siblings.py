@@ -162,19 +162,20 @@ def sql_across_pulls(items: list[tuple[str, int, str, str]]) -> list[str]:
         if normalized:
             prepared.append((label, number, name, normalized))
     failures: list[str] = []
-    seen: dict[str, tuple[str, str]] = {}
-    for label, _number, name, normalized in prepared:
+    seen: dict[str, tuple[str, int, str]] = {}
+    for label, number, name, normalized in prepared:
         prior = seen.get(normalized)
-        if prior and prior[0] != label:
+        # The same version on a stacked pull request is one migration, not two.
+        if prior and prior[0] != label and prior[1] != number:
             failures.append(
                 "refuse: duplicate SQL across pull requests (comments ignored): "
-                f"{prior[0]} {prior[1]} == {label} {name}"
+                f"{prior[0]} {prior[2]} == {label} {name}"
             )
         elif prior is None:
-            seen[normalized] = (label, name)
+            seen[normalized] = (label, number, name)
     for index, left in enumerate(prepared):
         for right in prepared[index + 1 :]:
-            if left[0] == right[0] or left[3] == right[3]:
+            if left[0] == right[0] or left[1] == right[1] or left[3] == right[3]:
                 continue
             if len(left[3]) <= len(right[3]):
                 short, long = left, right
@@ -269,6 +270,14 @@ def self_test() -> int:
     )
     if distinct:
         fail(f"distinct SQL was flagged: {distinct!r}")
+    stacked = sql_across_pulls(
+        [
+            ("#17 a", 20, "0020_stop_coord_source.sql", "select stop_coord;\n"),
+            ("#18 b", 20, "0020_stop_coord_source.sql", "select stop_coord;\n"),
+        ]
+    )
+    if stacked:
+        fail(f"the same version on two pull requests was flagged: {stacked!r}")
     workflow_path = Path(__file__).resolve().parent.parent / ".github/workflows/migration-siblings.yml"
     workflow = workflow_path.read_text()
     missing_step = open_pr_check_missing(workflow)
