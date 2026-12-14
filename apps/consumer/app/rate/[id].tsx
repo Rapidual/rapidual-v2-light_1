@@ -6,6 +6,7 @@ import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { useLoyalty } from "@/store/loyalty";
+import { useActivity } from "@/store/activity";
 import { submitRating } from "@/data/repo";
 import { presentTipPayment } from "@/lib/payments";
 
@@ -25,6 +26,7 @@ export default function RateOrder() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const earn = useLoyalty((s) => s.earn);
+  const markRated = useActivity((s) => s.markRated);
   const [driver, setDriver] = useState(0);
   const [experience, setExperience] = useState(0);
   const [comments, setComments] = useState("");
@@ -72,6 +74,7 @@ export default function RateOrder() {
         return;
       }
       earn(50, "review");
+      markRated(String(id));
       setDone(true);
       setTimeout(() => router.back(), 1100);
     } finally {

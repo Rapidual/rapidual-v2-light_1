@@ -15,6 +15,9 @@ import {
   type UnpaidChargeRow,
 } from "@/data/unpaidCharge";
 import type { ActivityItem, ActivityStatus } from "@/mock/activity";
+import { RETAIL_PARTNERS } from "@/mock/retail-partners";
+import type { OrderStage } from "@rapidual/shared";
+import { stepTimesFromBags, type BagEventRow, type LiveOrder } from "@/lib/liveOrder";
 
 export type { UnpaidCharge, UnpaidChargeKind } from "@/data/unpaidCharge";
 
@@ -40,15 +43,18 @@ const STAGE_TO_STATUS: Record<string, ActivityStatus> = {
   driver_enroute_delivery: "in_progress", delivered: "completed",
 };
 
+// A to-one embed comes back as an object, a to-many as an array; both count.
+const hasRating = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v != null);
+
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 export async function fetchActivity(): Promise<ActivityItem[] | null> {
   if (!(await isLive())) return null;
   const [laundry, retail] = await Promise.all([
-    supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at")
+    supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at, ratings(id)")
       .order("created_at", { ascending: false }).limit(30),
-    supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty)")
+    supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty, product_id, retailer_id)")
       .order("created_at", { ascending: false }).limit(30),
   ]);
   if (laundry.error && retail.error) return null;
@@ -70,21 +76,52 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
       date: fmtDate((o.scheduled_for ?? o.created_at) as string),
       amount,
       status, icon: "shirt",
+      bags, stage: o.stage as string,
+      rated: hasRating(o.ratings),
     });
   }
   for (const r of retail.data ?? []) {
     const st = r.status as string;
     const status: ActivityStatus = st === "delivered" ? "completed" : st === "out_for_delivery" ? "in_progress" : "upcoming";
-    const count = ((r.retail_order_items as { qty: number }[] | null) ?? []).reduce((s, i) => s + i.qty, 0);
+    const rows = (r.retail_order_items as { qty: number; product_id: string; retailer_id: string }[] | null) ?? [];
+    const count = rows.reduce((s, i) => s + i.qty, 0);
+    const stores = [...new Set(rows.map((i) => i.retailer_id))];
     items.push({
-      id: r.id as string, kind: "retail", title: "Marketplace order",
+      id: r.id as string, kind: "retail",
+      title: stores.length === 1 ? (RETAIL_PARTNERS.find((p) => p.id === stores[0])?.name ?? "Marketplace order") : "Marketplace order",
       subtitle: `${count} item${count === 1 ? "" : "s"} · ${st.replace(/_/g, " ")}`,
       date: fmtDate(r.created_at as string),
       amount: (r.subtotal_cents as number) / 100,
       status, icon: "basket",
+      lines: rows.map((i) => ({ productId: i.product_id, retailerId: i.retailer_id, qty: i.qty })),
     });
   }
   return items;
+}
+
+// ── Live order card (Activity) ─────────────────────────────
+/** Stage, driver, address and WashHQ scan times for one order. Null when not live. */
+export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
+  if (!(await isLive())) return null;
+  const { data, error } = await supabase
+    .from("orders")
+    .select("id, stage, bag_count, scheduled_for, created_at, driver, addresses(line1, city), bags(id, bag_events(to_status, created_at))")
+    .eq("id", id)
+    .maybeSingle();
+  if (error || !data) return null;
+  const addr = (Array.isArray(data.addresses) ? data.addresses[0] : data.addresses) as { line1?: string; city?: string } | null;
+  const d = data.driver as { name?: unknown; vehicle?: unknown; etaMinutes?: unknown } | null;
+  return {
+    id: data.id as string,
+    stage: data.stage as OrderStage,
+    bags: data.bag_count as number,
+    scheduledFor: (data.scheduled_for as string | null) ?? null,
+    address: addr?.line1 ? [addr.line1, addr.city].filter(Boolean).join(", ") : null,
+    driver: d && typeof d.name === "string"
+      ? { name: d.name, vehicle: typeof d.vehicle === "string" ? d.vehicle : undefined, etaMinutes: typeof d.etaMinutes === "number" ? d.etaMinutes : undefined }
+      : null,
+    stepTimes: stepTimesFromBags(data.created_at as string, (data.bags ?? []) as { bag_events?: BagEventRow[] | null }[]),
+  };
 }
 
 export async function rescheduleOrder(id: string, isoDate: string): Promise<boolean> {
