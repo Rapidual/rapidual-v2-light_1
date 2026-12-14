@@ -14,7 +14,7 @@ recorded version must have a file in the checkout.
 base sha (a push that is not a pull request uses origin/main). New files
 must be numbered above every file on that commit. The version is the
 integer in the leading digits, and the name must be exactly four digits.
-A gap above the base is only a warning. A migration that already exists on
+A gap above the base is a refusal. Retired numbers are not gaps. A migration that already exists on
 that base sha or on origin/main is frozen: a modify, rename, or delete is
 refused by comparing git blob ids.
 
@@ -297,7 +297,7 @@ def pr_mode(
     base: list[tuple[int, str, Path]],
     retired: set[int],
 ) -> tuple[str | None, str | None]:
-    """Return (refusal, warning). A gap above the base is a warning, not a refusal."""
+    """Return (refusal, warning). A gap above the base is a refusal. Retired numbers are not gaps."""
     dupes = duplicate_prefix_line(head)
     if dupes:
         return dupes, None
@@ -315,7 +315,6 @@ def pr_mode(
             return f"refuse {path.name}: {num:04d} is retired", None
         if top and num <= top:
             return f"refuse {path.name}: {num:04d} is not above every migration on the base", None
-    warning = None
     if new_files and top:
         new_nums = {num for num, _, _ in new_files}
         expected = [
@@ -324,10 +323,12 @@ def pr_mode(
             if num not in new_nums and num not in retired
         ]
         if expected:
-            warning = "warning: migration numbers expected from other PRs: " + ", ".join(
-                f"{num:04d}" for num in expected
+            return (
+                "refuse: migration numbers have a gap above the base: "
+                + ", ".join(f"{num:04d}" for num in expected),
+                None,
             )
-    return None, warning
+    return None, None
 
 
 def checkout_block(files: list[tuple[int, str, Path]], retired: set[int], applied: set[str]) -> str | None:
@@ -492,10 +493,18 @@ def self_check() -> None:
     base_files = [(num, f"{num:04d}", Path(f"{num:04d}_m.sql")) for num in range(1, 25)]
     head_files = base_files + [(26, "0026", Path("0026_m.sql")), (28, "0028", Path("0028_m.sql"))]
     reason, warning = pr_mode(head_files, base_files, {19, 23})
-    if reason is not None or warning is None or "0025" not in warning or "0027" not in warning:
-        raise SystemExit(f"pr-mode warning: {reason!r} {warning!r}")
-    if "0019" in warning or "0023" in warning:
-        raise SystemExit(f"pr-mode warning listed retired numbers: {warning}")
+    if warning is not None or reason is None or "0025" not in reason or "0027" not in reason:
+        raise SystemExit(f"pr-mode gap was not refused: {reason!r} {warning!r}")
+    if "0019" in reason or "0023" in reason:
+        raise SystemExit(f"pr-mode gap listed retired numbers: {reason}")
+    base_32 = [(num, f"{num:04d}", Path(f"{num:04d}_m.sql")) for num in range(1, 33)]
+    head_34 = base_32 + [(34, "0034", Path("0034_m.sql"))]
+    reason, warning = pr_mode(head_34, base_32, set())
+    if warning is not None or reason is None or "0033" not in reason:
+        raise SystemExit(f"0034 above 0032 was not refused: {reason!r} {warning!r}")
+    reason, warning = pr_mode(head_34, base_32, {33})
+    if reason is not None or warning is not None:
+        raise SystemExit(f"retired 0033 was treated as a gap: {reason!r} {warning!r}")
     low_base = [(1, "0001", Path("0001_m.sql")), (10, "0010", Path("0010_m.sql"))]
     low = low_base + [(5, "0005", Path("0005_m.sql"))]
     reason, _warning = pr_mode(low, low_base, set())
