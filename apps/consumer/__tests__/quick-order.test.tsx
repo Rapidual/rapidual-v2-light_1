@@ -23,23 +23,23 @@ describe("Quick bag ordering (original web app flow)", () => {
 
   it("plus and minus change the count and the estimate stays on the v2 ladder", async () => {
     const view = await render(<Harness />);
-    fireEvent.press(view.getByLabelText("Add a bag"));
-    fireEvent.press(view.getByLabelText("Add a bag"));
+    await fireEvent.press(view.getByLabelText("Add a bag"));
+    await fireEvent.press(view.getByLabelText("Add a bag"));
     expect(view.getByText("bags")).toBeOnTheScreen();
     expect(view.getAllByText("$18.00").length).toBe(2); // 3 × $6.00
-    fireEvent.press(view.getByLabelText("Remove a bag"));
+    await fireEvent.press(view.getByLabelText("Remove a bag"));
     expect(view.getAllByText("$13.00").length).toBe(2); // 2 × $6.50
   });
 
   it("never goes below one bag", async () => {
     const view = await render(<Harness />);
-    fireEvent.press(view.getByLabelText("Remove a bag"));
+    await fireEvent.press(view.getByLabelText("Remove a bag"));
     expect(view.getAllByText("$7.00").length).toBe(2);
   });
 
   it("offers the usual bag count from history and applies it", async () => {
     const view = await render(<Harness suggested={3} />);
-    fireEvent.press(view.getByText("Set 3 bags"));
+    await fireEvent.press(view.getByText("Set 3 bags"));
     expect(view.getAllByText("$18.00").length).toBe(2);
     expect(view.queryByText("Set 3 bags")).toBeNull();
   });
@@ -49,8 +49,8 @@ describe("Quick bag ordering (original web app flow)", () => {
     const view = await render(<Harness onOrder={onOrder} />);
     const buttons = view.getAllByText("Order Now");
     expect(buttons.length).toBe(2);
-    fireEvent.press(buttons[0]!);
-    fireEvent.press(buttons[1]!);
+    await fireEvent.press(buttons[0]!);
+    await fireEvent.press(buttons[1]!);
     expect(onOrder).toHaveBeenCalledTimes(2);
   });
 });
@@ -75,7 +75,7 @@ describe("Sustainability card on Home (original web app)", () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { SAVINGS_EXPLAINERS } = require("@rapidual/utils");
     const view = await render(<SavingsCard bagCount={1} orderTotal={7} />);
-    fireEvent.press(view.getByText("Gallons of water"));
+    await fireEvent.press(view.getByText("Gallons of water"));
     expect(view.getByText(SAVINGS_EXPLAINERS.water)).toBeOnTheScreen();
     expect(view.getByText("kWh of electricity")).toBeOnTheScreen();
   });
