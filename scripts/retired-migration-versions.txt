@@ -3,3 +3,4 @@
 0022  # retired 2026-12-11, Routing #19, takes a new number when it rebases
 0023  # retired 2026-12-10, Shop renumbered
 0029  # retired 2026-12-11, #45 dropped duplicate; record_backend_info lives only in 0030
+0033  # retired 2026-12-11, #45 needed no 0033

@@ -13,6 +13,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0022 | Retired 2026-12-11. Routing's #19. It takes a new number when it rebases. |
 | 0023 | Retired 2026-12-10. Shop was renumbered off this slot. |
 | 0029 | Retired 2026-12-11. #45's dropped duplicate. `record_backend_info` lives only in 0030. |
+| 0033 | Retired 2026-12-11. #45 needed no 0033. |
 | 0024 | #37, live-charge duplicates. |
 | 0025 | #35, laundry charge follow-ups. |
 | 0026 | #42. |
