@@ -7,7 +7,7 @@ import { colors } from "@/theme/tokens";
 
 /** Normalized allow-listed code, or null. Same check the server makes when it charges. */
 export function validPromo(raw: string): string | null {
-  return quoteLaundryCharge(1, false, raw).promoCode;
+  return quoteLaundryCharge(1, raw).promoCode;
 }
 
 export function promoLabel(code: string): string {

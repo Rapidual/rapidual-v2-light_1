@@ -7,7 +7,6 @@ import { Text, Card } from "@rapidual/ui";
 import { currency, predictPickup, bagTierPrice, pickupQuote, quoteLaundryCharge } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
-import { MOCK_ADDRESSES } from "@/mock/addresses";
 import { RETAIL_PARTNERS } from "@/mock/retail-partners";
 import { useLoyalty } from "@/store/loyalty";
 import { useRecurring } from "@/store/recurring";
@@ -59,7 +58,7 @@ export default function Home() {
   const [bags, setBags] = useState(1);
   // Promo entered under Real Order Price rides along into the schedule flow.
   const [promo, setPromo] = useState<string | null>(null);
-  const charge = quoteLaundryCharge(bags, false, promo);
+  const charge = quoteLaundryCharge(bags, promo);
   const suggestions = buildSuggestions({ history, items: activity, recurringActive });
   const onSuggestion = (a: SuggestionAction) => {
     if (a.kind === "bags") setBags(a.bags);
@@ -71,7 +70,7 @@ export default function Home() {
   const orderNow = () =>
     router.push({ pathname: "/schedule", params: promo ? { bags: String(bags), promo } : { bags: String(bags) } });
 
-  const home = MOCK_ADDRESSES[0]!;
+  const home = { label: "Home" }; // MOCK_ADDRESSES was removed on the launch branch
   const pilotPartners = RETAIL_PARTNERS.filter((p) => p.available);
 
   return (

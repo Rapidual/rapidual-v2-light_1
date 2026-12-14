@@ -6,7 +6,7 @@ import { SavingsCard } from "@/components/SavingsPanel";
 
 function Harness({ bags }: { bags: number }) {
   const [promo, setPromo] = useState<string | null>(null);
-  const charge = quoteLaundryCharge(bags, false, promo);
+  const charge = quoteLaundryCharge(bags, promo);
   return (
     <SavingsCard
       bagCount={bags}
