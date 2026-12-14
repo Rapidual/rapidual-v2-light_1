@@ -206,6 +206,40 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/reapply-0015-guard.sql
           echo "reapply-0015: short guard repaired"
           DATABASE_URL="$DB_URL" bash scripts/0024-order-proof.sh
+      - name: Record migration checksums
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          DATABASE_URL="$DB_URL" bash scripts/0036-checksum-proof.sh
+      - name: Refuse 0017 without the Vault secret name
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          DATABASE_URL="$DB_URL" python3 scripts/0017-vault-precheck.py
+      - name: Applier transaction and ledger proof
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          DATABASE_URL="$DB_URL" python3 scripts/applier-s2-proof.py
+          DATABASE_URL="$DB_URL" python3 scripts/deployday-rehearsal.py
       - name: One live charge under concurrent claims
         run: |
           set -euo pipefail
