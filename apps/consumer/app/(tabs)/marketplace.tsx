@@ -9,6 +9,7 @@ import { colors } from "@/theme/tokens";
 import { RETAIL_PARTNERS, PARTNER_CATEGORIES } from "@/mock/retail-partners";
 import { useRetail } from "@/store/retail";
 import { useCart } from "@/store/cart";
+import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 
 export default function Marketplace() {
   const router = useRouter();
@@ -107,7 +108,7 @@ export default function Marketplace() {
       {results.map((p) => {
         const on = !!linked[p.id];
         return (
-          <Pressable key={p.id} onPress={() => router.push(`/retailer/${p.id}`)} className="active:opacity-90">
+          <Pressable key={p.id} onPress={() => void openRetailerSite(p.id)} accessibilityRole="button" accessibilityLabel={p.name} accessibilityHint={retailerSiteHint(p.id)} className="active:opacity-90">
           <Card className={`mb-3 ${on ? "border-success/40" : ""}`}>
             <View className="flex-row items-center">
               <View className="w-12 h-12 rounded-2xl items-center justify-center" style={{ backgroundColor: p.accent + "22" }}>

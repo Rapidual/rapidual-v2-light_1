@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card } from "@rapidual/ui";
@@ -7,6 +7,16 @@ import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { type ActivityStatus } from "@/mock/activity";
 import { useActivity } from "@/store/activity";
+import { canReorder, reorderBags } from "@/lib/reorder";
+import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
+import { SafetySection } from "@/components/activity/SafetySection";
+import type { OrderStage } from "@rapidual/shared";
+import { PersonalSuggestions } from "@/components/PersonalSuggestions";
+import { buildSuggestions, suggestionStats, type SuggestionAction } from "@/lib/suggestions";
+import { useRecurring } from "@/store/recurring";
+import { fetchPickupHistory } from "@/data/repo";
+import { PICKUP_HISTORY } from "@/mock/history";
+import { openRetailerSite, retailerSite } from "@/lib/retailerSites";
 
 const TABS: { key: ActivityStatus; label: string }[] = [
   { key: "in_progress", label: "In Progress" },
@@ -34,12 +44,38 @@ export default function Activity() {
   const [status, setStatus] = useState<ActivityStatus>("in_progress");
   const [editing, setEditing] = useState<string | null>(null);
 
+  // Laundry reorder presets the bag count. Retail reorder opens the store site.
+  const reorder = (a: (typeof items)[number]) => {
+    if (a.kind === "laundry") {
+      router.push({ pathname: "/schedule", params: { bags: String(reorderBags(a)) } });
+      return;
+    }
+    const ids = [...new Set((a.lines ?? []).map((line) => line.retailerId).filter((id) => retailerSite(id)))];
+    if (ids.length === 0) return;
+    for (const id of ids) void openRetailerSite(id);
+  };
+
+  const recurringActive = useRecurring((s) => s.active);
+  const [history, setHistory] = useState(PICKUP_HISTORY);
+  useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
+  const suggestions = useMemo(() => buildSuggestions({ history, items, recurringActive }), [history, items, recurringActive]);
+  const onSuggestion = (a: SuggestionAction) => {
+    if (a.kind === "bags" || a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
+    else if (a.kind === "promo") router.push({ pathname: "/schedule", params: { bags: "1", promo: a.code } });
+    else if (a.kind === "store") void openRetailerSite(a.retailerId);
+    else router.push("/recurring");
+  };
+
   const list = useMemo(() => items.filter((a) => a.status === status), [items, status]);
+  // The most recent laundry order in progress gets the live card at the top.
+  const liveItem = useMemo(() => items.find((a) => a.kind === "laundry" && a.status === "in_progress") ?? null, [items]);
 
   return (
     <Screen scroll>
       <Text variant="title" className="pt-2">Activity</Text>
       <Text variant="label" className="mt-1 mb-4">Track your orders and manage your laundry</Text>
+
+      {liveItem ? <LiveOrderCard item={liveItem} /> : null}
 
       <View className="flex-row rounded-2xl bg-navy-700 border border-navy-600/60 p-1">
         {TABS.map((t) => (
@@ -92,13 +128,19 @@ export default function Activity() {
 
                 {a.status === "completed" && a.kind === "laundry" ? (
                   <>
-                    <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}?bags=3`)} />
-                    <Chip icon="star" label="Rate" tone="orange" onPress={() => router.push(`/rate/${a.id}`)} />
+                    <Chip icon="refresh" label="Reorder" tone="orange" onPress={() => reorder(a)} />
+                    {a.rated ? (
+                      <Chip icon="star" label="Rated" onPress={() => {}} />
+                    ) : (
+                      <Chip icon="star-outline" label="Rate" tone="orange" onPress={() => router.push(`/rate/${a.id}`)} />
+                    )}
+                    <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}?bags=${reorderBags(a)}`)} />
                     <Chip icon="alert-circle" label="Issue" onPress={() => router.push(`/report/${a.id}`)} />
                   </>
                 ) : null}
                 {a.status === "completed" && a.kind === "retail" ? (
                   <>
+                    {canReorder(a) ? <Chip icon="refresh" label="Reorder" tone="orange" onPress={() => reorder(a)} /> : null}
                     <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}?bags=1`)} />
                     <Chip icon="alert-circle" label="Issue" onPress={() => router.push(`/report/${a.id}`)} />
                   </>
@@ -118,6 +160,14 @@ export default function Activity() {
           ))
         )}
       </View>
+
+      <View className="mt-2">
+        <PersonalSuggestions suggestions={suggestions} stats={suggestionStats(items)} onAction={onSuggestion} />
+      </View>
+
+      <SafetySection
+        order={liveItem ? { id: liveItem.id, stage: (liveItem.stage as OrderStage) ?? "washing", bags: liveItem.bags ?? 1 } : null}
+      />
     </Screen>
   );
 }

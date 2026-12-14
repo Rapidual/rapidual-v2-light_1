@@ -1,5 +1,13 @@
 import type { OrderStage } from "@rapidual/shared";
 import { ORDER_STAGE_ORDER } from "@rapidual/shared";
+import {
+  SUSTAINABILITY_INPUTS,
+  SAVINGS_PER_BAG_DERIVED,
+  VALUE_RATES_DERIVED,
+  HOME_LOADS_PER_BAG,
+} from "./sustainability";
+export { SUSTAINABILITY_INPUTS, SAVINGS_EXPLAINERS, HOME_LOADS_PER_BAG } from "./sustainability";
+export type { SustainabilityInput } from "./sustainability";
 
 export const currency = (usd: number): string =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(usd);
@@ -101,32 +109,18 @@ export function pickupQuote(bagCount: number): BagQuote {
 }
 
 // ── Environmental & cost savings (vs. washing at home) ────────
-// Grounded inputs (see SOURCES.md for citations):
-//  · Standard home washer: ~20 gal water per load (ENERGY STAR, energystar.gov)
-//  · Home washer energy: ~0.7 kWh/cycle; electric dryer: ~2.8 kWh/cycle (DOE/industry data)
-//  · Grid carbon: ~0.81 lb CO₂ per kWh, US average (EIA, 2023)
-//  · Residential electricity: ~$0.16/kWh, US average (EIA via EPA calculator)
-// Explicit ASSUMPTIONS (labeled, tune before making public marketing claims):
-//  · LOADS_PER_BAG: one Rapidual bag ≈ 2 home washer loads
-//  · FACILITY_*_SHARE: fraction of home usage our high-efficiency facility avoids net
-//  · water $/gal, CO₂ $/lb, and time $/min value rates
-export const HOME_WATER_PER_LOAD_GAL = 20;   // cited
-export const HOME_ENERGY_PER_LOAD_KWH = 3.5; // cited (0.7 washer + 2.8 dryer)
-export const GRID_LB_CO2_PER_KWH = 0.81;     // cited (EIA 2023 US average)
-export const LOADS_PER_BAG = 1.5;            // 12 lb standard bag ≈ 1.5 home machine loads (Plan §07)
-export const FACILITY_WATER_SHARE = 0.75;    // net 15 gal/load saved — "~75% less water per load" (Plan §10 / tunnel-washer reclamation)
-export const FACILITY_ENERGY_SHARE = 0.57;   // net 2.0 kWh/load saved (Plan §10: 3.5 home → 1.0–1.5 commercial)
-export const MINUTES_PER_BAG = 38;           // ~25 min active time per load × 1.5 loads (Plan §07)
+// Every input, with its source, lives in ./sustainability.ts (mirrored in
+// SOURCES.md). Figures are per bag at the 15-lb cap.
+export const HOME_WATER_PER_LOAD_GAL = SUSTAINABILITY_INPUTS.homeWaterGalPerLoad.value;
+export const HOME_ENERGY_PER_LOAD_KWH = SUSTAINABILITY_INPUTS.homeDryerKwhPerLoad.value;
+export const GRID_LB_CO2_PER_KWH = SUSTAINABILITY_INPUTS.gridLbCo2PerKwh.value;
+export const LOADS_PER_BAG = HOME_LOADS_PER_BAG;
+export const MINUTES_PER_BAG = SAVINGS_PER_BAG_DERIVED.minutes;
 
-export const SAVINGS_PER_BAG = {
-  gallons: Math.round(LOADS_PER_BAG * HOME_WATER_PER_LOAD_GAL * FACILITY_WATER_SHARE), // 26
-  kwh: round2(LOADS_PER_BAG * HOME_ENERGY_PER_LOAD_KWH * FACILITY_ENERGY_SHARE),       // 3.5
-  co2: round2(LOADS_PER_BAG * HOME_ENERGY_PER_LOAD_KWH * FACILITY_ENERGY_SHARE * GRID_LB_CO2_PER_KWH), // ≈2.84
-  minutes: MINUTES_PER_BAG,
-};
+export const SAVINGS_PER_BAG = SAVINGS_PER_BAG_DERIVED;
 export const SAVINGS_BASE = { gallons: 0, kwh: 0, co2: 0, minutes: 0 };
-/** Dollar value applied to each saved unit. energy is EIA-cited; others are assumptions. */
-export const VALUE_RATES = { water: 0.015, energy: 0.16, co2: 0.05, time: 0.176 };
+/** Dollar value applied to each saved unit (see ./sustainability.ts for sources). */
+export const VALUE_RATES = VALUE_RATES_DERIVED;
 
 export interface SavingsBreakdown {
   gallons: number;
@@ -140,8 +134,8 @@ export function savingsFor(bagCount: number): SavingsBreakdown {
   const b = Math.max(0, Math.floor(bagCount));
   if (b === 0) return { gallons: 0, kwh: 0, co2: 0, minutes: 0, value: { water: 0, energy: 0, co2: 0, time: 0, total: 0 } };
   const gallons = SAVINGS_BASE.gallons + SAVINGS_PER_BAG.gallons * b;
-  const kwh = SAVINGS_BASE.kwh + SAVINGS_PER_BAG.kwh * b;
-  const co2 = SAVINGS_BASE.co2 + SAVINGS_PER_BAG.co2 * b;
+  const kwh = round2(SAVINGS_BASE.kwh + SAVINGS_PER_BAG.kwh * b);
+  const co2 = round2(SAVINGS_BASE.co2 + SAVINGS_PER_BAG.co2 * b);
   const minutes = SAVINGS_BASE.minutes + SAVINGS_PER_BAG.minutes * b;
   const water = round2(gallons * VALUE_RATES.water);
   const energy = round2(kwh * VALUE_RATES.energy);
@@ -152,8 +146,13 @@ export function savingsFor(bagCount: number): SavingsBreakdown {
 
 /** The smallest "real order price" we ever show (keeps a token amount visible). */
 export const REAL_PRICE_FLOOR = 0.47;
-/** When false, the panel shows the full uncapped environmental value instead of flooring the price. */
-export const CAP_REAL_PRICE = true;
+/**
+ * When false, the card shows the full uncapped value and the real price is
+ * order total minus that value, which can go below zero. Off: realistic per-bag
+ * figures already exceed the bag price (mostly time value), and a floor would
+ * understate the savings shown.
+ */
+export const CAP_REAL_PRICE: boolean = false;
 
 /**
  * Splits an order into the value-of-savings shown and the "real" price paid.
@@ -163,7 +162,7 @@ export const CAP_REAL_PRICE = true;
 export function orderValue(orderTotal: number, bagCount: number): { savings: number; realPrice: number } {
   const raw = savingsFor(bagCount).value.total;
   if (!CAP_REAL_PRICE) {
-    return { savings: raw, realPrice: Math.max(0, round2(orderTotal - raw)) };
+    return { savings: raw, realPrice: round2(orderTotal - raw) };
   }
   if (raw >= orderTotal - REAL_PRICE_FLOOR) {
     const realPrice = Math.min(orderTotal, REAL_PRICE_FLOOR);
@@ -210,6 +209,7 @@ export {
   LAUNDRY_PROMOS,
   BAG_BASE_CENTS,
   BAG_FLOOR_CENTS,
+  MIN_CHARGE_CENTS,
   type LaundryQuote,
 } from "./billing";
 export {

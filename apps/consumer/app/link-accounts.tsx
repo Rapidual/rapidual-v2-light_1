@@ -1,10 +1,11 @@
-import { View, Pressable } from "react-native";
+import { View, Pressable, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text } from "@rapidual/ui";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { RETAIL_PARTNERS } from "@/mock/retail-partners";
 import { useRetail } from "@/store/retail";
+import { RETAILER_LOGOS } from "@/mock/retailer-logos";
 
 export default function LinkAccounts() {
   const router = useRouter();
@@ -36,10 +37,18 @@ export default function LinkAccounts() {
               style={{ opacity: disabled ? 0.4 : 1 }}
             >
               <View
-                className="w-full aspect-square rounded-2xl items-center justify-center border"
-                style={{ backgroundColor: p.accent + (on ? "26" : "14"), borderColor: on ? p.accent : "#1B2748" }}
+                className="w-full aspect-square rounded-2xl items-center justify-center border p-1.5"
+                style={
+                  RETAILER_LOGOS[p.id]
+                    ? { backgroundColor: "#FFFFFF", borderColor: on ? colors.success : p.accent + "55", borderWidth: on ? 2 : 1 }
+                    : { backgroundColor: p.accent + (on ? "26" : "14"), borderColor: on ? p.accent : "#1B2748" }
+                }
               >
-                <Text className="font-extrabold text-base" style={{ color: p.accent }}>{p.short}</Text>
+                {RETAILER_LOGOS[p.id] ? (
+                  <Image source={RETAILER_LOGOS[p.id]!} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
+                ) : (
+                  <Text className="font-extrabold text-base" style={{ color: p.accent }}>{p.short}</Text>
+                )}
                 {on ? (
                   <View className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-success items-center justify-center">
                     <Ionicons name="checkmark" size={12} color="#FFFFFF" />

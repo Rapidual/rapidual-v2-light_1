@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, Pressable, ScrollView, AccessibilityInfo, Platform } from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
-import { Button, EtaText, PriceText, Text } from "@rapidual/ui";
+import { Button, EtaText, PriceText, Text, useTheme } from "@rapidual/ui";
 import { quoteLaundryCharge } from "@rapidual/utils";
-import { useTheme } from "@rapidual/ui";
+import { applicablePromo } from "@/lib/scheduleParams";
+import { promoLabel } from "@/components/PromoCodeEntry";
 import { useBooking } from "@/store/booking";
 import { createLaundryOrder, cancelOrder, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
 import { presentAddCard, presentSavePaymentMethod, saveKnownCard, fixUnpaidCharge } from "@/lib/payments";
@@ -35,7 +36,19 @@ import {
   type WindowId,
 } from "./model";
 
-export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: () => void }) {
+export function BookingFlow({
+  inSheet,
+  onClose,
+  initialBags = null,
+  promoCode = null,
+}: {
+  inSheet?: boolean;
+  onClose: () => void;
+  /** Bag count from the Home route. Null keeps the saved-order default. */
+  initialBags?: number | null;
+  /** Allow-listed code from Home. Null means no discount. */
+  promoCode?: string | null;
+}) {
   const router = useRouter();
   const { colors } = useTheme();
   const load = useBooking((s) => s.load);
@@ -65,12 +78,20 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
   const [fixing, setFixing] = useState(false);
+  const appliedRouteBags = useRef<number | null>(null);
+  const appliedPromo = applicablePromo(promoCode, bagCount ?? initialBags ?? 1);
 
   useEffect(() => {
     void fetchUnpaidCharge().then(setUnpaid);
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (initialBags != null && appliedRouteBags.current !== initialBags) {
+      appliedRouteBags.current = initialBags;
+      setBags(initialBags);
+    }
+    void refresh();
+  }, [refresh, initialBags, setBags]);
 
   useEffect(() => {
     if (load !== "loading") {
@@ -97,6 +118,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     address && isSavedAddressId(address.id) && canBookAddress(address) && dateOpen && window && bagCount,
   );
   const price = bagCount ? priceView(bagCount) : null;
+  const quoted = bagCount ? quoteLaundryCharge(bagCount, appliedPromo) : null;
   const back = dateISO ? returnLabel(dateISO) : null;
 
   const confirm = async () => {
@@ -121,7 +143,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
       setSubmitting(false);
       return;
     }
-    const quote = quoteLaundryCharge(bagCount);
+    const quote = quoteLaundryCharge(bagCount, appliedPromo);
     const when = chosenSlot.startsAt;
     let orderId = pendingOrderId;
     if (!orderId) {
@@ -132,7 +154,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         routeId: chosenSlot.routeId ?? address.routeId ?? null,
         addressId: address.id,
         preferences: { ...DEFAULT_PREFERENCES },
-        promoCode: null,
+        promoCode: quote.promoCode,
       });
       if (!booked.id) {
         setConfirmError({
@@ -291,12 +313,13 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     }
     if (step === "bags") {
       const count = bagCount ?? 1;
-      const total = money(priceView(count).amountCents);
+      const totalCents = quoteLaundryCharge(count, appliedPromo).amountCents;
+      const total = money(totalCents);
       return (
         <Button
           title={`Update · ${total} est.`}
           testID="wizard-continue"
-          accessibilityLabel={`Update, estimated ${spokenMoney(priceView(count).amountCents)}`}
+          accessibilityLabel={`Update, estimated ${spokenMoney(totalCents)}`}
           priceOrEta
           onPress={() => {
             setBags(count);
@@ -316,13 +339,14 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         />
       );
     }
-    const total = price ? money(price.amountCents) : null;
+    const totalCents = quoted?.amountCents ?? null;
+    const total = totalCents != null ? money(totalCents) : null;
     const title = total ? `Confirm pickup · ${total} est.` : "Confirm pickup";
     return (
       <Button
         title={title}
         testID="wizard-confirm"
-        accessibilityLabel={price ? `Confirm pickup, estimated ${spokenMoney(price.amountCents)}` : "Confirm pickup"}
+        accessibilityLabel={totalCents != null ? `Confirm pickup, estimated ${spokenMoney(totalCents)}` : "Confirm pickup"}
         accessibilityHint={address && window && dateISO && bagCount ? `Pickup ${dayA11y(dateISO)}, ${window.label}, ${bagCount} bags, ${address.label}` : undefined}
         priceOrEta={price != null}
         disabled={!ready || load !== "ready"}
@@ -395,7 +419,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
             line={`${dayLabel(dateISO)} · ${window.label} · ${bagCount} bag${bagCount === 1 ? "" : "s"}`}
             back={returnLabel(dateISO)}
             leaveBy={windowStartLabel(window.id)}
-            total={money(priceView(bagCount).amountCents)}
+            total={money((quoted ?? priceView(bagCount)).amountCents)}
           />
         ) : null}
 
@@ -443,7 +467,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
                 setStep("bags");
               }}
             />
-            {price ? <PriceCard bags={price.bags} /> : null}
+            {price && quoted ? <PriceCard bags={price.bags} promoCode={quoted.promoCode} /> : null}
             <View className="flex-row items-start mt-4">
               <Ionicons name="lock-closed" size={16} color={colors.ink2} />
               <Text variant="footnote" className="flex-1 ml-2">
@@ -526,7 +550,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         ) : null}
 
         {step === "window" ? <WindowEditor dateISO={draftDate} windowId={draftWindow} onDate={setDraftDate} onWindow={setDraftWindow} /> : null}
-        {step === "bags" ? <BagEditor /> : null}
+        {step === "bags" ? <BagEditor promoCode={appliedPromo} /> : null}
         {load === "loading" && step === "review" && !showSkeleton ? (
           <Text variant="footnote" className="mt-2">Loading your saved details…</Text>
         ) : null}
@@ -586,14 +610,15 @@ function Row({
   );
 }
 
-function PriceCard({ bags }: { bags: number }) {
+function PriceCard({ bags, promoCode }: { bags: number; promoCode: string | null }) {
   const price = priceView(bags);
+  const quoted = quoteLaundryCharge(bags, promoCode);
   const hint = nextBagLine(bags);
   const { colors } = useTheme();
   return (
     <View
       accessible
-      accessibilityLabel={`Price. ${bags} bags at ${spokenMoney(price.tierCents)} each. Estimated total ${spokenMoney(price.amountCents)}.${hint ? ` ${hint}` : ""}`}
+      accessibilityLabel={`Price. ${bags} bags at ${spokenMoney(price.tierCents)} each. Estimated total ${spokenMoney(quoted.amountCents)}.${hint ? ` ${hint}` : ""}`}
       className="mt-4 p-4 rounded-[20px] bg-bg border border-line"
     >
       <Text variant="eyebrow">Price</Text>
@@ -613,8 +638,13 @@ function PriceCard({ bags }: { bags: number }) {
       </View>
       <View className="flex-row flex-wrap items-baseline justify-between mt-3 pt-3 border-t border-line" style={{ gap: 4 }}>
         <Text variant="headline">Estimated total</Text>
-        <PriceText variant="title2">{money(price.amountCents)}</PriceText>
+        <PriceText variant="title2">{money(quoted.amountCents)}</PriceText>
       </View>
+      {quoted.promoCode && quoted.discountCents > 0 ? (
+        <Text variant="footnote" className="text-success mt-3">
+          {quoted.promoCode} applied: {promoLabel(quoted.promoCode)} (−{money(quoted.discountCents)})
+        </Text>
+      ) : null}
       {hint ? <PriceText variant="footnote" className="mt-3" style={{ color: colors.ink2 }}>{hint}</PriceText> : null}
     </View>
   );
@@ -690,7 +720,7 @@ function WindowEditor({
   );
 }
 
-function BagEditor() {
+function BagEditor({ promoCode }: { promoCode: string | null }) {
   const { colors } = useTheme();
   const bagCount = useBooking((s) => s.bagCount) ?? 1;
   const setBags = useBooking((s) => s.setBags);
@@ -736,7 +766,7 @@ function BagEditor() {
         </Pressable>
       </View>
       <Text variant="footnote" className="text-center mb-4">One bag is one load you set out.</Text>
-      <PriceCard bags={bagCount} />
+      <PriceCard bags={bagCount} promoCode={promoCode} />
     </View>
   );
 }
