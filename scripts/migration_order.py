@@ -18,7 +18,7 @@ A gap above the base is only a warning. A migration that already exists on
 that base sha or on origin/main is frozen: a modify, rename, or delete is
 refused by comparing git blob ids.
 
-0019, 0021, 0022, 0023, and 0029 are retired. Shop takes the next free
+0019, 0021, 0022, 0023, 0029, and 0033 are retired. Shop takes the next free
 number when its PR opens. A new migration is the next file at the end of
 the sequence. See docs/BACKEND.md.
 
@@ -668,9 +668,9 @@ def self_check() -> None:
     print("G19 ok")
 
     retired_now = load_retired()
-    for number in (19, 21, 22, 23, 29, 33):
-        if number not in retired_now:
-            raise SystemExit(f"{number:04d} is not retired")
+    required_retired = {19, 21, 22, 23, 29, 33}
+    if retired_now != required_retired:
+        raise SystemExit(f"retired list is {sorted(retired_now)} not {sorted(required_retired)}")
     for number in (21, 22, 29, 33):
         refused = _run_apply(
             {"0001_m.sql": "--\n", f"{number:04d}_future.sql": f"select {number};\n"},
@@ -713,6 +713,28 @@ def self_check() -> None:
     ):
         raise SystemExit(f"--to 0018 failed: {capped.returncode} {capped.stderr!r} {capped.stdout!r}")
     print("to 0018 ok")
+    # Open-PR stack through 0040. 0038 and 0039 have no file. 0040 is #62.
+    # B-299 renames that file to 0038, and 0039 stays above the new top.
+    # Existing versions keep their real bytes so the version freeze still passes.
+    stack_versions = [
+        number
+        for number in range(1, 41)
+        if number not in required_retired and number not in (38, 39)
+    ]
+    stacked: dict[str, str] = {}
+    for number in stack_versions:
+        name = f"{number:04d}_m.sql"
+        exists = list((ROOT / "supabase" / "migrations").glob(f"{number:04d}_*.sql"))
+        stacked[name] = "--\n" if len(exists) == 1 else f"select {number};\n"
+    gapped = _run_apply(stacked, "", "", use_repo_retired=True)
+    if gapped.returncode == 0 or "0033" in gapped.stderr or "0038, 0039" not in gapped.stderr:
+        raise SystemExit(f"stack gap was wrong: {gapped.returncode} {gapped.stderr!r}")
+    renamed = {name: body for name, body in stacked.items() if not name.startswith("0040")}
+    renamed["0038_revoke_profiles_destructive_grants.sql"] = "select 40;\n"
+    closed = _run_apply(renamed, "", "", use_repo_retired=True)
+    if closed.returncode != 0 or "gap" in closed.stderr:
+        raise SystemExit(f"renamed stack was refused: {closed.returncode} {closed.stderr!r} {closed.stdout[:200]!r}")
+    print("stack gaps ok")
     print("19/19")
 
 
