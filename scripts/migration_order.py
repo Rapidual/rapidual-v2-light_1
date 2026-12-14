@@ -14,11 +14,11 @@ recorded version must have a file in the checkout.
 base sha (a push that is not a pull request uses origin/main). New files
 must be numbered above every file on that commit. The version is the
 integer in the leading digits, and the name must be exactly four digits.
-A gap above the base is only a warning. A migration that already exists on
+A gap above the base is a refusal. Retired numbers are not gaps. A migration that already exists on
 that base sha or on origin/main is frozen: a modify, rename, or delete is
 refused by comparing git blob ids.
 
-0019, 0021, 0022, 0023, and 0029 are retired. Shop takes the next free
+0019, 0021, 0022, 0023, 0029, and 0033 are retired. Shop takes the next free
 number when its PR opens. A new migration is the next file at the end of
 the sequence. See docs/BACKEND.md.
 
@@ -297,7 +297,7 @@ def pr_mode(
     base: list[tuple[int, str, Path]],
     retired: set[int],
 ) -> tuple[str | None, str | None]:
-    """Return (refusal, warning). A gap above the base is a warning, not a refusal."""
+    """Return (refusal, warning). A gap above the base is a refusal. Retired numbers are not gaps."""
     dupes = duplicate_prefix_line(head)
     if dupes:
         return dupes, None
@@ -315,7 +315,6 @@ def pr_mode(
             return f"refuse {path.name}: {num:04d} is retired", None
         if top and num <= top:
             return f"refuse {path.name}: {num:04d} is not above every migration on the base", None
-    warning = None
     if new_files and top:
         new_nums = {num for num, _, _ in new_files}
         expected = [
@@ -324,10 +323,12 @@ def pr_mode(
             if num not in new_nums and num not in retired
         ]
         if expected:
-            warning = "warning: migration numbers expected from other PRs: " + ", ".join(
-                f"{num:04d}" for num in expected
+            return (
+                "refuse: migration numbers have a gap above the base: "
+                + ", ".join(f"{num:04d}" for num in expected),
+                None,
             )
-    return None, warning
+    return None, None
 
 
 def checkout_block(files: list[tuple[int, str, Path]], retired: set[int], applied: set[str]) -> str | None:
@@ -492,10 +493,18 @@ def self_check() -> None:
     base_files = [(num, f"{num:04d}", Path(f"{num:04d}_m.sql")) for num in range(1, 25)]
     head_files = base_files + [(26, "0026", Path("0026_m.sql")), (28, "0028", Path("0028_m.sql"))]
     reason, warning = pr_mode(head_files, base_files, {19, 23})
-    if reason is not None or warning is None or "0025" not in warning or "0027" not in warning:
-        raise SystemExit(f"pr-mode warning: {reason!r} {warning!r}")
-    if "0019" in warning or "0023" in warning:
-        raise SystemExit(f"pr-mode warning listed retired numbers: {warning}")
+    if warning is not None or reason is None or "0025" not in reason or "0027" not in reason:
+        raise SystemExit(f"pr-mode gap was not refused: {reason!r} {warning!r}")
+    if "0019" in reason or "0023" in reason:
+        raise SystemExit(f"pr-mode gap listed retired numbers: {reason}")
+    base_32 = [(num, f"{num:04d}", Path(f"{num:04d}_m.sql")) for num in range(1, 33)]
+    head_34 = base_32 + [(34, "0034", Path("0034_m.sql"))]
+    reason, warning = pr_mode(head_34, base_32, set())
+    if warning is not None or reason is None or "0033" not in reason:
+        raise SystemExit(f"0034 above 0032 was not refused: {reason!r} {warning!r}")
+    reason, warning = pr_mode(head_34, base_32, {33})
+    if reason is not None or warning is not None:
+        raise SystemExit(f"retired 0033 was treated as a gap: {reason!r} {warning!r}")
     low_base = [(1, "0001", Path("0001_m.sql")), (10, "0010", Path("0010_m.sql"))]
     low = low_base + [(5, "0005", Path("0005_m.sql"))]
     reason, _warning = pr_mode(low, low_base, set())
@@ -668,9 +677,9 @@ def self_check() -> None:
     print("G19 ok")
 
     retired_now = load_retired()
-    for number in (19, 21, 22, 23, 29, 33):
-        if number not in retired_now:
-            raise SystemExit(f"{number:04d} is not retired")
+    required_retired = {19, 21, 22, 23, 29, 33}
+    if retired_now != required_retired:
+        raise SystemExit(f"retired list is {sorted(retired_now)} not {sorted(required_retired)}")
     for number in (21, 22, 29, 33):
         refused = _run_apply(
             {"0001_m.sql": "--\n", f"{number:04d}_future.sql": f"select {number};\n"},
@@ -713,6 +722,28 @@ def self_check() -> None:
     ):
         raise SystemExit(f"--to 0018 failed: {capped.returncode} {capped.stderr!r} {capped.stdout!r}")
     print("to 0018 ok")
+    # Open-PR stack through 0040. 0038 and 0039 have no file. 0040 is #62.
+    # B-299 renames that file to 0038, and 0039 stays above the new top.
+    # Existing versions keep their real bytes so the version freeze still passes.
+    stack_versions = [
+        number
+        for number in range(1, 41)
+        if number not in required_retired and number not in (38, 39)
+    ]
+    stacked: dict[str, str] = {}
+    for number in stack_versions:
+        name = f"{number:04d}_m.sql"
+        exists = list((ROOT / "supabase" / "migrations").glob(f"{number:04d}_*.sql"))
+        stacked[name] = "--\n" if len(exists) == 1 else f"select {number};\n"
+    gapped = _run_apply(stacked, "", "", use_repo_retired=True)
+    if gapped.returncode == 0 or "0033" in gapped.stderr or "0038, 0039" not in gapped.stderr:
+        raise SystemExit(f"stack gap was wrong: {gapped.returncode} {gapped.stderr!r}")
+    renamed = {name: body for name, body in stacked.items() if not name.startswith("0040")}
+    renamed["0038_revoke_profiles_destructive_grants.sql"] = "select 40;\n"
+    closed = _run_apply(renamed, "", "", use_repo_retired=True)
+    if closed.returncode != 0 or "gap" in closed.stderr:
+        raise SystemExit(f"renamed stack was refused: {closed.returncode} {closed.stderr!r} {closed.stdout[:200]!r}")
+    print("stack gaps ok")
     print("19/19")
 
 

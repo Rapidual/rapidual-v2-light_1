@@ -40,10 +40,13 @@ def _redact(text: str, url: str) -> str:
 def main() -> None:
     args = sys.argv[1:]
     force = False
+    previous_edge = False
     version = None
     for arg in args:
         if arg == "--force-data-loss":
             force = True
+        elif arg == "--previous-edge-deployed":
+            previous_edge = True
         elif version is None:
             version = arg
         else:
@@ -61,6 +64,12 @@ def main() -> None:
     has_tx = bool(re.search(r"(?m)^begin;\s*$", text) and re.search(r"(?m)^commit;\s*$", text))
     if version in OWN_TRANSACTION and not has_tx:
         print("refuse: 0015 rollback lost its own transaction", file=sys.stderr)
+        sys.exit(1)
+    if version == "0017" and not previous_edge:
+        print(
+            "refuse: deploy the previous send-push before rolling back 0017, then pass --previous-edge-deployed",
+            file=sys.stderr,
+        )
         sys.exit(1)
     if version not in OWN_TRANSACTION and has_tx:
         print(f"refuse: {version} rollback has its own transaction and must not use psql -1", file=sys.stderr)

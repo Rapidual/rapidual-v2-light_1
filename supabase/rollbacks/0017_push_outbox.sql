@@ -1,3 +1,6 @@
+-- Deploy the previous send-push (x-push-secret) before this file.
+-- That function is what the restored post_push_http calls. Dropping
+-- push_dispatch_secret first would leave the new send-push unable to sign.
 -- Rolls 0017 back to the 0012 push functions.
 -- private.backend_errors is left in place (0013 owns it).
 -- Forward fix: re-apply 0017_push_outbox.sql.

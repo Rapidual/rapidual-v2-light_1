@@ -7,6 +7,7 @@ error fails the process.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import io
 import json
@@ -15,6 +16,9 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
+
+from migration_order import normalize_sql
 
 PREFIX = re.compile(r"^(\d+)_.+\.sql$")
 API = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
@@ -143,6 +147,60 @@ def judge(
     return failures, infos
 
 
+def blob_text(repo: str, sha: str) -> str:
+    payload = api(f"{API}/repos/{repo}/git/blobs/{sha}")
+    if not isinstance(payload, dict) or payload.get("encoding") != "base64":
+        fail(f"refuse: GitHub API did not return migration blob {sha}")
+    return base64.b64decode(str(payload.get("content", ""))).decode("utf-8", "replace")
+
+
+def sql_across_pulls(items: list[tuple[str, int, str, str]]) -> list[str]:
+    """Duplicate or overlapping SQL on two open pull requests, any version numbers."""
+    prepared: list[tuple[str, int, str, str]] = []
+    for label, number, name, text in items:
+        normalized = normalize_sql(text)
+        if normalized:
+            prepared.append((label, number, name, normalized))
+    failures: list[str] = []
+    seen: dict[str, tuple[str, int, str]] = {}
+    for label, number, name, normalized in prepared:
+        prior = seen.get(normalized)
+        # The same version on a stacked pull request is one migration, not two.
+        if prior and prior[0] != label and prior[1] != number:
+            failures.append(
+                "refuse: duplicate SQL across pull requests (comments ignored): "
+                f"{prior[0]} {prior[2]} == {label} {name}"
+            )
+        elif prior is None:
+            seen[normalized] = (label, number, name)
+    for index, left in enumerate(prepared):
+        for right in prepared[index + 1 :]:
+            if left[0] == right[0] or left[1] == right[1] or left[3] == right[3]:
+                continue
+            if len(left[3]) <= len(right[3]):
+                short, long = left, right
+            else:
+                short, long = right, left
+            if len(short[3]) >= 40 and short[3] in long[3]:
+                failures.append(
+                    "refuse: overlapping SQL across pull requests (comments ignored): "
+                    f"{short[0]} {short[2]} overlaps {long[0]} {long[2]}"
+                )
+    return failures
+
+
+def open_pr_check_missing(workflow: str) -> str | None:
+    """The workflow must still run the checker with PR_NUMBER, not only the unit test."""
+    runs = [
+        line
+        for line in workflow.splitlines()
+        if "scripts/migration-siblings.py" in line and "--self-test" not in line
+    ]
+    if "PR_NUMBER:" not in workflow or not runs:
+        return "refuse: migration-siblings workflow lost the open pull request check"
+    return None
+
+
 def self_test() -> int:
     stale_head = {6: ("inherit", "100644", "0006_impact.sql")}
     stale_base = {6: ("inherit", "100644", "0006_impact.sql")}
@@ -187,6 +245,54 @@ def self_test() -> int:
             fail(f"missing pull request was not refused: {exc.code} {missing.getvalue()!r}")
     else:
         fail("a pull request missing from the open list was accepted")
+    copied = sql_across_pulls(
+        [
+            ("#62 a", 40, "0040_revoke_profiles_destructive_grants.sql", "revoke delete on public.profiles from anon;\n"),
+            ("#57 b", 38, "0038_same.sql", "-- copied\nrevoke delete on public.profiles from anon;\n"),
+        ]
+    )
+    if not any("duplicate SQL across pull requests" in line for line in copied):
+        fail(f"duplicate SQL across pull requests was accepted: {copied!r}")
+    shared = "create table shared_chunk (id int); select shared_chunk.id from shared_chunk;"
+    overlap = sql_across_pulls(
+        [
+            ("#1 a", 10, "0010_a.sql", shared),
+            ("#2 b", 11, "0011_b.sql", "create table other (id int);\n" + shared + "\nselect 2;\n"),
+        ]
+    )
+    if not any("overlapping SQL across pull requests" in line for line in overlap):
+        fail(f"overlapping SQL across pull requests was accepted: {overlap!r}")
+    distinct = sql_across_pulls(
+        [
+            ("#1 a", 1, "0001_a.sql", "select 1;\n"),
+            ("#2 b", 2, "0002_b.sql", "select 2;\n"),
+        ]
+    )
+    if distinct:
+        fail(f"distinct SQL was flagged: {distinct!r}")
+    stacked = sql_across_pulls(
+        [
+            ("#17 a", 20, "0020_stop_coord_source.sql", "select stop_coord;\n"),
+            ("#18 b", 20, "0020_stop_coord_source.sql", "select stop_coord;\n"),
+        ]
+    )
+    if stacked:
+        fail(f"the same version on two pull requests was flagged: {stacked!r}")
+    workflow_path = Path(__file__).resolve().parent.parent / ".github/workflows/migration-siblings.yml"
+    workflow = workflow_path.read_text()
+    missing_step = open_pr_check_missing(workflow)
+    if missing_step:
+        fail(missing_step)
+    stripped = "\n".join(
+        line
+        for line in workflow.splitlines()
+        if "PR_NUMBER" not in line and not ("scripts/migration-siblings.py" in line and "--self-test" not in line)
+    )
+    if open_pr_check_missing(stripped) is None:
+        fail("deleting the open pull request check from the workflow was accepted")
+    source = Path(__file__).read_text()
+    if "failures.extend(sql_across_pulls(authored_sql))" not in source:
+        fail("the cross-pull-request SQL check is not called")
     print("migration-siblings self-test ok")
     return 0
 
@@ -222,14 +328,22 @@ def main() -> int:
         heads.append((f"#{number} {branch}", sha, base_sha, tree_at(repo, sha)))
     failures: list[str] = []
     infos: list[str] = []
+    authored_sql: list[tuple[str, int, str, str]] = []
     _failures_for(current, heads)
     for label, _sha, base_sha, head_tree in heads:
+        base_tree = tree_at(repo, base_sha)
+        for number, (blob, _mode, name) in head_tree.items():
+            base_entry = base_tree.get(number)
+            if base_entry and base_entry[0] == blob:
+                continue
+            authored_sql.append((label, number, name, blob_text(repo, blob)))
         if current and not label.startswith(f"#{current} "):
             continue
         others = [(other, tree) for other, _s, _b, tree in heads if other != label]
-        found, notes = judge(label, head_tree, tree_at(repo, base_sha), main_tree, others)
+        found, notes = judge(label, head_tree, base_tree, main_tree, others)
         failures.extend(found)
         infos.extend(notes)
+    failures.extend(sql_across_pulls(authored_sql))
     for line in infos:
         print(line)
     if failures:

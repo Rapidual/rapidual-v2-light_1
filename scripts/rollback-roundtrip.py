@@ -165,10 +165,12 @@ def _apply_file(url: str, path: Path) -> None:
         _die(proc, url, f"failed to apply {path.name}")
 
 
-def _rollback(url: str, version: str, force: bool = False) -> subprocess.CompletedProcess[str]:
+def _rollback(url: str, version: str, force: bool = False, previous_edge: bool = False) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["DATABASE_URL"] = url
     cmd = [sys.executable, str(ROOT / "scripts" / "rollback-migration.py"), version]
+    if previous_edge:
+        cmd.append("--previous-edge-deployed")
     if force:
         cmd.append("--force-data-loss")
     return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
@@ -407,7 +409,7 @@ def main() -> None:
             if still.stdout.strip() != "qa rollback marker":
                 print("0016 dropped a column after refusing", file=sys.stderr)
                 sys.exit(1)
-            blocked17 = _rollback(url, "0017")
+            blocked17 = _rollback(url, "0017", previous_edge=True)
             if blocked17.returncode == 0 or "would destroy rows" not in blocked17.stderr:
                 print("0017 data-loss guard did not refuse", file=sys.stderr)
                 sys.exit(1)
@@ -429,8 +431,32 @@ def main() -> None:
             )
             if restored.returncode != 0:
                 _die(restored, url, "could not restore the 0014 index")
+            plain = _psql(
+                url,
+                "insert into auth.users ("
+                "instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, "
+                "raw_app_meta_data, raw_user_meta_data, created_at, updated_at, "
+                "confirmation_token, email_change, email_change_token_new, recovery_token, "
+                "is_sso_user, is_anonymous) values ("
+                "'00000000-0000-0000-0000-000000000000', "
+                "'c3111111-1111-4111-8111-111111111188', "
+                "'authenticated', 'authenticated', 'rollback-keep@rapidual.test', 'test-not-a-login', now(), "
+                "'{\"provider\":\"email\",\"providers\":[\"email\"]}', '{}', now(), now(), '', '', '', '', false, false); "
+                "insert into public.orders (id, user_id, stage, bag_count, scheduled_for) values ("
+                "'d3111111-1111-4111-8111-111111111188', "
+                "'c3111111-1111-4111-8111-111111111188', 'scheduled', 1, now()); "
+                "insert into public.payments (order_id, status) values ("
+                "'d3111111-1111-4111-8111-111111111188', 'failed');",
+            )
+            if plain.returncode != 0:
+                _die(plain, url, "could not insert a booking row")
+            counts_before = _psql(
+                url,
+                "select (select count(*) from public.orders) || ' ' || (select count(*) from public.payments)",
+                tuples_only=True,
+            ).stdout.strip()
             for version in ("0017", "0016", "0015"):
-                result = _rollback(url, version)
+                result = _rollback(url, version, previous_edge=version == "0017")
                 if result.returncode != 0:
                     err = [line for line in result.stderr.splitlines() if line.strip()]
                     print(err[-1] if err else f"{version} rollback failed", file=sys.stderr)
@@ -441,6 +467,23 @@ def main() -> None:
                 _show_diff(pre, rolled)
                 sys.exit(1)
             print("schema matches the pre-0015 dump")
+            counts_after = _psql(
+                url,
+                "select (select count(*) from public.orders) || ' ' || (select count(*) from public.payments)",
+                tuples_only=True,
+            ).stdout.strip()
+            if counts_after != counts_before:
+                print("rollback changed orders or payments row counts", file=sys.stderr)
+                sys.exit(1)
+            print(f"orders and payments counts unchanged ({counts_after})")
+            removed = _psql(
+                url,
+                "delete from public.payments where order_id = 'd3111111-1111-4111-8111-111111111188'; "
+                "delete from public.orders where id = 'd3111111-1111-4111-8111-111111111188'; "
+                "delete from auth.users where id = 'c3111111-1111-4111-8111-111111111188';",
+            )
+            if removed.returncode != 0:
+                _die(removed, url, "could not remove the booking row after the count check")
             queue = _psql(
                 url,
                 "select schedule || ' ' || command from cron.job where jobname = 'flush-push-queue'",

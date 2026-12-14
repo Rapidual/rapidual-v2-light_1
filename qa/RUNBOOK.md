@@ -4,17 +4,21 @@
 
 ## Before 0017
 
-`send-push` reads the dispatch secret from Vault through `public.push_dispatch_secret()`, which `0017_push_outbox.sql` creates. It does not read an environment variable. Do these in order. Steps 1 through 3 are one timed step: finish them within 5 minutes.
+`send-push` verifies `x-push-signature` with the Vault secret it reads through `public.push_dispatch_secret()`, which `0017_push_outbox.sql` creates. Nothing reads `PUSH_DISPATCH`. Do these in order. Steps 2 through 4 finish within 5 minutes: `0017` dead-letters a 4xx at once (`408` and `429` stay retryable), so a push that has not yet received a 4xx stays recoverable.
 
-`scripts/apply_migs.py` refuses 0017 when `vault.secrets` has no row named `push_dispatch_secret`. The check is `count(*)` by name. It does not read the secret.
+`scripts/apply_migs.py` refuses 0017 when `vault.secrets` has no row named `push_dispatch_secret`. The check is `count(*)` by name. It does not read the secret. `postgres` can execute `vault.create_secret` and cannot insert into `vault.secrets`.
 
-1. Create the Vault secret `push_dispatch_secret`. Its value is the `PUSH_DISPATCH` secret. Read that value from the environment or a secrets file. Do not echo it and do not log it. With the value alone in `$PUSH_DISPATCH_FILE`:
+1. Create `push_dispatch_secret` from a fresh random value. The shell does not expand the value; psql reads the file into `\set`. Do not echo it. Shred the file when the call returns.
 
 ```bash
+secret_file=$(mktemp)
+chmod 600 "$secret_file"
+openssl rand -hex 32 > "$secret_file"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q >/dev/null <<SQL
-\set v `cat "$PUSH_DISPATCH_FILE"`
+\set v \`cat "$secret_file"\`
 select vault.create_secret(:'v', 'push_dispatch_secret');
 SQL
+shred -u "$secret_file"
 ```
 
 Confirm the name, and nothing else:
@@ -31,10 +35,12 @@ The count is 1.
 python3 scripts/apply_migs.py --fail-on-warning --to 0017
 ```
 
-3. Deploy `send-push` with the `x-push-signature` check.
+3. Deploy `send-push` from a commit that contains #28, the new `send-push` and `0017`. Do not deploy that function from #36, `main`, or `release/build-6`.
 
-4. Verify one signed dispatch. Read the status only. A 2xx status passes. Do not select the body, the headers, or the secret.
+4. A signed probe with an empty body returns 400 by design. Send a real push to the smoke consumer account. Before and after, count 2xx status codes only:
 
 ```sql
-select status_code from net._http_response order by created desc limit 1;
+select count(*) from net._http_response where status_code >= 200 and status_code < 300;
 ```
+
+The count rises. Do not select the body, the headers, or the secret.
