@@ -7,8 +7,7 @@ import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { type ActivityStatus } from "@/mock/activity";
 import { useActivity } from "@/store/activity";
-import { useCart } from "@/store/cart";
-import { canReorder, reorderBags, retailReorder } from "@/lib/reorder";
+import { canReorder, reorderBags } from "@/lib/reorder";
 import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
 import { SafetySection } from "@/components/activity/SafetySection";
 import type { OrderStage } from "@rapidual/shared";
@@ -17,6 +16,7 @@ import { buildSuggestions, suggestionStats, type SuggestionAction } from "@/lib/
 import { useRecurring } from "@/store/recurring";
 import { fetchPickupHistory } from "@/data/repo";
 import { PICKUP_HISTORY } from "@/mock/history";
+import { openRetailerSite, retailerSite } from "@/lib/retailerSites";
 
 const TABS: { key: ActivityStatus; label: string }[] = [
   { key: "in_progress", label: "In Progress" },
@@ -43,20 +43,16 @@ export default function Activity() {
   const cancel = useActivity((s) => s.cancel);
   const [status, setStatus] = useState<ActivityStatus>("in_progress");
   const [editing, setEditing] = useState<string | null>(null);
-  const addToCart = useCart((s) => s.add);
-  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
 
-  // Reorder: laundry presets the bag count in the schedule flow; retail puts
-  // the same items back in the cart (skipping anything no longer sold).
+  // Laundry reorder presets the bag count. Retail reorder opens the store site.
   const reorder = (a: (typeof items)[number]) => {
     if (a.kind === "laundry") {
       router.push({ pathname: "/schedule", params: { bags: String(reorderBags(a)) } });
       return;
     }
-    const { add, skipped } = retailReorder(a);
-    for (const [id, qty] of Object.entries(add)) for (let i = 0; i < qty; i++) addToCart(id);
-    if (skipped > 0) setNote({ id: a.id, text: `${skipped} item${skipped === 1 ? "" : "s"} couldn't be added because ${skipped === 1 ? "it's" : "they're"} not available right now.` });
-    router.push("/cart");
+    const ids = [...new Set((a.lines ?? []).map((line) => line.retailerId).filter((id) => retailerSite(id)))];
+    if (ids.length === 0) return;
+    for (const id of ids) void openRetailerSite(id);
   };
 
   const recurringActive = useRecurring((s) => s.active);
@@ -66,7 +62,7 @@ export default function Activity() {
   const onSuggestion = (a: SuggestionAction) => {
     if (a.kind === "bags" || a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
     else if (a.kind === "promo") router.push({ pathname: "/schedule", params: { bags: "1", promo: a.code } });
-    else if (a.kind === "store") router.push(`/retailer/${a.retailerId}`);
+    else if (a.kind === "store") void openRetailerSite(a.retailerId);
     else router.push("/recurring");
   };
 
@@ -150,8 +146,6 @@ export default function Activity() {
                   </>
                 ) : null}
               </View>
-
-              {note?.id === a.id ? <Text variant="caption" className="mt-2 text-ink-muted">{note.text}</Text> : null}
 
               {editing === a.id ? (
                 <View className="flex-row flex-wrap gap-2 mt-3">

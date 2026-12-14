@@ -24,6 +24,7 @@ import { PersonalSuggestions } from "@/components/PersonalSuggestions";
 import { buildSuggestions, suggestionStats, type Suggestion, type SuggestionAction } from "@/lib/suggestions";
 import { RetailLinkCard, RetailMark, retailTileLabel } from "@/components/retail/RetailLinkCard";
 import { SectionHeader } from "@/components/home/SectionHeader";
+import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 import { ChargeAttention } from "@/components/PaymentNeeded";
 import { useChargeAttention } from "@/hooks/useChargeAttention";
 import { HomeMap } from "@/components/home/HomeMap";
@@ -96,7 +97,7 @@ export default function Home() {
     if (a.kind === "bags") setBags(a.bags);
     else if (a.kind === "promo") setPromo(applicablePromo(a.code, bags));
     else if (a.kind === "schedule") router.push({ pathname: "/schedule", params: scheduleRouteParams(a.bags, null) });
-    else if (a.kind === "store") router.push(`/retailer/${a.retailerId}`);
+    else if (a.kind === "store") void openRetailerSite(a.retailerId);
     else router.push("/recurring");
   };
   const orderNow = () =>
@@ -264,7 +265,7 @@ export default function Home() {
         <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
           <RetailLinkCard
             onSeeAll={() => router.push("/link-accounts")}
-            onOpenStore={(id) => router.push(`/retailer/${id}`)}
+            onOpenStore={(id) => void openRetailerSite(id)}
             onOpenMarketplace={() => router.push("/marketplace")}
           />
         </View>
@@ -390,7 +391,7 @@ export default function Home() {
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[3] }}>
           {pilotPartners.map((p) => (
-            <Pressable key={p.id} onPress={() => router.push(`/retailer/${p.id}`)} accessibilityRole="button" accessibilityLabel={`${retailTileLabel(p)}, arrives today`} className="active:opacity-90">
+            <Pressable key={p.id} onPress={() => void openRetailerSite(p.id)} accessibilityRole="button" accessibilityLabel={`${retailTileLabel(p)}, arrives today`} accessibilityHint={retailerSiteHint(p.id)} className="active:opacity-90">
               <View className="rounded-2xl bg-navy-700 border border-navy-500" style={{ width: space[14] + space[14] + space[10], padding: space[3] }}>
                 <View className="rounded-full items-center justify-center overflow-hidden" style={{ width: space[8] + space[4], height: space[8] + space[4], backgroundColor: "#FFFFFF" }}>
                   <RetailMark partner={p} />

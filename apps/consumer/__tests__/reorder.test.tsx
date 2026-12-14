@@ -1,3 +1,4 @@
+import { Linking } from "react-native";
 import { render, fireEvent, act } from "@testing-library/react-native";
 import { reorderBags, retailReorder, canReorder } from "@/lib/reorder";
 import { ACTIVITY, type ActivityItem } from "@/mock/activity";
@@ -57,12 +58,15 @@ describe("Activity: Reorder and Rate on past orders", () => {
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/schedule", params: { bags: "4" } });
   });
 
-  it("retail Reorder puts the same items back in the cart", async () => {
+  it("retail Reorder opens the store site and does not fill the cart", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
     const view = await render(<Activity />);
     await fireEvent.press(view.getByText("Completed"));
     await fireEvent.press(view.getAllByText("Reorder")[2]!);
-    expect(useCart.getState().items).toEqual({ tg1: 2, tg2: 1 });
-    expect(mockPush).toHaveBeenCalledWith("/cart");
+    expect(open).toHaveBeenCalledWith("https://www.target.com");
+    expect(useCart.getState().items).toEqual({});
+    expect(mockPush).not.toHaveBeenCalledWith("/cart");
+    open.mockRestore();
   });
 
   it("shows Rate until the order is rated, then Rated", async () => {

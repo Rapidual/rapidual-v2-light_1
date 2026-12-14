@@ -6,6 +6,7 @@ import { RETAIL_PARTNERS, type RetailPartner } from "@/mock/retail-partners";
 import { RETAILER_LOGOS, HOME_LINK_ORDER } from "@/mock/retailer-logos";
 import { useRetail } from "@/store/retail";
 import { SectionHeader } from "@/components/home/SectionHeader";
+import { retailerSiteHint } from "@/lib/retailerSites";
 
 const TILE_LABEL: Record<string, string> = {
   homedepot: "Home Depot",
@@ -47,7 +48,7 @@ export function RetailLogoTile({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${partner.name}${soon ? ", coming soon" : linked ? ", linked" : ", not linked"}`}
-      accessibilityHint={soon ? "Opens the marketplace" : `Opens the ${partner.name} store`}
+      accessibilityHint={soon ? "Opens the marketplace" : retailerSiteHint(partner.id)}
       accessibilityState={{ selected: linked }}
       className="w-[23%] items-center mb-3 active:opacity-80"
       style={style}
@@ -72,9 +73,9 @@ export function RetailLogoTile({
 
 /**
  * The original web app's "Link Your Retail Accounts" card, for Home.
- * A tile opens that store in the marketplace (/retailer/[id]); a coming-soon
- * store has no store page yet, so its tile opens the marketplace tab, where it
- * is listed under Coming soon. Linking itself lives on the See all screen.
+ * A live tile opens that retailer's website. A coming-soon store opens the
+ * marketplace tab, where it is listed under Coming soon. Linking itself lives
+ * on the See all screen.
  */
 export function RetailLinkCard({
   onSeeAll,
