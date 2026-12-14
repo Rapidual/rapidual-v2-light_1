@@ -424,7 +424,7 @@ export function ScheduleWizard() {
                 })}
               </View>
               <Text variant="caption" className="text-ink-faint mt-3">
-                A standard bag holds ~12 lb — about 1.5 machine loads. 3 bags = $18, 5 bags = $25.
+                A bag holds up to 15 lb, about 2 home machine loads. 3 bags = $18, 5 bags = $25.
               </Text>
             </Card>
 

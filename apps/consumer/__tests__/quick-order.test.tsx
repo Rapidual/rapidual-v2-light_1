@@ -70,4 +70,13 @@ describe("Sustainability card on Home (original web app)", () => {
     expect(view.getByText("Total Cost Savings")).toBeOnTheScreen();
     expect(view.getByText("Real Order Price")).toBeOnTheScreen();
   });
+
+  it("tapping a tile shows how that figure is calculated", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { SAVINGS_EXPLAINERS } = require("@rapidual/utils");
+    const view = await render(<SavingsCard bagCount={1} orderTotal={7} />);
+    fireEvent.press(view.getByText("Gallons of water"));
+    expect(view.getByText(SAVINGS_EXPLAINERS.water)).toBeOnTheScreen();
+    expect(view.getByText("kWh of electricity")).toBeOnTheScreen();
+  });
 });
