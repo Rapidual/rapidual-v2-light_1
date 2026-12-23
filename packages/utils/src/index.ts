@@ -203,15 +203,8 @@ export interface PayoutSummary {
   total: number;
 }
 
-export {
-  quoteLaundryCharge,
-  bagTierCents,
-  LAUNDRY_PROMOS,
-  BAG_BASE_CENTS,
-  BAG_FLOOR_CENTS,
-  MIN_CHARGE_CENTS,
-  type LaundryQuote,
-} from "./billing";
+// ./billing is server only: it holds the promo codes. Do not export it here.
+export { bagTierCents, bagSubtotalCents, BAG_BASE_CENTS, BAG_FLOOR_CENTS, MIN_CHARGE_CENTS } from "./ladder";
 export {
   validateTip,
   tipIdempotencyKey,

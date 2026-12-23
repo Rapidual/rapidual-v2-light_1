@@ -1,17 +1,68 @@
-import { render, within } from "@testing-library/react-native";
-import Receipt from "../app/receipt/[id]";
+import { render, waitFor, within } from "@testing-library/react-native";
+import { quoteLaundryCharge } from "../../../packages/utils/src/billing";
+import { receiptFromRow } from "@/data/receipt";
 
+const ID = "a1111111-1111-4111-8111-111111111111";
+const mockFetchReceipt = jest.fn();
+jest.mock("@/data/receipt", () => ({ ...jest.requireActual("@/data/receipt"), fetchReceipt: () => mockFetchReceipt() }));
 jest.mock("expo-router", () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
-  useLocalSearchParams: () => ({ id: "ord_1", bags: "3", tipCents: "500" }),
+  // Old links carried amounts. They must change nothing.
+  useLocalSearchParams: () => ({ id: "a1111111-1111-4111-8111-111111111111", bags: "9", tipCents: "9900" }),
 }));
 
-describe("receipt", () => {
-  it("shows the tip and no same-day fee line", async () => {
-    const view = await render(<Receipt />);
-    expect(within(view.getByTestId("receipt-tip")).getByText("Tip")).toBeOnTheScreen();
+import Receipt from "../app/receipt/[id]";
+
+const row = (over: Record<string, unknown> = {}) => ({
+  id: ID, bag_count: 3, amount_cents: 1800, tip_cents: 0, paid: true, payment_status: "charged",
+  counted_at: "2026-12-10T18:00:00Z", promo_code: null, ...over,
+});
+const show = async (over: Record<string, unknown> = {}) => {
+  mockFetchReceipt.mockResolvedValue({ status: "ready", receipt: receiptFromRow(row(over)) });
+  return render(<Receipt />);
+};
+
+describe("receipt from the order", () => {
+  it.each([null, "WELCOME15", "RAPID15", "FREEDEL"])("explains the exact charge with promo %s at every bag count", (code) => {
+    for (let bags = 1; bags <= 40; bags += 1) {
+      const charged = quoteLaundryCharge(bags, code);
+      const receipt = receiptFromRow(row({ bag_count: bags, amount_cents: charged.amountCents, promo_code: code }))!;
+      expect(receipt.amountCents).toBe(charged.amountCents);
+      expect(receipt.lines).toEqual({ tierCents: charged.tierCents, subtotalCents: charged.subtotalCents, discountCents: charged.discountCents, promoCode: code });
+    }
+  });
+
+  it("shows the bags, the promo, the tip, and the total charged", async () => {
+    const view = await show({ amount_cents: 1530, promo_code: "WELCOME15", tip_cents: 500 });
+    await waitFor(() => expect(view.getByTestId("receipt-total")).toBeOnTheScreen());
+    expect(within(view.getByTestId("receipt-bags")).getByText("3 bags × $6.00")).toBeOnTheScreen();
+    expect(within(view.getByTestId("receipt-promo")).getByText("−$2.70")).toBeOnTheScreen();
     expect(within(view.getByTestId("receipt-tip")).getByText("$5.00")).toBeOnTheScreen();
-    expect(view.queryByText(/rush/i)).toBeNull();
-    expect(view.getByTestId("receipt-report")).toBeOnTheScreen();
+    expect(within(view.getByTestId("receipt-total")).getByText("Total charged")).toBeOnTheScreen();
+    expect(within(view.getByTestId("receipt-total")).getByText("$20.30")).toBeOnTheScreen();
+    expect(view.queryByText(/99/)).toBeNull();
+  });
+
+  it("shows no price before the count", async () => {
+    const view = await show({ paid: false, payment_status: "method_saved", counted_at: null, amount_cents: null });
+    await waitFor(() => expect(view.getByTestId("receipt-not-counted")).toBeOnTheScreen());
+    expect(view.queryByText(/\$/)).toBeNull();
+  });
+
+  it("says a failed charge is due, not paid", async () => {
+    const view = await show({ paid: false, payment_status: "payment_needed", tip_cents: 500 });
+    await waitFor(() => expect(within(view.getByTestId("receipt-total")).getByText("Payment due")).toBeOnTheScreen());
+    expect(within(view.getByTestId("receipt-total")).getByText("$18.00")).toBeOnTheScreen();
+  });
+
+  it("keeps the total when the lines cannot explain it", () => {
+    expect(receiptFromRow(row({ amount_cents: 1500 }))).toMatchObject({ amountCents: 1500, lines: null });
+    expect(receiptFromRow(row({ amount_cents: 9900 }))).toMatchObject({ amountCents: 9900, lines: null });
+  });
+
+  it("offers a retry when the read fails", async () => {
+    mockFetchReceipt.mockResolvedValue({ status: "error" });
+    const view = await render(<Receipt />);
+    await waitFor(() => expect(view.getByTestId("receipt-retry")).toBeOnTheScreen());
   });
 });

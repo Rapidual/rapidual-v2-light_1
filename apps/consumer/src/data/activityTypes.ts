@@ -7,7 +7,10 @@ export interface ActivityItem {
   title: string;
   subtitle: string;
   date: string;
-  amount: number;
+  /** Dollars charged, or an estimate when `estimated`. Null when only the count can say. */
+  amount: number | null;
+  /** True until WashHQ counts the bags. */
+  estimated?: boolean;
   status: ActivityStatus;
   icon: string;
   /** Laundry: bags on the order (counted when known). Lets Reorder preset the count. */

@@ -1,6 +1,7 @@
 import { bagTierPrice, currency, predictPickup } from "@rapidual/utils";
 import type { ActivityItem } from "@/data/activityTypes";
 import { RETAIL_PARTNERS } from "@/data/retailers";
+import type { LaundryOffer } from "@/lib/promo";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -36,13 +37,15 @@ export interface SuggestionInput {
   /** The Activity feed: laundry and retail orders. */
   items: ActivityItem[];
   recurringActive: boolean;
+  /** From quote-laundry. */
+  offers: LaundryOffer[];
 }
 
 /**
  * The original's "Personalized for You", built from the customer's own orders.
- * Every number comes from their history or the real price ladder and promo list.
+ * Every number comes from their history or the real price ladder.
  */
-export function buildSuggestions({ history, items, recurringActive }: SuggestionInput): Suggestion[] {
+export function buildSuggestions({ history, items, recurringActive, offers }: SuggestionInput): Suggestion[] {
   const out: Suggestion[] = [];
   const pred = predictPickup(history);
 
@@ -109,15 +112,15 @@ export function buildSuggestions({ history, items, recurringActive }: Suggestion
     });
   }
 
-  // Welcome offer only before the first laundry order, with a code the server honors.
-  if (!items.some((it) => it.kind === "laundry")) {
+  // The server picks the offers, so an expired or used code never shows here.
+  for (const offer of offers) {
     out.push({
-      id: "welcome",
+      id: `offer-${offer.code}`,
       icon: "pricetag",
-      title: "Welcome offer",
-      reason: "15% off your first bags with WELCOME15",
-      cta: "Apply WELCOME15",
-      action: { kind: "promo", code: "WELCOME15" },
+      title: offer.title,
+      reason: `${offer.reason} with ${offer.code}`,
+      cta: `Apply ${offer.code}`,
+      action: { kind: "promo", code: offer.code },
     });
   }
 

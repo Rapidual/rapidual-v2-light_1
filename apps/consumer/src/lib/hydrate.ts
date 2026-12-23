@@ -7,6 +7,7 @@ import { useNotifications } from "@/store/notifications";
 import { useImpact } from "@/store/impact";
 import { useWallet } from "@/store/wallet";
 import { useBooking } from "@/store/booking";
+import { usePromo } from "@/store/promo";
 
 /** Pulls every live-backed store once per sign-in. Failures stay in each store. */
 export async function hydrateAll(): Promise<void> {
@@ -17,6 +18,7 @@ export async function hydrateAll(): Promise<void> {
     useNotifications.getState().hydrate(),
     useImpact.getState().hydrate(),
     useWallet.getState().hydrate(),
+    usePromo.getState().hydrateOffers(),
   ]);
 }
 
@@ -28,6 +30,7 @@ export function resetAll(): void {
   useNotifications.getState().reset();
   useImpact.getState().reset();
   useWallet.getState().reset();
+  usePromo.getState().reset();
   useBooking.setState({
     load: "idle", addresses: [], addressId: null, dateISO: null, windowId: null, bagCount: null,
     bagsMatchLast: false, days: [], slots: [], card: null, cardLoad: "idle", step: "review", pendingOrderId: null,

@@ -1,7 +1,9 @@
 import { render, fireEvent, within } from "@testing-library/react-native";
 import type { Address } from "@rapidual/shared";
 import type { UnpaidCharge } from "@/data/unpaidCharge";
-import { applicablePromo, parseBagCount, scheduleRouteParams } from "@/lib/scheduleParams";
+import { parseBagCount, promoParam, scheduleRouteParams } from "@/lib/scheduleParams";
+import { usePromo } from "@/store/promo";
+import { servePromos } from "../test-support/promoServer";
 import { toHomeAddress } from "@/lib/homeAddress";
 
 const mockPush = jest.fn();
@@ -79,13 +81,13 @@ async function renderHome() {
 }
 
 describe("schedule route params", () => {
-  it("reads a selected bag count and drops a code the charge path will not apply", () => {
+  it("reads a selected bag count and passes a code only when there is one", () => {
     expect(parseBagCount("4")).toBe(4);
     expect(parseBagCount("nope")).toBeNull();
-    expect(applicablePromo(" welcome15 ")).toBe("WELCOME15");
-    expect(applicablePromo("NOTREAL")).toBeNull();
+    expect(promoParam([" welcome15 "])).toBe("welcome15");
+    expect(promoParam(" ")).toBeNull();
     expect(scheduleRouteParams(4, "WELCOME15")).toEqual({ bags: "4", promo: "WELCOME15" });
-    expect(scheduleRouteParams(4, "NOTREAL")).toEqual({ bags: "4" });
+    expect(scheduleRouteParams(4, null)).toEqual({ bags: "4" });
   });
 });
 
@@ -106,6 +108,8 @@ describe("Home wiring", () => {
     mockAttention.notice = null;
     mockFetchAddresses.mockReset();
     mockFetchAddresses.mockResolvedValue([]);
+    usePromo.getState().reset();
+    servePromos();
   });
 
   it("passes the stepper count from Order Now into /schedule", async () => {
@@ -124,7 +128,7 @@ describe("Home wiring", () => {
     await fireEvent.press(view.getByText("Add Promo Code"));
     await fireEvent.changeText(view.getByLabelText("Promo code"), "NOTREAL");
     await fireEvent.press(view.getByText("Apply"));
-    expect(view.getByText("That code isn't valid.")).toBeOnTheScreen();
+    expect(await view.findByText("That code isn't valid.")).toBeOnTheScreen();
     expect(view.queryByText(/applied:/)).toBeNull();
     await fireEvent.press(view.getByLabelText(/Order now, 1 bag/));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/schedule", params: { bags: "1" } });
@@ -132,7 +136,7 @@ describe("Home wiring", () => {
     mockPush.mockClear();
     await fireEvent.changeText(view.getByLabelText("Promo code"), "welcome15");
     await fireEvent.press(view.getByText("Apply"));
-    expect(view.getByText(/WELCOME15 applied: 15% off your bags \(−\$1\.05\)/)).toBeOnTheScreen();
+    expect(await view.findByText(/WELCOME15 applied: 15% off your bags \(−\$1\.05\)/)).toBeOnTheScreen();
     await fireEvent.press(view.getByLabelText(/Order now, 1 bag/));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: "/schedule",

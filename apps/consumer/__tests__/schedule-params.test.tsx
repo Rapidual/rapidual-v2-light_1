@@ -104,6 +104,8 @@ jest.mock("@/store/booking", () => {
 
 import Schedule from "../app/schedule";
 import { useBooking } from "@/store/booking";
+import { usePromo } from "@/store/promo";
+import { servePromos } from "../test-support/promoServer";
 
 function renderSchedule() {
   return render(
@@ -119,6 +121,8 @@ describe("schedule reads the Home route", () => {
     mockParams.bags = undefined;
     mockParams.promo = undefined;
     useBooking.setState({ bagCount: null, load: "idle", step: "review", pendingOrderId: null });
+    usePromo.getState().reset();
+    servePromos();
   });
 
   it("uses the bag param instead of the default count", async () => {
@@ -144,6 +148,7 @@ describe("schedule reads the Home route", () => {
     mockParams.promo = "NOTREAL";
     useBooking.setState({ bagCount: null, load: "idle", step: "review" });
     const hidden = await renderSchedule();
+    expect(await hidden.findByTestId("book-promo-error")).toBeOnTheScreen();
     expect(hidden.queryByText(/applied:/)).toBeNull();
     await fireEvent.press(await hidden.findByLabelText(/Confirm pickup, estimated/));
     await waitFor(() => expect(mockCreateLaundryOrder).toHaveBeenCalled());

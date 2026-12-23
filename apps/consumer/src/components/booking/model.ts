@@ -1,7 +1,7 @@
 import type { Address, Route } from "@rapidual/shared";
 import { isInServiceArea } from "@rapidual/shared";
 import { matchRoutes, slotStatus } from "@rapidual/logistics-engine";
-import { currency, quoteLaundryCharge } from "@rapidual/utils";
+import { bagSubtotalCents, bagTierCents, currency } from "@rapidual/utils";
 /** Next N calendar occurrences of a weekday (0 = Sunday), starting tomorrow. */
 function nextServiceDates(serviceDay: number, count = 4): Date[] {
   const out: Date[] = [];
@@ -153,13 +153,11 @@ export interface PriceView {
 }
 
 export function priceView(bags: number): PriceView {
-  const quote = quoteLaundryCharge(bags);
   const highlight = Math.min(5, Math.max(1, bags));
   const tiers = [1, 2, 3, 4, 5].map((n) => {
-    const tier = quoteLaundryCharge(n);
-    return { bags: n, label: n === 5 ? "5+" : String(n), cents: tier.tierCents, current: n === highlight };
+    return { bags: n, label: n === 5 ? "5+" : String(n), cents: bagTierCents(n), current: n === highlight };
   });
-  return { bags: quote.bags, tierCents: quote.tierCents, amountCents: quote.amountCents, tiers };
+  return { bags, tierCents: bagTierCents(bags), amountCents: bagSubtotalCents(bags), tiers };
 }
 
 function ordinal(n: number): string {
@@ -175,11 +173,10 @@ function ordinal(n: number): string {
 
 export function nextBagLine(bags: number): string | null {
   if (bags < 1 || bags >= 5) return null;
-  const now = quoteLaundryCharge(bags);
-  const next = quoteLaundryCharge(bags + 1);
-  const delta = next.amountCents - now.amountCents;
+  const nextCents = bagSubtotalCents(bags + 1);
+  const delta = nextCents - bagSubtotalCents(bags);
   const sign = delta >= 0 ? "+" : "−";
-  return `Add a ${ordinal(bags + 1)} bag and every bag drops to ${money(next.tierCents)}. Your total would be ${money(next.amountCents)} (${sign}${money(Math.abs(delta))}).`;
+  return `Add a ${ordinal(bags + 1)} bag and every bag drops to ${money(bagTierCents(bags + 1))}. Your total would be ${money(nextCents)} (${sign}${money(Math.abs(delta))}).`;
 }
 
 export function windowStartLabel(id: WindowId): string {

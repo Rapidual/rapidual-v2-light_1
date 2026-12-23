@@ -18,14 +18,14 @@ const history = [
 
 describe("Personal suggestions from real history", () => {
   it("suggests the usual bag count and day, with savings from the real ladder", () => {
-    const s = buildSuggestions({ history, items: [laundry(3)], recurringActive: true });
+    const s = buildSuggestions({ history, items: [laundry(3)], recurringActive: true, offers: [] });
     expect(s.find((x) => x.id === "bags")).toMatchObject({ title: "Try 3 bags", detail: "Save $1.00 per bag", match: 67, action: { kind: "bags", bags: 3 } });
     expect(s.find((x) => x.id === "day")).toMatchObject({ title: "Book Tuesday" });
   });
 
   it("picks the most used store and skips weekly pickup when already set", () => {
     const s = buildSuggestions({
-      history, recurringActive: true,
+      history, recurringActive: true, offers: [],
       items: [laundry(2), retail("a", "target"), retail("b", "target"), retail("c", "costco")],
     });
     expect(s.find((x) => x.id === "store")).toMatchObject({ title: "Shop Target", match: 67, action: { kind: "store", retailerId: "target" } });
@@ -33,15 +33,16 @@ describe("Personal suggestions from real history", () => {
   });
 
   it("offers weekly pickup when not set up", () => {
-    const s = buildSuggestions({ history, items: [laundry(3)], recurringActive: false });
+    const s = buildSuggestions({ history, items: [laundry(3)], recurringActive: false, offers: [] });
     expect(s.find((x) => x.id === "recurring")).toMatchObject({ reason: "You order most on Tuesdays" });
   });
 
-  it("offers a real welcome code only before the first laundry order", () => {
-    expect(buildSuggestions({ history: [], items: [], recurringActive: false }).map((x) => x.id)).toEqual(["welcome"]);
-    expect(buildSuggestions({ history, items: [laundry(1)], recurringActive: false }).find((x) => x.id === "welcome")).toBeUndefined();
-    const welcome = buildSuggestions({ history: [], items: [], recurringActive: false })[0]!;
-    expect(welcome.action).toEqual({ kind: "promo", code: "WELCOME15" });
+  it("shows only the offers the server sent", () => {
+    expect(buildSuggestions({ history: [], items: [], recurringActive: false, offers: [] })).toEqual([]);
+    const offers = [{ code: "SPRING", title: "Spring offer", reason: "10% off your bags" }];
+    expect(buildSuggestions({ history: [], items: [], recurringActive: false, offers })).toEqual([
+      expect.objectContaining({ id: "offer-SPRING", reason: "10% off your bags with SPRING", action: { kind: "promo", code: "SPRING" } }),
+    ]);
   });
 
   it("counts orders, average bags and stores", () => {
@@ -53,7 +54,7 @@ describe("Personal suggestions from real history", () => {
     const onAction = jest.fn();
     const items = [laundry(3), retail("a", "target")];
     const view = await render(
-      <PersonalSuggestions suggestions={buildSuggestions({ history, items, recurringActive: false })} stats={suggestionStats(items)} onAction={onAction} />,
+      <PersonalSuggestions suggestions={buildSuggestions({ history, items, recurringActive: false, offers: [] })} stats={suggestionStats(items)} onAction={onAction} />,
     );
     expect(view.getByText("Personalized for You")).toBeOnTheScreen();
     expect(view.getByText("Avg Bags")).toBeOnTheScreen();

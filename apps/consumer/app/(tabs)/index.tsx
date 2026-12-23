@@ -4,7 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import { Text, Card, space } from "@rapidual/ui";
-import { currency, predictPickup, bagTierPrice, quoteLaundryCharge } from "@rapidual/utils";
+import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { RETAIL_PARTNERS } from "@/data/retailers";
@@ -15,7 +15,9 @@ import { useActivity } from "@/store/activity";
 import { fetchPickupHistory } from "@/data/repo";
 import { fetchAddresses } from "@/lib/addresses";
 import { toHomeAddress, type HomeAddressView } from "@/lib/homeAddress";
-import { applicablePromo, scheduleRouteParams } from "@/lib/scheduleParams";
+import { scheduleRouteParams } from "@/lib/scheduleParams";
+import { pickupPrice } from "@/lib/promo";
+import { usePromo } from "@/store/promo";
 import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
 import { SavingsCard } from "@/components/SavingsPanel";
 import { PromoCodeEntry } from "@/components/PromoCodeEntry";
@@ -88,19 +90,23 @@ export default function Home() {
   // carries it into the schedule flow, which skips straight to address.
   const [bags, setBags] = useState(1);
   // Promo entered under Real Order Price rides along into the schedule flow.
-  const [promo, setPromo] = useState<string | null>(null);
-  const shownPromo = applicablePromo(promo, bags);
-  const charge = quoteLaundryCharge(bags, shownPromo);
-  const suggestions = buildSuggestions({ history, items: activity, recurringActive });
+  const promo = usePromo((s) => s.promo);
+  const promoChecking = usePromo((s) => s.checking);
+  const promoError = usePromo((s) => s.error);
+  const applyPromo = usePromo((s) => s.apply);
+  const clearPromo = usePromo((s) => s.clear);
+  const offers = usePromo((s) => s.offers);
+  const charge = pickupPrice(bags, promo);
+  const suggestions = buildSuggestions({ history, items: activity, recurringActive, offers });
   const onSuggestion = (a: SuggestionAction) => {
     if (a.kind === "bags") setBags(a.bags);
-    else if (a.kind === "promo") setPromo(applicablePromo(a.code, bags));
+    else if (a.kind === "promo") void applyPromo(a.code);
     else if (a.kind === "schedule") router.push({ pathname: "/schedule", params: scheduleRouteParams(a.bags, null) });
     else if (a.kind === "store") void openRetailerSite(a.retailerId);
     else router.push("/recurring");
   };
   const orderNow = () =>
-    router.push({ pathname: "/schedule", params: scheduleRouteParams(bags, shownPromo) });
+    router.push({ pathname: "/schedule", params: scheduleRouteParams(bags, charge.promo?.code ?? null) });
 
   const [homeAddress, setHomeAddress] = useState<HomeAddressView>({ status: "loading" });
   const loadAddress = () => {
@@ -256,7 +262,16 @@ export default function Home() {
           <SavingsCard
             bagCount={bags}
             orderTotal={charge.amountCents / 100}
-            footer={<PromoCodeEntry applied={shownPromo} discount={charge.discountCents / 100} onApply={setPromo} />}
+            footer={
+              <PromoCodeEntry
+                applied={charge.promo}
+                discountCents={charge.discountCents}
+                checking={promoChecking}
+                error={promoError}
+                onApply={applyPromo}
+                onClear={clearPromo}
+              />
+            }
           />
         </View>
 
@@ -369,7 +384,7 @@ export default function Home() {
                 </View>
                 <View style={{ flex: 1, marginLeft: space[3] }}>
                   <Text variant="headline">{lastLaundry.subtitle.split(" · ")[0]} · Laundry</Text>
-                  <Text variant="caption" style={{ marginTop: space[1] }}>Last order {currency(lastLaundry.amount)} · {lastLaundry.date}</Text>
+                  <Text variant="caption" style={{ marginTop: space[1] }}>{lastLaundry.amount === null ? lastLaundry.date : `Last order ${currency(lastLaundry.amount)} · ${lastLaundry.date}`}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
               </Card>

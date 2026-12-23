@@ -7,12 +7,12 @@
  * are computed here in integer cents so a client cannot move the price.
  */
 
-export const BAG_BASE_CENTS = 700;
-export const BAG_STEP_CENTS = 50;
-export const BAG_FLOOR_CENTS = 500;
-/** Stripe's minimum charge. */
-export const MIN_CHARGE_CENTS = 50;
+import { MIN_CHARGE_CENTS, bagTierCents } from "./ladder.ts";
 
+export { BAG_BASE_CENTS, BAG_FLOOR_CENTS, BAG_STEP_CENTS, MIN_CHARGE_CENTS, bagTierCents } from "./ladder.ts";
+export { laundryChargeIdempotencyKey } from "./idempotency.ts";
+
+/** Server only. The apps must not import this file, so a code never ships in a build. */
 export const LAUNDRY_PROMOS: Record<
   string,
   { kind: "percent"; percent: number } | { kind: "credit"; cents: number }
@@ -21,12 +21,6 @@ export const LAUNDRY_PROMOS: Record<
   RAPID15: { kind: "percent", percent: 15 },
   FREEDEL: { kind: "credit", cents: 500 },
 };
-
-/** Per-bag ladder tier in cents. 1 → 700, 5+ → 500. Applies to every bag. */
-export function bagTierCents(bags: number): number {
-  const n = Math.max(1, Math.floor(bags));
-  return Math.max(BAG_FLOOR_CENTS, BAG_BASE_CENTS - BAG_STEP_CENTS * (n - 1));
-}
 
 export interface LaundryQuote {
   bags: number;
@@ -64,30 +58,6 @@ export function quoteLaundryCharge(bags: number, promoCode?: string | null): Lau
     amountCents: subtotalCents - discountCents,
     promoCode: promo ? code : null,
   };
-}
-
-/**
- * Stripe idempotency key for the laundry bag charge.
- * It is derived from the order (and the claimed payment row), never from the bag count.
- * Two counts of one order therefore cannot create two PaymentIntents.
- * The attempt number and the clock are intentionally absent.
- */
-export function laundryChargeIdempotencyKey(input: {
-  orderId: string;
-  /** Ignored. Present so a caller cannot put the count back into the key by accident. */
-  bagCount?: number;
-  rush?: boolean;
-  promoCode?: string | null;
-  paymentMethodId?: string;
-  /** The payments row claimed under the order lock. Not the bag count. */
-  paymentId?: string | null;
-}): string {
-  void input.bagCount;
-  void input.rush;
-  void input.promoCode;
-  void input.paymentMethodId;
-  if (input.paymentId) return `laundry-${input.orderId}-${input.paymentId}`;
-  return `laundry-${input.orderId}`;
 }
 
 export interface CatalogProduct {

@@ -2,49 +2,40 @@ import { useState } from "react";
 import { View, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text } from "@rapidual/ui";
-import { LAUNDRY_PROMOS, quoteLaundryCharge, currency } from "@rapidual/utils";
+import { currency } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
-
-/** Normalized allow-listed code, or null. Same check the server makes when it charges. */
-export function validPromo(raw: string): string | null {
-  return quoteLaundryCharge(1, raw).promoCode;
-}
-
-export function promoLabel(code: string): string {
-  const p = LAUNDRY_PROMOS[code];
-  if (!p) return code;
-  return p.kind === "percent" ? `${p.percent}% off your bags` : `${currency(p.cents / 100)} off your bags`;
-}
+import type { AppliedPromo } from "@/lib/promo";
 
 /**
  * The original web app's "Add Promo Code" link under Real Order Price.
- * Collapsed to a link; opens an input. Codes are checked against the same
- * allow-list the server charges with, so a code that shows here is honored.
+ * Collapsed to a link; opens an input. The server checks the code and returns
+ * the discount, with the same function that charges the card.
  */
 export function PromoCodeEntry({
   applied,
-  discount,
+  discountCents,
+  checking = false,
+  error = null,
   onApply,
+  onClear,
 }: {
-  applied: string | null;
-  /** Dollars the applied code takes off this order. */
-  discount: number;
-  onApply: (code: string | null) => void;
+  /** The code in effect at this bag count. */
+  applied: AppliedPromo | null;
+  discountCents: number;
+  checking?: boolean;
+  error?: string | null;
+  onApply: (code: string) => Promise<boolean>;
+  onClear: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
 
-  const apply = () => {
-    const code = validPromo(text);
-    if (!code) {
-      setError(text.trim() ? "That code isn't valid." : "Enter a code.");
-      return;
+  const apply = async () => {
+    if (checking) return;
+    if (await onApply(text)) {
+      setOpen(false);
+      setText("");
     }
-    setError(null);
-    setOpen(false);
-    setText("");
-    onApply(code);
   };
 
   if (applied) {
@@ -52,16 +43,16 @@ export function PromoCodeEntry({
       <View className="flex-row items-center justify-center mt-3">
         <Ionicons name="pricetag" size={14} color={colors.success} />
         <Text className="text-success font-semibold text-sm ml-1.5">
-          {applied} applied: {promoLabel(applied)} (−{currency(discount)})
+          {applied.code} applied: {applied.label} (−{currency(discountCents / 100)})
         </Text>
-        <Pressable onPress={() => onApply(null)} hitSlop={8} accessibilityRole="button" className="ml-2">
+        <Pressable onPress={onClear} hitSlop={8} accessibilityRole="button" className="ml-2">
           <Text className="text-ink-muted text-sm underline">Remove</Text>
         </Pressable>
       </View>
     );
   }
 
-  if (!open) {
+  if (!open && !error) {
     return (
       <Pressable onPress={() => setOpen(true)} accessibilityRole="button" className="items-center mt-3 active:opacity-70">
         <Text className="text-orange-400 font-semibold text-sm underline">Add Promo Code</Text>
@@ -81,16 +72,22 @@ export function PromoCodeEntry({
             placeholderTextColor={colors.inkFaint}
             autoCapitalize="characters"
             autoCorrect={false}
-            onSubmitEditing={apply}
+            onSubmitEditing={() => void apply()}
             accessibilityLabel="Promo code"
             style={{ flex: 1, marginLeft: 8, color: colors.ink, fontSize: 14 }}
           />
         </View>
-        <Pressable onPress={apply} accessibilityRole="button" className="rounded-xl bg-orange-500 px-4 py-2.5 ml-2 active:opacity-80">
-          <Text className="text-white font-bold text-sm">Apply</Text>
+        <Pressable
+          onPress={() => void apply()}
+          disabled={checking}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: checking, busy: checking }}
+          className="rounded-xl bg-orange-500 px-4 py-2.5 ml-2 active:opacity-80"
+        >
+          <Text className="text-white font-bold text-sm">{checking ? "Checking…" : "Apply"}</Text>
         </Pressable>
       </View>
-      {error ? <Text variant="caption" className="mt-2 text-danger">{error}</Text> : null}
+      {error ? <Text variant="caption" className="mt-2 text-danger" accessibilityRole="alert">{error}</Text> : null}
     </View>
   );
 }

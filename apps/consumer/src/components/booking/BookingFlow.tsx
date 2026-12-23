@@ -6,9 +6,8 @@ import { useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
 import { Button, EtaText, PriceText, Text, useTheme } from "@rapidual/ui";
-import { quoteLaundryCharge } from "@rapidual/utils";
-import { applicablePromo } from "@/lib/scheduleParams";
-import { promoLabel } from "@/components/PromoCodeEntry";
+import { pickupPrice } from "@/lib/promo";
+import { usePromo } from "@/store/promo";
 import { useBooking } from "@/store/booking";
 import { createLaundryOrder, cancelOrder, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
 import { presentAddCard, presentSavePaymentMethod, saveKnownCard, fixUnpaidCharge } from "@/lib/payments";
@@ -46,7 +45,7 @@ export function BookingFlow({
   onClose: () => void;
   /** Bag count from the Home route. Null keeps the saved-order default. */
   initialBags?: number | null;
-  /** Allow-listed code from Home. Null means no discount. */
+  /** Code from the Home route or a link. The server checks it before it changes the price. */
   promoCode?: string | null;
 }) {
   const router = useRouter();
@@ -80,7 +79,16 @@ export function BookingFlow({
   const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
   const [fixing, setFixing] = useState(false);
   const appliedRouteBags = useRef<number | null>(null);
-  const appliedPromo = applicablePromo(promoCode, bagCount ?? initialBags ?? 1);
+  const promo = usePromo((s) => s.promo);
+  const checkingPromo = usePromo((s) => s.checking);
+  const promoError = usePromo((s) => s.error);
+  const applyPromo = usePromo((s) => s.apply);
+  const askedPromo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!promoCode || askedPromo.current === promoCode) return;
+    askedPromo.current = promoCode;
+    if (usePromo.getState().promo?.code !== promoCode.toUpperCase()) void applyPromo(promoCode);
+  }, [promoCode, applyPromo]);
 
   useEffect(() => {
     void fetchUnpaidCharge().then(setUnpaid);
@@ -119,7 +127,7 @@ export function BookingFlow({
     address && isSavedAddressId(address.id) && canBookAddress(address) && dateOpen && window && bagCount,
   );
   const price = bagCount ? priceView(bagCount) : null;
-  const quoted = bagCount ? quoteLaundryCharge(bagCount, appliedPromo) : null;
+  const quoted = bagCount ? pickupPrice(bagCount, promo) : null;
   const back = dateISO ? returnLabel(dateISO) : null;
 
   const confirm = async () => {
@@ -151,7 +159,7 @@ export function BookingFlow({
       setSubmitting(false);
       return;
     }
-    const quote = quoteLaundryCharge(bagCount, appliedPromo);
+    const quote = pickupPrice(bagCount, promo);
     const when = chosenSlot.startsAt;
     let orderId = pendingOrderId;
     if (!orderId) {
@@ -162,7 +170,7 @@ export function BookingFlow({
         routeId: chosenSlot.routeId ?? address.routeId ?? null,
         addressId: address.id,
         preferences: { ...DEFAULT_PREFERENCES },
-        promoCode: quote.promoCode,
+        promoCode: quote.promo?.code ?? null,
       });
       if (!booked.id) {
         setConfirmError({
@@ -209,6 +217,8 @@ export function BookingFlow({
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setSubmitting(false);
     setStep("done");
+    // The order carries the code now. The next booking starts without it.
+    usePromo.getState().clear();
     void useImpact.getState().hydrate();
   };
 
@@ -321,7 +331,7 @@ export function BookingFlow({
     }
     if (step === "bags") {
       const count = bagCount ?? 1;
-      const totalCents = quoteLaundryCharge(count, appliedPromo).amountCents;
+      const totalCents = pickupPrice(count, promo).amountCents;
       const total = money(totalCents);
       return (
         <Button
@@ -357,7 +367,7 @@ export function BookingFlow({
         accessibilityLabel={totalCents != null ? `Confirm pickup, estimated ${spokenMoney(totalCents)}` : "Confirm pickup"}
         accessibilityHint={address && window && dateISO && bagCount ? `Pickup ${dayA11y(dateISO)}, ${window.label}, ${bagCount} bags, ${address.label}` : undefined}
         priceOrEta={price != null}
-        disabled={!ready || load !== "ready"}
+        disabled={!ready || load !== "ready" || checkingPromo}
         loading={submitting}
         onPress={() => void confirm()}
       />
@@ -475,7 +485,9 @@ export function BookingFlow({
                 setStep("bags");
               }}
             />
-            {price && quoted ? <PriceCard bags={price.bags} promoCode={quoted.promoCode} /> : null}
+            {price && quoted ? <PriceCard bags={price.bags} /> : null}
+            {checkingPromo ? <Text variant="footnote" className="mt-3">Checking your promo code…</Text> : null}
+            {promoError && !promo ? <Text variant="footnote" className="text-danger mt-3" accessibilityRole="alert" testID="book-promo-error">{promoError} No discount is applied.</Text> : null}
             <View className="flex-row items-start mt-4">
               <Ionicons name="lock-closed" size={16} color={colors.ink2} />
               <Text variant="footnote" className="flex-1 ml-2">
@@ -562,7 +574,7 @@ export function BookingFlow({
         ) : null}
 
         {step === "window" ? <WindowEditor dateISO={draftDate} windowId={draftWindow} onDate={setDraftDate} onWindow={setDraftWindow} /> : null}
-        {step === "bags" ? <BagEditor promoCode={appliedPromo} /> : null}
+        {step === "bags" ? <BagEditor /> : null}
         {load === "loading" && step === "review" && !showSkeleton ? (
           <Text variant="footnote" className="mt-2">Loading your saved details…</Text>
         ) : null}
@@ -622,9 +634,10 @@ function Row({
   );
 }
 
-function PriceCard({ bags, promoCode }: { bags: number; promoCode: string | null }) {
+function PriceCard({ bags }: { bags: number }) {
+  const promo = usePromo((s) => s.promo);
   const price = priceView(bags);
-  const quoted = quoteLaundryCharge(bags, promoCode);
+  const quoted = pickupPrice(bags, promo);
   const hint = nextBagLine(bags);
   const { colors } = useTheme();
   return (
@@ -652,9 +665,9 @@ function PriceCard({ bags, promoCode }: { bags: number; promoCode: string | null
         <Text variant="headline">Estimated total</Text>
         <PriceText variant="title2">{money(quoted.amountCents)}</PriceText>
       </View>
-      {quoted.promoCode && quoted.discountCents > 0 ? (
+      {quoted.promo ? (
         <Text variant="footnote" className="text-success mt-3">
-          {quoted.promoCode} applied: {promoLabel(quoted.promoCode)} (−{money(quoted.discountCents)})
+          {quoted.promo.code} applied: {quoted.promo.label} (−{money(quoted.discountCents)})
         </Text>
       ) : null}
       {hint ? <PriceText variant="footnote" className="mt-3" style={{ color: colors.ink2 }}>{hint}</PriceText> : null}
@@ -732,7 +745,7 @@ function WindowEditor({
   );
 }
 
-function BagEditor({ promoCode }: { promoCode: string | null }) {
+function BagEditor() {
   const { colors } = useTheme();
   const bagCount = useBooking((s) => s.bagCount) ?? 1;
   const setBags = useBooking((s) => s.setBags);
@@ -778,7 +791,7 @@ function BagEditor({ promoCode }: { promoCode: string | null }) {
         </Pressable>
       </View>
       <Text variant="footnote" className="text-center mb-4">One bag is one load you set out.</Text>
-      <PriceCard bags={bagCount} promoCode={promoCode} />
+      <PriceCard bags={bagCount} />
     </View>
   );
 }

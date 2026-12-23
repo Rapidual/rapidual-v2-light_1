@@ -1,59 +1,74 @@
-import { useState } from "react";
-import { render, fireEvent } from "@testing-library/react-native";
-import { quoteLaundryCharge } from "@rapidual/utils";
-import { PromoCodeEntry, validPromo } from "@/components/PromoCodeEntry";
-import { SavingsCard } from "@/components/SavingsPanel";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { bagSubtotalCents } from "@rapidual/utils";
+import { PromoCodeEntry } from "@/components/PromoCodeEntry";
+import { checkPromo, fetchOffers, pickupPrice, type AppliedPromo } from "@/lib/promo";
+import { usePromo } from "@/store/promo";
+import { servePromos } from "../test-support/promoServer";
 
-function Harness({ bags }: { bags: number }) {
-  const [promo, setPromo] = useState<string | null>(null);
-  const charge = quoteLaundryCharge(bags, promo);
-  return (
-    <SavingsCard
-      bagCount={bags}
-      orderTotal={charge.amountCents / 100}
-      footer={<PromoCodeEntry applied={promo} discount={charge.discountCents / 100} onApply={setPromo} />}
-    />
-  );
+async function applied(code: string): Promise<AppliedPromo> {
+  const result = await checkPromo(code);
+  if (result.status !== "applied") throw new Error(result.message);
+  return result.promo;
 }
 
-describe("Add Promo Code under Real Order Price", () => {
-  it("accepts only codes the server honors, in any case", () => {
-    expect(validPromo(" welcome15 ")).toBe("WELCOME15");
-    expect(validPromo("FREEDEL")).toBe("FREEDEL");
-    expect(validPromo("WELCOME20")).toBeNull();
-    expect(validPromo("")).toBeNull();
+describe("promo codes come from the server", () => {
+  let invoke: jest.Mock;
+  beforeEach(() => {
+    usePromo.getState().reset();
+    invoke = servePromos();
   });
 
-  it("starts as a link and opens an input", async () => {
-    const view = await render(<Harness bags={3} />);
-    await fireEvent.press(view.getByText("Add Promo Code"));
-    expect(view.getByLabelText("Promo code")).toBeOnTheScreen();
+  it("shows the server's discount for each bag count, and the ladder without a code", async () => {
+    const promo = await applied("welcome15");
+    expect(pickupPrice(3, promo)).toMatchObject({ subtotalCents: 1800, discountCents: 270, amountCents: 1530 });
+    expect(pickupPrice(5, promo)).toMatchObject({ subtotalCents: 2500, discountCents: 375, amountCents: 2125 });
+    expect(pickupPrice(3, null)).toMatchObject({ discountCents: 0, amountCents: 1800, promo: null });
+    expect(pickupPrice(1, await applied("FREEDEL"))).toMatchObject({ discountCents: 500, amountCents: 200 });
   });
 
-  it("rejects an unknown code", async () => {
-    const view = await render(<Harness bags={3} />);
+  it("never prices from a row that does not add up", async () => {
+    invoke.mockResolvedValue({ data: { ok: true, code: "X", label: "x", rows: [{ bags: 1, discountCents: 100, amountCents: 100 }] }, error: null });
+    expect(await checkPromo("X")).toMatchObject({ status: "unavailable" });
+  });
+
+  it("does not send a code that gives nothing at this bag count", async () => {
+    const promo: AppliedPromo = { code: "BIG", label: "", rows: { 5: { discountCents: 100, amountCents: 2400 } } };
+    expect(pickupPrice(2, promo)).toMatchObject({ amountCents: bagSubtotalCents(2), promo: null });
+  });
+
+  it("tells a bad code apart from a server it could not reach", async () => {
+    expect(await checkPromo("NOTREAL")).toEqual({ status: "invalid", message: "That code isn't valid." });
+    expect(await checkPromo("  ")).toEqual({ status: "invalid", message: "Enter a code." });
+    invoke.mockResolvedValue({ data: null, error: { name: "FunctionsHttpError", context: { status: 404 } } });
+    expect(await checkPromo("WELCOME15")).toMatchObject({ status: "unavailable" });
+    expect(await fetchOffers()).toEqual([]);
+  });
+
+  it("lets only the newest check change the price", async () => {
+    let first: (value: unknown) => void = () => {};
+    invoke.mockReturnValueOnce(new Promise((resolve) => { first = resolve; }));
+    const slow = usePromo.getState().apply("RAPID15");
+    usePromo.getState().clear();
+    first({ data: { ok: true, code: "RAPID15", label: "15% off your bags", rows: [{ bags: 1, discountCents: 105, amountCents: 595 }] }, error: null });
+    expect(await slow).toBe(false);
+    expect(usePromo.getState().promo).toBeNull();
+  });
+
+  it("opens from a link, checks the code, and can be removed", async () => {
+    function Entry() {
+      const s = usePromo();
+      const price = pickupPrice(3, s.promo);
+      return <PromoCodeEntry applied={price.promo} discountCents={price.discountCents} checking={s.checking} error={s.error} onApply={s.apply} onClear={s.clear} />;
+    }
+    const view = await render(<Entry />);
     await fireEvent.press(view.getByText("Add Promo Code"));
-    await fireEvent.changeText(view.getByLabelText("Promo code"), "FAKE50");
+    await fireEvent.changeText(view.getByLabelText("Promo code"), "nope");
     await fireEvent.press(view.getByText("Apply"));
-    expect(view.getByText("That code isn't valid.")).toBeOnTheScreen();
-  });
-
-  it("applies a percent code to the bag price and can be removed", async () => {
-    const view = await render(<Harness bags={3} />);
-    await fireEvent.press(view.getByText("Add Promo Code"));
+    await waitFor(() => expect(view.getByText("That code isn't valid.")).toBeOnTheScreen());
     await fireEvent.changeText(view.getByLabelText("Promo code"), "rapid15");
     await fireEvent.press(view.getByText("Apply"));
-    // 3 bags × $6.00 = $18.00; 15% = $2.70
-    expect(view.getByText(/RAPID15 applied: 15% off your bags \(−\$2\.70\)/)).toBeOnTheScreen();
-    await fireEvent.press(view.getByText("Remove"));
-    expect(view.getByText("Add Promo Code")).toBeOnTheScreen();
-  });
-
-  it("applies the $5 credit", async () => {
-    const view = await render(<Harness bags={2} />);
-    await fireEvent.press(view.getByText("Add Promo Code"));
-    await fireEvent.changeText(view.getByLabelText("Promo code"), "FREEDEL");
-    await fireEvent.press(view.getByText("Apply"));
-    expect(view.getByText(/FREEDEL applied: \$5\.00 off your bags \(−\$5\.00\)/)).toBeOnTheScreen();
+    await waitFor(() => expect(view.getByText("RAPID15 applied: 15% off your bags (−$2.70)")).toBeOnTheScreen());
+    await act(async () => { fireEvent.press(view.getByText("Remove")); });
+    expect(view.queryByText(/applied/)).toBeNull();
   });
 });
