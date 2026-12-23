@@ -545,8 +545,8 @@ async function markUnpaid(orderId: string, intentId: string, paymentStatus: "pay
 
 async function notifyPaymentNeeded(userId: string, orderId: string, amountCents: number, paymentMethodId: string): Promise<void> {
   const card = await loadCard(paymentMethodId);
-  if (!card) return;
-  const notice = paymentNeededNotice({ orderId, amountCents, brand: card.brand, last4: card.last4 });
+  // The charge failed whether or not Stripe can name the card, so the customer is always told.
+  const notice = paymentNeededNotice({ orderId, amountCents, brand: card?.brand ?? "", last4: card?.last4 ?? "" });
   if (!notice) return;
   const dedupeKey = `laundry:${orderId}:payment_needed`;
   const { error } = await adminClient.rpc("enqueue_customer_push", {

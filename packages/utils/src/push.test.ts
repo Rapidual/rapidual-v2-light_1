@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { countedChargeNotice, notifyCountedCharge, postCustomerPush } from "./charges";
+import { countedChargeNotice, notifyCountedCharge, paymentNeededNotice, postCustomerPush } from "./charges";
 
 const counted = {
   bagCount: 3,
@@ -24,7 +24,18 @@ describe("counted charge push", () => {
       title: "WashHQ counted 3 bags",
       body: "You booked 2. $18.00 charged to Visa ••4242. See photos.",
     });
-    expect(countedChargeNotice({ ...counted, brand: "", last4: "" })).toBeNull();
+  });
+
+  it("still tells the customer when Stripe can't name the card", () => {
+    const noCard = { ...counted, brand: "", last4: "" };
+    expect(countedChargeNotice(noCard)?.body).toBe("$18.00 charged to your card. Back Tue, Jun 2.");
+    expect(countedChargeNotice({ ...noCard, bookedBagCount: 2 })?.body).toBe("You booked 2. $18.00 charged to your card. See photos.");
+    expect(countedChargeNotice({ ...counted, scheduledFor: "" })?.body).toBe("$18.00 charged to Visa ••4242.");
+    expect(paymentNeededNotice({ orderId: "ord_1", amountCents: 1800, brand: "", last4: "" })?.body).toBe("We couldn't charge your card for $18.00. Update your card.");
+  });
+
+  it("never sends without a bag count", () => {
+    expect(countedChargeNotice({ ...counted, bagCount: 0 })).toBeNull();
   });
 
   it("sends once when the charge first settles and swallows a push failure", async () => {
