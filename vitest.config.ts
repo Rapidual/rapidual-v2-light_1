@@ -14,6 +14,8 @@ export default defineConfig({
       "packages/**/*.test.ts",
       "apps/driver/src/**/*.test.ts",
       "supabase/functions/_shared/**/*.test.ts",
+      "supabase/functions/stripe-retry-laundry/**/*.test.ts",
     ],
+    setupFiles: ["supabase/functions/_shared/vitest-deno-setup.ts"],
   },
 });

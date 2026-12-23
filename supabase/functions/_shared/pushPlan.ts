@@ -87,6 +87,19 @@ export function tokensToPrune(tokens: readonly string[], tickets: readonly ExpoT
   return doomed;
 }
 
+/** HMAC-SHA256 hex of the raw body. The Vault secret never goes into the queued request. */
+export async function pushBodySignature(secret: string, body: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signed = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
+  return [...new Uint8Array(signed)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** Constant-time secret compare. Null, empty, and different byte lengths are false. */
 export function secretsMatch(provided: string | null, expected: string | null | undefined): boolean {
   if (!expected || !provided) return false;

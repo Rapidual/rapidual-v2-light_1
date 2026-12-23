@@ -263,8 +263,8 @@ Deno.serve(async (req) => {
           });
         } catch (error) {
           // A retry after a successful delete sees resource_missing. That is success.
-          if (isStripeCustomerAlreadyGone(stripeErrorShape(error))) return "already_gone";
-          return "error";
+          if (isStripeCustomerAlreadyGone(stripeErrorShape(error))) return;
+          throw error;
         }
       },
       photos,

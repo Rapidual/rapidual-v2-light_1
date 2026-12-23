@@ -228,6 +228,16 @@ export {
   unpaidChargeBlocksBooking,
   laundryRetryDue,
   planLaundryRetry,
+  laundry3dsHoldsEnabled,
+  laundry3dsHoldsForCustomer,
+  cardSaveKeepsPaymentStatus,
+  laundryRetryAuthenticationBody,
+  bagCountAuthenticationBody,
+  openLaundryAuthentication,
+  laundry3dsConfirmIdempotencyKey,
+  shouldReconfirmLaundry3ds,
+  resumeOwnerLaundry3ds,
+  readPaymentIntentSnapshot,
   paymentNeededNotice,
   readLaundryChargeGate,
   chargedTipCents,
@@ -244,6 +254,19 @@ export {
   type LaundryRetryPlan,
   type TipStatus,
 } from "./charges";
+export {
+  LAUNDRY_STRIPE_TIMEOUT_MS,
+  laundryConfirmIdempotencyKey,
+  laundryCancelIdempotencyKey,
+  LAUNDRY_AUTHENTICATION_FAILURE,
+  isLaundryAuthenticationFailure,
+  decideClaimedExit,
+  resolveInFlightClaim,
+  createIntentForClaim,
+  type LedgerStatus,
+  type ExitDecision,
+  type InFlightResolution,
+} from "./laundryLedger";
 
 export {
   ACTIVE_ORDER_CODE,

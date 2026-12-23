@@ -6,6 +6,7 @@ import {
   credentialsMissing,
   deliveryPlan,
   expoPushMessages,
+  pushBodySignature,
   pushDataUrl,
   readExpoTickets,
   secretsMatch,
@@ -234,7 +235,7 @@ async function sendAndPrune(
     res = await fetch(EXPO_PUSH_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(expoPushMessages(tokens, req.title, req.body, req.url)),
+      body: JSON.stringify(expoPushMessages(tokens, req.title ?? "Rapidual", req.body ?? "", req.url)),
     });
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Expo push failed" };
@@ -255,15 +256,23 @@ async function sendAndPrune(
   return { ok: true, delivered: countDeliveredTickets(tickets), pruned: pruned.length, expo, credentials: false };
 }
 
+async function vaultPushSecret(): Promise<string | null> {
+  const { data, error } = await adminClient.rpc("push_dispatch_secret");
+  if (error || typeof data !== "string" || data.length === 0) return null;
+  return data;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    const secret = Deno.env.get("PUSH_FN_SECRET");
-    if (!secretsMatch(req.headers.get("x-push-secret"), secret)) {
+    const raw = await req.text();
+    const secret = await vaultPushSecret();
+    const signature = await pushBodySignature(secret ?? "", raw);
+    if (!secretsMatch(req.headers.get("x-push-signature"), secret ? signature : null)) {
       return json({ ok: false, message: "Forbidden" }, 403);
     }
 
-    const parsed = readRequest(await req.json().catch(() => null));
+    const parsed = readRequest(JSON.parse(raw || "null"));
     if (!parsed) return json({ ok: false, message: "userId and an event or title and body are required" }, 400);
 
     let dispatch: DispatchRow | null = null;

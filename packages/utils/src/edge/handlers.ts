@@ -82,7 +82,7 @@ export async function handleRecordBagCount(
 
   const order = await deps.getOrder(orderId);
   if (!order) return { status: 404, body: { ok: false, message: "Order not found" } };
-  if (order.paid === true || order.payment_status === "charged") {
+  if (order.paid === true || order.payment_status === "charged" || order.payment_status === "paid") {
     return {
       status: 200,
       body: {
@@ -419,7 +419,7 @@ function setupViewOf(si: {
 }
 
 /** Unsettled laundry money. A delivered order in one of these states still blocks deletion. */
-const UNSETTLED_PAYMENT = new Set(["unpaid", "method_saved", "charging", "failed", "payment_needed"]);
+const UNSETTLED_PAYMENT = new Set(["unpaid", "method_saved", "charging", "failed", "payment_needed", "authentication_required"]);
 
 export interface DeleteAccountOrder {
   stage: string;

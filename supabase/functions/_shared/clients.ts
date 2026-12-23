@@ -4,6 +4,11 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // Deno-compatible Stripe client (fetch transport + SubtleCrypto for webhooks).
 export const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") ?? "", {
   httpClient: Stripe.createFetchHttpClient(),
+  // Every mutating call also sends its own idempotency key. One SDK retry
+  // replays that key instead of creating a second charge. 10s matches
+  // LAUNDRY_STRIPE_TIMEOUT_MS.
+  timeout: 10_000,
+  maxNetworkRetries: 1,
 });
 export const cryptoProvider = Stripe.createSubtleCryptoProvider();
 

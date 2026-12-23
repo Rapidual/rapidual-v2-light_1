@@ -1,5 +1,5 @@
 #!/bin/sh
-# Functions that authenticate with their own secret must set verify_jwt = false.
+# P42-1. Functions that authenticate with their own secret must set verify_jwt = false.
 set -eu
 file=supabase/config.toml
 fail=0
@@ -20,4 +20,5 @@ check send-push
 check stripe-record-bag-count
 check stripe-retry-laundry
 check stripe-sweep-abandoned-carts
+check send-backend-alert
 exit "$fail"

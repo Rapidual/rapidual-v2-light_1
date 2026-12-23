@@ -17,7 +17,7 @@ DATABASE_URL=... python3 scripts/apply_migs.py --mode apply --check-only
 # Deploy the Stripe edge functions + set secrets (see supabase/functions/README.md).
 # No subscription Price IDs — laundry is priced in code, retail from retail_products.
 supabase secrets set STRIPE_SECRET_KEY=sk_... STRIPE_WEBHOOK_SECRET=whsec_... WASHHQ_FN_SECRET=...
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push send-backend-alert delete-account
 ```
 
 ## 2. App env

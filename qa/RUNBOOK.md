@@ -52,6 +52,8 @@ The count rises. Do not select the body, the headers, or the secret.
 
 Apply `0013_stripe_charge_rejects` before deploying the `stripe-webhook` function. The function calls `record_stripe_mismatch`. If that function or `private.backend_errors` is missing, the webhook returns HTTP 500 and the body says `migration 0013_stripe_charge_rejects is not applied`. Stripe retries. Do not deploy the function first.
 
+0016 and 0017 require 0013. They do not create `private.backend_errors` or `record_backend_error`. Applying either without 0013 raises and stops.
+
 ## Replaying a mismatch
 
 A refused `payment_intent.succeeded` leaves `stripe_events.status = 'mismatch'` and one `private.backend_errors` row. The order stays unpaid. Do not update `stripe_events` by hand.
@@ -98,3 +100,32 @@ Set the same secret as `CART_SWEEP_SECRET` on the function. A second run while t
 A `payment_intent.succeeded` for a canceled retail order records a mismatch and refunds the charge in full. The Stripe idempotency key is `refund-canceled:<payment_intent_id>`, so a racing delivery refunds it once. The refund is created with metadata `rapidual_auto_refund=canceled-order`. The mismatch row stores `refund_status` (`pending`, `succeeded`, or `failed`) and that refund id. `refund.failed`, `refund.updated`, and `charge.refund.updated` are signature-verified and idempotent on the Stripe event id. Each one re-fetches the refund with `refunds.retrieve` and acts on that current status, not the event snapshot. A failed retrieve records an error and returns non-2xx so Stripe retries, and it does not ack anything. The ack is limited to the auto-refund rows for that refund id. It happens only when the retrieved refund succeeded and its amount equals the captured amount. A failed or canceled refund reopens those rows and clears a stale `auto: refund succeeded` note. A human `ack_note` is kept on `human_ack_note` and is not replaced. A laundry or tip failure is stored with that kind. `charge_already_refunded`, or a refund that already exists for the PaymentIntent, uses that refund's status and returns 200. Check the refund in Stripe before acking a row by hand.
 
 After this refund fix is merged, and only then, add `refund.failed`, `refund.updated`, and `charge.refund.updated` to the Stripe webhook endpoint for both test and live. That change needs Thomas's OK. Do not subscribe those events before the fix is merged: the endpoint today sends only `payment_intent.succeeded` and `setup_intent.succeeded`, and subscribing earlier would deliver the events this fix refuses to trust from the payload.
+`check-backend-errors` raises while any `private.backend_errors` row has `acknowledged_at` null. Set `acknowledged_at` after the PaymentIntent is refunded or reconciled.
+
+## 0016 laundry payment ledger
+
+Apply 0013, then `0016_laundry_payment_ledger.sql`, then deploy these functions in the same release, immediately after the migration:
+
+- `stripe-record-bag-count`
+- `stripe-retry-laundry`
+- `stripe-webhook`
+
+The new retry caller passes `p_caller = 'commit-after-attempt'` and then calls `commit_laundry_retry_attempt`. The previous `claim_due_laundry_retry()` call, with no caller, raises `P0001` and does not take the lease. That is intentional. An edge-only rollback is blocked: the old `stripe-retry-laundry` against this migration stops retries instead of charging, and the counter does not advance. Roll the migration and those three functions back together, or leave both on the new version.
+
+`private.backend_errors` and `record_backend_error` belong to migration 0013. 0016 and 0017 do not create, replace, or drop them.
+
+## 0025 laundry charge follow-ups
+
+Apply `0025_laundry_charge_followups.sql` after 0016 and 0017, then deploy `stripe-record-bag-count` and `stripe-retry-laundry` in the same release. The sweep cron posts `sweepStuck` to the retry function that is already in `private.laundry_retry`. An edge-only rollback is blocked: the old function ignores that body and the new `authentication_required` state is unused. Roll the migration and those two functions back together.
+
+Do not add an `orders.client_secret` column. The owning customer's `stripe-retry-laundry` call is the only response that includes `clientSecret`. The caller must be that order's user. `stripe-record-bag-count` is WashHQ and does not return a client secret. Saving a card does not change `authentication_required` to `method_saved`. When the PaymentIntent succeeds, `finish_laundry_charge` sets the order to `charged` and clears `authentication_expires_at` and `sweep_leased_until`. The webhook and the retry success path both call it. A second tap, including `cardUpdated: true`, does not create another PaymentIntent and does not cancel one that is still `requires_action` inside the hold window.
+
+3DS holds stay off for customers who are not on the allowlist until the TestFlight build that contains #41 is what testers are running. The hosted project is `iqnmpvxgdwoixfxmqhba`. Deploy #35 only after 0013 through 0024 are applied in order. Leave `LAUNDRY_3DS_HOLDS_ENABLED` unset and set `LAUNDRY_3DS_HOLDS_ALLOWLIST` to the test user ids. The decision uses the order's `user_id`. The flag is strict: `true` is on for everyone, `false` is off for everyone including the allowlist, unset or empty is the allowlist only, and any other value is off for everyone plus one `laundry-3ds-flag` error row. `1`, `on`, and `yes` are not `true`. Blank allowlist tokens are ignored. A non-UUID token enables nobody and keeps one open `laundry-3ds-allowlist` row, refreshing `last_seen` on the next request. The functions read both secrets with `Deno.env.get` on each request, so setting or unsetting them does not need a function redeploy. Older TestFlight builds without #41 have no banner for `authentication_required`. These rules land before the global flag is set to `true`. Turn the global flag on only after the device check passes:
+
+```bash
+supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true
+```
+
+Then redeploy `stripe-record-bag-count` and `stripe-retry-laundry`. With the flag on, `authentication_required` and `requires_action` keep that PaymentIntent, and every response with that code includes `clientSecret`.
+
+Rollback runs the previous #35 functions back before it rolls back `0030_backend_info_rows`. The current functions call `record_backend_info`, so dropping that function first leaves them unable to record a failed challenge. Drop `0035_open_backend_error` only after the functions that call `record_open_backend_error` are already the previous build.

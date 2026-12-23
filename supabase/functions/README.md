@@ -28,6 +28,8 @@ supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
 # send-push verifies x-push-signature with the Vault secret read through public.push_dispatch_secret() (0017).
 supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
+# Leave unset until build 7 ships the Verify your card banner. Default is off.
+# supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
@@ -42,7 +44,7 @@ There are no Stripe Price IDs to create. Laundry amounts are computed in code. M
 Deploy from a commit that contains the migrations already applied to the target. `send-push` has its own order: Vault secret, then 0017, then this function, inside 5 minutes (`docs/BACKEND.md`, "Before 0017"). Leave it out of a deploy that happens before 0017.
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts send-push delete-account
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts send-push send-backend-alert delete-account
 ```
 
 Apply migration `0013_stripe_charge_rejects` before deploying this `stripe-webhook`. Until that function is deployed, a mismatch is still acknowledged the old way. After it is deployed, `check-backend-errors` runs every 5 minutes and raises while `private.backend_errors.acknowledged_at` is null. Set `acknowledged_at` in the SQL editor once the PaymentIntent is refunded or reconciled. The cron command stores no secrets.
@@ -51,7 +53,7 @@ Apply migration `0013_stripe_charge_rejects` before deploying this `stripe-webho
 
 Verified locally without uploading: `deno bundle --import-map supabase/functions/deno.json` (the flag the CLI adds) bundled `stripe-webhook`, `stripe-retry-laundry`, `stripe-record-bag-count`, `stripe-charge-tip`, and `delete-account` with `node_modules` absent. `supabase functions deploy` itself stops first on this machine because there is no access token, and `functions serve` stops because Docker is not running. Neither was given credentials.
 
-`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, `stripe-record-bag-count`, `stripe-retry-laundry`, and `stripe-sweep-abandoned-carts`. Those functions authenticate themselves (Stripe signature, `x-push-signature` checked against the Vault secret from `public.push_dispatch_secret()` (0017), `x-washhq-secret` or an `is_washhq` user, `x-retry-secret`, or `x-sweep-secret` checked against `CART_SWEEP_SECRET`). `send-push` does not run until `PUSH_FN_SECRET` is set. The sweep does not run until `CART_SWEEP_SECRET` is set. Redeploy `stripe-webhook` before inserting the `private.cart_sweep` row. The restricted key needs `refunds:write`; a refund call without it writes `stripe key is missing refunds:write`. After the refund re-fetch fix in migration 0032 is merged, and only with Thomas's OK, add `refund.failed`, `refund.updated`, and `charge.refund.updated` to the test and live Stripe webhook endpoints. Do not add those events before that fix is merged.
+`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, `stripe-record-bag-count`, `stripe-retry-laundry`, `stripe-sweep-abandoned-carts`, and `send-backend-alert`. Those functions authenticate themselves (Stripe signature, `x-push-signature` checked against the Vault secret from `public.push_dispatch_secret()` (0017), `x-washhq-secret` or an `is_washhq` user, `x-retry-secret`, or `x-sweep-secret` checked against `CART_SWEEP_SECRET`). `send-push` does not run until `PUSH_FN_SECRET` is set. The sweep does not run until `CART_SWEEP_SECRET` is set. Redeploy `stripe-webhook` before inserting the `private.cart_sweep` row. The restricted key needs `refunds:write`; a refund call without it writes `stripe key is missing refunds:write`. After the refund re-fetch fix in migration 0032 is merged, and only with Thomas's OK, add `refund.failed`, `refund.updated`, and `charge.refund.updated` to the test and live Stripe webhook endpoints. Do not add those events before that fix is merged.
 
 ## WashHQ bag count
 
