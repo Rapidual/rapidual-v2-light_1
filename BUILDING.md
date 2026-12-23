@@ -9,9 +9,10 @@ pnpm install
 ## 1. Supabase
 ```bash
 supabase start                 # local stack (Postgres, Auth, Storage, Realtime)
-supabase db reset              # apply migrations 0001–0005 and seed.sql
-# Or link a hosted project:
-supabase link --project-ref <ref> && supabase db push
+supabase db reset              # apply every file in supabase/migrations and seed.sql
+# A hosted project: use the ledgered applier, not `supabase db push`.
+# See docs/BACKEND.md, "Hosted apply runbook".
+DATABASE_URL=... python3 scripts/apply_migs.py --mode apply --check-only
 
 # Deploy the Stripe edge functions + set secrets (see supabase/functions/README.md).
 # No subscription Price IDs — laundry is priced in code, retail from retail_products.
