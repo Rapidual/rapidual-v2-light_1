@@ -273,6 +273,10 @@ export {
 export interface DriverLocationPayload {
   lat: number;
   lng: number;
-  etaMinutes: number;
-  stage?: OrderStage;
+  /** Always a GPS fix. Builds without this flag could send an invented position. */
+  gps: true;
+  /** The laundry order the driver is heading to now. Null between stops. */
+  nextOrderId: string | null;
+  /** Minutes to that order's door. It says nothing about any other order. */
+  etaMinutes: number | null;
 }

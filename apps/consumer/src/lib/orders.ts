@@ -1,34 +1,4 @@
-import type { Order, LaundryPreferences, OrderStage } from "@rapidual/shared";
 import { supabase } from "./supabase";
-
-interface OrderRow {
-  id: string;
-  user_id: string;
-  address_id: string | null;
-  route_id: string | null;
-  stage: OrderStage;
-  bag_count: number;
-  per_bag_price: number | null;
-  scheduled_for: string;
-  preferences: LaundryPreferences;
-  created_at: string;
-  updated_at: string;
-}
-
-const fromRow = (r: OrderRow): Order => ({
-  id: r.id,
-  userId: r.user_id,
-  addressId: r.address_id ?? "",
-  routeId: r.route_id ?? "",
-  stage: r.stage,
-  bagCount: r.bag_count,
-  perBagPrice: r.per_bag_price ?? undefined,
-  scheduledFor: r.scheduled_for,
-  preferences: r.preferences,
-  photos: [],
-  createdAt: r.created_at,
-  updatedAt: r.updated_at,
-});
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -75,24 +45,5 @@ export async function resolveOrderDestination(id: string): Promise<OrderDestinat
     return { kind: "missing" };
   } catch {
     return { kind: "error", message: "Couldn't open this order." };
-  }
-}
-
-/** Loads a saved order so tracking follows the stage WashHQ and the driver write. */
-export async function fetchTrackedOrder(id: string): Promise<Order | null> {
-  if (!UUID.test(id)) return null;
-  try {
-    const { data, error } = await supabase
-      .from("orders")
-      .select("id, user_id, address_id, route_id, stage, bag_count, per_bag_price, scheduled_for, preferences, driver, created_at, updated_at")
-      .eq("id", id)
-      .maybeSingle();
-    if (error || !data) return null;
-    const order = fromRow(data as OrderRow);
-    const driver = data.driver as Order["driver"] | null;
-    if (driver && typeof driver.name === "string") order.driver = driver;
-    return order;
-  } catch {
-    return null;
   }
 }

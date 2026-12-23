@@ -1,6 +1,5 @@
 import { View } from "react-native";
 import Svg, { Rect, Line, Path, Circle, G } from "react-native-svg";
-import { Badge } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 import { makeProjector } from "./projection";
 import type { TrackMapProps } from "./trackTypes";
@@ -34,9 +33,6 @@ export function FallbackTrackMap({ path, driver, destination, height = 220 }: Tr
           <Circle cx={dr.x} cy={dr.y} r={6} fill={colors.orange} stroke="#fff" strokeWidth={2} />
         </G>
       </Svg>
-      <View className="absolute top-3 left-3">
-        <Badge label="Live · preview" tone="orange" />
-      </View>
     </View>
   );
 }

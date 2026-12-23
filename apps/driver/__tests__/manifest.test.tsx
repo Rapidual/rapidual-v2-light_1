@@ -58,6 +58,7 @@ jest.mock("@/lib/ocDate", () => ({ ocToday: () => "2099-01-01" }));
 jest.mock("@/lib/location", () => ({
   useDriverPosition: () => null,
   setActiveRoutes: () => undefined,
+  setNextStop: () => undefined,
   startBackgroundLocation: (routeIds: readonly string[]) => mockStartBackgroundLocation(routeIds),
   stopBackgroundLocation: () => mockStopBackgroundLocation(),
 }));

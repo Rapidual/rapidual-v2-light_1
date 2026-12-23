@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Text, Card, Badge } from "@rapidual/ui";
-import { daysOfWeek, isRetailKind, openRouteIdsForDriver, timeOfDay } from "@rapidual/utils";
+import { daysOfWeek, driverLocationPayload, headingTo, isRetailKind, openRouteIdsForDriver, timeOfDay } from "@rapidual/utils";
 import type { ManifestStop } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
 import { useManifest } from "@/store/manifest";
@@ -14,7 +14,7 @@ import { WASHHQ } from "@/mock/manifest";
 import { ManifestMap } from "@/components/map/ManifestMap";
 import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
-import { useDriverPosition, setActiveRoutes, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
+import { useDriverPosition, setActiveRoutes, setNextStop, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
 import { ocToday } from "@/lib/ocDate";
 
 const PARCEL_BLUE = "#85B7EB";
@@ -78,12 +78,11 @@ export default function Manifest() {
   const laundry = stops.filter((s) => !isRetailKind(s.kind)).length;
   const parcels = stops.filter((s) => isRetailKind(s.kind)).length;
 
-  const lastDone = [...stops].reverse().find((s) => s.status === "done");
   const active = stops.find((s) => s.status === "active");
   const anchor = active ?? stops[0] ?? WASHHQ;
-  const simulated = lastDone && active ? { lat: (active.lat + lastDone.lat) / 2, lng: (active.lng + lastDone.lng) / 2 } : anchor;
+  // Null until the first GPS fix. The plan then counts from the next stop, and customers are sent nothing.
   const livePos = useDriverPosition();
-  const driver = livePos ?? simulated;
+  const from = livePos ?? anchor;
   const [sharing, setSharing] = useState(false);
   const routeIds = useMemo(
     () => openRouteIdsForDriver(world.stops, userId, ocToday()),
@@ -105,16 +104,14 @@ export default function Manifest() {
   }, [sharing, routeIds]);
 
   const day = useMemo(() => planFullDay(manifest), [manifest]);
-  const remaining = useMemo(() => planRemaining(manifest, driver), [manifest, driver.lat, driver.lng]);
+  const remaining = useMemo(() => planRemaining(manifest, from), [manifest, from.lat, from.lng]);
   const finishIso = new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString();
 
   // Publish live location so the customer's tracking screen moves in real time.
-  useDriverBroadcast(routeIds, {
-    lat: driver.lat,
-    lng: driver.lng,
-    etaMinutes: remaining.durationMinutes,
-    stage: active?.stage,
-  });
+  // Only after "Go live", and only a real fix.
+  const next = useMemo(() => headingTo(stops), [stops]);
+  useEffect(() => { setNextStop(sharing ? next : null); }, [next, sharing]);
+  useDriverBroadcast(sharing ? routeIds : [], driverLocationPayload(livePos, next));
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
@@ -160,7 +157,7 @@ export default function Manifest() {
             <Text variant="caption" className="mt-2">An admin places laundry pickups, returns, store pickups, and drop-offs on your route.</Text>
           </Card>
         ) : (
-          <ManifestMap stops={stops} driver={driver} height={210} />
+          <ManifestMap stops={stops} driver={livePos} height={210} />
         )}
 
         <Card elevated className="mt-4">
