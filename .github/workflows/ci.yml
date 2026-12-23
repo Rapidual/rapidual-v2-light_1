@@ -118,6 +118,10 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0041_public_view_guard.sql supabase/tests/0041_rollback_body.sqlinc
           diff -u supabase/migrations/0041_public_view_guard.sql supabase/tests/0041_apply_body.sqlinc
+      - name: 0042 copies match
+        run: |
+          diff -u supabase/rollbacks/0042_append_only_custody_and_loyalty.sql supabase/tests/0042_rollback_body.sqlinc
+          diff -u supabase/migrations/0042_append_only_custody_and_loyalty.sql supabase/tests/0042_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
