@@ -226,3 +226,19 @@ Rollback files run newest first. `0015_driver_tips.sql` has its own `BEGIN`/`COM
 ### Evidence
 
 Save the read-only check output, the dump sha256 and size, each applier log, the signed-probe status code (400 for the empty body), the before-and-after 2xx counts, the deploy SHA and the ancestry check, the cron list, and a one-line timeline. No secret values.
+
+### Rollbacks for 0015, 0016, and 0017
+
+These files undo only what that migration added. They do not delete `orders` or `payments` rows. They are not applied by `supabase db push`.
+
+For 0017, deploy the previous `send-push` (the `x-push-secret` function) before the SQL drops `push_dispatch_secret` and the signature version of `post_push_http`. The restored SQL function is the 0012 contract that function calls.
+
+| Rollback | How it runs | Data impact |
+| --- | --- | --- |
+| `supabase/rollbacks/0015_driver_tips.sql` | The file has its own `BEGIN`/`COMMIT`. Run it without `psql -1`. `python3 scripts/rollback-migration.py 0015` | Drops `driver_charged_tips` and the four earnings functions. Does not drop `orders.tip_charged_at`. No booking or payment row is deleted. |
+| `supabase/rollbacks/0016_laundry_payment_ledger.sql` | No transaction of its own. Run it under `psql -1`. `python3 scripts/rollback-migration.py 0016` | Drops three columns. Refuses, and drops nothing, when any of them is non-null. Does not delete `orders` or `payments` rows. |
+| `supabase/rollbacks/0017_push_outbox.sql` | Deploy the previous `send-push` first. Then run the file under `psql -1`. `python3 scripts/rollback-migration.py 0017 --previous-edge-deployed` | Drops the retry columns. Refuses when those columns hold a written value. Does not delete `push_dispatches` rows. |
+
+`scripts/rollback-migration.py` also removes the version from `supabase_migrations.schema_migrations` and `private.migration_checksums`. The applier skips a recorded version, so a rollback run with plain `psql` has to be followed by those two deletes before a fixed file can be applied.
+
+`scripts/rollback-roundtrip.py` applies 0013–0018, rolls back, re-applies, and diffs the catalog: columns, indexes, constraints, function bodies, triggers, comments, RLS flags, policies, view options, table, column, and function grants, and cron jobs. `orders` and `payments` counts are unchanged.
