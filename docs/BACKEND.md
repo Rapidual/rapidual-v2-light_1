@@ -88,6 +88,10 @@ python3 scripts/apply_migs.py --mode verify
 
 `DATABASE_URL` is the target. It is not printed. Run the sibling command above before each deploy, then apply, then verify. The migration-order checker is unchanged: `--mode pr` against the pull request's base sha, and `--mode apply --check-only` for the deploy gate.
 
+### Rehearsal
+
+`scripts/release-rehearsal.py` starts from a database with 0001–0012 recorded and runs the real files through the real applier: 0017 is refused without the Vault secret, `--to 0018` stops at 0018, the rest applies through the newest file, verify agrees, and a broken file rolls back whole. CI runs it on the release branch.
+
 ### Before 0017
 
 `send-push` verifies `x-push-signature` with the Vault secret it reads through `public.push_dispatch_secret()`, which `0017_push_outbox.sql` creates. Nothing reads `PUSH_DISPATCH`. Do these in order. Steps 2 through 4 finish within 5 minutes: `0017` dead-letters a 4xx at once (`408` and `429` stay retryable), so a push that has not yet received a 4xx stays recoverable.
@@ -238,6 +242,10 @@ For 0017, deploy the previous `send-push` (the `x-push-secret` function) before 
 | `supabase/rollbacks/0015_driver_tips.sql` | The file has its own `BEGIN`/`COMMIT`. Run it without `psql -1`. `python3 scripts/rollback-migration.py 0015` | Drops `driver_charged_tips` and the four earnings functions. Does not drop `orders.tip_charged_at`. No booking or payment row is deleted. |
 | `supabase/rollbacks/0016_laundry_payment_ledger.sql` | No transaction of its own. Run it under `psql -1`. `python3 scripts/rollback-migration.py 0016` | Drops three columns. Refuses, and drops nothing, when any of them is non-null. Does not delete `orders` or `payments` rows. |
 | `supabase/rollbacks/0017_push_outbox.sql` | Deploy the previous `send-push` first. Then run the file under `psql -1`. `python3 scripts/rollback-migration.py 0017 --previous-edge-deployed` | Drops the retry columns. Refuses when those columns hold a written value. Does not delete `push_dispatches` rows. |
+
+`scripts/rollback-migration.py` also removes the version from `supabase_migrations.schema_migrations` and `private.migration_checksums`. The applier skips a recorded version, so a rollback run with plain `psql` has to be followed by those two deletes before a fixed file can be applied.
+
+`scripts/rollback-roundtrip.py` applies 0013–0018, rolls back, re-applies, and diffs the catalog: columns, indexes, constraints, function bodies, triggers, comments, RLS flags, policies, view options, table, column, and function grants, and cron jobs. `orders` and `payments` counts are unchanged.
 
 `scripts/rollback-roundtrip.py` applies 0013–0018, rolls back, re-applies, and diffs the schema. `orders` and `payments` counts are unchanged.
 ## Stripe webhook mismatches (0013)

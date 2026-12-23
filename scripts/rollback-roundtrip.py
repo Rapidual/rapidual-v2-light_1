@@ -96,6 +96,67 @@ from (
   join pg_namespace n on n.oid = c.relnamespace
   left join pg_attribute a on a.attrelid = c.oid and a.attnum = d.objsubid
   where n.nspname in ('public', 'private') and d.objsubid >= 0
+  union all
+  -- Security state. A function that a rollback recreates starts out executable
+  -- by PUBLIC, and a recreated table starts out with RLS off.
+  select 'relation security',
+         n.nspname || '.' || c.relname,
+         'rls=' || c.relrowsecurity || ' force=' || c.relforcerowsecurity
+           || ' options=' || coalesce(array_to_string(c.reloptions, ','), '')
+           || ' owner=' || pg_get_userbyid(c.relowner)
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname in ('public', 'private')
+    and c.relkind in ('r', 'v', 'm', 'p')
+    and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype = 'e')
+  union all
+  select 'relation grant',
+         n.nspname || '.' || c.relname || ' ' || case when x.grantee = 0 then 'public' else pg_get_userbyid(x.grantee) end,
+         string_agg(x.privilege_type, ',' order by x.privilege_type)
+  from pg_class c
+  join pg_namespace n on n.oid = c.relnamespace
+  cross join lateral aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) x
+  where n.nspname in ('public', 'private')
+    and c.relkind in ('r', 'v', 'm', 'p')
+    and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype = 'e')
+  group by n.nspname, c.relname, x.grantee
+  union all
+  select 'column grant',
+         n.nspname || '.' || c.relname || '.' || a.attname || ' ' || case when x.grantee = 0 then 'public' else pg_get_userbyid(x.grantee) end,
+         string_agg(x.privilege_type, ',' order by x.privilege_type)
+  from pg_attribute a
+  join pg_class c on c.oid = a.attrelid
+  join pg_namespace n on n.oid = c.relnamespace
+  cross join lateral aclexplode(a.attacl) x
+  where n.nspname in ('public', 'private') and a.attnum > 0 and not a.attisdropped
+  group by n.nspname, c.relname, a.attname, x.grantee
+  union all
+  select 'function grant',
+         n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ') '
+           || case when x.grantee = 0 then 'public' else pg_get_userbyid(x.grantee) end,
+         x.privilege_type
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
+  where n.nspname in ('public', 'private')
+    and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  union all
+  select 'function comment',
+         n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
+         obj_description(p.oid, 'pg_proc')
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'private') and obj_description(p.oid, 'pg_proc') is not null
+    and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  union all
+  select 'policy',
+         schemaname || '.' || tablename || '.' || policyname,
+         permissive || ' ' || cmd || ' ' || array_to_string(roles, ',')
+           || ' using=' || coalesce(qual, '') || ' check=' || coalesce(with_check, '')
+  from pg_policies
+  where schemaname in ('public', 'private', 'storage', 'realtime')
+  union all
+  select 'cron', jobname, schedule || ' ' || command from cron.job
 ) s
 order by 1;
 """
@@ -188,6 +249,11 @@ def _prepare_database(admin: str) -> str:
         _die(restored, url, "could not install auth and storage")
     ready = _psql(
         url,
+        # The hosted defaults. Without them a function a rollback recreates
+        # would not pick up the client-role grants it picks up on hosted.
+        "alter default privileges in schema public grant all on tables to anon, authenticated, service_role; "
+        "alter default privileges in schema public grant all on functions to anon, authenticated, service_role; "
+        "alter default privileges in schema public grant all on sequences to anon, authenticated, service_role; "
         "create schema if not exists extensions; "
         "create extension if not exists pgcrypto with schema extensions; "
         "create extension if not exists supabase_vault; "
@@ -327,6 +393,33 @@ def _materialize(folder: Path) -> list[Path]:
     return files
 
 
+def _seed_ledger(url: str) -> None:
+    """The two ledger tables, as the applier leaves them after 0018."""
+    created = _psql(url, path=ROOT / "supabase" / "migrations" / "0036_migration_checksums.sql")
+    if created.returncode != 0:
+        _die(created, url, "could not create the checksum table")
+    seeded = _psql(
+        url,
+        "create schema if not exists supabase_migrations; "
+        "create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text); "
+        "insert into supabase_migrations.schema_migrations (version, name) "
+        "select v, 'x' from unnest(array['0014', '0015', '0016', '0017', '0018']) v; "
+        "insert into private.migration_checksums (version, name, sha256) "
+        "select v, 'x', encode(sha256(convert_to(v, 'UTF8')), 'hex') from unnest(array['0014', '0015', '0016', '0017', '0018']) v;",
+    )
+    if seeded.returncode != 0:
+        _die(seeded, url, "could not seed the ledger")
+
+
+def _ledger(url: str) -> str:
+    return _psql(
+        url,
+        "select (select string_agg(version, ',' order by version) from supabase_migrations.schema_migrations) "
+        "|| ' ' || (select string_agg(version, ',' order by version) from private.migration_checksums)",
+        tuples_only=True,
+    ).stdout.strip()
+
+
 def _seed_marker(url: str) -> None:
     sql = """
 insert into auth.users (
@@ -388,6 +481,12 @@ def main() -> None:
                 if number >= 15:
                     break
                 _apply_file(url, path)
+            _seed_ledger(url)
+            # 0010 schedules this only when the pg_cron extension is installed. The
+            # stub is not an extension, so put the hosted job there by hand.
+            job = _psql(url, "select cron.schedule('flush-push-queue', '*/15 * * * *', 'select public.flush_queued_pushes()')")
+            if job.returncode != 0:
+                _die(job, url, "could not schedule the 0010 job")
             pre = _snapshot(url)
             for path in files:
                 number = int(path.name.split("_", 1)[0])
@@ -462,6 +561,10 @@ def main() -> None:
                     print(err[-1] if err else f"{version} rollback failed", file=sys.stderr)
                     sys.exit(result.returncode)
                 print(result.stdout.strip())
+            if _ledger(url) != "0014,0018 0014,0018":
+                print("a rolled-back version is still in the ledger", file=sys.stderr)
+                sys.exit(1)
+            print("0015, 0016, and 0017 are out of the ledger, so a fixed file can be applied")
             rolled = _snapshot(url)
             if rolled != pre:
                 _show_diff(pre, rolled)

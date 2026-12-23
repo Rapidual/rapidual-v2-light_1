@@ -4,6 +4,11 @@
 0015 has its own BEGIN/COMMIT, so it is not wrapped in psql -1.
 0016 and 0017 have no transaction of their own, so they run under psql -1.
 --force-data-loss is the only way past a refusal that would destroy rows.
+
+The version is removed from supabase_migrations.schema_migrations and
+private.migration_checksums as well. The applier skips a recorded version, so
+a row left behind would stop a fixed file from ever being applied. 0016 and
+0017 do this in the same transaction. 0015 commits its own SQL first.
 """
 
 from __future__ import annotations
@@ -22,6 +27,18 @@ FILES = {
     "0017": ROOT / "supabase" / "rollbacks" / "0017_push_outbox.sql",
 }
 OWN_TRANSACTION = {"0015"}
+
+
+def _forget_sql(version: str) -> str:
+    """version is one of the FILES keys, never user text."""
+    return (
+        "do $forget$ begin "
+        "if to_regclass('private.migration_checksums') is not null then "
+        f"execute $q$delete from private.migration_checksums where version = '{version}'$q$; end if; "
+        "if to_regclass('supabase_migrations.schema_migrations') is not null then "
+        f"execute $q$delete from supabase_migrations.schema_migrations where version = '{version}'$q$; end if; "
+        "end $forget$;"
+    )
 
 
 def _redact(text: str, url: str) -> str:
@@ -84,6 +101,8 @@ def main() -> None:
         "force_data_loss=" + ("on" if force else "off"),
         "-f",
         str(path),
+        "-c",
+        _forget_sql(version),
     ]
     if version not in OWN_TRANSACTION:
         cmd.insert(2, "--single-transaction")
@@ -97,7 +116,7 @@ def main() -> None:
         print(chosen, file=sys.stderr)
         sys.exit(proc.returncode)
     how = "without psql -1" if version in OWN_TRANSACTION else "under psql -1"
-    print(f"rolled back {version} {how}")
+    print(f"rolled back {version} {how}, and removed it from the ledger")
 
 
 if __name__ == "__main__":
