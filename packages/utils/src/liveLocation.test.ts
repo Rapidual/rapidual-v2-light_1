@@ -25,6 +25,7 @@ describe("driver location", () => {
 
   it("sends no time to a stop that has no coordinates", () => {
     expect(driverLocationPayload(here, { orderId: "ord-1", lat: 0, lng: 0 })?.etaMinutes).toBeNull();
+    expect(driverLocationPayload(here, { orderId: "ord-1", lat: null, lng: null })).toMatchObject({ nextOrderId: "ord-1", etaMinutes: null });
   });
 
   it("is never zero minutes", () => {

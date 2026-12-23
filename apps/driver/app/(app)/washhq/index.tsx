@@ -16,14 +16,12 @@ export default function WashHQ() {
   const setDesk = useOps((s) => s.setDesk);
   useEffect(() => { setDesk("washhq"); }, [setDesk]);
   const ready = useOps((s) => s.ready);
-  const live = useOps((s) => s.live);
-  const sample = useOps((s) => s.sample);
   const error = useOps((s) => s.error);
   const roles = useOps((s) => s.roles);
   const world = useOps((s) => s.world);
   useEffect(() => { if (!ready) void hydrate(); }, [hydrate, ready]);
 
-  const allowed = !live || roles.washhq || roles.admin;
+  const allowed = roles.washhq || roles.admin;
   const orders = new Map<string, { name: string; slowest: BagCustody; count: number }>();
   for (const bag of world.bags) {
     if (bag.custody === "delivered" || bag.custody === "out_for_delivery" || bag.custody === "tagged") continue;
@@ -46,9 +44,6 @@ export default function WashHQ() {
         <DeskBar current="washhq" />
       </View>
       <ScrollView className="flex-1 px-5" contentContainerClassName="pb-8">
-        {sample ? (
-          <Text variant="caption" className="mb-4">Demo plant. Bag scans and the count stay on this device until Supabase is configured.</Text>
-        ) : null}
         {error ? <Text className="text-danger mb-4">{error}</Text> : null}
         {!allowed ? (
           <Card>

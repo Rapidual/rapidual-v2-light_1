@@ -4,18 +4,21 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Text, Card, Badge } from "@rapidual/ui";
+import { isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { daysOfWeek, driverLocationPayload, headingTo, isRetailKind, openRouteIdsForDriver, timeOfDay } from "@rapidual/utils";
 import type { ManifestStop } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
 import { useManifest } from "@/store/manifest";
 import { signOut } from "@/lib/auth";
 import { DeskBar } from "@/components/DeskBar";
-import { WASHHQ } from "@/mock/manifest";
 import { ManifestMap } from "@/components/map/ManifestMap";
+import { hasCoords } from "@/components/map/projection";
+import { OUTSIDE_SERVICE_AREA, UnverifiedLocation } from "@/components/UnverifiedLocation";
 import { planFullDay, planRemaining } from "@/lib/optimize";
 import { useDriverBroadcast } from "@/lib/broadcast";
 import { useDriverPosition, setActiveRoutes, setNextStop, startBackgroundLocation, stopBackgroundLocation } from "@/lib/location";
 import { ocToday } from "@/lib/ocDate";
+import { classifyDepot, loadWashHq, type WashHqLoad } from "@/data/depot";
 
 const PARCEL_BLUE = "#85B7EB";
 
@@ -67,7 +70,6 @@ export default function Manifest() {
   const world = useManifest((s) => s.world);
   const userId = useManifest((s) => s.userId);
   const hydrate = useManifest((s) => s.hydrate);
-  const sample = useManifest((s) => s.sample);
   const setDesk = useManifest((s) => s.setDesk);
   useEffect(() => { setDesk("driver"); }, [setDesk]);
   const loadError = useManifest((s) => s.error);
@@ -78,11 +80,20 @@ export default function Manifest() {
   const laundry = stops.filter((s) => !isRetailKind(s.kind)).length;
   const parcels = stops.filter((s) => isRetailKind(s.kind)).length;
 
-  const active = stops.find((s) => s.status === "active");
-  const anchor = active ?? stops[0] ?? WASHHQ;
-  // Null until the first GPS fix. The plan then counts from the next stop, and customers are sent nothing.
+  const located = stops.filter(hasCoords);
   const livePos = useDriverPosition();
-  const from = livePos ?? anchor;
+  const liveFix = livePos && isRoutableCoordinate(livePos.lat, livePos.lng) ? livePos : null;
+  const [depot, setDepot] = useState<WashHqLoad | null>(null);
+  useEffect(() => {
+    void loadWashHq().then(setDepot);
+  }, []);
+  const reported = depot?.status === "ready" || depot?.status === "outside" ? depot.point : null;
+  const depotClass = depot?.status === "outside"
+    ? "outside"
+    : reported
+      ? classifyDepot(reported.lat, reported.lng)
+      : "unset";
+  const depotPoint = depot?.status === "ready" && depotClass === "ready" && reported ? reported : null;
   const [sharing, setSharing] = useState(false);
   const routeIds = useMemo(
     () => openRouteIdsForDriver(world.stops, userId, ocToday()),
@@ -103,15 +114,58 @@ export default function Manifest() {
     if (sharing) setActiveRoutes(routeIds);
   }, [sharing, routeIds]);
 
-  const day = useMemo(() => planFullDay(manifest), [manifest]);
-  const remaining = useMemo(() => planRemaining(manifest, from), [manifest, from.lat, from.lng]);
-  const finishIso = new Date(Date.now() + remaining.durationMinutes * 60_000).toISOString();
+  const day = useMemo(() => planFullDay(manifest, depotPoint, liveFix), [manifest, depotPoint, liveFix]);
+  const offRoute = useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of day?.excluded ?? []) ids.add(row.id);
+    const byOrder = new Map<string, ManifestStop[]>();
+    for (const stop of stops) {
+      if (stop.kind !== "retail_store_pickup" && stop.kind !== "retail_dropoff") continue;
+      if (!stop.orderId) continue;
+      const legs = byOrder.get(stop.orderId) ?? [];
+      legs.push(stop);
+      byOrder.set(stop.orderId, legs);
+    }
+    for (const legs of byOrder.values()) {
+      if (!legs.some((leg) => ids.has(leg.id))) continue;
+      for (const leg of legs) ids.add(leg.id);
+    }
+    return ids;
+  }, [day, stops]);
+  const orderedStops = useMemo(() => {
+    if (!day?.sequence) return stops;
+    const byId = new Map(stops.map((s) => [s.id, s]));
+    const seen = new Set<string>();
+    const ordered: ManifestStop[] = [];
+    for (const stop of day.sequence) {
+      if (offRoute.has(stop.id)) continue;
+      const row = byId.get(stop.id);
+      if (!row || seen.has(row.id)) continue;
+      seen.add(row.id);
+      ordered.push(row);
+    }
+    const rest = stops.filter((row) => !seen.has(row.id));
+    const insideHeld = rest.filter((row) => offRoute.has(row.id) && hasCoords(row));
+    const external = rest.filter((row) => !(offRoute.has(row.id) && hasCoords(row)));
+    return [...ordered, ...insideHeld, ...external];
+  }, [day, offRoute, stops]);
+  const onRouteLocated = located.filter((stop) => !offRoute.has(stop.id));
+  const remaining = useMemo(() => planRemaining(manifest, liveFix), [manifest, liveFix]);
+  const measuredMinutes = remaining?.durationMinutes;
+  const finishIso = measuredMinutes == null
+    ? null
+    : new Date(Date.now() + measuredMinutes * 60_000).toISOString();
+  const showMiles = day != null
+    && day.depot != null
+    && day.distanceMiles != null
+    && day.durationMinutes != null
+    && !day.depotLegsUnmeasured;
 
   // Publish live location so the customer's tracking screen moves in real time.
   // Only after "Go live", and only a real fix.
-  const next = useMemo(() => headingTo(stops), [stops]);
+  const next = useMemo(() => headingTo(stops.map((stop) => (hasCoords(stop) ? stop : { ...stop, lat: null, lng: null }))), [stops]);
   useEffect(() => { setNextStop(sharing ? next : null); }, [next, sharing]);
-  useDriverBroadcast(sharing ? routeIds : [], driverLocationPayload(livePos, next));
+  useDriverBroadcast(sharing ? routeIds : [], driverLocationPayload(liveFix, next));
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
@@ -127,6 +181,16 @@ export default function Manifest() {
             <Text variant="title" className="mt-1">{manifest.routeName}</Text>
           </View>
           <View className="flex-row gap-2">
+            <Pressable
+              testID="earnings-entry"
+              accessibilityRole="button"
+              accessibilityLabel="Earnings"
+              onPress={() => router.push("/(app)/earnings")}
+              style={{ minWidth: 56, minHeight: 56 }}
+              className="w-14 h-14 rounded-full bg-surface border border-line items-center justify-center"
+            >
+              <Ionicons name="cash-outline" size={22} color={colors.ink} />
+            </Pressable>
             <Pressable onPress={() => router.push("/(app)/dispatch")} accessibilityRole="button" accessibilityLabel="Dispatch" testID="driver-dispatch" className="w-14 h-14 rounded-full bg-surface border border-line items-center justify-center">
               <Ionicons name="grid-outline" size={22} color={colors.ink} />
             </Pressable>
@@ -147,17 +211,38 @@ export default function Manifest() {
         </View>
 
         <DeskBar current="driver" />
-        {sample ? (
-          <Text variant="caption" className="mb-3">Sample route — Supabase isn't configured, so this day stays on the device.</Text>
-        ) : null}
         {loadError ? <Text className="text-danger mb-3">{loadError}</Text> : null}
+        {depot && depotPoint == null ? (
+          <Card
+            testID="washhq-address-missing"
+            accessibilityLabel={depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ address not set"}
+            className="mb-4"
+          >
+            <Text variant="heading">{depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ address not set"}</Text>
+            <Text variant="caption" className="mt-2">
+              {depot.status === "error"
+                ? depot.message
+                : depotClass === "outside"
+                  ? "Route miles stay hidden until WashHQ is inside the Orange County service area."
+                  : "Route miles stay hidden until the WashHQ address has coordinates."}
+            </Text>
+          </Card>
+        ) : null}
         {stops.length === 0 ? (
           <Card className="mb-4">
             <Text variant="heading">No stops assigned today</Text>
             <Text variant="caption" className="mt-2">An admin places laundry pickups, returns, store pickups, and drop-offs on your route.</Text>
           </Card>
+        ) : liveFix || onRouteLocated.length > 0 ? (
+          <ManifestMap stops={orderedStops.filter((stop) => !offRoute.has(stop.id))} driver={liveFix} height={210} />
         ) : (
-          <ManifestMap stops={stops} driver={livePos} height={210} />
+          <Card className="mb-4" testID="address-only-route">
+            <Text variant="heading">No map pin yet</Text>
+            <Text variant="caption" className="mt-2">These stops have an address and no coordinates, so they stay off the map.</Text>
+            {orderedStops.map((s) => (
+              <Text key={s.id} variant="caption" className="mt-2">{s.customerName} · {s.address}</Text>
+            ))}
+          </Card>
         )}
 
         <Card elevated className="mt-4">
@@ -172,7 +257,7 @@ export default function Manifest() {
             <Text variant="caption"><Text className="text-primary text-base font-medium">{laundry}</Text> laundry</Text>
             <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
             <View className="ml-auto">
-              <Text variant="caption"><Text className="text-success text-base font-medium">{Math.round(day.fill * 100)}%</Text> loaded</Text>
+              <Text variant="caption"><Text className="text-success text-base font-medium">{day?.fill == null ? "—" : `${Math.round(day.fill * 100)}%`}</Text> loaded</Text>
             </View>
           </View>
           <Pressable
@@ -188,26 +273,38 @@ export default function Manifest() {
         </Card>
 
         <Text variant="heading" className="mt-6 mb-3">Route optimization</Text>
-        <Card elevated>
+        {showMiles && day && day.distanceMiles != null ? <Card elevated>
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center">
               <Ionicons name="git-branch" size={18} color={colors.orange} />
               <Text variant="heading" className="text-base ml-2">Sequenced · {day.distanceMiles} mi</Text>
             </View>
-            <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
+            {day.violations.some((v) => v.code === "negative_load") ? (
+              <Badge label="Load error" tone="warning" />
+            ) : day.capacity != null || day.capacityBags != null || day.capacityParcels != null ? (
+              <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
+            ) : null}
           </View>
+          {day.violations.some((v) => v.code === "outside_service_area" && (v.stopId != null || (v.stopIds != null && v.stopIds.length > 0))) ? (
+            <Text variant="caption" className="mt-3">{OUTSIDE_SERVICE_AREA}</Text>
+          ) : null}
+          {day.violations.some((v) => v.code === "window") ? (
+            <Text variant="caption" className="mt-3">
+              {day.violations.filter((v) => v.code === "window").map((v) => v.message).join(" · ")}
+            </Text>
+          ) : null}
           <View className="flex-row mt-4">
             <View className="flex-1">
               <Text variant="caption">REMAINING</Text>
-              <Text variant="heading" className="mt-0.5">{remaining.distanceMiles} mi</Text>
+              <Text variant="heading" className="mt-0.5">{remaining?.distanceMiles == null ? "—" : `${remaining.distanceMiles} mi`}</Text>
             </View>
             <View className="flex-1">
               <Text variant="caption">EST. FINISH</Text>
-              <Text variant="heading" className="mt-0.5">{timeOfDay(finishIso)}</Text>
+              <Text variant="heading" className="mt-0.5">{finishIso ? timeOfDay(finishIso) : "—"}</Text>
             </View>
             <View className="flex-1">
               <Text variant="caption">PEAK LOAD</Text>
-              <Text variant="heading" className="mt-0.5">{day.peakLoad}/{day.capacity}</Text>
+              <Text variant="heading" className="mt-0.5">{day.peakLoad}/{day.capacity ?? "—"}</Text>
             </View>
           </View>
           <View className="flex-row items-center mt-4 pt-3 border-t border-navy-600/60">
@@ -215,21 +312,27 @@ export default function Manifest() {
             <Text variant="label" className="ml-2 flex-1">Loaded both directions</Text>
             <Text variant="body" className="text-primary font-medium">{Math.round(day.loadedLegRatio * 100)}%</Text>
           </View>
-        </Card>
+        </Card> : (
+          <Card testID="route-miles-hidden">
+            <Text variant="heading" className="text-base">Route distance isn't available</Text>
+            <Text variant="caption" className="mt-2">Miles stay hidden until WashHQ and every stop have coordinates.</Text>
+          </Card>
+        )}
 
         <Text variant="heading" className="mt-6 mb-3">Stops</Text>
-        <View className="gap-2.5">
-          {stops.map((s) => {
+        <View className="gap-2.5" testID="stop-list">
+          {orderedStops.map((s) => {
             const m = meta(s);
+            const held = offRoute.has(s.id);
             const isDone = s.status === "done";
-            const isActive = s.status === "active";
+            const isActive = !held && s.status === "active";
             return (
               <Pressable
                 key={s.id}
                 onPress={() => router.push(`/(app)/stop/${s.id}`)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isActive }}
-                accessibilityLabel={isDone ? `Done. ${m.text}. ${s.customerName}` : `${m.text}. ${s.customerName}`}
+                accessibilityLabel={held ? `${m.text}. ${s.customerName}. ${OUTSIDE_SERVICE_AREA}` : isDone ? `Done. ${m.text}. ${s.customerName}` : `${m.text}. ${s.customerName}`}
                 testID={`stop-card-${s.id}`}
                 style={{ minHeight: 56, opacity: isDone ? 0.5 : 1 }}
               >
@@ -239,6 +342,9 @@ export default function Manifest() {
                     <View className="flex-1 ml-3">
                       <Text variant="heading" className="text-sm">{m.text}</Text>
                       <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
+                      <View className="mt-1">
+                        {held && hasCoords(s) ? <Badge label={OUTSIDE_SERVICE_AREA} tone="warning" /> : <UnverifiedLocation stop={s} />}
+                      </View>
                     </View>
                     {s.exception ? (
                       <View className="flex-row items-center">

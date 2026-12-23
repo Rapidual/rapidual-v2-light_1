@@ -17,7 +17,7 @@ async function hydrateOps(): Promise<void> {
 }
 
 export function useAuthBootstrap(): { offline: boolean } {
-  const { setSession, setInitializing, setDemo } = useSession();
+  const { setSession, setInitializing } = useSession();
   const [offline, setOffline] = useState(false);
 
   useEffect(() => {
@@ -25,7 +25,6 @@ export function useAuthBootstrap(): { offline: boolean } {
     let holdingCachedOffline = false;
 
     if (!supabaseConfigured()) {
-      setDemo(true);
       setSession(null);
       setInitializing(false);
       void SplashScreen.hideAsync().catch(() => undefined);
@@ -117,7 +116,7 @@ export function useAuthBootstrap(): { offline: boolean } {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [setSession, setInitializing, setDemo]);
+  }, [setSession, setInitializing]);
 
   return { offline };
 }
