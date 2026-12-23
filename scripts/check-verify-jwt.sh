@@ -1,0 +1,23 @@
+#!/bin/sh
+# Functions that authenticate with their own secret must set verify_jwt = false.
+set -eu
+file=supabase/config.toml
+fail=0
+check() {
+  name=$1
+  if ! awk -v name="$name" '
+    $0 == "[functions." name "]" { found=1; next }
+    found && /^\[/ { exit }
+    found && $0 ~ /^verify_jwt = false$/ { ok=1 }
+    END { exit ok ? 0 : 1 }
+  ' "$file"; then
+    echo "verify_jwt = false is missing for ${name}" >&2
+    fail=1
+  fi
+}
+check stripe-webhook
+check send-push
+check stripe-record-bag-count
+check stripe-retry-laundry
+check stripe-sweep-abandoned-carts
+exit "$fail"

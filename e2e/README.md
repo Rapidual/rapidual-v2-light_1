@@ -24,6 +24,12 @@ Results are written to `e2e-results/` (gitignored): `summary.md` and `results.js
 
 A client PATCH of `paid`, `amount_cents`, `payment_status`, or `stripe_payment_intent_id` returns 200 and the database value stays unchanged.
 
+## Abandoned cart and canceled-order refunds
+
+These do not call Stripe. `node e2e/pr36-sweep.mjs` checks the batch budget (24 orders, 6 at a time, under 30 seconds), the six-miss / two-hour unknown-PaymentIntent rule, `charge_already_refunded`, and a restricted key missing `refunds:write`. pgTAP `supabase/tests/0018_sweep_abandoned_carts.sql` and `supabase/tests/0018_sweep_followups.sql` check the health-check cases (transport error, 401, missing response, timeout, a 200, and an in-flight request beside an older 200), the unknown-PaymentIntent cancel, and the refund ack note.
+
+The restricted key needs `refunds:write`. Deploy `stripe-webhook` again before inserting `private.cart_sweep`. A permission error on a refund writes `stripe key is missing refunds:write`.
+
 ## CI
 
 `.github/workflows/ci.yml` job `e2e` runs this on pull requests and on the nightly schedule (`15 7 * * *` UTC). When a secret is absent the job succeeds and writes a notice. It does not print secret values.

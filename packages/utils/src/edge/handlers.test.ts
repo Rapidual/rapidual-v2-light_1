@@ -259,6 +259,18 @@ describe("stripe-webhook", () => {
     expect(markBagsPaid).toHaveBeenCalledWith(ORDER, "pi_test_bags");
   });
 
+  it("W8d records an event with no metadata kind as unknown", async () => {
+    const markBagsPaid = vi.fn(async () => null);
+    const event = succeededEvent("evt_kind", 11);
+    const object = event.data.object as { metadata: Record<string, string> };
+    object.metadata = { order_id: ORDER, user_id: USER };
+    const result = await handleStripeWebhook("{}", "sig_test", webhookDeps(event, { markBagsPaid }));
+    expect(result.status).toBe(200);
+    expect(result.body?.applied).toBe(false);
+    expect(result.body?.reason).toBe("Unknown payment kind");
+    expect(markBagsPaid).not.toHaveBeenCalled();
+  });
+
   it("does not mark paid when the PaymentIntent does not match the order", async () => {
     const markBagsPaid = vi.fn(async () => null);
     const result = await handleStripeWebhook("{}", "sig_test", webhookDeps(succeededEvent("evt_1", 10), {
