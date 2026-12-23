@@ -42,6 +42,7 @@ describe("the big line", () => {
     expect(trackHeadline(going, fix({ nextOrderId: "someone-else", etaMinutes: 4 }), NOW)).toEqual({
       label: "Driver on the way", value: "11 AM–2 PM", detail: "Your driver has another stop first.", live: true,
     });
+    expect(trackHeadline(going, fix({ etaMinutes: null }), NOW)).toMatchObject({ value: "11 AM–2 PM", detail: "Your driver is headed to you now." });
     expect(trackHeadline(going, null, NOW)).toMatchObject({ value: "11 AM–2 PM", live: false });
     expect(trackHeadline(going, fix({ etaMinutes: 1 }), NOW)).toMatchObject({ label: "Your driver is", value: "Arriving now", detail: null });
   });

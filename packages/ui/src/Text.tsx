@@ -60,9 +60,11 @@ export function Text({
   style,
   ...rest
 }: TextProps & { variant?: Variant }) {
+  // Both classes set a color, and the stylesheet order would pick ink over danger.
+  const color = /(^|\s)text-danger(\s|$)/.test(className) ? "" : COLOR[variant];
   return (
     <RNText
-      className={`${COLOR[variant]} ${variant === "eyebrow" ? "uppercase" : ""} ${className}`}
+      className={`${color} ${variant === "eyebrow" ? "uppercase" : ""} ${className}`}
       style={[STYLE[variant], style]}
       {...rest}
     />

@@ -178,7 +178,9 @@ export function trackHeadline(order: TrackedOrder, live: DriverLocationPayload |
     }
     const goingHome = order.stage === "driver_enroute_delivery";
     const detail = live
-      ? live.nextOrderId && live.nextOrderId !== order.id ? "Your driver has another stop first." : "Minutes show once your driver is headed to you."
+      ? live.nextOrderId && live.nextOrderId !== order.id
+        ? "Your driver has another stop first."
+        : live.nextOrderId ? "Your driver is headed to you now." : "Minutes show once your driver is headed to you."
       : "Minutes show once your driver shares a live location.";
     return { label: goingHome ? "Out for delivery" : "Driver on the way", value: goingHome ? "Today" : window ? window.label : relativeDay(pickupDay, now), detail, live: live !== null };
   }

@@ -71,18 +71,19 @@ function expectLeftLoading() {
   expect(mockHide).toHaveBeenCalled();
 }
 
-describe("B-211 C9 driver demo mode (supabaseConfigured() false)", () => {
-  test("(d1) demo cold start at '/' -> Manifest, getSession never called, splash hidden", async () => {
+describe("B-211 C9 driver app without Supabase keys (supabaseConfigured() false)", () => {
+  test("(d1) unconfigured cold start at '/' -> Login, never a sample route, splash hidden", async () => {
     mockSegments = [];
     await launchAndWait(1000);
     expectLeftLoading();
     expect(mockGetSession).not.toHaveBeenCalled();
-    expect(mockReplace).toHaveBeenCalledWith(HOME);
+    expect(mockReplace).toHaveBeenCalledWith(WELCOME);
+    expect(mockReplace).not.toHaveBeenCalledWith(HOME);
   });
-  test("(d2) demo inside (auth) -> Manifest", async () => {
+  test("(d2) unconfigured inside (auth) stays there", async () => {
     mockSegments = ["(auth)"];
     await launchAndWait(1000);
     expectLeftLoading();
-    expect(mockReplace).toHaveBeenCalledWith(HOME);
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 });

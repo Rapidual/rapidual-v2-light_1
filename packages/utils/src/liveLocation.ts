@@ -13,15 +13,23 @@ export function driveMinutes(from: Point, to: Point): number {
   return Math.max(1, Math.round(((milesBetween(from, to) * ROAD_FACTOR) / AVG_MPH) * 60));
 }
 
-/** The laundry stop a driver has started and not finished. Retail stops carry no laundry order. */
-export interface NextStop extends Point { orderId: string }
+interface MaybePoint { lat: number | null; lng: number | null }
 
-interface OpenStop extends Point { kind: string; stopStatus?: string; orderId?: string }
+/** The laundry stop a driver has started and not finished. Retail stops carry no laundry order. */
+export interface NextStop extends MaybePoint { orderId: string }
+
+interface OpenStop extends MaybePoint { kind: string; stopStatus?: string; orderId?: string }
 
 /** Only a stop the driver has started. A stop that is merely next has no arrival time yet. */
 export function headingTo(stops: readonly OpenStop[]): NextStop | null {
   const stop = stops.find((s) => s.stopStatus === "enroute" && (s.kind === "laundry_pickup" || s.kind === "laundry_return") && s.orderId);
   return stop?.orderId ? { orderId: stop.orderId, lat: stop.lat, lng: stop.lng } : null;
+}
+
+/** Null for a stop without real coordinates. A 0,0 pin would read as thousands of miles away. */
+function minutesTo(fix: Point, { lat, lng }: MaybePoint): number | null {
+  if (lat === null || lng === null || milesBetween(fix, { lat, lng }) >= 60) return null;
+  return driveMinutes(fix, { lat, lng });
 }
 
 /** What the driver app broadcasts. Null without a GPS fix: no position is better than a made-up one. */
@@ -32,8 +40,7 @@ export function driverLocationPayload(fix: Point | null, next: NextStop | null):
     lng: fix.lng,
     gps: true,
     nextOrderId: next?.orderId ?? null,
-    // A stop without coordinates would read as thousands of miles away.
-    etaMinutes: next && milesBetween(fix, next) < 60 ? driveMinutes(fix, next) : null,
+    etaMinutes: next ? minutesTo(fix, next) : null,
   };
 }
 

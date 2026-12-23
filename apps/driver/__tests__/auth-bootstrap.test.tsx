@@ -60,7 +60,7 @@ const cachedRaw = JSON.stringify({
 
 beforeEach(() => {
   configured.mockReturnValue(true);
-  useSession.setState({ session: null, user: null, initializing: true, demo: false });
+  useSession.setState({ session: null, user: null, initializing: true });
   getSession.mockReset();
   getItem.mockReset();
   hideAsync.mockClear();
@@ -84,7 +84,6 @@ describe("useAuthBootstrap", () => {
     await renderHook(() => useAuthBootstrap());
     await settled();
     expect(useSession.getState().session?.access_token).toBe("live-access");
-    expect(useSession.getState().demo).toBe(false);
     expect(hideAsync).toHaveBeenCalled();
   });
 
@@ -118,17 +117,15 @@ describe("useAuthBootstrap", () => {
     await renderHook(() => useAuthBootstrap());
     await settled();
     expect(useSession.getState().session).toBeNull();
-    expect(useSession.getState().demo).toBe(false);
     expect(getItem).toHaveBeenCalledWith("sb-abcd-auth-token");
     expect(hideAsync).toHaveBeenCalled();
   });
 
-  it("finishes in demo mode without calling getSession when Supabase is not configured", async () => {
+  it("finishes signed out without calling getSession when Supabase is not configured", async () => {
     configured.mockReturnValue(false);
     getSession.mockReturnValue(new Promise(() => undefined));
     await renderHook(() => useAuthBootstrap());
     await settled();
-    expect(useSession.getState().demo).toBe(true);
     expect(useSession.getState().session).toBeNull();
     expect(getSession).not.toHaveBeenCalled();
     expect(hideAsync).toHaveBeenCalled();

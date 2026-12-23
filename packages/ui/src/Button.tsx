@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Pressable, ActivityIndicator, type PressableProps } from "react-native";
 import { Text } from "./Text";
 import { useTheme } from "./theme/ThemeProvider";
@@ -33,6 +34,8 @@ export function Button({
   priceOrEta?: boolean;
 }) {
   const { colors, scheme } = useTheme();
+  // A style function next to className is dropped by NativeWind, and the fill with it.
+  const [pressed, setPressed] = useState(false);
   const off = disabled || loading;
   const minHeight = scheme === "dark" ? (size === "md" ? 56 : 64) : size === "md" ? 44 : 56;
   const fill =
@@ -49,12 +52,20 @@ export function Button({
       className={`flex-row items-center justify-center rounded-full px-5 ${
         variant === "secondary" ? "border border-line" : ""
       } ${variant === "ghost" ? "bg-transparent" : ""} ${off ? "opacity-50" : ""} ${className}`}
-      style={({ pressed }) => ({
-        minHeight,
-        backgroundColor: variant === "ghost" ? "transparent" : pressed && !off ? pressedFill : fill,
-      })}
       disabled={off}
       {...rest}
+      style={[
+        { minHeight, backgroundColor: variant === "ghost" ? "transparent" : pressed && !off ? pressedFill : fill },
+        typeof rest.style === "function" ? rest.style({ pressed }) : rest.style,
+      ]}
+      onPressIn={(event) => {
+        setPressed(true);
+        rest.onPressIn?.(event);
+      }}
+      onPressOut={(event) => {
+        setPressed(false);
+        rest.onPressOut?.(event);
+      }}
     >
       {loading ? (
         <ActivityIndicator color={spinner} />

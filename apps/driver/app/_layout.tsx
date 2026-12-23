@@ -21,15 +21,15 @@ function isLaunchRoute(segments: readonly string[]): boolean {
 function useProtectedRoute() {
   const segments = useSegments();
   const router = useRouter();
-  const { session, initializing, demo } = useSession();
+  const { session, initializing } = useSession();
   useEffect(() => {
     if (initializing) return;
     const atLaunch = isLaunchRoute(segments);
     const inAuth = segments[0] === "(auth)";
-    const signedIn = Boolean(session) || demo;
+    const signedIn = Boolean(session);
     if (!signedIn && !inAuth) router.replace("/(auth)/login");
     else if (signedIn && (inAuth || atLaunch)) router.replace("/(app)/manifest");
-  }, [session, initializing, demo, segments, router]);
+  }, [session, initializing, segments, router]);
 }
 
 export default function RootLayout() {

@@ -54,6 +54,29 @@ describe("optimizeManifest", () => {
     expect(tight.feasible).toBe(false);
   });
 
+  it("appends a stop with no coordinates and leaves the measured route alone", () => {
+    const placed = [
+      { id: "a", kind: "laundry_pickup" as const, lat: 33.75, lng: -117.85, units: 1 },
+      { id: "b", kind: "laundry_return" as const, lat: 33.74, lng: -117.86, units: 2 },
+    ];
+    const only = optimizeManifest({ depot, stops: placed, vehicleCapacity: 24 });
+    const withGap = optimizeManifest({
+      depot,
+      vehicleCapacity: 24,
+      stops: [
+        placed[0]!,
+        { id: "bare", kind: "laundry_pickup", lat: null, lng: null, units: 1 },
+        placed[1]!,
+      ],
+    });
+    expect(withGap.distanceMiles).toBe(only.distanceMiles);
+    expect(withGap.durationMinutes).toBe(only.durationMinutes);
+    expect(withGap.sequence.filter((s) => s.id !== "bare").map((s) => s.id)).toEqual(only.sequence.map((s) => s.id));
+    expect(withGap.sequence.at(-1)?.id).toBe("bare");
+    expect(withGap.sequence.at(-1)?.lat).toBeNull();
+    expect(withGap.sequence.some((s) => s.lat === 33.73 && s.lng === -117.87)).toBe(false);
+  });
+
   it("keeps retail parcels off the van until the store pickup", () => {
     const retail = optimizeManifest({
       depot,

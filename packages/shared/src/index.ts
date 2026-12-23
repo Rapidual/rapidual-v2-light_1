@@ -217,11 +217,16 @@ export interface ManifestStop {
   kind: StopKind;
   customerName: string; // or partner name for parcels
   address: string;
-  lat: number;
-  lng: number;
+  /** Null when the stop has no confirmed coordinates. Do not invent a depot point. */
+  lat: number | null;
+  lng: number | null;
+  /** stops.coord_source. legacy_default is kept in the database and read as no pin. */
+  coordSource?: string | null;
   /** View status for the route list. Database status is `stopStatus`. */
   status: "done" | "active" | "upcoming";
   stopStatus?: RouteStopStatus;
+  /** When the driver accepted this stop. Null until then. */
+  acceptedAt?: string | null;
   exception?: StopException | null;
   /** laundry */
   bagCount?: number;
