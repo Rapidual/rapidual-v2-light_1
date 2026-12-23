@@ -6,6 +6,7 @@ import {
   decideCheckoutAttempt,
   parseCheckoutAttemptId,
   runCartCheckout,
+  type CartCheckoutIo,
   type CheckoutOrder,
 } from "../../../packages/utils/src/cartCheckout.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
@@ -89,7 +90,7 @@ Deno.serve(async (req) => {
   }
 });
 
-function checkoutIo(userId: string) {
+function checkoutIo(userId: string): CartCheckoutIo {
   return {
     async claim(input: {
       userId: string;
