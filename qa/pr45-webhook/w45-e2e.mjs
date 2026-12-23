@@ -1,15 +1,17 @@
 // B-213 / PR #31 integration test: the real supabase/functions/stripe-webhook/index.ts under Deno,
 // real Postgres (migrations applied), PostgREST stand-in (shim.mjs), locally signed Stripe events.
-// No Stripe API key or network call to Stripe is used: constructEventAsync only checks the HMAC.
+// No Stripe API key is used and nothing reaches Stripe: constructEventAsync only checks the HMAC,
+// and refund calls go to the fake below (see fake-stripe-fetch.ts).
 // usage: WT=/tmp/pr31wt/a node run-webhook-e2e.mjs [outfile.json]
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import { startShim, faults, sql } from "./shim.mjs";
 
 const WT = process.env.WT ?? "/tmp/pr31wt/a";
 const DENO = "/workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin/deno";
-const SHIM = 54501, FN = 54502;
+const SHIM = 54501, FN = 54502, STRIPE = 54503;
 const WHSEC = "whsec_" + crypto.randomBytes(16).toString("hex"); // throwaway, local only
 const results = [];
 const check = (id, name, ok, detail = "") => { results.push({ id, name, ok: !!ok, detail }); console.log((ok ? "PASS " : "FAIL ") + id + " " + name + (detail ? "  -> " + detail : "")); };
@@ -40,6 +42,22 @@ const one = async (q) => (await sql(q)).split("\n")[0];
 const evStatus = (id) => one("select coalesce((select status from public.stripe_events where id='" + id + "'),'<none>')");
 const nRows = (id) => one("select count(*) from private.backend_errors where stripe_event_id='" + id + "'");
 const snap = (o) => one("select md5(coalesce((select row_to_json(t)::text from (select * from public." + o.t + " where id='" + o.id + "') t),'<none>'))");
+
+// Fake Stripe refunds API. Repeating an idempotency key returns the same refund, as Stripe does.
+const stripe = { down: true, calls: [], refunds: new Map() };
+const fakeStripe = http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (d) => { body += d; });
+  req.on("end", () => {
+    const key = req.headers["idempotency-key"] ?? "";
+    stripe.calls.push({ path: req.method + " " + req.url, key, body: new URLSearchParams(body) });
+    res.setHeader("content-type", "application/json");
+    if (stripe.down) { res.statusCode = 503; res.end(JSON.stringify({ error: { type: "api_error", message: "fake outage" } })); return; }
+    if (req.method !== "POST" || req.url !== "/v1/refunds") { res.statusCode = 404; res.end(JSON.stringify({ error: { type: "invalid_request_error", message: "not faked" } })); return; }
+    if (!stripe.refunds.has(key)) stripe.refunds.set(key, { id: "re_QA" + (stripe.refunds.size + 1), object: "refund", status: "succeeded", amount: 1500, currency: "usd", payment_intent: new URLSearchParams(body).get("payment_intent") });
+    res.end(JSON.stringify(stripe.refunds.get(key)));
+  });
+});
 
 async function main() {
   // ---- seed ----
@@ -88,7 +106,17 @@ async function main() {
   // Case C: cart mismatch on a canceled order (the #36 auto-refund path shape) is recorded with the lease
   const c = pi({ id: "pi_QA_cartc", amount: 1500, metadata: { kind: "cart", retail_order_id: RC } });
   const rc = await post(c.body);
-  check("E8", "charge for a CANCELED cart order: 200, mismatch row recorded (lease path), order untouched", rc.status === 200 && (await evStatus(c.eid)) === "mismatch" && (await nRows(c.eid)) === "1" && (await one("select status from public.retail_orders where id='" + RC + "'")) === "canceled", rc.text + " " + await rowq(c.eid));
+  // The refund did not happen, so the webhook must not say 200: Stripe would never send it again and the customer would stay charged.
+  const rcStatus = () => one("select status from public.retail_orders where id='" + RC + "'");
+  check("E8", "charge for a CANCELED cart order while Stripe is down: 500 so Stripe resends, mismatch row recorded, order untouched, no refund", rc.status === 500 && (await evStatus(c.eid)) !== "mismatch" && (await evStatus(c.eid)) !== "processed" && (await nRows(c.eid)) === "1" && (await rcStatus()) === "canceled" && stripe.refunds.size === 0, "http=" + rc.status + " event=" + (await evStatus(c.eid)) + " " + await rowq(c.eid));
+  stripe.down = false;
+  const rc2 = await post(c.body);
+  const made = [...stripe.refunds.values()];
+  check("E8b", "Stripe recovers and resends: 200, one full refund of that payment, event=mismatch, order still canceled", rc2.status === 200 && made.length === 1 && made[0].payment_intent === "pi_QA_cartc" && (await evStatus(c.eid)) === "mismatch" && (await nRows(c.eid)) === "1" && (await rcStatus()) === "canceled", "http=" + rc2.status + " refunds=" + made.length + " event=" + (await evStatus(c.eid)) + " " + await rowq(c.eid));
+  await one("select public.requeue_stripe_event('" + c.eid + "','qa')");
+  const rc3 = await post(c.body);
+  const keys = new Set(stripe.calls.map((x) => x.key));
+  check("E8c", "requeue + resend reuses the idempotency key: 200, still one refund, never a partial amount", rc3.status === 200 && stripe.refunds.size === 1 && keys.size === 1 && !keys.has("") && stripe.calls.every((x) => !x.body.has("amount")), "http=" + rc3.status + " calls=" + stripe.calls.length + " keys=" + keys.size);
   // Case D: setup_intent mismatch (P45-9)
   const si = (o) => { const eid = "evt_qa_si_" + (seq++); return { eid, body: JSON.stringify({ id: eid, object: "event", created: Math.floor(Date.now() / 1000), livemode: false, type: "setup_intent.succeeded", data: { object: { id: "seti_QA" + seq, object: "setup_intent", status: "succeeded", customer: o.customer ?? "cus_QA1", payment_method: "pm_QA", metadata: o.metadata ?? {} } } }) }; };
   const sb = si({ metadata: { kind: "laundry_setup", order_id: O2, user_id: U }, customer: "cus_QA2" });
@@ -115,15 +143,16 @@ async function main() {
 }
 
 const shim = await startShim(SHIM);
+await new Promise((ok) => fakeStripe.listen(STRIPE, "127.0.0.1", ok));
 const env = { ...process.env, SUPABASE_URL: "http://127.0.0.1:" + SHIM, SUPABASE_SERVICE_ROLE_KEY: "local-dummy", SUPABASE_ANON_KEY: "local-dummy",
-  STRIPE_SECRET_KEY: "sk_test_localdummy0000", STRIPE_WEBHOOK_SECRET: WHSEC, DENO_SERVE_ADDRESS: "tcp:127.0.0.1:" + FN, DENO_NO_PACKAGE_JSON: "1", DENO_DIR: "/tmp/pr31wt/deno-cache" };
+  STRIPE_SECRET_KEY: "sk_test_localdummy0000", STRIPE_WEBHOOK_SECRET: WHSEC, FAKE_STRIPE_URL: "http://127.0.0.1:" + STRIPE, DENO_SERVE_ADDRESS: "tcp:127.0.0.1:" + FN, DENO_NO_PACKAGE_JSON: "1", DENO_DIR: "/tmp/pr31wt/deno-cache" };
 const logFd = fs.openSync("/tmp/pr31wt/webhook-fn.log", "w");
-const child = spawn(DENO, ["run", "--allow-all", "--no-lock", "--node-modules-dir=none", "--config", WT + "/supabase/functions/deno.json", WT + "/supabase/functions/stripe-webhook/index.ts"], { env, stdio: ["ignore", logFd, logFd] });
+const child = spawn(DENO, ["run", "--allow-all", "--no-lock", "--preload", new URL("./fake-stripe-fetch.ts", import.meta.url).pathname, "--node-modules-dir=none", "--config", WT + "/supabase/functions/deno.json", WT + "/supabase/functions/stripe-webhook/index.ts"], { env, stdio: ["ignore", logFd, logFd] });
 let up = false;
 for (let i = 0; i < 120 && !up; i++) { await new Promise((r) => setTimeout(r, 500)); try { const r = await fetch("http://127.0.0.1:" + FN, { method: "POST", body: "{}" }); up = r.status > 0; } catch {} }
-if (!up) { console.log("function did not start"); console.log(fs.readFileSync("/tmp/pr31wt/webhook-fn.log", "utf8").slice(0, 2000)); child.kill(); shim.close(); process.exit(2); }
+if (!up) { console.log("function did not start"); console.log(fs.readFileSync("/tmp/pr31wt/webhook-fn.log", "utf8").slice(0, 2000)); child.kill(); shim.close(); fakeStripe.close(); process.exit(2); }
 try { await main(); } catch (e) { console.log("HARNESS ERROR", e); results.push({ id: "ERR", name: String(e), ok: false }); }
-child.kill(); shim.close();
+child.kill(); shim.close(); fakeStripe.close();
 const pass = results.filter((r) => r.ok).length;
 console.log("\nTOTAL " + pass + "/" + results.length + " pass");
 fs.writeFileSync(process.argv[2] ?? "/tmp/pr31wt/e2e-results.json", JSON.stringify(results, null, 1));
