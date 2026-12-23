@@ -149,8 +149,9 @@ const env = { ...process.env, SUPABASE_URL: "http://127.0.0.1:" + SHIM, SUPABASE
 const logFd = fs.openSync("/tmp/pr31wt/webhook-fn.log", "w");
 const child = spawn(DENO, ["run", "--allow-all", "--no-lock", "--preload", new URL("./fake-stripe-fetch.ts", import.meta.url).pathname, "--node-modules-dir=none", "--config", WT + "/supabase/functions/deno.json", WT + "/supabase/functions/stripe-webhook/index.ts"], { env, stdio: ["ignore", logFd, logFd] });
 let up = false;
-for (let i = 0; i < 120 && !up; i++) { await new Promise((r) => setTimeout(r, 500)); try { const r = await fetch("http://127.0.0.1:" + FN, { method: "POST", body: "{}" }); up = r.status > 0; } catch {} }
-if (!up) { console.log("function did not start"); console.log(fs.readFileSync("/tmp/pr31wt/webhook-fn.log", "utf8").slice(0, 2000)); child.kill(); shim.close(); fakeStripe.close(); process.exit(2); }
+// Up to 4 minutes: a cold cache downloads every package first.
+for (let i = 0; i < 480 && !up; i++) { await new Promise((r) => setTimeout(r, 500)); try { const r = await fetch("http://127.0.0.1:" + FN, { method: "POST", body: "{}" }); up = r.status > 0; } catch {} }
+if (!up) { console.log("function did not start"); console.log(fs.readFileSync("/tmp/pr31wt/webhook-fn.log", "utf8").slice(-3000)); child.kill(); shim.close(); fakeStripe.close(); process.exit(2); }
 try { await main(); } catch (e) { console.log("HARNESS ERROR", e); results.push({ id: "ERR", name: String(e), ok: false }); }
 child.kill(); shim.close(); fakeStripe.close();
 const pass = results.filter((r) => r.ok).length;
