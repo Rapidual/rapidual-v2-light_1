@@ -1,5 +1,6 @@
 import {
   classifyStripeTipError,
+  createUsableTipIntent,
   planTipCharge,
   tipFailureCopy,
   validateTip,
@@ -172,20 +173,24 @@ Deno.serve(async (req) => {
         if (!cleared.data || cleared.data.length === 0) return fail("in_progress", 409);
       }
 
-      let created: IntentSnapshot;
+      let created: IntentSnapshot | null;
       try {
-        created = viewIntent(await stripe.paymentIntents.create({
-          amount: cents,
-          currency: "usd",
-          customer: customerId,
-          payment_method: paymentMethodId,
-          payment_method_types: ["card"],
-          metadata: { kind: "tip", user_id: user.id, order_id: orderId, tip_cents: String(cents) },
-          description: "Rapidual driver tip",
-        }, { idempotencyKey: plan.idempotencyKey }));
+        created = await createUsableTipIntent(plan.idempotencyKey, {
+          create: async (idempotencyKey) => viewIntent(await stripe.paymentIntents.create({
+            amount: cents,
+            currency: "usd",
+            customer: customerId,
+            payment_method: paymentMethodId,
+            payment_method_types: ["card"],
+            metadata: { kind: "tip", user_id: user.id, order_id: orderId, tip_cents: String(cents) },
+            description: "Rapidual driver tip",
+          }, { idempotencyKey })),
+          retrieve: loadIntent,
+        });
       } catch {
         return fail("network", 503);
       }
+      if (!created) return fail("network", 503);
 
       const { data: attached, error: attachError } = await adminClient.rpc("attach_tip_intent", {
         p_order: orderId,
