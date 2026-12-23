@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import * as Location from "expo-location";
 import { Text } from "@rapidual/ui";
-import { LOCATION_TASK } from "@/lib/location";
+import { useShift } from "@/store/shift";
 import { formatUsd } from "@/lib/money";
 import { ocTimeLabel } from "@/lib/ocDate";
 import {
@@ -22,20 +21,8 @@ import { earn } from "@/theme/earnings";
 const tabular = { fontVariant: ["tabular-nums"] as ["tabular-nums"] };
 
 export function EarningsHeader({ title = "Earnings", onBack }: { title?: string; onBack?: () => void }) {
-  const [online, setOnline] = useState<boolean | null>(null);
-  useEffect(() => {
-    let active = true;
-    void Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)
-      .then((sharing) => {
-        if (active) setOnline(sharing);
-      })
-      .catch(() => {
-        if (active) setOnline(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const status = useShift((s) => s.status);
+  const online = status === "unknown" ? null : status === "online";
 
   return (
     <View style={styles.header}>
@@ -260,38 +247,6 @@ export function tipsPerStopLabel(chargedCents: number, stops: number): string | 
   return `${formatUsd(per)} in tips per stop`;
 }
 
-export function EarningsTabBar({ current }: { current: "drive" | "earnings" | "account" }) {
-  const router = useRouter();
-  const items = [
-    { id: "drive" as const, label: "Drive", icon: "navigate-outline" as const, href: "/(app)/manifest" },
-    { id: "earnings" as const, label: "Earnings", icon: "wallet-outline" as const, href: "/(app)/earnings" },
-    { id: "account" as const, label: "Account", icon: "person-outline" as const, href: "/(app)/account" },
-  ];
-  return (
-    <View style={styles.tabs}>
-      {items.map((item) => {
-        const selected = current === item.id;
-        return (
-          <Pressable
-            key={item.id}
-            testID={`earnings-tab-${item.id}`}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            accessibilityLabel={item.label}
-            onPress={() => {
-              if (!selected) router.replace(item.href);
-            }}
-            style={styles.tab}
-          >
-            <Ionicons name={item.icon} size={22} color={selected ? earn.primary : earn.ink3} importantForAccessibility="no" accessibilityElementsHidden />
-            <Text style={[styles.tabText, selected && { color: earn.primary }]}>{item.label}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
   headerSide: { flexDirection: "row", alignItems: "center", flex: 1 },
@@ -307,7 +262,7 @@ const styles = StyleSheet.create({
   segmentTextOn: { color: earn.onPrimary },
   card: { backgroundColor: earn.surface, borderRadius: 24, padding: 18, marginBottom: 12 },
   eyebrow: { color: earn.ink3, fontSize: 12, fontWeight: "700", letterSpacing: 0.6 },
-  hero: { color: earn.ink, fontSize: 48, fontWeight: "700", marginTop: 4, ...tabular },
+  hero: { color: earn.ink, fontSize: 48, lineHeight: 56, fontWeight: "700", marginTop: 4, ...tabular },
   subhead: { color: earn.ink2, fontSize: 15, marginTop: 4 },
   pending: { flexDirection: "row", borderWidth: 1.5, borderStyle: "dashed", borderColor: earn.accent, backgroundColor: "rgba(255,198,30,0.08)", borderRadius: 18, padding: 14, marginBottom: 12 },
   pendingCopy: { flex: 1, marginLeft: 10 },
@@ -348,7 +303,4 @@ const styles = StyleSheet.create({
   chipCharged: { backgroundColor: earn.surface2 },
   chipPending: { borderWidth: 1, borderStyle: "dashed", borderColor: earn.accent },
   chipText: { color: earn.primary, fontSize: 10, fontWeight: "700" },
-  tabs: { flexDirection: "row", borderTopWidth: 1, borderTopColor: earn.line, backgroundColor: earn.bg, paddingTop: 8, paddingBottom: 10 },
-  tab: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center" },
-  tabText: { color: earn.ink3, fontSize: 12, marginTop: 2 },
 });

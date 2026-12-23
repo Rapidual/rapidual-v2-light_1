@@ -26,7 +26,13 @@ jest.mock("@/lib/optimize", () => {
     planRemaining: (...a: unknown[]) => { const real = actual.planRemaining(...a); return mockState.plan ? { ...real, ...(mockState.plan as any).remaining } : real; },
   };
 });
-import Manifest from "../app/(app)/manifest";
+import ManifestScreen from "../app/(app)/(tabs)/manifest";
+import { DriverPresence } from "@/components/DriverPresence";
+import { useShift } from "@/store/shift";
+
+// The layout mounts DriverPresence beside every driver screen.
+const Manifest = () => <><DriverPresence /><ManifestScreen /></>;
+beforeEach(() => { useShift.setState({ status: "online", startedAt: "2099-01-01T17:00:00Z", busy: false, error: null }); });
 
 const st = (id: string, over: Partial<ManifestStop> = {}): ManifestStop => ({ id, seq: 1, kind: "laundry_pickup", customerName: "SYNTHETIC", address: id + " St", lat: null, lng: null, status: "upcoming", ...over }) as ManifestStop;
 const READY = (lat: number, lng: number) => ({ status: "ready", point: { lat, lng, addressLine: "SYNTHETIC" } });

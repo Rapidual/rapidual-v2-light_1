@@ -28,7 +28,13 @@ jest.mock("@/lib/supabase", () => ({
   supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: mockRow.data, error: mockRow.error }) }) }) }) },
 }));
 
-import Manifest from "../app/(app)/manifest";
+import ManifestScreen from "../app/(app)/(tabs)/manifest";
+import { DriverPresence } from "@/components/DriverPresence";
+import { useShift } from "@/store/shift";
+
+// The layout mounts DriverPresence beside every driver screen.
+const Manifest = () => <><DriverPresence /><ManifestScreen /></>;
+beforeEach(() => { useShift.setState({ status: "online", startedAt: "2099-01-01T17:00:00Z", busy: false, error: null }); });
 import { classifyDepot, loadWashHq } from "../src/data/depot";
 
 function st(id: string, over: Partial<ManifestStop> = {}): ManifestStop {

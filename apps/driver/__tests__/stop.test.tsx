@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import type { ManifestStop } from "@rapidual/shared";
 
 const mockCompleteStop = jest.fn(async () => null);
@@ -18,12 +18,12 @@ const stop: ManifestStop = {
 
 const mockOps = {
   manifest: { stops: [stop] },
-  world: { stops: [{ id: stop.id, orderId: stop.orderId, kind: "laundry_pickup" }], bags: [] },
+  world: { stops: [{ id: stop.id, orderId: stop.orderId, kind: "laundry_pickup" }], bags: [] as unknown[] },
   scanStop: jest.fn(async () => null),
   startStop: jest.fn(async () => null),
   completeStop: mockCompleteStop,
   markException: jest.fn(async () => null),
-  saveProof: jest.fn(async () => {}),
+  saveProof: jest.fn(async () => null),
 };
 
 jest.mock("expo-router", () => ({
@@ -36,16 +36,72 @@ jest.mock("@/store/manifest", () => ({
 }));
 
 jest.mock("@/lib/photos", () => ({
-  capturePhoto: jest.fn(async () => null),
-  uploadCustody: jest.fn(async () => null),
+  capturePhoto: async () => "file:///bag.jpg",
+  uploadCustody: async () => null,
+  uploadProof: async () => null,
 }));
 
 import StopDetail from "../app/(app)/stop/[id]";
 
-describe("stop confirm", () => {
-  it("confirms the stop from the button", async () => {
+const BAG = { id: "b1", orderId: stop.orderId!, tagId: "RPL-11111111-B1", seq: 1, custody: "tagged" as const };
+const swipe = (node: Parameters<typeof fireEvent>[0]) => fireEvent(node, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+const reset = () => {
+  Object.assign(stop, { stopStatus: "pending", scannedTags: [] });
+  mockOps.world.bags = [];
+  jest.clearAllMocks();
+};
+
+describe("one step at a time", () => {
+  beforeEach(reset);
+
+  it("starts the stop first, with nothing to confirm yet", async () => {
     const view = await render(<StopDetail />);
-    fireEvent.press(view.getByTestId("stop-confirm"));
+    expect(view.queryByTestId("stop-confirm")).toBeNull();
+    await fireEvent.press(view.getByTestId("stop-here"));
+    expect(mockOps.startStop).toHaveBeenCalledWith("stop-priya");
+  });
+
+  it("asks for every bag before it can be confirmed", async () => {
+    stop.stopStatus = "enroute";
+    mockOps.world.bags = [BAG];
+    const view = await render(<StopDetail />);
+    expect(view.getByTestId("stop-scan")).toBeOnTheScreen();
+    expect(view.queryByTestId("stop-confirm")).toBeNull();
+    await fireEvent.changeText(view.getByTestId("bag-tag-input"), "rpl-11111111-b1");
+    await fireEvent.press(view.getByTestId("bag-tag-submit"));
+    expect(mockOps.scanStop).toHaveBeenCalledWith("stop-priya", "RPL-11111111-B1");
+  });
+
+  it("confirms with a swipe once every bag is scanned", async () => {
+    stop.stopStatus = "enroute";
+    mockOps.world.bags = [BAG];
+    stop.scannedTags = [BAG.tagId];
+    const view = await render(<StopDetail />);
+    // A tap is not a swipe.
+    await fireEvent.press(view.getByTestId("stop-confirm"));
+    expect(mockCompleteStop).not.toHaveBeenCalled();
+    await swipe(view.getByTestId("stop-confirm"));
     expect(mockCompleteStop).toHaveBeenCalledWith("stop-priya");
+  });
+
+  it("reports a problem only after one is picked, and swiped", async () => {
+    stop.stopStatus = "enroute";
+    const view = await render(<StopDetail />);
+    await fireEvent.press(view.getByTestId("stop-problem"));
+    await swipe(view.getByTestId("stop-problem-confirm"));
+    expect(mockOps.markException).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByTestId("problem-no_show"));
+    await swipe(view.getByTestId("stop-problem-confirm"));
+    expect(mockOps.markException).toHaveBeenCalledWith("stop-priya", "no_show");
+    expect(mockCompleteStop).not.toHaveBeenCalled();
+  });
+
+  it("does not call a photo saved when the upload failed", async () => {
+    stop.stopStatus = "enroute";
+    const view = await render(<StopDetail />);
+    await fireEvent.press(view.getByTestId("stop-photo"));
+    await waitFor(() => expect(view.getByText("That photo wasn't saved. Try again.")).toBeOnTheScreen());
+    expect(view.queryByTestId("photo-saved")).toBeNull();
+    expect(mockOps.saveProof).not.toHaveBeenCalled();
   });
 });

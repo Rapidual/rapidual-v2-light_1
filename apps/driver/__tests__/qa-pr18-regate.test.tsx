@@ -48,10 +48,16 @@ jest.mock("@/data/depot", () => {
   return { ...actual, loadWashHq: async () => mockState.depot };
 });
 
-import Manifest from "../app/(app)/manifest";
+import ManifestScreen from "../app/(app)/(tabs)/manifest";
+import { DriverPresence } from "@/components/DriverPresence";
+import { useShift } from "@/store/shift";
+
+// The layout mounts DriverPresence beside every driver screen.
+const Manifest = () => <><DriverPresence /><ManifestScreen /></>;
+beforeEach(() => { useShift.setState({ status: "online", startedAt: "2099-01-01T17:00:00Z", busy: false, error: null }); });
 import { liveStopPoint } from "../src/data/ops";
 import { FallbackManifestMap } from "../src/components/map/FallbackManifestMap";
-import { EarningsTabBar } from "../src/components/earnings/Chrome";
+import { tabsFor } from "@/lib/roles";
 
 function st(id: string, over: Partial<ManifestStop> = {}): ManifestStop {
   return { id, seq: 1, kind: "laundry_pickup", customerName: "SYNTHETIC", address: id + " St", lat: null, lng: null, status: "upcoming", ...over } as ManifestStop;
@@ -127,9 +133,8 @@ describe("manifest broadcast and map (conflict resolution)", () => {
     }
   });
 
-  it("with no located stops the earnings entry still exists on the Account screen tab bar", async () => {
-    const view = await render(<EarningsTabBar current="account" />);
-    expect(view.getByText("Earnings")).toBeOnTheScreen();
+  it("the earnings tab is there for a driver whether or not stops are located", () => {
+    expect(tabsFor({ driver: true, washhq: false, admin: false })).toEqual(["manifest", "earnings", "account"]);
   });
 
   // B-164 (closed by #12 82b37f0 hasCoords -> isRoutableCoordinate): now plain it().

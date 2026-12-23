@@ -225,6 +225,8 @@ export interface ManifestStop {
   /** View status for the route list. Database status is `stopStatus`. */
   status: "done" | "active" | "upcoming";
   stopStatus?: RouteStopStatus;
+  /** When the driver accepted this stop. Null until then. */
+  acceptedAt?: string | null;
   exception?: StopException | null;
   /** laundry */
   bagCount?: number;

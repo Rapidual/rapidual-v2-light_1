@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import { driverChannel, DRIVER_LOCATION_EVENT } from "@rapidual/shared";
@@ -62,33 +62,41 @@ TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
   }
 });
 
+/** True when the driver's position is being shared. A phone that refuses is false, never an error. */
 export async function startBackgroundLocation(routeIds: readonly string[]): Promise<boolean> {
   setActiveRoutes(routeIds);
-  const fg = await Location.requestForegroundPermissionsAsync();
-  if (!fg.granted) return false;
-  await Location.requestBackgroundPermissionsAsync();
+  try {
+    const fg = await Location.requestForegroundPermissionsAsync();
+    if (!fg.granted) return false;
+    // A browser preview has no background task. The open screen still shares.
+    if (Platform.OS === "web") return true;
+    await Location.requestBackgroundPermissionsAsync();
 
-  const already = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
-  if (already) return true;
+    const already = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
+    if (already) return true;
 
-  await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-    accuracy: Location.Accuracy.Balanced,
-    timeInterval: 8000,
-    distanceInterval: 40,
-    pausesUpdatesAutomatically: false,
-    showsBackgroundLocationIndicator: true,
-    foregroundService: {
-      notificationTitle: "Rapidual — on route",
-      notificationBody: "Sharing live location so customers see live ETAs.",
-    },
-  });
-  return true;
+    await Location.startLocationUpdatesAsync(LOCATION_TASK, {
+      accuracy: Location.Accuracy.Balanced,
+      timeInterval: 8000,
+      distanceInterval: 40,
+      pausesUpdatesAutomatically: false,
+      showsBackgroundLocationIndicator: true,
+      foregroundService: {
+        notificationTitle: "Rapidual: on route",
+        notificationBody: "Customers on your route can see when you're close.",
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function stopBackgroundLocation(): Promise<void> {
   setActiveRoutes([]);
+  if (Platform.OS === "web") return;
   const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
-  if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+  if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
 }
 
 /** Foreground live position for the map marker (null until the first fix). */

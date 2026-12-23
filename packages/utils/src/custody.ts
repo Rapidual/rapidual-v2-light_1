@@ -120,6 +120,8 @@ export interface StopRow {
   kind: StopKind;
   status: RouteStopStatus;
   assignedDriverId: string | null;
+  /** When the assigned driver accepted it. The server clears it on reassignment. */
+  acceptedAt?: string | null;
   orderId: string | null;
   retailOrderId: string | null;
   customerName: string;

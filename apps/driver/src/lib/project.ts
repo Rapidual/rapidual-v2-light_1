@@ -45,6 +45,7 @@ function toStop(world: DispatchWorld, stop: StopRow): ManifestStop {
     coordSource: stop.coordSource,
     status: "upcoming",
     stopStatus: stop.status,
+    acceptedAt: stop.acceptedAt ?? null,
     exception: stop.exception,
     bagCount: stop.expectedBagCount ?? (bags.length || undefined),
     parcelCount: stop.parcelCount,

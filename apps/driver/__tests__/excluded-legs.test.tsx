@@ -44,7 +44,13 @@ jest.mock("@/data/depot", () => {
   return { ...actual, loadWashHq: async () => mockState.depot };
 });
 
-import Manifest from "../app/(app)/manifest";
+import ManifestScreen from "../app/(app)/(tabs)/manifest";
+import { DriverPresence } from "@/components/DriverPresence";
+import { useShift } from "@/store/shift";
+
+// The layout mounts DriverPresence beside every driver screen.
+const Manifest = () => <><DriverPresence /><ManifestScreen /></>;
+beforeEach(() => { useShift.setState({ status: "online", startedAt: "2099-01-01T17:00:00Z", busy: false, error: null }); });
 
 const OUT = "Outside service area - navigate by address";
 const IN = { lat: 33.7, lng: -117.8 };

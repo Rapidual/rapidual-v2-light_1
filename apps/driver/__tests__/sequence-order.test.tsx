@@ -84,7 +84,13 @@ jest.mock("@/components/map/ManifestMap", () => ({ ManifestMap: () => null }));
 jest.mock("@/lib/auth", () => ({ signOut: jest.fn() }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
-import Manifest from "../app/(app)/manifest";
+import ManifestScreen from "../app/(app)/(tabs)/manifest";
+import { DriverPresence } from "@/components/DriverPresence";
+import { useShift } from "@/store/shift";
+
+// The layout mounts DriverPresence beside every driver screen.
+const Manifest = () => <><DriverPresence /><ManifestScreen /></>;
+beforeEach(() => { useShift.setState({ status: "online", startedAt: "2099-01-01T17:00:00Z", busy: false, error: null }); });
 
 describe("manifest stop order", () => {
   it("lists stops in the optimizer sequence, pickup before the unpinned drop's pair", async () => {

@@ -10,7 +10,6 @@ import {
   BasePayRow,
   EarningsHeader,
   EarningsSkeleton,
-  EarningsTabBar,
   EmptyEarnings,
   ErrorCard,
   HeroCard,
@@ -53,7 +52,6 @@ export default function EarningsScreen() {
       ) : (
         <View style={styles.flex} />
       )}
-      <EarningsTabBar current="earnings" />
     </SafeAreaView>
   );
 }

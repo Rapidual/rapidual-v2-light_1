@@ -6,11 +6,14 @@ import type { BagCustody, LaundryPreferences, OrderStage, StopException, StopKin
 import type { BagRow, RouteStopStatus, StopRow } from "@rapidual/utils";
 import { env } from "@/lib/env";
 import { ocToday, addDays } from "@/lib/ocDate";
+import { onlineDriverIds } from "@/data/shifts";
 import { supabase } from "@/lib/supabase";
 
 export interface StaffProfile {
   id: string;
   name: string;
+  /** Has an open shift right now. */
+  online: boolean;
 }
 
 export interface LiveOps {
@@ -33,6 +36,7 @@ interface StopRecord {
   kind: StopKind;
   status: RouteStopStatus;
   assigned_driver_id: string | null;
+  accepted_at?: string | null;
   order_id: string | null;
   retail_order_id: string | null;
   customer_name: string;
@@ -67,6 +71,8 @@ export function liveStopPoint(row: {
   return { lat: row.lat, lng: row.lng };
 }
 
+export const OFFLINE = "You're offline. This is your last saved view.";
+
 export function supabaseConfigured(): boolean {
   return Boolean(env.supabaseUrl && env.supabaseAnonKey);
 }
@@ -74,7 +80,9 @@ export function supabaseConfigured(): boolean {
 export async function loadLiveOps(): Promise<LiveLoad> {
   if (!supabaseConfigured()) return { mode: "offline" };
   try {
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    // Signed out and out of signal look the same here except for the error.
+    if (!user && userError && userError.name !== "AuthSessionMissingError") return { mode: "error", message: OFFLINE };
     if (!user) return { mode: "offline" };
 
     const { data: profile, error: profileError } = await supabase
@@ -92,7 +100,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
     const today = ocToday();
     const horizon = addDays(today, 7);
 
-    const [stopsRes, bagsRes, scansRes, driversRes] = await Promise.all([
+    const [stopsRes, bagsRes, scansRes, driversRes, online] = await Promise.all([
       supabase
         .from("stops")
         .select("*, orders(preferences)")
@@ -104,6 +112,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       roles.admin
         ? supabase.from("profiles").select("id, full_name").eq("is_driver", true)
         : Promise.resolve({ data: [], error: null }),
+      roles.admin ? onlineDriverIds() : Promise.resolve([]),
     ]);
 
     if (stopsRes.error) return { mode: "error", message: stopsRes.error.message };
@@ -123,6 +132,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       kind: row.kind,
       status: row.status,
       assignedDriverId: row.assigned_driver_id,
+      acceptedAt: row.accepted_at ?? null,
       orderId: row.order_id,
       retailOrderId: row.retail_order_id,
       customerName: row.customer_name,
@@ -153,6 +163,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       ? (driversRes.data ?? []).map((row) => ({
           id: row.id as string,
           name: (row.full_name as string | null) || "Driver",
+          online: online.includes(row.id as string),
         }))
       : [];
 
@@ -169,28 +180,38 @@ export async function loadLiveOps(): Promise<LiveLoad> {
   }
 }
 
-export async function submitBagCount(orderId: string, bagCount: number): Promise<{ ok: boolean; simulated: boolean; paymentNeeded: boolean; message: string }> {
+export type CountResult =
+  /** The count is saved and the charge went to Stripe. */
+  | { status: "charged"; message: string | null }
+  /** The count is saved. The card needs the customer. */
+  | { status: "payment_needed"; message: string }
+  /** Nothing was saved. The bags must not move on. */
+  | { status: "not_saved"; message: string };
+
+const NOT_SAVED = "The count was not saved and nothing was charged.";
+
+/** Records WashHQ's count, which charges the card. Only the server's own answer counts as saved. */
+export async function submitBagCount(orderId: string, bagCount: number): Promise<CountResult> {
   try {
-    const { data, error } = await supabase.functions.invoke("stripe-record-bag-count", {
-      body: { orderId, bagCount },
-    });
-    const body = (data ?? null) as { ok?: boolean; code?: string; message?: string; countSaved?: boolean } | null;
-    const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
-    const missing =
-      body?.code === "not_configured" ||
-      err?.name === "FunctionsFetchError" ||
-      err?.name === "FunctionsRelayError" ||
-      err?.context?.status === 404;
-    const paymentNeeded = body?.countSaved === true || body?.code === "payment_needed" || body?.code === "authentication_required";
-    if (missing) {
-      return { ok: true, simulated: true, paymentNeeded: false, message: "Count saved. Stripe is not configured, so the card was not charged." };
+    const { data, error } = await supabase.functions.invoke("stripe-record-bag-count", { body: { orderId, bagCount } });
+    let body = (data ?? null) as { ok?: boolean; code?: string; message?: string; countSaved?: boolean } | null;
+    const failed = error as { name?: string; message?: string; context?: unknown } | null;
+    // On a 4xx or 5xx the reply is on the error, not in data.
+    if (!body && failed?.context instanceof Response) {
+      body = await (failed.context.json() as Promise<typeof body>).catch(() => null);
     }
-    if (err || body?.ok === false) {
-      return { ok: false, simulated: false, paymentNeeded, message: body?.message ?? err?.message ?? "Could not record the count" };
+    if (body?.countSaved === true || body?.code === "payment_needed" || body?.code === "authentication_required") {
+      return { status: "payment_needed", message: body.message ?? "Counted. The card needs the customer. Keep washing." };
     }
-    return { ok: true, simulated: false, paymentNeeded: false, message: body?.message ?? "Charge submitted. The order is marked paid when the webhook verifies it." };
+    if (failed || body?.ok !== true) {
+      const why = body?.code === "not_configured"
+        ? "Payments aren't set up."
+        : body?.ok === false && body.message ? body.message : "Couldn't reach Rapidual. Try again.";
+      return { status: "not_saved", message: `${NOT_SAVED} ${why}` };
+    }
+    return { status: "charged", message: body.message ?? null };
   } catch {
-    return { ok: true, simulated: true, paymentNeeded: false, message: "Count saved on this device. Stripe is not configured, so the card was not charged." };
+    return { status: "not_saved", message: `${NOT_SAVED} Check your connection and try again.` };
   }
 }
 
