@@ -63,6 +63,10 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# Customer JWT. Prices a promo code with the charge's own function.
+[functions.quote-laundry]
+import_map = "./functions/deno.json"
+
 [functions.stripe-charge-cart]
 import_map = "./functions/deno.json"
 

@@ -5,7 +5,7 @@
  */
 import { supabase } from "@/lib/supabase";
 import { isLive, currentUserId } from "@/lib/live";
-import { parseLaundryPaymentConfig, unpaidChargeBlocksBooking } from "@rapidual/utils";
+import { bagSubtotalCents, parseLaundryPaymentConfig, unpaidChargeBlocksBooking } from "@rapidual/utils";
 import { listSavedCards } from "@/lib/payments";
 import {
   UNPAID_CHARGE_STATUSES,
@@ -46,7 +46,7 @@ const fmtDate = (iso: string) =>
 export async function fetchActivity(): Promise<ActivityItem[] | null> {
   if (!(await isLive())) return null;
   const [laundry, retail] = await Promise.all([
-    supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at, ratings(id)")
+    supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at, counted_at, promo_code, ratings(id)")
       .order("created_at", { ascending: false }).limit(30),
     supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty, product_id, retailer_id)")
       .order("created_at", { ascending: false }).limit(30),
@@ -58,8 +58,16 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
   for (const o of laundry.data ?? []) {
     const status = STAGE_TO_STATUS[o.stage as string] ?? "upcoming";
     const bags = o.bag_count as number;
-    const counted = o.paid === true || o.payment_status === "charged";
-    const amount = counted && o.amount_cents != null ? (o.amount_cents as number) / 100 : bags * Number(o.per_bag_price ?? 7);
+    const charged = o.paid === true || o.payment_status === "charged" || o.payment_status === "paid";
+    // Once WashHQ counts, the server's amount is the only number shown, paid or
+    // not. Before that a code's discount depends on the count, so with a code
+    // on the order there is no honest total yet.
+    const counted = charged || o.counted_at != null;
+    const amount = counted && o.amount_cents != null
+      ? (o.amount_cents as number) / 100
+      : !counted && !o.promo_code
+        ? bagSubtotalCents(bags) / 100
+        : null;
     items.push({
       id: o.id as string, kind: "laundry", title: "Wash · Dry · Fold",
       subtitle: laundryActivitySubtitle({
@@ -69,7 +77,7 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
         paymentStatus: o.payment_status,
       }),
       date: fmtDate((o.scheduled_for ?? o.created_at) as string),
-      amount,
+      amount, estimated: !counted,
       status, icon: "shirt",
       bags, stage: o.stage as string,
       rated: hasRating(o.ratings),

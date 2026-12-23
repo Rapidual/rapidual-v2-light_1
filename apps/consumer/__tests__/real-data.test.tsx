@@ -70,6 +70,7 @@ describe("no sample data in the app source", () => {
     ["sample names and ids", /MOCK_|PICKUP_HISTORY|ord_demo|REFERRAL\b|cannedReply|RAPID-J4K9|\bMaya\b/],
     ["unmeasured claims", /94\s?%|Arrives today|neighbors already|within 24 hours|swings by/i],
     ["pretend success", /simulated/i],
+    ["promo codes", /WELCOME15|RAPID15|FREEDEL|LAUNDRY_PROMOS/],
   ])("has no %s", (_name, pattern) => {
     const hits = files.flatMap((f) =>
       readFileSync(f, "utf8").split("\n").flatMap((line, i) => (pattern.test(line) ? [`${relative(ROOT, f)}:${i + 1}`] : [])));

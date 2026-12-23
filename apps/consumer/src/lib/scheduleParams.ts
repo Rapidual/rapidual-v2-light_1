@@ -1,4 +1,3 @@
-import { MIN_CHARGE_CENTS, quoteLaundryCharge } from "@rapidual/utils";
 import { MAX_BAGS } from "@/components/booking/model";
 
 function firstParam(raw: string | string[] | null | undefined): string | null {
@@ -21,25 +20,13 @@ export function parseBagCount(raw: string | string[] | undefined): number | null
   return Math.min(MAX_BAGS, n);
 }
 
-/**
- * Promo the laundry charge will actually take off the bag subtotal.
- * The charge path stores `orders.promo_code` and prices it with
- * `quoteLaundryCharge` (same allow-list as stripe-record-bag-count).
- * Unknown codes, zero discounts, and totals under the charge minimum
- * are not shown and are not sent.
- */
-export function applicablePromo(raw: string | string[] | null | undefined, bags = 1): string | null {
-  const value = firstParam(raw);
-  if (!value) return null;
-  const quote = quoteLaundryCharge(Math.max(1, bags), value);
-  if (!quote.promoCode || quote.discountCents <= 0) return null;
-  if (quote.amountCents < MIN_CHARGE_CENTS) return null;
-  return quote.promoCode;
+/** A code carried by a link. The server decides whether it is worth anything. */
+export function promoParam(raw: string | string[] | null | undefined): string | null {
+  return firstParam(raw);
 }
 
-/** Route params for /schedule. A promo is included only when the charge path will apply it. */
-export function scheduleRouteParams(bags: number, promo: string | null): { bags: string; promo?: string } {
+/** Route params for /schedule. Pass a code only when it applies to this bag count. */
+export function scheduleRouteParams(bags: number, promoCode: string | null): { bags: string; promo?: string } {
   const count = parseBagCount(String(bags)) ?? 1;
-  const code = applicablePromo(promo, count);
-  return code ? { bags: String(count), promo: code } : { bags: String(count) };
+  return promoCode ? { bags: String(count), promo: promoCode } : { bags: String(count) };
 }

@@ -14,6 +14,7 @@ import type { OrderStage } from "@rapidual/shared";
 import { PersonalSuggestions } from "@/components/PersonalSuggestions";
 import { buildSuggestions, suggestionStats, type SuggestionAction } from "@/lib/suggestions";
 import { useRecurring } from "@/store/recurring";
+import { usePromo } from "@/store/promo";
 import { fetchPickupHistory } from "@/data/repo";
 import { LoadState } from "@/components/LoadState";
 import { openRetailerSite } from "@/lib/retailerSites";
@@ -65,10 +66,11 @@ export default function Activity() {
   };
 
   const recurringActive = useRecurring((s) => s.active);
+  const offers = usePromo((s) => s.offers);
   const [history, setHistory] = useState<{ weekday: number; bags: number }[]>([]);
   useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
   // Before the orders load, "no orders" is unknown, so nothing is suggested from it.
-  const suggestions = useMemo(() => (live ? buildSuggestions({ history, items, recurringActive }) : []), [history, items, recurringActive, live]);
+  const suggestions = useMemo(() => (live ? buildSuggestions({ history, items, recurringActive, offers }) : []), [history, items, recurringActive, live, offers]);
   const onSuggestion = (a: SuggestionAction) => {
     if (a.kind === "bags" || a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
     else if (a.kind === "promo") router.push({ pathname: "/schedule", params: { bags: "1", promo: a.code } });
@@ -116,7 +118,10 @@ export default function Activity() {
                   <Text variant="caption" className="mt-0.5">{a.subtitle}</Text>
                   <Text variant="caption" className="mt-0.5 text-ink-faint">{a.date}</Text>
                 </View>
-                <Text variant="body" className="font-semibold">{currency(a.amount)}</Text>
+                <View className="items-end">
+                  <Text variant="body" className="font-semibold">{a.amount === null ? "After count" : currency(a.amount)}</Text>
+                  {a.estimated && a.amount !== null ? <Text variant="caption">est.</Text> : null}
+                </View>
               </View>
 
               {/* Per-status actions */}
@@ -152,14 +157,14 @@ export default function Activity() {
                     ) : (
                       <Chip icon="star-outline" label="Rate" tone="orange" onPress={() => router.push(`/rate/${a.id}`)} />
                     )}
-                    <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}?bags=${reorderBags(a)}`)} />
+                    <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}`)} />
                     <Chip icon="alert-circle" label="Issue" onPress={() => router.push(`/report/${a.id}`)} />
                   </>
                 ) : null}
                 {a.status === "completed" && a.kind === "retail" ? (
                   <>
                     {canReorder(a) ? <Chip icon="refresh" label="Reorder" tone="orange" onPress={() => reorder(a)} /> : null}
-                    <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}?bags=1`)} />
+                    <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/orders/${a.id}`)} />
                     <Chip icon="alert-circle" label="Issue" onPress={() => router.push(`/report/${a.id}`)} />
                   </>
                 ) : null}
