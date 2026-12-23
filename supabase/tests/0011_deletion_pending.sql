@@ -74,7 +74,7 @@ set local role authenticated;
 select throws_ok(
   $$ update public.profiles set deletion_pending_at = null where id = 'd5111111-1111-4111-8111-111111111111' $$,
   '42501',
-  'Forbidden',
+  'permission denied for table profiles',
   'a member cannot clear deletion_pending_at'
 );
 reset role;
