@@ -30,13 +30,15 @@ supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_r
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
-Schema changes are not applied by `functions deploy`. `supabase db push` needs a direct Postgres connection. If that port is blocked, run the migration files in order through the Management API SQL endpoint instead.
+Schema changes are not applied by `functions deploy`. Hosted schema changes go through `scripts/apply_migs.py`, which records a sha256 for each file from 0013 on. `supabase db push`, the SQL editor, and the Management API SQL endpoint skip that record. See the hosted apply runbook in `docs/BACKEND.md`.
 
 Stripe's webhook endpoint is `https://<ref>.supabase.co/functions/v1/stripe-webhook` (events: `payment_intent.succeeded`, `setup_intent.succeeded`). The older `*.functions.supabase.co` host is not the one this project uses.
 
 There are no Stripe Price IDs to create. Laundry amounts are computed in code. Marketplace amounts come from `retail_products`.
 
 ## Deploy
+
+Deploy from a commit that contains the migrations already applied to the target. `send-push` has its own order: Vault secret, then 0017, then this function, inside 5 minutes (`docs/BACKEND.md`, "Before 0017"). Leave it out of a deploy that happens before 0017.
 
 ```bash
 supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account

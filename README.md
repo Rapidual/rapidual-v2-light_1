@@ -57,7 +57,7 @@ Run the driver app instead with `pnpm driver`.
 ### Database
 ```bash
 supabase start          # local stack
-supabase db reset       # applies migrations 0001–0006 + seed.sql (demo OC route geometry)
+supabase db reset       # applies every file in supabase/migrations + seed.sql (demo OC route geometry)
 ```
 
 ## MVP status

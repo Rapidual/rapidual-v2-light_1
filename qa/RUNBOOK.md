@@ -1,6 +1,8 @@
 # Apply
 
-0013 is already applied before this sequence. 0016 is applied before 0017. 0025 is applied after 0017.
+The full sequence, gates, and evidence list are in `docs/BACKEND.md`, "Hosted apply runbook". This page is the 0017 step only.
+
+The hosted ledger ends at 0012. 0013, 0014, 0015, and 0016 are applied first, in that order. 0017 follows with the steps below, then 0018. 0025 and later are a separate apply.
 
 ## Before 0017
 
