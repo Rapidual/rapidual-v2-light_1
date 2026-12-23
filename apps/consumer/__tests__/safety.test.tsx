@@ -40,13 +40,13 @@ describe("Safety & Security", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("opens the dialer for 911 and leaves support off until a number is supplied", async () => {
+  it("opens the dialer for 911 and shows no support row until a number is supplied", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
     const view = await render(<SafetySection order={order} />);
     await fireEvent.press(view.getByText("Call 911"));
     expect(open).toHaveBeenCalledWith("tel:911");
-    expect(view.getByText("Support number coming soon")).toBeOnTheScreen();
-    await fireEvent.press(view.getByText("Call"));
+    expect(view.queryByText("Rapidual Support")).toBeNull();
+    expect(view.queryByText(/coming soon/)).toBeNull();
     expect(open).toHaveBeenCalledTimes(1);
   });
 

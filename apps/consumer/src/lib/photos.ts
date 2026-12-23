@@ -64,3 +64,20 @@ export async function uploadCustodyPhoto(
     return local;
   }
 }
+
+/**
+ * Stores a photo for a problem report. Null means it was not uploaded, so the
+ * caller must not say it was attached. No custody row is written.
+ */
+export async function uploadReportPhoto(orderId: string, uri: string): Promise<string | null> {
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+    const bytes = await (await fetch(uri)).arrayBuffer();
+    const path = `${user.id}/${orderId}/report-${Date.now()}.jpg`;
+    const { error } = await supabase.storage.from("custody-photos").upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+    return error ? null : path;
+  } catch {
+    return null;
+  }
+}

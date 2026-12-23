@@ -5,10 +5,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { Text } from "@rapidual/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
-import { RETAIL_PARTNERS } from "@/mock/retail-partners";
+import { RETAIL_PARTNERS } from "@/data/retailers";
 import { openRetailerSite, retailerSite, retailerSiteHint } from "@/lib/retailerSites";
 
-/** Deep links leave the app. The sample catalog is not shown. */
+/** Deep links leave the app for the store's own site. */
 export default function Retailer() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();

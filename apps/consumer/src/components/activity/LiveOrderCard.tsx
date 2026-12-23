@@ -6,7 +6,7 @@ import { Card, Text } from "@rapidual/ui";
 import { stageLabel } from "@rapidual/utils";
 import type { OrderStage } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
-import type { ActivityItem } from "@/mock/activity";
+import type { ActivityItem } from "@/data/activityTypes";
 import { fetchLiveOrder } from "@/data/repo";
 import { supabase } from "@/lib/supabase";
 import { progressSteps, remainingText, timeOf, type LiveOrder } from "@/lib/liveOrder";
@@ -41,7 +41,7 @@ function Action({ icon, label, onPress, primary }: { icon: keyof typeof Ionicons
 
 /**
  * The original web app's live order card on Activity: status, time left,
- * address, bags, pickup time, driver, Track / Chat / Bag tags, and the
+ * address, bags, pickup time, driver, Track / Report / Bag tags, and the
  * Order Progress steps with the time each was reached.
  * Stage, driver and times come from the order, its address and WashHQ's bag scans.
  */
@@ -123,7 +123,7 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
 
       <View className="flex-row gap-2 mt-3">
         <Action icon="navigate" label="Track" primary onPress={() => router.push(`/track?id=${order.id}`)} />
-        <Action icon="chatbubble-ellipses-outline" label="Chat" onPress={() => router.push("/chat")} />
+        <Action icon="alert-circle-outline" label="Report" onPress={() => router.push(`/report/${order.id}`)} />
         <Action icon="qr-code" label="Bag tags" onPress={() => router.push(`/bag-tags/${order.id}`)} />
       </View>
 

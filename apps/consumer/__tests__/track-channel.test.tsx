@@ -85,7 +85,7 @@ describe("private route channel", () => {
 describe("private bags channel", () => {
   it("subscribes with private: true and the current access token", async () => {
     function Bags() {
-      useBagTags("a1111111-1111-4111-8111-111111111111", 1);
+      useBagTags("a1111111-1111-4111-8111-111111111111");
       return null;
     }
     const view = await render(<Bags />);
@@ -116,7 +116,7 @@ describe("private bags channel", () => {
     channel.mockImplementation(() => api);
 
     function Bags() {
-      useBagTags("a1111111-1111-4111-8111-111111111111", 1);
+      useBagTags("a1111111-1111-4111-8111-111111111111");
       return null;
     }
     const view = await render(<Bags />);

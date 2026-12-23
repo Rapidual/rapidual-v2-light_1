@@ -16,9 +16,9 @@ jest.mock("@/lib/live", () => ({
 }));
 
 jest.mock("@/lib/payments", () => ({
-  listSavedCards: jest.fn(async () => [
+  listSavedCards: jest.fn(async () => ({ ok: true, cards: [
     { id: "pm_1", brand: "Visa", last4: "4242", exp: "12/30", isDefault: true },
-  ]),
+  ] })),
 }));
 
 const ORDER = "11111111-1111-4111-8111-111111111111";

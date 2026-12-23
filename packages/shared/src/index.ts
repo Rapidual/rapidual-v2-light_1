@@ -174,7 +174,7 @@ export interface Route {
   /** 0=Sun service day */
   serviceDay: number;
   loadType: RouteLoadType;
-  /** % of capacity used both directions — the 94%+ thesis */
+  /** Share of capacity used in both directions, when measured. */
   utilization: number;
   /** simplified path for the map */
   path: { lat: number; lng: number }[];

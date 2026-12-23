@@ -7,12 +7,11 @@ import { Text, Card, space } from "@rapidual/ui";
 import { currency, predictPickup, bagTierPrice, quoteLaundryCharge } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
-import { RETAIL_PARTNERS } from "@/mock/retail-partners";
+import { RETAIL_PARTNERS } from "@/data/retailers";
 import { useLoyalty } from "@/store/loyalty";
 import { useRecurring } from "@/store/recurring";
 import { useNotifications } from "@/store/notifications";
 import { useActivity } from "@/store/activity";
-import { PICKUP_HISTORY } from "@/mock/history";
 import { fetchPickupHistory } from "@/data/repo";
 import { fetchAddresses } from "@/lib/addresses";
 import { toHomeAddress, type HomeAddressView } from "@/lib/homeAddress";
@@ -74,7 +73,7 @@ export default function Home() {
   const inFlight = activity.find((a) => a.status === "in_progress");
   const lastLaundry = activity.find((a) => a.kind === "laundry" && a.status === "completed");
 
-  const [history, setHistory] = useState(PICKUP_HISTORY);
+  const [history, setHistory] = useState<{ weekday: number; bags: number }[]>([]);
   const [historyLive, setHistoryLive] = useState(false);
   useEffect(() => {
     void fetchPickupHistory().then((h) => {
@@ -313,7 +312,7 @@ export default function Home() {
                   {recurringActive ? `Standing pickup ${DAYL[recurringDay] ?? ""}` : pred ? `You usually order ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
                 </Text>
                 <Text variant="caption" style={{ marginTop: space[1] }}>
-                  {recurringActive ? "We'll be there — add bags anytime" : pred ? `${pred.typicalBags} bags predicted · one tap to schedule` : "Pay only for the bags that go out"}
+                  {recurringActive ? "Your usual day · tap to book this week" : pred ? `${pred.typicalBags} bags predicted · one tap to schedule` : "Pay only for the bags that go out"}
                 </Text>
               </View>
               <View className="rounded-full bg-orange-500" style={{ paddingHorizontal: space[4], paddingVertical: space[2] }}>
@@ -391,23 +390,20 @@ export default function Home() {
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[3] }}>
           {pilotPartners.map((p) => (
-            <Pressable key={p.id} onPress={() => void openRetailerSite(p.id)} accessibilityRole="button" accessibilityLabel={`${retailTileLabel(p)}, arrives today`} accessibilityHint={retailerSiteHint(p.id)} className="active:opacity-90">
+            <Pressable key={p.id} onPress={() => void openRetailerSite(p.id)} accessibilityRole="button" accessibilityLabel={retailTileLabel(p)} accessibilityHint={retailerSiteHint(p.id)} className="active:opacity-90">
               <View className="rounded-2xl bg-navy-700 border border-navy-500" style={{ width: space[14] + space[14] + space[10], padding: space[3] }}>
                 <View className="rounded-full items-center justify-center overflow-hidden" style={{ width: space[8] + space[4], height: space[8] + space[4], backgroundColor: "#FFFFFF" }}>
                   <RetailMark partner={p} />
                 </View>
                 <Text variant="headline" numberOfLines={1} style={{ marginTop: space[2] }}>{retailTileLabel(p)}</Text>
-                <View className="flex-row items-center" style={{ marginTop: space[1] }}>
-                  <Ionicons name="flash" size={12} color={colors.success} />
-                  <Text variant="caption" style={{ color: colors.success, marginLeft: space[1] }}>Arrives today</Text>
-                </View>
+                <Text variant="caption" style={{ marginTop: space[1] }}>{p.category}</Text>
               </View>
             </Pressable>
           ))}
         </ScrollView>
 
-        {/* ── Points strip ── */}
-        <Pressable
+        {/* ── Points strip: the ledger balance, or nothing ── */}
+        {points === null ? null : <Pressable
           onPress={() => router.push("/rewards")}
           accessibilityRole="button"
           accessibilityLabel={`${points.toLocaleString()} Rapid Points`}
@@ -417,10 +413,9 @@ export default function Home() {
           <View className="flex-row items-center rounded-2xl bg-navy-600" style={{ paddingHorizontal: space[4], paddingVertical: space[3] }}>
             <Ionicons name="star" size={18} color={colors.orange400} />
             <Text variant="headline" style={{ marginLeft: space[2], flex: 1 }}>{points.toLocaleString()} Rapid Points</Text>
-            <Text variant="caption">Redeem</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.inkFaint} />
           </View>
-        </Pressable>
+        </Pressable>}
       </ScrollView>
       <OrderNowBar bags={bags} onOrder={orderNow} total={charge.amountCents / 100} />
     </SafeAreaView>

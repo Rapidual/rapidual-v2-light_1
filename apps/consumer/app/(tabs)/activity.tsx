@@ -5,9 +5,9 @@ import { Screen, Text, Card } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
-import { type ActivityStatus } from "@/mock/activity";
+import { type ActivityStatus } from "@/data/activityTypes";
 import { useActivity } from "@/store/activity";
-import { canReorder, reorderBags } from "@/lib/reorder";
+import { canReorder, reorderBags, reorderStores } from "@/lib/reorder";
 import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
 import { SafetySection } from "@/components/activity/SafetySection";
 import type { OrderStage } from "@rapidual/shared";
@@ -15,16 +15,14 @@ import { PersonalSuggestions } from "@/components/PersonalSuggestions";
 import { buildSuggestions, suggestionStats, type SuggestionAction } from "@/lib/suggestions";
 import { useRecurring } from "@/store/recurring";
 import { fetchPickupHistory } from "@/data/repo";
-import { PICKUP_HISTORY } from "@/mock/history";
-import { openRetailerSite, retailerSite } from "@/lib/retailerSites";
+import { LoadState } from "@/components/LoadState";
+import { openRetailerSite } from "@/lib/retailerSites";
 
 const TABS: { key: ActivityStatus; label: string }[] = [
   { key: "in_progress", label: "In Progress" },
   { key: "upcoming", label: "Upcoming" },
   { key: "completed", label: "Completed" },
 ];
-
-const RESCHEDULE_DAYS = ["Wed, 9:00 AM", "Fri, 9:00 AM", "Sat, 11:00 AM"];
 
 function Chip({ icon, label, onPress, tone = "muted" }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; tone?: "muted" | "orange" | "danger" }) {
   const color = tone === "orange" ? colors.orange : tone === "danger" ? colors.danger : colors.inkMuted;
@@ -39,10 +37,23 @@ function Chip({ icon, label, onPress, tone = "muted" }: { icon: keyof typeof Ion
 export default function Activity() {
   const router = useRouter();
   const items = useActivity((s) => s.items);
-  const reschedule = useActivity((s) => s.reschedule);
+  const load = useActivity((s) => s.status);
+  const live = useActivity((s) => s.live);
+  const hydrate = useActivity((s) => s.hydrate);
   const cancel = useActivity((s) => s.cancel);
   const [status, setStatus] = useState<ActivityStatus>("in_progress");
-  const [editing, setEditing] = useState<string | null>(null);
+  /** Pickup waiting for a second tap, being canceled, or that could not be canceled. */
+  const [canceling, setCanceling] = useState<{ id: string; phase: "confirm" | "busy" | "failed" } | null>(null);
+
+  const confirmCancel = async (id: string) => {
+    if (canceling?.id !== id || canceling.phase !== "confirm") {
+      setCanceling({ id, phase: "confirm" });
+      return;
+    }
+    setCanceling({ id, phase: "busy" });
+    const ok = await cancel(id);
+    setCanceling(ok ? null : { id, phase: "failed" });
+  };
 
   // Laundry reorder presets the bag count. Retail reorder opens the store site.
   const reorder = (a: (typeof items)[number]) => {
@@ -50,15 +61,14 @@ export default function Activity() {
       router.push({ pathname: "/schedule", params: { bags: String(reorderBags(a)) } });
       return;
     }
-    const ids = [...new Set((a.lines ?? []).map((line) => line.retailerId).filter((id) => retailerSite(id)))];
-    if (ids.length === 0) return;
-    for (const id of ids) void openRetailerSite(id);
+    for (const id of reorderStores(a)) void openRetailerSite(id);
   };
 
   const recurringActive = useRecurring((s) => s.active);
-  const [history, setHistory] = useState(PICKUP_HISTORY);
+  const [history, setHistory] = useState<{ weekday: number; bags: number }[]>([]);
   useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
-  const suggestions = useMemo(() => buildSuggestions({ history, items, recurringActive }), [history, items, recurringActive]);
+  // Before the orders load, "no orders" is unknown, so nothing is suggested from it.
+  const suggestions = useMemo(() => (live ? buildSuggestions({ history, items, recurringActive }) : []), [history, items, recurringActive, live]);
   const onSuggestion = (a: SuggestionAction) => {
     if (a.kind === "bags" || a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
     else if (a.kind === "promo") router.push({ pathname: "/schedule", params: { bags: "1", promo: a.code } });
@@ -86,7 +96,9 @@ export default function Activity() {
       </View>
 
       <View className="mt-4">
-        {list.length === 0 ? (
+        {!live ? (
+          <LoadState status={load === "error" ? "error" : "loading"} what="your orders" testID="activity" onRetry={() => void hydrate()} />
+        ) : list.length === 0 ? (
           <Card className="items-center py-10">
             <Ionicons name="receipt-outline" size={32} color={colors.inkFaint} />
             <Text variant="label" className="mt-3">Nothing here yet</Text>
@@ -121,8 +133,14 @@ export default function Activity() {
 
                 {a.status === "upcoming" ? (
                   <>
-                    <Chip icon="calendar" label={editing === a.id ? "Pick a day" : "Reschedule"} tone="orange" onPress={() => setEditing(editing === a.id ? null : a.id)} />
-                    <Chip icon="close" label="Cancel" tone="danger" onPress={() => cancel(a.id)} />
+                    {a.kind === "laundry" ? (
+                      <Chip
+                        icon="close"
+                        label={canceling?.id !== a.id || canceling.phase === "failed" ? "Cancel" : canceling.phase === "busy" ? "Canceling…" : "Tap again to cancel"}
+                        tone="danger"
+                        onPress={() => void confirmCancel(a.id)}
+                      />
+                    ) : null}
                   </>
                 ) : null}
 
@@ -147,14 +165,11 @@ export default function Activity() {
                 ) : null}
               </View>
 
-              {editing === a.id ? (
-                <View className="flex-row flex-wrap gap-2 mt-3">
-                  {RESCHEDULE_DAYS.map((d) => (
-                    <Pressable key={d} onPress={() => { reschedule(a.id, d); setEditing(null); }} className="rounded-xl bg-navy-600 border border-navy-500 px-3 py-2 active:opacity-80">
-                      <Text className="text-ink text-sm">{d}</Text>
-                    </Pressable>
-                  ))}
-                </View>
+              {canceling?.id === a.id && canceling.phase === "confirm" ? (
+                <Text variant="caption" className="mt-2">To change the day, cancel this pickup and book a new one. You haven't been charged.</Text>
+              ) : null}
+              {canceling?.id === a.id && canceling.phase === "failed" ? (
+                <Text variant="caption" className="mt-2 text-danger" accessibilityRole="alert">We couldn't cancel this pickup. It's still booked. Try again.</Text>
               ) : null}
             </Card>
           ))
@@ -162,7 +177,7 @@ export default function Activity() {
       </View>
 
       <View className="mt-2">
-        <PersonalSuggestions suggestions={suggestions} stats={suggestionStats(items)} onAction={onSuggestion} />
+        <PersonalSuggestions suggestions={suggestions} stats={suggestionStats(items)} onAction={onSuggestion} showStats={live} />
       </View>
 
       <SafetySection

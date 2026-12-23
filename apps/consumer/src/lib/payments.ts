@@ -207,15 +207,16 @@ export interface CartChargeLine {
   unitPriceCents: number;
 }
 
+const CART_UNAVAILABLE = "Checkout isn't available right now. Nothing was charged.";
+
 /** Server creates the retail order + PaymentIntent from catalog prices; webhook marks it paid. */
 export async function presentCartPayment(items: CartChargeLine[]): Promise<PayResult & { retailOrderId?: string }> {
+  // That call inserts a pending order, so do not make it where no sheet can open.
+  if (isExpoGo) return { ok: false, message: CART_UNAVAILABLE };
   const res = await invokeFunction("stripe-charge-cart", { items });
   const clientSecret = res.data?.clientSecret ?? null;
   const retailOrderId = res.data?.retailOrderId;
-  if (res.missing || isExpoGo) {
-    await new Promise((r) => setTimeout(r, 400));
-    return { ok: true, message: "Checkout simulated (needs a dev build + Stripe).", retailOrderId };
-  }
+  if (res.missing) return { ok: false, message: CART_UNAVAILABLE, retailOrderId };
   if (!clientSecret) return { ok: false, message: res.message || "Checkout failed.", retailOrderId };
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -340,18 +341,8 @@ async function completeTipAuthentication(clientSecret: string, amountCents?: num
 }
 
 // ── Saved cards (Stripe is the source of truth) ────────────────
-export interface StripeCard { id: string; brand: string; last4: string; exp: string; isDefault: boolean }
-
-export async function listSavedCards(): Promise<StripeCard[] | null> {
-  try {
-    const { data, error } = await supabase.functions.invoke("stripe-payment-methods", { body: { action: "list" } });
-    if (error) return null;
-    const out = data as { ok: boolean; cards?: StripeCard[] };
-    return out.ok ? (out.cards ?? []) : null;
-  } catch {
-    return null;
-  }
-}
+export { listSavedCards } from "./savedCards";
+export type { SavedCardsResult, StripeCard } from "./savedCards";
 
 interface SetupSheetParams {
   setupIntent: string;

@@ -1,27 +1,23 @@
+import type { ComponentType } from "react";
 import { View } from "react-native";
+import { Text } from "@rapidual/ui";
 
-// Real QR when the library is present; a deterministic placeholder otherwise.
-let QRCode: any = null;
+interface QRProps { value: string; size: number; backgroundColor: string; color: string }
+
+let QRCode: ComponentType<QRProps> | null = null;
 try {
-  QRCode = require("react-native-qrcode-svg").default;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  QRCode = (require("react-native-qrcode-svg") as { default?: ComponentType<QRProps> }).default ?? null;
 } catch {
   QRCode = null;
 }
 
+/** A scannable code, or the tag to type in. Never a pattern that only looks like a code. */
 export function BagQR({ value, size = 96 }: { value: string; size?: number }) {
   if (QRCode) return <QRCode value={value} size={size} backgroundColor="transparent" color="#17181C" />;
-
-  // Fallback: a stable pseudo-QR grid derived from the value.
-  let h = 0;
-  for (let i = 0; i < value.length; i++) h = (h * 31 + value.charCodeAt(i)) >>> 0;
-  const cells = 7;
-  const cell = size / cells;
   return (
-    <View style={{ width: size, height: size, flexDirection: "row", flexWrap: "wrap" }}>
-      {Array.from({ length: cells * cells }).map((_, i) => {
-        const on = ((h >> (i % 31)) & 1) === 1 || i % 8 === 0;
-        return <View key={i} style={{ width: cell, height: cell, backgroundColor: on ? "#17181C" : "transparent" }} />;
-      })}
+    <View style={{ width: size, height: size }} className="items-center justify-center">
+      <Text variant="caption" className="text-center">{value}</Text>
     </View>
   );
 }

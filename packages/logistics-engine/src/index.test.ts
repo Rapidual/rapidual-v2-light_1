@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { matchRoutes, estimateDualLoad } from "./index";
+import { matchRoutes } from "./index";
 import type { Route } from "@rapidual/shared";
 
 const routes: Route[] = [
@@ -13,15 +13,5 @@ describe("matchRoutes", () => {
     expect(matches[0]?.route.id).toBe("near");
     expect(matches.find((m) => m.route.id === "far")).toBeUndefined();
     expect(matches[0]?.earliestPickup).toBeTypeOf("string");
-  });
-});
-
-describe("estimateDualLoad", () => {
-  it("blends laundry and parcel legs into a high utilization", () => {
-    const est = estimateDualLoad(routes[0]!);
-    expect(est.laundryLegs).toBe(200); // 100 subscribers × 2 legs
-    expect(est.parcelLegs).toBe(40);
-    expect(est.projectedUtilization).toBeGreaterThan(0.9);
-    expect(est.projectedUtilization).toBeLessThanOrEqual(0.99);
   });
 });

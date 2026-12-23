@@ -1,6 +1,6 @@
 import { bagTierPrice, currency, predictPickup } from "@rapidual/utils";
-import type { ActivityItem } from "@/mock/activity";
-import { RETAIL_PARTNERS } from "@/mock/retail-partners";
+import type { ActivityItem } from "@/data/activityTypes";
+import { RETAIL_PARTNERS } from "@/data/retailers";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 

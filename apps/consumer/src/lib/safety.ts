@@ -15,5 +15,5 @@ export const SAFETY_TIPS = [
   "Check the driver's name in the app before you hand over bags.",
   "Keep your phone charged while a pickup or delivery is on the way.",
   "Share your order status with someone you trust.",
-  "Report anything that worries you to support right away.",
+  "In an emergency, call 911 first. Then report it on the order.",
 ];

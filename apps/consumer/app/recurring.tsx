@@ -1,18 +1,15 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, Text, Card } from "@rapidual/ui";
+import { Button, Screen, Text, Card } from "@rapidual/ui";
 import { daysOfWeek } from "@rapidual/utils";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { useRecurring } from "@/store/recurring";
 
-function nextDateFor(weekday: number): string {
-  const d = new Date();
-  const delta = (weekday - d.getDay() + 7) % 7 || 7;
-  d.setDate(d.getDate() + delta);
-  return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
-}
-
+/**
+ * Saves a preference in standing_pickups. No server job books from it, so this
+ * screen never says a driver is coming.
+ */
 export default function Recurring() {
   const router = useRouter();
   const { active, weekday, bags, setActive, setWeekday, setBags } = useRecurring();
@@ -21,15 +18,15 @@ export default function Recurring() {
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
         <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
-        <Text variant="title">Standing pickup</Text>
+        <Text variant="title">Usual pickup day</Text>
       </View>
 
       <Card elevated className="flex-row items-center">
         <View className="flex-1">
-          <Text variant="heading" className="text-base">Repeat weekly</Text>
-          <Text variant="caption" className="mt-0.5">A driver swings by every week — pay per bag, cancel anytime.</Text>
+          <Text variant="heading" className="text-base">Save my usual day</Text>
+          <Text variant="caption" className="mt-0.5">We don't book this for you yet. You still book each pickup.</Text>
         </View>
-        <Pressable onPress={() => setActive(!active)}>
+        <Pressable onPress={() => setActive(!active)} accessibilityRole="switch" accessibilityLabel="Save my usual day" accessibilityState={{ checked: active }}>
           <Ionicons name={active ? "toggle" : "toggle-outline"} size={40} color={active ? colors.orange : colors.inkFaint} />
         </Pressable>
       </Card>
@@ -55,16 +52,15 @@ export default function Recurring() {
           <Pressable onPress={() => setBags(bags + 1)} className="w-11 h-11 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={22} color="#FFFFFF" /></Pressable>
         </Card>
 
-        <Card elevated className="mt-6 flex-row items-center">
-          <Ionicons name="calendar" size={20} color={colors.orange} />
-          <Text variant="label" className="ml-3 flex-1">Next pickup</Text>
-          <Text variant="heading" className="text-base">{nextDateFor(weekday)}</Text>
-        </Card>
+        <Button
+          title="Book a pickup"
+          className="mt-6"
+          testID="recurring-book"
+          accessibilityLabel="Book a pickup"
+          onPress={() => router.push({ pathname: "/schedule", params: { bags: String(bags) } })}
+        />
       </View>
 
-      <Text variant="caption" className="text-center mt-6">
-        {active ? "We'll remind you the day before — adjust bag count anytime." : "Turn on to lock in a weekly slot on your route."}
-      </Text>
     </Screen>
   );
 }

@@ -24,7 +24,7 @@ export function PersonalSuggestions({
   suggestions: Suggestion[];
   stats: SuggestionStats;
   onAction: (a: SuggestionAction) => void;
-  /** False while the figures still come from the mock activity seed. */
+  /** False until the customer's own orders have loaded. */
   showStats?: boolean;
 }) {
   if (suggestions.length === 0 && (!showStats || stats.orders === 0)) return null;
