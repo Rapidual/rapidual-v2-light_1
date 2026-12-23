@@ -239,4 +239,6 @@ For 0017, deploy the previous `send-push` (the `x-push-secret` function) before 
 | `supabase/rollbacks/0016_laundry_payment_ledger.sql` | No transaction of its own. Run it under `psql -1`. `python3 scripts/rollback-migration.py 0016` | Drops three columns. Refuses, and drops nothing, when any of them is non-null. Does not delete `orders` or `payments` rows. |
 | `supabase/rollbacks/0017_push_outbox.sql` | Deploy the previous `send-push` first. Then run the file under `psql -1`. `python3 scripts/rollback-migration.py 0017 --previous-edge-deployed` | Drops the retry columns. Refuses when those columns hold a written value. Does not delete `push_dispatches` rows. |
 
-`scripts/rollback-roundtrip.py` applies 0013–0018, rolls back, re-applies, and diffs the schema. `orders` and `payments` counts are unchanged.
+`scripts/rollback-migration.py` also removes the version from `supabase_migrations.schema_migrations` and `private.migration_checksums`. The applier skips a recorded version, so a rollback run with plain `psql` has to be followed by those two deletes before a fixed file can be applied.
+
+`scripts/rollback-roundtrip.py` applies 0013–0018, rolls back, re-applies, and diffs the catalog: columns, indexes, constraints, function bodies, triggers, comments, RLS flags, policies, view options, table, column, and function grants, and cron jobs. `orders` and `payments` counts are unchanged.
