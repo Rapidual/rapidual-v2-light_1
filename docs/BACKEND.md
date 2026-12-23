@@ -8,24 +8,36 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 
 | Number | Where it stands |
 | --- | --- |
+| 0013 | #31, charge mismatches. |
+| 0014 | #32, cart checkout attempt. |
+| 0015 | #25, driver tips and the payment-field guard. |
+| 0016 | #27, laundry payment ledger. |
+| 0017 | #28, push outbox. |
+| 0018 | #36, abandoned-cart sweep. |
 | 0019 | Retired 2026-12-10. #35 renamed it to 0025. |
+| 0020 | #17, stop coordinate source. |
 | 0021 | Retired 2026-12-11. Routing's #13. It takes a new number when it rebases. |
 | 0022 | Retired 2026-12-11. Routing's #19. It takes a new number when it rebases. |
 | 0023 | Retired 2026-12-10. Shop was renumbered off this slot. |
 | 0029 | Retired 2026-12-11. #45's dropped duplicate. `record_backend_info` lives only in 0030. |
 | 0024 | #37, live-charge duplicates. |
 | 0025 | #35, laundry charge follow-ups. |
-| 0026 | #42. |
-| 0027 | P31-6 follow-up. |
+| 0026 | #42, backend error alerts. |
+| 0027 | #45, reopen a requeued mismatch. |
+| 0028 | #45, lease predicate. |
+| 0030 | #35, `record_backend_info`. |
+| 0031 | #42, alert redaction. |
 | 0032 | #36. |
 | 0033 | Retired 2026-12-11. #45 needed no 0033. |
 | 0034 | #53, `0034_alert_redaction_followups`. |
 | 0035 | #55, `0035_open_backend_error`. Not retired. |
 | 0036 | #54, checksum ledger. sha256 of each migration file from 0013 on. |
-| 0037 | B-251. |
-| 0038–0039 | Reserved for Routing. |
+| 0037 | #57, B-251. |
+| 0038 | #62, B-277. The file is still named 0040 there. B-299 renames it once #57 is merged. |
+| 0039 | B-280. The file is 0041 until #62 is renamed. |
+| 0040 | B-300, B-298, B-301. The file is 0042 until #62 is renamed. |
 
-Shop takes the next free number when its PR opens. The next free number is 0040.
+Nothing is reserved for Routing any more. Routing and Shop take the next free number when their PR opens. The next free number is 0043 before the B-299 rename and 0041 after it.
 
 ### Apply mode
 
@@ -127,17 +139,35 @@ Backend runs every hosted command. QA reads the saved evidence. Evidence files h
 
 ### Gates before T-0
 
-The pre-apply merges are #40, #54, and #28, in that order. #40 is the order checker. #54 is the sha256 ledger and the applier. #28 is the signature-verifying `send-push` and `0017`. Record the deploy SHA and show that it contains #28:
+The deploy checkout must hold every file from 0013 through 0018. #40, #54, and #28 on their own do not: that tree has 0013, 0015, 0016, and 0017, and the applier stops with `migration files have a gap: 0014`. These are needed, and a later branch carries the earlier ones:
+
+| PR | Brings | Already contains |
+| --- | --- | --- |
+| #54 | the applier, the ledger, 0015, 0020, 0024, 0036 | #17, #25, #37, #40 |
+| #28 | 0013, 0016, 0017, the signature-verifying `send-push` | #27, #31 |
+| #36 | 0014, 0018, 0032 | #31, #32 |
+
+#### Why they land as one release branch
+
+These PRs cannot be merged into a shared base one at a time. PR mode refuses a new file that is numbered below the base's highest file. #40 already holds 0024 and #54 holds 0036, so after either one lands, #28 is refused with `0013 is not above every migration on the base`. The same rule refuses 0036 on top of 0024, which is why the `pgtap` job is red on #54 by itself. Both refusals are correct. Do not weaken the check, and do not renumber to get past it.
+
+Merge the branches forward into one release branch whose base is `main`. `main` ends at 0005 and the release branch adds 0006 through 0037 with only retired numbers missing, so PR mode accepts it. #62 and the two files after it follow once #62 is renamed to 0038.
+
+Record the deploy SHA and show that it contains all three:
 
 ```bash
-git merge-base --is-ancestor <sha-of-28> <deploy-sha>
+for sha in <sha-of-54> <sha-of-28> <sha-of-36>; do
+  git merge-base --is-ancestor "$sha" <deploy-sha> || echo "missing $sha"
+done
+APPLIED_VERSIONS=0001,0002,0003,0004,0005,0006,0007,0008,0009,0010,0011,0012 \
+  python3 scripts/apply_migs.py --mode apply --check-only --to 0018
 ```
 
-Exit 0 is the pass. Do not deploy `send-push` from #36, `main`, or `release/build-6`. Those trees still send `x-push-secret`.
+No `missing` line, and the second command lists 0013 through 0018 and nothing else, is the pass. #54's `send-push` source is still the old one, so check the deploy tree too: `grep -c x-push-signature supabase/functions/send-push/index.ts` is not 0. Do not deploy `send-push` from #36, `main`, or `release/build-6`. Those trees still send `x-push-secret`.
 
 `supabase/functions/README.md` lines 12 and 28 describe the current check: `x-push-signature` against the Vault secret read through `public.push_dispatch_secret()` (0017).
 
-B-299: migration numbers are contiguous and assigned in merge order. A filename-only renumber that keeps the same blob is accepted. #62's `0040` becomes `0038`. `0033` is retired. After that renumber, `0039` is above the top file, so it is not a gap.
+B-299: migration numbers are contiguous and assigned in merge order. A filename-only renumber that keeps the same blob is accepted. #62's `0040` becomes `0038`, then B-280's `0041` becomes `0039` and B-300's `0042` becomes `0040`. `0033` is retired.
 
 Frozen blobs, `git hash-object` of the file that will be applied:
 
@@ -182,6 +212,8 @@ Fixed query files go through the read-only guard. Do not run ad hoc SQL. The gua
 `r2f` is an aggregate count of recent `net._http_response` rows. A higher 2xx count means recent pg_net calls returned 2xx. It does not by itself prove that each cron job reached its own function.
 
 ### After 0018
+
+0026 schedules `dispatch-backend-alerts`. It is not part of this apply. When it is applied later, configure alert dispatch in the same window: until then the job keeps an open `alert_dispatch is not configured` row, and `check-backend-errors` fails on it.
 
 The cron set is the six jobs from 0013, 0017, and 0018, each name once. The ledger lists 0013 through 0018 with sha256, and nothing else from this apply. Orders, retail orders, and payments counts match the pre-apply counts plus real traffic only.
 
