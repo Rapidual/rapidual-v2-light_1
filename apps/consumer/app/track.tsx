@@ -56,7 +56,7 @@ export default function Track() {
 function TrackBody({ order: initial }: { order: Order }) {
   const router = useRouter();
   const { order, path, driver, destination, etaMinutes, isLive, addPhoto } = useTrackedOrder(initial);
-  const tags = useBagTags(order.id, order.bagCount);
+  const bags = useBagTags(order.id);
   const [capturing, setCapturing] = useState(false);
   const attention = useChargeAttention(order.id);
 
@@ -129,15 +129,8 @@ function TrackBody({ order: initial }: { order: Order }) {
           </View>
         </Card>
 
-        <Pressable
-          onPress={() => router.push("/chat")}
-          className="flex-row items-center justify-center rounded-2xl bg-navy-700 border border-navy-600/60 py-3 mt-3 active:opacity-80"
-        >
-          <Ionicons name="chatbubble-ellipses" size={18} color={colors.orange} />
-          <Text className="text-ink font-semibold ml-2">Message your driver</Text>
-        </Pressable>
         <View className="flex-row gap-3 mt-3">
-          <Pressable onPress={() => router.push(`/bag-tags/${order.id}?bags=${order.bagCount}`)} className="flex-1 flex-row items-center justify-center rounded-2xl bg-navy-700 border border-navy-600/60 py-3 active:opacity-80">
+          <Pressable onPress={() => router.push(`/bag-tags/${order.id}`)} className="flex-1 flex-row items-center justify-center rounded-2xl bg-navy-700 border border-navy-600/60 py-3 active:opacity-80">
             <Ionicons name="qr-code" size={18} color={colors.orange} />
             <Text className="text-ink font-semibold ml-2">Bag tags</Text>
           </Pressable>
@@ -149,14 +142,19 @@ function TrackBody({ order: initial }: { order: Order }) {
 
         <Text variant="heading" className="mt-7 mb-3">Bags</Text>
         <Card className="mb-6">
-          {tags.map((tag) => (
+          {bags.tags.length === 0 ? (
+            <Text variant="caption" testID="track-bags-empty">
+              {bags.status === "loading" ? "Loading your bags." : bags.status === "error" ? "Couldn't load your bags." : "Bag tags show here once they're issued."}
+            </Text>
+          ) : null}
+          {bags.tags.map((tag) => (
             <View key={tag.id} className="flex-row items-center py-2">
               <Ionicons name="qr-code" size={16} color={colors.orange} />
               <Text variant="body" className="ml-3 flex-1 text-sm">{tag.tagId}</Text>
               <Text variant="caption">{BAG_CUSTODY_LABEL[tag.custody]}</Text>
             </View>
           ))}
-          <Text variant="caption" className="mt-2">The timeline follows the slowest bag, so one bag still at the plant holds the order there.</Text>
+          {bags.tags.length > 1 ? <Text variant="caption" className="mt-2">The timeline follows the slowest bag.</Text> : null}
         </Card>
 
         <Text variant="heading" className="mb-4">Chain of custody</Text>

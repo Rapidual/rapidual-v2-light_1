@@ -1,4 +1,4 @@
-import type { ActivityStatus } from "@/mock/activity";
+import type { ActivityStatus } from "@/data/activityTypes";
 
 /** Counted charges the customer can still act on. */
 export const UNPAID_CHARGE_STATUSES = ["payment_needed", "authentication_required"] as const;

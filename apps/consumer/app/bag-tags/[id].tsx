@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card } from "@rapidual/ui";
@@ -6,23 +5,13 @@ import { BAG_CUSTODY_LABEL } from "@rapidual/utils";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { BagQR } from "@/components/BagQR";
-import { displayBagTags, fetchBagTags, type BagTag } from "@/lib/bags";
+import { LoadState } from "@/components/LoadState";
+import { useBagTags } from "@/hooks/useBagTags";
 
 export default function BagTags() {
   const router = useRouter();
-  const { id, bags } = useLocalSearchParams<{ id: string; bags?: string }>();
-  const order = String(id ?? "ord");
-  const n = Math.max(1, Number(bags ?? 3));
-  const [tags, setTags] = useState<BagTag[]>(() => displayBagTags(order, n));
-
-  useEffect(() => {
-    let cancelled = false;
-    setTags(displayBagTags(order, n));
-    void fetchBagTags(order).then((rows) => {
-      if (!cancelled && rows && rows.length > 0) setTags(rows);
-    });
-    return () => { cancelled = true; };
-  }, [order, n]);
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { status, tags, refresh } = useBagTags(typeof id === "string" ? id : "");
 
   return (
     <Screen scroll>
@@ -30,10 +19,17 @@ export default function BagTags() {
         <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Bag tags</Text>
       </View>
-      <Text variant="label" className="mb-4 leading-6">
-        Each bag carries a code your driver scans at pickup and delivery, and WashHQ scans at intake.
-      </Text>
-
+      {status !== "ready" ? <LoadState status={status} what="your bag tags" testID="bag-tags" onRetry={refresh} /> : null}
+      {status === "ready" && tags.length === 0 ? (
+        <Card className="items-center py-8" testID="bag-tags-empty">
+          <Ionicons name="qr-code-outline" size={32} color={colors.inkFaint} />
+          <Text variant="label" className="mt-3">No tags yet</Text>
+          <Text variant="caption" className="mt-1 text-center">Tags show here once your pickup is booked.</Text>
+        </Card>
+      ) : null}
+      {tags.length > 0 ? (
+        <Text variant="label" className="mb-4 leading-6">Show these at pickup. Your driver scans each bag, and WashHQ scans it again.</Text>
+      ) : null}
       {tags.map((tag) => (
         <Card key={tag.id} className="mb-3 flex-row items-center">
           <View className="bg-navy-900 rounded-xl p-2"><BagQR value={tag.tagId} size={88} /></View>
@@ -47,11 +43,6 @@ export default function BagTags() {
           </View>
         </Card>
       ))}
-
-      <Card className="mt-2 flex-row items-start">
-        <Ionicons name="qr-code" size={20} color={colors.orange} />
-        <Text variant="caption" className="ml-3 flex-1 leading-5">Show these at pickup. Each scan updates the chain of custody on your tracking screen.</Text>
-      </Card>
     </Screen>
   );
 }

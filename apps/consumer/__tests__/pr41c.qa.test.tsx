@@ -14,7 +14,7 @@ jest.mock("expo-router", () => {
 jest.mock("@/lib/live", () => ({ isLive: jest.fn(async () => true), currentUserId: jest.fn(async () => "user_1") }));
 jest.mock("@/lib/payments", () => {
   const actual = jest.requireActual("@/lib/payments") as typeof import("@/lib/payments");
-  return { ...actual, verifyLaundryCard: jest.fn(), fixUnpaidCharge: jest.fn(), listSavedCards: jest.fn(async () => [{ id: "pm_1", brand: "Visa", last4: "4242", exp: "12/30", isDefault: true }]) };
+  return { ...actual, verifyLaundryCard: jest.fn(), fixUnpaidCharge: jest.fn(), listSavedCards: jest.fn(async () => ({ ok: true, cards: [{ id: "pm_1", brand: "Visa", last4: "4242", exp: "12/30", isDefault: true }] })) };
 });
 
 const A = "11111111-1111-4111-8111-111111111111";

@@ -1,7 +1,7 @@
 import { Linking } from "react-native";
 import { render, fireEvent, act } from "@testing-library/react-native";
-import { reorderBags, retailReorder, canReorder } from "@/lib/reorder";
-import { ACTIVITY, type ActivityItem } from "@/mock/activity";
+import { reorderBags, reorderStores, canReorder } from "@/lib/reorder";
+import type { ActivityItem } from "@/data/activityTypes";
 import { useActivity } from "@/store/activity";
 import { useCart } from "@/store/cart";
 
@@ -26,14 +26,13 @@ describe("Reorder helpers", () => {
     expect(reorderBags(laundry({ bags: 0 }))).toBe(1);
   });
 
-  it("refills only products still sold by an open store", () => {
-    const r = retailReorder(retail([
+  it("reopens only stores that have their own site", () => {
+    const past = retail([
       { productId: "tg1", retailerId: "target", qty: 2 },
+      { productId: "tg2", retailerId: "target", qty: 1 },
       { productId: "co1", retailerId: "costco", qty: 3 }, // Costco is coming soon
-      { productId: "gone", retailerId: "target", qty: 1 }, // no longer in the catalog
-    ]));
-    expect(r.add).toEqual({ tg1: 2 });
-    expect(r.skipped).toBe(4);
+    ]);
+    expect(reorderStores(past)).toEqual(["target"]);
     expect(canReorder(retail([{ productId: "co1", retailerId: "costco", qty: 1 }]))).toBe(false);
   });
 });
@@ -43,6 +42,8 @@ describe("Activity: Reorder and Rate on past orders", () => {
     mockPush.mockClear();
     useCart.setState({ items: {} });
     useActivity.setState({
+      status: "ready",
+      live: true,
       items: [
         laundry({ id: "l-unrated", bags: 4 }),
         laundry({ id: "l-rated", bags: 2, rated: true }),
@@ -78,10 +79,5 @@ describe("Activity: Reorder and Rate on past orders", () => {
     expect(mockPush).toHaveBeenCalledWith("/rate/l-unrated");
     await act(async () => useActivity.getState().markRated("l-unrated"));
     expect(useActivity.getState().items.find((a) => a.id === "l-unrated")?.rated).toBe(true);
-  });
-
-  it("mock data carries what Reorder needs", () => {
-    for (const a of ACTIVITY.filter((x) => x.kind === "laundry")) expect(a.bags).toBeGreaterThan(0);
-    for (const a of ACTIVITY.filter((x) => x.kind === "retail")) expect(a.lines?.length).toBeGreaterThan(0);
   });
 });

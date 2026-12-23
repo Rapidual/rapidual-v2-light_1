@@ -1,7 +1,7 @@
 import { render, fireEvent } from "@testing-library/react-native";
 import { buildSuggestions, suggestionStats } from "@/lib/suggestions";
 import { PersonalSuggestions } from "@/components/PersonalSuggestions";
-import type { ActivityItem } from "@/mock/activity";
+import type { ActivityItem } from "@/data/activityTypes";
 
 const laundry = (bags: number): ActivityItem => ({
   id: `l${bags}`, kind: "laundry", title: "", subtitle: "", date: "", amount: 0, status: "completed", icon: "shirt", bags,

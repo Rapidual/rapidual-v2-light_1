@@ -1,10 +1,8 @@
 import { View, Pressable, Image, type StyleProp, type ViewStyle } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { Card, Text, space } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
-import { RETAIL_PARTNERS, type RetailPartner } from "@/mock/retail-partners";
-import { RETAILER_LOGOS, HOME_LINK_ORDER } from "@/mock/retailer-logos";
-import { useRetail } from "@/store/retail";
+import { RETAIL_PARTNERS, type RetailPartner } from "@/data/retailers";
+import { RETAILER_LOGOS, HOME_LINK_ORDER } from "@/data/retailerLogos";
 import { SectionHeader } from "@/components/home/SectionHeader";
 import { retailerSiteHint } from "@/lib/retailerSites";
 
@@ -35,34 +33,27 @@ const HOME_PARTNERS: RetailPartner[] = HOME_LINK_ORDER.map((id) => RETAIL_PARTNE
   (p): p is RetailPartner => !!p,
 );
 
-/** One retailer tile: official logo on white, brand-tinted border, check when linked. */
+/** One retailer tile: official logo on white with a brand-tinted border. */
 export function RetailLogoTile({
   partner,
-  linked,
   onPress,
   style,
-}: { partner: RetailPartner; linked: boolean; onPress: () => void; style?: StyleProp<ViewStyle> }) {
+}: { partner: RetailPartner; onPress: () => void; style?: StyleProp<ViewStyle> }) {
   const soon = !partner.available;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${partner.name}${soon ? ", coming soon" : linked ? ", linked" : ", not linked"}`}
+      accessibilityLabel={soon ? `${partner.name}, coming soon` : partner.name}
       accessibilityHint={soon ? "Opens the marketplace" : retailerSiteHint(partner.id)}
-      accessibilityState={{ selected: linked }}
       className="w-[23%] items-center mb-3 active:opacity-80"
       style={style}
     >
       <View
         className="w-full aspect-square rounded-2xl bg-white items-center justify-center p-1.5"
-        style={{ borderWidth: linked ? 2 : 1, borderColor: linked ? colors.success : `${partner.accent}55`, opacity: soon ? 0.55 : 1 }}
+        style={{ borderWidth: 1, borderColor: `${partner.accent}55`, opacity: soon ? 0.55 : 1 }}
       >
         <RetailMark partner={partner} />
-        {linked ? (
-          <View className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-success items-center justify-center">
-            <Ionicons name="checkmark" size={12} color="#FFFFFF" />
-          </View>
-        ) : null}
       </View>
       <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit style={{ marginTop: space[1], textAlign: "center" }}>
         {soon ? "Soon" : retailTileLabel(partner)}
@@ -74,8 +65,8 @@ export function RetailLogoTile({
 /**
  * The original web app's "Link Your Retail Accounts" card, for Home.
  * A live tile opens that retailer's website. A coming-soon store opens the
- * marketplace tab, where it is listed under Coming soon. Linking itself lives
- * on the See all screen.
+ * marketplace tab, where it is listed under Coming soon. No account is linked
+ * yet, so no tile shows a linked mark.
  */
 export function RetailLinkCard({
   onSeeAll,
@@ -86,9 +77,6 @@ export function RetailLinkCard({
   onOpenStore: (id: string) => void;
   onOpenMarketplace: () => void;
 }) {
-  const linked = useRetail((s) => s.linked);
-  const count = HOME_PARTNERS.filter((p) => linked[p.id]).length;
-
   return (
     <Card>
       <SectionHeader
@@ -108,7 +96,6 @@ export function RetailLinkCard({
           <RetailLogoTile
             key={p.id}
             partner={p}
-            linked={!!linked[p.id]}
             onPress={() => (p.available ? onOpenStore(p.id) : onOpenMarketplace())}
             style={{ marginRight: i % 4 === 3 ? 0 : "2.66%" }}
           />
@@ -116,7 +103,7 @@ export function RetailLinkCard({
       </View>
 
       <Text variant="caption" className="text-ink-muted">
-        {count === 0 ? "Tap a store to shop it." : `${count} account${count === 1 ? "" : "s"} linked. Tap a store to shop it.`}
+        Tap a store to shop it.
       </Text>
     </Card>
   );

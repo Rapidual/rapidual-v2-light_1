@@ -64,20 +64,22 @@ jest.mock("@/store/booking", () => {
     lng: -117.8,
     verifiedSource: "mapbox_search",
   };
+  // Relative, so the slot never falls into the past and starts failing CI.
+  const dateISO = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const useBooking = create((set: (partial: Record<string, unknown>) => void, get: () => { bagCount: number | null }) => ({
     load: "idle",
     addresses: [address],
     addressId: address.id,
-    dateISO: "2026-12-20",
+    dateISO,
     windowId: "am-8",
     bagCount: null as number | null,
     bagsMatchLast: false,
-    days: [{ isoDate: "2026-12-20", full: false }],
+    days: [{ isoDate: dateISO, full: false }],
     slots: [{
-      serviceDate: "2026-12-20",
+      serviceDate: dateISO,
       windowLabel: "8–11 AM",
-      startsAt: "2026-12-20T16:00:00.000Z",
-      endsAt: "2026-12-20T19:00:00.000Z",
+      startsAt: `${dateISO}T16:00:00.000Z`,
+      endsAt: `${dateISO}T19:00:00.000Z`,
       routeId: "oc-irvine-north",
       routeName: "OC · Irvine North",
       scheduleSource: "route" as const,

@@ -69,7 +69,6 @@ export default function RootLayout() {
           }}
         >
           <Stack.Screen name="onboarding" options={{ animation: "slide_from_right" }} />
-          <Stack.Screen name="wardrobe" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="schedule" options={{ animation: "slide_from_bottom" }} />
           <Stack.Screen name="address/search" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="address/confirm" options={{ animation: "slide_from_right" }} />
@@ -91,7 +90,6 @@ export default function RootLayout() {
           <Stack.Screen name="report/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           <Stack.Screen name="legal" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="delete-account" options={{ animation: "slide_from_right", gestureEnabled: true }} />
-          <Stack.Screen name="chat" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="rate/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           </Stack>
           </BottomSheetModalProvider>

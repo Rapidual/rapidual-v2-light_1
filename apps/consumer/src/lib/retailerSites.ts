@@ -1,7 +1,7 @@
 import { Linking } from "react-native";
 
 /**
- * Live retailers leave the app. The in-app catalog is sample data and is not shown.
+ * Live retailers leave the app. Nothing is sold in the app from a sample catalog.
  */
 export const RETAILER_SITES: Record<string, string> = {
   walmart: "https://www.walmart.com",

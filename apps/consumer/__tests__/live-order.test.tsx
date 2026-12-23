@@ -1,6 +1,6 @@
 import { render, fireEvent, waitFor } from "@testing-library/react-native";
 import { progressSteps, remainingText, stepTimesFromBags, type LiveOrder } from "@/lib/liveOrder";
-import type { ActivityItem } from "@/mock/activity";
+import type { ActivityItem } from "@/data/activityTypes";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
@@ -74,12 +74,12 @@ describe("Live order card on Activity", () => {
     expect(view.getByText("12 min away")).toBeOnTheScreen();
   });
 
-  it("Track, Chat and Bag tags open their screens", async () => {
+  it("Track, Report and Bag tags open their screens", async () => {
     mockFetchLiveOrder.mockResolvedValue(null);
     const view = await render(<LiveOrderCard item={item} />);
     await fireEvent.press(view.getByText("Track"));
-    await fireEvent.press(view.getByText("Chat"));
+    await fireEvent.press(view.getByText("Report"));
     await fireEvent.press(view.getByText("Bag tags"));
-    expect(mockPush.mock.calls.map((c) => c[0])).toEqual([`/track?id=${ID}`, "/chat", `/bag-tags/${ID}`]);
+    expect(mockPush.mock.calls.map((c) => c[0])).toEqual([`/track?id=${ID}`, `/report/${ID}`, `/bag-tags/${ID}`]);
   });
 });

@@ -93,16 +93,8 @@ export interface CartChargeLine {
   productId: string; retailerId: string; name: string; qty: number; unitPriceCents: number;
 }
 
-export async function presentCartPayment(items: CartChargeLine[]): Promise<PayResult & { retailOrderId?: string }> {
-  let retailOrderId: string | undefined;
-  try {
-    const { data, error } = await supabase.functions.invoke("stripe-charge-cart", { body: { items } });
-    if (!error) retailOrderId = (data as { retailOrderId?: string })?.retailOrderId;
-  } catch {
-    // no backend yet
-  }
-  await new Promise((r) => setTimeout(r, 400));
-  return { ok: true, message: "Checkout simulated (needs a dev build + Stripe).", retailOrderId };
+export async function presentCartPayment(_items: CartChargeLine[]): Promise<PayResult & { retailOrderId?: string }> {
+  return { ok: false, message: "Checkout needs the Rapidual app. Nothing was charged." };
 }
 
 export async function presentTipPayment(orderId: string, tipCents: number): Promise<PayResult> {

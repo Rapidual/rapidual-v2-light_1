@@ -49,6 +49,7 @@ export function SafetySection({
   order: { id: string; stage: OrderStage; bags: number; driverName?: string | null } | null;
 }) {
   const router = useRouter();
+  const phone = SUPPORT_PHONE;
 
   const share = () => {
     if (!order) return;
@@ -79,24 +80,20 @@ export function SafetySection({
         disabled={!order}
       />
       <Row
-        icon="headset"
-        title="Support Team"
-        subtitle="Message us about any order"
-        cta="Chat"
-        onPress={() => router.push("/chat")}
+        icon="alert-circle"
+        title="Report a Problem"
+        subtitle={order ? "Tell us what went wrong with this order" : "Open a past order to report a problem"}
+        cta="Report"
+        onPress={() => order && router.push(`/report/${order.id}`)}
+        disabled={!order}
       />
 
       <View className="mt-2 pt-3 border-t border-navy-600/60">
         <Text variant="label" className="mb-1">Emergency Information</Text>
         <Row icon="call" title="Emergency" subtitle="911" cta="Call 911" tone="danger" onPress={() => void Linking.openURL("tel:911")} />
-        <Row
-          icon="call-outline"
-          title="Rapidual Support"
-          subtitle={SUPPORT_PHONE ?? "Support number coming soon"}
-          cta="Call"
-          onPress={() => SUPPORT_PHONE && void Linking.openURL(telUrl(SUPPORT_PHONE))}
-          disabled={!SUPPORT_PHONE}
-        />
+        {phone ? (
+          <Row icon="call-outline" title="Rapidual Support" subtitle={phone} cta="Call" onPress={() => void Linking.openURL(telUrl(phone))} />
+        ) : null}
       </View>
 
       <View className="mt-2 pt-3 border-t border-navy-600/60">

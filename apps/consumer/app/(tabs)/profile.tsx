@@ -10,10 +10,8 @@ import { signOut } from "@/lib/auth";
 import { useAddressDraft } from "@/store/addressDraft";
 
 const ROWS: { icon: keyof typeof Ionicons.glyphMap; label: string; href?: Href }[] = [
-  { icon: "star", label: "Rapid Points & Rewards", href: "/rewards" },
-  { icon: "gift", label: "Refer friends & earn", href: "/refer" },
-  { icon: "chatbubbles", label: "Chat support", href: "/chat" },
-  { icon: "repeat", label: "Standing pickup", href: "/recurring" },
+  { icon: "star", label: "Rapid Points", href: "/rewards" },
+  { icon: "repeat", label: "Usual pickup day", href: "/recurring" },
   { icon: "time", label: "Order history", href: "/(tabs)/activity" },
   { icon: "card", label: "Payment methods", href: "/payment-methods" },
   { icon: "notifications", label: "Notifications", href: "/notifications" },
@@ -48,10 +46,12 @@ export default function Profile() {
           <Text variant="heading">{name}</Text>
           <Text variant="caption" className="mt-0.5">{user?.email}</Text>
         </View>
-        <View className="items-end">
-          <Text variant="heading" className="text-primary">{points.toLocaleString()}</Text>
-          <Text variant="caption">points</Text>
-        </View>
+        {points === null ? null : (
+          <View className="items-end">
+            <Text variant="heading" className="text-primary">{points.toLocaleString()}</Text>
+            <Text variant="caption">points</Text>
+          </View>
+        )}
       </Card>
 
       <Pressable onPress={() => router.push("/impact")} accessibilityRole="button" accessibilityLabel="Your impact" testID="account-impact" className="active:opacity-80">

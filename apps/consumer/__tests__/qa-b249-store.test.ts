@@ -8,11 +8,11 @@ import { useWallet } from "@/store/wallet";
 import { useLiveHydration } from "@/lib/hydrate";
 import { SAMPLE_CARDS } from "../test-fixtures/sample-cards";
 
-jest.mock("@/store/loyalty", () => ({ useLoyalty: { getState: () => ({ hydrate: jest.fn() }) } }));
-jest.mock("@/store/activity", () => ({ useActivity: { getState: () => ({ hydrate: jest.fn() }) } }));
-jest.mock("@/store/recurring", () => ({ useRecurring: { getState: () => ({ hydrate: jest.fn() }) } }));
-jest.mock("@/store/notifications", () => ({ useNotifications: { getState: () => ({ hydrate: jest.fn() }) } }));
-jest.mock("@/store/impact", () => ({ useImpact: { getState: () => ({ hydrate: jest.fn() }) } }));
+jest.mock("@/store/loyalty", () => ({ useLoyalty: { getState: () => ({ hydrate: jest.fn(), reset: jest.fn() }) } }));
+jest.mock("@/store/activity", () => ({ useActivity: { getState: () => ({ hydrate: jest.fn(), reset: jest.fn() }) } }));
+jest.mock("@/store/recurring", () => ({ useRecurring: { getState: () => ({ hydrate: jest.fn(), reset: jest.fn() }) } }));
+jest.mock("@/store/notifications", () => ({ useNotifications: { getState: () => ({ hydrate: jest.fn(), reset: jest.fn() }) } }));
+jest.mock("@/store/impact", () => ({ useImpact: { getState: () => ({ hydrate: jest.fn(), reset: jest.fn() }) } }));
 
 const invoke = supabase.functions.invoke as unknown as jest.Mock;
 const onAuth = supabase.auth.onAuthStateChange as unknown as jest.Mock;

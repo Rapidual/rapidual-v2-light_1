@@ -1,7 +1,7 @@
 /**
  * Live data layer. Every read returns `null` when the backend isn't reachable
- * or the user isn't signed in — callers fall back to their local/mock state,
- * so the app is fully usable with zero configuration and fully real with it.
+ * or the user isn't signed in. Null means "unknown": callers show a loading or
+ * error state for it. Nothing falls back to sample data.
  */
 import { supabase } from "@/lib/supabase";
 import { isLive, currentUserId } from "@/lib/live";
@@ -14,8 +14,8 @@ import {
   type UnpaidCharge,
   type UnpaidChargeRow,
 } from "@/data/unpaidCharge";
-import type { ActivityItem, ActivityStatus } from "@/mock/activity";
-import { RETAIL_PARTNERS } from "@/mock/retail-partners";
+import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
+import { retailerName } from "@/data/retailers";
 import type { OrderStage } from "@rapidual/shared";
 import { stepTimesFromBags, type BagEventRow, type LiveOrder } from "@/lib/liveOrder";
 
@@ -27,12 +27,6 @@ export async function fetchPoints(): Promise<number | null> {
   const { data, error } = await supabase.from("loyalty_ledger").select("delta");
   if (error || !data) return null;
   return data.reduce((s, r) => s + (r.delta as number), 0);
-}
-
-export async function recordPoints(delta: number, reason: string): Promise<void> {
-  const uid = await currentUserId();
-  if (!uid || !(await isLive())) return;
-  await supabase.from("loyalty_ledger").insert({ user_id: uid, delta, reason });
 }
 
 // ── Activity (laundry orders + retail orders → one feed) ──
@@ -57,7 +51,8 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
     supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty, product_id, retailer_id)")
       .order("created_at", { ascending: false }).limit(30),
   ]);
-  if (laundry.error && retail.error) return null;
+  // One failed half would silently hide orders, so either failure is a failure.
+  if (laundry.error || retail.error) return null;
 
   const items: ActivityItem[] = [];
   for (const o of laundry.data ?? []) {
@@ -82,13 +77,13 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
   }
   for (const r of retail.data ?? []) {
     const st = r.status as string;
-    const status: ActivityStatus = st === "delivered" ? "completed" : st === "out_for_delivery" ? "in_progress" : "upcoming";
+    const status: ActivityStatus = st === "delivered" || st === "canceled" ? "completed" : st === "out_for_delivery" ? "in_progress" : "upcoming";
     const rows = (r.retail_order_items as { qty: number; product_id: string; retailer_id: string }[] | null) ?? [];
     const count = rows.reduce((s, i) => s + i.qty, 0);
     const stores = [...new Set(rows.map((i) => i.retailer_id))];
     items.push({
       id: r.id as string, kind: "retail",
-      title: stores.length === 1 ? (RETAIL_PARTNERS.find((p) => p.id === stores[0])?.name ?? "Marketplace order") : "Marketplace order",
+      title: stores.length === 1 ? (retailerName(stores[0] ?? "") ?? "Marketplace order") : "Marketplace order",
       subtitle: `${count} item${count === 1 ? "" : "s"} · ${st.replace(/_/g, " ")}`,
       date: fmtDate(r.created_at as string),
       amount: (r.subtotal_cents as number) / 100,
@@ -124,16 +119,11 @@ export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
   };
 }
 
-export async function rescheduleOrder(id: string, isoDate: string): Promise<boolean> {
-  if (!(await isLive())) return false;
-  const { error } = await supabase.from("orders").update({ scheduled_for: isoDate }).eq("id", id);
-  return !error;
-}
-
 export async function cancelOrder(id: string): Promise<boolean> {
   if (!(await isLive())) return false;
-  const { error } = await supabase.from("orders").delete().eq("id", id).eq("stage", "scheduled");
-  return !error;
+  // RLS and the stage filter can match nothing without an error, so ask for the row back.
+  const { data, error } = await supabase.from("orders").delete().eq("id", id).eq("stage", "scheduled").select("id");
+  return !error && Array.isArray(data) && data.length === 1;
 }
 
 // ── Laundry order creation (wizard) ────────────────────────
@@ -167,10 +157,12 @@ export async function submitRating(orderId: string, r: { driver: number; timelin
   return !error;
 }
 
-export async function submitClaim(orderId: string | null, issue: string, details: string, photoPath: string | null): Promise<void> {
+/** True only when the report is stored. */
+export async function submitClaim(orderId: string | null, issue: string, details: string, photoPath: string | null): Promise<boolean> {
   const uid = await currentUserId();
-  if (!uid || !(await isLive())) return;
-  await supabase.from("claims").insert({ order_id: orderId, user_id: uid, issue, details: details || null, photo_path: photoPath });
+  if (!uid || !(await isLive())) return false;
+  const { error } = await supabase.from("claims").insert({ order_id: orderId, user_id: uid, issue, details: details || null, photo_path: photoPath });
+  return !error;
 }
 
 // ── Standing pickup ─────────────────────────────────────────
@@ -226,7 +218,7 @@ export async function fetchPickupHistory(): Promise<{ weekday: number; bags: num
   if (!(await isLive())) return null;
   const { data, error } = await supabase.from("orders").select("scheduled_for, bag_count")
     .order("scheduled_for", { ascending: false }).limit(24);
-  if (error || !data || data.length === 0) return null;
+  if (error || !data) return null;
   return data.map((o) => ({ weekday: new Date(o.scheduled_for as string).getDay(), bags: o.bag_count as number }));
 }
 

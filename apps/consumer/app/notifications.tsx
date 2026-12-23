@@ -5,11 +5,13 @@ import { Screen, Text, Card } from "@rapidual/ui";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { useNotifications } from "@/store/notifications";
+import { LoadState } from "@/components/LoadState";
 import { disablePushFromUser, enablePushFromUser, readPushStatus, type PushStatus } from "@/lib/push";
 
 export default function Notifications() {
   const router = useRouter();
-  const { items, markAllRead } = useNotifications();
+  const { items, markAllRead, status: inbox, live, hydrate } = useNotifications();
+  useEffect(() => { void hydrate(); }, [hydrate]);
   const [status, setStatus] = useState<PushStatus>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
 
@@ -109,7 +111,9 @@ export default function Notifications() {
       {busy ? <Text variant="caption" className="mt-3" testID="notifications-push-busy">Saving this device…</Text> : null}
 
       <View className="mt-4">
-        {items.length === 0 ? (
+        {!live ? (
+          <LoadState status={inbox === "error" ? "error" : "loading"} what="your notifications" testID="notifications" onRetry={() => void hydrate()} />
+        ) : items.length === 0 ? (
           <Card className="items-center py-10" testID="notifications-empty">
             <Ionicons name="notifications-off-outline" size={32} color={colors.inkFaint} />
             <Text variant="caption" className="mt-3">No notifications yet</Text>
