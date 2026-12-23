@@ -210,7 +210,6 @@ select is(
   'a raw auth delete leaves bucket files for a later Storage API cleanup'
 );
 
-select todo('deleting a driver cascades route_day_distances and erases measured miles', 1);
 select is(
   (select count(*)::int from public.route_day_distances where service_date = '2026-10-12'),
   1,

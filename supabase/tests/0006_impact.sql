@@ -141,7 +141,11 @@ select is(
 );
 
 delete from public.route_day_distances;
-select is((public.impact_for_user('11111111-1111-4111-8111-111111111111')->>'miles_saved')::numeric, 0::numeric, 'a missing distance row is 0 miles');
+select is(
+  jsonb_typeof(public.impact_for_user('11111111-1111-4111-8111-111111111111')->'miles_saved'),
+  'null',
+  'a missing distance row is not measured'
+);
 select is((public.impact_for_user('11111111-1111-4111-8111-111111111111')->>'dual_days_pending_distance')::int, 1, 'a missing distance row leaves 1 day pending');
 
 insert into public.route_day_distances (
