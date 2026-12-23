@@ -8,11 +8,27 @@ import { useImpact } from "@/store/impact";
 
 const EPA_URL = "https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle";
 
-function milesCopy(snapshot: ImpactSnapshot): string | null {
-  const parts: string[] = [];
-  if (snapshot.milesSaved != null) parts.push(`${snapshot.milesSaved} mi saved`);
-  if (snapshot.co2Kg != null) parts.push(`${snapshot.co2Kg} kg CO₂`);
-  return parts.length > 0 ? parts.join(" · ") : null;
+const amount = (value: number, unit: string) => `${value.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${unit}`;
+
+/**
+ * Miles and CO₂ are shown only when a route was measured. The server answers 0
+ * when there is nothing to measure yet, and that is not a result.
+ */
+export function milesCard(s: ImpactSnapshot): { title: string; body: string; measured: boolean } {
+  if (!s.depotConfigured) {
+    return { title: "Miles saved: coming soon", body: "We'll measure your real routes and show the miles and CO₂ here. No estimates until then.", measured: false };
+  }
+  if (s.dualDays === 0) {
+    return { title: "Miles saved", body: "Shows up after a route that carries your laundry and a store order together.", measured: false };
+  }
+  if (s.milesSaved === null) {
+    return { title: "Miles saved: measuring", body: "Routes are measured overnight. Check back tomorrow.", measured: false };
+  }
+  if (s.milesSaved <= 0) {
+    return { title: "No miles saved yet", body: "So far, one combined route has been as long as two separate ones.", measured: true };
+  }
+  const co2 = s.co2Kg !== null && s.co2Kg > 0 ? `${amount(s.co2Kg, "kg")} of CO₂ not driven. ` : "";
+  return { title: `${amount(s.milesSaved, "miles")} saved`, body: `${co2}Measured from your real routes.`, measured: true };
 }
 
 export default function Impact() {
@@ -47,6 +63,7 @@ export default function Impact() {
 }
 
 function ImpactNumbers({ snapshot }: { snapshot: ImpactSnapshot }) {
+  const miles = milesCard(snapshot);
   return (
     <View>
       <Card elevated className="items-center py-6">
@@ -72,12 +89,13 @@ function ImpactNumbers({ snapshot }: { snapshot: ImpactSnapshot }) {
         </Card>
       </View>
 
-      {milesCopy(snapshot) ? (
-        <Card className="mt-3 flex-row items-start">
-          <Ionicons name="navigate" size={20} color={colors.primary} />
-          <Text variant="caption" className="ml-3 flex-1 leading-5">{milesCopy(snapshot)}</Text>
-        </Card>
-      ) : null}
+      <Card className="mt-3 flex-row items-start" testID="impact-miles">
+        <Ionicons name="navigate" size={20} color={miles.measured ? colors.primary : colors.inkMuted} />
+        <View className="ml-3 flex-1">
+          <Text variant="heading" className="text-base">{miles.title}</Text>
+          <Text variant="caption" className="mt-1 leading-5">{miles.body}</Text>
+        </View>
+      </Card>
     </View>
   );
 }
