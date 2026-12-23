@@ -6,12 +6,10 @@ import {
   type CustodyPhoto,
   type DriverLocationPayload,
   type Order,
-  type OrderStage,
 } from "@rapidual/shared";
+import { watchOrder, type OrderChange } from "@/lib/orderChannel";
 import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Tracks an order from the driver location broadcast and order stage changes.
@@ -57,27 +55,15 @@ export function useTrackedOrder(initial: Order) {
     };
   }, [order.routeId]);
 
-  // Order stage. A private channel does not receive postgres_changes once
-  // public access is off, so the database publishes a private broadcast
-  // (stage, updated_at, bag_count only). Table RLS still gates direct reads.
-  // Subscribe refetches once, and a join error resubscribes once, so a
-  // broadcast that landed before the join does not stick on the screen.
+  // Order stage. The broadcast carries stage, updated_at and bag_count only.
+  // Joining reads the row once, so a change that landed before the join still shows.
   useEffect(() => {
-    if (!UUID.test(order.id)) return;
     let cancelled = false;
-    let channel: RealtimeChannel | null = null;
-    let retries = 0;
-    const apply = (next: { stage?: OrderStage; updated_at?: string; bag_count?: number }) => {
+    const apply = (next: OrderChange) => {
       const stage = next.stage;
       const updatedAt = next.updated_at;
-      if (!stage || !updatedAt) return;
-      const bagCount = next.bag_count;
-      setOrder((o) => ({
-        ...o,
-        stage,
-        updatedAt,
-        bagCount: typeof bagCount === "number" ? bagCount : o.bagCount,
-      }));
+      if (cancelled || !stage || !updatedAt) return;
+      setOrder((o) => ({ ...o, stage, updatedAt, bagCount: typeof next.bag_count === "number" ? next.bag_count : o.bagCount }));
     };
     const refetch = async () => {
       try {
@@ -86,46 +72,18 @@ export function useTrackedOrder(initial: Order) {
           .select("stage, updated_at, bag_count")
           .eq("id", order.id)
           .maybeSingle();
-        if (cancelled || error || !data) return;
-        const row = data as { stage?: OrderStage; updated_at?: string; bag_count?: number };
-        apply(row);
+        if (!error && data) apply(data as OrderChange);
       } catch {
         // The broadcast is the live path. A failed read leaves the last stage.
       }
     };
-    const listen = () => {
-      channel = supabase
-        .channel(`order-${order.id}`, { config: { private: true } })
-        .on("broadcast", { event: "UPDATE" }, ({ payload }) => {
-          apply(payload as { stage?: OrderStage; updated_at?: string; bag_count?: number });
-        })
-        .subscribe((status) => {
-          if (cancelled) return;
-          if (status === "SUBSCRIBED") {
-            void refetch();
-            return;
-          }
-          if ((status === "CHANNEL_ERROR" || status === "TIMED_OUT") && retries < 1) {
-            retries += 1;
-            const failed = channel;
-            channel = null;
-            if (failed) void supabase.removeChannel(failed);
-            listen();
-          }
-        });
-    };
-    void (async () => {
-      await authorizeRealtime();
-      if (cancelled) return;
-      listen();
-      if (cancelled && channel) {
-        void supabase.removeChannel(channel);
-        channel = null;
-      }
-    })();
+    const stop = watchOrder(order.id, (change) => {
+      if (change) apply(change);
+      else void refetch();
+    });
     return () => {
       cancelled = true;
-      if (channel) void supabase.removeChannel(channel);
+      stop();
     };
   }, [order.id]);
 

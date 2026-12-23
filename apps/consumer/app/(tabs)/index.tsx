@@ -28,6 +28,9 @@ import { SectionHeader } from "@/components/home/SectionHeader";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 import { ChargeAttention } from "@/components/PaymentNeeded";
 import { useChargeAttention } from "@/hooks/useChargeAttention";
+import { useCountedCharge } from "@/hooks/useCountedCharge";
+import { CountedChargeCard } from "@/components/CountedChargeCard";
+import { useSeenCharges } from "@/store/seenCharges";
 import { HomeMap } from "@/components/home/HomeMap";
 
 /** Service categories — the DoorDash-style icon row. */
@@ -121,6 +124,10 @@ export default function Home() {
     return () => { live = false; };
   }, []);
   const attention = useChargeAttention();
+  const counted = useCountedCharge(undefined, inFlight?.kind === "laundry" ? inFlight.id : undefined);
+  const seenCharges = useSeenCharges((s) => s.ids);
+  const markSeen = useSeenCharges((s) => s.markSeen);
+  const newCharge = counted && !seenCharges.includes(counted.orderId) ? counted : null;
   const attentionVisible = attention.load !== "ready" || Boolean(attention.charge || attention.toast || attention.notice);
   const addressLabel = homeAddress.status === "ready"
     ? homeAddress.label
@@ -235,6 +242,19 @@ export default function Home() {
           </View>
         ) : null}
 
+        {newCharge ? (
+          <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
+            <CountedChargeCard
+              charge={newCharge}
+              onReceipt={() => {
+                markSeen(newCharge.orderId);
+                router.push(`/receipt/${newCharge.orderId}`);
+              }}
+              onDismiss={() => markSeen(newCharge.orderId)}
+            />
+          </View>
+        ) : null}
+
         <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
           <QuickOrderCard
             bags={bags}
@@ -287,7 +307,7 @@ export default function Home() {
         {/* ── In-flight order banner ── */}
         {inFlight ? (
           <Pressable
-            onPress={() => router.push(inFlight.kind === "laundry" ? "/track" : "/activity")}
+            onPress={() => router.push(inFlight.kind === "laundry" ? `/track?id=${inFlight.id}` : "/activity")}
             accessibilityRole="button"
             accessibilityLabel={`${inFlight.title} is on the way`}
             className="active:opacity-90"
