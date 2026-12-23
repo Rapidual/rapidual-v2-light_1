@@ -3,7 +3,10 @@ import { progressSteps, remainingText, stepTimesFromBags, type LiveOrder } from 
 import type { ActivityItem } from "@/data/activityTypes";
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush, back: jest.fn() }),
+  useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]),
+}));
 const mockFetchLiveOrder = jest.fn();
 jest.mock("@/data/repo", () => ({
   ...jest.requireActual("@/data/repo"),

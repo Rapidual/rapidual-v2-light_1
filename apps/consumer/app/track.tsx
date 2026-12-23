@@ -15,6 +15,8 @@ import { fetchTrackedOrder } from "@/lib/orders";
 import { ChargeAttention } from "@/components/PaymentNeeded";
 import { countedChargeStatus } from "@/data/unpaidCharge";
 import { useChargeAttention } from "@/hooks/useChargeAttention";
+import { useCountedCharge } from "@/hooks/useCountedCharge";
+import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useBagTags } from "@/hooks/useBagTags";
 
 const ACTIVE = ["driver_enroute_pickup", "driver_enroute_delivery"];
@@ -70,6 +72,7 @@ function TrackBody({ order: initial }: { order: Order }) {
     }
   };
 
+  const counted = useCountedCharge(order.id);
   const enRoute = ACTIVE.includes(order.stage);
 
   return (
@@ -94,6 +97,12 @@ function TrackBody({ order: initial }: { order: Order }) {
           </View>
           <Badge label={`${order.bagCount} bags`} tone="navy" />
         </View>
+
+        {counted ? (
+          <View className="mb-4">
+            <CountedChargeCard charge={counted} onReceipt={() => router.push(`/receipt/${order.id}`)} />
+          </View>
+        ) : null}
 
         {driver && destination ? (
           <TrackMap path={path} driver={driver} destination={destination} height={220} />

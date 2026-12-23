@@ -8,10 +8,10 @@ import type { OrderStage } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
 import type { ActivityItem } from "@/data/activityTypes";
 import { fetchLiveOrder } from "@/data/repo";
-import { supabase } from "@/lib/supabase";
+import { countedChargeTitle } from "@/data/countedCharge";
+import { useCountedCharge } from "@/hooks/useCountedCharge";
+import { watchOrder } from "@/lib/orderChannel";
 import { progressSteps, remainingText, timeOf, type LiveOrder } from "@/lib/liveOrder";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Before the record loads (or with no backend), show what the Activity feed already knows. */
 function fromItem(item: ActivityItem): LiveOrder {
@@ -62,17 +62,18 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
 
   // Stage changes from WashHQ and the driver arrive as they happen.
   useEffect(() => {
-    if (!UUID.test(item.id)) return;
-    const channel = supabase
-      .channel(`activity-live-${item.id}`)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${item.id}` }, () => {
-        void fetchLiveOrder(item.id).then((o) => o && setOrder(o));
-      })
-      .subscribe();
+    let cancelled = false;
+    const stop = watchOrder(item.id, () => {
+      void fetchLiveOrder(item.id).then((o) => {
+        if (o && !cancelled) setOrder(o);
+      });
+    });
     return () => {
-      supabase.removeChannel(channel);
+      cancelled = true;
+      stop();
     };
   }, [item.id]);
+  const counted = useCountedCharge(item.id);
 
   const remaining = remainingText(order.stage, order.driver);
   const steps = progressSteps(order.stage, order.stepTimes);
@@ -118,6 +119,19 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
               Driver: {order.driver.name}{order.driver.vehicle ? ` · ${order.driver.vehicle}` : ""}
             </Text>
           </View>
+        ) : null}
+        {counted ? (
+          <Pressable
+            onPress={() => router.push(`/receipt/${order.id}`)}
+            accessibilityRole="button"
+            accessibilityLabel={`${countedChargeTitle(counted)}. View receipt`}
+            testID="live-counted-charge"
+            className="flex-row items-center active:opacity-70"
+          >
+            <Ionicons name="receipt-outline" size={14} color={colors.inkMuted} />
+            <Text variant="caption" className="ml-1.5 flex-1">{countedChargeTitle(counted)}</Text>
+            <Ionicons name="chevron-forward" size={14} color={colors.inkMuted} />
+          </Pressable>
         ) : null}
       </View>
 
