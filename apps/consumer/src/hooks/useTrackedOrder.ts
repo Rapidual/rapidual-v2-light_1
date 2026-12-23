@@ -1,99 +1,82 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import {
-  driverChannel,
-  DRIVER_LOCATION_EVENT,
-  type CustodyPhoto,
-  type DriverLocationPayload,
-  type Order,
-} from "@rapidual/shared";
-import { watchOrder, type OrderChange } from "@/lib/orderChannel";
+import { driverChannel, DRIVER_LOCATION_EVENT, type DriverLocationPayload } from "@rapidual/shared";
+import { LOCATION_FRESH_MS, readDriverLocation } from "@rapidual/utils";
+import { fetchTrack, isEnRoute, type TrackedOrder } from "@/data/track";
+import { watchOrder } from "@/lib/orderChannel";
 import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 
-/**
- * Tracks an order from the driver location broadcast and order stage changes.
- * There is no client-side route polyline, and a driver position only comes from the driver.
- */
-export function useTrackedOrder(initial: Order) {
-  const [order, setOrder] = useState<Order>(initial);
-  useEffect(() => {
-    setOrder(initial);
-  }, [initial]);
-  const [live, setLive] = useState<DriverLocationPayload | null>(null);
-  const path = useMemo(() => [] as { lat: number; lng: number }[], []);
+export type TrackState = { status: "loading" | "missing" | "error"; order: null } | { status: "ready"; order: TrackedOrder };
 
-  // Live driver location on the private route channel. A denied or timed-out
-  // join leaves `live` null, so the screen says there is no live location. Do not retry
-  // in a loop; the effect runs again only when the route changes.
+/**
+ * One order, read again on every change the server broadcasts, plus the
+ * driver's live position while they are on the way. A position comes only from
+ * the driver's GPS, and stops being live after two minutes without a new one.
+ */
+export function useTrackedOrder(id: string) {
+  const [state, setState] = useState<TrackState>({ status: "loading", order: null });
+  const [live, setLive] = useState<DriverLocationPayload | null>(null);
+  const turn = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const mine = ++turn.current;
+    const read = await fetchTrack(id);
+    if (mine !== turn.current) return;
+    setState((now) => {
+      if (read.status === "ready") return { status: "ready", order: read.order };
+      // A failed refresh keeps the order already on screen.
+      if (read.status === "error" && now.status === "ready") return now;
+      return { status: read.status, order: null };
+    });
+  }, [id]);
+
   useEffect(() => {
-    if (!order.routeId) return;
+    setState({ status: "loading", order: null });
+    void refresh();
+    const stop = watchOrder(id, () => { void refresh(); });
+    return () => {
+      turn.current += 1;
+      stop();
+    };
+  }, [id, refresh]);
+
+  const routeId = state.order?.routeId ?? "";
+  const follow = Boolean(routeId) && state.order !== null && isEnRoute(state.order.stage);
+
+  // A denied or timed-out join leaves `live` null, so the screen says there is
+  // no live location. It does not retry in a loop.
+  useEffect(() => {
+    if (!follow) return;
     let cancelled = false;
-    let ch: RealtimeChannel | null = null;
+    let channel: RealtimeChannel | null = null;
     let logged = false;
+    let stale: ReturnType<typeof setTimeout> | null = null;
     void (async () => {
       await authorizeRealtime();
       if (cancelled) return;
-      ch = supabase
-        .channel(driverChannel(order.routeId), { config: { private: true, broadcast: { self: false } } })
+      channel = supabase
+        .channel(driverChannel(routeId), { config: { private: true, broadcast: { self: false } } })
         .on("broadcast", { event: DRIVER_LOCATION_EVENT }, ({ payload }) => {
-          setLive(payload as DriverLocationPayload);
-        })
-        .subscribe((status) => {
-          if (logged || (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT")) return;
-          logged = true;
-          console.warn("Route location channel closed; no live location to show.");
+          const fix = readDriverLocation(payload);
+          if (!fix || cancelled) return;
+          setLive(fix);
+          if (stale) clearTimeout(stale);
+          stale = setTimeout(() => setLive(null), LOCATION_FRESH_MS);
         });
-      if (cancelled) {
-        void supabase.removeChannel(ch);
-        ch = null;
-      }
+      channel.subscribe((status) => {
+        if (logged || (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT")) return;
+        logged = true;
+        console.warn("Route location channel closed; no live location to show.");
+      });
     })();
     return () => {
       cancelled = true;
-      if (ch) void supabase.removeChannel(ch);
+      setLive(null);
+      if (stale) clearTimeout(stale);
+      if (channel) void supabase.removeChannel(channel);
     };
-  }, [order.routeId]);
+  }, [follow, routeId]);
 
-  // Order stage. The broadcast carries stage, updated_at and bag_count only.
-  // Joining reads the row once, so a change that landed before the join still shows.
-  useEffect(() => {
-    let cancelled = false;
-    const apply = (next: OrderChange) => {
-      const stage = next.stage;
-      const updatedAt = next.updated_at;
-      if (cancelled || !stage || !updatedAt) return;
-      setOrder((o) => ({ ...o, stage, updatedAt, bagCount: typeof next.bag_count === "number" ? next.bag_count : o.bagCount }));
-    };
-    const refetch = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("orders")
-          .select("stage, updated_at, bag_count")
-          .eq("id", order.id)
-          .maybeSingle();
-        if (!error && data) apply(data as OrderChange);
-      } catch {
-        // The broadcast is the live path. A failed read leaves the last stage.
-      }
-    };
-    const stop = watchOrder(order.id, (change) => {
-      if (change) apply(change);
-      else void refetch();
-    });
-    return () => {
-      cancelled = true;
-      stop();
-    };
-  }, [order.id]);
-
-  const driver = live ? { lat: live.lat, lng: live.lng } : null;
-  const destination = driver;
-  const etaMinutes = live ? live.etaMinutes : 0;
-  const isLive = driver !== null;
-
-  const addPhoto = (photo: CustodyPhoto) =>
-    setOrder((o) => ({ ...o, photos: [...o.photos, photo] }));
-
-  return { order, path, driver, destination, etaMinutes, isLive, addPhoto };
+  return { ...state, live: follow ? live : null, refresh };
 }

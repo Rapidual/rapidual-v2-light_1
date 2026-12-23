@@ -54,9 +54,11 @@ export function stepTimesFromBags(
 
 export type StepState = "done" | "current" | "todo";
 
+/** No bag scan means "folding", so it can only be claimed while an order is marked with it. */
 export function progressSteps(stage: OrderStage, stepTimes: Partial<Record<OrderStage, string>> = {}) {
-  const at = ORDER_STAGE_ORDER.indexOf(stage);
-  return ORDER_STAGE_ORDER.map((s, i) => ({
+  const order = ORDER_STAGE_ORDER.filter((s) => s !== "folding" || stage === "folding");
+  const at = order.indexOf(stage);
+  return order.map((s, i) => ({
     stage: s,
     label: s === "scheduled" ? "Order placed" : stageLabel(s),
     state: (i < at ? "done" : i === at ? "current" : "todo") as StepState,
@@ -75,3 +77,10 @@ export function remainingText(stage: OrderStage, driver: LiveOrderDriver | null)
 
 export const timeOf = (iso: string) =>
   new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** The time alone today, with the day before that. */
+export const whenOf = (iso: string, now = new Date()) => {
+  const at = new Date(iso);
+  if (at.toDateString() === now.toDateString()) return timeOf(iso);
+  return `${at.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}, ${timeOf(iso)}`;
+};
