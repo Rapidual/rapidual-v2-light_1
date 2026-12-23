@@ -9,7 +9,7 @@
 | `stripe-charge-tip` | consumer rating | Off-session charge on the saved card. One tip per delivered, paid order. `tip_cents` is written from the PaymentIntent that succeeded. |
 | `stripe-payment-methods` | consumer wallet | List, save, detach, or default a card. |
 | `stripe-webhook` | Stripe | Signature-verified, then claims `event.id` in `stripe_events` before any order write. A duplicate processed id is a no-op. A handler failure releases the claim so Stripe can retry. Endpoint: `https://<ref>.supabase.co/functions/v1/stripe-webhook`. Marks laundry/cart paid, or records a tip, only when the PaymentIntent matches the row. Also saves a laundry card on `setup_intent.succeeded`. |
-| `send-push` | status trigger / ops | Push + inbox. Requires the `PUSH_FN_SECRET` function secret, sent as `x-push-secret`. A title and body, or an event name, is enough. A `dedupeKey` claims `push_dispatches` so a retry does not send twice. During quiet hours the inbox row is written and only the device push waits until 7 AM PT. `DeviceNotRegistered` tokens are pruned, and the expo-router path goes in `data.url`. A missing APNs key is a no-op. |
+| `send-push` | status trigger / ops | Push + inbox. Verifies `x-push-signature` with the Vault secret read through `public.push_dispatch_secret()` (0017). A title and body, or an event name, is enough. A `dedupeKey` claims `push_dispatches` so a retry does not send twice. During quiet hours the inbox row is written and only the device push waits until 7 AM PT. `DeviceNotRegistered` tokens are pruned, and the expo-router path goes in `data.url`. A missing APNs key is a no-op. |
 | `delete-account` | consumer profile | Refuses while an order is active (`We'll finish returning your bags first`). Otherwise deletes the Stripe customer, revokes Sign in with Apple when a token is stored, deletes personal data and custody photos, anonymizes order and tax rows, then deletes the auth user. |
 | `stripe-charge-bag` | nothing | Retired. Returns 410. Do not charge from a client bag count. |
 
@@ -25,18 +25,20 @@ The bag count happens at WashHQ after the route runs, and a pickup can be schedu
 supabase secrets set STRIPE_SECRET_KEY=sk_test_...
 supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
-supabase secrets set PUSH_FN_SECRET=...     # required. send-push rejects calls without it.
+# send-push verifies x-push-signature with the Vault secret read through public.push_dispatch_secret() (0017).
 supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
-Schema changes are not applied by `functions deploy`. `supabase db push` needs a direct Postgres connection. If that port is blocked, run the migration files in order through the Management API SQL endpoint instead.
+Schema changes are not applied by `functions deploy`. Hosted schema changes go through `scripts/apply_migs.py`, which records a sha256 for each file from 0013 on. `supabase db push`, the SQL editor, and the Management API SQL endpoint skip that record. See the hosted apply runbook in `docs/BACKEND.md`.
 
 Stripe's webhook endpoint is `https://<ref>.supabase.co/functions/v1/stripe-webhook` (events: `payment_intent.succeeded`, `setup_intent.succeeded`). The older `*.functions.supabase.co` host is not the one this project uses.
 
 There are no Stripe Price IDs to create. Laundry amounts are computed in code. Marketplace amounts come from `retail_products`.
 
 ## Deploy
+
+Deploy from a commit that contains the migrations already applied to the target. `send-push` has its own order: Vault secret, then 0017, then this function, inside 5 minutes (`docs/BACKEND.md`, "Before 0017"). Leave it out of a deploy that happens before 0017.
 
 ```bash
 supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
@@ -46,7 +48,7 @@ supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-re
 
 Verified locally without uploading: `deno bundle --import-map supabase/functions/deno.json` (the flag the CLI adds) bundled `stripe-webhook`, `stripe-retry-laundry`, `stripe-record-bag-count`, `stripe-charge-tip`, and `delete-account` with `node_modules` absent. `supabase functions deploy` itself stops first on this machine because there is no access token, and `functions serve` stops because Docker is not running. Neither was given credentials.
 
-`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, `stripe-record-bag-count`, and `stripe-retry-laundry`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user, or `x-retry-secret`). `send-push` does not run until `PUSH_FN_SECRET` is set.
+`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, `stripe-record-bag-count`, and `stripe-retry-laundry`. Those functions authenticate themselves (Stripe signature, `x-push-signature` checked against the Vault secret from `public.push_dispatch_secret()` (0017), `x-washhq-secret` or an `is_washhq` user, or `x-retry-secret`). `send-push` does not run until that Vault secret exists and 0017 is applied.
 
 ## WashHQ bag count
 

@@ -58,18 +58,20 @@ Fill `apps/consumer/.env` (driver needs the Mapbox + Supabase values too):
 ```bash
 supabase login
 supabase link --project-ref <YOUR_PROJECT_REF>   # ref is in your project URL
-supabase db push   # applies migrations 0001 through 0006 (impact factors + null WashHQ depot)
+# DATABASE_URL is the direct connection string. The applier never prints it.
+python3 scripts/apply_migs.py --mode apply --check-only   # lists what would run
+python3 scripts/apply_migs.py --fail-on-warning           # one transaction per file, records sha256
 # optional starter data (demo OC route geometry — no plans, no fake utilization):
 psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQL editor
 ```
 
-`supabase db push` needs a direct Postgres connection (the database host and password from Project Settings → Database). If that port is blocked, run the migration SQL through the Management API SQL endpoint instead, in order from `0001` through `0006`.
+Do not use `supabase db push`, the SQL editor, or the Management API SQL endpoint for a file numbered 0013 or higher. They do not write the sha256 row, so `python3 scripts/apply_migs.py --mode verify` then reports that version. The applier needs a direct Postgres connection (host and password from Project Settings → Database). If that port is blocked, run it from a network that allows it. On an existing project, follow the hosted apply runbook in `docs/BACKEND.md`.
 
 **Build 7, before the driver binary is cut:** Apply hosted migrations 0013, 0014, 0015, 0020 before cutting build 7. Otherwise old 33.73,-117.87 stop rows broadcast as real pins.
 
 `0006_impact.sql` inserts the WashHQ depot with null coordinates. Set `lat` and `lng` only after the real address is confirmed. Miles saved stay empty until then.
 
-`db push` creates `profiles` (auto-populated on signup via trigger), `routes`,
+The migrations create `profiles` (auto-populated on signup via trigger), `routes`,
 `orders`, the retail catalog (`retail_products`), RLS policies, and the payment
 columns. Migration `0004_charge_after_count.sql` is required before laundry
 charges or marketplace checkout will price correctly. Migration
@@ -104,8 +106,7 @@ keys and the WashHQ secret. There are **no** subscription Price IDs to create.
 supabase secrets set \
   STRIPE_SECRET_KEY=sk_test_xxx \
   STRIPE_WEBHOOK_SECRET=whsec_xxx \
-  WASHHQ_FN_SECRET=choose-a-long-random-string \
-  PUSH_FN_SECRET=choose-another-long-random-string
+  WASHHQ_FN_SECRET=choose-a-long-random-string
 
 for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account; do
   supabase functions deploy $f
@@ -122,7 +123,7 @@ What each one does:
 | `stripe-charge-tip` | Driver tip. |
 | `stripe-payment-methods` | Saved cards. |
 | `stripe-webhook` | Marks an order paid only when the event matches that order. |
-| `send-push`, `delete-account` | Push and account deletion. `send-push` refuses every call until the `PUSH_FN_SECRET` function secret is set. |
+| `send-push`, `delete-account` | Push and account deletion. From 0017 on, `send-push` checks `x-push-signature` against the Vault secret `push_dispatch_secret` and refuses every call until that secret exists. Deploy it only in the order in `docs/BACKEND.md`, "Before 0017". |
 
 `stripe-charge-bag` is retired (it returns 410). `stripe-subscribe` and `stripe-portal` are not deployed.
 
@@ -163,11 +164,11 @@ Marketplace prices live in `retail_products`. Change them there; the app's catal
 - Driver, WashHQ, and admin flags are set in step 2b. `is_driver` alone does not reveal every order.
 - Remote push needs APNs/FCM credentials in the Expo project (`eas credentials`). Until that key exists, the apps stay quiet: token registration is a no-op and `send-push` does not drop the device row. Do not commit the key.
 - Tokens are saved after sign-in (and refreshed with the session), and removed on sign-out. The permission prompt is not shown before sign-in.
-- `send-push` requires the `PUSH_FN_SECRET` function secret from step 3. Status changes call it only after this row exists (same secret, not committed):
+- Status changes call `send-push` only after this row exists. Before 0017 the function compares `secret` with the `PUSH_FN_SECRET` function secret. From 0017 on, the database signs each call with the Vault secret `push_dispatch_secret` (created in `docs/BACKEND.md`, "Before 0017") and `PUSH_FN_SECRET` is not read. The column is `not null`, so keep a random value in it:
 
 ```sql
 insert into private.push_dispatch (id, function_url, secret)
-values (1, 'https://<project-ref>.supabase.co/functions/v1/send-push', '<PUSH_FN_SECRET>')
+values (1, 'https://<project-ref>.supabase.co/functions/v1/send-push', '<random value>')
 on conflict (id) do update
   set function_url = excluded.function_url, secret = excluded.secret, updated_at = now();
 ```
