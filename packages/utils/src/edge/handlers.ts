@@ -439,7 +439,7 @@ export interface DeleteAccountDeps {
   stripeCustomerId?: string | null;
   markDeletionPending?: (userId: string) => Promise<MarkDeletionPendingResult>;
   listPaymentIntentStatuses?: (customerId: string) => Promise<string[]>;
-  deleteStripeCustomer?: (customerId: string) => Promise<void>;
+  deleteStripeCustomer?: (customerId: string) => Promise<void | "already_gone" | "error">;
   photos?: StoredPhoto[];
   removePhotos?: (files: StoredPhoto[]) => Promise<void>;
   anonymize?: (userId: string) => Promise<string | null>;

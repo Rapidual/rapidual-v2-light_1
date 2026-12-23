@@ -92,7 +92,7 @@ export async function webhookDelivery(
   eventId: string,
   eventType: string,
   gate: StripeEventGate,
-  handle: () => Promise<HandlerResult>,
+  handle: (lease: string) => Promise<HandlerResult>,
 ): Promise<IdempotentDelivery> {
   try {
     return await deliverStripeEvent(eventId, eventType, gate, handle);
@@ -131,7 +131,7 @@ export async function deliverStripeEvent(
   eventId: string,
   eventType: string,
   gate: StripeEventGate,
-  handle: () => Promise<HandlerResult>,
+  handle: (lease: string) => Promise<HandlerResult>,
 ): Promise<IdempotentDelivery> {
   const claim = await gate.claim(eventId, eventType);
   if (claim.outcome === "duplicate") {
@@ -142,7 +142,7 @@ export async function deliverStripeEvent(
   }
 
   try {
-    const result = await handle();
+    const result = await handle(claim.lease);
     if (!result.ok && result.retry) {
       await gate.release(eventId, claim.lease);
       return { httpStatus: 500, applied: false, duplicate: false };

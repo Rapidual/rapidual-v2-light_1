@@ -22,6 +22,7 @@ end $$;
 -- raise_if_unacknowledged_backend_errors. 0016 and 0017 depend on the table
 -- and the writer. This rollback only removes the mismatch-specific objects.
 drop function if exists public.requeue_stripe_event(text, text);
+drop function if exists public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text, uuid);
 drop function if exists public.record_stripe_mismatch(text, text, text, text, text, text, integer, integer, integer, text, text);
 drop function if exists public.complete_stripe_event(text, uuid, text);
 

@@ -4,7 +4,7 @@
 -- The transaction rolls back, so later tests still see 0013.
 
 begin;
-select plan(7);
+select plan(8);
 
 \ir 0013_rollback_body.sqlinc
 
@@ -14,6 +14,11 @@ select hasnt_function(
   'public', 'record_stripe_mismatch',
   array['text', 'text', 'text', 'text', 'text', 'text', 'integer', 'integer', 'integer', 'text', 'text'],
   'record_stripe_mismatch is gone'
+);
+select hasnt_function(
+  'public', 'record_stripe_mismatch',
+  array['text', 'text', 'text', 'text', 'text', 'text', 'integer', 'integer', 'integer', 'text', 'text', 'uuid'],
+  'the leased record_stripe_mismatch is gone'
 );
 select hasnt_function('public', 'requeue_stripe_event', array['text', 'text'], 'requeue_stripe_event is gone');
 select ok(
