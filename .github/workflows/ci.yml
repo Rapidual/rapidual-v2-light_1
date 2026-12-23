@@ -114,6 +114,10 @@ jobs:
         run: diff -u supabase/rollbacks/0037_lock_profile_role_columns.sql supabase/tests/0037_rollback_body.sqlinc
       - name: 0040 rollback copy matches
         run: diff -u supabase/rollbacks/0040_revoke_profiles_destructive_grants.sql supabase/tests/0040_rollback_body.sqlinc
+      - name: 0041 copies match
+        run: |
+          diff -u supabase/rollbacks/0041_public_view_guard.sql supabase/tests/0041_rollback_body.sqlinc
+          diff -u supabase/migrations/0041_public_view_guard.sql supabase/tests/0041_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
