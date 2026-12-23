@@ -27,6 +27,11 @@ export function useLiveHydration(): void {
   useEffect(() => {
     void pullStores().catch(() => undefined);
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        useWallet.getState().reset();
+        return;
+      }
+      if (event === "SIGNED_IN") useWallet.getState().reset();
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") void pullStores().catch(() => undefined);
     });
     return () => sub.subscription.unsubscribe();

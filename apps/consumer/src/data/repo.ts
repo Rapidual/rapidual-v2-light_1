@@ -349,7 +349,7 @@ export async function loadUnpaidCharge(orderId?: string): Promise<UnpaidChargeLo
     const methodId = row.stripe_payment_method_id;
     if (typeof methodId !== "string") return { status: "empty" };
     const cards = await listSavedCards();
-    const card = cards?.find((item) => item.id === methodId) ?? null;
+    const card = cards?.ok ? cards.cards.find((item) => item.id === methodId) ?? null : null;
     const charge = mapUnpaidChargeRow(
       row,
       card ? { brand: card.brand, last4: card.last4 } : null,
@@ -394,7 +394,7 @@ export async function readHeldOrder(orderId: string): Promise<HeldOrderRead> {
     if (paymentStatus === "payment_needed") {
       const methodId = row.stripe_payment_method_id;
       const cards = typeof methodId === "string" ? await listSavedCards() : null;
-      const card = cards?.find((item) => item.id === methodId) ?? null;
+      const card = cards?.ok ? cards.cards.find((item) => item.id === methodId) ?? null : null;
       const charge = mapUnpaidChargeRow(
         { ...row, payment_status: "payment_needed" },
         card ? { brand: card.brand, last4: card.last4 } : null,
