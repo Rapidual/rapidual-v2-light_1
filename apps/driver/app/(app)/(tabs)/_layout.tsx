@@ -10,6 +10,7 @@ const TABS: Record<TabName, { title: string; icon: ComponentProps<typeof Ionicon
   earnings: { title: "Earnings", icon: "wallet" },
   washhq: { title: "Intake", icon: "qr-code" },
   dispatch: { title: "Assign", icon: "people" },
+  reports: { title: "Reports", icon: "flag" },
   account: { title: "Account", icon: "person" },
 };
 

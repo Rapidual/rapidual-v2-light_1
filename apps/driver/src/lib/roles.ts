@@ -1,6 +1,6 @@
 export interface Roles { driver: boolean; washhq: boolean; admin: boolean }
 
-export type TabName = "manifest" | "earnings" | "washhq" | "dispatch" | "account";
+export type TabName = "manifest" | "earnings" | "washhq" | "dispatch" | "reports" | "account";
 export type HomeHref = "/(app)/manifest" | "/(app)/washhq" | "/(app)/dispatch";
 
 /** Which role opens each screen. Admin staff can also run intake. */
@@ -11,6 +11,7 @@ const NEEDS: Record<string, (r: Roles) => boolean> = {
   stops: (r) => r.driver,
   washhq: (r) => r.washhq || r.admin,
   dispatch: (r) => r.admin,
+  reports: (r) => r.admin,
 };
 
 export const hasRole = (r: Roles) => r.driver || r.washhq || r.admin;
@@ -22,7 +23,7 @@ export function homeFor(r: Roles): HomeHref {
 
 /** Tabs in order. A driver never sees dispatch, and WashHQ never sees earnings. */
 export function tabsFor(r: Roles): TabName[] {
-  const all: TabName[] = ["manifest", "earnings", "washhq", "dispatch", "account"];
+  const all: TabName[] = ["manifest", "earnings", "washhq", "dispatch", "reports", "account"];
   return all.filter((name) => NEEDS[name]?.(r) ?? true);
 }
 

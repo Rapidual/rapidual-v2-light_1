@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { View, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { REPORT_ISSUE_LABEL, type ReportIssue } from "@rapidual/shared";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
@@ -9,17 +10,17 @@ import { submitClaim } from "@/data/repo";
 import { SupportCall } from "@/components/SupportCall";
 
 const ISSUES = [
-  { k: "missing", label: "Missing item", icon: "help-buoy" },
-  { k: "damage", label: "Damaged item", icon: "alert-circle" },
-  { k: "redo", label: "Needs a redo", icon: "refresh" },
-  { k: "late", label: "Late delivery", icon: "time" },
-  { k: "other", label: "Something else", icon: "ellipsis-horizontal" },
-] as const;
+  { k: "missing", icon: "help-buoy" },
+  { k: "damage", icon: "alert-circle" },
+  { k: "redo", icon: "refresh" },
+  { k: "late", icon: "time" },
+  { k: "other", icon: "ellipsis-horizontal" },
+] as const satisfies readonly { k: ReportIssue; icon: keyof typeof Ionicons.glyphMap }[];
 
 export default function Report() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [issue, setIssue] = useState<string | null>(null);
+  const [issue, setIssue] = useState<ReportIssue | null>(null);
   const [details, setDetails] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -57,8 +58,9 @@ export default function Report() {
         <View className="flex-1 items-center justify-center px-8">
           <View className="w-20 h-20 rounded-full bg-success/15 items-center justify-center"><Ionicons name="checkmark-circle" size={56} color={colors.success} /></View>
           <Text variant="title" className="mt-4 text-center">Report sent</Text>
-          <Text variant="label" className="mt-1 text-center">We saved your report for order #{String(id).slice(-4).toUpperCase()}.</Text>
+          <Text variant="label" className="mt-1 text-center">Your report on order #{String(id).slice(-4).toUpperCase()} went to our team.</Text>
           <Button title="Done" className="mt-6" onPress={() => router.back()} />
+          <SupportCall lead="Can't wait?" testID="report-sent-call" />
         </View>
       </Screen>
     );
@@ -68,16 +70,19 @@ export default function Report() {
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
         <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
-        <Text variant="title">Report a problem</Text>
+        <View>
+          <Text variant="title">Report a problem</Text>
+          <Text variant="caption">Order #{String(id).slice(-4).toUpperCase()}</Text>
+        </View>
       </View>
 
       <Text variant="label" className="mb-2">What went wrong?</Text>
       <View className="gap-2.5">
         {ISSUES.map((o) => (
-          <Pressable key={o.k} onPress={() => setIssue(o.k)}>
+          <Pressable key={o.k} onPress={() => setIssue(o.k)} accessibilityRole="radio" accessibilityState={{ selected: issue === o.k }} accessibilityLabel={REPORT_ISSUE_LABEL[o.k]} testID={`report-issue-${o.k}`}>
             <Card className={`flex-row items-center ${issue === o.k ? "border-primary" : ""}`}>
-              <Ionicons name={o.icon as keyof typeof Ionicons.glyphMap} size={20} color={issue === o.k ? colors.orange : colors.inkMuted} />
-              <Text variant="body" className="flex-1 ml-3 text-sm">{o.label}</Text>
+              <Ionicons name={o.icon} size={20} color={issue === o.k ? colors.orange : colors.inkMuted} />
+              <Text variant="body" className="flex-1 ml-3 text-sm">{REPORT_ISSUE_LABEL[o.k]}</Text>
               {issue === o.k ? <Ionicons name="checkmark-circle" size={20} color={colors.orange} /> : null}
             </Card>
           </Pressable>
@@ -92,6 +97,9 @@ export default function Report() {
           placeholder="Tell us what happened…"
           placeholderTextColor={colors.inkFaint}
           multiline
+          maxLength={2000}
+          accessibilityLabel="Details, optional"
+          testID="report-details"
           style={{ color: colors.ink, fontSize: 15, minHeight: 70, textAlignVertical: "top" }}
         />
       </Card>

@@ -95,11 +95,14 @@ describe("each role sees its own job", () => {
     expect([homeFor(DRIVER), homeFor(WASH), homeFor(ADMIN)]).toEqual(["/(app)/manifest", "/(app)/washhq", "/(app)/dispatch"]);
     expect(tabsFor(DRIVER)).toEqual(["manifest", "earnings", "account"]);
     expect(tabsFor(WASH)).toEqual(["washhq", "account"]);
-    expect(tabsFor(ADMIN)).toEqual(["washhq", "dispatch", "account"]);
+    expect(tabsFor(ADMIN)).toEqual(["washhq", "dispatch", "reports", "account"]);
   });
 
   it("turns away an address outside the role", () => {
     expect(mayOpen(["(app)", "(tabs)", "dispatch"], DRIVER)).toBe(false);
+    expect(mayOpen(["(app)", "(tabs)", "reports"], DRIVER)).toBe(false);
+    expect(mayOpen(["(app)", "(tabs)", "reports"], WASH)).toBe(false);
+    expect(mayOpen(["(app)", "(tabs)", "reports"], ADMIN)).toBe(true);
     expect(mayOpen(["(app)", "washhq", "[orderId]"], DRIVER)).toBe(false);
     expect(mayOpen(["(app)", "stop", "[id]"], WASH)).toBe(false);
     expect(mayOpen(["(app)", "delete-account"], NONE)).toBe(true);
