@@ -1,7 +1,7 @@
 -- pgTAP for migration 0071. Local database only.
 
 begin;
-select plan(10);
+select plan(11);
 
 select is(
   (select (value ->> 'enabled') from public.app_settings where key = 'routing_insertion'),
