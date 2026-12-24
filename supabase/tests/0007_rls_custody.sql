@@ -7,7 +7,7 @@
 -- The driver should see the address on the assigned stop only.
 
 begin;
-select plan(43);
+select plan(44);
 -- 0045 closes real dates. This file books near today, so it starts with none.
 delete from public.app_settings where key = 'closed_dates';
 
@@ -111,8 +111,9 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', json_build_object('sub', (select d from public.rls_ids), 'role', 'authenticated')::text, true);
 set local role authenticated;
 
-select is((select count(*)::int from public.orders where id = (select a_order from public.rls_ids)), 1, 'assigned driver sees the laundry order');
-select is((select count(*)::int from public.orders where id = (select b_order from public.rls_ids)), 0, 'assigned driver cannot see an unassigned order');
+select is((select count(*)::int from public.orders), 0, 'assigned driver cannot read the orders table (0046)');
+select is((select count(*)::int from public.staff_orders(array[(select a_order from public.rls_ids)])), 1, 'assigned driver sees the laundry order through staff_orders');
+select is((select count(*)::int from public.staff_orders(array[(select b_order from public.rls_ids)])), 0, 'assigned driver cannot see an unassigned order');
 select is((select count(*)::int from public.addresses where id = (select a_home from public.rls_ids)), 1, 'assigned driver sees the address on the stop');
 select is((select count(*)::int from public.addresses where id = (select a_office from public.rls_ids)), 0, 'assigned laundry driver cannot see the customer other address');
 select is((select count(*)::int from public.addresses where id = (select b_addr from public.rls_ids)), 0, 'assigned driver cannot see another customer address');

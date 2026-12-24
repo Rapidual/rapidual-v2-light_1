@@ -41,8 +41,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0043 | #85, service days. |
 | 0044 | #89, problem reports. |
 | 0045 | #92, closed dates. |
+| 0046 | Drivers and WashHQ read orders through `staff_orders()`, never the table. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0046.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0047.
 
 ### Apply mode
 
