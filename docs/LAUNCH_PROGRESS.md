@@ -1,8 +1,8 @@
 # Launch progress report
 
-Updated December 23, 2026, 8 PM Pacific. To resume, say **"Continue from the Launch progress report."**
+Updated December 23, 2026, 8:30 PM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. CI is green on every PR below, except `migration-siblings`, which is advisory.
+**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. CI is green on every PR through #114, except `migration-siblings`, which is advisory. CI on #115 is running.
 
 ## Merge order
 
@@ -15,6 +15,8 @@ Say "merge" and take them in this order. Each one builds on the one before.
 | 3 | **#111** Driver home and tabs | 3cb4432 | Your 8-point and 4-point reviews |
 | 4 | **#112** A way forward everywhere | 6e255b2 | Closed days, broken states, no sample data |
 | 5 | **#113** Say each thing once | a95c0d3 | Clarity and the Orders screen |
+| 6 | **#114** Become a driver | 0d0512f | Apply in the app, review in Admin. Migration 0050. |
+| 7 | **#115** App Store | 676fb9e | Privacy manifest, permission text, support links, review accounts |
 
 #109 lists the older PRs it replaces, so you can close those.
 
@@ -44,21 +46,21 @@ The rest are in each PR. They come from the web build at iPhone sizes. **I have 
 | | Status | What's left |
 |---|---|---|
 | W0. Release branch | Done, #109 | Your "merge" |
-| W1. One app | #110 | Become a driver: the database is built and tested on `claude/become-a-driver`. The screens are next. |
-| W2. Fix before launch | In #109 | Privacy manifest, permission wording, App Review demo account |
+| W1. One app | Done, #110 and #114 | A real background check provider |
+| W2. Fix before launch | Done, #109 and #115 | A check in Xcode, and your three web pages |
 | W3. Design | Started in #111 to #113 | The full design system, dark customer mode, motion, onboarding, the largest text size |
 | W4. On-demand | Design approved, #95 | Phases 1 to 4, behind a flag |
 | W5. Marketplace | Not started | |
 | W6. Driver payouts | Not started | Until then, "Today's earnings" counts tips only, because pay per stop isn't recorded anywhere |
 | W7. Customer completeness | Not started | |
 | W8. Reliability | Not started | |
-| W9. Release engineering | Not started | |
+| W9. Release engineering | Started in #115 | Runbook, store listing, screenshots, Expo 57 |
 
 ## What I need from you
 
 | | Decision | My default |
 |---|---|---|
-| 1 | Publish rapidual.com/privacy, /terms, and /support. **The first two were 404 when I checked today.** App Review will reject the app without them. | None. Only you can. |
+| 1 | Publish rapidual.com/privacy, /terms, and /support. **All three were 404 when I checked today.** App Review will reject the app without them. | None. Only you can. |
 | 2 | Apply migrations through 0049 before December 31, or the Dec 31 Newport Beach pickup won't exist | Follow the steps in #109 |
 | 3 | A Sign in with Apple key, before `delete-account` is deployed | Steps in #102 |
 | 4 | How many drivers you can commit, and which hours | On-demand stays off |
@@ -69,3 +71,7 @@ The rest are in each PR. They come from the web build at iPhone sizes. **I have 
 | 9 | How points work. Nothing awards them today, so they're hidden. | 1 point per $1, 100 points take $1 off |
 | 10 | The real WashHQ address | Miles and CO2 stay "coming soon" |
 | 11 | Resend, for problem-report emails | Reports still show in Admin |
+| 12 | Who runs driver background checks. Until you pick one, Admin records a check done by hand. | Checkr |
+| 13 | Minimum driver age and license history | 21, licensed at least 1 year |
+| 14 | How long to keep a declined applicant's photos. Nothing deletes them yet. | 90 days |
+| 15 | Upgrade to Expo 57 before or after launch. Expo 56 has a known memory problem, and the upgrade needs a real phone to test. | After, unless TestFlight shows trouble |
