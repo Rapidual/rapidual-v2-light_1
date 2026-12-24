@@ -1,6 +1,6 @@
 # On-demand pickup, 24/7: design
 
-Phase 0. Nothing here is built. **Phase 1 starts only when the founder approves this document.**
+**Approved by the founder on December 23, 2026**, with the defaults in section 16 and the bag prices already in the app ($7, $6.50, $6, $5.50 and $5 at 1, 2, 3, 4 and 5 or more). Until driver classification is settled, on-demand stays behind its switch and no real driver gets an offer.
 
 On-demand becomes the main way to use Rapidual: tap "Pick up now", see the price, get matched with a driver, and track them. Scheduled pickup stays as the second option and runs through the same dispatch system.
 
@@ -10,7 +10,7 @@ The Monday to Friday, 8 AM to 6 PM hours now apply to scheduled pickups only. Cl
 
 Five things change the plan. The rest of the document follows from them.
 
-1. **A solo on-demand trip costs more than small orders bring in.** One pickup trip is about 37 minutes and 9.5 miles, or about $19 in driver pay at the rate I recommend. A 2-bag order with a trip each way loses money at every price I tested below a $14.99 fee per trip. The same order makes money when both trips are added to a route the driver is already on. Batching is what makes this work. [Section 11](#11-price-pay-and-what-an-order-earns)
+1. **A solo on-demand trip costs more than small orders bring in.** One pickup trip is about 37 minutes and 9.5 miles, or about $19 in driver pay at the rate I recommend. With the approved $14.99 fee and a free scheduled return, a 1-bag order loses about $6 and a 2-bag order about breaks even, before washing. The same orders make money when the pickup is added to a route the driver is already on. Batching is what makes this work. [Section 11](#11-price-pay-and-what-an-order-earns)
 2. **There is no card hold today.** The current flow saves a card, then charges after WashHQ counts the bags. That was deliberate, because a scheduled pickup can be more than a week out and card holds expire. On-demand needs a new hold step. Scheduled keeps the current flow. [Section 7](#7-payments)
 3. **Pushes are held from 9 PM to 7 AM today.** A customer waiting for a driver at 11 PM would hear nothing until morning. On-demand pushes have to skip quiet hours. [Section 8](#8-push-notifications)
 4. **Driver shifts end at midnight today.** Going online after midnight closes the earlier shift, and hours past midnight aren't counted. Overnight driving needs that changed. [Section 5](#5-data-model-and-migrations)
@@ -164,16 +164,16 @@ sequenceDiagram
 
 ## 5. Data model and migrations
 
-The next free number is `0048`, on top of #92. If #62 is renumbered (B-299), these all move down by two.
+The next free number is `0052`, on top of release 1.0 (#109).
 
 | Migration | Adds | Why |
 | --- | --- | --- |
-| `0048_jobs` | `jobs`, `job_events`, `advance_job()`, the copy to `orders.stage` | The state machine and its audit trail |
-| `0049_driver_presence` | PostGIS, `driver_locations`, `driver_profiles`, `heartbeat()`, shifts that can cross midnight | Knowing who's near, and showing a real name, photo, and vehicle |
-| `0050_dispatch` | `job_offers`, `create_offer()`, `accept_offer()`, `decline_offer()`, `dispatch_tick()` | Offers |
-| `0051_on_demand_config` | `on_demand_areas`, `on_demand_status()`, fee and pay settings | The switch, by ZIP and hour, with no app build |
-| `0052_job_payments` | Hold and difference charges in the existing `payments` ledger | Holds |
-| `0053_dispatch_metrics` | Views and alert checks | Admin board |
+| `0050_jobs` | `jobs`, `job_events`, `advance_job()`, the copy to `orders.stage` | The state machine and its audit trail |
+| `0051_driver_presence` | PostGIS, `driver_locations`, `driver_profiles`, `heartbeat()`, shifts that can cross midnight | Knowing who's near, and showing a real name, photo, and vehicle |
+| `0052_dispatch` | `job_offers`, `create_offer()`, `accept_offer()`, `decline_offer()`, `dispatch_tick()` | Offers |
+| `0053_on_demand_config` | `on_demand_areas`, `on_demand_status()`, fee and pay settings | The switch, by ZIP and hour, with no app build |
+| `0054_job_payments` | Hold and difference charges in the existing `payments` ledger | Holds |
+| `0055_dispatch_metrics` | Views and alert checks | Admin board |
 
 **`jobs`:** `order_id` (one each), `mode` (`on_demand` or `scheduled`), `state`, `return_mode` (`on_demand` or `scheduled`), `return_window`, `handoff` (`in_person` or `leave_at_door`), `instructions`, `quoted_cents`, `client_request_id` (unique for each customer, so a double tap makes one job).
 
@@ -313,17 +313,42 @@ Assumed solo trip: 12 minutes to the customer, 4 at the door, 18 to WashHQ, 3 to
 
 **Driver pay I recommend:** $2.50, plus $0.35 a minute and $0.40 a mile, with an $8 minimum. A solo trip pays **$19.25**. A batched trip pays **$8.00**. Tips are extra and go entirely to the driver.
 
-**What's left after driver pay and card fees, before washing:**
+**What's left after driver pay and card fees, before washing.** Bag prices are the ladder in the app. The on-demand fee is $14.99 a trip.
 
-| Bags | $12 a bag, two solo trips | Today's bag price + $14.99 for each on-demand trip, two solo trips | Today's bag price + $14.99, both trips batched, scheduled return |
-| --- | --- | --- | --- |
-| 1 | −$27.15 | −$2.89 (customer pays $36.98) | $5.05 (pays $21.99) |
-| 2 | −$15.50 | $2.93 ($42.98) | $10.88 ($27.99) |
-| 3 | −$3.84 | $7.79 ($47.98) | $15.73 ($32.99) |
-| 4 | $7.81 | $11.67 ($51.98) | $19.62 ($36.99) |
-| 5 | $19.46 | $14.59 ($54.98) | $22.53 ($39.99) |
+| Bags | Pickup alone, free scheduled return (the default) | Pickup added to a route, free scheduled return | On-demand both ways, both alone | The default, 10 PM to 6 AM |
+| --- | --- | --- | --- | --- |
+| 1 | **−$6.20** (customer pays $21.99) | $5.05 ($21.99) | −$2.89 ($36.98) | −$4.34 ($26.99) |
+| 2 | **−$0.37** ($27.99) | $10.88 ($27.99) | $2.93 ($42.98) | $1.48 ($32.99) |
+| 3 | $4.48 ($32.99) | $15.73 ($32.99) | $7.79 ($47.98) | $6.34 ($37.99) |
+| 4 | $8.37 ($36.99) | $19.62 ($36.99) | $11.67 ($51.98) | $10.22 ($41.99) |
+| 5 | $11.28 ($39.99) | $22.53 ($39.99) | $14.59 ($54.98) | $13.14 ($44.99) |
 
-**What this means.** A flat $12 a bag loses money on a solo round trip until 4 bags. A fee for each trip matches the real cost better. Neither leaves much on 1 or 2 bags unless the trip is batched. So the return should ride a scheduled route by default, and batch rate is the number to watch.
+**Defaults that don't work on their own with these prices:**
+
+1. **Free scheduled return, when the pickup was a trip of its own.** One bag loses $6.20 and two lose $0.37, before you wash anything. Three to five bags leave $1.49 to $2.26 a bag, so they only pay if washing costs less than that.
+2. **$14.99 a trip for one bag.** It would take a fee of $21.38 to break even on a 1-bag pickup alone. For two bags it's $15.38.
+
+**Defaults that hold:** the $5 night fee covers the $3 night bonus. The $6 and $10 cancel fees go to the driver, and cost Rapidual about $0.47 and $0.59 in card fees each time.
+
+**What fixes it without touching the bag prices.** Pick one before customers see on-demand:
+
+- **A 2-bag minimum for on-demand, and offer these jobs to drivers already on a route first.** This is my recommendation. One bag can still be scheduled.
+- Raise the on-demand fee to $21.99.
+- Accept the loss on small orders while it's a few a day, and watch it.
+
+I'm building the minimum as a setting, set to 1 bag, which is the approved rule. Changing it takes one line and no app release.
+
+**Batching decides this.** The share of pickups that can be trips of their own before an average order loses money:
+
+| Washing cost for a bag | 1 bag | 2 bags | 3 bags | 4 bags | 5 bags |
+| --- | --- | --- | --- | --- | --- |
+| $1 | 36% | 79% | all | all | all |
+| $2 | 27% | 61% | 87% | all | all |
+| $3 | 18% | 43% | 60% | 68% | 67% |
+
+The three washing costs are examples. I don't have yours.
+
+**Scheduled orders need a different pay rule.** If each stop on a scheduled route also paid the $8 minimum, a scheduled 1-bag order would lose $9.50 and a 2-bag order $3.68, because there's no trip fee. So the per-trip pay above is for on-demand trips only. Scheduled routes need pay by the route or the hour, and that rate is still open.
 
 ## 12. Running costs
 
@@ -352,7 +377,6 @@ For each order I assumed 40 ETA requests, 60 Matrix lookups, about 800 live mess
 | iPhone stops the driver app in the background | Test on real phones in Phase 2 before any customer sees it. Fall back to urgent pushes. |
 | Drivers turn down background location | Explain why first, then ask. Without it, the app must stay open to get offers, and it says so. |
 | Older apps show canceled on-demand orders | Hidden from them. On-demand needs a minimum build. |
-| Three open PR stacks underneath this one | Phase 1 is much safer once #71 and the database PRs are merged |
 
 **Prop 22, in short.** I'm not a lawyer, and this needs one.
 
@@ -379,20 +403,20 @@ For each order I assumed 40 ETA requests, 60 Matrix lookups, about 800 live mess
 
 | Phase | Delivers | Shippable because |
 | --- | --- | --- |
-| 1a. Jobs and presence | `0048`, `0049`. Scheduled orders get jobs too. | Nothing visible changes |
-| 1b. Dispatch and config | `0050`, `0051`, `dispatch-job`, `job-eta` | The switch is off |
-| 1c. Payments | `0052`, holds, cancel, webhook | The switch is off |
+| 1a. Jobs and presence | `0050`, `0051`. Scheduled orders get jobs too. | Nothing visible changes |
+| 1b. Dispatch and config | `0052`, `0053`, `dispatch-job`, `job-eta` | The switch is off |
+| 1c. Payments | `0054`, holds, cancel, webhook | The switch is off |
 | 2. Driver app | Offers, active job, background location, pay | Scheduled jobs use it first |
 | 3. Customer app | Pick up now, matching, tracking, no-driver, return choice | The switch is off |
 | 4. Operations | Live board, alerts, metrics, rollout | Admin only |
 
 Phase 1 is three PRs instead of one, because payments and dispatch need separate reviews.
 
-**Before Phase 1:** merge #71 and the database PRs, in the order listed in #91. I can build on top of them unmerged, but the stack would then be about 15 deep, and every fix underneath has to be carried through all of it.
+**Phase 1 builds on release 1.0 (#109)**, so it merges after that.
 
 ## 16. Questions for the founder
 
-Each has a default. Say "defaults" to take them all.
+Approved with these defaults on December 23, 2026.
 
 1. **Does WashHQ run at night, and on weekends?**
    Default: no to both. Pickups happen any time, washing starts at 7 AM on weekdays, and the promise is **"Ready by 6 PM the next weekday"**. A Friday night pickup is ready Monday. Tighten it after 100 measured orders. This needs a locked night drop at WashHQ.
@@ -405,8 +429,10 @@ Each has a default. Say "defaults" to take them all.
 5. **What does a late cancel cost?**
    Default: free until 2 minutes after a driver accepts, then **$6**. **$10** if the driver waited 5 minutes. All of it goes to the driver.
 
-Three more I need, with no safe default:
+Still open:
 
 6. **How many drivers can you commit, and for which hours?** This sets the launch hours.
 7. **What does it cost to wash one bag?** Without it I can't say whether an order makes money.
 8. **Who is your lawyer for driver classification?** This should be settled before real drivers take real offers.
+9. **On-demand minimum.** One bag loses money when the pickup is its own trip ([section 11](#11-price-pay-and-what-an-order-earns)). I recommend a 2-bag minimum. Built as a setting, and set to 1 bag until you say.
+10. **Pay for scheduled routes.** By the hour or by the route? I recommend by the hour, at or above $20.88, until you know how many stops an hour a driver makes.
