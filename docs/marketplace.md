@@ -10,14 +10,22 @@ A local store shows in Shop only when it's an approved partner with its own cata
 
 | Slice | What it does | Status |
 |---|---|---|
-| 1. Suggest a store | Shoppers ask, Admin sees who is most wanted | This PR |
-| 2. Stores and products | Partner, store, hours, and product tables. Admin approves both. Search that forgives typos. | Next |
+| 1. Suggest a store | Shoppers ask, Admin sees who is most wanted | #117 |
+| 2. Stores and products | Partners, stores, hours, products, approval, search, and a reader for CSV and Shopify files. No screens yet. | #118 |
 | 3. Shopping | Store pages, product pages, "Open now", one cart across stores on the same route | |
 | 4. Checkout | A hold when they order, a charge after the store confirms, refunds for what's missing | |
 | 5. Partner portal | Sign up, hours, CSV upload, orders, and payouts through Stripe Connect in test mode | |
 | 6. Catalog sync | Shopify and Square first, then WooCommerce and Clover. The store signs in and allows it. | Needs developer accounts |
 
 Slices 2 to 5 stay behind a flag until a real partner is approved.
+
+## How a store goes live
+
+1. The owner applies, adds the store and its hours, and uploads a file of products.
+2. Every row is checked. One bad row stops the upload, and the message says which line to fix.
+3. New products wait as drafts until the owner publishes them. Later uploads change prices and stock right away, and keep hidden products hidden.
+4. An admin approves the partner, then the store. A live store that changes its name or address is looked at again.
+5. Shoppers see it once the marketplace is on. Pausing a partner takes its stores and products down at once.
 
 ## Decisions for the founder
 

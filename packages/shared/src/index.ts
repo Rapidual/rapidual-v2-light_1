@@ -278,6 +278,7 @@ export {
 } from "./dates.ts";
 export { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE, SUPPORT_TEL_URL } from "./support.ts";
 export { LEGAL_LINKS, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "./legal.ts";
+export { inBatches, readCatalog, type CatalogFile, type CatalogProblem, type CatalogRow } from "./catalogCsv.ts";
 export { PICKUP_WINDOWS, SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, pickupWindowAt, weekendReturnNote } from "./serviceWeek.ts";
 export {
   countedBagsPush,
