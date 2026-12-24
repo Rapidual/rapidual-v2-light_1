@@ -8,7 +8,9 @@ import {
   nextBagLine,
   PICKUP_WINDOWS,
   priceView,
+  closedDatesLine,
   returnLabel,
+  returnNote,
 } from "../src/components/booking/model";
 
 const irvine: Address = {
@@ -35,9 +37,25 @@ describe("booking price and return date", () => {
   });
 
   it("brings laundry back the next driving day, so Friday comes back Monday", () => {
-    expect(returnLabel("2026-12-10")).toBe("Back Fri, Dec 11");
-    expect(returnLabel("2026-12-11")).toBe("Back Mon, Dec 14");
-    expect(returnLabel("2027-01-01")).toBe("Back Mon, Jan 4");
+    const day = (serviceDate: string) => ({ serviceDate, returnDate: null, returnClosed: null });
+    expect(returnLabel(day("2026-12-10"))).toBe("Back Fri, Dec 11");
+    expect(returnLabel(day("2026-12-11"))).toBe("Back Mon, Dec 14");
+    expect(returnNote(day("2026-12-10"))).toBeNull();
+    expect(returnNote(day("2026-12-11"))).toMatch(/Friday pickups come back Monday/);
+  });
+
+  it("uses the server's return date, and names the closed day it waits for", () => {
+    const eve = { serviceDate: "2026-12-24", returnDate: "2026-12-28", returnClosed: "Christmas Day" };
+    expect(returnLabel(eve)).toBe("Back Mon, Dec 28");
+    expect(returnNote(eve)).toBe("We're closed Christmas Day. This pickup comes back Mon, Dec 28.");
+  });
+
+  it("lists only closed days inside the days on offer", () => {
+    const closed = [{ date: "2026-12-25", name: "Christmas Day" }, { date: "2027-01-01", name: "New Year's Day" }, { date: "2027-07-05", name: "Independence Day" }];
+    expect(closedDatesLine(closed, "2027-01-26", "2026-12-23")).toBe("Closed Christmas Day (Fri, Dec 25) and New Year's Day (Fri, Jan 1).");
+    expect(closedDatesLine(closed, "2027-01-26", "2027-01-02")).toBeNull();
+    expect(closedDatesLine([], "2027-01-26", "2026-12-23")).toBeNull();
+    expect(closedDatesLine(closed, null, "2026-12-23")).toBeNull();
   });
 
   it("offers windows from 8 AM to 6 PM with no gap", () => {

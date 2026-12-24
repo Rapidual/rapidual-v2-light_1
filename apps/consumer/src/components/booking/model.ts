@@ -1,5 +1,5 @@
 import type { Address, Route } from "@rapidual/shared";
-import { isInServiceArea, nextServiceDate } from "@rapidual/shared";
+import { isInServiceArea, nextServiceDate, weekendReturnNote } from "@rapidual/shared";
 import { matchRoutes } from "@rapidual/logistics-engine";
 import { bagSubtotalCents, bagTierCents, currency } from "@rapidual/utils";
 
@@ -29,10 +29,35 @@ export function dateFromISO(isoDate: string): Date {
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
 }
 
+/** What the server said about one pickup day's return. */
+export interface ReturnInfo {
+  serviceDate: string;
+  returnDate: string | null;
+  returnClosed: string | null;
+}
+
+/** The server's return date. The weekday rule covers a server that doesn't send one yet. */
+export function returnDateFor(info: ReturnInfo): string | null {
+  return info.returnDate ?? nextServiceDate(info.serviceDate);
+}
+
 /** Laundry comes back the next driving day. There is no same-day add-on. */
-export function returnLabel(isoDate: string): string | null {
-  const back = nextServiceDate(isoDate);
+export function returnLabel(info: ReturnInfo): string | null {
+  const back = returnDateFor(info);
   return back ? `Back ${dayLabel(back)}` : null;
+}
+
+/** Why it isn't back the next day. A closed day is named. Null when it is back the next day. */
+export function returnNote(info: ReturnInfo): string | null {
+  const back = returnDateFor(info);
+  if (back && info.returnClosed) return `We're closed ${info.returnClosed}. This pickup comes back ${dayLabel(back)}.`;
+  return weekendReturnNote(info.serviceDate);
+}
+
+/** "Closed Christmas Day (Fri, Dec 25)." for closed days a customer would look for in the days on offer. */
+export function closedDatesLine(closed: readonly { date: string; name: string }[], lastOffered: string | null, today = pacificToday()): string | null {
+  const shown = closed.filter((c) => c.date >= today && lastOffered !== null && c.date <= lastOffered);
+  return shown.length > 0 ? `Closed ${shown.map((c) => `${c.name} (${dayLabel(c.date)})`).join(" and ")}.` : null;
 }
 
 export function dayLabel(isoDate: string): string {

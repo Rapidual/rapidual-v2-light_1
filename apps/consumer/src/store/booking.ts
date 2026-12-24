@@ -4,7 +4,7 @@ import { fetchAddresses } from "@/lib/addresses";
 import { listSavedCards, type StripeCard } from "@/lib/payments";
 import { slotStatus } from "@rapidual/logistics-engine";
 import { cancelOrder, committedBagsFor, fetchLastBagCount } from "@/data/repo";
-import { fetchPickupSlots, type PickupSlot } from "@/lib/pickupDays";
+import { fetchClosedDates, fetchPickupSlots, type ClosedDate, type PickupSlot } from "@/lib/pickupDays";
 import {
   canBookAddress,
   futureServiceDates,
@@ -30,6 +30,7 @@ interface BookingState {
   days: DayOption[];
   /** Windows the server returned. The sheet cannot offer a time that is not here. */
   slots: PickupSlot[];
+  closedDates: ClosedDate[];
   card: StripeCard | null;
   cardLoad: CardLoad;
   step: BookingStep;
@@ -56,6 +57,7 @@ export const useBooking = create<BookingState>((set, get) => ({
   bagsMatchLast: false,
   days: [],
   slots: [],
+  closedDates: [],
   card: null,
   cardLoad: "idle",
   step: "review",
@@ -86,10 +88,11 @@ export const useBooking = create<BookingState>((set, get) => ({
   setPendingOrderId: (pendingOrderId) => set({ pendingOrderId }),
   refresh: async () => {
     set({ load: "loading", cardLoad: "loading" });
-    const [addresses, lastBags, savedCards] = await Promise.all([
+    const [addresses, lastBags, savedCards, closedDates] = await Promise.all([
       fetchAddresses(),
       fetchLastBagCount(),
       listSavedCards(),
+      fetchClosedDates(),
     ]);
     const cardLoad: CardLoad = savedCards.ok ? "ready" : "error";
     const cards = savedCards.ok ? savedCards.cards : [];
@@ -142,6 +145,7 @@ export const useBooking = create<BookingState>((set, get) => ({
       bagsMatchLast: bagCount != null && bagCount === lastBags,
       days,
       slots,
+      closedDates,
       card,
       cardLoad,
     });
