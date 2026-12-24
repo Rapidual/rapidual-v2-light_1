@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react-native";
 import { ThemeProvider } from "@rapidual/ui";
+import { useBooking } from "@/store/booking";
 import { BookingFlow } from "../src/components/booking/BookingFlow";
 import { nextBagLine, priceView } from "../src/components/booking/model";
 
@@ -98,5 +99,36 @@ describe("booking quote", () => {
     expect(view.queryByText(/rush/i)).toBeNull();
     expect(view.queryByText(/same-day fee/i)).toBeNull();
     expect(view.getByTestId("wizard-confirm")).toBeOnTheScreen();
+  });
+});
+
+describe("driving days at checkout", () => {
+  const open = async (dateISO: string, step: "review" | "window" | "done") => {
+    useBooking.setState({ dateISO, step, days: [{ isoDate: dateISO, full: false }] });
+    return render(
+      <ThemeProvider scheme="light">
+        <BookingFlow onClose={() => undefined} />
+      </ThemeProvider>,
+    );
+  };
+  const FRIDAY = "2027-01-08";
+
+  it.each([
+    ["review", "book-weekend-note"],
+    ["window", "book-window-weekend-note"],
+    ["done", "booked-weekend-note"],
+  ] as const)("says on the %s step that Friday comes back Monday", async (step, id) => {
+    const view = await open(FRIDAY, step);
+    expect(view.getByTestId(id)).toHaveTextContent(/Friday pickups come back Monday/);
+    if (step !== "window") expect(view.getByText("Back Mon, Jan 11")).toBeOnTheScreen();
+  });
+
+  it("says nothing extra on other days, and shows the hours when picking", async () => {
+    const view = await open("2027-01-07", "review");
+    expect(view.queryByTestId("book-weekend-note")).toBeNull();
+    expect(view.getByText("Back Fri, Jan 8")).toBeOnTheScreen();
+    view.unmount();
+    const picking = await open("2027-01-07", "window");
+    expect(picking.getByTestId("book-hours")).toHaveTextContent("Pickups run Monday to Friday, 8 AM to 6 PM.");
   });
 });

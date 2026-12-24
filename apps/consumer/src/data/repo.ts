@@ -16,7 +16,7 @@ import {
 } from "@/data/unpaidCharge";
 import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
 import { retailerName } from "@/data/retailers";
-import type { OrderStage } from "@rapidual/shared";
+import { isServiceWeekday, type OrderStage } from "@rapidual/shared";
 import { stepTimesFromBags, type BagEventRow, type LiveOrder } from "@/lib/liveOrder";
 
 export type { UnpaidCharge, UnpaidChargeKind } from "@/data/unpaidCharge";
@@ -227,7 +227,10 @@ export async function fetchPickupHistory(): Promise<{ weekday: number; bags: num
   const { data, error } = await supabase.from("orders").select("scheduled_for, bag_count")
     .order("scheduled_for", { ascending: false }).limit(24);
   if (error || !data) return null;
-  return data.map((o) => ({ weekday: new Date(o.scheduled_for as string).getDay(), bags: o.bag_count as number }));
+  // A weekend order from before the Monday to Friday week is not a day we can suggest.
+  return data
+    .map((o) => ({ weekday: new Date(o.scheduled_for as string).getDay(), bags: o.bag_count as number }))
+    .filter((o) => isServiceWeekday(o.weekday));
 }
 
 export interface ImpactSnapshot {
