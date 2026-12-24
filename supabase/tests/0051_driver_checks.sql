@@ -65,7 +65,7 @@ update private.driver_checks set claimed_at = now() - interval '3 minutes';
 select is(public.test_claim() ->> 'candidate_id', 'candidate01', 'a retry carries on with the same candidate');
 select public.save_driver_check('a5100000-0000-4000-8000-000000000001', 'candidate01', 'invitation1');
 select is(public.test_check(), 'invited', 'the applicant has a link');
-select is((select body from public.push_dispatches where user_id = 'a5100000-0000-4000-8000-000000000001'), 'Finish your background check with Checkr. It takes about 5 minutes.', 'and is told');
+select is((select body from public.push_dispatches where user_id = 'a5100000-0000-4000-8000-000000000001'), 'Finish your background check with Checkr.', 'and is told');
 select throws_ok($$ select public.test_claim() $$, 'This check has already started', 'it can''t start twice');
 select is(public.find_driver_check('checkr', 'candidate01') ->> 'legal_name', 'Ana Applicant', 'a result finds its person');
 select is(public.find_driver_check('checkr-test', 'candidate01'), null, 'but not a test result');

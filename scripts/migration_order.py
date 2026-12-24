@@ -687,9 +687,9 @@ def self_check() -> None:
     commented = "-- old 0029_backend_info_rows\ncreate   table\nbackend_info (id int);\n"
     dup_apply = _run_apply(
         {
-            "0081_m.sql": "select 81;\n",
-            "0082_backend_info_rows.sql": commented,
-            "0083_backend_info_rows.sql": same_body,
+            "9081_m.sql": "select 9081;\n",
+            "9082_backend_info_rows.sql": commented,
+            "9083_backend_info_rows.sql": same_body,
         },
         "",
         "",
@@ -741,7 +741,7 @@ def self_check() -> None:
         raise SystemExit(f"full set was refused: {accepted.returncode} {accepted.stderr!r} {accepted.stdout[:200]!r}")
     print("full set ok")
     copied = _run_apply(
-        {"0086_a.sql": "select 86;\n", "0087_b.sql": "select 86;\n"},
+        {"9086_a.sql": "select 9086;\n", "9087_b.sql": "select 9086;\n"},
         "",
         "",
     )
