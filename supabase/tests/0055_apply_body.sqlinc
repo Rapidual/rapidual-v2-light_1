@@ -320,6 +320,10 @@ declare
   v public.jobs;
 begin
   select * into v from public.jobs where order_id = old.id for update;
+  -- Deleting the order would skip the cancel fee, which is the driver's. cancel_job() settles it.
+  if v.mode = 'on_demand' and coalesce(auth.role(), '') in ('authenticated', 'anon') then
+    raise exception 'Cancel this from Pick up now' using errcode = 'P0001', hint = 'on_demand';
+  end if;
   if v.id is not null and private.job_move_allowed(v.state, 'canceled', v.mode) then
     perform private.move_job(v.id, 'canceled', private.job_actor(v), auth.uid(), 'order removed');
   end if;
