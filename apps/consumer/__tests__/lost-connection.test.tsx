@@ -1,4 +1,5 @@
 import { act, render } from "@testing-library/react-native";
+import * as Network from "expo-network";
 import { ThemeProvider } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
 import { OfflinePill } from "@/components/OfflinePill";
@@ -82,7 +83,7 @@ it("a list that didn't load tries again by itself when the connection is back", 
 });
 
 it("a phone that can't say is treated as online", async () => {
-  const Network = jest.requireActual<typeof import("expo-network")>("expo-network");
+  const listener = jest.spyOn(Network, "addNetworkStateListener").mockReturnValue({ remove: jest.fn() });
   for (const [state, online] of [[undefined, true], [{}, true], [{ isConnected: true, isInternetReachable: false }, false], [{ isConnected: false }, false], [{ isConnected: true }, true]] as const) {
     useOnline.setState({ online: true });
     const spy = jest.spyOn(Network, "getNetworkStateAsync").mockResolvedValue(state as never);
@@ -92,6 +93,7 @@ it("a phone that can't say is treated as online", async () => {
     await view.unmount();
     spy.mockRestore();
   }
+  listener.mockRestore();
 });
 
 it("says Offline over any screen, and never blocks a tap", async () => {
