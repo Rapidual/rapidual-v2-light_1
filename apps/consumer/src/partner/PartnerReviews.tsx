@@ -5,7 +5,7 @@ import { whenLabel } from "@rapidual/shared";
 import { Badge, Button, Card, EmptyState, Input, Text } from "@rapidual/ui";
 import { showPhone } from "@/lib/driverApplication";
 import { LoadState } from "@/components/LoadState";
-import { fetchPartners, needsReview, reviewPartner, reviewStore, type PartnerReview } from "./admin";
+import { blockProduct, fetchPartners, fetchTakenDown, needsReview, reviewPartner, reviewStore, type PartnerReview, type TakenDown } from "./admin";
 import type { MyStore } from "./data";
 import { Problem } from "./parts";
 
@@ -14,17 +14,29 @@ const STORE: Record<MyStore["status"], string> = { draft: "Not sent yet", submit
 
 /** Admin: who wants to sell with us, and each store they send. */
 export function PartnerReviews() {
-  const [state, setState] = useState<{ status: "loading" | "error" } | { status: "ready"; list: PartnerReview[] }>({ status: "loading" });
+  const [state, setState] = useState<{ status: "loading" | "error" } | { status: "ready"; list: PartnerReview[]; down: TakenDown[] | undefined }>({ status: "loading" });
   const load = useCallback(async () => {
-    const list = await fetchPartners();
-    setState((was) => (list ? { status: "ready", list } : was.status === "ready" ? was : { status: "error" }));
+    const [list, down] = await Promise.all([fetchPartners(), fetchTakenDown()]);
+    setState((was) => (list ? { status: "ready", list, down: down ?? (was.status === "ready" ? was.down : undefined) } : was.status === "ready" ? was : { status: "error" }));
   }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   if (state.status !== "ready") return <LoadState status={state.status} what="stores" onRetry={() => { setState({ status: "loading" }); void load(); }} testID="partners" />;
   // Whoever is waiting on us comes first.
   const list = [...state.list].sort((a, b) => Number(needsReview(b)) - Number(needsReview(a)));
   if (list.length === 0) return <EmptyState testID="partners-none" title="No stores have applied" body="When one does, you'll get a notification." action={{ label: "Check again", onPress: () => void load() }} />;
-  return <View testID="partners-screen">{list.map((p) => <PartnerCard key={p.id} partner={p} onChange={load} />)}</View>;
+  return (
+    <View testID="partners-screen">
+      {list.map((p) => <PartnerCard key={p.id} partner={p} onChange={load} />)}
+      {state.down && state.down.length === 0 ? null : <Text variant="title2" accessibilityRole="header" className="mt-4 mb-3">Taken down</Text>}
+      {state.down ? state.down.map((d) => (
+        <Card key={d.id} className="mb-3" testID={`down-${d.id}`}>
+          <Text variant="headline">{d.name}</Text>
+          <Text variant="footnote" className="mt-0.5">{`${d.storeName}: ${d.reason}`}</Text>
+          <Decide yes="Put it back" onYes={() => blockProduct(d.id, null)} onChange={load} testID="down" />
+        </Card>
+      )) : <LoadState status="error" what="what you took down" onRetry={() => void load()} testID="down" />}
+    </View>
+  );
 }
 
 function PartnerCard({ partner: p, onChange }: { partner: PartnerReview; onChange: () => Promise<void> }) {

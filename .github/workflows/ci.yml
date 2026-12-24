@@ -354,6 +354,10 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0067_store_deliveries.sql supabase/tests/0067_rollback_body.sqlinc
           diff -u supabase/migrations/0067_store_deliveries.sql supabase/tests/0067_apply_body.sqlinc
+      - name: 0068 copies match
+        run: |
+          diff -u supabase/rollbacks/0068_product_photos.sql supabase/tests/0068_rollback_body.sqlinc
+          diff -u supabase/migrations/0068_product_photos.sql supabase/tests/0068_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc

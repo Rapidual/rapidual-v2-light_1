@@ -93,3 +93,25 @@ export async function fetchFits(orderId: string): Promise<Fit[] | undefined> {
     return undefined;
   }
 }
+
+/** Takes a product off sale until the reason is cleared. The store sees why. */
+export async function blockProduct(id: string, reason: string | null): Promise<string | null> {
+  try {
+    const { error } = await supabase.rpc("block_product", { p_product: id, p_reason: reason ?? "" });
+    return error ? "That didn't save. Try again." : null;
+  } catch {
+    return "You're offline. That wasn't saved.";
+  }
+}
+
+export interface TakenDown { id: string; name: string; storeName: string; reason: string }
+/** Admin: every product we've taken off sale. Undefined when it didn't load. */
+export async function fetchTakenDown(): Promise<TakenDown[] | undefined> {
+  try {
+    const { data, error } = await supabase.from("products").select("id, name, blocked_reason, stores(name)").not("blocked_reason", "is", null).order("name").limit(200);
+    if (error) return undefined;
+    return rows(data).flatMap((r) => { const id = text(r.id), store = r.stores; return id ? [{ id, name: text(r.name) ?? "", reason: text(r.blocked_reason) ?? "", storeName: store && typeof store === "object" && "name" in store ? text(store.name) ?? "" : "" }] : []; });
+  } catch {
+    return undefined;
+  }
+}

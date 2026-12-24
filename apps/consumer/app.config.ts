@@ -85,7 +85,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       NSLocationAlwaysAndWhenInUseUsageDescription:
         "While you're online as a Rapidual driver, customers on your route see where you are and when you'll arrive. Sharing stops when you go offline.",
       NSCameraUsageDescription:
-        "Rapidual uses the camera for photos of your bags, a problem you report, or a driver application. Drivers and WashHQ staff also scan bag tags.",
+        "Rapidual uses the camera for photos of your bags, a problem you report, products you sell, or a driver application. Drivers and WashHQ staff also scan bag tags.",
       UIBackgroundModes: ["location"],
       ITSAppUsesNonExemptEncryption: false,
     },
@@ -130,12 +130,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     }],
     "expo-apple-authentication",
     ["expo-image-picker", {
-      photosPermission: "Rapidual attaches the photos you pick to your order, your report, or your driver application.",
+      photosPermission: "Rapidual attaches the photos you pick to your order, your report, your driver application, or a product you sell.",
       cameraPermission: false,
       microphonePermission: false,
     }],
     ["expo-camera", {
-      cameraPermission: "Rapidual uses the camera for photos of your bags, a problem you report, or a driver application. Drivers and WashHQ staff also scan bag tags.",
+      cameraPermission: "Rapidual uses the camera for photos of your bags, a problem you report, products you sell, or a driver application. Drivers and WashHQ staff also scan bag tags.",
       microphonePermission: false,
       recordAudioAndroid: false,
     }],

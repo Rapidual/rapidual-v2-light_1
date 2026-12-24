@@ -224,6 +224,14 @@ Apply 0067 after 0066. A paid order lands on the Assign tab as one stop per stor
 - **The minutes are an estimate** from straight-line distance, not live traffic. "Location unknown" means the driver has no stops today and hasn't shared where they are.
 - **When a delivery goes wrong**, it shows as Problem in Store orders. Call the customer, then send it out again, or refund it and close it.
 
+### Product photos (0068)
+
+Apply 0068 after 0067. It makes a public bucket named `product-photos`. Stores add photos in the app, and only to their own folder. The app takes out where a photo was taken before it goes up.
+
+- Photos are public, since shoppers see them. Nobody can list them.
+- Replacing a photo leaves the old file in the bucket. To delete one, use Storage in the Supabase dashboard.
+- To take down a bad photo, sign in as an admin, open the product in Shop, and tap Take this down. The store sees your reason. Then delete the file.
+
 ### Paying stores (0066)
 
 Off until you change a switch. Sales are recorded either way. Do "Driver payouts" step 1 first, since it's the same Stripe Connect.

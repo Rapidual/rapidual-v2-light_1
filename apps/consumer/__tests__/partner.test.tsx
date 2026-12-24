@@ -25,8 +25,8 @@ jest.mock("@/partner/data", () => ({
 }));
 const mockPick = jest.fn(async (): Promise<unknown> => ({ ok: false, message: null }));
 jest.mock("@/partner/pickFile", () => ({ pickSpreadsheet: () => mockPick() }));
-const mockAdmin = { resolve: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), orders: jest.fn(async (): Promise<unknown> => []), refund: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ cents: 2154 })), list: jest.fn(async (): Promise<unknown> => []), partner: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), store: jest.fn(async (..._a: unknown[]): Promise<string | null> => null) };
-jest.mock("@/partner/admin", () => ({ ...jest.requireActual("@/partner/admin"), fetchPartners: () => mockAdmin.list(), reviewPartner: (...a: unknown[]) => mockAdmin.partner(...a), reviewStore: (...a: unknown[]) => mockAdmin.store(...a), fetchAdminOrders: () => mockAdmin.orders(), refundItems: (...a: unknown[]) => mockAdmin.refund(...a), resolveDelivery: (...a: unknown[]) => mockAdmin.resolve(...a) }));
+const mockAdmin = { down: jest.fn(async (): Promise<unknown> => []), block: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), resolve: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), orders: jest.fn(async (): Promise<unknown> => []), refund: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ cents: 2154 })), list: jest.fn(async (): Promise<unknown> => []), partner: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), store: jest.fn(async (..._a: unknown[]): Promise<string | null> => null) };
+jest.mock("@/partner/admin", () => ({ ...jest.requireActual("@/partner/admin"), fetchPartners: () => mockAdmin.list(), fetchTakenDown: () => mockAdmin.down(), blockProduct: (...a: unknown[]) => mockAdmin.block(...a), reviewPartner: (...a: unknown[]) => mockAdmin.partner(...a), reviewStore: (...a: unknown[]) => mockAdmin.store(...a), fetchAdminOrders: () => mockAdmin.orders(), refundItems: (...a: unknown[]) => mockAdmin.refund(...a), resolveDelivery: (...a: unknown[]) => mockAdmin.resolve(...a) }));
 jest.mock("@/lib/storeRequests", () => ({ ...jest.requireActual("@/lib/storeRequests"), fetchStoreRequests: async () => [] }));
 
 import PartnerLayout from "../app/(partner)/_layout";
@@ -44,6 +44,9 @@ import { readAdminOrder } from "@/partner/admin";
 import { orderCode, readPartner, readStoreOrder } from "@/partner/data";
 import { usePartner } from "@/partner/store";
 import { useRoles } from "@/store/roles";
+
+const mockPhoto = { pick: jest.fn(async (_f: string): Promise<unknown> => ({ uri: "file:///mug.jpg" })), upload: jest.fn(async (_s: string, _u: string): Promise<unknown> => ({ url: "https://x.test/mug.jpg" })) };
+jest.mock("@/partner/photo", () => ({ pickProductPhoto: (f: string) => mockPhoto.pick(f), uploadProductPhoto: (s: string, u: string) => mockPhoto.upload(s, u) }));
 
 const show = (el: React.ReactElement) => render(<ThemeProvider scheme="light">{el}</ThemeProvider>);
 const store = (over: Partial<MyStore> = {}): MyStore => ({ id: "s1", name: "Paper & Bow", category: "gifts", about: null, phone: null, line1: "1 Test Way", city: "Newport Beach", zip: "92660", lat: 33.6, lng: -117.9, status: "live", note: null, hours: [{ weekday: 1, opens: "10:00:00", closes: "18:00:00" }], closedDays: [], ...over });
@@ -222,6 +225,45 @@ describe("products", () => {
     await fireEvent.press(view.getByTestId("mine-save"));
     expect(mockApi.saveProducts).toHaveBeenCalledWith("s1", "manual", [expect.objectContaining({ name: "Mug", price_cents: 1850, stock: null })]);
   });
+  it("adds a photo, and doesn't send it twice when saving fails", async () => {
+    ready();
+    const view = await show(<ProductEdit />);
+    await fireEvent.changeText(view.getByTestId("mine-name"), "Mug");
+    await fireEvent.changeText(view.getByTestId("mine-price"), "18.50");
+    await fireEvent.press(view.getByTestId("mine-photo-take"));
+    expect(mockPhoto.pick).toHaveBeenCalledWith("camera");
+    expect(await view.findByTestId("mine-photo-remove")).toBeOnTheScreen();
+    mockPhoto.upload.mockResolvedValueOnce({ problem: "The photo didn't upload. Try again." });
+    await fireEvent.press(view.getByTestId("mine-save"));
+    expect(await view.findByText("The photo didn't upload. Try again.")).toBeOnTheScreen();
+    expect(mockApi.saveProducts).not.toHaveBeenCalled();
+    mockApi.saveProducts.mockResolvedValueOnce({ added: 0, updated: 0, problem: "x" }).mockResolvedValueOnce({ added: 1, updated: 0, problem: null });
+    await fireEvent.press(view.getByTestId("mine-save"));
+    expect(await view.findByText("That didn't save. Try again.")).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("mine-save"));
+    expect(mockPhoto.upload).toHaveBeenCalledTimes(2);
+    expect(mockApi.saveProducts).toHaveBeenLastCalledWith("s1", "manual", [expect.objectContaining({ image_url: "https://x.test/mug.jpg" })]);
+  });
+  it("takes a photo off, and leaves a file's photo alone otherwise", async () => {
+    ready(); mockParams = { id: "x1" };
+    mockApi.saveProducts.mockResolvedValue({ added: 0, updated: 1, problem: null });
+    mockApi.product.mockResolvedValue(product({ imageUrl: "https://x.test/old.jpg" }));
+    const view = await show(<ProductEdit />);
+    await fireEvent.press(await view.findByTestId("mine-save"));
+    expect(mockPhoto.upload).not.toHaveBeenCalled();
+    expect(mockApi.saveProducts).toHaveBeenLastCalledWith("s1", "csv", [expect.objectContaining({ image_url: "https://x.test/old.jpg" })]);
+    await fireEvent.press(view.getByTestId("mine-photo-remove"));
+    await fireEvent.press(view.getByTestId("mine-save"));
+    expect(mockApi.saveProducts).toHaveBeenLastCalledWith("s1", "csv", [expect.objectContaining({ image_url: "" })]);
+  });
+  it("says so when the camera is off, and keeps what was there", async () => {
+    ready();
+    mockPhoto.pick.mockResolvedValueOnce({ problem: "Rapidual can't use the camera." });
+    const view = await show(<ProductEdit />);
+    await fireEvent.press(view.getByTestId("mine-photo-take"));
+    expect(await view.findByText("Rapidual can't use the camera.")).toBeOnTheScreen();
+    expect(view.queryByTestId("mine-photo-remove")).toBeNull();
+  });
   it("won't change what a shop system owns", async () => {
     ready(); mockParams = { id: "x1" };
     mockApi.product.mockResolvedValue(product({ source: "shopify", status: "live" }));
@@ -235,6 +277,19 @@ describe("products", () => {
 
 describe("the admin", () => {
   const row = (over: object = {}) => ({ ...partner({ status: "applied", stores: [store({ status: "submitted" })] }), contact: "Tess", phone: "9495550100", commissionBps: 1500, since: "2026-12-24T01:00:00Z", ...over });
+  it("lists what was taken down, so it can go back", async () => {
+    mockAdmin.list.mockResolvedValue([row()]);
+    mockAdmin.down.mockResolvedValue([{ id: "x1", name: "Mug", storeName: "Paper & Bow", reason: "Wrong photo" }]);
+    const view = await show(<AdminStores />);
+    expect(await view.findByText("Paper & Bow: Wrong photo")).toBeOnTheScreen();
+    mockAdmin.down.mockResolvedValue([]);
+    await fireEvent.press(view.getByText("Put it back"));
+    expect(mockAdmin.block).toHaveBeenCalledWith("x1", null);
+    expect(view.queryByText("Taken down")).toBeNull();
+    mockAdmin.down.mockResolvedValue(undefined);
+    const broken = await show(<AdminStores />);
+    expect(await broken.findByTestId("down-error")).toBeOnTheScreen();
+  });
   it("opens on a store that's waiting, and needs a reason to say no", async () => {
     mockAdmin.list.mockResolvedValue([row()]);
     const view = await show(<AdminStores />);

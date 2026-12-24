@@ -22,7 +22,7 @@ Slices 2 to 5 stay behind a flag until a real partner is approved.
 
 ## How a store goes live
 
-1. The owner applies, adds the store and its hours, and uploads a file of products.
+1. The owner applies, adds the store and its hours, and uploads a file of products. They can add a photo to each one from their phone. A new file with no photo keeps the one they added.
 2. Every row is checked. One bad row stops the upload, and the message says which line to fix.
 3. New products wait as drafts until the owner publishes them. Later uploads change prices and stock right away, and keep hidden products hidden.
 4. An admin approves the partner, then the store. A live store that changes its name or address is looked at again.

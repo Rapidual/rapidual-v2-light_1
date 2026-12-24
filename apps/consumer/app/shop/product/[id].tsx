@@ -9,6 +9,7 @@ import { ProductPhoto, ShopHeader, money } from "@/components/shop/ShopParts";
 import type { Product } from "@/data/shop";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useProduct } from "@/hooks/useShop";
+import { TakeDown } from "@/partner/TakeDown";
 import { MAX_EACH, useShopCart } from "@/store/shopCart";
 
 /** One product. Its price and stock come from the store each time this opens. */
@@ -48,6 +49,7 @@ export default function ProductPage() {
           <Ionicons name="information-circle-outline" size={18} color={colors.ink3} style={{ marginTop: 1 }} />
           <Text variant="footnote" className="ml-2 flex-1">{`${store.name} sets the price and what's in stock.`}</Text>
         </View>
+        <TakeDown productId={product.id} storeName={store.name} />
       </View>
     </Screen>
   );

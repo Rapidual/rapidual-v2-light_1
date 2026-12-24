@@ -3,7 +3,7 @@
  * or the file Shopify exports. The rules match the products table in migration
  * 0053, so a row that passes here is one the server will take.
  */
-export interface CatalogRow { external_id: string; name: string; description: string | null; price_cents: number; image_url: string | null; stock: number | null }
+export interface CatalogRow { external_id: string; name: string; description: string | null; price_cents: number; /** Null leaves a file's product as it is. "" takes the photo off. */ image_url: string | null; stock: number | null }
 export interface CatalogProblem { line: number; message: string }
 export interface CatalogFile { rows: CatalogRow[]; problems: CatalogProblem[] }
 
