@@ -90,7 +90,7 @@ export function SwipeToConfirm({
       accessibilityActions={[{ name: "activate", label }]}
       onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "activate" && !off) onConfirm(); }}
       style={{
-        height: KNOB + PAD * 2, borderRadius: (KNOB + PAD * 2) / 2, padding: PAD, justifyContent: "center",
+        minHeight: KNOB + PAD * 2, borderRadius: (KNOB + PAD * 2) / 2, padding: PAD, justifyContent: "center",
         backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line, opacity: disabled ? 0.45 : 1,
       }}
       {...swipe.panHandlers}
@@ -104,9 +104,9 @@ export function SwipeToConfirm({
       />
       <Text
         pointerEvents="none"
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        style={{ textAlign: "center", color: colors.ink, fontWeight: "700", fontSize: 16, paddingLeft: KNOB + 8, paddingRight: 16 }}
+        // It wraps, and the track grows with it. Past this it would fill the screen.
+        maxFontSizeMultiplier={2}
+        style={{ textAlign: "center", color: colors.ink, fontWeight: "700", fontSize: 16, paddingLeft: KNOB + 8, paddingRight: 16, paddingVertical: 8 }}
       >
         {busy ? "Saving…" : label}
       </Text>
