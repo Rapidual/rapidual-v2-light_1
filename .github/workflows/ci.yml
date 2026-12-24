@@ -39,6 +39,33 @@ jobs:
       - name: B-211 launch harness
         run: bash scripts/b211-isolated.sh
 
+  # The same tests with the clock moved ahead, so one that only passes this month
+  # fails tonight and not on launch day. scripts/shift-clock.cjs explains it.
+  future:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        days: [30, 400]
+    env:
+      CLOCK_DAYS: ${{ matrix.days }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Unit tests
+        run: NODE_OPTIONS="--require $PWD/scripts/shift-clock.cjs" pnpm exec vitest run
+      - name: App tests
+        run: pnpm --filter @rapidual/consumer test -- --ci
+
   # Deploy-equivalent bundle. `supabase functions deploy` has no --dry-run
   # (CLI 2.72.7 and 3.5.0). This job does not install node_modules and does
   # not deploy. deno bundle uses the same deno.json the functions ship with.

@@ -3,6 +3,9 @@ import { ThemeProvider } from "@rapidual/ui";
 import { useBooking } from "@/store/booking";
 import { BookingFlow } from "../src/components/booking/BookingFlow";
 import { nextBagLine, priceView } from "../src/components/booking/model";
+import { pinNow } from "../test/pinNow";
+
+pinNow("2026-12-23T18:00:00Z");
 
 jest.mock("@gorhom/bottom-sheet", () => {
   const { ScrollView } = require("react-native");

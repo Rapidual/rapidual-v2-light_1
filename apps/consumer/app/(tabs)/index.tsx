@@ -319,6 +319,7 @@ export default function Home() {
 
         {/* ── Predicted pickup (smart banner) ── */}
         <Pressable
+          testID="home-schedule"
           onPress={() => router.push("/schedule")}
           accessibilityRole="button"
           accessibilityLabel="Schedule a pickup"

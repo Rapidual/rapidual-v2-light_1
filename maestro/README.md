@@ -1,33 +1,29 @@
 # Maestro flows
 
-These flows are not in CI. They drive a simulator build of the app.
+Each flow drives the real app on a simulator or phone. They aren't in CI, because CI has no simulator. `__tests__/maestro-flows.test.ts` is, and it fails if a flow uses an id the app no longer has.
 
-Install the [Maestro CLI](https://maestro.mobile.dev/), then boot an iOS simulator with a dev build (Expo Go is enough for the customer flow when Stripe PaymentSheet is absent, because card save is simulated):
+Install the [Maestro CLI](https://maestro.mobile.dev/), then build the app onto a booted simulator:
 
 ```bash
 pnpm --filter @rapidual/consumer exec expo run:ios
+maestro test maestro/admin-review.yaml
 ```
 
-Run one flow:
+Point the build at a test database. These flows sign in, book, and move real rows.
 
-```bash
-maestro test maestro/customer-core.yaml
-maestro test maestro/driver-core.yaml
-```
+| Flow | What it does | Needs |
+|---|---|---|
+| `customer-scheduled.yaml` | Opens booking, picks bags, gets to the confirm button. `-e CONFIRM=yes` books it | A saved address in the service area |
+| `customer-pickup-now.yaml` | Opens "Pick up now" and checks the price. `-e REQUEST=yes` asks for a driver, then cancels | The account on the testers list, and an address in a launch ZIP |
+| `driver-pickup.yaml` | Goes online, accepts the route, scans two bags, finishes, goes offline | A two-bag pickup assigned for today, and the driver offline |
+| `driver-offer.yaml` | Goes online, waits up to 5 minutes for an offer, accepts it, starts driving | "Pick up now" in test mode with this driver listed, and a request from another phone |
+| `washhq-intake.yaml` | Scans both bags in and stops before the swipe that charges the card | Run it after `driver-pickup.yaml` |
+| `admin-review.yaml` | Opens Assign, Drivers, Stores, and Reports. Changes nothing | An admin account |
 
-## Customer (`com.rapidual.consumer`)
+Accounts and tags come from the environment: `MAESTRO_CUSTOMER_EMAIL`, `MAESTRO_DRIVER_EMAIL`, `MAESTRO_WASHHQ_EMAIL`, `MAESTRO_ADMIN_EMAIL`, the matching `_PASSWORD` for each, `MAESTRO_BAG_TAG_1`, and `MAESTRO_BAG_TAG_2`.
 
-`maestro/customer-core.yaml` signs in, adds or selects an address, picks the first open date, and confirms. It expects the "Pickup scheduled" screen.
+There's no Marketplace flow yet, because there's no checkout yet.
 
-Set these in the environment when the build talks to Supabase:
+## Without a simulator
 
-- `MAESTRO_CUSTOMER_EMAIL`
-- `MAESTRO_CUSTOMER_PASSWORD`
-
-Deny the location prompt if it appears. The wizard then keeps the Santa Ana fallback and can match an Orange County route. A dev build with a live Stripe publishable key stops on PaymentSheet; use a build without that key, or Expo Go, so the card save is simulated.
-
-## Driver (Drive and WashHQ modes)
-
-`maestro/driver-core.yaml` signs in, switches to Drive, goes online, accepts the route, starts the next stop, scans two bags, swipes to confirm the pickup, then switches to WashHQ and scans both bags in. It stops before the swipe that charges the card.
-
-There is no sample day anymore. It needs a real two-bag laundry pickup assigned for today, and a login with both the driver and WashHQ roles. Set `MAESTRO_DRIVER_EMAIL`, `MAESTRO_DRIVER_PASSWORD`, `MAESTRO_BAG_TAG_1`, and `MAESTRO_BAG_TAG_2`.
+`qa/maestro-web.mjs` runs the same files against a web build. It finds wrong ids and wrong steps. It proves nothing about the camera, Apple Pay, notifications, or gestures on a phone.

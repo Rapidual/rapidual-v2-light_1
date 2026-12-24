@@ -18,6 +18,9 @@ jest.mock("expo-router", () => ({
 }));
 
 import Track from "../app/track";
+import { pinNow } from "../test/pinNow";
+
+pinNow("2026-12-23T18:00:00Z");
 
 // Wednesday, Dec 23, 2026, 10 AM Pacific.
 const NOW = new Date("2026-12-23T18:00:00Z");

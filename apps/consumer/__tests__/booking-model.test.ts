@@ -12,6 +12,9 @@ import {
   returnLabel,
   returnNote,
 } from "../src/components/booking/model";
+import { pinNow } from "../test/pinNow";
+
+pinNow("2026-12-23T18:00:00Z");
 
 const irvine: Address = {
   id: "addr_home",

@@ -1,3 +1,4 @@
+require("../../scripts/shift-clock.cjs");
 /* Test environment mocks for native + backend modules. */
 // Expo's winter runtime installs lazy globals that `require` on first use.
 // Jest 30 forbids that require between tests, so resolve them during setup.

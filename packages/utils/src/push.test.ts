@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { countedChargeNotice, notifyCountedCharge, paymentNeededNotice, postCustomerPush } from "./charges";
 
 const counted = {
@@ -11,6 +11,10 @@ const counted = {
 };
 
 describe("counted charge push", () => {
+  // The label drops the year only for dates near today.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-01T18:00:00Z") }); });
+  afterEach(() => { vi.useRealTimers(); });
+
   it("uses the designer copy and the stored charge amount", () => {
     expect(countedChargeNotice(counted)).toEqual({
       title: "WashHQ counted 3 bags",

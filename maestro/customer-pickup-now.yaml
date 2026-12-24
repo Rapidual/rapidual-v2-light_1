@@ -1,0 +1,40 @@
+appId: com.rapidual.consumer
+name: Customer asks for a pickup now
+# "Pick up now" has to be on for this account (Admin, Numbers, Pick up now, testers),
+# with a saved address in a launch ZIP.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: "home-pickup-now"
+    timeout: 20000
+- tapOn:
+    id: "home-pickup-now"
+- extendedWaitUntil:
+    visible:
+      id: "now-price"
+    timeout: 15000
+- assertVisible:
+    id: "now-request"
+# Asking holds the card and calls a driver, so it's a choice: -e REQUEST=yes
+- runFlow:
+    when:
+      true: ${REQUEST == "yes"}
+    commands:
+      - tapOn:
+          id: "now-request"
+      - extendedWaitUntil:
+          visible:
+            id: "now-title"
+          timeout: 60000
+      - tapOn:
+          id: "now-cancel"
+      - tapOn:
+          id: "now-cancel-sheet-yes"
+      - extendedWaitUntil:
+          visible:
+            id: "now-again"
+          timeout: 30000

@@ -127,8 +127,7 @@ pnpm test                              # vitest, including payment rules
 pnpm --filter @rapidual/consumer test  # Jest tests for the app, every mode
 supabase test db --local               # pgTAP in supabase/tests (local database only)
 pnpm e2e                               # hosted Supabase + Stripe test mode; see e2e/README.md
-maestro test maestro/customer-core.yaml
-maestro test maestro/driver-core.yaml  # simulator builds; see maestro/README.md
+maestro test maestro/customer-scheduled.yaml  # simulator builds; see maestro/README.md
 ```
 
 `.github/workflows/ci.yml` runs lint, typecheck, Vitest, and the app's Jest tests on every pull request. A pgTAP job starts a local database and does not link the hosted project. The hosted e2e job runs the same script nightly (`15 7 * * *` UTC) and on pull requests, and skips with a notice when its secrets are absent. Maestro is not in CI.
