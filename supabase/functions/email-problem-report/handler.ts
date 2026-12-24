@@ -32,7 +32,7 @@ export async function handleRequest(req: Request, deps: Deps): Promise<Response>
   // Checked before claiming, so a missing setting doesn't use up the retries.
   const config = ready(deps.config);
   if (!config) {
-    console.error("email-problem-report: RESEND_API_KEY, REPORT_EMAIL_TO, or REPORT_EMAIL_FROM is not set");
+    console.warn("email-problem-report: the report is saved, but RESEND_API_KEY, REPORT_EMAIL_TO, or REPORT_EMAIL_FROM is not set");
     return json({ ok: false, code: "not_configured" }, 503);
   }
 
@@ -71,5 +71,10 @@ export async function handleRequest(req: Request, deps: Deps): Promise<Response>
     // The claim runs out in two minutes and the retry repeats the same key.
     return json({ ok: false, code: "unavailable" }, 500);
   }
-  return error ? json({ ok: false, code: "send_failed" }, 502) : json({ ok: true, sent: true });
+  if (error) {
+    // The report's id and a status. Never an address or what the customer wrote.
+    console.warn(`email-problem-report: report ${report.id} is saved, but its email failed: ${error}`);
+    return json({ ok: false, code: "send_failed" }, 502);
+  }
+  return json({ ok: true, sent: true });
 }

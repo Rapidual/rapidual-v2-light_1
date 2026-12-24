@@ -141,7 +141,11 @@ set search_path = public
 as $$
 begin
   insert into private.report_emails (claim_id) values (new.id) on conflict do nothing;
-  perform private.post_report_email(new.id);
+  -- Before the email account is set up, the report still saves and still shows
+  -- in the admin list. Only the server log says the email is waiting.
+  if not private.post_report_email(new.id) then
+    raise warning 'report % is saved. Its email waits until report_email_url and report_email_secret are in Vault', new.id;
+  end if;
   return null;
 exception when others then
   raise warning 'report email was not queued: %', sqlerrm;
