@@ -43,12 +43,12 @@ export function QuickOrderCard({
         >
           <Ionicons name="sparkles" size={14} color={colors.orange400} />
           <Text variant="caption" className="ml-1.5 text-ink">
-            You usually send {suggestedBags} · <Text className="text-orange-400 font-semibold text-xs">Set {suggestedBags} bags</Text>
+            You usually send {suggestedBags} · <Text variant="caption" style={{ color: colors.primary, fontWeight: "600" }}>Set {suggestedBags} bags</Text>
           </Text>
         </Pressable>
       ) : null}
 
-      <View className="flex-row items-center justify-between rounded-xl bg-navy-600 px-4 py-3 mt-4">
+      <View className="flex-row flex-wrap items-center justify-between rounded-xl bg-navy-600 px-4 py-3 mt-4" style={{ columnGap: 12 }}>
         <Text variant="label">Estimated cost:</Text>
         <Text className="text-success text-lg font-extrabold">{currency(quote.total)}</Text>
       </View>

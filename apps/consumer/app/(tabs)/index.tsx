@@ -3,7 +3,7 @@ import { View, Pressable, ScrollView, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
-import { Text, Card, space, useTheme } from "@rapidual/ui";
+import { Text, Card, space, useLargeText, useTheme } from "@rapidual/ui";
 import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
 import { FEATURES } from "@/lib/features";
 import { useColors } from "@/theme/tokens";
@@ -56,6 +56,7 @@ function greeting() {
 export default function Home() {
   const colors = useColors();
   const { scheme } = useTheme();
+  const large = useLargeText();
   // The deeper blue and pink disappear against a dark background.
   const tintOf = (s: { tint: string; night?: string }) => (scheme === "dark" ? s.night ?? s.tint : s.tint);
   const router = useRouter();
@@ -189,21 +190,21 @@ export default function Home() {
           onPress={() => router.push("/marketplace")}
           accessibilityRole="button"
           accessibilityLabel="Search stores and laundry"
-          className="flex-row items-center rounded-full bg-navy-600 active:opacity-80"
+          className={`flex-row items-center ${large ? "rounded-3xl" : "rounded-full"} bg-navy-600 active:opacity-80`}
           style={{ marginHorizontal: GUTTER, marginBottom: space[4], paddingHorizontal: space[4], paddingVertical: space[3] }}
         >
           <Ionicons name="search" size={18} color={colors.inkMuted} />
-          <Text variant="body" numberOfLines={1} style={{ marginLeft: space[2], flex: 1 }}>Search stores and laundry</Text>
+          <Text variant="body" numberOfLines={large ? undefined : 1} style={{ marginLeft: space[2], flex: 1 }}>Search stores and laundry</Text>
         </Pressable>
 
         {/* ── Service chips ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[5] }}>
           {SERVICES.filter((s) => s.label !== "Rewards" || Boolean(points)).map((s) => (
-            <Pressable key={s.label} onPress={() => router.push(s.href)} accessibilityRole="button" accessibilityLabel={s.label} className="items-center active:opacity-70" style={{ width: CHIP }}>
+            <Pressable key={s.label} onPress={() => router.push(s.href)} accessibilityRole="button" accessibilityLabel={s.label} className="items-center active:opacity-70" style={large ? { minWidth: CHIP } : { width: CHIP }}>
               <View className="rounded-full items-center justify-center" style={{ width: space[14], height: space[14], backgroundColor: `${tintOf(s)}${scheme === "dark" ? "24" : "14"}` }}>
                 <Ionicons name={s.icon} size={24} color={tintOf(s)} />
               </View>
-              <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit style={{ marginTop: space[2], textAlign: "center" }}>{s.label}</Text>
+              <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit={!large} style={{ marginTop: space[2], textAlign: "center" }}>{s.label}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -327,11 +328,11 @@ export default function Home() {
           style={{ marginHorizontal: GUTTER, marginTop: SECTION }}
         >
           <Card>
-            <View className="flex-row items-center">
+            <View className={large ? "" : "flex-row items-center"} style={{ gap: large ? space[3] : 0 }}>
               <View className="rounded-2xl bg-navy-600 items-center justify-center" style={{ width: space[10] + space[1], height: space[10] + space[1] }}>
                 <Ionicons name="calendar" size={20} color={colors.orange400} />
               </View>
-              <View style={{ flex: 1, marginLeft: space[3] }}>
+              <View style={large ? undefined : { flex: 1, marginLeft: space[3] }}>
                 <Text variant="headline">
                   {recurringActive ? `Your usual day is ${DAYL[recurringDay] ?? ""}` : pred ? `You usually book ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
                 </Text>
@@ -339,7 +340,7 @@ export default function Home() {
                   {recurringActive ? "Tap to book your next one" : pred ? `Usually ${pred.typicalBags} ${pred.typicalBags === 1 ? "bag" : "bags"} · tap to book` : "Pay only for the bags that go out"}
                 </Text>
               </View>
-              <View className="rounded-full bg-orange-500" style={{ paddingHorizontal: space[4], paddingVertical: space[2] }}>
+              <View className="rounded-full bg-orange-500" style={{ paddingHorizontal: space[4], paddingVertical: space[2], alignItems: "center" }}>
                 <Text variant="label" style={{ color: colors.onPrimary }}>Schedule</Text>
               </View>
             </View>

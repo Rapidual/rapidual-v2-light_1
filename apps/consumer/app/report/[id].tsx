@@ -95,7 +95,7 @@ export default function Report() {
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
         <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
-        <View>
+        <View style={{ flexShrink: 1 }}>
           <Text variant="title">Report a problem</Text>
           <Text variant="caption">Order #{String(id).slice(-4).toUpperCase()}</Text>
         </View>

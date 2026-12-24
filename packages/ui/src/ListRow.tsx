@@ -34,7 +34,10 @@ export function ListRow({
   label?: string;
   hint?: string;
 }) {
-  const stacked = useLargeText();
+  const { fontScale } = useWindowDimensions();
+  const large = fontScale >= STACK_ROWS_AT;
+  // A long value, like an email, needs its own line sooner.
+  const stacked = large || (fontScale > 1.1 && (value?.length ?? 0) > 16);
   return (
     <Pressable
       testID={testID}
@@ -47,7 +50,8 @@ export function ListRow({
       style={{ minHeight: 56 }}
       className="flex-row items-center px-4 py-3 active:bg-surface-2"
     >
-      {icon ? <View className="mr-3" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{icon}</View> : null}
+      {/* At large text the words need that room more. */}
+      {icon && !large ? <View className="mr-3" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{icon}</View> : null}
       <View className={`flex-1 ${stacked ? "" : "flex-row items-center"}`}>
         <View className={stacked ? "" : "flex-1"}>
           <Text variant={detail ? "headline" : "body"}>{title}</Text>
@@ -55,7 +59,7 @@ export function ListRow({
         </View>
         {value ? <Text variant="body" className={`text-primary ${stacked ? "mt-1" : "ml-3"}`}>{value}</Text> : null}
       </View>
-      {trailing && !stacked ? <View className="ml-2" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{trailing}</View> : null}
+      {trailing && !large ? <View className="ml-2" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{trailing}</View> : null}
     </Pressable>
   );
 }

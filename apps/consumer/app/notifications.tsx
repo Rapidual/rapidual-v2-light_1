@@ -75,8 +75,8 @@ export default function Notifications() {
 
   return (
     <Screen scroll>
-      <View className="flex-row items-center justify-between pt-2 mb-4">
-        <View className="flex-row items-center">
+      <View className="flex-row flex-wrap items-center justify-between pt-2 mb-4" style={{ columnGap: 12 }}>
+        <View className="flex-row items-center" style={{ flexShrink: 1 }}>
           <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="notifications-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
           <Text variant="title">Notifications</Text>
         </View>

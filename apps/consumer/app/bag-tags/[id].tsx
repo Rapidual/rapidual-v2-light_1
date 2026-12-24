@@ -1,6 +1,6 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, Text, Card, EmptyState } from "@rapidual/ui";
+import { Screen, Text, Card, EmptyState, useLargeText } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL } from "@rapidual/utils";
 import { useLocalSearchParams } from "expo-router";
 import { useColors } from "@/theme/tokens";
@@ -11,6 +11,7 @@ import { useGoBack } from "@/hooks/useGoBack";
 
 export default function BagTags() {
   const colors = useColors();
+  const large = useLargeText();
   const goBack = useGoBack("/(tabs)/activity");
   const { id } = useLocalSearchParams<{ id: string }>();
   const { status, tags, refresh } = useBagTags(typeof id === "string" ? id : "");
@@ -36,9 +37,9 @@ export default function BagTags() {
         <Text variant="label" className="mb-4 leading-6">Show these at pickup. Your driver scans each bag, and WashHQ scans it again.</Text>
       ) : null}
       {tags.map((tag) => (
-        <Card key={tag.id} className="mb-3 flex-row items-center">
-          <View className="bg-navy-900 rounded-xl p-2"><BagQR value={tag.tagId} size={88} /></View>
-          <View className="flex-1 ml-4">
+        <Card key={tag.id} className={`mb-3 ${large ? "" : "flex-row items-center"}`}>
+          <View className="bg-navy-900 rounded-xl p-2" style={{ alignSelf: "flex-start" }}><BagQR value={tag.tagId} size={88} /></View>
+          <View className={large ? "mt-3" : "flex-1 ml-4"}>
             <Text variant="heading">Bag {tag.seq}</Text>
             <Text variant="caption" className="mt-1">{tag.tagId}</Text>
             <View className="flex-row items-center mt-2">

@@ -4,7 +4,7 @@ import { Linking, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
 import { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE } from "@rapidual/shared";
-import { Button, Card, ListGroup, ListRow, Screen, Text, useTheme } from "@rapidual/ui";
+import { Button, Card, ListGroup, ListRow, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";
 import { ModeSwitch } from "@/components/ModeSwitch";
 import { callSupport } from "@/components/SupportCall";
 import { signOut } from "@/lib/auth";
@@ -31,6 +31,7 @@ const COMMON: readonly AccountRow[] = [
 export function AccountScreen({ mode, rows = [], badge, children, footer }: { mode: Mode; rows?: readonly AccountRow[]; badge?: ReactNode; children?: ReactNode; footer?: string }) {
   const router = useRouter();
   const { colors } = useTheme();
+  const large = useLargeText();
   const user = useSession((s) => s.user);
   const userId = user?.id;
   const refresh = useRoles((s) => s.refresh);
@@ -43,11 +44,11 @@ export function AccountScreen({ mode, rows = [], badge, children, footer }: { mo
     <Screen scroll>
       <View testID="account-screen">
         <Text variant="title" accessibilityRole="header" className="pt-2 mb-5">Account</Text>
-        <Card elevated className="flex-row items-center">
+        <Card elevated className={large ? "" : "flex-row items-center"}>
           <View className="w-14 h-14 rounded-full bg-primary-soft items-center justify-center" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Text variant="title2" className="text-primary" maxFontSizeMultiplier={1.3}>{name.charAt(0).toUpperCase()}</Text>
           </View>
-          <View className="flex-1 ml-4">
+          <View className={large ? "mt-3" : "flex-1 ml-4"}>
             <Text variant="heading">{name}</Text>
             {user?.email && user.email !== name ? <Text variant="footnote" className="mt-0.5">{user.email}</Text> : null}
           </View>

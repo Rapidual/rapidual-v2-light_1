@@ -6,6 +6,9 @@ import { HOME_LINK_ORDER } from "@/data/retailerMarks";
 import { RETAIL_PARTNERS } from "@/data/retailers";
 import { retailerSite } from "@/lib/retailerSites";
 
+// Jest's phone has double-size text. The tiles are for ordinary sizes; large-text.test.tsx has the list.
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({ __esModule: true, default: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }) }));
+
 describe("Stores on Home", () => {
   it("keeps the original's companies and order, each named in text", async () => {
     expect([...HOME_LINK_ORDER]).toEqual(["walmart", "target", "ulta", "costco", "homedepot", "bestbuy", "kohls", "bedbathbeyond"]);

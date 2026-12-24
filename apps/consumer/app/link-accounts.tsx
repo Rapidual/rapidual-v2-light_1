@@ -3,8 +3,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
 import { RETAIL_PARTNERS } from "@/data/retailers";
-import { RetailMark } from "@/components/retail/RetailLinkCard";
-import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
+import { RetailLogoTile } from "@/components/retail/RetailLinkCard";
+import { openRetailerSite } from "@/lib/retailerSites";
 import { useGoBack } from "@/hooks/useGoBack";
 
 /** Every tile opens the store's own site. No account is linked, so none is shown as linked. */
@@ -21,21 +21,7 @@ export default function LinkAccounts() {
 
       <View className="flex-row flex-wrap justify-between mt-5">
         {RETAIL_PARTNERS.map((p) => (
-          <Pressable
-            key={p.id}
-            disabled={!p.available}
-            onPress={() => void openRetailerSite(p.id)}
-            accessibilityRole="button"
-            accessibilityLabel={p.available ? p.name : `${p.name}, coming soon`}
-            accessibilityHint={retailerSiteHint(p.id)}
-            className="w-[23%] items-center mb-4 active:opacity-80"
-            style={{ opacity: p.available ? 1 : 0.4 }}
-          >
-            <View className="w-full aspect-square rounded-2xl items-center justify-center border p-1" style={{ backgroundColor: "#FFFFFF", borderColor: `${p.accent}55` }}>
-              <RetailMark partner={p} />
-            </View>
-            <Text variant="caption" className="mt-1.5 text-center" numberOfLines={1}>{p.available ? p.name : "Soon"}</Text>
-          </Pressable>
+          <RetailLogoTile key={p.id} partner={p} onPress={p.available ? () => void openRetailerSite(p.id) : undefined} />
         ))}
       </View>
     </Screen>

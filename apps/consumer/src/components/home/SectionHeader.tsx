@@ -16,10 +16,10 @@ export function SectionHeader({
 }) {
   const colors = useColors();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: space[3] }}>
-      <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: space[2] }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", marginBottom: space[3] }}>
+      <View style={{ flexDirection: "row", alignItems: "center", flexGrow: 1, flexShrink: 1, flexBasis: 180, marginRight: space[2] }}>
         {icon ? <Ionicons name={icon} size={18} color={colors.primary} style={{ marginRight: space[2] }} /> : null}
-        <Text variant="heading">{title}</Text>
+        <Text variant="heading" style={{ flexShrink: 1 }}>{title}</Text>
       </View>
       {trailing}
     </View>

@@ -62,9 +62,9 @@ export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number
 
   return (
     <View>
-      <View className="rounded-2xl bg-success/10 py-3 items-center flex-row justify-center">
+      <View className="rounded-2xl bg-success/10 px-3 py-3 items-center flex-row justify-center">
         <Ionicons name="trending-up" size={16} color={colors.success} />
-        <Text className="text-success font-semibold ml-2">Environmental &amp; Cost Savings</Text>
+        <Text className="text-success font-semibold ml-2" style={{ flexShrink: 1 }}>Environmental &amp; Cost Savings</Text>
       </View>
 
       <View className="flex-row flex-wrap justify-between mt-3">

@@ -1,5 +1,5 @@
 import { View, Pressable, type StyleProp, type ViewStyle } from "react-native";
-import { Card, Text, space } from "@rapidual/ui";
+import { Card, Text, space, useLargeText } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
 import { RETAIL_PARTNERS, type RetailPartner } from "@/data/retailers";
 import { HOME_LINK_ORDER, retailerWordmark } from "@/data/retailerMarks";
@@ -28,7 +28,8 @@ export function RetailMark({ partner, small }: { partner: RetailPartner; small?:
       numberOfLines={mark.includes("\n") ? 2 : 1}
       adjustsFontSizeToFit
       minimumFontScale={0.6}
-      maxFontSizeMultiplier={1.2}
+      // The tile doesn't grow, and its name is under it.
+      maxFontSizeMultiplier={1}
       testID={`wordmark-${partner.id}`}
       style={{ color: partner.accent, fontSize: small ? 15 : 13, lineHeight: small ? 20 : 16, fontWeight: "800", textAlign: "center" }}
     >
@@ -46,11 +47,30 @@ export function RetailLogoTile({
   partner,
   onPress,
   style,
-}: { partner: RetailPartner; onPress: () => void; style?: StyleProp<ViewStyle> }) {
+}: { partner: RetailPartner; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
   const soon = !partner.available;
+  const large = useLargeText();
+  // Four to a row leaves a large name a few letters. One to a row fits all of it.
+  if (large) {
+    return (
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole="button"
+        accessibilityLabel={soon ? `${partner.name}, coming soon` : partner.name}
+        accessibilityHint={soon ? "Opens the marketplace" : retailerSiteHint(partner.id)}
+        className="w-full py-3 border-t border-line active:opacity-80"
+        style={{ minHeight: 56, justifyContent: "center" }}
+      >
+        <Text variant="headline">{partner.name}</Text>
+        {soon ? <Text variant="footnote">Coming soon</Text> : null}
+      </Pressable>
+    );
+  }
   return (
     <Pressable
       onPress={onPress}
+      disabled={!onPress}
       accessibilityRole="button"
       accessibilityLabel={soon ? `${partner.name}, coming soon` : partner.name}
       accessibilityHint={soon ? "Opens the marketplace" : retailerSiteHint(partner.id)}

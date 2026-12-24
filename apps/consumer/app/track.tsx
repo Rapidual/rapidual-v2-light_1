@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { EtaText, Text, Card, Badge, useScrollEnd, Button, EmptyState } from "@rapidual/ui";
+import { EtaText, Text, Card, Badge, useScrollEnd, Button, EmptyState, useLargeText } from "@rapidual/ui";
 import type { DriverLocationPayload } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, stageLabel } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
@@ -24,6 +24,8 @@ import { useBagTags } from "@/hooks/useBagTags";
 function Header({ title, caption, bags }: { title: string; caption?: string; bags?: number }) {
   const colors = useColors();
   const router = useRouter();
+  const large = useLargeText();
+  const badge = bags ? <Badge label={`${bags} ${bags === 1 ? "bag" : "bags"}`} tone="navy" /> : null;
   return (
     <View className="flex-row items-center pt-2 pb-4">
       <Pressable
@@ -39,8 +41,9 @@ function Header({ title, caption, bags }: { title: string; caption?: string; bag
       <View className="flex-1">
         <Text variant="title">{title}</Text>
         {caption ? <Text variant="caption">{caption}</Text> : null}
+        {large && badge ? <View className="mt-2">{badge}</View> : null}
       </View>
-      {bags ? <Badge label={`${bags} ${bags === 1 ? "bag" : "bags"}`} tone="navy" /> : null}
+      {large ? null : badge}
     </View>
   );
 }
@@ -193,9 +196,9 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
           ) : null}
           {bags.status === "error" ? <Button title="Try again" variant="ghost" size="md" onPress={bags.refresh} testID="track-bags-retry" /> : null}
           {bags.tags.map((tag) => (
-            <View key={tag.id} className="flex-row items-center py-2">
+            <View key={tag.id} className="flex-row flex-wrap items-center py-2">
               <Ionicons name="qr-code" size={16} color={colors.orange} />
-              <Text variant="body" className="ml-3 flex-1 text-sm">{tag.tagId}</Text>
+              <Text variant="body" className="ml-3 text-sm" style={{ flexGrow: 1, flexShrink: 1 }}>{tag.tagId}</Text>
               <Text variant="caption">{BAG_CUSTODY_LABEL[tag.custody]}</Text>
             </View>
           ))}
