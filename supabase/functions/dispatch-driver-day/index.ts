@@ -1,0 +1,115 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders, json } from "../_shared/cors.ts";
+import { authorizeAdmin } from "../_shared/routingAuth.ts";
+import {
+  DEFAULT_INTAKE_BAGS,
+  dispatchDay,
+  ROUTING_API_VERSION,
+  WASHHQ_PLACEHOLDER,
+  type DispatchDriver,
+  type RoutingStop,
+} from "../../../packages/routing/src/index.ts";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+
+  const adminClient = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false },
+  });
+  const allowed = await authorizeAdmin(
+    req.headers.get("Authorization"),
+    async (authorization) => {
+      const caller = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!, {
+        global: { headers: { Authorization: authorization } },
+        auth: { persistSession: false },
+      });
+      const { data: { user } } = await caller.auth.getUser();
+      return user ? { id: user.id } : null;
+    },
+    async (userId) => {
+      const { data } = await adminClient.from("profiles").select("is_admin").eq("id", userId).maybeSingle();
+      return data?.is_admin === true;
+    },
+  );
+  if (!allowed) return json({ error: "admin only" }, 401);
+
+  const body = await req.json() as {
+    service_date?: string;
+    stops?: RoutingStop[];
+    drivers?: DispatchDriver[];
+    intake_bags?: number;
+    persist?: boolean;
+  };
+  if (!body.service_date) return json({ error: "service_date required" }, 400);
+
+  const { data: depot } = await adminClient.from("depots").select("lat,lng,is_placeholder").eq("id", "washhq").maybeSingle();
+  const depotPoint = depot?.lat != null && depot?.lng != null
+    ? { lat: depot.lat as number, lng: depot.lng as number }
+    : WASHHQ_PLACEHOLDER;
+
+  const { data: setting } = await adminClient.from("app_settings").select("value").eq("key", "routing_dispatch").maybeSingle();
+  const intake = body.intake_bags
+    ?? (typeof setting?.value?.intake_bags === "number" ? setting.value.intake_bags as number : DEFAULT_INTAKE_BAGS);
+
+  let stops = body.stops ?? [];
+  if (stops.length === 0) {
+    const { data: rows } = await adminClient
+      .from("stops")
+      .select("id,kind,lat,lng,seq,status,order_id,retail_order_id,shop_order_id,expected_bag_count,parcel_count")
+      .eq("service_date", body.service_date)
+      .in("status", ["pending", "enroute"]);
+    stops = (rows ?? []).flatMap((row) => {
+      if (row.lat == null || row.lng == null) return [];
+      return [{
+        id: row.id as string,
+        kind: row.kind as RoutingStop["kind"],
+        lat: row.lat as number,
+        lng: row.lng as number,
+        units: (row.expected_bag_count ?? row.parcel_count ?? 1) as number,
+        orderId: row.order_id ?? undefined,
+        retailOrderId: row.retail_order_id ?? undefined,
+        shopOrderId: row.shop_order_id ?? undefined,
+        status: row.status,
+        seq: row.seq,
+      }];
+    });
+  }
+
+  const result = dispatchDay({
+    serviceDate: body.service_date,
+    depot: depotPoint,
+    stops,
+    drivers: body.drivers ?? [],
+    intakeBags: intake,
+  });
+
+  let persisted = false;
+  if (body.persist !== false) {
+    const { error } = await adminClient.from("routing_dispatch_days").upsert({
+      service_date: body.service_date,
+      intake_bags: result.intakeBags,
+      intake_used: result.intakeUsed,
+      driver_count: result.assignments.length,
+      assigned_stops: result.assignments.reduce((sum, row) => sum + row.stops, 0),
+      held_stops: result.held.length,
+      stop_spread: result.stopSpread,
+      minute_spread: result.minuteSpread,
+      feasible: result.feasible,
+      result,
+      computed_at: new Date().toISOString(),
+    });
+    persisted = !error;
+  }
+
+  return json({
+    contract: ROUTING_API_VERSION,
+    ...result,
+    persisted,
+    assignments_written: false,
+    offers_created: false,
+    customer_metrics: depot?.is_placeholder === false ? "ready" : "coming_soon",
+  });
+});
