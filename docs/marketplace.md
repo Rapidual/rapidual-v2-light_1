@@ -15,7 +15,7 @@ A local store shows in Shop only when it's an approved partner with its own cata
 | 3. Shopping | Store pages, product pages, "Open now", one cart across stores within 5 miles of each other. No ordering yet. | #133 |
 | 4. Checkout | A hold when they order, a charge after the store confirms, refunds for what's missing. Off, and no ZIP can order until its tax rate is set. | #134 |
 | 5a. The store's side | Apply, hours, days off, products by file or by hand, answering orders, and an admin review. It's a mode in the same app, on phones and the web. | #135 |
-| 5b. Paying stores | Payouts through Stripe Connect in test mode | |
+| 5b. Paying stores | What each store earned after commission, refunds that say whose fault it was, and weekly payouts through Stripe Connect. Off. | #136 |
 | 6. Catalog sync | Shopify and Square first, then WooCommerce and Clover. The store signs in and allows it. | Needs developer accounts |
 
 Slices 2 to 5 stay behind a flag until a real partner is approved.
@@ -35,6 +35,8 @@ Slices 2 to 5 stay behind a flag until a real partner is approved.
 3. When every store has answered, the shopper is charged for what's coming, never more than the hold. If nothing is, they pay nothing.
 4. Canceling is free until a store has packed something.
 5. An admin can refund items later. The tax comes back with them, and so does delivery when nothing is left.
+
+6. Stores are paid every Monday for the week before: their items, less our commission. The first 60 days are free. A refund comes out of the store's pay only when it was the store's fault.
 
 A store sees what to pack. It never sees who ordered or where it goes.
 

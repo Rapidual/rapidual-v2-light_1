@@ -142,3 +142,13 @@ import_map = "./functions/deno.json"
 [functions.settle-shop-orders]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+# POST checks the store's session. GET is the page Stripe sends them back to, with nothing on it.
+[functions.partner-payouts]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# The database signs its body. The function checks the signature.
+[functions.run-partner-payouts]
+verify_jwt = false
+import_map = "./functions/deno.json"

@@ -33,3 +33,43 @@ async function review(name: "review_partner" | "review_store", key: "p_partner" 
 }
 export const reviewPartner = (id: string, status: "approved" | "paused" | "declined", note: string | null) => review("review_partner", "p_partner", id, status, note);
 export const reviewStore = (id: string, status: "live" | "returned" | "paused", note: string | null) => review("review_store", "p_store", id, status, note);
+
+// ── Store orders ─────────────────────────────────────────────
+export interface AdminOrderItem { id: string; name: string; priceCents: number; qty: number; confirmed: number | null; refunded: number }
+export interface AdminOrder {
+  id: string; state: string; placedAt: string; customer: string | null; phone: string | null; address: string | null; paidCents: number; refundedCents: number;
+  stores: { id: string; name: string; state: string; phone: string | null; items: AdminOrderItem[] }[];
+}
+type Row = Record<string, unknown>;
+const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((r): r is Row => typeof r === "object" && r !== null) : []);
+const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+const num = (v: unknown): number => (typeof v === "number" ? v : 0);
+export function readAdminOrder(r: Row): AdminOrder | null {
+  const id = text(r.order_id), placedAt = text(r.placed_at);
+  if (!id || !placedAt) return null;
+  return {
+    id, placedAt, state: text(r.state) ?? "", customer: text(r.customer), phone: text(r.phone), address: [text(r.line1), text(r.city)].filter(Boolean).join(", ") || null, paidCents: num(r.paid_cents), refundedCents: num(r.refunded_cents),
+    stores: rows(r.stores).map((s) => ({
+      id: text(s.id) ?? "", name: text(s.name) ?? "Store", state: text(s.state) ?? "", phone: text(s.phone),
+      items: rows(s.items).flatMap((i) => { const iid = text(i.id); return iid ? [{ id: iid, name: text(i.name) ?? "Item", priceCents: num(i.price_cents), qty: num(i.qty), confirmed: typeof i.confirmed_qty === "number" ? i.confirmed_qty : null, refunded: num(i.refunded_qty) }] : []; }),
+    })),
+  };
+}
+export async function fetchAdminOrders(): Promise<AdminOrder[] | undefined> {
+  try {
+    const { data, error } = await supabase.rpc("admin_shop_orders", { p_limit: 50 });
+    return error ? undefined : rows(data).flatMap((r) => readAdminOrder(r) ?? []);
+  } catch {
+    return undefined;
+  }
+}
+/** What the customer gets back, or why nothing was sent. */
+export async function refundItems(orderId: string, items: readonly { id: string; qty: number }[], note: string, storePays: boolean): Promise<{ cents: number } | { message: string }> {
+  try {
+    const { data, error } = await supabase.rpc("refund_shop_order", { p_order: orderId, p_items: items, p_note: note, p_store_pays: storePays });
+    if (!error && typeof data === "number") return { cents: data };
+    return { message: error?.hint === "unpaid" ? "Their card hasn't been charged yet. Try again in a minute." : error?.hint === "items" ? "Some of that was already refunded. Go back and check." : "That didn't send. Try again." };
+  } catch {
+    return { message: "You're offline. That didn't send." };
+  }
+}

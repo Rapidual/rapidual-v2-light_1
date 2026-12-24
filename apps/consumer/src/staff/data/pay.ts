@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 
-export type PayKind = "trip" | "tip" | "cancel_fee";
+/** A driver earns the first three. A store has the last two, and a refund is below zero. */
+export type PayKind = "trip" | "tip" | "cancel_fee" | "sale" | "refund";
 export interface PayEntry { id: number; kind: PayKind; cents: number; at: string; paid: boolean }
 export interface Payout { id: string; cents: number; status: "new" | "sent" | "failed"; at: string; items: number }
 export interface Pay {
@@ -21,7 +22,7 @@ type Row = Record<string, unknown>;
 const row = (value: unknown): Row => (typeof value === "object" && value !== null ? (value as Row) : {});
 const list = (value: unknown): Row[] => (Array.isArray(value) ? value.map(row) : []);
 const whole = (value: unknown): number | null => (typeof value === "number" && Number.isInteger(value) ? value : null);
-const KINDS: readonly unknown[] = ["trip", "tip", "cancel_fee"];
+const KINDS: readonly unknown[] = ["trip", "tip", "cancel_fee", "sale", "refund"];
 
 /** Null when it isn't an answer we understand. Money is never guessed. */
 export function readPay(value: unknown): Pay | null {
@@ -49,9 +50,9 @@ export function readPay(value: unknown): Pay | null {
   };
 }
 
-export async function fetchPay(): Promise<Pay | null> {
+export async function fetchPay(from: "my_pay" | "my_sales" = "my_pay"): Promise<Pay | null> {
   try {
-    const { data, error } = await supabase.rpc("my_pay");
+    const { data, error } = await supabase.rpc(from);
     return error ? null : readPay(data);
   } catch {
     return null;
@@ -71,9 +72,11 @@ export async function fetchTripPay(from: string, to: string): Promise<{ cents: n
 
 const NO_ANSWER = "Stripe didn't open. Try again in a minute.";
 
-async function ask(action: "open" | "refresh"): Promise<{ url?: string; message: string | null }> {
+export type PayFunction = "driver-payouts" | "partner-payouts";
+
+async function ask(name: PayFunction, action: "open" | "refresh"): Promise<{ url?: string; message: string | null }> {
   try {
-    const { data, error } = await supabase.functions.invoke("driver-payouts", { body: { action } });
+    const { data, error } = await supabase.functions.invoke(name, { body: { action } });
     let body = (data ?? null) as { ok?: boolean; url?: string; message?: string } | null;
     const context = (error as { context?: unknown } | null)?.context;
     if (!body && context instanceof Response) body = await (context.json() as Promise<typeof body>).catch(() => null);
@@ -84,10 +87,10 @@ async function ask(action: "open" | "refresh"): Promise<{ url?: string; message:
 }
 
 /** A link to Stripe's own page: setup, then their account. */
-export async function payoutLink(): Promise<{ url: string } | { message: string }> {
-  const answer = await ask("open");
+export async function payoutLink(name: PayFunction = "driver-payouts"): Promise<{ url: string } | { message: string }> {
+  const answer = await ask(name, "open");
   return answer.url?.startsWith("https://") ? { url: answer.url } : { message: answer.message ?? NO_ANSWER };
 }
 
 /** Has Stripe look at the account again, after they come back from its page. */
-export const refreshPayoutAccount = async (): Promise<void> => { await ask("refresh"); };
+export const refreshPayoutAccount = async (name: PayFunction = "driver-payouts"): Promise<void> => { await ask(name, "refresh"); };

@@ -213,6 +213,25 @@ Two switches, both off. `marketplace_open` shows stores. `shop.enabled` lets peo
 4. Try it with test keys on your own account first: `update public.app_settings set value = jsonb_set(value, '{testers}', '["<your user id>"]') where key = 'shop';`
 5. The fee, the smallest order, and the time a store has to answer are in the same row: `delivery_cents`, `minimum_cents`, `confirm_minutes`.
 
+### Paying stores (0066)
+
+Off until you change a switch. Sales are recorded either way. Do "Driver payouts" step 1 first, since it's the same Stripe Connect.
+
+1. In the same terminal:
+
+   ```bash
+   STORES=$(openssl rand -hex 32)
+   supabase secrets set PARTNER_PAYOUTS_SECRET="$STORES"
+   vault partner_payouts_secret "$STORES"; vault partner_payouts_url "$FN/run-partner-payouts"
+   ```
+
+2. Deploy `partner-payouts` and `run-partner-payouts`. Deploy `driver-payouts` and `run-driver-payouts` again, because they share code now.
+3. Test keys: `update public.app_settings set value = '{"mode": "test"}' where key = 'partner_payouts';` Then as a store: Account, Pay, Continue to Stripe.
+4. `select public.partner_payouts_tick();` pays anything sold before this Monday.
+5. For real money, set live keys first, then `"mode": "live"`.
+
+A partner's rate is `partners.commission_bps`, 1500 for 15%. The free days are `commission_free_days` in the `shop` setting. Neither changes orders already made.
+
 ## On-demand pickup (0055 to 0060)
 
 Applying these changes nothing a customer or driver can see. On-demand is off, and driver offers have their own switch, also off.

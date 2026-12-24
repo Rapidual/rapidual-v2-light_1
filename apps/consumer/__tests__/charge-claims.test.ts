@@ -33,5 +33,7 @@ it("says a card was not charged only where the server said so", () => {
     // Pickups the server says ended without a driver or a fee (0055, 0058), and what an admin is about to do to one.
     "src/components/onDemand/copy.ts": 3,
     "app/(admin)/on-demand.tsx": 1,
+    // The server refused a refund because nothing had been taken yet (0064, hint "unpaid").
+    "src/partner/admin.ts": 1,
   });
 });

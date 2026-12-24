@@ -5,7 +5,7 @@ const due = (n: number): DuePayout => ({ payout_id: `p${n}`, account: `acct_${n}
 const send = () => vi.fn(async (p: DuePayout, _key: string): Promise<TransferAnswer> => ({ ok: true, id: `tr_${p.payout_id}` }));
 const make = (payouts: DuePayout[], over: Partial<PayoutDeps> & { transfer?: ReturnType<typeof send> } = {}) => {
   const deps = {
-    accounts: vi.fn(async () => payouts.map((p) => ({ driver_id: `d-${p.payout_id}`, account: p.account }))),
+    accounts: vi.fn(async () => payouts.map((p) => ({ owner: `d-${p.payout_id}`, account: p.account }))),
     look: vi.fn(async () => ({ ready: true, needsInfo: false })),
     saveAccount: vi.fn(async () => undefined),
     claim: vi.fn(async () => payouts),

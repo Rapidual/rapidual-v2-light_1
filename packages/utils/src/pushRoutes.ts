@@ -65,6 +65,7 @@ export const PUSH_ROUTES: readonly PushRoute[] = [
   // The store's side.
   { pattern: "/store-orders" },
   { pattern: "/my-store" },
+  { pattern: "/store-pay" },
 ];
 
 /** The separate driver app kept its screens in this folder. Its pushes still open the right one. */

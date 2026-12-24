@@ -25,8 +25,8 @@ jest.mock("@/partner/data", () => ({
 }));
 const mockPick = jest.fn(async (): Promise<unknown> => ({ ok: false, message: null }));
 jest.mock("@/partner/pickFile", () => ({ pickSpreadsheet: () => mockPick() }));
-const mockAdmin = { list: jest.fn(async (): Promise<unknown> => []), partner: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), store: jest.fn(async (..._a: unknown[]): Promise<string | null> => null) };
-jest.mock("@/partner/admin", () => ({ ...jest.requireActual("@/partner/admin"), fetchPartners: () => mockAdmin.list(), reviewPartner: (...a: unknown[]) => mockAdmin.partner(...a), reviewStore: (...a: unknown[]) => mockAdmin.store(...a) }));
+const mockAdmin = { orders: jest.fn(async (): Promise<unknown> => []), refund: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ cents: 2154 })), list: jest.fn(async (): Promise<unknown> => []), partner: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), store: jest.fn(async (..._a: unknown[]): Promise<string | null> => null) };
+jest.mock("@/partner/admin", () => ({ ...jest.requireActual("@/partner/admin"), fetchPartners: () => mockAdmin.list(), reviewPartner: (...a: unknown[]) => mockAdmin.partner(...a), reviewStore: (...a: unknown[]) => mockAdmin.store(...a), fetchAdminOrders: () => mockAdmin.orders(), refundItems: (...a: unknown[]) => mockAdmin.refund(...a) }));
 jest.mock("@/lib/storeRequests", () => ({ ...jest.requireActual("@/lib/storeRequests"), fetchStoreRequests: async () => [] }));
 
 import PartnerLayout from "../app/(partner)/_layout";
@@ -37,8 +37,10 @@ import ProductEdit from "../app/(partner)/product-edit";
 import StoreEdit from "../app/(partner)/store-edit";
 import StoreUpload from "../app/(partner)/store-upload";
 import AdminStores from "../app/(admin)/(tabs)/stores";
+import ShopOrdersAdmin from "../app/(admin)/shop-orders";
 import Sell from "../app/sell";
 import { launchMode, modesFor, NO_ROLES } from "@/lib/modes";
+import { readAdminOrder } from "@/partner/admin";
 import { orderCode, readPartner, readStoreOrder } from "@/partner/data";
 import { usePartner } from "@/partner/store";
 import { useRoles } from "@/store/roles";
@@ -242,6 +244,33 @@ describe("the admin", () => {
     await fireEvent.press(view.getByTestId("partner-yes"));
     await fireEvent.press(await view.findByTestId("review-yes"));
     expect(mockAdmin.store).toHaveBeenCalledWith("s1", "live", null);
+  });
+});
+
+describe("a refund", () => {
+  const paid = () => readAdminOrder({ order_id: "ab12cd34-0000-4000-8000-000000000001", state: "confirmed", placed_at: "2026-12-24T01:00:00Z", customer: "Casey", phone: "+19495550100", line1: "1 Test Way", city: "Newport Beach", paid_cents: 4100, refunded_cents: 0,
+    stores: [{ id: "s1", name: "Paper & Bow", state: "confirmed", phone: null, items: [{ id: "i1", name: "Mug", price_cents: 1999, qty: 2, confirmed_qty: 1, refunded_qty: 0 }, { id: "i2", name: "Card", price_cents: 500, qty: 1, confirmed_qty: 0, refunded_qty: 0 }] }] });
+  it("needs what, who pays, and why", async () => {
+    mockAdmin.orders.mockResolvedValue([paid()]);
+    const view = await show(<ShopOrdersAdmin />);
+    await fireEvent.press(await view.findByTestId("refund-start"));
+    // Something that never came can't be refunded.
+    expect(view.queryByTestId("refund-i2")).toBeNull();
+    await fireEvent.press(view.getByTestId("refund-send"));
+    for (const says of ["Pick at least one item", "Pick one", "Say what happened"]) expect(view.getByText(says)).toBeOnTheScreen();
+    expect(mockAdmin.refund).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByTestId("refund-i1-more"));
+    await fireEvent.press(view.getByTestId("refund-us"));
+    await fireEvent.changeText(view.getByTestId("refund-note"), "Broke on the way");
+    await fireEvent.press(view.getByTestId("refund-send"));
+    expect(mockAdmin.refund).toHaveBeenCalledWith("ab12cd34-0000-4000-8000-000000000001", [{ id: "i1", qty: 1 }], "Broke on the way", false);
+    expect(await view.findByText("$21.54 is going back to their card.")).toBeOnTheScreen();
+  });
+  it("isn't offered before the card is charged", async () => {
+    mockAdmin.orders.mockResolvedValue([{ ...paid()!, paidCents: 0 }]);
+    const view = await show(<ShopOrdersAdmin />);
+    expect(await view.findByText("AB12CD")).toBeOnTheScreen();
+    expect(view.queryByTestId("refund-start")).toBeNull();
   });
 });
 

@@ -18,13 +18,13 @@ process.env.PGPASSWORD ??= "postgres";
 process.env.PGOPTIONS = "-c request.jwt.claim.role=service_role";
 const { startShim, sql } = await import("../pr45-webhook/shim.mjs");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const SHIM = 24611, STRIPE = 24612, PORTS = { "shop-checkout": 24613, "settle-shop-orders": 24614, "stripe-webhook": 24615 };
-const WHSEC = "whsec_" + crypto.randomBytes(16).toString("hex"), JOB = crypto.randomBytes(16).toString("hex");
+const SHIM = 24611, STRIPE = 24612, PORTS = { "shop-checkout": 24613, "settle-shop-orders": 24614, "stripe-webhook": 24615, "partner-payouts": 24616, "run-partner-payouts": 24617 };
+const WHSEC = "whsec_" + crypto.randomBytes(16).toString("hex"), JOB = crypto.randomBytes(16).toString("hex"), PAY = crypto.randomBytes(16).toString("hex");
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => { ok ? pass++ : fail++; console.log((ok ? "PASS  " : "FAIL  ") + name + (ok ? "" : "  -> " + detail)); };
 
 // ── A fake Stripe ─────────────────────────────────────────
-const intents = new Map(), refunds = new Map(), done = new Map();
+const intents = new Map(), refunds = new Map(), done = new Map(), accounts = new Map(), transfers = new Map();
 let dropAfter = null, refuse = null, n = 0;
 const back = (pi) => [...refunds.values()].filter((r) => r.payment_intent === pi && r.status !== "failed").reduce((s, r) => s + r.amount, 0);
 const meta = (b) => Object.fromEntries([...b].flatMap(([k, v]) => { const m = /^metadata\[(.+)\]$/.exec(k); return m ? [[m[1], v]] : []; }));
@@ -39,6 +39,19 @@ const stripeServer = http.createServer(async (req, res) => {
   if (p.startsWith("/v1/payment_methods/")) return send(200, { id: p.split("/").at(-1), customer: p.endsWith("other") ? "cus_other" : "cus_shop" });
   if (p.startsWith("/v1/refunds/")) return send(200, refunds.get(p.split("/").at(-1)));
   if (p === "/v1/refunds" && get) return send(200, { object: "list", data: [...refunds.values()].filter((r) => r.payment_intent === url.searchParams.get("payment_intent")) });
+  if (p === "/v1/accounts") {
+    if (!done.has(key)) { const a = { id: "acct_shop_" + ++n, object: "account", business_type: b.get("business_type"), metadata: meta(b), payouts_enabled: false, details_submitted: false, capabilities: { transfers: "inactive" }, requirements: { currently_due: ["external_account"] } }; accounts.set(a.id, a); done.set(key, [200, a]); }
+    return send(...done.get(key));
+  }
+  const am = /^\/v1\/accounts\/([^/]+)(\/login_links)?$/.exec(p);
+  if (am) return am[2] ? send(200, { object: "login_link", url: "https://stripe.test/express/" + am[1] }) : send(200, accounts.get(am[1]));
+  if (p === "/v1/account_links") return send(200, { object: "account_link", url: "https://stripe.test/setup/" + b.get("account") });
+  if (p === "/v1/transfers") {
+    if (get) return send(200, { object: "list", data: [...transfers.values()].filter((t) => t.transfer_group === url.searchParams.get("transfer_group")) });
+    if (!done.has(key)) { const t = { id: "tr_shop_" + ++n, object: "transfer", amount: +b.get("amount"), destination: b.get("destination"), transfer_group: b.get("transfer_group") }; transfers.set(t.id, t); done.set(key, [200, t]); }
+    if (dropAfter === "transfer") return req.socket.destroy();
+    return send(...done.get(key));
+  }
   const m = /^\/v1\/(?:(refunds)|payment_intents(?:\/([^/]+))?(?:\/(capture|cancel))?)$/.exec(p);
   if (!m) return send(404, { error: { message: "no such path " + p } });
   const [, refund, id, verb] = m;
@@ -80,6 +93,7 @@ const webhook = (type, object) => {
   return call("stripe-webhook", raw, { "stripe-signature": `t=${t},v1=${v1}` });
 };
 const settle = (secret = JOB) => { const raw = JSON.stringify({ requested_at: Math.floor(Date.now() / 1000) }); return call("settle-shop-orders", raw, { "x-job-signature": crypto.createHmac("sha256", secret).update(raw).digest("hex") }); };
+const payday = (secret = PAY) => { const raw = JSON.stringify({ requested_at: Math.floor(Date.now() / 1000) }); return call("run-partner-payouts", raw, { "x-job-signature": crypto.createHmac("sha256", secret).update(raw).digest("hex") }); };
 const unlease = () => sql("update private.shop_payments set leased_until = null; update private.shop_refunds set leased_until = null");
 const one = async (q) => (await sql(q)).split("\n").at(-1);
 const claims = (id) => `select set_config('request.jwt.claims', '{"sub":"${id}","role":"authenticated"}', false), set_config('request.jwt.claim.sub', '${id}', false), set_config('request.jwt.claim.role', 'authenticated', false);`;
@@ -92,7 +106,7 @@ const placed = async () => { const r = await order(); const pi = await intentOf(
 /** has: product to how many the store has. */
 const answer = (id, store, who, has) => one(`${claims(who)} select public.answer_shop_order('${id}', '${store}', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'qty', h.value::int)) from public.shop_order_items i join jsonb_each_text('${JSON.stringify(has)}') h on h.key = i.product_id::text where i.order_id = '${id}' and i.store_id = '${store}'), '[]'))`);
 const confirmed = async () => { const o = await placed(); await answer(o.id, S1, O, { [MUG]: 1 }); await answer(o.id, S2, B, { [BALL]: 1 }); return o; };
-const giveBack = (id, product, qty) => one(`${claims(O)} select public.refund_shop_items('${id}', (select jsonb_build_array(jsonb_build_object('id', i.id, 'qty', ${qty})) from public.shop_order_items i where i.order_id = '${id}' and i.product_id = '${product}'), 'arrived broken')`);
+const giveBack = (id, product, qty, storePays = true) => one(`${claims(O)} select public.refund_shop_order('${id}', (select jsonb_build_array(jsonb_build_object('id', i.id, 'qty', ${qty})) from public.shop_order_items i where i.order_id = '${id}' and i.product_id = '${product}'), 'arrived broken', ${storePays})`);
 
 async function main() {
   // Ordering
@@ -170,17 +184,41 @@ async function main() {
   await webhook("payment_intent.amount_capturable_updated", intents.get(slowPi));
   await settle();
   check("canceled while the bank was still asking: the late hold is given back, and no store hears", intents.get(slowPi).status === "canceled" && (await one(`select count(*) from public.notifications where dedupe_key like 'shop-new-${slow.body.orderId}%'`)) === "0");
+  // Paying the stores
+  const setup = (action, who = O) => call("partner-payouts", { action }, as(who));
+  check("payouts are off until they're turned on", (await setup("open")).body.code === "off" && (await payday()).body.sent === 0);
+  await sql(`update public.app_settings set value = '{"mode": "test"}' where key = 'partner_payouts'`);
+  check("a shopper can't set up a store's pay", (await setup("open", C)).status === 403);
+  const [one1, two2] = await Promise.all([setup("open"), setup("open")]);
+  check("two taps make one account, and Stripe asks what kind of business it is", one1.body.url === two2.body.url && accounts.size === 1 && [...accounts.values()][0].business_type === null, JSON.stringify([one1, two2]));
+  const acct = [...accounts.values()][0];
+  Object.assign(acct, { payouts_enabled: true, details_submitted: true, capabilities: { transfers: "active" }, requirements: { currently_due: [] } });
+  check("Stripe says it's ready", (await setup("refresh")).body.ready === true && (await setup("open")).body.url.includes("/express/"));
+  const sold = await confirmed(); await settle();
+  await sql(`update public.shop_orders set closed_at = private.pay_week_start() - interval '1 day' where id = '${sold.id}'`);
+  check("a stranger can't start a payday", (await payday("wrong")).status === 403 && transfers.size === 0);
+  dropAfter = "transfer";
+  const lost = await payday();
+  dropAfter = null; done.clear();
+  await sql("update private.partner_payouts set leased_until = null");
+  const found = await payday();
+  // One mug at 19.99, with no commission in the first 60 days. The mug refunded above was this store's fault, and it was sold and taken back in full.
+  check("a payout whose answer was lost is sent once, even a day later", lost.body.unknown === 1 && found.body.sent === 1 && transfers.size === 1 && [...transfers.values()][0].amount === 1999 && [...transfers.values()][0].destination === acct.id, JSON.stringify([lost.body, found.body, [...transfers.values()]]));
+  await payday();
+  check("and never again", transfers.size === 1 && (await one(`select status || amount_cents from private.partner_payouts where partner_id = '${O}'`)) === "sent1999");
   check("in all, what was taken is what the orders say", [...intents.values()].reduce((s, i) => s + i.amount_received, 0) === +(await one(`select sum(p.captured_cents) from private.shop_payments p join public.shop_orders o on o.id = p.order_id where o.user_id = '${C}'`)));
 }
 
 const wipe = `
   select set_config('request.jwt.claims', '{"role":"service_role"}', false);
+  alter table private.partner_ledger disable trigger partner_ledger_keep; delete from private.partner_ledger where partner_id in ('${O}', '${B}'); alter table private.partner_ledger enable trigger partner_ledger_keep;
+  delete from private.partner_payouts where partner_id in ('${O}', '${B}'); delete from private.partner_payout_accounts where partner_id in ('${O}', '${B}');
   delete from private.shop_refunds where order_id in (select id from public.shop_orders where user_id = '${C}');
   delete from private.shop_payments where order_id in (select id from public.shop_orders where user_id = '${C}');
   delete from public.shop_orders where user_id = '${C}';
   delete from public.partners where id in ('${O}', '${B}');
   delete from auth.users where id in ('${C}', '${C2}', '${O}', '${B}');`;
-const saved = JSON.parse(await one("select json_object_agg(key, value) from public.app_settings where key in ('shop', 'marketplace_open', 'closed_dates')"));
+const saved = JSON.parse(await one("select json_object_agg(key, value) from public.app_settings where key in ('shop', 'marketplace_open', 'closed_dates', 'partner_payouts')"));
 // The timers would race the test. They're turned back on at the end.
 await sql(`${wipe} select cron.alter_job(jobid, active := false) from cron.job;
   update public.app_settings set value = 'true' where key = 'marketplace_open'; update public.app_settings set value = '[]' where key = 'closed_dates';
@@ -189,7 +227,7 @@ await sql(`${wipe} select cron.alter_job(jobid, active := false) from cron.job;
     select '00000000-0000-0000-0000-000000000000', v::uuid, 'authenticated', 'authenticated', 'shop-' || right(v, 2) || '@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '', false, false from unnest(array['${C}', '${C2}', '${O}', '${B}']) v;
   update public.profiles set is_admin = true where id = '${O}';
   insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values ('${ADDR}', '${C}', 'Home', '1 Test Way', 'Newport Beach', 'CA', '92660', 33.62, -117.87);
-  insert into public.partners (id, name, contact_name, phone, status) values ('${O}', 'Test One', 'Tess', '9495550100', 'approved'), ('${B}', 'Test Two', 'Rae', '9495550101', 'approved');
+  insert into public.partners (id, name, contact_name, phone, status, approved_at) values ('${O}', 'Test One', 'Tess', '9495550100', 'approved', now()), ('${B}', 'Test Two', 'Rae', '9495550101', 'approved', now() - interval '90 days');
   insert into public.partner_members (partner_id, user_id) values ('${O}', '${O}'), ('${B}', '${B}');
   insert into public.stores (id, partner_id, name, category, line1, city, zip, lat, lng, status) values ('${S1}', '${O}', 'Test Gifts', 'gifts', '1 Test Way', 'Newport Beach', '92660', 33.62, -117.90, 'live'), ('${S2}', '${B}', 'Test Party', 'party', '2 Test Way', 'Costa Mesa', '92627', 33.63, -117.91, 'live');
   insert into public.store_hours select s::uuid, d, '00:00', '24:00' from unnest(array['${S1}', '${S2}']) s, generate_series(0, 6) d;
@@ -198,7 +236,7 @@ await sql(`${wipe} select cron.alter_job(jobid, active := false) from cron.job;
 const shim = await startShim(SHIM);
 await new Promise((r) => stripeServer.listen(STRIPE, "127.0.0.1", r));
 const logs = fs.mkdtempSync("/tmp/shop-pay-");
-const env = { ...process.env, SUPABASE_URL: "http://127.0.0.1:" + SHIM, SUPABASE_SERVICE_ROLE_KEY: "local-dummy", SUPABASE_ANON_KEY: "local-dummy", STRIPE_SECRET_KEY: "sk_test_localdummy0000", STRIPE_WEBHOOK_SECRET: WHSEC, SHOP_ORDERS_SECRET: JOB, FAKE_STRIPE_URL: "http://127.0.0.1:" + STRIPE, DENO_NO_PACKAGE_JSON: "1", NO_COLOR: "1" };
+const env = { ...process.env, SUPABASE_URL: "http://127.0.0.1:" + SHIM, SUPABASE_SERVICE_ROLE_KEY: "local-dummy", SUPABASE_ANON_KEY: "local-dummy", STRIPE_SECRET_KEY: "sk_test_localdummy0000", STRIPE_WEBHOOK_SECRET: WHSEC, SHOP_ORDERS_SECRET: JOB, PARTNER_PAYOUTS_SECRET: PAY, FAKE_STRIPE_URL: "http://127.0.0.1:" + STRIPE, DENO_NO_PACKAGE_JSON: "1", NO_COLOR: "1" };
 const children = Object.entries(PORTS).map(([fn, port]) => {
   const fd = fs.openSync(path.join(logs, fn + ".log"), "w");
   return spawn(process.env.DENO ?? "deno", ["run", "--allow-all", "--no-lock", "--preload", path.join(ROOT, "qa/pr45-webhook/fake-stripe-fetch.ts"), "--node-modules-dir=none", "--config", path.join(ROOT, "supabase/functions/deno.json"), path.join(ROOT, "supabase/functions", fn, "index.ts")], { env: { ...env, DENO_SERVE_ADDRESS: "tcp:127.0.0.1:" + port }, stdio: ["ignore", fd, fd] });

@@ -5,14 +5,16 @@ const mockPay = jest.fn();
 const mockLink = jest.fn();
 const mockRefresh = jest.fn(async () => undefined);
 const mockBrowser = jest.fn(async () => undefined);
-jest.mock("@/staff/data/pay", () => ({ ...jest.requireActual("@/staff/data/pay"), fetchPay: () => mockPay(), payoutLink: () => mockLink(), refreshPayoutAccount: () => mockRefresh() }));
+jest.mock("@/staff/data/pay", () => ({ ...jest.requireActual("@/staff/data/pay"), fetchPay: (from: string) => mockPay(from), payoutLink: (name: string) => mockLink(name), refreshPayoutAccount: () => mockRefresh() }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: (url: string) => (mockBrowser as jest.Mock)(url) }));
 jest.mock("expo-router", () => {
   const { useEffect } = require("react");
   return { useFocusEffect: (effect: () => void) => useEffect(effect, [effect]), useRouter: () => ({ back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true }) };
 });
 
-import PayScreen, { whenPaid } from "../../app/(drive)/earnings/pay";
+import { whenPaid } from "@/components/pay/PayPage";
+import PayScreen from "../../app/(drive)/earnings/pay";
+import StorePay from "../../app/(partner)/store-pay";
 
 const raw = {
   mode: "test", owed_cents: 1650, due_cents: 0, sending_cents: 0, next_payday: "2026-12-28", account: { ready: true, needs_info: false },
@@ -30,6 +32,7 @@ describe("when they get paid", () => {
     [{ owed_cents: 0 }, "Payday is every Monday. The next one is Mon, Dec 28."],
     [{ account: null }, "Set up your bank below so we can send your pay."],
     [{ account: { ready: false, needs_info: true } }, "Set up your bank below so we can send your pay."],
+    [{ owed_cents: -500 }, "It comes out of your next sales."],
     [{ mode: "off" }, "Payouts aren't open yet. We're keeping track of what you've earned."],
   ])("%j", (over, words) => { expect(whenPaid(pay(over))).toBe(words); });
 });
@@ -76,4 +79,17 @@ it("never shows $0.00 for pay that didn't load", async () => {
   expect(view.queryByText(/\$/)).toBeNull();
   expect(readPay({ ...raw, owed_cents: "1650" })).toBeNull();
   expect(readPay(null)).toBeNull();
+});
+
+it("shows a store its sales and refunds, and sends it to its own Stripe page", async () => {
+  mockPay.mockResolvedValue(pay({ owed_cents: -1999, account: null, payouts: [], entries: [{ id: 2, kind: "refund", cents: -1999, at: "2026-12-23T20:00:00Z", paid: false }, { id: 1, kind: "sale", cents: 1999, at: "2026-12-15T20:00:00Z", paid: true }] }));
+  mockLink.mockResolvedValue({ message: "no" });
+  const view = await render(<StorePay />);
+  expect(await view.findByText("You owe")).toBeOnTheScreen();
+  expect(mockPay).toHaveBeenCalledWith("my_sales");
+  expect(view.getByTestId("pay-owed-amount")).toHaveTextContent("$19.99");
+  expect(view.getByText("-$19.99")).toBeOnTheScreen();
+  expect(view.getByText(/business's tax ID/)).toBeOnTheScreen();
+  await fireEvent.press(view.getByTestId("bank-open"));
+  expect(mockLink).toHaveBeenCalledWith("partner-payouts");
 });
