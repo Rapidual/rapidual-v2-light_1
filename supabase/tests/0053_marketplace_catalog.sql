@@ -25,6 +25,7 @@ create function public.test_id(p_name text) returns uuid language sql stable as 
 create function public.test_save(p_store uuid, p_name text default 'Test Gifts') returns uuid language sql as $$
   select public.save_store(p_store, p_name, 'gifts', '1 Test Way', 'Newport Beach', '92660', 33.62, -117.90, '[{"weekday":1,"opens":"10:00","closes":"18:00"}]') $$;
 
+update public.app_settings set value = 'true' where key = 'partner_applications_open';
 select ok(not has_table_privilege('anon', 'public.products', 'select'), 'signed-out visitors read nothing');
 
 -- ── A partner sets up ──────────────────────────────────────
@@ -130,11 +131,13 @@ select is((select count(*)::int from public.live_stores()) + (select count(*)::i
 reset role;
 
 drop function public.test_id(text), public.test_save(uuid, text);
+\ir 0065_rollback_body.sqlinc
 \ir 0064_rollback_body.sqlinc
 \ir 0053_rollback_body.sqlinc
 select hasnt_table('public', 'products', 'rollback removes it');
 \ir 0053_apply_body.sqlinc
 \ir 0064_apply_body.sqlinc
+\ir 0065_apply_body.sqlinc
 select has_table('public', 'products', 'and it applies again');
 select * from finish();
 rollback;

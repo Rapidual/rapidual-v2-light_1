@@ -14,7 +14,8 @@ A local store shows in Shop only when it's an approved partner with its own cata
 | 2. Stores and products | Partners, stores, hours, products, approval, search, and a reader for CSV and Shopify files. No screens yet. | #118 |
 | 3. Shopping | Store pages, product pages, "Open now", one cart across stores within 5 miles of each other. No ordering yet. | #133 |
 | 4. Checkout | A hold when they order, a charge after the store confirms, refunds for what's missing. Off, and no ZIP can order until its tax rate is set. | #134 |
-| 5. Partner portal | Sign up, hours, CSV upload, orders, and payouts through Stripe Connect in test mode | |
+| 5a. The store's side | Apply, hours, days off, products by file or by hand, answering orders, and an admin review. It's a mode in the same app, on phones and the web. | #135 |
+| 5b. Paying stores | Payouts through Stripe Connect in test mode | |
 | 6. Catalog sync | Shopify and Square first, then WooCommerce and Clover. The store signs in and allows it. | Needs developer accounts |
 
 Slices 2 to 5 stay behind a flag until a real partner is approved.

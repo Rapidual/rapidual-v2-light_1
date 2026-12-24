@@ -1,0 +1,97 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { View } from "react-native";
+import { useFocusEffect } from "expo-router";
+import { clockLabel, whenLabel } from "@rapidual/shared";
+import { Badge, Button, Card, ConfirmSheet, EmptyState, Stepper, Text } from "@rapidual/ui";
+import { LoadState } from "@/components/LoadState";
+import { money } from "@/components/shop/ShopParts";
+import { answerOrder, fetchStoreOrders, orderCode, waiting, type MyStore, type StoreOrder } from "@/partner/data";
+import { Problem, WithStore } from "@/partner/parts";
+
+const EVERY_MS = 20_000;
+const SAYS: Record<StoreOrder["state"], string> = { waiting: "Canceled", confirmed: "Confirmed", declined: "You had none of it", missed: "Not answered in time" };
+
+export default function StoreOrders() {
+  return <WithStore title="Orders">{(store) => <Orders key={store.id} store={store} />}</WithStore>;
+}
+
+function Orders({ store }: { store: MyStore }) {
+  const [state, setState] = useState<{ status: "loading" | "error" } | { status: "ready"; list: StoreOrder[] }>({ status: "loading" });
+  const asked = useRef(0);
+  const load = useCallback(async () => {
+    const mine = (asked.current += 1);
+    const list = await fetchStoreOrders(store.id);
+    if (mine !== asked.current) return;
+    setState((was) => (list ? { status: "ready", list } : was.status === "ready" ? was : { status: "error" }));
+  }, [store.id]);
+  // A push says so right away. This covers a phone with pushes off.
+  useFocusEffect(useCallback(() => {
+    void load();
+    const every = setInterval(() => void load(), EVERY_MS);
+    return () => clearInterval(every);
+  }, [load]));
+
+  if (state.status !== "ready") return <LoadState status={state.status} what="your orders" onRetry={() => { setState({ status: "loading" }); void load(); }} testID="store-orders" />;
+  const now = state.list.filter(waiting), past = state.list.filter((o) => !waiting(o));
+  if (state.list.length === 0) {
+    return <EmptyState testID="store-orders-none" title="No orders yet" body={store.status === "live" ? "We'll send a notification when one comes in." : "They'll show here once your store is approved."} action={{ label: "Check again", onPress: () => void load() }} />;
+  }
+  return (
+    <View testID="store-orders-screen">
+      {now.map((o) => <Answer key={o.id} order={o} storeId={store.id} onDone={load} />)}
+      {past.length > 0 ? <Text variant="title2" accessibilityRole="header" className="mt-2 mb-3">Earlier</Text> : null}
+      {past.map((o) => (
+        <Card key={o.id} className="mb-3" testID={`past-${o.id}`}>
+          <View className="flex-row flex-wrap items-center justify-between" style={{ gap: 8 }}>
+            <Text variant="headline">{orderCode(o.id)}</Text>
+            <Badge label={o.orderState === "canceled" ? "Canceled" : SAYS[o.state]} tone="navy" />
+          </View>
+          <Text variant="footnote" className="mt-1">{whenLabel(o.placedAt)}</Text>
+          {o.items.map((i) => <Text key={i.id} variant="body" className="mt-1">{o.state === "confirmed" ? (i.confirmed ? `${i.confirmed} × ${i.name}` : `${i.name}, out`) : `${i.qty} × ${i.name}`}</Text>)}
+        </Card>
+      ))}
+    </View>
+  );
+}
+
+/** One order to pack. It starts at "we have everything", so the usual answer is one tap. */
+function Answer({ order, storeId, onDone }: { order: StoreOrder; storeId: string; onDone: () => Promise<void> }) {
+  const [have, setHave] = useState<Record<string, number>>(() => Object.fromEntries(order.items.map((i) => [i.id, i.qty])));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [none, setNone] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const every = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(every); }, []);
+  const count = order.items.reduce((n, i) => n + (have[i.id] ?? 0), 0);
+  const minutes = order.confirmBy ? Math.max(0, Math.ceil((Date.parse(order.confirmBy) - now) / 60_000)) : null;
+
+  const send = async (answer: Record<string, number>) => {
+    setBusy(true);
+    setError(null);
+    const sent = await answerOrder(order.id, storeId, answer);
+    setBusy(false);
+    setNone(false);
+    if (!sent.ok) setError(sent.message);
+    else await onDone();
+  };
+  return (
+    <Card className="mb-4" elevated testID={`order-${order.id}`}>
+      <Text variant="title2">{`New order ${orderCode(order.id)}`}</Text>
+      {order.confirmBy ? <Text variant="headline" className="text-primary mt-1" testID="answer-by">{`Answer by ${clockLabel(order.confirmBy)}${minutes !== null && minutes <= 60 ? `, ${minutes === 0 ? "less than a minute" : `${minutes} min`} left` : ""}`}</Text> : null}
+      {order.items.map((i) => (
+        <View key={i.id} className="mt-4 pt-4 border-t border-line">
+          <Text variant="headline">{i.name}</Text>
+          <Text variant="body" className="mt-0.5">{`${i.qty} ordered, ${money(i.priceCents)} each`}</Text>
+          <View className="mt-3 items-start"><Stepper value={have[i.id] ?? 0} min={0} max={i.qty} onChange={(n) => setHave((h) => ({ ...h, [i.id]: n }))} label={`How many of ${i.name} do you have`} testID={`have-${i.id}`} /></View>
+        </View>
+      ))}
+      <Text variant="body" className="mt-4">{`Pack them in one bag and write ${orderCode(order.id)} on it. A driver will come for it.`}</Text>
+      <View className="mt-4"><Problem message={error} testID="answer-error" /></View>
+      {count > 0
+        ? <Button title={`We have ${count === 1 ? "this 1 item" : `these ${count} items`}`} loading={busy && !none} onPress={() => void send(have)} testID="answer-send" />
+        : <Button title="We don't have any of it" loading={busy && !none} onPress={() => setNone(true)} testID="answer-zero" />}
+      {count > 0 ? <Button title="We don't have any of it" variant="ghost" className="mt-2" disabled={busy} onPress={() => setNone(true)} testID="answer-none" /> : null}
+      <ConfirmSheet testID="none" open={none} title="None of it?" body="Your part of this order will be canceled, and the customer won't pay for it." confirmLabel="We have none" cancelLabel="Go back" destructive busy={busy} onConfirm={() => void send({})} onCancel={() => setNone(false)} />
+    </Card>
+  );
+}

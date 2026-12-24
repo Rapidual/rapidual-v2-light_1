@@ -5,6 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { whenLabel } from "@rapidual/shared";
 import { Badge, Button, Card, EmptyState, Text, useLargeText, useScrollEnd, useTheme } from "@rapidual/ui";
+import { fetchPartners, needsReview } from "@/partner/admin";
+import { PartnerReviews } from "@/partner/PartnerReviews";
 import { fetchStoreRequests, setStoreRequest, type LeadStatus, type StoreRequest } from "@/lib/storeRequests";
 
 const STATUS: Record<LeadStatus, string> = { new: "New", contacted: "Contacted", signed: "Signed up", passed: "Not a fit" };
@@ -15,12 +17,19 @@ const NEXT: Record<LeadStatus, readonly { to: LeadStatus; label: string }[]> = {
   passed: [{ to: "new", label: "Move back" }],
 };
 
-/** Admin: local stores customers asked for. */
+type Tab = "selling" | "wanted" | "done";
+
+/** Admin: local stores customers asked for, and the ones that sell with us. */
 export default function Stores() {
   const scrollEnd = useScrollEnd();
   const stacked = useLargeText();
   const { colors } = useTheme();
-  const [done, setDone] = useState(false);
+  const [chosen, setTab] = useState<Tab | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  // A store waiting on us opens first, which is also where the notification points.
+  const tab = chosen ?? (waiting ? "selling" : "wanted");
+  const done = tab === "done";
+  useFocusEffect(useCallback(() => { void fetchPartners().then((all) => setWaiting(all?.some(needsReview) ?? false)); }, []));
   const [state, setState] = useState<{ status: "loading" | "ready" | "error"; list: StoreRequest[] }>({ status: "loading", list: [] });
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -50,16 +59,15 @@ export default function Stores() {
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="stores-screen">
       <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}>
-        <Text variant="title" accessibilityRole="header" className="pt-3">Stores people want</Text>
-        <Text variant="subhead" className="mt-1 mb-4">Most asked for first.</Text>
+        <Text variant="title" accessibilityRole="header" className="pt-3 mb-4">Stores</Text>
         <View className={`${stacked ? "" : "flex-row "}rounded-2xl bg-surface-2 p-1 mb-5`} accessibilityRole="tablist">
-          {[false, true].map((value) => (
-            <Pressable key={String(value)} onPress={() => setDone(value)} accessibilityRole="tab" accessibilityState={{ selected: done === value }} testID={value ? "stores-done" : "stores-open"} style={{ minHeight: 44 }} className={`${stacked ? "" : "flex-1 "}items-center justify-center rounded-xl ${done === value ? "bg-primary" : ""}`}>
-              <Text variant="subhead" style={{ color: done === value ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>{value ? "Done" : "To talk to"}</Text>
+          {([["wanted", "Wanted"], ["done", "Done"], ["selling", "Selling"]] as const).map(([key, label]) => (
+            <Pressable key={key} onPress={() => setTab(key)} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} testID={`stores-${key === "wanted" ? "open" : key}`} style={{ minHeight: 44 }} className={`${stacked ? "" : "flex-1 "}items-center justify-center rounded-xl ${tab === key ? "bg-primary" : ""}`}>
+              <Text variant="subhead" style={{ color: tab === key ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>{label}</Text>
             </Pressable>
           ))}
         </View>
-        {state.status === "loading" ? (
+        {tab === "selling" ? <PartnerReviews /> : state.status === "loading" ? (
           <View className="items-center py-16" accessibilityLabel="Loading stores" testID="stores-loading"><ActivityIndicator color={colors.primary} /></View>
         ) : state.status === "error" ? (
           <EmptyState testID="stores-error" tone="problem" title="Store requests didn't load" body="Check your connection and try again." action={{ label: "Try again", onPress: () => void refresh(), loading: refreshing }} />

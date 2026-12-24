@@ -50,9 +50,14 @@ export const useRoles = create<RolesState>((set, get) => ({
     // Another account's jobs never carry over.
     if (get().userId !== userId) set({ ...empty, userId });
     try {
-      const { data, error } = await supabase.from("profiles").select("is_driver, is_washhq, is_admin").eq("id", userId).maybeSingle();
+      const [{ data, error }, store] = await Promise.all([
+        supabase.from("profiles").select("is_driver, is_washhq, is_admin").eq("id", userId).maybeSingle(),
+        supabase.from("partner_members").select("partner_id").eq("user_id", userId).maybeSingle(),
+      ]);
       if (error || !data) return;
-      set({ userId, roles: { driver: data.is_driver === true, washhq: data.is_washhq === true, admin: data.is_admin === true } });
+      // If only that second question failed, what was known about their store stands.
+      const partner = store.error ? get().roles.partner === true : Boolean(store.data);
+      set({ userId, roles: { driver: data.is_driver === true, washhq: data.is_washhq === true, admin: data.is_admin === true, partner } });
       await save(get());
     } catch {
       // Out of signal. The last answer stands, and the server still checks every request.

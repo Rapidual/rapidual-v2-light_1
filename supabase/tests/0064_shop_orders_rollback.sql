@@ -12,12 +12,14 @@ savepoint money;
 rollback to savepoint money;
 select has_table('public', 'shop_orders', 'rollback refuses while money is held');
 delete from private.shop_payments;
+\ir 0065_rollback_body.sqlinc
 \ir 0064_rollback_body.sqlinc
 select hasnt_table('public', 'shop_orders', 'and works once it is settled');
 select hasnt_table('private', 'shop_payments', 'with nothing left behind');
 select is((select count(*)::int from cron.job where jobname = 'shop-orders'), 0, 'and no timer');
 select unalike(pg_get_functiondef('public.account_deletion_block_reason(uuid)'::regprocedure), '%shop_order_open%', 'account deletion is as it was');
 \ir 0064_apply_body.sqlinc
+\ir 0065_apply_body.sqlinc
 select is(pg_get_functiondef('public.account_deletion_block_reason(uuid)'::regprocedure), (select src from before), 'and it applies again');
 select * from finish();
 rollback;

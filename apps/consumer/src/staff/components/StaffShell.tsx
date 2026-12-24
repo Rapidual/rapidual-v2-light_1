@@ -12,14 +12,16 @@ import { colors } from "@/staff/theme/tokens";
 /** Leaving takes an instant. The explanation is only for when it doesn't happen. */
 export const STUCK_MS = 2000;
 
-const WHO: Record<Exclude<Mode, "customer">, string> = {
+type StaffMode = Exclude<Mode, "customer" | "partner">;
+
+const WHO: Record<StaffMode, string> = {
   driver: "This account isn't a driver yet",
   washhq: "This account isn't on the WashHQ team",
   admin: "This account isn't an admin",
 };
 
 /** The frame around a staff mode: dark theme, live route data, and the check that this job is theirs. */
-export function StaffShell({ mode, screens }: { mode: Exclude<Mode, "customer">; screens: readonly { name: string; fade?: boolean }[] }) {
+export function StaffShell({ mode, screens }: { mode: StaffMode; screens: readonly { name: string; fade?: boolean }[] }) {
   const router = useRouter();
   const ready = useOps((s) => s.ready);
   const hydrating = useOps((s) => s.hydrating);

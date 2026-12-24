@@ -7,9 +7,10 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ replace: mockReplace, push
 jest.mock("@/staff/components/DriverPresence", () => ({ DriverPresence: () => { const { Text } = jest.requireActual("react-native"); return <Text>sharing</Text>; } }));
 jest.mock("@/staff/components/OfferHost", () => ({ OfferHost: () => { const { Text } = jest.requireActual("react-native"); return <Text>offers</Text>; } }));
 jest.mock("@/staff/lib/location", () => ({ startBackgroundLocation: jest.fn(), stopBackgroundLocation: jest.fn() }));
+let mockStore: { data: unknown; error: unknown } = { data: null, error: null };
 let mockProfile: { data: unknown; error: unknown } = { data: null, error: null };
 jest.mock("@/lib/supabase", () => ({
-  supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => mockProfile }) }) }) },
+  supabase: { from: (table: string) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => (table === "partner_members" ? mockStore : mockProfile) }) }) }) },
 }));
 
 import { ModeSwitch } from "../src/components/ModeSwitch";
@@ -17,7 +18,7 @@ import { useRoles } from "../src/store/roles";
 import { DriverPresenceHost } from "../src/staff/components/DriverPresenceHost";
 import { useShift } from "../src/staff/store/shift";
 
-const roles = (over = {}) => ({ driver: false, washhq: false, admin: false, ...over });
+const roles = (over = {}) => ({ driver: false, washhq: false, admin: false, partner: false, ...over });
 const row = (over = {}) => ({ data: { is_driver: false, is_washhq: false, is_admin: false, ...over }, error: null });
 const flush = () => new Promise((resolve) => { setImmediate(resolve); });
 
@@ -27,6 +28,7 @@ beforeEach(async () => {
   useRoles.setState({ roles: roles(), userId: null, lastMode: null, restored: false });
   useShift.setState({ status: "unknown" });
   mockSegments.mockReturnValue(["(tabs)"]);
+  mockStore = { data: null, error: null };
 });
 
 describe("jobs come from the server", () => {
@@ -37,6 +39,19 @@ describe("jobs come from the server", () => {
     mockProfile = { data: null, error: { message: "Network request failed" } };
     await useRoles.getState().refresh("u1");
     expect(useRoles.getState().roles.driver).toBe(true);
+  });
+
+  it("knows who runs a store, and forgets it only when the server says so", async () => {
+    mockProfile = row();
+    mockStore = { data: { partner_id: "p1" }, error: null };
+    await useRoles.getState().refresh("u1");
+    expect(useRoles.getState().roles.partner).toBe(true);
+    mockStore = { data: null, error: { message: "timeout" } };
+    await useRoles.getState().refresh("u1");
+    expect(useRoles.getState().roles.partner).toBe(true);
+    mockStore = { data: null, error: null };
+    await useRoles.getState().refresh("u1");
+    expect(useRoles.getState().roles.partner).toBe(false);
   });
 
   it("a job the server took away is gone", async () => {

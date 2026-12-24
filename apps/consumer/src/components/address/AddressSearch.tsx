@@ -39,11 +39,13 @@ function Highlight({ text, query, color }: { text: string; query: string; color:
 export function AddressSearch({
   geocode = forwardGeocode,
   initialQuery = "",
+  title = "Where should we pick up?",
   onSelect,
   onBack,
 }: {
   geocode?: GeocodeFn;
   initialQuery?: string;
+  title?: string;
   onSelect: (candidate: GeocodeCandidate) => void;
   onBack: () => void;
 }) {
@@ -97,7 +99,7 @@ export function AddressSearch({
         <BackButton onPress={onBack} colors={colors} testID="address-back" />
       </View>
       <Text variant="display" style={[styles.title, { color: colors.ink }]} accessibilityRole="header">
-        Where should we pick up?
+        {title}
       </Text>
       <Text style={[styles.sub, { color: colors.ink2 }]}>We don't use your GPS location.</Text>
       <View

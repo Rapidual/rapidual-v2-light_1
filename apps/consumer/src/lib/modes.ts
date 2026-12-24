@@ -1,22 +1,23 @@
 /**
- * One app, four jobs. Anyone signed in is a customer. The other modes open only
+ * One app, five jobs. Anyone signed in is a customer. The other modes open only
  * when the server says this account has that job. Hiding a mode is a courtesy:
  * the database checks every read and write as well.
  */
-export type Mode = "customer" | "driver" | "washhq" | "admin";
+export type Mode = "customer" | "driver" | "washhq" | "admin" | "partner";
 
-export interface Roles { driver: boolean; washhq: boolean; admin: boolean }
+/** `partner`: they run a local store. */
+export interface Roles { driver: boolean; washhq: boolean; admin: boolean; partner?: boolean }
 
-export const NO_ROLES: Roles = { driver: false, washhq: false, admin: false };
+export const NO_ROLES: Roles = { driver: false, washhq: false, admin: false, partner: false };
 
-export type ModeHome = "/(tabs)" | "/(drive)/manifest" | "/(washhq)/washhq" | "/(admin)/dispatch";
+export type ModeHome = "/(tabs)" | "/(drive)/manifest" | "/(washhq)/washhq" | "/(admin)/dispatch" | "/(partner)/store-orders";
 
 interface ModeInfo {
   mode: Mode;
   /** On the switch. */
   title: string;
   detail: string;
-  icon: "bag-handle" | "car" | "qr-code" | "people";
+  icon: "bag-handle" | "car" | "qr-code" | "people" | "storefront";
   home: ModeHome;
   /** The route group that holds the mode's screens. */
   group: string;
@@ -29,6 +30,7 @@ export const MODES: readonly ModeInfo[] = [
   // Admin staff can also run intake.
   { mode: "washhq", title: "WashHQ", detail: "Scan and count bags", icon: "qr-code", home: "/(washhq)/washhq", group: "(washhq)", allowed: (r) => r.washhq || r.admin },
   { mode: "admin", title: "Admin", detail: "Assign stops, approve drivers, read reports", icon: "people", home: "/(admin)/dispatch", group: "(admin)", allowed: (r) => r.admin },
+  { mode: "partner", title: "My store", detail: "Orders, products, and hours", icon: "storefront", home: "/(partner)/store-orders", group: "(partner)", allowed: (r) => r.partner === true },
 ];
 
 const info = (mode: Mode): ModeInfo => MODES.find((m) => m.mode === mode) ?? MODES[0]!;

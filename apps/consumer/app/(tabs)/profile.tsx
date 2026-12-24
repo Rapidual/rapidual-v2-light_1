@@ -1,13 +1,15 @@
+import { useCallback, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Card, ListGroup, ListRow, Text } from "@rapidual/ui";
 import { bagTierCents, currency } from "@rapidual/utils";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { AccountScreen, type AccountRow } from "@/components/account/AccountScreen";
 import { useAddressDraft } from "@/store/addressDraft";
 import { useDriverApplication } from "@/hooks/useDriverApplication";
 import { useImpact } from "@/store/impact";
 import { useLoyalty } from "@/store/loyalty";
+import { fetchApplyOpen } from "@/partner/data";
 import { useRoles } from "@/store/roles";
 import { useColors } from "@/theme/tokens";
 
@@ -26,6 +28,10 @@ export default function Profile() {
   const { application: mine, open } = useDriverApplication();
   // Nothing shows until the server says applications are open, or this person already has one.
   const offerDriving = !drives && (mine ? mine.status !== "declined" : open);
+  // Nothing shows until the server says stores can apply. Someone with a store has it in the mode switch.
+  const hasStore = useRoles((s) => s.roles.partner === true);
+  const [sellOpen, setSellOpen] = useState(false);
+  useFocusEffect(useCallback(() => { void fetchApplyOpen().then((is) => setSellOpen(is === true)); }, []));
   const points = useLoyalty((s) => s.points);
   const status = useImpact((s) => s.status);
   const bagsWashed = useImpact((s) => s.snapshot?.bagsWashed);
@@ -58,6 +64,18 @@ export default function Profile() {
             icon={<View className="w-10 h-10 rounded-full bg-primary items-center justify-center"><Ionicons name="car" size={20} color={colors.onPrimary} /></View>}
             trailing={<Ionicons name="chevron-forward" size={18} color={colors.ink3} />}
             onPress={() => router.push("/become-a-driver")}
+          />
+        </ListGroup>
+      ) : null}
+      {sellOpen && !hasStore ? (
+        <ListGroup className="mt-3" testID="account-sell">
+          <ListRow
+            testID="account-sell-row"
+            title="Sell with Rapidual"
+            detail="For local stores"
+            icon={<View className="w-10 h-10 rounded-full bg-primary items-center justify-center"><Ionicons name="storefront" size={20} color={colors.onPrimary} /></View>}
+            trailing={<Ionicons name="chevron-forward" size={18} color={colors.ink3} />}
+            onPress={() => router.push("/sell")}
           />
         </ListGroup>
       ) : null}

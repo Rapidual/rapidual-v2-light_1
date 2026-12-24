@@ -170,6 +170,7 @@ All off at launch, except pickup days. Run in the SQL editor.
 | More pickup days | Admin, Account, Pickup days | You have a driver for that day |
 | Real WashHQ address | The `depots` update in #82 | You have the address. Miles and CO2 start counting. |
 | Driver payouts | See "Driver payouts" below | A lawyer says drivers are contractors, and Stripe Connect is on |
+| Store applications | `update public.app_settings set value = 'true' where key = 'partner_applications_open';` | You're ready to answer them. Shoppers see nothing yet. |
 | Marketplace | See "Store orders" below | A real partner, a sales tax rate from an accountant, and drivers who can be sent to a store |
 
 ## Driver payouts (0063)
