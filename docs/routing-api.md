@@ -212,7 +212,7 @@ Historical stops have `completed_at` and no `arrived_at`, so they cannot teach s
 
 ## `dispatch-driver-day`
 
-Admin assigns one service date across driver shifts. Store pickup and drop stay on the same driver. A laundry return is held until wash turnaround: the next driving day, and a Friday pickup returns Monday. Pickup bags cannot exceed WashHQ intake (`routing_dispatch.intake_bags`, default 80). Work is balanced by stop count. Each driver's stops are then optimized.
+Admin assigns one service date across driver shifts. Store pickup and drop stay on the same driver. A laundry return is held until wash turnaround: the next driving day, and a Friday pickup returns Monday. Pickup bags cannot exceed WashHQ intake (`routing_dispatch.intake_bags`, default 80). Work is balanced by stop count against shift length. Each driver's current stop stays on that driver and stays first. Remaining stops may move. Each driver's stops are then optimized.
 
 The function does not write `stops.assigned_driver_id`. `assignments_written` is false. It does not create offers.
 
@@ -221,7 +221,7 @@ Request:
 ```json
 {
   "service_date": "2026-12-28",
-  "drivers": [{ "driverId": "drv-a", "vehicle": { "bags": 40, "parcels": 16, "shiftStartMin": 480, "shiftEndMin": 1080 } }],
+  "drivers": [{ "driverId": "drv-a", "vehicle": { "bags": 40, "parcels": 16, "shiftStartMin": 480, "shiftEndMin": 1080 }, "currentStopId": null }],
   "stops": [],
   "intake_bags": 80,
   "persist": true
@@ -230,7 +230,9 @@ Request:
 
 If `stops` is omitted, the function loads pending and enroute stops for the date. A return is held for turnaround only when the stop includes `pickupDate`.
 
-Response `200` includes `assignments` (`driverId`, `stopIds`, `plan`, `stops`, `minutes`, `pickupBags`), `held` (`stopId`, `reason`), `intakeBags`, `intakeUsed`, `stopSpread`, `minuteSpread`, `feasible`, `persisted`, `assignments_written`, `offers_created`.
+Response `200` includes `assignments` (`driverId`, `stopIds`, `plan`, `stops`, `minutes`, `pickupBags`, `currentStopId`, `keptCurrent`, `shiftStartMin`, `shiftEndMin`), `held` (`stopId`, `reason`), `intakeBags`, `intakeUsed`, `stopSpread`, `minuteSpread`, `feasible`, `persisted`, `assignments_written`, `offers_created`.
+
+If a driver omits `currentStopId`, the function pins that driver's `enroute` stop for the date when one exists.
 
 A closed date returns no assignments. Scheduled shifts stay 08:00–18:00. On-demand hours stay off.
 

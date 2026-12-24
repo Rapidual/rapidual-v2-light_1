@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { returnDate } from "./calendar.ts";
-import { dispatchDay } from "./dispatch.ts";
+import { dispatchDay, replayOcFleet } from "./dispatch.ts";
 import { ocPilotDay, PILOT_DEPOT, PILOT_VEHICLE } from "./fixtures/ocPilot.ts";
 import type { RoutingStop } from "./types.ts";
 
@@ -91,5 +91,59 @@ describe("dispatchDay", () => {
     expect(result.assignments).toEqual([]);
     expect(result.held).toHaveLength(day.stops.length);
     expect(result.feasible).toBe(false);
+  });
+
+  it("keeps each driver's current stop fixed and first", () => {
+    const day = ocPilotDay();
+    const morning = dispatchDay({
+      serviceDate: day.serviceDate,
+      depot: PILOT_DEPOT,
+      stops: day.stops,
+      drivers,
+    });
+    const live = morning.assignments.map((row) => {
+      const first = row.plan.sequence.find((stop) => stop.kind !== "depot_unload");
+      return { driverId: row.driverId, vehicle: PILOT_VEHICLE, currentStopId: first?.id ?? null };
+    });
+    const again = dispatchDay({
+      serviceDate: day.serviceDate,
+      depot: PILOT_DEPOT,
+      stops: day.stops,
+      drivers: live,
+    });
+    for (const driver of live) {
+      const row = again.assignments.find((item) => item.driverId === driver.driverId);
+      expect(row?.currentStopId).toBe(driver.currentStopId);
+      expect(row?.stopIds).toContain(driver.currentStopId);
+      expect(row?.keptCurrent).toBe(true);
+      expect(row?.plan.sequence.find((stop) => stop.kind !== "depot_unload")?.id).toBe(driver.currentStopId);
+    }
+  });
+
+  it("gives a shorter shift fewer stops", () => {
+    const day = ocPilotDay();
+    const result = dispatchDay({
+      serviceDate: day.serviceDate,
+      depot: PILOT_DEPOT,
+      stops: day.stops,
+      drivers: [
+        { driverId: "drv-short", vehicle: { ...PILOT_VEHICLE, shiftEndMin: 12 * 60 } },
+        { driverId: "drv-long", vehicle: PILOT_VEHICLE },
+      ],
+    });
+    const short = result.assignments.find((row) => row.driverId === "drv-short");
+    const long = result.assignments.find((row) => row.driverId === "drv-long");
+    expect(short?.stops).toBeLessThan(long!.stops);
+    expect(short?.plan.feasible).toBe(true);
+    expect(short?.plan.violations).toEqual([]);
+  });
+
+  it("replays the OC fixture with one, two, and three drivers", () => {
+    const rows = replayOcFleet();
+    expect(rows.map((row) => row.drivers)).toEqual([1, 2, 3]);
+    expect(rows.every((row) => row.stops === 28)).toBe(true);
+    expect(rows[0]?.stopSpread).toBe(0);
+    expect(rows[2]?.stopSpread).toBeLessThanOrEqual(2);
+    expect(rows.every((row) => row.held === 0)).toBe(true);
   });
 });

@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
   if (stops.length === 0) {
     const { data: rows } = await adminClient
       .from("stops")
-      .select("id,kind,lat,lng,seq,status,order_id,retail_order_id,shop_order_id,expected_bag_count,parcel_count")
+      .select("id,kind,lat,lng,seq,status,order_id,retail_order_id,shop_order_id,expected_bag_count,parcel_count,assigned_driver_id")
       .eq("service_date", body.service_date)
       .in("status", ["pending", "enroute"]);
     stops = (rows ?? []).flatMap((row) => {
@@ -76,6 +76,14 @@ Deno.serve(async (req) => {
         seq: row.seq,
       }];
     });
+    const drivers = (body.drivers ?? []).map((driver) => {
+      if (driver.currentStopId) return driver;
+      const current = (rows ?? []).find((row) =>
+        row.assigned_driver_id === driver.driverId && (row.status === "enroute" || row.status === "active" || row.status === "in_progress")
+      );
+      return current ? { ...driver, currentStopId: current.id as string } : driver;
+    });
+    body.drivers = drivers;
   }
 
   const result = dispatchDay({
