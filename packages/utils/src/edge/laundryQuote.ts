@@ -15,7 +15,10 @@ export interface PromoRow {
 
 export type PromoAnswer =
   | { ok: true; code: string; label: string; rows: PromoRow[] }
-  | { ok: false; code: "promo_invalid"; message: string };
+  | { ok: false; code: "promo_invalid" | "promo_used"; message: string };
+
+/** The database refuses a second use with the same sentence (0048). */
+export const PROMO_USED: PromoAnswer = { ok: false, code: "promo_used", message: "You already used that code." };
 
 export interface LaundryOffer {
   code: string;

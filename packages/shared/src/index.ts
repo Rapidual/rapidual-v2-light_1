@@ -94,8 +94,8 @@ export type OrderStage =
   | "delivered";
 
 /**
- * One row per physical bag. `tagId` is the QR payload
- * (`RPL-` + first 8 hex chars of the order id + `-B` + seq).
+ * One row per physical bag. `tagId` is the QR payload, such as
+ * `RPL-7KQ4WMXR-B1`. Only the server makes one (0047). Never build it here.
  * Custody is the source of truth; `orders.stage` is derived from the
  * slowest bag so the customer timeline cannot run ahead of a bag.
  */

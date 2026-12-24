@@ -11,7 +11,7 @@ export interface AppliedPromo {
 
 export type PromoCheck =
   | { status: "applied"; promo: AppliedPromo }
-  | { status: "invalid" | "unavailable"; message: string };
+  | { status: "invalid" | "used" | "unavailable"; message: string };
 
 export interface LaundryOffer {
   code: string;
@@ -19,6 +19,8 @@ export interface LaundryOffer {
   reason: string;
 }
 
+/** Also what the database says when a booking tries a code a second time. */
+export const PROMO_USED = "You already used that code.";
 const UNAVAILABLE = "We couldn't check that code. Try again.";
 
 const isCents = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
@@ -47,6 +49,7 @@ export async function checkPromo(raw: string): Promise<PromoCheck> {
     if (error) return { status: "unavailable", message: UNAVAILABLE };
     const promo = readPromo(data);
     if (promo) return { status: "applied", promo };
+    if ((data as { code?: unknown } | null)?.code === "promo_used") return { status: "used", message: PROMO_USED };
     if ((data as { code?: unknown } | null)?.code === "promo_invalid") return { status: "invalid", message: "That code isn't valid." };
     return { status: "unavailable", message: UNAVAILABLE };
   } catch {
