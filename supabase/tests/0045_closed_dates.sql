@@ -2,6 +2,8 @@
 
 begin;
 select no_plan();
+-- 0049 builds on 0045, so it comes off first, as it would on a real rollback.
+\ir 0049_rollback_body.sqlinc
 create temporary table before_list as select * from public.closed_dates();
 grant select on before_list to authenticated;
 
