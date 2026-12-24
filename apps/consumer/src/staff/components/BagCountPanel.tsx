@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
-import { Button, ConfirmSheet, Stepper, Text } from "@rapidual/ui";
+import { View } from "react-native";
+import { Button, ConfirmSheet, Stepper, Text, Skeleton } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { fetchBagCountCase, resolveBagCount, type BagCountCase } from "@/staff/data/bagCountCase";
 import { StaffPhoto } from "@/staff/components/StaffPhoto";
@@ -34,7 +34,7 @@ export function BagCountPanel({ claimId, customer, resolved, onDone }: { claimId
   }, [claimId]);
   useEffect(() => { void load(); }, [load]);
 
-  if (found === null) return <ActivityIndicator className="mt-4" color={colors.primary} accessibilityLabel="Loading the count" testID="count-loading" />;
+  if (found === null) return <Skeleton rows={1} className="mt-4" label="Loading the count" testID="count-loading" />;
   if (found === "failed") return <Button title="The count didn't load. Try again" variant="secondary" size="md" className="mt-3" onPress={() => void load()} testID="count-retry" />;
 
   const c = found;

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, ScrollView, View } from "react-native";
+import { Linking, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text, Card, Button, Badge, useBarEnd, EmptyState } from "@rapidual/ui";
+import { Text, Card, Button, Badge, useBarEnd, EmptyState, Skeleton } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, stopKindLabel, type BagRow } from "@rapidual/utils";
 import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
 import { labelOfPrefs } from "@/staff/lib/prefs";
@@ -83,7 +83,7 @@ export default function StopDetail() {
             action={{ label: "Back to route", onPress: () => router.replace("/(drive)/manifest"), testID: "driver-back-route" }}
             secondary={{ label: "Check again", onPress: () => void hydrate(), testID: "stop-refresh" }}
           />
-        ) : <ActivityIndicator color={colors.primary} accessibilityLabel="Loading this stop" />}
+        ) : <Skeleton label="Loading this stop" className="self-stretch" />}
         </View>
       </SafeAreaView>
     );

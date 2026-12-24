@@ -87,7 +87,7 @@ export default function OnDemand() {
           {error && !ask ? <Text variant="body" className="mb-3 text-danger" accessibilityRole="alert">{error}</Text> : null}
           <Card className="mb-4">
             <Text variant="headline" className="pb-3">{board.online} {board.online === 1 ? "driver" : "drivers"} online for trips</Text>
-            <SwitchRow className="border-t border-line" testID="switch-enabled" on={board.enabled} busy={busy} label="Open to customers" detail={board.enabled ? "Anyone in the launch ZIPs can ask for a pickup" : "Only the test customers below can see it"} onPress={() => (board.enabled ? void run(() => setOnDemand(false, offers)) : setAsk({ kind: "open" }))} />
+            <SwitchRow className="border-t border-line" testID="switch-enabled" on={board.enabled} busy={busy} label="Open to customers" detail={board.enabled ? "Anyone in the 21 pilot ZIPs, 8 AM to 8 PM" : "Only the test customers below can see it"} onPress={() => (board.enabled ? void run(() => setOnDemand(false, offers)) : setAsk({ kind: "open" }))} />
             <SwitchRow className="border-t border-line" testID="switch-offers" on={offers} busy={busy} label="Offer trips to test drivers" detail={board.offers === "live" ? "On for every driver" : offers ? "Only the test drivers below get offers" : "Nobody gets an offer"} onPress={() => void run(() => setOnDemand(board.enabled, !offers))} />
           </Card>
 
@@ -109,7 +109,7 @@ export default function OnDemand() {
       <ConfirmSheet
         open={ask !== null} testID="board-sheet" destructive={ask?.kind === "cancel"} busy={busy} error={ask ? error : null}
         title={ask?.kind === "cancel" ? `Cancel ${ask.job.customer}'s pickup?` : "Open it to every customer?"}
-        body={ask?.kind === "cancel" ? "They aren't charged, and the hold on their card is released." : offers ? "Everyone in the launch ZIPs will see Pick up now. Only your test drivers will get the trips." : "Everyone in the launch ZIPs will see Pick up now, but no driver is getting offers. Each request would end with \"No drivers nearby.\""}
+        body={ask?.kind === "cancel" ? "They aren't charged, and the hold on their card is released." : offers ? "Everyone in the 21 pilot ZIPs will see Pick up now, 8 AM to 8 PM. Only your test drivers will get the trips." : "Everyone in the 21 pilot ZIPs will see Pick up now, 8 AM to 8 PM. No driver is getting offers yet. Each request would end with \"No drivers nearby.\""}
         confirmLabel={ask?.kind === "cancel" ? "Cancel pickup" : "Open it"} cancelLabel="Not now"
         onConfirm={() => void run(() => (ask?.kind === "cancel" ? adminCancel(ask.job.id) : setOnDemand(true, offers)))} onCancel={() => { setAsk(null); setError(null); }}
       />

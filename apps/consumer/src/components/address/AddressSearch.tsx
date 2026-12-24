@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Text, useThemeColors } from "@rapidual/ui";
 import type { GeocodeCandidate, GeocodeResult } from "@rapidual/utils";
 import { forwardGeocode } from "@/lib/mapboxGeocode";
@@ -147,7 +147,6 @@ export function AddressSearch({
             {[0, 1, 2].map((row) => (
               <View key={row} style={[styles.skeleton, { backgroundColor: colors.surface2 }]} />
             ))}
-            <ActivityIndicator color={colors.primary} style={{ marginTop: 8 }} />
           </View>
         ) : null}
 

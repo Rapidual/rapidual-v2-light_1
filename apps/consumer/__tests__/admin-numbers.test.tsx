@@ -82,7 +82,7 @@ describe("the live board", () => {
     mockAnswers.on_demand_board = { ...BOARD, driver_offers: "off" };
     const view = await render(<OnDemand />);
     await fireEvent.press(await view.findByTestId("switch-enabled"));
-    expect(await view.findByText(/no driver is getting offers/)).toBeTruthy();
+    expect(await view.findByText(/No driver is getting offers yet/)).toBeTruthy();
   });
   it("shows the server's reason when a tester can't be added", async () => {
     mockError = { message: "Nora New isn't an approved driver yet", code: "P0001" };

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, AppState, StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter } from "expo-router";
-import { Button, Text, ThemeProvider } from "@rapidual/ui";
+import { Button, Text, ThemeProvider, Skeleton } from "@rapidual/ui";
 import { gateFor, homeOf, launchMode, type Mode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
 import { RETRY_MS, useOps } from "@/staff/store/manifest";
@@ -81,7 +81,7 @@ export function StaffShell({ mode, screens }: { mode: StaffMode; screens: readon
         {gate === "open" ? null : (
           <View style={styles.cover} testID={`gate-${gate}`}>
             {gate === "loading" || (gate === "no_role" && !stuck) ? (
-              <ActivityIndicator color={colors.primary} accessibilityLabel="Loading" />
+              <Skeleton label="Loading" className="self-stretch" />
             ) : (
               <>
                 <Text variant="title" className="text-center">{gate === "no_role" ? WHO[mode] : "Can't reach Rapidual"}</Text>

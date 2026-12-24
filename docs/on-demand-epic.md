@@ -1,6 +1,8 @@
-# On-demand pickup, 24/7: design
+# On-demand pickup: design
 
 **Approved by the founder on December 23, 2026**, with the defaults in section 16 and the bag prices already in the app ($7, $6.50, $6, $5.50 and $5 at 1, 2, 3, 4 and 5 or more). Until driver classification is settled, on-demand stays behind its switch and no real driver gets an offer.
+
+**Changed on December 24, 2026: 8 AM to 8 PM, in all 21 pilot ZIPs.** This replaces the all-hours, five-ZIP plan. `on_demand_areas` holds the hours, and return trips keep them too. The night fee and night pay are still in the settings, but nothing between 8 AM and 8 PM can reach them. Sections below that work out overnight trips are kept for the numbers.
 
 On-demand becomes the main way to use Rapidual: tap "Pick up now", see the price, get matched with a driver, and track them. Scheduled pickup stays as the second option and runs through the same dispatch system.
 
@@ -14,7 +16,7 @@ Five things change the plan. The rest of the document follows from them.
 2. **There is no card hold today.** The current flow saves a card, then charges after WashHQ counts the bags. That was deliberate, because a scheduled pickup can be more than a week out and card holds expire. On-demand needs a new hold step. Scheduled keeps the current flow. [Section 7](#7-payments)
 3. **Pushes are held from 9 PM to 7 AM today.** A customer waiting for a driver at 11 PM would hear nothing until morning. On-demand pushes have to skip quiet hours. [Section 8](#8-push-notifications)
 4. **Driver shifts end at midnight today.** Going online after midnight closes the earlier shift, and hours past midnight aren't counted. Overnight driving needs that changed. [Section 5](#5-data-model-and-migrations)
-5. **24/7 is a staffing question before it's a software one.** A week has 168 hours. Keeping one driver online at all times takes more than four people working 40 hours each. The software can take a request at 3 AM. It can't make a driver appear, so it has to be honest when none is there.
+5. **Hours are a staffing question before they're a software one.** 8 AM to 8 PM every day is 84 hours a week, or more than two full-time drivers just to keep one online. The software can't make a driver appear, so it has to be honest when none is there.
 
 ## 2. What the customer and driver see
 
@@ -302,9 +304,7 @@ Pushes about a live job send at any hour. Everything else keeps quiet hours.
 | --- | --- | --- |
 | 1. Off | Nobody. Code is live, switch is off. | Tests pass, and a full run works in Stripe test mode |
 | 2. Staff | An allowlist of our own accounts, real drivers | 20 trips with no wrong charge and no lost bag |
-| 3. Set hours | 92660, 92626, 92627, 92612, 92614, only when a driver is scheduled | Unmatched under 10%, median match under 3 minutes, for 2 weeks |
-| 4. Longer hours | Same ZIPs, evenings, then nights | Same numbers hold at night |
-| 5. 24/7 and more ZIPs | One ZIP at a time | Same numbers hold |
+| 3. Open | All 21 pilot ZIPs, 8 AM to 8 PM, only when a driver is scheduled | Unmatched under 10%, median match under 3 minutes, for 2 weeks |
 
 ## 11. Price, pay, and what an order earns
 
@@ -420,19 +420,19 @@ For each order I assumed 40 ETA requests, 60 Matrix lookups, about 800 live mess
 Approved with these defaults on December 23, 2026.
 
 1. **Does WashHQ run at night, and on weekends?**
-   Default: no to both. Pickups happen any time, washing starts at 7 AM on weekdays, and the promise is **"Ready by 6 PM the next weekday"**. A Friday night pickup is ready Monday. Tighten it after 100 measured orders. This needs a locked night drop at WashHQ.
+   Default: no to both. Pickups happen 8 AM to 8 PM, washing starts at 7 AM on weekdays, and the promise is **"Ready by 6 PM the next weekday"**. A Friday night pickup is ready Monday. Tighten it after 100 measured orders. This needs a locked night drop at WashHQ.
 2. **What does on-demand cost?**
-   Default: today's bag prices, plus **$14.99 for each on-demand trip**. Scheduled return is free, on weekdays. From 10 PM to 6 AM, add **$5** a trip.
+   Default: today's bag prices, plus **$14.99 for each on-demand trip**. Scheduled return is free, on weekdays. (The $5 night fee was approved too, and never applies at these hours.)
 3. **What do drivers earn?**
-   Default: **$2.50 + $0.35 a minute + $0.40 a mile, $8 minimum**, shown before they accept. Same for pickups and returns. Add **$3** a trip from 10 PM to 6 AM.
+   Default: **$2.50 + $0.35 a minute + $0.40 a mile, $8 minimum**, shown before they accept. Same for pickups and returns. (The $3 night pay never applies at these hours.)
 4. **Where do we start?**
-   Default: **92660, 92626, 92627, 92612, and 92614**. That's Newport Beach, Costa Mesa, and Irvine around John Wayne Airport.
+   Decided December 24: **all 21 pilot ZIPs, 8 AM to 8 PM.**
 5. **What does a late cancel cost?**
    Default: free until 2 minutes after a driver accepts, then **$6**. **$10** if the driver waited 5 minutes. All of it goes to the driver.
 
 Still open:
 
-6. **How many drivers can you commit, and for which hours?** This sets the launch hours.
+6. **How many drivers can you commit, and for which hours?** Open a ZIP only when one is online.
 7. **What does it cost to wash one bag?** Without it I can't say whether an order makes money.
 8. **Who is your lawyer for driver classification?** This should be settled before real drivers take real offers.
 9. **On-demand minimum.** One bag loses money when the pickup is its own trip ([section 11](#11-price-pay-and-what-an-order-earns)). I recommend a 2-bag minimum. Built as a setting, and set to 1 bag until you say.
