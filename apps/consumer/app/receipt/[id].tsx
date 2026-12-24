@@ -2,7 +2,7 @@ import { shortDayLabel } from "@rapidual/shared";
 import { useCallback, useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, Text, Card, Button } from "@rapidual/ui";
+import { Screen, Text, Card, Button, EmptyState } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
@@ -10,6 +10,7 @@ import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
 import { fetchReceipt, type Receipt as ReceiptData, type ReceiptRead, type ReceiptState } from "@/data/receipt";
 import { receiptAttentionCopy } from "@/components/PaymentNeeded";
 import { LoadState } from "@/components/LoadState";
+import { useGoBack } from "@/hooks/useGoBack";
 
 const money = (cents: number) => currency(cents / 100);
 
@@ -49,6 +50,7 @@ function Charged({ receipt, amountCents }: { receipt: ReceiptData; amountCents: 
 
 /** Every number is read from the order. Nothing is priced on the phone. */
 export default function Receipt() {
+  const goBack = useGoBack("/(tabs)/activity");
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const orderId = typeof id === "string" ? id : "";
@@ -67,7 +69,7 @@ export default function Receipt() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Receipt</Text>
       </View>
 
@@ -75,7 +77,13 @@ export default function Receipt() {
         <LoadState status={read === null ? "loading" : "error"} what="your receipt" testID="receipt" onRetry={load} />
       ) : null}
       {read?.status === "missing" ? (
-        <Card testID="receipt-missing"><Text variant="heading" className="text-base">This order isn't on your account.</Text></Card>
+        <EmptyState
+          testID="receipt-missing"
+          icon={<Ionicons name="receipt-outline" size={32} color={colors.ink3} />}
+          title="This order isn't on your account."
+          body="It may belong to a different sign-in."
+          action={{ label: "See your orders", onPress: () => router.replace("/(tabs)/activity"), testID: "receipt-orders" }}
+        />
       ) : null}
 
       {receipt ? (

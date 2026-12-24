@@ -1,5 +1,6 @@
 import { ActivityIndicator, View } from "react-native";
-import { Button, Card, Text } from "@rapidual/ui";
+import { Ionicons } from "@expo/vector-icons";
+import { EmptyState, Text } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 
 /** The loading and error states every list on the app shares. */
@@ -24,10 +25,13 @@ export function LoadState({
     );
   }
   return (
-    <Card testID={`${testID}-error`} accessibilityRole="alert" className="py-6">
-      <Text variant="heading" className="text-base">Couldn't load {what}</Text>
-      <Text variant="caption" className="mt-1">Check your connection and try again.</Text>
-      <Button title="Try again" variant="secondary" className="mt-4" testID={`${testID}-retry`} accessibilityLabel="Try again" onPress={onRetry} />
-    </Card>
+    <EmptyState
+      testID={`${testID}-error`}
+      tone="problem"
+      icon={<Ionicons name="cloud-offline-outline" size={32} color={colors.ink3} />}
+      title={`Couldn't load ${what}`}
+      body="Check your connection and try again."
+      action={{ label: "Try again", onPress: onRetry, testID: `${testID}-retry` }}
+    />
   );
 }

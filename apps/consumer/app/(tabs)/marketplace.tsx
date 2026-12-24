@@ -3,7 +3,7 @@ import { View, ScrollView, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Text, Card, useScrollEnd } from "@rapidual/ui";
+import { Text, Card, useScrollEnd, EmptyState } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 import { RETAIL_PARTNERS, PARTNER_CATEGORIES } from "@/data/retailers";
 import { useCart } from "@/store/cart";
@@ -67,7 +67,7 @@ export default function Marketplace() {
 
       <Text variant="heading" className="mt-6 mb-3">Stores</Text>
       {results.length === 0 ? (
-        <Card className="items-center py-8" testID="stores-empty"><Text variant="label">No stores match that search</Text></Card>
+        <EmptyState testID="stores-empty" title="No stores match that" action={{ label: "Show all stores", onPress: () => { setQuery(""); setCat("All"); }, testID: "stores-reset" }} />
       ) : null}
       {results.map((p) => (
         <Pressable key={p.id} onPress={() => void openRetailerSite(p.id)} accessibilityRole="button" accessibilityLabel={p.name} accessibilityHint={retailerSiteHint(p.id)} className="active:opacity-90">

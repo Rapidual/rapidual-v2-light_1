@@ -11,8 +11,10 @@ import { formatUsd } from "@/staff/lib/money";
 import { dayLabel, daySpanLabel } from "@rapidual/shared";
 import { weekEndOn } from "@/staff/lib/earningsWeek";
 import { earn } from "@/staff/theme/earnings";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function PastWeekDetail() {
+  const goBack = useGoBack("/(drive)/earnings");
   const scrollEnd = useScrollEnd();
   const { weekStart: start = "" } = useLocalSearchParams<{ weekStart: string }>();
   const end = start ? weekEndOn(start) : start;
@@ -25,7 +27,7 @@ export default function PastWeekDetail() {
 
   return (
     <SafeAreaView testID="earnings-week-detail" style={styles.screen} edges={["top"]}>
-      <EarningsHeader title={start ? daySpanLabel(start, end) : "Week"} onBack={() => router.back()} />
+      <EarningsHeader title={start ? daySpanLabel(start, end) : "Week"} onBack={goBack} />
       {state.offline && state.report ? <OfflineBanner fetchedAt={state.fetchedAt} /> : null}
       {state.skeleton && !state.report ? (
         <View style={styles.pad}><EarningsSkeleton /></View>

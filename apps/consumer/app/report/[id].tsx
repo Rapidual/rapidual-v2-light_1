@@ -3,11 +3,12 @@ import { View, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { REPORT_ISSUE_LABEL, type ReportIssue } from "@rapidual/shared";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { pickCustodyPhoto, uploadReportPhoto } from "@/lib/photos";
 import { submitClaim } from "@/data/repo";
 import { SupportCall } from "@/components/SupportCall";
+import { useGoBack } from "@/hooks/useGoBack";
 
 const ISSUES = [
   { k: "missing", icon: "help-buoy" },
@@ -18,7 +19,7 @@ const ISSUES = [
 ] as const satisfies readonly { k: ReportIssue; icon: keyof typeof Ionicons.glyphMap }[];
 
 export default function Report() {
-  const router = useRouter();
+  const goBack = useGoBack("/(tabs)/activity");
   const { id } = useLocalSearchParams<{ id: string }>();
   const [issue, setIssue] = useState<ReportIssue | null>(null);
   const [details, setDetails] = useState("");
@@ -59,7 +60,7 @@ export default function Report() {
           <View className="w-20 h-20 rounded-full bg-success/15 items-center justify-center"><Ionicons name="checkmark-circle" size={56} color={colors.success} /></View>
           <Text variant="title" className="mt-4 text-center">Report sent</Text>
           <Text variant="label" className="mt-1 text-center">Your report on order #{String(id).slice(-4).toUpperCase()} went to our team.</Text>
-          <Button title="Done" className="mt-6" onPress={() => router.back()} />
+          <Button title="Done" className="mt-6" onPress={goBack} />
           <SupportCall lead="Can't wait?" testID="report-sent-call" />
         </View>
       </Screen>
@@ -69,7 +70,7 @@ export default function Report() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <View>
           <Text variant="title">Report a problem</Text>
           <Text variant="caption">Order #{String(id).slice(-4).toUpperCase()}</Text>

@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { EtaText, Text, Card, Badge, useScrollEnd } from "@rapidual/ui";
+import { EtaText, Text, Card, Badge, useScrollEnd, Button, EmptyState } from "@rapidual/ui";
 import type { DriverLocationPayload } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, stageLabel } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
@@ -44,21 +44,28 @@ function Header({ title, caption, bags }: { title: string; caption?: string; bag
 }
 
 export default function Track() {
+  const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === "string" ? params.id : "";
   const { status, order, live, refresh } = useTrackedOrder(id);
   if (order) return <TrackBody key={order.id} order={order} live={live} refresh={refresh} />;
   return (
-    <SafeAreaView className="flex-1 bg-navy-900 px-5" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
+      <View className="flex-1 px-5">
       <Header title="Track" />
       {status === "missing" ? (
-        <Card testID="track-empty" accessibilityLabel="No order to track. Open an order from Orders to follow it.">
-          <Text variant="heading">No order to track</Text>
-          <Text variant="caption" className="mt-2">Open an order from Orders to follow it.</Text>
-        </Card>
+        <EmptyState
+          testID="track-empty"
+          icon={<Ionicons name="navigate-outline" size={32} color={colors.ink3} />}
+          title="No order to track here"
+          body={id ? "It may have been canceled, or it belongs to a different sign-in." : "Pick an order to follow it on the map."}
+          action={{ label: "See your orders", onPress: () => router.replace("/(tabs)/activity"), testID: "track-orders" }}
+          secondary={{ label: "Book a pickup", onPress: () => router.replace("/schedule"), testID: "track-book" }}
+        />
       ) : (
         <LoadState status={status === "error" ? "error" : "loading"} what="this order" onRetry={() => void refresh()} testID="track" />
       )}
+      </View>
     </SafeAreaView>
   );
 }
@@ -188,6 +195,7 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
               {bags.status === "loading" ? "Loading your bags." : bags.status === "error" ? "Couldn't load your bags." : "Bag tags show here once they're issued."}
             </Text>
           ) : null}
+          {bags.status === "error" ? <Button title="Try again" variant="ghost" size="md" onPress={bags.refresh} testID="track-bags-retry" /> : null}
           {bags.tags.map((tag) => (
             <View key={tag.id} className="flex-row items-center py-2">
               <Ionicons name="qr-code" size={16} color={colors.orange} />

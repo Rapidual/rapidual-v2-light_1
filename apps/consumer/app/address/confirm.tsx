@@ -7,8 +7,10 @@ import type { Address } from "@rapidual/shared";
 import { PinConfirm } from "@/components/address/PinConfirm";
 import { persistAddress } from "@/lib/addresses";
 import { useAddressDraft } from "@/store/addressDraft";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function AddressConfirmScreen() {
+  const goBack = useGoBack("/address/search");
   const router = useRouter();
   const colors = useThemeColors();
   const candidate = useAddressDraft((s) => s.candidate);
@@ -72,7 +74,7 @@ export default function AddressConfirmScreen() {
         onPin={setPin}
         onLabel={setLabel}
         onUnit={setUnit}
-        onBack={() => router.back()}
+        onBack={goBack}
         onSave={save}
         onOutOfArea={() => router.push("/address/waitlist")}
       />

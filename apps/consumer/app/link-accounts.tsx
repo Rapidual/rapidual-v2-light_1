@@ -1,19 +1,19 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text } from "@rapidual/ui";
-import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { RETAIL_PARTNERS } from "@/data/retailers";
 import { RetailMark } from "@/components/retail/RetailLinkCard";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
+import { useGoBack } from "@/hooks/useGoBack";
 
 /** Every tile opens the store's own site. No account is linked, so none is shown as linked. */
 export default function LinkAccounts() {
-  const router = useRouter();
+  const goBack = useGoBack("/(tabs)/marketplace");
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Stores</Text>
       </View>
       <Text variant="label" className="mt-2 leading-6">Tap a store to shop on its own site. Linking your store accounts isn't open yet.</Text>

@@ -99,7 +99,8 @@ describe("booking quote", () => {
     );
     expect(view.queryByText(/rush/i)).toBeNull();
     expect(view.queryByText(/same-day fee/i)).toBeNull();
-    expect(view.getByTestId("wizard-confirm")).toBeOnTheScreen();
+    // Nothing is chosen yet, so the button opens the first thing that's missing.
+    expect(view.getByTestId("wizard-next")).toBeEnabled();
   });
 });
 

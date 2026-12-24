@@ -1,10 +1,10 @@
 import { View, Pressable, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card } from "@rapidual/ui";
-import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import type { ImpactSnapshot } from "@/data/repo";
 import { useImpact } from "@/store/impact";
+import { useGoBack } from "@/hooks/useGoBack";
 
 const EPA_URL = "https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle";
 
@@ -32,7 +32,7 @@ export function milesCard(s: ImpactSnapshot): { title: string; body: string; mea
 }
 
 export default function Impact() {
-  const router = useRouter();
+  const goBack = useGoBack("/(tabs)/profile");
   const snapshot = useImpact((s) => s.snapshot);
   const status = useImpact((s) => s.status);
   const hydrate = useImpact((s) => s.hydrate);
@@ -41,7 +41,7 @@ export default function Impact() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3">
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3">
           <Ionicons name="chevron-back" size={26} color={colors.ink} />
         </Pressable>
         <Text variant="title">Your impact</Text>

@@ -1,7 +1,7 @@
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FlashList } from "@shopify/flash-list";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { typeScale, Text, useScrollEnd } from "@rapidual/ui";
 import { useEarningsReport } from "@/staff/data/useEarningsReport";
 import { EarningsHeader, EarningsSkeleton, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, PendingStrip, StopRow, TipRow } from "@/staff/components/earnings/Chrome";
@@ -9,11 +9,12 @@ import { heroAccessibilityLabel, tipsInReport } from "@/staff/lib/earnings";
 import { dayLabel } from "@rapidual/shared";
 import { ocToday } from "@/staff/lib/ocDate";
 import { earn } from "@/staff/theme/earnings";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function RouteDayDetail() {
+  const goBack = useGoBack("/(drive)/earnings");
   const scrollEnd = useScrollEnd();
   const { serviceDate = "" } = useLocalSearchParams<{ serviceDate: string }>();
-  const router = useRouter();
   const state = useEarningsReport(serviceDate, serviceDate);
   const day = state.report?.days.find((item) => item.serviceDate === serviceDate) ?? state.report?.days[0];
   const tips = state.report ? tipsInReport(state.report).filter((tip) => tip.note) : [];
@@ -24,7 +25,7 @@ export default function RouteDayDetail() {
 
   return (
     <SafeAreaView testID="earnings-day-detail" style={styles.screen} edges={["top"]}>
-      <EarningsHeader title={serviceDate ? dayLabel(serviceDate) : "Route day"} onBack={() => router.back()} />
+      <EarningsHeader title={serviceDate ? dayLabel(serviceDate) : "Route day"} onBack={goBack} />
       {state.offline && state.report ? <OfflineBanner fetchedAt={state.fetchedAt} /> : null}
       {state.skeleton && !state.report ? (
         <View style={styles.pad}><EarningsSkeleton /></View>

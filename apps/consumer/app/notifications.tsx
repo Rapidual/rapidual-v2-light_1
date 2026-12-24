@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, Text, Card } from "@rapidual/ui";
-import { useRouter } from "expo-router";
+import { Screen, Text, Card, EmptyState } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 import { useNotifications } from "@/store/notifications";
 import { LoadState } from "@/components/LoadState";
 import { disablePushFromUser, enablePushFromUser, readPushStatus, type PushStatus } from "@/lib/push";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function Notifications() {
-  const router = useRouter();
+  const goBack = useGoBack("/(tabs)");
   const { items, markAllRead, status: inbox, live, hydrate } = useNotifications();
   useEffect(() => { void hydrate(); }, [hydrate]);
   const [status, setStatus] = useState<PushStatus>({ kind: "loading" });
@@ -66,7 +66,7 @@ export default function Notifications() {
     <Screen scroll>
       <View className="flex-row items-center justify-between pt-2 mb-4">
         <View className="flex-row items-center">
-          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="notifications-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+          <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="notifications-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
           <Text variant="title">Notifications</Text>
         </View>
         <Pressable onPress={markAllRead} accessibilityRole="button" accessibilityLabel="Mark all read" testID="notifications-mark-read"><Text variant="caption" className="text-primary">Mark all read</Text></Pressable>
@@ -114,10 +114,13 @@ export default function Notifications() {
         {!live ? (
           <LoadState status={inbox === "error" ? "error" : "loading"} what="your notifications" testID="notifications" onRetry={() => void hydrate()} />
         ) : items.length === 0 ? (
-          <Card className="items-center py-10" testID="notifications-empty">
-            <Ionicons name="notifications-off-outline" size={32} color={colors.inkFaint} />
-            <Text variant="caption" className="mt-3">No notifications yet</Text>
-          </Card>
+          <EmptyState
+            testID="notifications-empty"
+            icon={<Ionicons name="notifications-outline" size={32} color={colors.ink3} />}
+            title="No notifications yet"
+            body="Updates about your pickups and orders show here."
+            action={{ label: "Done", onPress: goBack }}
+          />
         ) : (
           items.map((n) => (
             <Card key={n.id} className="mb-2.5 flex-row items-start">

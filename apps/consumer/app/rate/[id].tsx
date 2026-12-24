@@ -3,11 +3,12 @@ import { View, Pressable, TextInput, AccessibilityInfo } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { useActivity } from "@/store/activity";
 import { submitRating } from "@/data/repo";
 import { presentTipPayment } from "@/lib/payments";
+import { useGoBack } from "@/hooks/useGoBack";
 
 function Stars({ value, onChange, testID }: { value: number; onChange: (n: number) => void; testID: string }) {
   return (
@@ -22,7 +23,7 @@ function Stars({ value, onChange, testID }: { value: number; onChange: (n: numbe
 }
 
 export default function RateOrder() {
-  const router = useRouter();
+  const goBack = useGoBack("/(tabs)/activity");
   const { id } = useLocalSearchParams<{ id: string }>();
   const markRated = useActivity((s) => s.markRated);
   const [driver, setDriver] = useState(0);
@@ -73,7 +74,7 @@ export default function RateOrder() {
       }
       markRated(String(id));
       setDone(true);
-      setTimeout(() => router.back(), 1100);
+      setTimeout(goBack, 1100);
     } finally {
       inflight.current = false;
       setBusy(false);
@@ -99,7 +100,7 @@ export default function RateOrder() {
     <Screen scroll>
       <View testID="rating-screen" className="flex-row items-center justify-between pt-2 mb-4">
         <Text variant="title">Rate Your Experience</Text>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" testID="rating-close"><Ionicons name="close" size={26} color={colors.ink2} /></Pressable>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Close" testID="rating-close"><Ionicons name="close" size={26} color={colors.ink2} /></Pressable>
       </View>
       {id ? <Text variant="caption" className="-mt-2 mb-4">Order {String(id)}</Text> : null}
 

@@ -131,7 +131,7 @@ describe("laundry 3DS deep link", () => {
     mockDestination = { kind: "missing" };
     const missing = await render(<OrderLink />);
     await waitFor(() => expect(missing.getByTestId("order-empty")).toBeOnTheScreen());
-    expect(missing.getByLabelText("This order isn't on your account.")).toBeOnTheScreen();
+    expect(missing.getByText("This order isn't on your account.")).toBeOnTheScreen();
     expect(mockReplace).not.toHaveBeenCalled();
   });
 

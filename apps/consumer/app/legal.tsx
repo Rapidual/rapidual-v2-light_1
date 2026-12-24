@@ -5,8 +5,10 @@ import { useRouter } from "expo-router";
 import { LEGAL_LINKS } from "@rapidual/shared";
 import { Screen, Text } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function Legal() {
+  const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
   const [failed, setFailed] = useState<string | null>(null);
   const open = (url: string) => {
@@ -20,7 +22,7 @@ export default function Legal() {
           testID="legal-back"
           accessibilityRole="button"
           accessibilityLabel="Back to account"
-          onPress={() => router.back()}
+          onPress={goBack}
           style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
         >
           <Ionicons name="chevron-back" size={26} color={colors.ink} />

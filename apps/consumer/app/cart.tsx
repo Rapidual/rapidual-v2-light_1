@@ -1,10 +1,10 @@
+import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View, ScrollView, Pressable, AccessibilityInfo } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Card, Button, useBarEnd } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
-import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { retailerName } from "@/data/retailers";
 import { LoadState } from "@/components/LoadState";
@@ -13,10 +13,12 @@ import { useCart } from "@/store/cart";
 import { claimPayTap, releasePayTap } from "@/lib/checkoutAttempt";
 import { presentCartPayment, type CartChargeLine } from "@/lib/payments";
 import { useActivity } from "@/store/activity";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function Cart() {
-  const barEnd = useBarEnd();
   const router = useRouter();
+  const goBack = useGoBack("/(tabs)/marketplace");
+  const barEnd = useBarEnd();
   const items = useCart((s) => s.items);
   const add = useCart((s) => s.add);
   const dec = useCart((s) => s.dec);
@@ -84,7 +86,7 @@ export default function Cart() {
           if (mountedRef.current) {
             setPayError(res.message);
             AccessibilityInfo.announceForAccessibility(res.message);
-            if (res.checkoutCode === "route_invalid") router.back();
+            if (res.checkoutCode === "route_invalid") goBack();
           }
           return;
         }
@@ -116,7 +118,7 @@ export default function Cart() {
             className="mt-6"
             onPress={() => {
               useCart.getState().clear();
-              router.back();
+              goBack();
             }}
           />
         </View>
@@ -130,7 +132,7 @@ export default function Cart() {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="flex-row items-center px-5 py-3">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="heading" className="ml-2">Cart</Text>
       </View>
 
@@ -143,7 +145,7 @@ export default function Cart() {
           <Ionicons name="cart-outline" size={40} color={colors.inkFaint} />
           <Text variant="label" className="mt-3">Your cart is empty</Text>
           <Text variant="caption" className="mt-1 text-center">Tap a store to shop on its own site.</Text>
-          <Button title="Browse retailers" variant="secondary" className="mt-5" onPress={() => router.back()} />
+          <Button title="See stores" className="mt-5" onPress={() => router.replace("/(tabs)/marketplace")} />
         </View>
       ) : (
         <>

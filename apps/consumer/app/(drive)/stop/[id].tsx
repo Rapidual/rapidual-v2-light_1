@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text, Card, Button, Badge, useBarEnd } from "@rapidual/ui";
+import { Text, Card, Button, Badge, useBarEnd, EmptyState } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, stopKindLabel, type BagRow } from "@rapidual/utils";
 import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
 import { labelOfPrefs } from "@/staff/lib/prefs";
@@ -20,6 +20,7 @@ import { BagScanner } from "@/staff/components/BagScanner";
 import { NavigateButton } from "@/staff/components/NavigateButton";
 import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { UnverifiedLocation } from "@/staff/components/UnverifiedLocation";
+import { useGoBack } from "@/hooks/useGoBack";
 
 const NO_BAGS: BagRow[] = [];
 const bagWord = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
@@ -34,6 +35,7 @@ function headline(stop: ManifestStop, bagCount: number): string {
 }
 
 export default function StopDetail() {
+  const goBack = useGoBack("/(drive)/manifest");
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const stop = useOps((s) => s.manifest.stops.find((x) => x.id === id));
@@ -47,6 +49,8 @@ export default function StopDetail() {
   const saveProof = useOps((s) => s.saveProof);
   const shift = useShift((s) => s.status);
   const barEnd = useBarEnd();
+  const ready = useOps((s) => s.ready);
+  const hydrate = useOps((s) => s.hydrate);
 
   const [photo, setPhoto] = useState<{ uri: string } | null>(null);
   const [problemOpen, setProblemOpen] = useState(false);
@@ -61,9 +65,20 @@ export default function StopDetail() {
 
   if (!stop) {
     return (
-      <SafeAreaView className="flex-1 bg-navy-900 items-center justify-center px-6" edges={["top"]}>
-        <Text variant="label">This stop isn't on your route.</Text>
-        <Button title="Back to route" variant="secondary" className="mt-4" testID="driver-back-route" accessibilityLabel="Back to route" onPress={() => router.back()} />
+      <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
+        <View className="flex-1 items-center justify-center px-5">
+        {ready ? (
+          <EmptyState
+            className="self-stretch"
+            testID="stop-missing"
+            icon={<Ionicons name="map-outline" size={32} color={colors.ink3} />}
+            title="This stop isn't on your route"
+            body="Dispatch may have moved it to another driver or another day."
+            action={{ label: "Back to route", onPress: () => router.replace("/(drive)/manifest"), testID: "driver-back-route" }}
+            secondary={{ label: "Check again", onPress: () => void hydrate(), testID: "stop-refresh" }}
+          />
+        ) : <ActivityIndicator color={colors.primary} accessibilityLabel="Loading this stop" />}
+        </View>
       </SafeAreaView>
     );
   }
@@ -119,13 +134,13 @@ export default function StopDetail() {
     const err = problem ? await markException(stop.id, problem) : await completeStop(stop.id);
     setBusy(null);
     say(err);
-    if (!err) router.back();
+    if (!err) goBack();
   };
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="px-5 pt-2 flex-row items-center justify-between">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}>
           <Ionicons name="chevron-back" size={26} color={colors.ink} />
         </Pressable>
         <Text variant="label">Stop {position} of {total}</Text>
