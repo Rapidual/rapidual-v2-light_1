@@ -4,6 +4,7 @@
 |---|---|---|
 | `stripe-setup-laundry` | consumer schedule flow | SetupIntent (`usage: off_session`) so the pickup can be charged later. Returns a PaymentSheet setup secret. `action: "confirm"` stores the payment method on the order after Stripe says the setup succeeded. |
 | `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. A decline sets `payment_needed`. |
+| `email-problem-report` | database trigger on `claims`, then a retry every 5 minutes | Emails one customer report to `REPORT_EMAIL_TO` through Resend. The database signs the request and sends only the report's id. One report is one email, however often it is called. |
 | `compute-route-distances` | pg_cron at 23:30 in Los Angeles, or an admin | Measures each driver's day with Mapbox: the combined route, the laundry stops alone, and the store stops alone. Miles saved and CO2 come from it. Does nothing while `depots.washhq.is_placeholder` is true. WashHQ has a temporary Irvine location for driver routes and ETAs. Set the real one by updating that row and turning the flag off. |
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
 | `stripe-charge-cart` | consumer cart | Creates the retail order and a PaymentIntent from `retail_products`. Client prices are ignored. |
@@ -28,6 +29,8 @@ supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
 supabase secrets set PUSH_FN_SECRET=...     # required. send-push rejects calls without it.
 supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
+supabase secrets set REPORT_EMAIL_SECRET=...   # same value as Vault report_email_secret
+supabase secrets set RESEND_API_KEY=... REPORT_EMAIL_TO=... REPORT_EMAIL_FROM=...   # who gets reports, and a verified sender
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
