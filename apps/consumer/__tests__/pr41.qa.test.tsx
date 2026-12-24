@@ -180,7 +180,7 @@ describe("4 tap guard and 5 fallbacks (hook)", () => {
     expect(h.result.current.message).toBe("Card was declined");
     await act(async () => { await h.result.current.onVerify(); });
     expect(verify).toHaveBeenCalledTimes(2);
-    expect(h.result.current.message).toMatch(/couldn't reach payments/i);
+    expect(h.result.current.message).toMatch(/couldn't confirm this charge/i);
     expect(h.result.current.charge).not.toBeNull();
   });
 

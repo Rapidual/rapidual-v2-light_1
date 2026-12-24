@@ -182,13 +182,24 @@ describe("recording a count", () => {
   it.each([
     ["the connection dropped", { data: null, error: { name: "FunctionsFetchError", message: "Failed to send" } }],
     ["the function is missing", { data: null, error: { name: "FunctionsHttpError", context: new Response("{}", { status: 404 }) } }],
-    ["Stripe isn't set up", { data: null, error: { name: "FunctionsHttpError", context: new Response(JSON.stringify({ ok: false, code: "not_configured" }), { status: 503 }) } }],
+    ["the server broke partway", { data: null, error: { name: "FunctionsHttpError", context: new Response(JSON.stringify({ ok: false, message: "Error" }), { status: 500 }) } }],
     ["the reply is empty", { data: null, error: null }],
-  ])("is not saved when %s", async (_why, reply) => {
+  ])("is not confirmed, and makes no claim about the card, when %s", async (_why, reply) => {
     invoke.mockResolvedValue(reply);
     const result = await submitBagCount("o", 3);
     expect(result.status).toBe("not_saved");
-    expect(result.message).toMatch(/^The count was not saved and nothing was charged\./);
+    expect(result.message).toMatch(/^We couldn't confirm the count or the charge\./);
+  });
+
+  it("says nothing was charged only when the server has no Stripe key", async () => {
+    invoke.mockResolvedValue({ data: null, error: { name: "FunctionsHttpError", context: new Response(JSON.stringify({ ok: false, code: "not_configured" }), { status: 503 }) } });
+    expect((await submitBagCount("o", 3)).message).toBe("The count was not saved. Payments aren't set up, so nothing was charged.");
+  });
+
+  it("repeats the server's reason for a refusal without adding to it", async () => {
+    const message = "Already charged for 2 bags. Refund that payment in Stripe before recounting.";
+    invoke.mockResolvedValue({ data: null, error: { name: "FunctionsHttpError", context: new Response(JSON.stringify({ ok: false, message }), { status: 409 }) } });
+    expect(await submitBagCount("o", 3)).toEqual({ status: "not_saved", message: `The count was not saved. ${message}` });
   });
 
   it("is not saved when the request throws", async () => {

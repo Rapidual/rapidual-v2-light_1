@@ -37,7 +37,7 @@ describe("bag count entry", () => {
   });
 
   it("says plainly when nothing was saved, and never that it charged", async () => {
-    mockRecordCount.mockResolvedValueOnce({ saved: false, message: "The count was not saved and nothing was charged. Check your connection and try again." });
+    mockRecordCount.mockResolvedValueOnce({ saved: false, message: "The count was not saved. This order has no saved payment method yet" });
     const view = await render(<WashOrder />);
     await fireEvent(view.getByTestId("bag-count-submit"), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
     await waitFor(() => expect(view.getByText(/was not saved/)).toBeOnTheScreen());
