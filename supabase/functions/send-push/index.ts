@@ -6,6 +6,7 @@ import {
   credentialsMissing,
   deliveryPlan,
   expoPushMessages,
+  offerSecondsLeft,
   pushBodySignature,
   pushDataUrl,
   readExpoTickets,
@@ -97,6 +98,8 @@ function copyFacts(facts: Record<string, unknown>) {
     kind: stringOrNull(facts.kind),
     customerName: stringOrNull(facts.customerName),
     serviceDate: stringOrNull(facts.serviceDate),
+    payCents: numberOrNull(facts.payCents),
+    tripMinutes: numberOrNull(facts.tripMinutes),
   };
 }
 
@@ -226,6 +229,7 @@ async function insertInbox(req: PushRequest): Promise<{ ok: true } | { error: st
 async function sendAndPrune(
   tokens: string[],
   req: PushRequest,
+  urgentSeconds: number | null = null,
 ): Promise<
   | { ok: true; delivered: number; pruned: number; expo: unknown; credentials: boolean }
   | { error: string; expo?: unknown }
@@ -235,7 +239,7 @@ async function sendAndPrune(
     res = await fetch(EXPO_PUSH_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(expoPushMessages(tokens, req.title ?? "Rapidual", req.body ?? "", req.url)),
+      body: JSON.stringify(expoPushMessages(tokens, req.title ?? "Rapidual", req.body ?? "", req.url, urgentSeconds)),
     });
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Expo push failed" };
@@ -292,6 +296,19 @@ Deno.serve(async (req) => {
     parsed.body = body;
     if (rendered) parsed.icon = rendered.icon;
     if (!parsed.url && dispatch?.url) parsed.url = dispatch.url;
+
+    // A driver offer goes out once, now, at any hour. It isn't queued, retried, or
+    // kept in the inbox, because it's worth nothing after 20 seconds.
+    const secondsLeft = offerSecondsLeft(event, facts.expiresAt, new Date());
+    if (secondsLeft !== null) {
+      if (secondsLeft === 0) return json({ ok: true, delivered: 0, inbox: false, note: "The offer is over" });
+      const phones = await loadTokens(parsed.userId);
+      if ("error" in phones) return json({ ok: false, message: phones.error }, 500);
+      if (phones.tokens.length === 0) return json({ ok: true, delivered: 0, inbox: false, note: "No registered devices" });
+      const offered = await sendAndPrune(phones.tokens, parsed, secondsLeft);
+      if ("error" in offered) return json({ ok: false, message: offered.error }, 502);
+      return json({ ok: true, delivered: offered.delivered, pruned: offered.pruned, inbox: false });
+    }
 
     if (dispatch && (dispatch.delivered_at != null || attemptIsFresh(dispatch))) {
       return json({ ok: true, deduped: true, delivered: 0 });

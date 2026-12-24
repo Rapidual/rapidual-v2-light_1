@@ -74,7 +74,7 @@ jobs:
       - name: Sign in with Apple revoke tests
         env:
           DENO_NO_PACKAGE_JSON: "1"
-        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/_shared/apple.deno.ts supabase/functions/_shared/backgroundCheck.deno.ts supabase/functions/checkr-webhook supabase/functions/driver-check
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/_shared/apple.deno.ts supabase/functions/_shared/offerPush.deno.ts supabase/functions/_shared/backgroundCheck.deno.ts supabase/functions/checkr-webhook supabase/functions/driver-check
       - name: Route distance tests
         env:
           DENO_NO_PACKAGE_JSON: "1"
@@ -271,6 +271,18 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0054_pickup_weekdays.sql supabase/tests/0054_rollback_body.sqlinc
           diff -u supabase/migrations/0054_pickup_weekdays.sql supabase/tests/0054_apply_body.sqlinc
+      - name: 0055 copies match
+        run: |
+          diff -u supabase/rollbacks/0055_on_demand_jobs.sql supabase/tests/0055_rollback_body.sqlinc
+          diff -u supabase/migrations/0055_on_demand_jobs.sql supabase/tests/0055_apply_body.sqlinc
+      - name: 0056 copies match
+        run: |
+          diff -u supabase/rollbacks/0056_driver_presence.sql supabase/tests/0056_rollback_body.sqlinc
+          diff -u supabase/migrations/0056_driver_presence.sql supabase/tests/0056_apply_body.sqlinc
+      - name: 0057 copies match
+        run: |
+          diff -u supabase/rollbacks/0057_dispatch.sql supabase/tests/0057_rollback_body.sqlinc
+          diff -u supabase/migrations/0057_dispatch.sql supabase/tests/0057_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
@@ -432,6 +444,8 @@ jobs:
         run: bash supabase/tests/rollback-0025.sh
       - name: 0034 rollback round trip
         run: bash supabase/tests/rollback-0034.sh
+      - name: Driver offer races
+        run: bash scripts/test-dispatch-race.sh
       - name: Overlapping claim race
         run: bash supabase/tests/race-claims.sh
       - name: Overlapping sweep race

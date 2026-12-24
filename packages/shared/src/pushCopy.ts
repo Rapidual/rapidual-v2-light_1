@@ -28,7 +28,8 @@ export type PushEvent =
   | "laundry.delivered"
   | "retail.out_for_delivery"
   | "retail.delivered"
-  | "driver.stop_assigned";
+  | "driver.stop_assigned"
+  | "driver.offer";
 
 export const PUSH_EVENTS: Record<PushEvent, { title: string; icon: string; quietHours: "defer" | "allow" }> = {
   "laundry.picked_up": { title: "Bags picked up", icon: "checkmark-circle", quietHours: "defer" },
@@ -38,6 +39,8 @@ export const PUSH_EVENTS: Record<PushEvent, { title: string; icon: string; quiet
   "retail.out_for_delivery": { title: "Out for delivery", icon: "car", quietHours: "defer" },
   "retail.delivered": { title: "Delivered", icon: "home", quietHours: "defer" },
   "driver.stop_assigned": { title: "New stop assigned", icon: "map", quietHours: "defer" },
+  // Only drivers who are online get one, at any hour.
+  "driver.offer": { title: "New trip", icon: "flash", quietHours: "allow" },
 };
 
 export interface PushFacts {
@@ -50,6 +53,9 @@ export interface PushFacts {
   customerName?: string | null;
   /** Calendar date YYYY-MM-DD. */
   serviceDate?: string | null;
+  /** What the trip pays, before tips. */
+  payCents?: number | null;
+  tripMinutes?: number | null;
 }
 
 export interface PushMessage {
@@ -161,6 +167,13 @@ function outForReturnBody(facts: PushFacts): string {
   return fallback;
 }
 
+/** No name and no place. This shows on a lock screen. */
+function offerBody(facts: PushFacts): string {
+  const minutes = facts.tripMinutes;
+  const about = typeof minutes === "number" && minutes > 0 ? `About ${Math.round(minutes)} min. ` : "";
+  return `${about}Open to answer.`;
+}
+
 /** Renders one event. Unknown events return null so the caller can keep a supplied title and body. */
 export function renderPush(event: string, facts: PushFacts = {}): PushMessage | null {
   if (!(event in PUSH_EVENTS)) return null;
@@ -189,6 +202,11 @@ export function renderPush(event: string, facts: PushFacts = {}): PushMessage | 
     case "driver.stop_assigned":
       body = assignmentBody(facts);
       break;
+    case "driver.offer": {
+      const pay = facts.payCents;
+      const title = typeof pay === "number" && pay > 0 ? `${spec.title}: $${(pay / 100).toFixed(2)}` : spec.title;
+      return { title, body: offerBody(facts), icon: spec.icon };
+    }
   }
   return { title: spec.title, body, icon: spec.icon };
 }

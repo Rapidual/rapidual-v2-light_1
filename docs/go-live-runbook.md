@@ -158,6 +158,15 @@ All off at launch, except pickup days. Run in the SQL editor.
 | Real WashHQ address | The `depots` update in #82 | You have the address. Miles and CO2 start counting. |
 | Marketplace | Leave off | Checkout ships |
 
+## On-demand pickup (0055 to 0057)
+
+Applying these changes nothing a customer or driver can see. On-demand is off, and driver offers have their own switch, also off.
+
+1. Apply 0055, 0056, and 0057 in order. 0056 turns on the PostGIS extension in the `extensions` schema.
+2. Deploy `send-push`. Driver offers use a new event it has to know about.
+3. Check that the search runs: `select status, count(*) from cron.job_run_details d join cron.job j using (jobid) where j.jobname = 'dispatch-tick' group by 1`. Every row should say `succeeded`.
+4. Leave both switches alone. Turn nothing on until card holds (the next PR) are in, and a lawyer has settled how drivers are classified. `driver_offers` can go to `test` with named drivers for a trial on your own phones.
+
 ## If something goes wrong
 
 | What | Do this |

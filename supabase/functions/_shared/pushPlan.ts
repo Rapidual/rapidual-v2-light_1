@@ -133,17 +133,35 @@ export function pushDataUrl(url: string | null | undefined): string | null {
   return trimmed;
 }
 
+/**
+ * A driver offer is worth sending only while it's open. Null means it isn't one.
+ * Zero means it's already over.
+ */
+export function offerSecondsLeft(event: string, expiresAt: unknown, now: Date): number | null {
+  if (event !== "driver.offer") return null;
+  const at = typeof expiresAt === "string" ? Date.parse(expiresAt) : Number.NaN;
+  if (Number.isNaN(at)) return 0;
+  return Math.max(0, Math.ceil((at - now.getTime()) / 1000));
+}
+
 /** Expo message. `data.url` is the expo-router path the app opens on tap. */
 export function expoPushMessages(
   tokens: readonly string[],
   title: string,
   body: string,
   url: string | null,
+  /** Set for a driver offer. The phone drops the push after this many seconds instead of showing it late. */
+  urgentSeconds: number | null = null,
 ): Record<string, unknown>[] {
   const data = url ? { url } : null;
   return tokens.map((to) => {
     const message: Record<string, unknown> = { to, title, body, sound: "default" };
     if (data) message.data = data;
+    if (urgentSeconds !== null) {
+      message.priority = "high";
+      message.ttl = urgentSeconds;
+      message.interruptionLevel = "time-sensitive";
+    }
     return message;
   });
 }

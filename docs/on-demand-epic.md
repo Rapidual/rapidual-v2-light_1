@@ -122,64 +122,63 @@ One driver is offered a job at a time.
 sequenceDiagram
     participant C as Customer app
     participant DB as Postgres
-    participant D as dispatch-job
     participant A as Driver A
     participant B as Driver B
     C->>DB: Request, hold confirmed
-    DB->>D: Signed call with the job id
-    D->>DB: Who is online, near, and able?
-    D->>D: Rank by minutes added (Mapbox Matrix)
-    D->>DB: create_offer(A, 20 s)
-    DB-->>A: Offer (Realtime and push)
+    DB->>DB: dispatch_tick(), every 5 s: who is online, near, and able?
+    DB-->>A: Offer, 20 s (live update and urgent push)
     Note over A: No answer
-    DB->>DB: dispatch_tick, every 5 s, expires it
-    DB->>D: Next driver
-    D->>DB: create_offer(B, 20 s)
+    DB->>DB: Offer expires on the server's clock
     DB-->>B: Offer
     B->>DB: accept_offer()
-    DB-->>C: Matched: name, photo, vehicle, ETA
+    DB->>DB: The order and its stops are made for driver B
+    DB-->>C: Matched: name, photo, vehicle
 ```
+
+**How this differs from the first design.** The whole search runs in the database. There is no `dispatch-job` function to call, so a search never waits on another company's server. Drivers are ranked by estimated minutes (straight-line distance, times 1.3 for real streets, at 22 mph). That's good enough to put them in order and to set pay. It is never shown to a customer as an ETA. Mapbox minutes come with the customer screens in Phase 3.
 
 **Who can get an offer.** The driver is online, sent a location in the last 90 seconds, has room for the bags, has no other open offer, and hasn't already passed on this job.
 
-**Search area.** 3 miles, then 6, then 10. PostGIS finds the drivers. At most 10 go to Mapbox for real driving times.
+**Search area.** 3 miles, then 6, then 10. PostGIS finds the drivers. The circle grows every 30 seconds.
 
 **Ranking.** Fewest *added* minutes wins. For a free driver, that's the drive to the customer. For a driver already on a route, it's how much longer the route gets. A driver passing the customer's street beats a closer driver who would have to turn around, which is how batching happens on its own.
 
-**Batching rules.** The repo's route planner (`packages/logistics-engine`) already checks capacity, pickup-before-delivery order, and time windows. A driver on a route gets the offer only if:
+**Batching rules.** A driver on a route gets the offer only if:
 
-- the route still works with the stop added
-- it adds 10 minutes or less, and no promised window is missed
-- there's room for the bags
+- it adds 10 minutes or less before their next stop
+- there's room for the bags (40 in all)
+
+Checking every promised window on the rest of the route is not built yet. The 10-minute limit is the stand-in.
 
 **Exactly one driver wins.** `accept_offer()` locks the job, then checks that the offer is open, belongs to this driver, and hasn't passed its expiry on the server's clock. Database rules back that up: one open offer per job, one per driver, and one accepted offer per trip. Tapping twice, or retrying after losing signal, returns the same answer.
 
 **The server ends offers, not the phone.** A job runs every 5 seconds and expires them. The countdown on the phone is only a picture of the server's time. A driver who taps at second 21 gets "This one's gone". Worst case, the next driver is asked 25 seconds after the first.
 
-**A driver who goes silent.** After 3 minutes with no location, before pickup, the admin board gets an alert and the driver gets an urgent push. At 6 minutes the job goes to someone else. After pickup it never moves on its own, because that driver has the bags.
+**A driver who goes silent.** After 6 minutes with no location, before pickup, the job goes to someone else. After pickup it never moves on its own, because that driver has the bags.
 
-**Scheduled pickups.** Same tables, same offers. They sit in `requested` until 45 minutes before the window, then get offered. An admin can still assign one by hand.
+**Scheduled pickups.** Same tables, same offers. An admin assigns them, as today. Offering them to drivers automatically is not built yet.
 
 **If nobody takes it.** After 5 minutes the job becomes `no_driver` and the customer chooses. The hold is released if they cancel, switch to a scheduled slot, or don't choose within 30 minutes. A switch to a slot saves the card instead, and charges after the count.
 
 ## 5. Data model and migrations
 
-The next free number is `0052`, on top of driver checks. The numbers below were written before `0050` and `0051` were used for drivers, so add two to each.
-
-| Migration | Adds | Why |
+| Migration | Adds | Built |
 | --- | --- | --- |
-| `0050_jobs` | `jobs`, `job_events`, `advance_job()`, the copy to `orders.stage` | The state machine and its audit trail |
-| `0051_driver_presence` | PostGIS, `driver_locations`, `driver_profiles`, `heartbeat()`, shifts that can cross midnight | Knowing who's near, and showing a real name, photo, and vehicle |
-| `0052_dispatch` | `job_offers`, `create_offer()`, `accept_offer()`, `decline_offer()`, `dispatch_tick()` | Offers |
-| `0053_on_demand_config` | `on_demand_areas`, `on_demand_status()`, fee and pay settings | The switch, by ZIP and hour, with no app build |
-| `0054_job_payments` | Hold and difference charges in the existing `payments` ledger | Holds |
-| `0055_dispatch_metrics` | Views and alert checks | Admin board |
+| `0055_on_demand_jobs` | `jobs`, `job_events`, the state machine, `on_demand_areas`, `on_demand_status()`, fee and pay settings | Yes |
+| `0056_driver_presence` | PostGIS, `driver_locations`, `heartbeat()`, shifts that can cross midnight | Yes |
+| `0057_dispatch` | `job_offers`, `accept_offer()`, `decline_offer()`, `drop_job()`, `arrive_at_job()`, `dispatch_tick()` | Yes |
+| `0058_job_payments` | Hold and difference charges in the existing `payments` ledger | Next |
+| `0059_dispatch_metrics` | Views and alert checks | Phase 4 |
+
+**Jobs follow the bags.** The first design had jobs write the order's stage. The order's stage already comes from bag scans and stops, so a second writer could disagree with it. Jobs follow that evidence instead, and every step is written to `job_events`.
+
+**An on-demand order is made when a driver accepts,** not when the customer asks. A request nobody takes never becomes an order, a route stop, or a bag tag.
 
 **`jobs`:** `order_id` (one each), `mode` (`on_demand` or `scheduled`), `state`, `return_mode` (`on_demand` or `scheduled`), `return_window`, `handoff` (`in_person` or `leave_at_door`), `instructions`, `quoted_cents`, `client_request_id` (unique for each customer, so a double tap makes one job).
 
 **`job_events`:** `job_id`, `from_state`, `to_state`, `actor`, `reason`, `at`. Nobody can edit or delete a row. Same rule as custody photos.
 
-**`job_offers`:** `job_id`, `leg` (`pickup` or `return`), `driver_id`, `state` (`open`, `accepted`, `declined`, `expired`, `withdrawn`), `expires_at`, `pay_cents`, `added_minutes`, `added_miles`, `rank_reason`.
+**`job_offers`:** `job_id`, `leg` (`pickup` or `return`), `driver_id`, `state` (`open`, `accepted`, `declined`, `expired`, `withdrawn`, `dropped`), `expires_at`, `pay_cents`, `added_minutes`, `added_miles`. Why each search picked who it picked is kept in `private.dispatch_log`.
 
 **`driver_locations`:** one row per driver, overwritten each time. It's the current position, not a history. It's deleted when they go offline.
 
@@ -199,8 +198,7 @@ I tested two assumptions on a local database: PostGIS installs outside the publi
 | --- | --- | --- | --- |
 | `quote-laundry` | Extended (#76) | Customer | Adds the on-demand price, so the price shown and the price held come from one place |
 | `request-pickup` | New | Customer | Checks area and hours, creates the job, starts the hold |
-| `dispatch-job` | New | Database | Ranks drivers and creates one offer |
-| `job-eta` | New | Database | Gets a Mapbox ETA, with the limits below |
+| `job-eta` | Phase 3 | Database | Gets a Mapbox ETA, with the limits below |
 | `cancel-job` | New | Customer, admin, database | Releases the hold or takes the fee |
 | `stripe-record-bag-count` | Extended | WashHQ | Charges the hold after the count |
 | `stripe-webhook` | Extended | Stripe | Handles holds being confirmed, canceled, or expiring |
@@ -403,14 +401,14 @@ For each order I assumed 40 ETA requests, 60 Matrix lookups, about 800 live mess
 
 | Phase | Delivers | Shippable because |
 | --- | --- | --- |
-| 1a. Jobs and presence | `0050`, `0051`. Scheduled orders get jobs too. | Nothing visible changes |
-| 1b. Dispatch and config | `0052`, `0053`, `dispatch-job`, `job-eta` | The switch is off |
-| 1c. Payments | `0054`, holds, cancel, webhook | The switch is off |
+| 1a. Jobs and presence | `0055`, `0056`. Scheduled orders get jobs too. | Nothing visible changes |
+| 1b. Dispatch | `0057` | The switch is off |
+| 1c. Payments | `0058`, holds, cancel, webhook | The switch is off |
 | 2. Driver app | Offers, active job, background location, pay | Scheduled jobs use it first |
 | 3. Customer app | Pick up now, matching, tracking, no-driver, return choice | The switch is off |
 | 4. Operations | Live board, alerts, metrics, rollout | Admin only |
 
-Phase 1 is three PRs instead of one, because payments and dispatch need separate reviews.
+1a and 1b are one PR. Payments are their own.
 
 **Phase 1 builds on release 1.0 (#109)**, so it merges after that.
 
