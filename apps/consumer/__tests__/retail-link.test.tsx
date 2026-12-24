@@ -6,7 +6,10 @@ import { HOME_LINK_ORDER } from "@/data/retailerMarks";
 import { RETAIL_PARTNERS } from "@/data/retailers";
 import { retailerSite } from "@/lib/retailerSites";
 
-describe("Link Your Retail Accounts card (original web app)", () => {
+// Jest's phone has double-size text. The tiles are for ordinary sizes; large-text.test.tsx has the list.
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({ __esModule: true, default: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }) }));
+
+describe("Stores on Home", () => {
   it("keeps the original's companies and order, each named in text", async () => {
     expect([...HOME_LINK_ORDER]).toEqual(["walmart", "target", "ulta", "costco", "homedepot", "bestbuy", "kohls", "bedbathbeyond"]);
     const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} onOpenMarketplace={() => {}} />);
@@ -26,12 +29,12 @@ describe("Link Your Retail Accounts card (original web app)", () => {
     expect(marks).not.toMatch(/require\(/);
   });
 
-  it("shows the original's heading and lines", async () => {
+  it("says one true thing: each store opens on its own site", async () => {
     const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} onOpenMarketplace={() => {}} />);
-    expect(view.getByText("Link Your Retail Accounts")).toBeOnTheScreen();
-    expect(view.getByText("For Rapid Free Delivery")).toBeOnTheScreen();
-    expect(view.getByText("Available in your area now!")).toBeOnTheScreen();
-    expect(view.getByText("Tap a store to shop it.")).toBeOnTheScreen();
+    expect(view.getByText("Shop your stores")).toBeOnTheScreen();
+    expect(view.getByText("Each store opens on its own site, with its own delivery.")).toBeOnTheScreen();
+    // Linking isn't open, and Rapidual doesn't deliver for these stores.
+    expect(view.queryByText(/link your|free delivery/i)).toBeNull();
     // No account is linked anywhere, so nothing may say one is.
     expect(view.queryByText(/account.* linked/)).toBeNull();
     expect(view.queryByLabelText(/linked/)).toBeNull();

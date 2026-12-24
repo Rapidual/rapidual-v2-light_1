@@ -32,10 +32,39 @@ jobs:
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
-      - name: Driver tests
-        run: pnpm --filter @rapidual/driver test -- --ci
+      # What EAS does first. A bundler setting that breaks it would otherwise show up only in a build.
+      - name: Bundle for iPhone
+        run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/ios-bundle"
+        working-directory: apps/consumer
       - name: B-211 launch harness
         run: bash scripts/b211-isolated.sh
+
+  # The same tests with the clock moved ahead, so one that only passes this month
+  # fails tonight and not on launch day. scripts/shift-clock.cjs explains it.
+  future:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        days: [30, 400]
+    env:
+      CLOCK_DAYS: ${{ matrix.days }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Unit tests
+        run: NODE_OPTIONS="--require $PWD/scripts/shift-clock.cjs" pnpm exec vitest run
+      - name: App tests
+        run: pnpm --filter @rapidual/consumer test -- --ci
 
   # Deploy-equivalent bundle. `supabase functions deploy` has no --dry-run
   # (CLI 2.72.7 and 3.5.0). This job does not install node_modules and does
@@ -76,7 +105,7 @@ jobs:
       - name: Sign in with Apple revoke tests
         env:
           DENO_NO_PACKAGE_JSON: "1"
-        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/_shared/apple.deno.ts
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/_shared/apple.deno.ts supabase/functions/_shared/offerPush.deno.ts supabase/functions/_shared/backgroundCheck.deno.ts supabase/functions/checkr-webhook supabase/functions/driver-check
       - name: Route distance tests
         env:
           DENO_NO_PACKAGE_JSON: "1"
@@ -253,6 +282,90 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0049_extra_pickup_days.sql supabase/tests/0049_rollback_body.sqlinc
           diff -u supabase/migrations/0049_extra_pickup_days.sql supabase/tests/0049_apply_body.sqlinc
+      - name: 0050 copies match
+        run: |
+          diff -u supabase/rollbacks/0050_driver_applications.sql supabase/tests/0050_rollback_body.sqlinc
+          diff -u supabase/migrations/0050_driver_applications.sql supabase/tests/0050_apply_body.sqlinc
+      - name: 0051 copies match
+        run: |
+          diff -u supabase/rollbacks/0051_driver_checks.sql supabase/tests/0051_rollback_body.sqlinc
+          diff -u supabase/migrations/0051_driver_checks.sql supabase/tests/0051_apply_body.sqlinc
+      - name: 0052 copies match
+        run: |
+          diff -u supabase/rollbacks/0052_store_suggestions.sql supabase/tests/0052_rollback_body.sqlinc
+          diff -u supabase/migrations/0052_store_suggestions.sql supabase/tests/0052_apply_body.sqlinc
+      - name: 0053 copies match
+        run: |
+          diff -u supabase/rollbacks/0053_marketplace_catalog.sql supabase/tests/0053_rollback_body.sqlinc
+          diff -u supabase/migrations/0053_marketplace_catalog.sql supabase/tests/0053_apply_body.sqlinc
+      - name: 0054 copies match
+        run: |
+          diff -u supabase/rollbacks/0054_pickup_weekdays.sql supabase/tests/0054_rollback_body.sqlinc
+          diff -u supabase/migrations/0054_pickup_weekdays.sql supabase/tests/0054_apply_body.sqlinc
+      - name: 0055 copies match
+        run: |
+          diff -u supabase/rollbacks/0055_on_demand_jobs.sql supabase/tests/0055_rollback_body.sqlinc
+          diff -u supabase/migrations/0055_on_demand_jobs.sql supabase/tests/0055_apply_body.sqlinc
+      - name: 0056 copies match
+        run: |
+          diff -u supabase/rollbacks/0056_driver_presence.sql supabase/tests/0056_rollback_body.sqlinc
+          diff -u supabase/migrations/0056_driver_presence.sql supabase/tests/0056_apply_body.sqlinc
+      - name: 0057 copies match
+        run: |
+          diff -u supabase/rollbacks/0057_dispatch.sql supabase/tests/0057_rollback_body.sqlinc
+          diff -u supabase/migrations/0057_dispatch.sql supabase/tests/0057_apply_body.sqlinc
+      - name: 0058 copies match
+        run: |
+          diff -u supabase/rollbacks/0058_job_payments.sql supabase/tests/0058_rollback_body.sqlinc
+          diff -u supabase/migrations/0058_job_payments.sql supabase/tests/0058_apply_body.sqlinc
+      - name: 0059 copies match
+        run: |
+          diff -u supabase/rollbacks/0059_driver_trips.sql supabase/tests/0059_rollback_body.sqlinc
+          diff -u supabase/migrations/0059_driver_trips.sql supabase/tests/0059_apply_body.sqlinc
+      - name: 0060 copies match
+        run: |
+          diff -u supabase/rollbacks/0060_admin_metrics.sql supabase/tests/0060_rollback_body.sqlinc
+          diff -u supabase/migrations/0060_admin_metrics.sql supabase/tests/0060_apply_body.sqlinc
+      - name: 0061 copies match
+        run: |
+          diff -u supabase/rollbacks/0061_notification_choices.sql supabase/tests/0061_rollback_body.sqlinc
+          diff -u supabase/migrations/0061_notification_choices.sql supabase/tests/0061_apply_body.sqlinc
+      - name: 0062 copies match
+        run: |
+          diff -u supabase/rollbacks/0062_bag_count_disputes.sql supabase/tests/0062_rollback_body.sqlinc
+          diff -u supabase/migrations/0062_bag_count_disputes.sql supabase/tests/0062_apply_body.sqlinc
+      - name: 0063 copies match
+        run: |
+          diff -u supabase/rollbacks/0063_driver_payouts.sql supabase/tests/0063_rollback_body.sqlinc
+          diff -u supabase/migrations/0063_driver_payouts.sql supabase/tests/0063_apply_body.sqlinc
+      - name: 0064 copies match
+        run: |
+          diff -u supabase/rollbacks/0064_shop_orders.sql supabase/tests/0064_rollback_body.sqlinc
+          diff -u supabase/migrations/0064_shop_orders.sql supabase/tests/0064_apply_body.sqlinc
+      - name: 0065 copies match
+        run: |
+          diff -u supabase/rollbacks/0065_partner_portal.sql supabase/tests/0065_rollback_body.sqlinc
+          diff -u supabase/migrations/0065_partner_portal.sql supabase/tests/0065_apply_body.sqlinc
+      - name: 0066 copies match
+        run: |
+          diff -u supabase/rollbacks/0066_partner_payouts.sql supabase/tests/0066_rollback_body.sqlinc
+          diff -u supabase/migrations/0066_partner_payouts.sql supabase/tests/0066_apply_body.sqlinc
+      - name: 0067 copies match
+        run: |
+          diff -u supabase/rollbacks/0067_store_deliveries.sql supabase/tests/0067_rollback_body.sqlinc
+          diff -u supabase/migrations/0067_store_deliveries.sql supabase/tests/0067_apply_body.sqlinc
+      - name: 0068 copies match
+        run: |
+          diff -u supabase/rollbacks/0068_product_photos.sql supabase/tests/0068_rollback_body.sqlinc
+          diff -u supabase/migrations/0068_product_photos.sql supabase/tests/0068_apply_body.sqlinc
+      - name: 0069 copies match
+        run: |
+          diff -u supabase/rollbacks/0069_store_best_sellers.sql supabase/tests/0069_rollback_body.sqlinc
+          diff -u supabase/migrations/0069_store_best_sellers.sql supabase/tests/0069_apply_body.sqlinc
+      - name: 0070 copies match
+        run: |
+          diff -u supabase/rollbacks/0070_store_ratings.sql supabase/tests/0070_rollback_body.sqlinc
+          diff -u supabase/migrations/0070_store_ratings.sql supabase/tests/0070_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
@@ -348,8 +461,18 @@ jobs:
             echo "apply mode refused the real checkout's gaps"
             cat /tmp/apply-real.err
           fi
-      - name: pgTAP
-        run: supabase test db --local
+      # Timed jobs run on this database too. At a five-minute mark one of them logs
+      # "alert_dispatch is not configured", and tests that expect no open errors fail.
+      - name: pgTAP, with timed jobs paused
+        run: |
+          set -euo pipefail
+          db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -1)
+          sql() { docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt -c "$1"; }
+          sql "select count(cron.alter_job(jobid, active := false)) || ' timed jobs paused' from cron.job"
+          sleep 3
+          sql "update private.backend_errors set acknowledged_at = now() where acknowledged_at is null"
+          supabase test db --local
+          sql "select count(cron.alter_job(jobid, active := true)) || ' timed jobs running again' from cron.job"
       - name: psql client
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Apply 0015 twice over the short guard
@@ -414,6 +537,8 @@ jobs:
         run: bash supabase/tests/rollback-0025.sh
       - name: 0034 rollback round trip
         run: bash supabase/tests/rollback-0034.sh
+      - name: Driver offer races
+        run: bash scripts/test-dispatch-race.sh
       - name: Overlapping claim race
         run: bash supabase/tests/race-claims.sh
       - name: Overlapping sweep race
@@ -427,6 +552,14 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.9
+      - name: On-demand card holds, end to end, against a fake Stripe
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: node qa/on-demand/payments-e2e.mjs
+      - name: Store orders, end to end, against a fake Stripe
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: node qa/shop/checkout-e2e.mjs
       - name: Webhook lease e2e
         run: |
           set -euo pipefail

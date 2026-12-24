@@ -1,0 +1,36 @@
+appId: com.rapidual.consumer
+name: Customer books a scheduled pickup
+# The account needs a saved address in the service area.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "home-schedule"
+- extendedWaitUntil:
+    visible:
+      id: "wizard-next"
+    timeout: 15000
+# The first open day and window are already chosen. Bags are what's left.
+- tapOn:
+    id: "wizard-next"
+- tapOn:
+    id: "bag-increment"
+- tapOn:
+    id: "wizard-continue"
+- extendedWaitUntil:
+    visible:
+      id: "wizard-confirm"
+    timeout: 15000
+# Confirming saves a card and books a real pickup, so it's a choice: -e CONFIRM=yes
+- runFlow:
+    when:
+      true: ${CONFIRM == "yes"}
+    commands:
+      - tapOn:
+          id: "wizard-confirm"
+      - extendedWaitUntil:
+          visible:
+            id: "schedule-success"
+          timeout: 60000

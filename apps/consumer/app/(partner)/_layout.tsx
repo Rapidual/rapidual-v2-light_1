@@ -1,0 +1,29 @@
+import { useEffect } from "react";
+import { ActivityIndicator, View } from "react-native";
+import { Stack, useRouter } from "expo-router";
+import { useTheme } from "@rapidual/ui";
+import { useRoles } from "@/store/roles";
+
+/** The store's side. It uses the phone's light or dark setting, like the customer app: it runs on a counter, not in a car. */
+export default function PartnerLayout() {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const partner = useRoles((s) => s.roles.partner === true);
+  const known = useRoles((s) => s.userId !== null);
+  const remember = useRoles((s) => s.remember);
+  useEffect(() => {
+    if (partner) remember("partner");
+    // An old link or notification can point here after someone leaves a store.
+    else if (known) router.replace("/(tabs)");
+  }, [partner, known, remember, router]);
+  if (!partner) return <View className="flex-1 bg-bg items-center justify-center" testID="partner-gate"><ActivityIndicator color={colors.primary} accessibilityLabel="Loading" /></View>;
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="store-edit" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="store-upload" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="store-pay" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="product-edit" options={{ animation: "slide_from_right" }} />
+    </Stack>
+  );
+}

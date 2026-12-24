@@ -1,18 +1,7 @@
 import { useState } from "react";
-import {
-  AccessibilityInfo,
-  KeyboardAvoidingView,
-  PixelRatio,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { AccessibilityInfo, KeyboardAvoidingView, PixelRatio, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { pinIsFar, type GeocodeCandidate } from "@rapidual/utils";
-import { useThemeColors } from "@rapidual/ui";
+import { Text, useThemeColors } from "@rapidual/ui";
 import { checkServiceArea, type ServiceAreaDecision } from "@/lib/serviceAreaCheck";
 import { BackButton, FlowButton } from "./chrome";
 import { PinMap } from "./PinMap";

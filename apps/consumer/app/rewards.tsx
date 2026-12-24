@@ -2,14 +2,15 @@ import { useEffect } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card } from "@rapidual/ui";
-import { useRouter } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { LoadState } from "@/components/LoadState";
 import { useLoyalty } from "@/store/loyalty";
+import { useGoBack } from "@/hooks/useGoBack";
 
 /** The ledger balance and nothing else. Tiers, earning rates, and rewards have no backend. */
 export default function Rewards() {
-  const router = useRouter();
+  const colors = useColors();
+  const goBack = useGoBack("/(tabs)/profile");
   const points = useLoyalty((s) => s.points);
   const status = useLoyalty((s) => s.status);
   const hydrate = useLoyalty((s) => s.hydrate);
@@ -18,7 +19,7 @@ export default function Rewards() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Rapid Points</Text>
       </View>
       {points === null ? (

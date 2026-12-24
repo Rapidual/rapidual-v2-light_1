@@ -1,16 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  AccessibilityInfo,
-  PixelRatio,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { AccessibilityInfo, PixelRatio, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { serviceAreaCityList } from "@rapidual/shared";
-import { useThemeColors } from "@rapidual/ui";
+import { Text, useThemeColors } from "@rapidual/ui";
 import {
   isValidEmail,
   isValidPhone,

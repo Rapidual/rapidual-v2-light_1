@@ -19,16 +19,8 @@ export interface Suggestion {
   reason: string;
   /** Extra line, such as what it saves. */
   detail?: string;
-  /** 0..100 match, only where it comes from their own history. */
-  match?: number;
   cta: string;
   action: SuggestionAction;
-}
-
-export interface SuggestionStats {
-  orders: number;
-  avgBags: number | null;
-  retailers: number;
 }
 
 export interface SuggestionInput {
@@ -57,7 +49,6 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
       title: `Try ${pred.typicalBags} bags`,
       reason: "Based on your past pickups",
       detail: save > 0 ? `Save ${currency(save)} per bag` : undefined,
-      match: Math.round(pred.confidence * 100),
       cta: `Set ${pred.typicalBags} bags`,
       action: { kind: "bags", bags: pred.typicalBags },
     });
@@ -69,7 +60,6 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
       icon: "calendar",
       title: `Book ${DAYS[pred.weekday]}`,
       reason: "Your usual pickup day",
-      match: Math.round(pred.confidence * 100),
       cta: `Schedule for ${DAYS[pred.weekday]}`,
       action: { kind: "schedule", bags: pred.typicalBags },
     });
@@ -93,7 +83,6 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
       icon: "storefront",
       title: `Shop ${top.partner.name}`,
       reason: "Your most used store",
-      match: Math.round((top.n / retailOrders) * 100),
       cta: `Open ${top.partner.name}`,
       action: { kind: "store", retailerId: top.partner.id },
     });
@@ -106,7 +95,6 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
       title: "Set up weekly pickup",
       reason: `You order most on ${DAYS[pred.weekday]}s`,
       detail: "Same day each week, add bags anytime",
-      match: Math.round(pred.confidence * 100),
       cta: "Set up weekly pickup",
       action: { kind: "recurring" },
     });
@@ -127,12 +115,3 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
   return out;
 }
 
-export function suggestionStats(items: ActivityItem[]): SuggestionStats {
-  const laundry = items.filter((it) => it.kind === "laundry" && typeof it.bags === "number");
-  const retailers = new Set(items.flatMap((it) => (it.kind === "retail" ? (it.lines ?? []).map((l) => l.retailerId) : [])));
-  return {
-    orders: items.length,
-    avgBags: laundry.length ? Math.round((laundry.reduce((s, it) => s + (it.bags ?? 0), 0) / laundry.length) * 10) / 10 : null,
-    retailers: retailers.size,
-  };
-}

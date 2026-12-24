@@ -1,19 +1,23 @@
 import "../global.css";
 import { useEffect } from "react";
-import { Text } from "react-native";
+import { Text, useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
-import { ThemeProvider } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { palette, ThemeProvider } from "@rapidual/ui";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
-import { initMonitoring } from "@/lib/monitoring";
+import { initMonitoring, reportClientError } from "@/lib/monitoring";
+import { CrashBoundary, CrashScreen } from "@/components/CrashScreen";
 import { useLiveHydration } from "@/lib/hydrate";
+import { homeOf, launchMode } from "@/lib/modes";
+import { useRoles } from "@/store/roles";
 import { useSession } from "@/store/session";
+import { DriverPresenceHost } from "@/staff/components/DriverPresenceHost";
 import { StripeGate } from "@/components/StripeGate";
+import { isBrandNew } from "@/lib/details";
 import { usePushRegistration } from "@/lib/push";
 
 SplashScreen.preventAutoHideAsync();
@@ -22,40 +26,77 @@ function isLaunchRoute(segments: readonly string[]): boolean {
   return segments.length === 0 || segments[0] === "index";
 }
 
+/** Knows this account's jobs: from the phone first, so launch never waits on the network, then from the server. */
+function useAccountRoles() {
+  const userId = useSession((s) => s.session?.user.id ?? null);
+  const restored = useRoles((s) => s.restored);
+  const refresh = useRoles((s) => s.refresh);
+  useEffect(() => {
+    if (userId && restored) void refresh(userId);
+  }, [userId, restored, refresh]);
+}
+
 /** Redirect between the (auth) group and the app based on session state. */
 function useProtectedRoute() {
   const segments = useSegments();
   const router = useRouter();
-  const { session, initializing } = useSession();
+  const { session, initializing, holding } = useSession();
+  const restored = useRoles((s) => s.restored);
 
   useEffect(() => {
-    if (initializing) return;
+    if (initializing || holding) return;
     const atLaunch = isLaunchRoute(segments);
     const inAuthGroup = segments[0] === "(auth)";
 
     if (!session && !inAuthGroup) {
       router.replace("/(auth)/welcome");
-    } else if (session && (inAuthGroup || atLaunch)) {
-      router.replace("/(tabs)");
+    } else if (session && restored && (inAuthGroup || atLaunch)) {
+      if (inAuthGroup && isBrandNew(session.user)) {
+        router.replace("/onboarding");
+        return;
+      }
+      const { lastMode, roles, userId } = useRoles.getState();
+      router.replace(homeOf(userId === session.user.id ? launchMode(lastMode, roles) : "customer"));
     }
-  }, [session, initializing, segments, router]);
+  }, [session, initializing, holding, restored, segments, router]);
 }
 
 initMonitoring();
+void useRoles.getState().restore();
 
-export default function RootLayout() {
+/** One screen broke. The rest of the app is still there. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => { reportClientError(error); }, [error]);
+  return <CrashScreen onRetry={() => { void retry(); }} />;
+}
+
+/** Outside everything, for a crash in the frame around the screens. */
+export default function Root() {
+  return (
+    <CrashBoundary onError={reportClientError}>
+      <RootLayout />
+    </CrashBoundary>
+  );
+}
+
+function RootLayout() {
+  // Follows the phone. Staff screens are always dark.
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
   const { offline } = useAuthBootstrap();
   useLiveHydration();
+  useAccountRoles();
   useProtectedRoute();
   usePushRegistration();
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ThemeProvider scheme="light">
+      <ThemeProvider scheme={scheme}>
       <SafeAreaProvider>
         <StripeGate>
           <BottomSheetModalProvider>
-          <StatusBar style="dark" />
+          <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+          <DriverPresenceHost />
           {offline ? (
             <Text accessibilityLiveRegion="polite" style={{ textAlign: "center", color: colors.ink, paddingTop: 54, paddingHorizontal: 16 }}>
               You're offline.
@@ -68,8 +109,16 @@ export default function RootLayout() {
             animation: "fade",
           }}
         >
+          <Stack.Screen name="(drive)" />
+          <Stack.Screen name="(washhq)" />
+          <Stack.Screen name="(admin)" />
+          <Stack.Screen name="(partner)" />
+          <Stack.Screen name="sell" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="become-a-driver" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="my-details" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="onboarding" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="schedule" options={{ animation: "slide_from_bottom" }} />
+          <Stack.Screen name="pickup-now" options={{ animation: "slide_from_bottom" }} />
           <Stack.Screen name="address/search" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="address/confirm" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="address/waitlist" options={{ animation: "slide_from_right" }} />
@@ -80,6 +129,11 @@ export default function RootLayout() {
           <Stack.Screen name="refer" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="link-accounts" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="retailer/[id]" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="suggest-store" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="shop/[store]" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="shop/product/[id]" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="shop/order/[id]" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="shop/cart" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="cart" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="recurring" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="notifications" options={{ animation: "slide_from_right" }} />

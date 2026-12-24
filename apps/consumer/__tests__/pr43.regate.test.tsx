@@ -29,7 +29,7 @@ jest.mock("../src/lib/supabase", () => ({
     auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
   },
 }));
-jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }));
+jest.mock("expo-router", () => ({ useFocusEffect: jest.fn(), useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }));
 jest.mock("expo-constants", () => ({ __esModule: true, default: { executionEnvironment: "bare" }, ExecutionEnvironment: { StoreClient: "storeClient" } }));
 const mockSheet = { init: jest.fn(), present: jest.fn() };
 jest.mock("@stripe/stripe-react-native", () => ({
@@ -305,7 +305,7 @@ describe("P43-7 Activity screen", () => {
   it("has four tabs with role tab and selected state; Canceled tab lists only canceled rows", async () => {
     const u = await renderActivity();
     const tabs = u.getAllByRole("tab");
-    expect(tabs.map((t) => t.props.accessibilityLabel)).toEqual(["In Progress", "Upcoming", "Completed", "Canceled"]);
+    expect(tabs.map((t) => t.props.accessibilityLabel)).toEqual(["Now", "Upcoming", "Done", "Canceled"]);
     expect(tabs[0]?.props.accessibilityState.selected).toBe(true);
     await fireEvent.press(u.getByLabelText("Canceled"));
     expect(u.getByLabelText(/Marketplace order, 2 items · Canceled, Thu, Dec 10/)).toBeTruthy();
@@ -316,7 +316,7 @@ describe("P43-7 Activity screen", () => {
   });
   it("canceled rows are NOT in Completed; pending stays in Upcoming with its amount", async () => {
     const u = await renderActivity();
-    await fireEvent.press(u.getByLabelText("Completed"));
+    await fireEvent.press(u.getByLabelText("Done"));
     expect(u.queryByText("2 items · Canceled")).toBeNull();
     expect(u.getByText("3 items · Delivered")).toBeTruthy();
     await fireEvent.press(u.getByLabelText("Upcoming"));
@@ -327,7 +327,7 @@ describe("P43-7 Activity screen", () => {
     useActivity.setState({ items: [] as never, live: true, hydrate: jest.fn() as never });
     const u = await render(<ThemeProvider scheme="light"><Activity /></ThemeProvider>);
     await fireEvent.press(u.getByLabelText("Canceled"));
-    expect(u.getByText("Nothing here yet")).toBeTruthy();
+    expect(u.getByText("Nothing canceled")).toBeTruthy();
   });
 });
 

@@ -25,6 +25,12 @@ enable_signup = true
 enable_signup = true
 enable_confirmations = false
 
+# The app asks for the code, so the email has to show it. Paste the same file into
+# the hosted project: Authentication, Emails, Reset password.
+[auth.email.template.recovery]
+subject = "Your Rapidual code"
+content_path = "./supabase/templates/recovery.html"
+
 [auth.external.apple]
 enabled = true
 client_id = "env(SUPABASE_AUTH_APPLE_CLIENT_ID)"
@@ -102,3 +108,53 @@ verify_jwt = false
 # The database signs its body. The function checks the signature.
 [functions.email-problem-report]
 verify_jwt = false
+
+# Checkr signs its events. The function checks the signature.
+[functions.checkr-webhook]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.driver-check]
+import_map = "./functions/deno.json"
+
+[functions.request-pickup]
+import_map = "./functions/deno.json"
+
+[functions.cancel-pickup]
+import_map = "./functions/deno.json"
+
+# The database signs its body. The function checks the signature.
+[functions.settle-job-holds]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.resolve-bag-count]
+import_map = "./functions/deno.json"
+
+# POST checks the driver's session. GET is the page Stripe sends them back to, with nothing on it.
+[functions.driver-payouts]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# The database signs its body. The function checks the signature.
+[functions.run-driver-payouts]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.shop-checkout]
+import_map = "./functions/deno.json"
+
+# The database signs its body. The function checks the signature.
+[functions.settle-shop-orders]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# POST checks the store's session. GET is the page Stripe sends them back to, with nothing on it.
+[functions.partner-payouts]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# The database signs its body. The function checks the signature.
+[functions.run-partner-payouts]
+verify_jwt = false
+import_map = "./functions/deno.json"

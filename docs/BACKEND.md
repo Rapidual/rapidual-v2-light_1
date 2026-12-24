@@ -45,8 +45,29 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0047 | Bag tags from a random, collision-checked code. |
 | 0048 | A promo code works once per customer. |
 | 0049 | One-time pickup days for a route, starting with Newport Beach on December 31. |
+| 0050 | Become a driver: applications, photos, and admin review. Closed until switched on. |
+| 0051 | Driver checks: Checkr background and driving record, admin-only photos, renewals, reminders. Off until switched on. |
+| 0052 | Suggest a store: one lead per store, one vote per person, read by admins. |
+| 0053 | Marketplace: partners, stores, hours, products, review, and search. Off until switched on. |
+| 0054 | Several pickup weekdays per route, set by an admin. |
+| 0055 | On-demand: jobs, the state machine, areas, and prices. Off. |
+| 0056 | On-demand: where online drivers are now. Shifts can pass midnight. |
+| 0057 | On-demand: one offer at a time, one winner. No driver gets an offer until it's allowed. |
+| 0058 | On-demand: card holds, the charge after the count, and giving holds back. |
+| 0059 | On-demand: the driver's trip in hand, and "no bags at the door". |
+| 0060 | Admin numbers from real data, the on-demand board, and its switches. |
+| 0061 | Which laundry updates each person wants on their phone. `send-push` reads it. |
+| 0062 | Bag count reports, the admin's decision, and the refund. Written before Stripe is asked. |
+| 0063 | Driver earnings, one row each, and weekly payouts through Stripe Connect. Off. |
+| 0064 | Store orders. A card hold, each store's answer, a charge for what's coming, and refunds. Off, and no ZIP can check out until its sales tax rate is set. |
+| 0065 | The store's side: applying (off), days off, and alerts about orders and reviews. A partner with nobody left on it is paused. |
+| 0066 | What stores have earned after our commission, refunds that say whose fault it was, and weekly payouts through Stripe Connect. Off. |
+| 0067 | Store orders on a driver's route: a stop at each store, then the door, assigned together, with who fits best. Ordering hours. |
+| 0068 | Product photos: a public bucket each store can only add to, and a file upload that keeps photos added by hand. |
+| 0069 | Best sellers for one store: paid orders, less refunds. |
+| 0070 | Customers rate a store after delivery. The store sees its average and the words, with no name. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0050.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0071.
 
 ### Apply mode
 

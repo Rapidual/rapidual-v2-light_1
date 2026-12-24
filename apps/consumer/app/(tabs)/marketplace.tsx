@@ -1,113 +1,151 @@
-import { useMemo, useState } from "react";
-import { View, ScrollView, Pressable, TextInput } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Text, Card } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
-import { RETAIL_PARTNERS, PARTNER_CATEGORIES } from "@/data/retailers";
-import { useCart } from "@/store/cart";
+import { Button, Card, EmptyState, ListGroup, ListRow, Text, useLargeText, useScrollEnd, useTheme } from "@rapidual/ui";
+import { PARTNER_CATEGORIES, RETAIL_PARTNERS } from "@/data/retailers";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
+import { LoadState } from "@/components/LoadState";
+import { CART_BAR_SPACE, CartBar, ProductRow, StoreRow } from "@/components/shop/ShopParts";
+import { CATEGORY } from "@/data/shop";
+import { Pills } from "@/partner/parts";
+import { useProductSearch, useStores } from "@/hooks/useShop";
+import { useCart } from "@/store/cart";
+import { shopCartCount, useShopCart } from "@/store/shopCart";
 
+/**
+ * Shop. Local stores come first: approved partners with their own catalog, sent
+ * by the server only while the marketplace is on. With none, the page says so and
+ * asks who should be first. The big stores are links to their own sites.
+ */
 export default function Marketplace() {
+  const scrollEnd = useScrollEnd();
   const router = useRouter();
+  const large = useLargeText();
+  const { colors } = useTheme();
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState("All");
+  const [blocked, setBlocked] = useState<string | null>(null);
   const cartCount = useCart((s) => s.count)();
+  const shopCount = useShopCart(shopCartCount);
+  const typed = query.trim();
+  const { stores, reload } = useStores();
+  const [openOnly, setOpenOnly] = useState(false);
+  const local = stores.status === "ready" ? stores.data : [];
+  const { found, retry } = useProductSearch(query, null, local.length > 0);
+  const someClosed = local.some((s) => s.openNow) && local.some((s) => !s.openNow);
+  const [kind, setKind] = useState("all");
+  const kinds = [...new Set(local.map((s) => (s.category in CATEGORY ? s.category : "other")))].sort((a, b) => CATEGORY[a]!.localeCompare(CATEGORY[b]!));
+  // A store can close for good while a filter is on. Then there's nothing left to filter by.
+  const only = kinds.length > 1 && kinds.includes(kind) ? kind : "all";
+  const localShown = local.filter((s) => typed
+    ? `${s.name} ${CATEGORY[s.category] ?? ""}`.toLowerCase().includes(typed.toLowerCase())
+    : (!openOnly || !someClosed || s.openNow) && (only === "all" || (s.category in CATEGORY ? s.category : "other") === only));
 
-  const results = useMemo(
-    () => RETAIL_PARTNERS.filter(
-      (p) =>
-        p.available &&
-        (cat === "All" || p.category === cat) &&
-        (query.trim() === "" || `${p.name} ${p.category}`.toLowerCase().includes(query.trim().toLowerCase())),
-    ),
-    [query, cat],
-  );
+  const results = RETAIL_PARTNERS.filter((p) => p.available && (cat === "All" || p.category === cat) && `${p.name} ${p.category}`.toLowerCase().includes(typed.toLowerCase()));
+  const suggest = (name = "") => router.push({ pathname: "/suggest-store", params: name ? { name } : {} });
+  const visit = async (id: string, name: string) => {
+    setBlocked(null);
+    if (!(await openRetailerSite(id))) setBlocked(name);
+  };
 
   return (
-    <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-28" showsVerticalScrollIndicator={false}>
-      <View className="flex-row items-center justify-between pt-2">
-        <Text variant="title">Marketplace</Text>
-        {cartCount > 0 ? (
-        <Pressable onPress={() => router.push("/cart")} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Cart, ${cartCount} items`}>
-          <Ionicons name="cart" size={24} color={colors.ink} />
-            <View className="absolute -top-2 -right-2 min-w-5 h-5 px-1 rounded-full bg-primary items-center justify-center">
-              <Text className="text-white text-[10px] font-bold">{cartCount}</Text>
-            </View>
-        </Pressable>
+    <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="shop-screen">
+      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd + (cartCount + shopCount > 0 ? CART_BAR_SPACE : 0) }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <Text variant="title" accessibilityRole="header" className="pt-3 mb-4">Shop</Text>
+        <View className="flex-row items-center rounded-2xl bg-surface border border-line px-4" style={{ minHeight: 52 }}>
+          <Ionicons name="search" size={20} color={colors.ink3} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={large ? "Search" : local.length > 0 ? "Search stores and products" : "Search stores"}
+            placeholderTextColor={colors.ink3}
+            accessibilityLabel={local.length > 0 ? "Search stores and products" : "Search stores"}
+            returnKeyType="search"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            testID="store-search"
+            style={{ flex: 1, minWidth: 0, marginLeft: 10, paddingVertical: 12, color: colors.ink, fontSize: 17 }}
+          />
+        </View>
+
+        {localShown.length > 0 || (!typed && local.length > 0) ? (
+          <View testID="shop-local-stores">
+            <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">{local.some((s) => s.miles !== null) ? "Near you" : "Local stores"}</Text>
+            {kinds.length > 1 && !typed ? <Pills label="Kind of store" options={[{ key: "all", label: "All" }, ...kinds.map((k) => ({ key: k, label: CATEGORY[k]! }))]} selected={only} onSelect={setKind} testID="shop-kind" className="mb-3" /> : null}
+            {someClosed && !typed ? (
+              <Pressable onPress={() => setOpenOnly(!openOnly)} accessibilityRole="switch" accessibilityState={{ checked: openOnly }} accessibilityLabel="Only show open stores" testID="shop-open-only" style={{ minHeight: 44, alignSelf: "flex-start" }} className={`rounded-full px-4 mb-3 items-center justify-center border ${openOnly ? "bg-primary border-primary" : "bg-surface border-line"}`}>
+                <Text variant="subhead" style={{ color: openOnly ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>Open now</Text>
+              </Pressable>
+            ) : null}
+            {localShown.length === 0 ? <EmptyState testID="shop-kind-empty" title="None of these are open now" action={{ label: "Show closed stores", onPress: () => setOpenOnly(false) }} /> : <ListGroup>{localShown.map((s) => <StoreRow key={s.id} store={s} onPress={() => router.push(`/shop/${s.id}`)} />)}</ListGroup>}
+          </View>
         ) : null}
-      </View>
-      <Text variant="label" className="mt-1 mb-4">Tap a store to shop on its own site</Text>
-
-      <View className="flex-row items-center rounded-2xl bg-navy-700 border border-navy-600/60 px-4 py-3">
-        <Ionicons name="search" size={18} color={colors.inkFaint} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search stores"
-          placeholderTextColor={colors.inkFaint}
-          style={{ flex: 1, marginLeft: 10, color: colors.ink, fontSize: 15 }}
-        />
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-4 -mx-5 px-5">
-        {PARTNER_CATEGORIES.map((c) => (
-          <Pressable
-            key={c}
-            onPress={() => setCat(c)}
-            className={`rounded-full px-4 py-2 mr-2 ${c === cat ? "bg-primary" : "bg-navy-700 border border-navy-600/60"}`}
-          >
-            <Text className={c === cat ? "text-white font-semibold" : "text-ink-muted"}>{c}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-
-      <Text variant="heading" className="mt-6 mb-3">Stores</Text>
-      {results.length === 0 ? (
-        <Card className="items-center py-8" testID="stores-empty"><Text variant="label">No stores match that search</Text></Card>
-      ) : null}
-      {results.map((p) => (
-        <Pressable key={p.id} onPress={() => void openRetailerSite(p.id)} accessibilityRole="button" accessibilityLabel={p.name} accessibilityHint={retailerSiteHint(p.id)} className="active:opacity-90">
-          <Card className="mb-3 flex-row items-center">
-            <View className="w-12 h-12 rounded-2xl items-center justify-center" style={{ backgroundColor: p.accent + "22" }}>
-              <Text className="font-extrabold" style={{ color: p.accent }}>{p.short}</Text>
-            </View>
-            <View className="flex-1 ml-3">
-              <Text variant="heading" className="text-base">{p.name}</Text>
-              <Text variant="caption" className="mt-1">{p.category}</Text>
-            </View>
-            <Text variant="caption" className="text-primary font-bold">Shop</Text>
-            <Ionicons name="open-outline" size={14} color={colors.orange} style={{ marginLeft: 4 }} />
+        {found && found.status !== "ready" ? <LoadState status={found.status} what="products" onRetry={retry} testID="shop-find" /> : null}
+        {found?.status === "ready" && found.data.length > 0 ? (
+          <View testID="shop-found">
+            <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">Products</Text>
+            <ListGroup>{found.data.map((p) => <ProductRow key={p.id} id={p.id} name={p.name} note={p.storeName} priceCents={p.priceCents} imageUrl={p.imageUrl} soldOut={!p.inStock} onPress={() => router.push(`/shop/product/${p.id}`)} />)}</ListGroup>
+          </View>
+        ) : null}
+        {!typed && stores.status === "error" ? <View className="mt-5"><LoadState status="error" what="local stores" onRetry={reload} testID="shop-local" /></View> : null}
+        {typed || stores.status !== "ready" || local.length > 0 ? null : (
+          <Card className="mt-5" testID="shop-local">
+            <Ionicons name="storefront" size={28} color={colors.primary} />
+            <Text variant="title2" accessibilityRole="header" className="mt-2">New local stores are coming to your area</Text>
+            <Text variant="body" className="mt-1">Tell us which one you want first.</Text>
+            <Button title="Suggest a store" className="mt-4" onPress={() => suggest()} testID="shop-suggest" />
           </Card>
-        </Pressable>
-      ))}
+        )}
+        {!typed && local.length > 0 ? <Button title="Suggest a store" variant="secondary" className="mt-4" onPress={() => suggest()} testID="shop-suggest" /> : null}
 
-      {/* Not open yet */}
-      <Text variant="heading" className="mt-4 mb-3">Coming soon</Text>
-      <View className="flex-row gap-2 flex-wrap">
-        {RETAIL_PARTNERS.filter((p) => !p.available).map((p) => (
-          <View key={p.id} className="flex-row items-center rounded-full bg-navy-600 px-3 py-2">
-            <Text className="font-extrabold text-xs mr-1.5" style={{ color: p.accent }}>{p.short}</Text>
-            <Text variant="caption" className="text-ink-muted font-medium">{p.name}</Text>
-          </View>
-        ))}
-      </View>
+        {typed && results.length === 0 ? (localShown.length > 0 || (found && (found.status !== "ready" || found.data.length > 0)) ? null :
+          <EmptyState
+            testID="stores-empty"
+            className="mt-5"
+            title={`We don't have ${typed} yet`}
+            body="Want it? Ask for it, and we'll know you're waiting."
+            action={{ label: large ? "Suggest it" : `Suggest ${typed.length > 20 ? "it" : typed}`, onPress: () => suggest(typed), testID: "stores-suggest" }}
+            secondary={{ label: "Show all stores", onPress: () => { setQuery(""); setCat("All"); }, testID: "stores-reset" }}
+          />
+        ) : (
+          <>
+            <Text variant="title2" accessibilityRole="header" className="mt-7">Big stores</Text>
+            <Text variant="subhead" className="mt-1 mb-3">Each one opens on its own site, with its own delivery.</Text>
+            {typed ? null : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }} className="mb-3">
+                {PARTNER_CATEGORIES.map((c) => (
+                  <Pressable key={c} onPress={() => setCat(c)} accessibilityRole="button" accessibilityState={{ selected: c === cat }} style={{ minHeight: 44 }} className={`rounded-full px-4 items-center justify-center border ${c === cat ? "bg-primary border-primary" : "bg-surface border-line"}`}>
+                    <Text variant="subhead" style={{ color: c === cat ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>{c}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+            {blocked ? <Text variant="body" className="text-danger mb-3" accessibilityRole="alert" testID="store-blocked">{`${blocked}'s site didn't open. Try again.`}</Text> : null}
+            <ListGroup>
+              {results.map((p) => (
+                <ListRow
+                  key={p.id}
+                  testID={`store-${p.id}`}
+                  role="link"
+                  title={p.name}
+                  detail={p.category}
+                  label={p.name}
+                  hint={retailerSiteHint(p.id)}
+                  trailing={<Ionicons name="open-outline" size={18} color={colors.ink3} />}
+                  onPress={() => void visit(p.id, p.name)}
+                />
+              ))}
+            </ListGroup>
+          </>
+        )}
       </ScrollView>
 
-      {/* Sticky cart pill */}
-      {cartCount > 0 ? (
-        <Pressable
-          onPress={() => router.push("/cart")}
-          className="absolute bottom-5 left-5 right-5 flex-row items-center justify-between rounded-full bg-[#17181C] px-5 py-4 active:opacity-90"
-        >
-          <View className="w-6 h-6 rounded-full bg-primary items-center justify-center">
-            <Text className="text-white text-xs font-bold">{cartCount}</Text>
-          </View>
-          <Text className="text-white font-bold text-base">View cart</Text>
-          <View className="w-6" />
-        </Pressable>
+      {shopCount > 0 ? <CartBar inTabs /> : cartCount > 0 ? (
+        <View className="absolute left-5 right-5" style={{ bottom: 16 }}>
+          <Button title={`View cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}`} onPress={() => router.push("/cart")} testID="shop-cart" />
+        </View>
       ) : null}
     </SafeAreaView>
   );

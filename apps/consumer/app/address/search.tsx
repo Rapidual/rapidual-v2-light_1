@@ -3,8 +3,10 @@ import { useRouter } from "expo-router";
 import { useThemeColors } from "@rapidual/ui";
 import { AddressSearch } from "@/components/address/AddressSearch";
 import { useAddressDraft } from "@/store/addressDraft";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function AddressSearchScreen() {
+  const goBack = useGoBack("/(tabs)");
   const router = useRouter();
   const colors = useThemeColors();
   const query = useAddressDraft((s) => s.query);
@@ -15,7 +17,7 @@ export default function AddressSearchScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top", "bottom"]}>
       <AddressSearch
         initialQuery={query}
-        onBack={() => router.back()}
+        onBack={goBack}
         onSelect={(candidate) => {
           setQuery(candidate.fullAddress);
           selectCandidate(candidate);

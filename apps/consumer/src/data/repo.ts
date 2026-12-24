@@ -3,6 +3,7 @@
  * or the user isn't signed in. Null means "unknown": callers show a loading or
  * error state for it. Nothing falls back to sample data.
  */
+import { fetchOrderFees } from "@/data/onDemand";
 import { supabase } from "@/lib/supabase";
 import { isLive, currentUserId, ownerId } from "@/lib/live";
 import { bagSubtotalCents, parseLaundryPaymentConfig, unpaidChargeBlocksBooking } from "@rapidual/utils";
@@ -16,7 +17,7 @@ import {
 } from "@/data/unpaidCharge";
 import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
 import { retailerName } from "@/data/retailers";
-import { isServiceWeekday, type OrderStage } from "@rapidual/shared";
+import { dayLabel, isServiceWeekday, type OrderStage } from "@rapidual/shared";
 import { stepTimesFromBags, type BagEventRow, type LiveOrder } from "@/lib/liveOrder";
 
 import { retailActivityItem } from "@/lib/retailActivity";
@@ -41,9 +42,6 @@ const STAGE_TO_STATUS: Record<string, ActivityStatus> = {
 
 // A to-one embed comes back as an object, a to-many as an array; both count.
 const hasRating = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v != null);
-
-const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 export async function fetchActivity(): Promise<ActivityItem[] | null> {
   const uid = await ownerId();
@@ -79,7 +77,7 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
         counted,
         paymentStatus: o.payment_status,
       }),
-      date: fmtDate((o.scheduled_for ?? o.created_at) as string),
+      date: dayLabel((o.scheduled_for ?? o.created_at) as string),
       amount, estimated: !counted,
       status, icon: "shirt",
       bags, stage: o.stage as string,
@@ -167,10 +165,14 @@ export async function submitRating(orderId: string, r: { driver: number; timelin
 }
 
 /** True only when the report is stored. */
-export async function submitClaim(orderId: string | null, issue: string, details: string, photoPath: string | null): Promise<boolean> {
+export async function submitClaim(orderId: string | null, issue: string, details: string, photoPath: string | null, claimedBags?: number): Promise<boolean> {
   const uid = await currentUserId();
   if (!uid || !(await isLive())) return false;
-  const { error } = await supabase.from("claims").insert({ order_id: orderId, user_id: uid, issue, details: details || null, photo_path: photoPath });
+  const { error } = await supabase.from("claims").insert({
+    order_id: orderId, user_id: uid, issue, details: details || null, photo_path: photoPath,
+    // Left out for every other report, so it still saves before 0062 is applied.
+    ...(claimedBags === undefined ? {} : { claimed_bags: claimedBags }),
+  });
   return !error;
 }
 
@@ -346,6 +348,13 @@ async function bookingBlocked(): Promise<boolean> {
   }
 }
 
+/** A "Pick up now" order has already paid its hold. Null when we can't tell how much. */
+async function onlyWhatsDue(charge: UnpaidCharge): Promise<UnpaidCharge | null> {
+  const fees = await fetchOrderFees(charge.orderId);
+  if (fees === undefined) return null;
+  return fees ? { ...charge, amountCents: Math.max(0, charge.amountCents - fees.takenCents) } : charge;
+}
+
 /** Counted charge that still needs a card update or bank verification. */
 export async function loadUnpaidCharge(orderId?: string): Promise<UnpaidChargeLoad> {
   const uid = await ownerId();
@@ -364,7 +373,9 @@ export async function loadUnpaidCharge(orderId?: string): Promise<UnpaidChargeLo
       card ? { brand: card.brand, last4: card.last4 } : null,
       await bookingBlocked(),
     );
-    return charge ? { status: "charge", charge } : { status: "empty" };
+    if (!charge) return { status: "empty" };
+    const due = await onlyWhatsDue(charge);
+    return due ? { status: "charge", charge: due } : { status: "error" };
   } catch {
     return { status: "error" };
   }
@@ -411,7 +422,7 @@ export async function readHeldOrder(orderId: string): Promise<HeldOrderRead> {
         card ? { brand: card.brand, last4: card.last4 } : null,
         false,
       );
-      return { status: "needs_card", charge };
+      return { status: "needs_card", charge: charge && await onlyWhatsDue(charge) };
     }
     return { status: "unknown" };
   } catch {

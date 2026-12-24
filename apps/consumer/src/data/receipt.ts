@@ -1,6 +1,7 @@
 import { bagSubtotalCents, bagTierCents } from "@rapidual/utils";
 import { supabase } from "@/lib/supabase";
 import { ownerId } from "@/lib/live";
+import { fetchOrderFees, type OrderFees } from "@/data/onDemand";
 
 export type ReceiptState = "not_counted" | "paid" | "due" | "processing";
 
@@ -11,7 +12,9 @@ export interface Receipt {
   bags: number;
   /** Null when bags × price less a discount does not explain the charge. */
   lines: { tierCents: number; subtotalCents: number; discountCents: number; promoCode: string | null } | null;
-  /** The charge for the bags. Null until WashHQ counts them. */
+  /** A "Pick up now" order's trip and night fees, and what has been paid so far. Null for a scheduled order. */
+  fees: OrderFees | null;
+  /** The whole charge. Null until WashHQ counts the bags. */
   amountCents: number | null;
   /** A tip Stripe has charged. A pending or failed tip is not here. */
   tipCents: number;
@@ -27,7 +30,7 @@ interface ReceiptRow {
 
 const cents = (value: unknown): number | null => (typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null);
 
-export function receiptFromRow(row: ReceiptRow): Receipt | null {
+export function receiptFromRow(row: ReceiptRow, fees: OrderFees | null = null): Receipt | null {
   if (typeof row.id !== "string" || typeof row.bag_count !== "number") return null;
   const bags = row.bag_count;
   const countedAt = typeof row.counted_at === "string" ? row.counted_at : null;
@@ -44,13 +47,13 @@ export function receiptFromRow(row: ReceiptRow): Receipt | null {
   let lines: Receipt["lines"] = null;
   if (amountCents !== null) {
     const subtotalCents = bagSubtotalCents(bags);
-    const discountCents = subtotalCents - amountCents;
+    const discountCents = subtotalCents - (amountCents - (fees ? fees.tripCents + fees.nightCents : 0));
     const promoCode = typeof row.promo_code === "string" && row.promo_code ? row.promo_code.trim().toUpperCase() : null;
     if (discountCents === 0 || (discountCents > 0 && promoCode)) {
       lines = { tierCents: bagTierCents(bags), subtotalCents, discountCents, promoCode: discountCents > 0 ? promoCode : null };
     }
   }
-  return { orderId: row.id, state, bags, lines, amountCents, tipCents: cents(row.tip_cents) ?? 0, countedAt };
+  return { orderId: row.id, state, bags, lines, fees, amountCents, tipCents: cents(row.tip_cents) ?? 0, countedAt };
 }
 
 export async function fetchReceipt(orderId: string): Promise<ReceiptRead> {
@@ -65,7 +68,9 @@ export async function fetchReceipt(orderId: string): Promise<ReceiptRead> {
       .maybeSingle();
     if (error) return { status: "error" };
     if (!data) return { status: "missing" };
-    const receipt = receiptFromRow(data as ReceiptRow);
+    const fees = await fetchOrderFees(orderId);
+    if (fees === undefined) return { status: "error" };
+    const receipt = receiptFromRow(data as ReceiptRow, fees);
     return receipt ? { status: "ready", receipt } : { status: "error" };
   } catch {
     return { status: "error" };

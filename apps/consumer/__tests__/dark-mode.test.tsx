@@ -1,0 +1,73 @@
+import { readdirSync, readFileSync, statSync } from "fs";
+import { join, relative } from "path";
+import { render } from "@testing-library/react-native";
+import { Button, palette, ThemeProvider } from "@rapidual/ui";
+import { activeDeletionBody } from "@rapidual/utils";
+import { BagQR } from "@/components/BagQR";
+import { useColors, type AppColors } from "@/theme/tokens";
+
+jest.mock("react-native-qrcode-svg", () => ({ __esModule: true, default: (p: { color: string; backgroundColor: string }) => { const { Text } = jest.requireActual("react-native"); return <Text>{`${p.color} on ${p.backgroundColor}`}</Text>; } }));
+
+const root = join(__dirname, "..");
+const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? files(p) : /\.tsx$/.test(n) ? [p] : []; });
+
+/** WCAG contrast of two hex colors. */
+const contrast = (a: string, b: string) => {
+  const light = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
+  const [x, y] = [light(a), light(b)].sort((m, n) => n - m) as [number, number];
+  return (x + 0.05) / (y + 0.05);
+};
+
+async function colorsIn(scheme: "light" | "dark"): Promise<AppColors> {
+  let seen: AppColors | null = null;
+  const Read = () => { seen = useColors(); return null; };
+  await render(<ThemeProvider scheme={scheme}><Read /></ThemeProvider>);
+  return seen!;
+}
+
+describe("customer screens follow the phone", () => {
+  it("write no color by hand, except where it must not change", () => {
+    const allowed: Record<string, string> = {
+      "app/(tabs)/index.tsx": "the service icons, each with a night version, and the referral card that is switched off",
+      "src/components/BagQR.tsx": "a code has to be dark on white to scan",
+      "src/components/SavingsPanel.tsx": "white on the green savings tile, and its note",
+      "src/components/home/ImpactCard.tsx": "a navy card in both themes",
+      "src/components/driver/DriverPhotos.tsx": "photos on black",
+    };
+    const found = new Set([...files(join(root, "app")), ...files(join(root, "src"))]
+      .filter((p) => !/\/staff\/|\/\((drive|washhq|admin)\)\//.test(p) && /#[0-9A-Fa-f]{6}\b/.test(readFileSync(p, "utf8").replace(/^\s*(\/\/|\*).*$/gm, "")))
+      .map((p) => relative(root, p)));
+    expect([...found].sort()).toEqual(Object.keys(allowed).sort());
+  });
+
+  it.each(["light", "dark"] as const)("can be read in %s", async (scheme) => {
+    const c = await colorsIn(scheme);
+    const pairs: [string, string, string][] = [
+      ["ink on bg", c.ink, c.bg], ["ink on surface", c.ink, c.surface], ["ink2 on surface", c.ink2, c.surface], ["ink3 on surface", c.ink3, c.surface], ["ink3 on bg", c.ink3, c.bg],
+      ["primary on bg", c.primary, c.bg], ["primary on surface", c.primary, c.surface], ["onPrimary on primary", c.onPrimary, c.primary], ["onAccent on accent", c.onAccent, c.accent],
+      ["danger on surface", c.danger, c.surface], ["success on surface", c.success, c.surface], ["warning on surface", c.warning, c.surface],
+      ["owed on its card", c.owed, c.owedSoft], ["ink on the owed card", c.ink, c.owedSoft], ["success on its card", c.success, c.successSoft],
+    ];
+    expect(pairs.filter(([, a, b]) => contrast(a, b) < 4.5).map(([name, a, b]) => `${name}: ${contrast(a, b).toFixed(2)}`)).toEqual([]);
+  });
+
+  it("keep bag codes dark on white, so a scanner can read them at night", async () => {
+    const view = await render(<ThemeProvider scheme="dark"><BagQR value="RPL-7KQ4WMXR-B1" /></ThemeProvider>);
+    expect(view.getByText("#17181C on #FFFFFF")).toBeTruthy();
+  });
+
+  it("don't turn into driver-sized buttons at night", async () => {
+    const night = await render(<ThemeProvider scheme="dark"><Button title="Go" testID="b" /></ThemeProvider>);
+    expect(night.getByTestId("b")).toHaveStyle({ minHeight: 56, backgroundColor: palette.dark.primary });
+    const glove = await render(<ThemeProvider scheme="dark" roomy><Button title="Go" testID="g" /></ThemeProvider>);
+    expect(glove.getByTestId("g")).toHaveStyle({ minHeight: 64 });
+  });
+});
+
+it("says where the bags really are before an account is deleted", () => {
+  expect(activeDeletionBody(2, "Friday, May 1")).toBe("2 bags are at WashHQ and come back Friday, May 1. You can delete your account after they're delivered.");
+  expect(activeDeletionBody(1, "Friday, May 1")).toBe("1 bag is at WashHQ and comes back Friday, May 1. You can delete your account after it's delivered.");
+  expect(activeDeletionBody(3, "Monday, December 28", "booked")).toBe("You have a pickup booked for Monday, December 28. Cancel it, or delete your account after your bags come home.");
+  expect(activeDeletionBody(3, null, "washhq")).toBe("We have 3 bags of yours. You can delete your account after they're delivered.");
+  expect(activeDeletionBody(1, null, "store")).toMatch(/store order/);
+});

@@ -20,10 +20,17 @@ export const DELETE_ERROR_TITLE = "We couldn't delete your account";
 
 export const DELETE_ERROR_BODY = "Nothing was deleted…";
 
-/** Exact body for the active-order card. `{n}` is the bag count. */
-export function activeDeletionBody(bags: number, dateLabel: string): string {
+/**
+ * What the active-order card says. The first line is the product copy. It's used only
+ * when WashHQ has the bags and there's a return day, because otherwise it isn't true.
+ */
+export function activeDeletionBody(bags: number, dateLabel: string | null, where: "washhq" | "booked" | "moving" | "store" = "washhq"): string {
   const n = Math.max(0, Math.floor(bags));
-  return `${n} bags are at WashHQ and come back ${dateLabel}. You can delete your account after they're delivered.`;
+  const count = `${n} ${n === 1 ? "bag" : "bags"}`;
+  if (where === "store") return "A store order is still on its way. You can delete your account after it's delivered.";
+  if (where === "booked") return `You have a pickup booked${dateLabel ? ` for ${dateLabel}` : ""}. Cancel it, or delete your account after your bags come home.`;
+  if (where === "washhq" && dateLabel) return `${count} ${n === 1 ? "is" : "are"} at WashHQ and ${n === 1 ? "comes" : "come"} back ${dateLabel}. You can delete your account after ${n === 1 ? "it's" : "they're"} delivered.`;
+  return `We have ${count} of yours. You can delete your account after ${n === 1 ? "it's" : "they're"} delivered.`;
 }
 
 /** Active means any status except delivered or canceled. */

@@ -7,8 +7,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const roots = [
   "apps/consumer/src",
   "apps/consumer/app",
-  "apps/driver/src",
-  "apps/driver/app",
   "packages/shared/src",
   "packages/ui/src",
   "packages/utils/src",

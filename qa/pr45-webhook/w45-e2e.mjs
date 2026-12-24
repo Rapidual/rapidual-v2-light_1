@@ -11,7 +11,8 @@ import { startShim, faults, sql } from "./shim.mjs";
 
 const WT = process.env.WT ?? "/tmp/pr31wt/a";
 const DENO = "/workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin/deno";
-const SHIM = 54501, FN = 54502, STRIPE = 54503;
+// Below 32768. Linux gives higher ports to outgoing connections, and a package download once took one of these.
+const SHIM = 24501, FN = 24502, STRIPE = 24503;
 const WHSEC = "whsec_" + crypto.randomBytes(16).toString("hex"); // throwaway, local only
 const results = [];
 const check = (id, name, ok, detail = "") => { results.push({ id, name, ok: !!ok, detail }); console.log((ok ? "PASS " : "FAIL ") + id + " " + name + (detail ? "  -> " + detail : "")); };

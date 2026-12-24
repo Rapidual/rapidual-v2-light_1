@@ -3,6 +3,7 @@
  * database refuses any other. The founder's email uses the same labels.
  */
 export const REPORT_ISSUE_LABEL = {
+  bag_count: "The bag count is wrong",
   missing: "Missing item",
   damage: "Damaged item",
   redo: "Needs a redo",

@@ -42,6 +42,9 @@ interface QueryCall {
   args: unknown[];
 }
 
+/** No on-demand job for the order, so the whole charge is due. */
+const scheduled = { select: () => scheduled, eq: () => scheduled, maybeSingle: async () => ({ data: null, error: null }) };
+
 function builder(result: { data: unknown; error: { code?: string; message?: string } | null }, calls: QueryCall[]) {
   const api = {
     select(columns: string) {
@@ -128,10 +131,10 @@ describe("loadUnpaidCharge query", () => {
   beforeEach(() => {
     calls.length = 0;
     client.rpc = jest.fn(async () => ({ data: { block_booking_when_unpaid: true }, error: null }));
-    client.from = jest.fn(() => builder({
+    client.from = jest.fn((table: string) => (table === "jobs" ? scheduled : builder({
       data: [row()],
       error: null,
-    }, calls));
+    }, calls)));
   });
 
   it("asks for both charge statuses and does not select a client secret", async () => {
@@ -147,7 +150,7 @@ describe("loadUnpaidCharge query", () => {
     expect(selects).toHaveLength(1);
     expect(selects[0]).not.toContain("client_secret");
     expect(calls.some((call) => call.method === "eq" && call.args[0] === "id" && call.args[1] === ORDER)).toBe(true);
-    expect(client.from).toHaveBeenCalledTimes(1);
+    expect(client.from.mock.calls).toEqual([["orders"], ["jobs"]]);
   });
 });
 

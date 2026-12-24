@@ -3,26 +3,17 @@ import { View, Pressable, TextInput, AccessibilityInfo } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
-import { useRouter, useLocalSearchParams } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useLocalSearchParams } from "expo-router";
+import { Stars } from "@/components/Stars";
+import { useColors } from "@/theme/tokens";
 import { useActivity } from "@/store/activity";
 import { submitRating } from "@/data/repo";
 import { presentTipPayment } from "@/lib/payments";
-
-function Stars({ value, onChange, testID }: { value: number; onChange: (n: number) => void; testID: string }) {
-  return (
-    <View className="flex-row gap-2 mt-3">
-      {[1, 2, 3, 4, 5].map((n) => (
-        <Pressable key={n} onPress={() => onChange(n)} accessibilityRole="button" accessibilityLabel={`${n} star${n === 1 ? "" : "s"}`} accessibilityState={{ selected: n <= value }} testID={`${testID}-${n}`} className="items-center justify-center" style={{ width: 44, height: 44 }}>
-          <Ionicons name={n <= value ? "star" : "star-outline"} size={36} color={n <= value ? colors.primary : colors.ink3} />
-        </Pressable>
-      ))}
-    </View>
-  );
-}
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function RateOrder() {
-  const router = useRouter();
+  const colors = useColors();
+  const goBack = useGoBack("/(tabs)/activity");
   const { id } = useLocalSearchParams<{ id: string }>();
   const markRated = useActivity((s) => s.markRated);
   const [driver, setDriver] = useState(0);
@@ -73,7 +64,7 @@ export default function RateOrder() {
       }
       markRated(String(id));
       setDone(true);
-      setTimeout(() => router.back(), 1100);
+      setTimeout(goBack, 1100);
     } finally {
       inflight.current = false;
       setBusy(false);
@@ -99,9 +90,9 @@ export default function RateOrder() {
     <Screen scroll>
       <View testID="rating-screen" className="flex-row items-center justify-between pt-2 mb-4">
         <Text variant="title">Rate Your Experience</Text>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" testID="rating-close"><Ionicons name="close" size={26} color={colors.ink2} /></Pressable>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Close" testID="rating-close"><Ionicons name="close" size={26} color={colors.ink2} /></Pressable>
       </View>
-      {id ? <Text variant="caption" className="-mt-2 mb-4">Order {String(id)}</Text> : null}
+      {id ? <Text variant="caption" className="-mt-2 mb-4">Order #{String(id).slice(-4).toUpperCase()}</Text> : null}
 
       <Card>
         <Text variant="heading" className="text-base">How was your driver's service?</Text>

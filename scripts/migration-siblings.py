@@ -154,8 +154,31 @@ def blob_text(repo: str, sha: str) -> str:
     return base64.b64decode(str(payload.get("content", ""))).decode("utf-8", "replace")
 
 
-def sql_across_pulls(items: list[tuple[str, int, str, str]]) -> list[str]:
-    """Duplicate or overlapping SQL on two open pull requests, any version numbers."""
+def contains(repo: str, older: str, newer: str) -> bool:
+    """True when `newer` already has every commit of `older`."""
+    payload = api(f"{API}/repos/{repo}/compare/{older}...{newer}")
+    if not isinstance(payload, dict) or payload.get("status") not in ("ahead", "behind", "identical", "diverged"):
+        fail(f"refuse: GitHub API did not compare {older} and {newer}")
+    return payload["status"] in ("ahead", "identical")
+
+
+def separate(repo: str, current: str, heads: list[tuple[str, str, str, Tree]], contained=contains) -> list[tuple[str, str, str, Tree]]:
+    """
+    The current pull request, and the open ones that are neither inside it nor
+    built on top of it. A release branch holds the pull requests it merged, so
+    their migrations are the same ones, renumbered. They can't collide with
+    themselves, and they stay open until the founder merges the release.
+    """
+    mine = next(head for head in heads if head[0].startswith(f"#{current} "))
+    return [mine] + [
+        head for head in heads
+        if head[0] != mine[0] and not contained(repo, head[1], mine[1]) and not contained(repo, mine[1], head[1])
+    ]
+
+
+def sql_across_pulls(items: list[tuple[str, int, str, str]], current: str = "") -> list[str]:
+    """Duplicate or overlapping SQL on two open pull requests, any version numbers. With `current`, only its own."""
+    ours = f"#{current} " if current else ""
     prepared: list[tuple[str, int, str, str]] = []
     for label, number, name, text in items:
         normalized = normalize_sql(text)
@@ -166,7 +189,7 @@ def sql_across_pulls(items: list[tuple[str, int, str, str]]) -> list[str]:
     for label, number, name, normalized in prepared:
         prior = seen.get(normalized)
         # The same version on a stacked pull request is one migration, not two.
-        if prior and prior[0] != label and prior[1] != number:
+        if prior and prior[0] != label and prior[1] != number and (not ours or prior[0].startswith(ours) or label.startswith(ours)):
             failures.append(
                 "refuse: duplicate SQL across pull requests (comments ignored): "
                 f"{prior[0]} {prior[2]} == {label} {name}"
@@ -176,6 +199,8 @@ def sql_across_pulls(items: list[tuple[str, int, str, str]]) -> list[str]:
     for index, left in enumerate(prepared):
         for right in prepared[index + 1 :]:
             if left[0] == right[0] or left[1] == right[1] or left[3] == right[3]:
+                continue
+            if ours and not left[0].startswith(ours) and not right[0].startswith(ours):
                 continue
             if len(left[3]) <= len(right[3]):
                 short, long = left, right
@@ -262,6 +287,17 @@ def self_test() -> int:
     )
     if not any("overlapping SQL across pull requests" in line for line in overlap):
         fail(f"overlapping SQL across pull requests was accepted: {overlap!r}")
+    pair = [("#92 old", 47, "0047_a.sql", "select closed_dates;\n"), ("#109 release", 45, "0045_a.sql", "select closed_dates;\n")]
+    if sql_across_pulls(pair, "118"):
+        fail("two other pull requests failed this one")
+    if not sql_across_pulls(pair, "109"):
+        fail("this pull request's own duplicate was accepted")
+    tree: Tree = {}
+    family = [("#118 top", "c", "b", tree), ("#109 release", "b", "a", tree), ("#92 merged", "a", "0", tree), ("#200 stranger", "z", "0", tree), ("#119 stacked", "d", "c", tree)]
+    order = "abcd"
+    kept = separate("r", "118", family, lambda _r, old, new: old in order and new in order and order.index(old) <= order.index(new))
+    if [head[0] for head in kept] != ["#118 top", "#200 stranger"]:
+        fail(f"the wrong pull requests were compared: {[head[0] for head in kept]!r}")
     distinct = sql_across_pulls(
         [
             ("#1 a", 1, "0001_a.sql", "select 1;\n"),
@@ -291,7 +327,7 @@ def self_test() -> int:
     if open_pr_check_missing(stripped) is None:
         fail("deleting the open pull request check from the workflow was accepted")
     source = Path(__file__).read_text()
-    if "failures.extend(sql_across_pulls(authored_sql))" not in source:
+    if "failures.extend(sql_across_pulls(authored_sql, current))" not in source:
         fail("the cross-pull-request SQL check is not called")
     print("migration-siblings self-test ok")
     return 0
@@ -330,6 +366,10 @@ def main() -> int:
     infos: list[str] = []
     authored_sql: list[tuple[str, int, str, str]] = []
     _failures_for(current, heads)
+    if current:
+        checked = len(heads)
+        heads = separate(repo, current, heads)
+        print(f"info: {checked - len(heads)} open pull requests are part of #{current}'s own history or built on it")
     for label, _sha, base_sha, head_tree in heads:
         base_tree = tree_at(repo, base_sha)
         for number, (blob, _mode, name) in head_tree.items():
@@ -343,7 +383,7 @@ def main() -> int:
         found, notes = judge(label, head_tree, base_tree, main_tree, others)
         failures.extend(found)
         infos.extend(notes)
-    failures.extend(sql_across_pulls(authored_sql))
+    failures.extend(sql_across_pulls(authored_sql, current))
     for line in infos:
         print(line)
     if failures:

@@ -35,7 +35,6 @@ describe("payment methods screen", () => {
   it("shows a loading state and no sample cards while the list is in flight", async () => {
     useWallet.setState({ status: "loading", cards: SAMPLE_CARDS });
     const view = await render(<PaymentMethods />);
-    expect(view.getByText("Loading your cards")).toBeOnTheScreen();
     expect(view.getByLabelText("Loading your cards")).toBeOnTheScreen();
     expect(view.queryByText("Add payment method")).toBeNull();
     expectNoSampleCards(view);

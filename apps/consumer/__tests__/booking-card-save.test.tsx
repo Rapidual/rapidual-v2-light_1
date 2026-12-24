@@ -198,6 +198,8 @@ describe("card save before the booked screen", () => {
     });
     const view = await renderSheet();
     expect(view.getByText("Verify this address")).toBeTruthy();
-    expect(view.getByTestId("wizard-continue")).toBeDisabled();
+    // No button that does nothing: the way forward is an address that works.
+    expect(view.queryByTestId("wizard-continue")).toBeNull();
+    expect(view.getByTestId("wizard-add-address")).toBeEnabled();
   });
 });

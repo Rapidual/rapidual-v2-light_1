@@ -1,0 +1,38 @@
+-- People, places, and helpers shared by the on-demand tests. 1 is the customer, 2 is
+-- a stranger, 3 is an admin, and 4 to 7 are drivers.
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, email_change, email_change_token_new, recovery_token, is_sso_user, is_anonymous
+)
+select '00000000-0000-0000-0000-000000000000', ('a5500000-0000-4000-8000-00000000000' || n)::uuid, 'authenticated', 'authenticated', 'od-' || n || '@rapidual.test', 'test-not-a-login', now(),
+  '{"provider":"email","providers":["email"]}', jsonb_build_object('full_name', 'Person ' || n), now(), now(), '', '', '', '', false, false
+from generate_series(1, 7) n;
+update public.profiles set is_admin = true where id = 'a5500000-0000-4000-8000-000000000003';
+update public.profiles set is_driver = true where id::text ~ '^a5500000-.*[4-7]$';
+insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values
+  ('a5500000-0000-4000-8000-0000000000aa', 'a5500000-0000-4000-8000-000000000001', 'Home', '1 Demand St', 'Newport Beach', 'CA', '92660', 33.62, -117.87);
+delete from public.app_settings where key in ('closed_dates', 'extra_pickup_days');
+
+create function public.t_user(n int) returns uuid language sql immutable as $$ select ('a5500000-0000-4000-8000-00000000000' || n)::uuid $$;
+create function public.t_address() returns uuid language sql immutable as $$ select 'a5500000-0000-4000-8000-0000000000aa'::uuid $$;
+create function public.t_as(n int) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', public.t_user(n)::text, true), set_config('request.jwt.claim.role', 'authenticated', true),
+    set_config('request.jwt.claims', json_build_object('sub', public.t_user(n), 'role', 'authenticated')::text, true);
+end $$;
+create function public.t_server() returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claim.role', 'service_role', true), set_config('request.jwt.claims', '{"role":"service_role"}', true);
+end $$;
+-- Asks for a pickup, agreeing to the price it really costs unless told otherwise.
+create function public.t_open(p_bags int default 2, p_seen int default null, p_request uuid default 'c5500000-0000-4000-8000-000000000001', p_return text default 'scheduled') returns public.jobs language sql as $$
+  select public.open_job(public.t_user(1), public.t_address(), p_bags, 1300,
+    coalesce(p_seen, 1300 + 1499 * case p_return when 'on_demand' then 2 else 1 end + (public.on_demand_status(public.t_address()) ->> 'night_fee_cents')::int),
+    p_request, 'leave_at_door', 'Buzz 12', p_return) $$;
+create function public.t_scheduled(p_id uuid) returns void language sql as $$
+  insert into public.orders (id, user_id, address_id, stage, bag_count, scheduled_for)
+  select p_id, public.t_user(1), public.t_address(), 'scheduled', 2, (min(d::date) + time '10:00') at time zone 'America/Los_Angeles'
+  from generate_series((now() at time zone 'America/Los_Angeles')::date + 1, (now() at time zone 'America/Los_Angeles')::date + 8, interval '1 day') d
+  where extract(dow from d) = (select r.service_day from public.service_area_zips z join public.routes r on r.id = z.route_id where z.zip = '92660') $$;
+select public.t_server();

@@ -1,0 +1,69 @@
+appId: com.rapidual.consumer
+name: Driver does a scheduled pickup
+# Real route only. Dispatch must have assigned this driver a two-bag laundry
+# pickup for today. Pass its two tags in. The driver starts and ends offline.
+env:
+  EMAIL: ${MAESTRO_DRIVER_EMAIL}
+  PASSWORD: ${MAESTRO_DRIVER_PASSWORD}
+  BAG_TAG_1: ${MAESTRO_BAG_TAG_1}
+  BAG_TAG_2: ${MAESTRO_BAG_TAG_2}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-driver"
+- extendedWaitUntil:
+    visible:
+      id: "go-live"
+    timeout: 30000
+- tapOn:
+    id: "go-live"
+- extendedWaitUntil:
+    visible:
+      id: "accept-route-button"
+    timeout: 15000
+- tapOn:
+    id: "accept-route-button"
+- extendedWaitUntil:
+    visible:
+      id: "open-next-stop"
+    timeout: 15000
+- tapOn:
+    id: "open-next-stop"
+- tapOn:
+    id: "stop-here"
+- extendedWaitUntil:
+    visible:
+      id: "stop-scan"
+    timeout: 15000
+- runFlow:
+    file: helpers/scan-bag.yaml
+    env:
+      BAG_TAG: ${BAG_TAG_1}
+- extendedWaitUntil:
+    visible: ".*scanned"
+    timeout: 10000
+- runFlow:
+    file: helpers/scan-bag.yaml
+    env:
+      BAG_TAG: ${BAG_TAG_2}
+- extendedWaitUntil:
+    visible:
+      id: "stop-confirm"
+    timeout: 10000
+# The knob is the left end of the track.
+- swipe:
+    from:
+      id: "stop-confirm"
+    direction: RIGHT
+    duration: 900
+- extendedWaitUntil:
+    visible: "Route complete"
+    timeout: 15000
+- tapOn:
+    id: "go-offline"
+- extendedWaitUntil:
+    visible:
+      id: "go-live"
+    timeout: 15000

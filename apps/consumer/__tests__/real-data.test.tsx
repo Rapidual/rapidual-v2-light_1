@@ -19,6 +19,7 @@ jest.mock("@/lib/photos", () => ({
 }));
 const mockRedirect = jest.fn((_props: { href: string }) => null);
 jest.mock("expo-router", () => ({
+  useFocusEffect: jest.fn(),
   Redirect: (props: { href: string }) => mockRedirect(props),
   useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
   useLocalSearchParams: () => ({ id: "a1111111-1111-4111-8111-111111111111" }),
@@ -31,7 +32,6 @@ import { useBooking } from "@/store/booking";
 import { resetAll } from "@/lib/hydrate";
 import { cartSubtotalCents } from "@/store/retailCatalog";
 import { FEATURES } from "@/lib/features";
-import { suggestionStats } from "@/lib/suggestions";
 import type { ActivityItem } from "@/data/activityTypes";
 import Activity from "../app/(tabs)/activity";
 import Notifications from "../app/notifications";
@@ -120,24 +120,21 @@ describe("stores start empty and stay honest", () => {
     expect(cartSubtotalCents({ tg1: 3, gone: 2 }, byId)).toBe(1647);
   });
 
-  it("counts no orders for a new customer", () => {
-    expect(suggestionStats([])).toEqual({ orders: 0, avgBags: null, retailers: 0 });
-  });
 });
 
 describe("screens", () => {
   it("Activity shows loading, then an error with a retry, then the empty state", async () => {
     const view = await render(<Activity />);
     expect(view.getByTestId("activity-loading")).toBeOnTheScreen();
-    expect(view.queryByText("Nothing here yet")).toBeNull();
+    expect(view.queryByText("Nothing on the way")).toBeNull();
     await act(async () => useActivity.getState().hydrate());
     expect(view.getByTestId("activity-error")).toBeOnTheScreen();
     mockRepo.fetchActivity.mockResolvedValue([]);
     await fireEvent.press(view.getByTestId("activity-retry"));
-    await waitFor(() => expect(view.getByText("Nothing here yet")).toBeOnTheScreen());
+    await waitFor(() => expect(view.getByText("Nothing on the way")).toBeOnTheScreen());
   });
 
-  it("cancels only after a second tap, and keeps the pickup when the server refuses", async () => {
+  it("cancels only after a clear yes, and keeps the pickup when the server refuses", async () => {
     useActivity.setState({ items: [order()], status: "ready", live: true });
     mockRepo.cancelOrder.mockResolvedValue(false);
     const view = await render(<Activity />);
@@ -145,12 +142,15 @@ describe("screens", () => {
     expect(view.queryByText("Reschedule")).toBeNull();
     await fireEvent.press(view.getByText("Cancel"));
     expect(mockRepo.cancelOrder).not.toHaveBeenCalled();
-    await fireEvent.press(view.getByText("Tap again to cancel"));
+    expect(view.getByText("Cancel this pickup?")).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("cancel-no"));
+    expect(mockRepo.cancelOrder).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByText("Cancel"));
+    await fireEvent.press(view.getByTestId("cancel-yes"));
     await waitFor(() => expect(view.getByText(/It's still booked/)).toBeOnTheScreen());
     expect(useActivity.getState().items).toHaveLength(1);
     mockRepo.cancelOrder.mockResolvedValue(true);
-    await fireEvent.press(view.getByText("Cancel"));
-    await fireEvent.press(view.getByText("Tap again to cancel"));
+    await fireEvent.press(view.getByTestId("cancel-yes"));
     await waitFor(() => expect(useActivity.getState().items).toHaveLength(0));
   });
 
@@ -198,6 +198,6 @@ describe("screens", () => {
     mockRepo.submitClaim.mockResolvedValue(true);
     await fireEvent.press(view.getByTestId("report-submit"));
     await waitFor(() => expect(view.getByText("Report sent")).toBeOnTheScreen());
-    expect(mockRepo.submitClaim).toHaveBeenCalledWith("a1111111-1111-4111-8111-111111111111", "damage", "", "u/o/report-1.jpg");
+    expect(mockRepo.submitClaim).toHaveBeenCalledWith("a1111111-1111-4111-8111-111111111111", "damage", "", "u/o/report-1.jpg", undefined);
   });
 });

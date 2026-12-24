@@ -2,7 +2,7 @@
  * Pure charge decisions shared by the edge functions and unit tests.
  * No Stripe SDK and no I/O, so a retry plan can be tested without a card.
  */
-import { countedBagsPush, laundryReturnLabel, paymentNeededPush } from "@rapidual/shared";
+import { countedBagsPush, dayLabel, laundryReturnLabel, paymentNeededPush } from "@rapidual/shared";
 import { laundryChargeIdempotencyKey } from "./idempotency.ts";
 import {
   createIntentForClaim,
@@ -602,7 +602,7 @@ export function formatUsdFromCents(cents: number): string {
 /** `Mon, Dec 28` from a database date. Empty when there is none, so the push skips it instead of guessing. */
 function isoDateLabel(date: string | null): string {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
-  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+  return dayLabel(date);
 }
 
 /** Customer copy for a verified laundry charge. The amount is the stored charge, not a new quote. */

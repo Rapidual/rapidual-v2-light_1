@@ -93,6 +93,12 @@ export type OrderStage =
   | "driver_enroute_delivery"
   | "delivered";
 
+/** What a tag looks like, for a hint in an empty field. The code is random and checked for repeats (0047). */
+export const BAG_TAG_EXAMPLE = "RPL-7KQ4WMXR-B1";
+
+/** A tag as the server stores it, from however someone typed it. */
+export const cleanBagTag = (typed: string): string => typed.toUpperCase().replace(/[\s\u2013\u2014-]+/g, "-").replace(/^-|-$/g, "");
+
 /**
  * One row per physical bag. `tagId` is the QR payload, such as
  * `RPL-7KQ4WMXR-B1`. Only the server makes one (0047). Never build it here.
@@ -267,9 +273,14 @@ export function parseDriverChannel(topic: string): string | null {
 export const DRIVER_LOCATION_EVENT = "driver_location";
 
 export { REPORT_ISSUE_LABEL, isReportIssue, type ReportIssue } from "./reports.ts";
-export { SUPPORT_PHONE, SUPPORT_TEL_URL } from "./support.ts";
-export { LEGAL_LINKS, PRIVACY_URL, TERMS_URL } from "./legal.ts";
-export { SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, weekendReturnNote } from "./serviceWeek.ts";
+export {
+  addDays, clockLabel, dayAndWindow, dayLabel, daySpanLabel, longDayLabel, momentLabel, pacificCivil, pacificDate, relativeDayLabel, shortDayLabel, weekdayLabel, weekdayName, weekdayOf, whenLabel, yearDayLabel,
+} from "./dates.ts";
+export { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE, SUPPORT_TEL_URL } from "./support.ts";
+export { LEGAL_LINKS, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "./legal.ts";
+export { cleanPhoto, type CleanPhoto } from "./photoBytes.ts";
+export { inBatches, readCatalog, type CatalogFile, type CatalogProblem, type CatalogRow, priceCents } from "./catalogCsv.ts";
+export { PICKUP_WINDOWS, SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, pickupWindowAt, weekendReturnNote } from "./serviceWeek.ts";
 export {
   countedBagsPush,
   paymentNeededPush,
@@ -277,6 +288,9 @@ export {
   cardBullets,
   laundryReturnLabel,
   type PushCopy,
+  isMuted,
+  MUTABLE_EVENTS,
+  type MutableEvent,
 } from "./pushCopy.ts";
 
 export interface DriverLocationPayload {
@@ -289,3 +303,4 @@ export interface DriverLocationPayload {
   /** Minutes to that order's door. It says nothing about any other order. */
   etaMinutes: number | null;
 }
+export { storeStatus, timeLabel, type StoreDay } from "./storeHours.ts";

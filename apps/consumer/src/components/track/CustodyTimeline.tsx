@@ -1,15 +1,17 @@
 import { View, Pressable } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
-import { Text } from "@rapidual/ui";
+import { Text, useLargeText } from "@rapidual/ui";
 import type { CustodyPhoto } from "@rapidual/shared";
 import type { TrackedOrder } from "@/data/track";
-import { progressSteps, whenOf } from "@/lib/liveOrder";
-import { colors } from "@/theme/tokens";
+import { whenLabel } from "@rapidual/shared";
+import { progressSteps } from "@/lib/liveOrder";
+import { useColors } from "@/theme/tokens";
 
 const BY: Record<CustodyPhoto["capturedBy"], string> = { customer: "You", driver: "Driver", washhq: "WashHQ" };
 
 function PhotoTile({ url, by }: { url: string; by: string }) {
+  const colors = useColors();
   return (
     <View className="mr-2">
       <Image
@@ -35,6 +37,8 @@ export function CustodyTimeline({
   onCapture: () => void;
   paymentNeeded?: { bagCount: number; statusLine: string; onReceipt: () => void } | null;
 }) {
+  const colors = useColors();
+  const large = useLargeText();
   const steps = progressSteps(order.stage, order.stepTimes);
 
   return (
@@ -56,9 +60,9 @@ export function CustodyTimeline({
                 }`}
               >
                 {done ? (
-                  <Ionicons name="checkmark" size={12} color="#FFFFFF" />
+                  <Ionicons name="checkmark" size={12} color={colors.onPrimary} />
                 ) : isCurrent ? (
-                  <View className="w-2 h-2 rounded-full bg-white" />
+                  <View className="w-2 h-2 rounded-full bg-on-primary" />
                 ) : null}
               </View>
               {!isLast ? (
@@ -67,9 +71,9 @@ export function CustodyTimeline({
             </View>
 
             <View className="flex-1 pb-6">
-              <View className="flex-row items-baseline justify-between" accessible accessibilityLabel={[label, at ? whenOf(at) : isCurrent && stage !== "scheduled" ? "in progress" : upcoming ? "not yet" : "done"].join(", ")}>
-                <Text variant="heading" className={`text-base flex-1 ${upcoming ? "text-ink-faint" : ""}`}>{label}</Text>
-                {at ? <Text variant="caption">{whenOf(at)}</Text> : null}
+              <View className={large ? "" : "flex-row items-baseline justify-between"} accessible accessibilityLabel={[label, at ? whenLabel(at) : isCurrent && stage !== "scheduled" ? "in progress" : upcoming ? "not yet" : "done"].join(", ")}>
+                <Text variant="heading" className={`text-base ${large ? "" : "flex-1"} ${upcoming ? "text-ink-faint" : ""}`}>{label}</Text>
+                {at ? <Text variant="caption">{whenLabel(at)}</Text> : null}
               </View>
               {paymentNeeded && stage === "at_washhq" ? (
                 <Pressable
@@ -77,7 +81,7 @@ export function CustodyTimeline({
                   accessibilityRole="link"
                   accessibilityLabel={paymentNeeded.statusLine}
                 >
-                  <Text variant="body" className="mt-1" style={{ color: "#17181C" }}>
+                  <Text variant="body" className="mt-1" style={{ color: colors.ink }}>
                     {paymentNeeded.statusLine}
                   </Text>
                 </Pressable>

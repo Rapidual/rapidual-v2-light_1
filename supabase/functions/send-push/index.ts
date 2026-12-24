@@ -1,11 +1,12 @@
 import { adminClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
-import { renderPush } from "../../../packages/shared/src/pushCopy.ts";
+import { isMuted, renderPush } from "../../../packages/shared/src/pushCopy.ts";
 import {
   countDeliveredTickets,
   credentialsMissing,
   deliveryPlan,
   expoPushMessages,
+  offerSecondsLeft,
   pushBodySignature,
   pushDataUrl,
   readExpoTickets,
@@ -97,6 +98,8 @@ function copyFacts(facts: Record<string, unknown>) {
     kind: stringOrNull(facts.kind),
     customerName: stringOrNull(facts.customerName),
     serviceDate: stringOrNull(facts.serviceDate),
+    payCents: numberOrNull(facts.payCents),
+    tripMinutes: numberOrNull(facts.tripMinutes),
   };
 }
 
@@ -136,6 +139,13 @@ async function loadTokens(userId: string): Promise<{ tokens: string[] } | { erro
     if (token) tokens.push(token);
   }
   return { tokens };
+}
+
+/** Whether this person turned this update off. If that can't be read, they get it. */
+async function mutedFor(userId: string, event: string): Promise<boolean> {
+  const { data, error } = await adminClient.from("notification_choices").select("muted").eq("user_id", userId).maybeSingle();
+  if (error) console.error("notification_choices", error.message);
+  return !error && isMuted(event, isRecord(data) ? data.muted : null);
 }
 
 async function ensureDispatch(req: PushRequest): Promise<DispatchRow | { error: string }> {
@@ -226,6 +236,7 @@ async function insertInbox(req: PushRequest): Promise<{ ok: true } | { error: st
 async function sendAndPrune(
   tokens: string[],
   req: PushRequest,
+  urgentSeconds: number | null = null,
 ): Promise<
   | { ok: true; delivered: number; pruned: number; expo: unknown; credentials: boolean }
   | { error: string; expo?: unknown }
@@ -235,7 +246,7 @@ async function sendAndPrune(
     res = await fetch(EXPO_PUSH_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(expoPushMessages(tokens, req.title ?? "Rapidual", req.body ?? "", req.url)),
+      body: JSON.stringify(expoPushMessages(tokens, req.title ?? "Rapidual", req.body ?? "", req.url, urgentSeconds)),
     });
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Expo push failed" };
@@ -293,8 +304,32 @@ Deno.serve(async (req) => {
     if (rendered) parsed.icon = rendered.icon;
     if (!parsed.url && dispatch?.url) parsed.url = dispatch.url;
 
+    // A driver offer goes out once, now, at any hour. It isn't queued, retried, or
+    // kept in the inbox, because it's worth nothing after 20 seconds.
+    const secondsLeft = offerSecondsLeft(event, facts.expiresAt, new Date());
+    if (secondsLeft !== null) {
+      if (secondsLeft === 0) return json({ ok: true, delivered: 0, inbox: false, note: "The offer is over" });
+      const phones = await loadTokens(parsed.userId);
+      if ("error" in phones) return json({ ok: false, message: phones.error }, 500);
+      if (phones.tokens.length === 0) return json({ ok: true, delivered: 0, inbox: false, note: "No registered devices" });
+      const offered = await sendAndPrune(phones.tokens, parsed, secondsLeft);
+      if ("error" in offered) return json({ ok: false, message: offered.error }, 502);
+      return json({ ok: true, delivered: offered.delivered, pruned: offered.pruned, inbox: false });
+    }
+
     if (dispatch && (dispatch.delivered_at != null || attemptIsFresh(dispatch))) {
       return json({ ok: true, deduped: true, delivered: 0 });
+    }
+
+    // Turned off on the phone. It still goes in the in-app list, once, and isn't tried again.
+    if (event && dispatch && (await mutedFor(parsed.userId, event))) {
+      if (dispatch.inbox_at == null) {
+        const written = await insertInbox(parsed);
+        if ("error" in written) return json({ ok: false, message: written.error }, 500);
+      }
+      await adminClient.from("push_dispatches").update({ delivered_at: new Date().toISOString(), not_before: null })
+        .eq("dedupe_key", dispatch.dedupe_key);
+      return json({ ok: true, delivered: 0, inbox: true, note: "Turned off by the person" });
     }
 
     const settled = await settleQuietHours({

@@ -3,7 +3,7 @@ import { View, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import type { AppliedPromo } from "@/lib/promo";
 
 /**
@@ -27,6 +27,7 @@ export function PromoCodeEntry({
   onApply: (code: string) => Promise<boolean>;
   onClear: () => void;
 }) {
+  const colors = useColors();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
 
@@ -84,7 +85,7 @@ export function PromoCodeEntry({
           accessibilityState={{ disabled: checking, busy: checking }}
           className="rounded-xl bg-orange-500 px-4 py-2.5 ml-2 active:opacity-80"
         >
-          <Text className="text-white font-bold text-sm">{checking ? "Checking…" : "Apply"}</Text>
+          <Text className="text-on-primary font-bold text-sm">{checking ? "Checking…" : "Apply"}</Text>
         </Pressable>
       </View>
       {error ? <Text variant="caption" className="mt-2 text-danger" accessibilityRole="alert">{error}</Text> : null}

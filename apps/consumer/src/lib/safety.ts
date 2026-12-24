@@ -7,10 +7,3 @@ export function orderStatusMessage(o: { stage: OrderStage; bags: number; driverN
   const driver = o.driverName ? ` Driver: ${o.driverName.replace(/\.$/, "")}.` : "";
   return `My Rapidual laundry order (${bags}) is ${stageLabel(o.stage).toLowerCase()}.${driver}`;
 }
-
-export const SAFETY_TIPS = [
-  "Check the driver's name in the app before you hand over bags.",
-  "Keep your phone charged while a pickup or delivery is on the way.",
-  "Share your order status with someone you trust.",
-  "In an emergency, call 911 first. Then report it on the order.",
-];

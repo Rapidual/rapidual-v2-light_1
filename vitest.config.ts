@@ -12,7 +12,7 @@ export default defineConfig({
   test: {
     include: [
       "packages/**/*.test.ts",
-      "apps/driver/src/**/*.test.ts",
+      "apps/consumer/src/staff/**/*.test.ts",
       "supabase/functions/_shared/**/*.test.ts",
       "supabase/functions/stripe-retry-laundry/**/*.test.ts",
     ],

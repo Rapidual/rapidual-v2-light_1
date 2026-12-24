@@ -1,3 +1,5 @@
+import { usePartner } from "@/partner/store";
+import { useShopCart } from "@/store/shopCart";
 import { useEffect } from "react";
 import { supabase } from "./supabase";
 import { useLoyalty } from "@/store/loyalty";
@@ -8,6 +10,9 @@ import { useImpact } from "@/store/impact";
 import { useWallet } from "@/store/wallet";
 import { useBooking } from "@/store/booking";
 import { usePromo } from "@/store/promo";
+import { useRoles } from "@/store/roles";
+import { forgetEarningsCache } from "@/staff/data/earnings";
+import { useOps } from "@/staff/store/manifest";
 
 /** Pulls every live-backed store once per sign-in. Failures stay in each store. */
 export async function hydrateAll(): Promise<void> {
@@ -24,6 +29,8 @@ export async function hydrateAll(): Promise<void> {
 
 /** Clears one customer's data so the next sign-in on this phone starts empty. */
 export function resetAll(): void {
+  useShopCart.getState().clear();
+  usePartner.getState().reset();
   useLoyalty.getState().reset();
   useActivity.getState().reset();
   useRecurring.getState().reset();
@@ -31,6 +38,10 @@ export function resetAll(): void {
   useImpact.getState().reset();
   useWallet.getState().reset();
   usePromo.getState().reset();
+  // The next person must not see this one's jobs, route, or pay.
+  useRoles.getState().reset();
+  void useOps.getState().hydrate();
+  void forgetEarningsCache(null);
   useBooking.setState({
     load: "idle", addresses: [], addressId: null, dateISO: null, windowId: null, bagCount: null,
     bagsMatchLast: false, days: [], slots: [], card: null, cardLoad: "idle", step: "review", pendingOrderId: null,
