@@ -14,20 +14,23 @@ Every backlog item has an open PR or a posted review. **Nothing is merged, appli
 | d. Rollbacks | #68 | 70ed790 | Done | Ships through #71 |
 | e. Real data only | #75 | 840d375 | Done | Merge |
 | e. Pickup hours, no Saturdays | #85 server, #86 app | ac658a0, 42189db | Done | Apply #85 before the app ships |
+| e. Closed dates | #92 server, #93 app, #94 push | de13a7d, 63ec87a, 332d5ef | Done | Apply #92 before the app ships |
 | e. Support phone | #88 | 763e721 | Done | Merge |
 | f. Promos on the server | #76 | 0426564 | Done | Deploy `quote-laundry` before the app build |
 | g. "WashHQ counted N bags" | #78 app, #77 push | 8c12c75, c3f5db8 | Done | See the push on a real phone |
 | h. Track | #79 | ac862a2 | Done | Check the map on a real phone |
-| i. Problem reports | #89 server, #90 apps | 044dac3, 8e5df14 | Done | Set up the email account |
+| i. Problem reports | #89 server, #90 apps | 571dacb, 8e5df14 | Done | You're setting up Resend. Until then reports save, show in the admin list, and log a warning. |
 | j. Driver app | #81 app, #80 server | aaa441e, adea571 | Built | Phone test: camera, haptics, background location, map |
 | k. Miles and CO2 | #82 server, #83 app | 2ebb2e3, 7ea6a43 | Built, shows "coming soon" | Real WashHQ address |
 | l. Payments review | Reviews on #31, #32, #34, #39, #43, #45, #61 | | Posted | Follow-ups below |
 
 Also open: **#71** (6d96721), the branch that lets the database PRs merge. **#74** (d4fd2f9), tests that broke when a hardcoded date passed. **#84** (0c214e2), a tip bug found during the payments review.
 
+**On-demand epic: #95** (bc49e5f), the Phase 0 design. Waiting for approval. Phase 1 hasn't started.
+
 `REDESIGN_SPEC.md` isn't on any branch, so I worked from the backlog text.
 
-## Your six decisions
+## Your decisions
 
 | Decision | Where | Result |
 |---|---|---|
@@ -37,14 +40,15 @@ Also open: **#71** (6d96721), the branch that lets the database PRs merge. **#74
 | 4. No logos | #87 (a5a17d2) | Text wordmarks. The logo files are out of the app. Permission is listed as "not granted" for every store. |
 | 5. Support phone | #88 | Tap to call in five places across both apps. One config line. |
 | 6. Problem reports | #89, #90 | Emailed right away, retried if it fails. Admins get a Reports tab. |
+| 7. Closed December 25 and January 1 | #92, #93, #94 | One list you can edit with one line of SQL. Not offered, and refused by the server. |
 
 ## Merge order
 
 The database PRs can't merge one by one, because the number-gap check refuses the older numbers. #71 holds migrations 0006 to 0037 together.
 
-1. **#71**, then #77 and #84. The last commits on #54 and #68 only fix test dates, and both merge cleanly.
-2. **#62**, renamed from `0040` to `0038`. Then **#72, #73, #80, #82, #85, #89** in that order. My numbers each move down by two. Expect small conflicts with #71 in `ci.yml` and the functions README.
-3. **The app:** #75, #76, #78, #79, #81, #83, #86, #87, #88, #90 in that order, on top of build 14. Expect small conflicts with #71 in `charges.ts` and `supabase/config.toml`.
+1. **#71**, then #77, #94 and #84. The last commits on #54 and #68 only fix test dates, and both merge cleanly.
+2. **#62**, renamed from `0040` to `0038`. Then **#72, #73, #80, #82, #85, #89, #92** in that order. My numbers each move down by two. Expect small conflicts with #71 in `ci.yml` and the functions README.
+3. **The app:** #75, #76, #78, #79, #81, #83, #86, #87, #88, #90, #93 in that order, on top of build 14. Expect small conflicts with #71 in `charges.ts` and `supabase/config.toml`.
 4. **#34** and **#61** any time. #34 conflicts with #71 in the functions README only.
 
 I merged #71 with the whole second step on a local copy. Every migration applies and the full SQL suite passes.
@@ -63,8 +67,8 @@ One cost: until customers update, build 14 can't add or redeem points, because #
 1. **The real WashHQ address.** Miles and CO2 turn on with it.
 2. **Written logo permission** from each retailer.
 3. **"Merge" for #71.** Everything in the database waits on it.
-4. **Holidays.** The app still offers pickups on December 25 and January 1. Do you drive those days?
-5. **An email account for problem reports.** I built it for Resend. The setup steps are in #89.
+4. **Newport Beach before January 8.** It picks up on Fridays only, and both closed days are Fridays. Do you want a one-time pickup on another day?
+5. **Your answers on #95.** Say "defaults", or change any of them.
 
 Can wait: whether a promo code works once per customer (today it can be reused), how points are earned, whether repeat pickups should book themselves, whether a driver can decline a stop, and which of two issues keeps the number B-298.
 
