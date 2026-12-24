@@ -232,6 +232,10 @@ Apply 0068 after 0067. It makes a public bucket named `product-photos`. Stores a
 - Replacing a photo leaves the old file in the bucket. To delete one, use Storage in the Supabase dashboard.
 - To take down a bad photo, sign in as an admin, open the product in Shop, and tap Take this down. The store sees your reason. Then delete the file.
 
+### Best sellers (0069)
+
+Apply 0069 after 0068. Stores see what sold in the last 30 days. Nothing to turn on. The page for new stores is ready to paste from `docs/partners-page.md`.
+
 ### Paying stores (0066)
 
 Off until you change a switch. Sales are recorded either way. Do "Driver payouts" step 1 first, since it's the same Stripe Connect.

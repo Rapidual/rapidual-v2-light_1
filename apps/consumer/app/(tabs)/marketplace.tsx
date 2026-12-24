@@ -8,6 +8,8 @@ import { PARTNER_CATEGORIES, RETAIL_PARTNERS } from "@/data/retailers";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 import { LoadState } from "@/components/LoadState";
 import { CART_BAR_SPACE, CartBar, ProductRow, StoreRow } from "@/components/shop/ShopParts";
+import { CATEGORY } from "@/data/shop";
+import { Pills } from "@/partner/parts";
 import { useProductSearch, useStores } from "@/hooks/useShop";
 import { useCart } from "@/store/cart";
 import { shopCartCount, useShopCart } from "@/store/shopCart";
@@ -33,7 +35,13 @@ export default function Marketplace() {
   const local = stores.status === "ready" ? stores.data : [];
   const { found, retry } = useProductSearch(query, null, local.length > 0);
   const someClosed = local.some((s) => s.openNow) && local.some((s) => !s.openNow);
-  const localShown = local.filter((s) => (typed ? `${s.name} ${s.category}`.toLowerCase().includes(typed.toLowerCase()) : !openOnly || !someClosed || s.openNow));
+  const [kind, setKind] = useState("all");
+  const kinds = [...new Set(local.map((s) => (s.category in CATEGORY ? s.category : "other")))].sort((a, b) => CATEGORY[a]!.localeCompare(CATEGORY[b]!));
+  // A store can close for good while a filter is on. Then there's nothing left to filter by.
+  const only = kinds.length > 1 && kinds.includes(kind) ? kind : "all";
+  const localShown = local.filter((s) => typed
+    ? `${s.name} ${CATEGORY[s.category] ?? ""}`.toLowerCase().includes(typed.toLowerCase())
+    : (!openOnly || !someClosed || s.openNow) && (only === "all" || (s.category in CATEGORY ? s.category : "other") === only));
 
   const results = RETAIL_PARTNERS.filter((p) => p.available && (cat === "All" || p.category === cat) && `${p.name} ${p.category}`.toLowerCase().includes(typed.toLowerCase()));
   const suggest = (name = "") => router.push({ pathname: "/suggest-store", params: name ? { name } : {} });
@@ -62,15 +70,16 @@ export default function Marketplace() {
           />
         </View>
 
-        {localShown.length > 0 ? (
+        {localShown.length > 0 || (!typed && local.length > 0) ? (
           <View testID="shop-local-stores">
-            <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">{localShown.some((s) => s.miles !== null) ? "Near you" : "Local stores"}</Text>
+            <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">{local.some((s) => s.miles !== null) ? "Near you" : "Local stores"}</Text>
+            {kinds.length > 1 && !typed ? <Pills label="Kind of store" options={[{ key: "all", label: "All" }, ...kinds.map((k) => ({ key: k, label: CATEGORY[k]! }))]} selected={only} onSelect={setKind} testID="shop-kind" className="mb-3" /> : null}
             {someClosed && !typed ? (
               <Pressable onPress={() => setOpenOnly(!openOnly)} accessibilityRole="switch" accessibilityState={{ checked: openOnly }} accessibilityLabel="Only show open stores" testID="shop-open-only" style={{ minHeight: 44, alignSelf: "flex-start" }} className={`rounded-full px-4 mb-3 items-center justify-center border ${openOnly ? "bg-primary border-primary" : "bg-surface border-line"}`}>
                 <Text variant="subhead" style={{ color: openOnly ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>Open now</Text>
               </Pressable>
             ) : null}
-            <ListGroup>{localShown.map((s) => <StoreRow key={s.id} store={s} onPress={() => router.push(`/shop/${s.id}`)} />)}</ListGroup>
+            {localShown.length === 0 ? <EmptyState testID="shop-kind-empty" title="None of these are open now" action={{ label: "Show closed stores", onPress: () => setOpenOnly(false) }} /> : <ListGroup>{localShown.map((s) => <StoreRow key={s.id} store={s} onPress={() => router.push(`/shop/${s.id}`)} />)}</ListGroup>}
           </View>
         ) : null}
         {found && found.status !== "ready" ? <LoadState status={found.status} what="products" onRetry={retry} testID="shop-find" /> : null}

@@ -84,6 +84,22 @@ describe("Shop with local stores", () => {
     expect(mockPush).toHaveBeenCalledWith("/shop/s1");
   });
 
+  it("filters by kind of store, and only when there's more than one kind", async () => {
+    mockApi.stores.mockResolvedValue([near, { ...near, id: "s2", name: "Late Books", category: "books", openNow: false }, { ...near, id: "s3", name: "Odd Shop", category: "something-new" }]);
+    const view = await show(<Marketplace />);
+    await fireEvent.press(await view.findByTestId("shop-kind-books"));
+    expect(view.getByText("Late Books")).toBeOnTheScreen();
+    expect(view.queryByText("Paper & Bow")).toBeNull();
+    // Open now and Books together match nothing here, and there's a way out.
+    await fireEvent.press(view.getByTestId("shop-open-only"));
+    await fireEvent.press(view.getByText("Show closed stores"));
+    expect(view.getByText("Late Books")).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("shop-kind-other"));
+    expect(view.getByText("Odd Shop")).toBeOnTheScreen();
+    mockApi.stores.mockResolvedValue([near]);
+    expect((await show(<Marketplace />)).queryByTestId("shop-kind-all")).toBeNull();
+  });
+
   it("finds products in every store, and doesn't say we lack something it couldn't look up", async () => {
     mockApi.search.mockResolvedValueOnce(undefined).mockResolvedValue([found(mug)]);
     const view = await show(<Marketplace />);

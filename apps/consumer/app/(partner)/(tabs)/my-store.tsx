@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { pacificDate, storeStatus, timeLabel, weekdayName } from "@rapidual/shared";
 import { Button, Card, ListGroup, ListRow, SwitchRow, Text, useTheme } from "@rapidual/ui";
 import { CATEGORY } from "@/data/shop";
+import { BestSellers } from "@/partner/BestSellers";
 import { closedToday, setClosed, submitStore, type MyPartner, type MyStore } from "@/partner/data";
 import { Problem, WithStore } from "@/partner/parts";
 import { usePartner } from "@/partner/store";
@@ -53,6 +54,7 @@ function Page({ store, partner }: { store: MyStore; partner: MyPartner }) {
         <Text variant="headline">{storeStatus(store.hours, store.closedDays).label}</Text>
         <SwitchRow on={off} label="Closed today" detail="Nobody can order from you until tomorrow." busy={busy === "closed"} onPress={() => void run("closed", () => setClosed(store.id, pacificDate(new Date()), !off))} testID="store-closed-today" />
       </Card>
+      <BestSellers storeId={store.id} />
       <ListGroup className="mb-4">
         <ListRow title={store.name} detail={`${CATEGORY[store.category] ?? "Store"} · ${store.line1}, ${store.city}`} trailing={chevron} onPress={() => router.push(`/store-edit?id=${store.id}`)} testID="store-edit-row" />
         {[1, 2, 3, 4, 5, 6, 0].map((d) => {

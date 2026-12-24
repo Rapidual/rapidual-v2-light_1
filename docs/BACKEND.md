@@ -64,8 +64,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0066 | What stores have earned after our commission, refunds that say whose fault it was, and weekly payouts through Stripe Connect. Off. |
 | 0067 | Store orders on a driver's route: a stop at each store, then the door, assigned together, with who fits best. Ordering hours. |
 | 0068 | Product photos: a public bucket each store can only add to, and a file upload that keeps photos added by hand. |
+| 0069 | Best sellers for one store: paid orders, less refunds. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0069.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0070.
 
 ### Apply mode
 

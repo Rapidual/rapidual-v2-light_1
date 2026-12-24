@@ -179,3 +179,14 @@ export async function answerOrder(orderId: string, storeId: string, have: Readon
 /** What goes on the bag, so the driver can match it. */
 export const orderCode = (id: string): string => id.replace(/-/g, "").slice(0, 6).toUpperCase();
 export const waiting = (o: StoreOrder): boolean => o.state === "waiting" && o.orderState === "placed";
+
+export interface BestSeller { name: string; sold: number; cents: number }
+/** Paid orders from the last 30 days, less refunds. Undefined when it didn't load. */
+export async function fetchBestSellers(storeId: string): Promise<BestSeller[] | undefined> {
+  try {
+    const { data, error } = await supabase.rpc("store_best_sellers", { p_store: storeId });
+    return error ? undefined : rows(data).flatMap((r) => { const name = text(r.name); return name ? [{ name, sold: num(r.sold) ?? 0, cents: num(r.cents) ?? 0 }] : []; });
+  } catch {
+    return undefined;
+  }
+}
