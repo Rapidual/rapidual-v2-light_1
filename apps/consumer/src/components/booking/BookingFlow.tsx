@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
-import { SERVICE_HOURS, weekendReturnNote } from "@rapidual/shared";
+import { SERVICE_HOURS } from "@rapidual/shared";
 import { Button, EtaText, PriceText, Text, useTheme } from "@rapidual/ui";
 import { pickupPrice } from "@/lib/promo";
 import { usePromo } from "@/store/promo";
@@ -29,7 +29,10 @@ import {
   nextBagLine,
   PICKUP_WINDOWS,
   priceView,
+  closedDatesLine,
   returnLabel,
+  returnNote,
+  type ReturnInfo,
   spokenMoney,
   windowById,
   windowStartLabel,
@@ -129,8 +132,9 @@ export function BookingFlow({
   );
   const price = bagCount ? priceView(bagCount) : null;
   const quoted = bagCount ? pickupPrice(bagCount, promo) : null;
-  const back = dateISO ? returnLabel(dateISO) : null;
-  const weekendNote = dateISO ? weekendReturnNote(dateISO) : null;
+  const returning = dateISO ? returnInfo(slots, dateISO) : null;
+  const back = returning ? returnLabel(returning) : null;
+  const lateNote = returning ? returnNote(returning) : null;
 
   const confirm = async () => {
     if (!address || !dateISO || !window || !bagCount || !isSavedAddressId(address.id) || !canBookAddress(address) || !chosenSlot) return;
@@ -437,8 +441,8 @@ export function BookingFlow({
         {step === "done" && address && dateISO && window && bagCount ? (
           <Done
             line={`${dayLabel(dateISO)} · ${window.label} · ${bagCount} bag${bagCount === 1 ? "" : "s"}`}
-            back={returnLabel(dateISO)}
-            weekendNote={weekendReturnNote(dateISO)}
+            back={back}
+            lateNote={lateNote}
             leaveBy={windowStartLabel(window.id)}
             total={money((quoted ?? priceView(bagCount)).amountCents)}
           />
@@ -476,7 +480,7 @@ export function BookingFlow({
               label={dateISO && window ? `Pickup window, ${dayA11y(dateISO)}, ${window.label}. ${back ?? ""}. Button.` : "Pickup window, choose. Button."}
               onPress={() => setStep("window")}
             />
-            {weekendNote ? <WeekendNote text={weekendNote} testID="book-weekend-note" /> : null}
+            {lateNote ? <ReturnNote text={lateNote} testID="book-return-note" /> : null}
             <Row
               testID="book-row-bags"
               icon="bag-handle"
@@ -638,8 +642,13 @@ function Row({
   );
 }
 
-/** Friday laundry skips the weekend. Said when the day is picked, at checkout, and once it's booked. */
-function WeekendNote({ text, testID }: { text: string; testID: string }) {
+/** The server sends the return with every window, so any window of that day has it. */
+function returnInfo(slots: readonly ReturnInfo[], dateISO: string): ReturnInfo {
+  return slots.find((slot) => slot.serviceDate === dateISO) ?? { serviceDate: dateISO, returnDate: null, returnClosed: null };
+}
+
+/** Laundry that skips a weekend or a closed day. Said when the day is picked, at checkout, and once it's booked. */
+function ReturnNote({ text, testID }: { text: string; testID: string }) {
   const { colors } = useTheme();
   return (
     <View testID={testID} accessible accessibilityLabel={text} className="flex-row items-center mt-3 p-3 rounded-2xl bg-primary-soft">
@@ -701,7 +710,9 @@ function WindowEditor({
   const { colors } = useTheme();
   const days = useBooking((s) => s.days);
   const slots = useBooking((s) => s.slots);
-  const weekendNote = dateISO ? weekendReturnNote(dateISO) : null;
+  const lateNote = dateISO ? returnNote(returnInfo(slots, dateISO)) : null;
+  const closedDates = useBooking((s) => s.closedDates);
+  const closed = closedDatesLine(closedDates, days[days.length - 1]?.isoDate ?? null);
   const firstOpen = days.find((day) => !day.full)?.isoDate ?? null;
   const windows = PICKUP_WINDOWS.filter((item) =>
     slots.some((slot) => slot.serviceDate === dateISO && slot.windowLabel === item.label),
@@ -732,7 +743,7 @@ function WindowEditor({
           );
         })}
       </ScrollView>
-      {weekendNote ? <WeekendNote text={weekendNote} testID="book-window-weekend-note" /> : null}
+      {lateNote ? <ReturnNote text={lateNote} testID="book-window-return-note" /> : null}
       <Text variant="eyebrow" className="mt-5 mb-2">Window</Text>
       {windows.map((item, index) => {
         const selected = item.id === windowId;
@@ -757,7 +768,7 @@ function WindowEditor({
           </Pressable>
         );
       })}
-      <Text variant="footnote" testID="book-hours">Pickups run {SERVICE_HOURS}.</Text>
+      <Text variant="footnote" testID="book-hours">Pickups run {SERVICE_HOURS}.{closed ? ` ${closed}` : ""}</Text>
     </View>
   );
 }
@@ -813,7 +824,7 @@ function BagEditor() {
   );
 }
 
-function Done({ line, back, weekendNote, leaveBy, total }: { line: string; back: string | null; weekendNote: string | null; leaveBy: string; total: string }) {
+function Done({ line, back, lateNote, leaveBy, total }: { line: string; back: string | null; lateNote: string | null; leaveBy: string; total: string }) {
   const { colors } = useTheme();
   return (
     <View testID="schedule-success" className="items-center pt-6">
@@ -823,7 +834,7 @@ function Done({ line, back, weekendNote, leaveBy, total }: { line: string; back:
       <Text variant="title1" className="mt-6">You're booked</Text>
       <EtaText variant="body" className="mt-2 text-center">{line}</EtaText>
       {back ? <EtaText variant="headline" className="mt-1">{back}</EtaText> : null}
-      {weekendNote ? <WeekendNote text={weekendNote} testID="booked-weekend-note" /> : null}
+      {lateNote ? <ReturnNote text={lateNote} testID="booked-return-note" /> : null}
       <View className="w-full mt-6 p-4 rounded-2xl bg-surface-2 flex-row flex-wrap">
         <Ionicons name="bag-handle" size={18} color={colors.primary} />
         <EtaText variant="body" className="flex-1 ml-3">Leave your bags out by {leaveBy}.</EtaText>

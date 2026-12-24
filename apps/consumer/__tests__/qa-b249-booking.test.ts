@@ -5,7 +5,7 @@ import { fetchUnpaidCharge } from "@/data/repo";
 
 jest.mock("@/lib/addresses", () => ({ fetchAddresses: jest.fn(async () => [{ id: "a1111111-1111-4111-8111-111111111111", label: "Home", line1: "1 Main", city: "Irvine", state: "CA", zip: "92618", lat: 33.68, lng: -117.8, verifiedSource: "mapbox_search" }]) }));
 jest.mock("@/lib/live", () => ({ isLive: jest.fn(async () => true), currentUserId: jest.fn(async () => "u") }));
-jest.mock("@/lib/pickupDays", () => ({ fetchPickupSlots: jest.fn(async () => []) }));
+jest.mock("@/lib/pickupDays", () => ({ fetchPickupSlots: jest.fn(async () => []), fetchClosedDates: jest.fn(async () => []) }));
 jest.mock("@/data/repo", () => {
   const actual = jest.requireActual("@/data/repo");
   return { ...actual, fetchLastBagCount: jest.fn(async () => 2), committedBagsFor: jest.fn(async () => null), cancelOrder: jest.fn(async () => true) };
