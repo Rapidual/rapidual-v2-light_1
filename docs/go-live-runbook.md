@@ -6,6 +6,8 @@ Project: `iqnmpvxgdwoixfxmqhba`. Functions live at `https://iqnmpvxgdwoixfxmqhba
 
 **The date that matters: Newport Beach's one-time pickup on Thursday, December 31 needs migrations through 0049 on the hosted database first.** Until then customers can also still book December 25.
 
+**Deploying release 1.1 onto a 1.0 database? Use [release-1.1.md](release-1.1.md).** The steps below start from an empty launch and explain each part.
+
 ## 0. Before you start
 
 - [ ] rapidual.com/privacy, /terms, and /support all load. The privacy page says you collect license, insurance, and registration photos if you'll take driver applications.
