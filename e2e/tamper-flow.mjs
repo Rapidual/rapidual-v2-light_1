@@ -13,8 +13,8 @@ import {
  * by the order flow. Does not read a user json from a secrets directory.
  */
 export async function runTamperFlow(ctx) {
-  if (!ctx.session?.jwt) {
-    ctx.assert("tamper flow", false, "skipped because sign-in did not succeed");
+  if (!ctx.session?.jwt || !ctx.booking) {
+    ctx.assert("tamper flow", false, "not run: sign-in or booking did not succeed");
     return;
   }
   const { env, session } = ctx;
@@ -27,7 +27,9 @@ export async function runTamperFlow(ctx) {
       user_id: session.id,
       bag_count: 2,
       per_bag_price: 6.5,
-      scheduled_for: new Date(Date.now() + 86_400_000).toISOString(),
+      scheduled_for: ctx.booking.slot.starts_at,
+      route_id: ctx.booking.slot.route_id,
+      address_id: ctx.booking.addressId,
       preferences: {},
     },
   });

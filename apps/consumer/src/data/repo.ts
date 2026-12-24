@@ -5,6 +5,7 @@
  */
 import { fetchOrderFees } from "@/data/onDemand";
 import { supabase } from "@/lib/supabase";
+import { noAnswer, saidWhy } from "@/lib/saidWhy";
 import { isLive, currentUserId, ownerId } from "@/lib/live";
 import { bagSubtotalCents, parseLaundryPaymentConfig, unpaidChargeBlocksBooking } from "@rapidual/utils";
 import { listSavedCards } from "@/lib/payments";
@@ -126,30 +127,51 @@ export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
   };
 }
 
-export async function cancelOrder(id: string): Promise<boolean> {
-  if (!(await isLive())) return false;
-  // RLS and the stage filter can match nothing without an error, so ask for the row back.
-  const { data, error } = await supabase.from("orders").delete().eq("id", id).eq("stage", "scheduled").select("id");
-  return !error && Array.isArray(data) && data.length === 1;
+/** "none": the server answered, and there's no booking of theirs left to remove. "unknown": no answer. */
+export async function removeOrder(id: string): Promise<"removed" | "none" | "unknown"> {
+  if (!(await isLive())) return "unknown";
+  try {
+    // RLS and the stage filter can match nothing without an error, so ask for the row back.
+    const { data, error } = await supabase.from("orders").delete().eq("id", id).eq("stage", "scheduled").select("id");
+    if (error || !Array.isArray(data)) return "unknown";
+    return data.length === 1 ? "removed" : "none";
+  } catch {
+    return "unknown";
+  }
 }
 
+export const cancelOrder = async (id: string): Promise<boolean> => (await removeOrder(id)) === "removed";
+
 // ── Laundry order creation (wizard) ────────────────────────
+const NOT_BOOKED = "That didn't book. Try again.";
+
+/**
+ * `id` is made on the phone, once per booking. If the answer gets lost, sending it again
+ * with the same id can't book a second pickup. `unsure` means no answer came back.
+ */
 export async function createLaundryOrder(input: {
+  id: string;
   bagCount: number; perBag: number; scheduledForISO: string; routeId: string | null; addressId: string | null;
   preferences: Record<string, unknown>;
   promoCode?: string | null;
-}): Promise<{ id: string | null; message?: string }> {
+}): Promise<{ id: string | null; message?: string; unsure?: boolean }> {
   const uid = await currentUserId();
   if (!uid || !(await isLive())) return { id: null };
   const { data, error } = await supabase.from("orders").insert({
-    user_id: uid, bag_count: input.bagCount, per_bag_price: input.perBag,
+    id: input.id, user_id: uid, bag_count: input.bagCount, per_bag_price: input.perBag,
     scheduled_for: input.scheduledForISO, route_id: input.routeId,
     address_id: input.addressId, preferences: input.preferences,
     promo_code: input.promoCode,
     estimated_bag_count: input.bagCount,
   }).select("id").single();
-  if (error) return { id: null, message: error.message };
-  return { id: data.id as string };
+  if (!error) return { id: data.id as string };
+  if (error.code === "23505") {
+    // The first try got there. It's theirs only if they can read it.
+    const { data: mine } = await supabase.from("orders").select("id").eq("id", input.id).eq("user_id", uid).maybeSingle();
+    if (mine) return { id: input.id };
+  }
+  if (noAnswer(error)) return { id: null, unsure: true, message: "We lost the connection. Try again. You won't be booked twice." };
+  return { id: null, message: saidWhy(error, NOT_BOOKED) };
 }
 
 // ── Ratings + claims ────────────────────────────────────────
@@ -441,7 +463,7 @@ export async function fetchUnpaidCharge(orderId?: string): Promise<UnpaidCharge 
 }
 
 /** `appleCode` is from confirmAppleForDeletion, for an account that signs in with Apple. */
-export async function deleteAccount(appleCode?: string): Promise<{ ok: boolean; message?: string; code?: string; nothingDeleted?: boolean }> {
+export async function deleteAccount(appleCode?: string): Promise<{ ok: boolean; message?: string; code?: string; nothingDeleted?: boolean; appleByHand?: boolean }> {
   try {
     const { data, error } = await supabase.functions.invoke("delete-account", {
       body: { confirm: "DELETE", ...(appleCode ? { authorizationCode: appleCode } : {}) },
@@ -456,7 +478,7 @@ export async function deleteAccount(appleCode?: string): Promise<{ ok: boolean; 
         nothingDeleted: parsed.nothingDeleted !== false,
       };
     }
-    const body = data as { ok?: boolean; message?: string; code?: string; nothingDeleted?: boolean } | null;
+    const body = data as { ok?: boolean; message?: string; code?: string; nothingDeleted?: boolean; appleByHand?: boolean } | null;
     if (!body) throw new Error("No response");
     if (body.ok !== true) {
       return {
@@ -466,7 +488,7 @@ export async function deleteAccount(appleCode?: string): Promise<{ ok: boolean; 
         nothingDeleted: body.nothingDeleted !== false,
       };
     }
-    return { ok: true };
+    return { ok: true, appleByHand: body.appleByHand === true };
   } catch (e) {
     throw e instanceof Error ? e : new Error("No response");
   }

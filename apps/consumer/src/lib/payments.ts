@@ -12,6 +12,7 @@ import {
 import { applyPaymentSheetError, chargeCart, type CartChargeLine, type SheetError } from "./cartCharge";
 import { commitPaidCheckout } from "./checkoutAttempt";
 import { supabase } from "./supabase";
+import { OFFLINE, saidWhy } from "./saidWhy";
 
 export type { LaundryVerifyResult };
 
@@ -94,12 +95,12 @@ async function invokeFunction(name: string, body: Record<string, unknown>): Prom
     const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
     const status = typeof err?.context?.status === "number" ? err.context.status : undefined;
     const network = !!err && (err.name === "FunctionsFetchError" || err.name === "FunctionsRelayError");
-    const message = payload?.message ?? (err ? err.message ?? "Payment failed." : "");
+    const message = payload?.message ?? (err ? "That didn't go through. Try again." : "");
     if (network) {
       return { data: payload, missing: true, network: true, status, message: payload?.message ?? "We couldn't reach payments." };
     }
     if (backendMissing(err, payload)) {
-      return { data: payload, missing: true, network: false, status, message: payload?.message ?? "Payments backend is not available." };
+      return { data: payload, missing: true, network: false, status, message: payload?.message ?? "Payments aren't available right now. Try again in a minute." };
     }
     if (err) return { data: payload, missing: false, network: false, status, message };
     return { data: payload, missing: false, network: false, status, message };
@@ -182,7 +183,7 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
       return { ok: false, message: sheetCanceled(res.error) ? "Card save was canceled." : res.error.message };
     }
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Could not save card." };
+    return { ok: false, message: saidWhy(e, "That card didn't save. Try again.") };
   }
 
   const confirmed = await invokeFunction("stripe-setup-laundry", {
@@ -465,7 +466,7 @@ export async function presentAddCard(): Promise<PayResult> {
 
   if (isExpoGo || res.missing || !params) {
     await new Promise((r) => setTimeout(r, 300));
-    return { ok: false, message: "Adding cards needs a dev build + Stripe backend." };
+    return { ok: false, message: res.network ? OFFLINE : isExpoGo ? "Adding a card needs the Rapidual app." : "We can't add a card right now. Try again in a minute." };
   }
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -481,7 +482,7 @@ export async function presentAddCard(): Promise<PayResult> {
     if (presented.error) return { ok: false, message: presented.error.message };
     return { ok: true, message: "Card saved." };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Could not save card." };
+    return { ok: false, message: saidWhy(e, "That card didn't save. Try again.") };
   }
 }
 

@@ -1,6 +1,6 @@
 import "../global.css";
 import { useEffect } from "react";
-import { Text, useColorScheme } from "react-native";
+import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -19,8 +19,11 @@ import { DriverPresenceHost } from "@/staff/components/DriverPresenceHost";
 import { StripeGate } from "@/components/StripeGate";
 import { isBrandNew } from "@/lib/details";
 import { usePushRegistration } from "@/lib/push";
+import { OfflinePill } from "@/components/OfflinePill";
+import { useAbandoned } from "@/store/abandoned";
+import { useOnline, useOnReconnect, useWatchConnection } from "@/store/online";
 
-SplashScreen.preventAutoHideAsync();
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function isLaunchRoute(segments: readonly string[]): boolean {
   return segments.length === 0 || segments[0] === "index";
@@ -84,6 +87,10 @@ function RootLayout() {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
   const { offline } = useAuthBootstrap();
+  const online = useOnline((s) => s.online);
+  useWatchConnection();
+  useOnReconnect(() => { void useAbandoned.getState().flush(); });
+  useEffect(() => useAbandoned.persist.onFinishHydration((s) => { void s.flush(); }), []);
   useLiveHydration();
   useAccountRoles();
   useProtectedRoute();
@@ -97,11 +104,6 @@ function RootLayout() {
           <BottomSheetModalProvider>
           <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           <DriverPresenceHost />
-          {offline ? (
-            <Text accessibilityLiveRegion="polite" style={{ textAlign: "center", color: colors.ink, paddingTop: 54, paddingHorizontal: 16 }}>
-              You're offline.
-            </Text>
-          ) : null}
           <Stack
           screenOptions={{
             headerShown: false,
@@ -146,6 +148,7 @@ function RootLayout() {
           <Stack.Screen name="delete-account" options={{ animation: "slide_from_right", gestureEnabled: true }} />
           <Stack.Screen name="rate/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           </Stack>
+          <OfflinePill show={offline || !online} />
           </BottomSheetModalProvider>
         </StripeGate>
       </SafeAreaProvider>

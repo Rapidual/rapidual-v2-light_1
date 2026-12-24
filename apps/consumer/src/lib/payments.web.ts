@@ -43,7 +43,7 @@ export async function verifyLaundryCard(input: { orderId: string }): Promise<Lau
         const payload = await readInvokeJson(data, error);
         const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
           ? payload.message
-          : err?.message;
+          : undefined;
         return classifyLaundryRetry({ status: err?.context?.status, payload, message });
       } catch {
         return { kind: "network" };
@@ -66,7 +66,7 @@ export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
     const payload = await readInvokeJson(data, error);
     const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
       ? payload.message
-      : err?.message;
+      : undefined;
     const found = classifyLaundryRetry({ status: err?.context?.status, payload, message });
     if (found.kind === "pending" || found.kind === "in_progress") {
       return { ok: true, message: VERIFY_COPY.pending, pending: true };
@@ -133,7 +133,7 @@ export type { SavedCardsResult, StripeCard } from "./savedCards";
 
 export async function presentAddCard(): Promise<PayResult> {
   await new Promise((r) => setTimeout(r, 300));
-  return { ok: false, message: "Adding cards needs a dev build + Stripe backend." };
+  return { ok: false, message: "Adding a card needs the Rapidual app." };
 }
 
 export async function detachCard(paymentMethodId: string): Promise<boolean> {

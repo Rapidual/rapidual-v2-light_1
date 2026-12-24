@@ -5,7 +5,7 @@ import { useColors, useMapStyle } from "@/theme/tokens";
 import { routeColor, type RouteMapProps } from "./types";
 
 // Safe to call repeatedly; only runs on a dev/standalone build where the native module exists.
-Mapbox.setAccessToken(env.mapboxToken);
+void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
 
 export function MapboxMap({ origin, routes, height = 260 }: RouteMapProps) {
   const mapStyle = useMapStyle();

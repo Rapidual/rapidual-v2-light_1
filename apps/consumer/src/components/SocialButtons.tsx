@@ -44,7 +44,7 @@ export function SocialButtons({ onError }: { onError: (msg: string) => void }) {
   const [busy, setBusy] = useState<"apple" | "google" | null>(null);
 
   useEffect(() => {
-    isAppleAuthAvailable().then(setAppleAvailable);
+    isAppleAuthAvailable().then(setAppleAvailable, () => setAppleAvailable(false));
   }, []);
 
   const run = async (provider: "apple" | "google", fn: () => Promise<void>) => {
@@ -66,14 +66,14 @@ export function SocialButtons({ onError }: { onError: (msg: string) => void }) {
           icon="logo-apple"
           label="Continue with Apple"
           loading={busy === "apple"}
-          onPress={() => run("apple", signInWithApple)}
+          onPress={() => void run("apple", signInWithApple)}
         />
       ) : null}
       <SocialButton
         icon="logo-google"
         label="Continue with Google"
         loading={busy === "google"}
-        onPress={() => run("google", signInWithGoogle)}
+        onPress={() => void run("google", signInWithGoogle)}
       />
     </View>
   );

@@ -3,6 +3,7 @@ import { View, KeyboardAvoidingView, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { Screen, Text, Button, Input, Divider } from "@rapidual/ui";
 import { SocialButtons } from "@/components/SocialButtons";
+import { SupportCall } from "@/components/SupportCall";
 import { signInWithEmail } from "@/lib/auth";
 import { authProblem } from "@/lib/authErrors";
 
@@ -63,9 +64,9 @@ export default function Login() {
           accessibilityLabel="Password"
         />
 
-        {error ? <Text testID="login-error" className="text-danger text-sm mb-3">{error}</Text> : null}
+        {error ? <Text testID="login-error" accessibilityRole="alert" className="text-danger mb-3">{error}</Text> : null}
 
-        <Button title="Log in" loading={loading} testID="login-submit" accessibilityLabel="Log in" onPress={onSubmit} />
+        <Button title="Log in" loading={loading} testID="login-submit" accessibilityLabel="Log in" onPress={() => void onSubmit()} />
         <Button title="Forgot your password?" variant="ghost" className="mt-1" onPress={() => router.push({ pathname: "/(auth)/reset", params: { email: email.trim() } })} testID="login-forgot" />
         <Button
           title="New here? Create an account"
@@ -76,6 +77,7 @@ export default function Login() {
 
         <Divider label="or" />
         <SocialButtons onError={setError} />
+        <SupportCall lead="Can't get in?" testID="login-support" />
       </KeyboardAvoidingView>
     </Screen>
   );

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, Screen, Text } from "@rapidual/ui";
+import { SupportCall } from "@/components/SupportCall";
 import { resetPassword, sendResetCode, signOut } from "@/lib/auth";
 import { authProblem, isEmail, MIN_PASSWORD } from "@/lib/authErrors";
 import { useSession } from "@/store/session";
@@ -83,6 +84,7 @@ export default function Reset() {
           </>
         ) : <Button title="Email me a code" loading={busy === "send"} onPress={() => void send(false)} testID="reset-send" />}
         <Button title="Back to log in" variant="ghost" className="mt-2" disabled={busy === "save"} onPress={() => router.replace("/(auth)/login")} testID="reset-back" />
+        <SupportCall lead={sent ? "No email after a few minutes?" : "Can't get in?"} testID="reset-support" />
       </KeyboardAvoidingView>
     </Screen>
   );

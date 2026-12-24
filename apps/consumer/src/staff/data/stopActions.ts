@@ -1,6 +1,7 @@
 import { withTimeout } from "@rapidual/utils";
 import { supabase } from "@/lib/supabase";
 import { isNoSignal, type StopAction } from "@/staff/lib/outbox";
+import { saidWhy } from "@/lib/saidWhy";
 
 /** Longer than this at a door feels broken. The action waits on the phone, and sending it twice is safe. */
 export const SEND_TIMEOUT_MS = 8000;
@@ -9,11 +10,11 @@ export type Sent = { result: "sent" } | { result: "no_signal"; busy?: boolean } 
 
 const SENT: Sent = { result: "sent" };
 const NO_SIGNAL: Sent = { result: "no_signal" };
-const refused = (message: string | undefined): Sent => ({ result: "refused", message: message || "Could not save that change" });
+const refused = (message: string | undefined): Sent => ({ result: "refused", message: message || "That didn't save." });
 
 type Failure = { message?: string; code?: string; status?: number | string; statusCode?: string };
 const failed = (error: Failure, status?: number): Sent =>
-  isNoSignal(error, status) ? { result: "no_signal", busy: (status ?? 0) >= 500 } : refused(error.message);
+  isNoSignal(error, status) ? { result: "no_signal", busy: (status ?? 0) >= 500 } : refused(saidWhy(error));
 
 /** RLS refuses by matching no row, with no error. That is not a save. */
 async function change(stopId: string, patch: Record<string, unknown>): Promise<Sent> {

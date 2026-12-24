@@ -134,13 +134,17 @@ export interface AppleDeletion {
 /**
  * Revokes Sign in with Apple for an account that is being deleted. Throws when
  * a revoke should have worked and did not, so the caller stops, keeps the login,
- * and the customer can try again. With nothing to revoke it returns: Apple says
- * to finish the deletion when there is no token.
+ * and the customer can try again. Without our key or a token there is nothing to
+ * send Apple. TN3194 says to finish the deletion anyway and show the customer how to
+ * remove the app from their Apple account themselves: "by_hand".
  */
-export async function revokeAppleForDeletion(input: AppleDeletion): Promise<"revoked" | "nothing_to_revoke"> {
+export async function revokeAppleForDeletion(input: AppleDeletion): Promise<"revoked" | "nothing_to_revoke" | "by_hand"> {
   if (!input.usesApple && !input.stored) return "nothing_to_revoke";
   const { key } = input;
-  if (!key) throw new Error("Apple key is not configured");
+  if (!key) {
+    input.warn("set APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY. Sign in with Apple was not revoked, and the customer was shown how. The deletion continues");
+    return "by_hand";
+  }
 
   let token = input.stored;
   if (input.code) {
@@ -158,7 +162,7 @@ export async function revokeAppleForDeletion(input: AppleDeletion): Promise<"rev
   }
   if (!token) {
     input.warn("no Apple token for this account, so Sign in with Apple was not revoked. The deletion continues");
-    return "nothing_to_revoke";
+    return "by_hand";
   }
   const failure = await revokeAppleToken(key, token, input.fetcher);
   if (failure) throw new Error(`Apple ${failure}`);

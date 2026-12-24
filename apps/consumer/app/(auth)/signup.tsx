@@ -4,8 +4,9 @@ import { useRouter } from "expo-router";
 import { Screen, Text, Button, Input, Divider } from "@rapidual/ui";
 import { LegalNote } from "@/components/LegalNote";
 import { SocialButtons } from "@/components/SocialButtons";
-import { signUpWithEmail } from "@/lib/auth";
-import { authProblem, isEmail, MIN_PASSWORD } from "@/lib/authErrors";
+import { SupportCall } from "@/components/SupportCall";
+import { resendSignupEmail, signUpWithEmail } from "@/lib/auth";
+import { authProblem, isEmail, MIN_PASSWORD, needsACall } from "@/lib/authErrors";
 
 export default function Signup() {
   const router = useRouter();
@@ -17,11 +18,14 @@ export default function Signup() {
   const [error, setError] = useState<string | null>(null);
   /** The server wants the email confirmed first. */
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [callUs, setCallUs] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const badName = fullName.trim().length < 2, badEmail = !isEmail(email), badPassword = password.length < MIN_PASSWORD;
 
   const onSubmit = async () => {
     setTried(true);
     setError(null);
+    setCallUs(false);
     if (badName || badEmail || badPassword) return;
     setLoading(true);
     try {
@@ -30,6 +34,20 @@ export default function Signup() {
       if (!session) setSentTo(email.trim());
     } catch (e) {
       setError(authProblem(e, "That didn't make your account. Try again."));
+      setCallUs(needsACall(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+  const again = async (to: string) => {
+    setError(null);
+    setNote(null);
+    setLoading(true);
+    try {
+      await resendSignupEmail(to);
+      setNote("We sent it again. Check your spam folder too.");
+    } catch (e) {
+      setError(authProblem(e, "That didn't send. Try again."));
     } finally {
       setLoading(false);
     }
@@ -42,7 +60,11 @@ export default function Signup() {
           <Text variant="title" accessibilityRole="header">Check your email</Text>
           <Text variant="body" className="mt-2 mb-6">{`We sent a link to ${sentTo}. Open it, then log in.`}</Text>
           <Button title="Log in" onPress={() => router.replace("/(auth)/login")} testID="signup-to-login" />
-          <Button title="Use a different email" variant="ghost" className="mt-2" onPress={() => setSentTo(null)} testID="signup-again" />
+          {error ? <Text accessibilityRole="alert" className="text-danger mt-3" testID="signup-resend-error">{error}</Text> : null}
+          {note ? <Text accessibilityRole="alert" className="mt-3" testID="signup-resend-note">{note}</Text> : null}
+          <Button title="Send it again" variant="secondary" className="mt-3" loading={loading} onPress={() => void again(sentTo)} testID="signup-resend" />
+          <Button title="Use a different email" variant="ghost" className="mt-2" onPress={() => { setSentTo(null); setError(null); setNote(null); }} testID="signup-again" />
+          <SupportCall lead="No email after a few minutes?" testID="signup-support" />
         </View>
       </Screen>
     );
@@ -55,6 +77,7 @@ export default function Signup() {
         <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" inputMode="email" error={tried && badEmail ? "Enter your whole email address" : undefined} testID="signup-email" />
         <Input label={`Password (${MIN_PASSWORD} characters or more)`} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={tried && badPassword ? `Use at least ${MIN_PASSWORD} characters` : undefined} testID="signup-password" />
         {error ? <Text accessibilityRole="alert" className="text-danger mb-3" testID="signup-error">{error}</Text> : null}
+        {callUs ? <SupportCall lead="Need a hand?" testID="signup-call" /> : null}
         <Button title="Create account" loading={loading} onPress={() => void onSubmit()} testID="signup-submit" />
         <Button title="Already have an account? Log in" variant="ghost" className="mt-1" onPress={() => router.replace("/(auth)/login")} />
         <Divider label="or" />

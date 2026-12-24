@@ -8,6 +8,7 @@ import { env } from "@/lib/env";
 import { ocToday } from "@/staff/lib/ocDate";
 import { onlineDriverIds } from "@/staff/data/shifts";
 import { supabase } from "@/lib/supabase";
+import { saidWhy } from "@/lib/saidWhy";
 
 export interface StaffProfile {
   id: string;
@@ -123,8 +124,8 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       roles.admin ? onlineDriverIds() : Promise.resolve([]),
     ]);
 
-    if (stopsRes.error) return { mode: "error", message: stopsRes.error.message };
-    if (bagsRes.error) return { mode: "error", message: bagsRes.error.message };
+    if (stopsRes.error) return { mode: "error", message: saidWhy(stopsRes.error, NO_ROUTE) };
+    if (bagsRes.error) return { mode: "error", message: saidWhy(bagsRes.error, NO_ROUTE) };
 
     const tags = new Map<string, string[]>();
     for (const scan of scansRes.data ?? []) {
@@ -190,9 +191,11 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       drivers,
     };
   } catch (e) {
-    return { mode: "error", message: e instanceof Error ? e.message : "Could not load the route" };
+    return { mode: "error", message: saidWhy(e, NO_ROUTE) };
   }
 }
+
+const NO_ROUTE = "Your route didn't load. Try again.";
 
 export type CountResult =
   /** The count is saved and the charge went to Stripe. */
@@ -238,5 +241,5 @@ export async function submitBagCount(orderId: string, bagCount: number): Promise
 export function dbError(error: { message?: string; code?: string } | null, ignoreUnique = false): string | null {
   if (!error) return null;
   if (ignoreUnique && error.code === "23505") return null;
-  return error.message ?? "Could not save that change";
+  return saidWhy(error);
 }

@@ -14,9 +14,22 @@ const SAYS: Record<string, string> = {
   signup_disabled: "We aren't taking new accounts right now.",
 };
 
+/** Codes that mean our email didn't go out. Trying again won't fix it, so they need a person. */
+const NO_EMAIL = new Set(["email_address_not_authorized", "unexpected_failure", "hook_timeout", "hook_timeout_after_retry"]);
+const NOT_SENT = "We can't send email right now. Call us and we'll get you in.";
+
+/** True when the way forward is a phone call: our email is down, not their typing. */
+export function needsACall(e: unknown): boolean {
+  const { code, message } = (typeof e === "object" && e !== null ? e : {}) as { code?: unknown; message?: unknown };
+  return (typeof code === "string" && NO_EMAIL.has(code)) || (typeof message === "string" && /error sending .*email|smtp/i.test(message));
+}
+
 export function authProblem(e: unknown, fallback = "That didn't work. Try again."): string {
-  const { code, name, message } = (typeof e === "object" && e !== null ? e : {}) as { code?: unknown; name?: unknown; message?: unknown };
+  const { code, name, message, status } = (typeof e === "object" && e !== null ? e : {}) as { code?: unknown; name?: unknown; message?: unknown; status?: unknown };
   if (typeof code === "string" && SAYS[code]) return SAYS[code];
+  if (needsACall(e)) return NOT_SENT;
+  // The server answered, but it's struggling. They aren't offline.
+  if (name === "AuthRetryableFetchError" && typeof status === "number" && status >= 500) return "We're having trouble on our side. Try again in a minute.";
   if (name === "AuthRetryableFetchError" || (typeof message === "string" && /network|failed to fetch|timed? ?out/i.test(message))) return "You're offline. Try again when you're connected.";
   return fallback;
 }

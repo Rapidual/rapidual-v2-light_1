@@ -137,7 +137,7 @@ export function useDriverPosition() {
 
   useEffect(() => {
     let active = true;
-    (async () => {
+    const watch = async () => {
       const { granted } = await Location.requestForegroundPermissionsAsync();
       if (!granted || !active) return;
       sub.current = await Location.watchPositionAsync(
@@ -146,7 +146,9 @@ export function useDriverPosition() {
           if (active) setCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude });
         },
       );
-    })();
+    };
+    // Location off or unavailable: the map just has no dot for them.
+    watch().catch(() => undefined);
     return () => {
       active = false;
       sub.current?.remove();

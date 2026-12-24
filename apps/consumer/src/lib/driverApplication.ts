@@ -1,5 +1,6 @@
 import { ownerId } from "./live";
 import { supabase } from "./supabase";
+import { saidWhy } from "@/lib/saidWhy";
 
 export const VEHICLES = [
   { id: "car", label: "Car" }, { id: "suv", label: "SUV" }, { id: "van", label: "Van" }, { id: "truck", label: "Truck" },
@@ -240,7 +241,7 @@ export type Decision = "approved" | "needs_changes" | "declined";
 export async function reviewApplication(userId: string, decision: Decision, note: string): Promise<string | null> {
   try {
     const { error } = await supabase.rpc("review_driver_application", { p_user: userId, p_decision: decision, p_note: note || null });
-    return error ? error.message || "That didn't save. Try again." : null;
+    return error ? saidWhy(error) : null;
   } catch {
     return OFFLINE;
   }
@@ -301,7 +302,7 @@ export async function sendRenewal(kind: RenewalKind, expires: string, uris: read
 export async function reviewRenewal(renewal: Renewal, approve: boolean, note: string): Promise<string | null> {
   try {
     const { error } = await supabase.rpc("review_driver_renewal", { p_user: renewal.userId, p_kind: renewal.kind, p_sent_at: renewal.sentAt, p_approve: approve, p_note: note || null });
-    return error ? error.message || "That didn't save. Try again." : null;
+    return error ? saidWhy(error) : null;
   } catch {
     return OFFLINE;
   }

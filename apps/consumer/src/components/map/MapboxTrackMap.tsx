@@ -4,7 +4,7 @@ import { env } from "@/lib/env";
 import { useColors, useMapStyle } from "@/theme/tokens";
 import type { TrackMapProps } from "./trackTypes";
 
-Mapbox.setAccessToken(env.mapboxToken);
+void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
 
 const point = (p: { lat: number; lng: number }) => ({
   type: "FeatureCollection" as const,

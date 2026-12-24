@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { EmptyState, Skeleton } from "@rapidual/ui";
+import { useOnReconnect } from "@/store/online";
 import { useColors } from "@/theme/tokens";
 
 /** The loading and error states every list on the app shares. */
@@ -16,6 +17,7 @@ export function LoadState({
   testID: string;
 }) {
   const colors = useColors();
+  useOnReconnect(() => { if (status === "error") onRetry(); });
   if (status === "loading") {
     return <Skeleton testID={`${testID}-loading`} label={`Loading ${what}`} />;
   }
@@ -25,7 +27,7 @@ export function LoadState({
       tone="problem"
       icon={<Ionicons name="cloud-offline-outline" size={32} color={colors.ink3} />}
       title={`Couldn't load ${what}`}
-      body="Check your connection and try again."
+      body="Check your connection. It'll load by itself when you're back."
       action={{ label: "Try again", onPress: onRetry, testID: `${testID}-retry` }}
     />
   );

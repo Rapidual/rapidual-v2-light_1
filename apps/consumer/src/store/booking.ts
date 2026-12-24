@@ -1,9 +1,11 @@
+import { randomUUID } from "expo-crypto";
 import { create } from "zustand";
 import type { Address } from "@rapidual/shared";
 import { fetchAddresses } from "@/lib/addresses";
 import { listSavedCards, type StripeCard } from "@/lib/payments";
 import { slotStatus } from "@rapidual/logistics-engine";
-import { cancelOrder, committedBagsFor, fetchLastBagCount } from "@/data/repo";
+import { committedBagsFor, fetchLastBagCount } from "@/data/repo";
+import { useAbandoned } from "@/store/abandoned";
 import { fetchClosedDates, fetchPickupSlots, type ClosedDate, type PickupSlot } from "@/lib/pickupDays";
 import {
   canBookAddress,
@@ -42,6 +44,13 @@ interface BookingState {
   setWhen: (dateISO: string, windowId: WindowId) => void;
   setBags: (count: number) => void;
   setPendingOrderId: (id: string | null) => void;
+  /** The booking being sent. `unsure`: the answer got lost, so the server may have it. */
+  attempt: { key: string; id: string; unsure: boolean } | null;
+  /** One id per booking. The same details get the same id, so sending it again can't book twice. */
+  bookingId: (key: string) => string;
+  settle: (unsure: boolean) => void;
+  /** Walks away from a booking the server may have. */
+  dropUnsure: () => void;
   refresh: () => Promise<void>;
   /** Asks for the saved card again, on its own. The rest of the pickup stays as it is. */
   refreshCard: () => Promise<CardLoad>;
@@ -67,23 +76,24 @@ export const useBooking = create<BookingState>((set, get) => ({
   cardLoad: "idle",
   step: "review",
   pendingOrderId: null,
+  attempt: null,
   setStep: (step) => set({ step }),
   setAddress: (id) => {
     const address = get().addresses.find((a) => a.id === id);
     if (!address || !canBookAddress(address)) return;
     const pending = get().pendingOrderId;
-    if (pending) void cancelOrder(pending);
+    if (pending) void useAbandoned.getState().drop(pending);
     set({ addressId: id, pendingOrderId: null });
     void get().refresh();
   },
   setWhen: (dateISO, windowId) => {
     const pending = get().pendingOrderId;
-    if (pending) void cancelOrder(pending);
+    if (pending) void useAbandoned.getState().drop(pending);
     set({ dateISO, windowId, pendingOrderId: null });
   },
   setBags: (count) => {
     const pending = get().pendingOrderId;
-    if (pending) void cancelOrder(pending);
+    if (pending) void useAbandoned.getState().drop(pending);
     set({
       bagCount: Math.min(MAX_BAGS, Math.max(1, count)),
       bagsMatchLast: false,
@@ -91,6 +101,20 @@ export const useBooking = create<BookingState>((set, get) => ({
     });
   },
   setPendingOrderId: (pendingOrderId) => set({ pendingOrderId }),
+  bookingId: (key) => {
+    const last = get().attempt;
+    if (last?.key === key) return last.id;
+    get().dropUnsure();
+    const id = randomUUID().toLowerCase();
+    set({ attempt: { key, id, unsure: false } });
+    return id;
+  },
+  settle: (unsure) => set((s) => ({ attempt: unsure && s.attempt ? { ...s.attempt, unsure } : null })),
+  dropUnsure: () => {
+    const last = get().attempt;
+    set({ attempt: null });
+    if (last?.unsure) void useAbandoned.getState().drop(last.id);
+  },
   refreshCard: async () => {
     set({ cardLoad: "loading" });
     const saved = await listSavedCards();

@@ -1,6 +1,6 @@
-import { Linking, Pressable } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { SUPPORT_PHONE, SUPPORT_TEL_URL } from "@rapidual/shared";
+import { SUPPORT_HOURS, SUPPORT_PHONE, SUPPORT_TEL_URL } from "@rapidual/shared";
 import { Text, useLargeText } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
 
@@ -15,14 +15,17 @@ export function SupportCall({ lead = "Need help now?", testID = "support-call" }
     <Pressable
       onPress={callSupport}
       accessibilityRole="link"
-      accessibilityLabel={`${lead} Call Rapidual support, ${SUPPORT_PHONE}`}
+      accessibilityLabel={`${lead} Call Rapidual support, ${SUPPORT_PHONE}. ${SUPPORT_HOURS}`}
       testID={testID}
       style={{ minHeight: 44 }}
-      className={`${stacked ? "" : "flex-row "}items-center justify-center mt-3 active:opacity-70`}
+      className="items-center justify-center mt-3 active:opacity-70"
     >
+      <View className={`${stacked ? "" : "flex-row "}items-center justify-center`}>
       <Ionicons name="call" size={16} color={colors.primary} />
       <Text variant="label" className={stacked ? "text-center" : "ml-2"}>{stacked ? lead : `${lead} `}</Text>
       <Text variant="label" className={stacked ? "text-center" : ""} style={{ color: colors.primary, fontWeight: "700" }}>{`Call ${SUPPORT_PHONE}`}</Text>
+      </View>
+      <Text variant="footnote" className="text-center">{SUPPORT_HOURS}</Text>
     </Pressable>
   );
 }

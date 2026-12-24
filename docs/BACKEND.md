@@ -66,6 +66,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0068 | Product photos: a public bucket each store can only add to, and a file upload that keeps photos added by hand. |
 | 0069 | Best sellers for one store: paid orders, less refunds. |
 | 0070 | Customers rate a store after delivery. The store sees its average and the words, with no name. |
+| 0072 | A cart retry finds its first order. It compared the route the app didn't send with the one the server filled in. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0071.
 
