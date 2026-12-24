@@ -39,6 +39,7 @@ interface StopRecord {
   accepted_at?: string | null;
   order_id: string | null;
   retail_order_id: string | null;
+  shop_order_id?: string | null;
   customer_name: string;
   address_line: string;
   lat: number | null;
@@ -144,7 +145,9 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       assignedDriverId: row.assigned_driver_id,
       acceptedAt: row.accepted_at ?? null,
       orderId: row.order_id,
-      retailOrderId: row.retail_order_id,
+      // Either kind of store order keeps its stores before its door.
+      retailOrderId: row.retail_order_id ?? row.shop_order_id ?? null,
+      shopOrderId: row.shop_order_id ?? null,
       customerName: row.customer_name,
       address: row.address_line,
       ...liveStopPoint(row),

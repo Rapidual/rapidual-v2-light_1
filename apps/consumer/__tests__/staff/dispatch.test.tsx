@@ -2,6 +2,8 @@ import { fireEvent, render, within } from "@testing-library/react-native";
 import type { StopRow } from "@rapidual/utils";
 
 const mockAssign = jest.fn(async (): Promise<string | null> => null);
+const mockFits = jest.fn(async (_id: string): Promise<{ driverId: string; online: boolean; stopsLeft: number; minutes: number | null }[] | undefined> => []);
+jest.mock("@/partner/admin", () => ({ fetchFits: (id: string) => mockFits(id) }));
 jest.mock("@/lib/auth", () => ({ signOut: jest.fn() }));
 
 import Dispatch from "../../app/(admin)/(tabs)/dispatch";
@@ -60,6 +62,23 @@ it("changes a driver only after asking to, and never on a finished stop", async 
   expect(view.queryByLabelText(/^Assign /)).toBeNull();
   expect(view.queryByLabelText("Change the driver for Nora")).toBeNull();
   await fireEvent.press(view.getByLabelText("Change the driver for Casey Customer"));
+  await fireEvent.press(view.getByLabelText("Assign Casey Customer to Lee Driver"));
+  expect(mockAssign).toHaveBeenCalledWith("s1", "d2", ocToday());
+});
+
+it("offers a store order to the driver it adds the least time for, and says it all moves together", async () => {
+  mockFits.mockResolvedValue([{ driverId: "d2", online: false, stopsLeft: 3, minutes: 6 }, { driverId: "d1", online: true, stopsLeft: 0, minutes: null }]);
+  const view = await show([stop("s1", { serviceDate: ocToday(), kind: "retail_store_pickup", partner: "Paper & Bow", orderId: null, retailOrderId: "so1", shopOrderId: "so1" })]);
+  expect(await view.findByText("Lee Driver, adds 6 min")).toBeOnTheScreen();
+  expect(mockFits).toHaveBeenCalledWith("so1");
+  expect(view.getByText("Dana Driver, location unknown")).toBeOnTheScreen();
+  expect(view.getAllByLabelText(/^Assign /).map((n) => String(n.props.accessibilityLabel))[0]).toContain("Lee Driver");
+  expect(view.getByText("All of this order goes with the driver you pick.")).toBeOnTheScreen();
+});
+
+it("still lets you assign a store order when nobody could be compared", async () => {
+  mockFits.mockResolvedValue(undefined);
+  const view = await show([stop("s1", { serviceDate: ocToday(), kind: "retail_dropoff", orderId: null, retailOrderId: "so1", shopOrderId: "so1" })]);
   await fireEvent.press(view.getByLabelText("Assign Casey Customer to Lee Driver"));
   expect(mockAssign).toHaveBeenCalledWith("s1", "d2", ocToday());
 });

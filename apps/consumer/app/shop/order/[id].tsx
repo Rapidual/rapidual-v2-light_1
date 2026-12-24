@@ -23,6 +23,10 @@ const NEVER_CHARGED = "You weren't charged. If your bank shows a hold, it goes a
 function heading(o: ShopOrder): { title: string; body: string } {
   if (o.state === "placing") return { title: "Finishing your order", body: "We're waiting to hear that your card went through." };
   if (o.state === "placed") return { title: "The stores are checking your items", body: `You'll know${o.confirmBy ? ` by ${clockLabel(o.confirmBy)}` : " soon"}. You only pay for what's coming.` };
+  if (o.delivery === "delivered") return { title: "Delivered", body: o.deliveredAt ? `It came ${whenLabel(o.deliveredAt)}.` : "It's at your door." };
+  if (o.delivery === "on_the_way") return { title: "On its way", body: "The driver has your order." };
+  if (o.delivery === "problem") return { title: "There's a problem with your delivery", body: "We're looking into it and will call you." };
+  if (o.delivery === "closed") return { title: "This order is closed", body: "Call us if something isn't right." };
   if (o.state === "confirmed") return { title: "Your order is confirmed", body: "A driver will pick it up and bring it to you." };
   return { title: "Canceled", body: [ENDED[o.endReason ?? ""], NEVER_CHARGED].filter(Boolean).join(" ") };
 }
@@ -47,7 +51,7 @@ export default function ShopOrderPage() {
     setState((was) => (found ? { status: "ready", ...found } : found === null ? { status: "missing" } : was.status === "ready" ? was : { status: "error" }));
   }, [id]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
-  const moving = state.status === "ready" && (["placing", "placed"].includes(state.order.state) || (state.order.state === "confirmed" && state.receipt.some((r) => r.kind === "payment" && r.status === "held")));
+  const moving = state.status === "ready" && (["placing", "placed"].includes(state.order.state) || (state.order.state === "confirmed" && (state.order.delivery === null || ["waiting", "on_the_way", "problem"].includes(state.order.delivery))));
   useEffect(() => {
     if (!moving) return;
     const every = setInterval(() => void load(), 15_000);

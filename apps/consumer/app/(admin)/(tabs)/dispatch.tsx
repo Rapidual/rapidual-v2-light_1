@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Badge, Button, Card, Text, useLargeText, useScrollEnd } from "@rapidual/ui";
 import { stopKindLabel, STOP_EXCEPTION_LABEL, type RouteStopStatus, type StopRow } from "@rapidual/utils";
+import { fetchFits, type Fit } from "@/partner/admin";
 import type { StaffProfile } from "@/staff/data/ops";
 import { dispatchDays, stopTitle } from "@/staff/lib/dispatchBoard";
 import { ocToday } from "@/staff/lib/ocDate";
@@ -88,6 +89,19 @@ function StopCard({ stop, drivers, today, onAssign }: { stop: StopRow; drivers: 
   const driver = drivers.find((d) => d.id === stop.assignedDriverId) ?? null;
   const over = stop.status === "completed" || stop.status === "exception";
   const status = stop.status === "exception" && stop.exception ? STOP_EXCEPTION_LABEL[stop.exception] : STATUS_LABEL[stop.status];
+  // A store order can ride with anyone passing by, so say who that is.
+  const shopOrder = stop.shopOrderId ?? null;
+  const asking = onAssign !== null && !over && shopOrder !== null && (choosing || !stop.assignedDriverId);
+  const [fits, setFits] = useState<Fit[]>([]);
+  useEffect(() => {
+    if (!asking || !shopOrder) return;
+    let current = true;
+    void fetchFits(shopOrder).then((found) => { if (current && found) setFits(found); });
+    return () => { current = false; };
+  }, [asking, shopOrder]);
+  const place = (id: string) => { const at = fits.findIndex((f) => f.driverId === id); return at < 0 ? fits.length : at; };
+  const choices = drivers.filter((d) => d.id !== stop.assignedDriverId).sort((a, b) => place(a.id) - place(b.id));
+  const fitLabel = (id: string) => { const f = fits.find((x) => x.driverId === id); return !f ? null : f.minutes === null ? "location unknown" : `adds ${f.minutes} min`; };
   const showChoices = onAssign !== null && !over && (choosing || !stop.assignedDriverId);
   const driverName = driver?.name ?? "Assigned driver";
   // Today it matters whether they're on the road and have said yes.
@@ -124,19 +138,20 @@ function StopCard({ stop, drivers, today, onAssign }: { stop: StopRow; drivers: 
       {showChoices ? (
         <View className="mt-3">
           <Text variant="footnote" className="mb-2">{stop.assignedDriverId ? "Change to" : drivers.length > 0 ? "Needs a driver" : "No approved drivers yet."}</Text>
+          {shopOrder ? <Text variant="footnote" className="mb-2">All of this order goes with the driver you pick.</Text> : null}
           <View className="flex-row flex-wrap" style={{ gap: 8 }}>
-            {drivers.filter((d) => d.id !== stop.assignedDriverId).map((d) => (
+            {choices.map((d) => (
               <Pressable
                 key={d.id}
                 testID={`assign-${stop.id}-${d.id}`}
                 onPress={() => { setChoosing(false); onAssign?.(d.id); }}
                 accessibilityRole="button"
-                accessibilityLabel={`Assign ${stopTitle(stop)} to ${d.name}`}
+                accessibilityLabel={[`Assign ${stopTitle(stop)} to ${d.name}`, fitLabel(d.id)].filter(Boolean).join(", ")}
                 style={{ minHeight: 44, maxWidth: "100%" }}
                 className="flex-row items-center rounded-3xl bg-primary px-4 py-2 active:opacity-80"
               >
                 <Ionicons name="add" size={18} color={colors.onPrimary} />
-                <Text variant="subhead" className="ml-1" style={{ color: colors.onPrimary, flexShrink: 1, fontWeight: "600" }}>{d.name}</Text>
+                <Text variant="subhead" className="ml-1" style={{ color: colors.onPrimary, flexShrink: 1, fontWeight: "600" }}>{[d.name, fitLabel(d.id)].filter(Boolean).join(", ")}</Text>
               </Pressable>
             ))}
           </View>

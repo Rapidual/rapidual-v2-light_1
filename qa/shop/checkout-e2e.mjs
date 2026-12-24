@@ -210,6 +210,7 @@ async function main() {
 }
 
 const wipe = `
+  delete from public.stops where shop_order_id in (select id from public.shop_orders where user_id = '${C}');
   select set_config('request.jwt.claims', '{"role":"service_role"}', false);
   alter table private.partner_ledger disable trigger partner_ledger_keep; delete from private.partner_ledger where partner_id in ('${O}', '${B}'); alter table private.partner_ledger enable trigger partner_ledger_keep;
   delete from private.partner_payouts where partner_id in ('${O}', '${B}'); delete from private.partner_payout_accounts where partner_id in ('${O}', '${B}');
@@ -218,11 +219,11 @@ const wipe = `
   delete from public.shop_orders where user_id = '${C}';
   delete from public.partners where id in ('${O}', '${B}');
   delete from auth.users where id in ('${C}', '${C2}', '${O}', '${B}');`;
-const saved = JSON.parse(await one("select json_object_agg(key, value) from public.app_settings where key in ('shop', 'marketplace_open', 'closed_dates', 'partner_payouts')"));
+const saved = JSON.parse(await one("select json_object_agg(key, value) from public.app_settings where key in ('shop', 'marketplace_open', 'closed_dates', 'partner_payouts', 'pickup_windows')"));
 // The timers would race the test. They're turned back on at the end.
 await sql(`${wipe} select cron.alter_job(jobid, active := false) from cron.job;
   update public.app_settings set value = 'true' where key = 'marketplace_open'; update public.app_settings set value = '[]' where key = 'closed_dates';
-  update public.app_settings set value = value || '{"enabled": true, "tax_bps": {"92660": 775}}' where key = 'shop';
+  update public.app_settings set value = value || '{"enabled": true, "tax_bps": {"92660": 775}, "order_from": "00:00", "order_until": "24:00"}' where key = 'shop'; update public.app_settings set value = value || '{"days": [0, 1, 2, 3, 4, 5, 6]}' where key = 'pickup_windows';
   insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token, is_sso_user, is_anonymous)
     select '00000000-0000-0000-0000-000000000000', v::uuid, 'authenticated', 'authenticated', 'shop-' || right(v, 2) || '@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '', false, false from unnest(array['${C}', '${C2}', '${O}', '${B}']) v;
   update public.profiles set is_admin = true where id = '${O}';

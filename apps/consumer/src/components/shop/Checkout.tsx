@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useRouter } from "expo-router";
-import type { Address } from "@rapidual/shared";
+import { timeLabel, type Address } from "@rapidual/shared";
 import { Button, Card, Input, Text, useTheme } from "@rapidual/ui";
 import { canBookAddress } from "@/components/booking/model";
 import { LoadState } from "@/components/LoadState";
@@ -24,6 +24,7 @@ const REASONS: Partial<Record<NonNullable<ShopQuote["problem"]>, (q: ShopQuote) 
   stock: (q) => `There aren't enough of ${q.name ?? "one item"} left.`,
   stores: () => "That's too many stores for one trip. Take one out.",
   store_closed: (q) => `${q.name ?? "A store"} is closed or about to close. We'll keep your cart.`,
+  hours: (q) => (q.from && q.until ? `You can order from ${timeLabel(q.from)} to ${timeLabel(q.until)}. We'll keep your cart.` : "It's too late to order today. We'll keep your cart."),
   minimum: (q) => `Add ${money(q.minimumCents - q.itemsCents)} more. The smallest order is ${money(q.minimumCents)}.`,
 };
 

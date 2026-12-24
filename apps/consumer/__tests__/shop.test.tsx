@@ -222,6 +222,7 @@ describe("ordering", () => {
   it.each([
     [{ problem: "minimum", items_cents: 1850 }, "Add $6.50 more. The smallest order is $25.00."],
     [{ problem: "store_closed", name: "Paper & Bow" }, "Paper & Bow is closed or about to close. We'll keep your cart."],
+    [{ problem: "hours", order_from: "09:00", order_until: "17:00" }, "You can order from 9 AM to 5 PM. We'll keep your cart."],
     [{ problem: "area", tax_cents: null, total_cents: null }, "We don't deliver store orders to this address yet."],
   ])("says why it can't be ordered: %j", async (over, says) => {
     mockShop.quote.mockResolvedValue(quote(over));
@@ -288,6 +289,19 @@ describe("an order's page", () => {
     expect(view.queryByTestId("shop-order-cancel")).toBeNull();
   });
 
+  it.each([
+    ["waiting", "Your order is confirmed"], ["on_the_way", "On its way"], ["problem", "There's a problem with your delivery"], ["closed", "This order is closed"],
+  ])("follows the driver: %s", async (delivery, title) => {
+    mockShop.order.mockResolvedValue({ order: order({ state: "confirmed", delivery }), receipt: [{ kind: "payment", status: "captured", cents: 2592 }] });
+    expect(await (await show(<ShopOrderPage />)).findByText(title)).toBeOnTheScreen();
+  });
+  it("says it came only when the driver said so", async () => {
+    mockShop.order.mockResolvedValue({ order: order({ state: "confirmed", delivery: "delivered", delivered_at: "2026-12-20T23:30:00Z" }), receipt: [] });
+    const view = await show(<ShopOrderPage />);
+    expect(await view.findByText("Delivered")).toBeOnTheScreen();
+    expect(view.getByText("It came Sun, Dec 20 · 3:30 PM.")).toBeOnTheScreen();
+  });
+
   it("asks again about a card nobody confirmed, once", async () => {
     mockShop.order.mockResolvedValue({ order: order({ state: "placing" }), receipt: [] });
     const view = await show(<ShopOrderPage />);
@@ -318,6 +332,10 @@ it("a store order isn't \"Nothing on the way\"", async () => {
   expect(view.queryByText("Nothing on the way")).toBeNull();
   await fireEvent.press(view.getByTestId("orders-tab-completed"));
   expect(view.getByText("No finished orders yet")).toBeOnTheScreen();
+  mockShop.list.mockResolvedValue([readShopOrder({ id: "o1", state: "confirmed", delivery: "delivered", created_at: "2026-12-23T17:00:00Z", items_cents: 1850, tax_cents: 143, delivery_cents: 599, shop_order_stores: [{ store_id: "s1", store_name: "Paper & Bow", state: "confirmed" }] })]);
+  const later = await show(<Orders />);
+  await fireEvent.press(later.getByTestId("orders-tab-completed"));
+  expect(await later.findByText(/^Delivered · /)).toBeOnTheScreen();
 });
 
 describe("the rules", () => {

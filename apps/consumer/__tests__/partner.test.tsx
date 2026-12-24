@@ -25,8 +25,8 @@ jest.mock("@/partner/data", () => ({
 }));
 const mockPick = jest.fn(async (): Promise<unknown> => ({ ok: false, message: null }));
 jest.mock("@/partner/pickFile", () => ({ pickSpreadsheet: () => mockPick() }));
-const mockAdmin = { orders: jest.fn(async (): Promise<unknown> => []), refund: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ cents: 2154 })), list: jest.fn(async (): Promise<unknown> => []), partner: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), store: jest.fn(async (..._a: unknown[]): Promise<string | null> => null) };
-jest.mock("@/partner/admin", () => ({ ...jest.requireActual("@/partner/admin"), fetchPartners: () => mockAdmin.list(), reviewPartner: (...a: unknown[]) => mockAdmin.partner(...a), reviewStore: (...a: unknown[]) => mockAdmin.store(...a), fetchAdminOrders: () => mockAdmin.orders(), refundItems: (...a: unknown[]) => mockAdmin.refund(...a) }));
+const mockAdmin = { resolve: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), orders: jest.fn(async (): Promise<unknown> => []), refund: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ cents: 2154 })), list: jest.fn(async (): Promise<unknown> => []), partner: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), store: jest.fn(async (..._a: unknown[]): Promise<string | null> => null) };
+jest.mock("@/partner/admin", () => ({ ...jest.requireActual("@/partner/admin"), fetchPartners: () => mockAdmin.list(), reviewPartner: (...a: unknown[]) => mockAdmin.partner(...a), reviewStore: (...a: unknown[]) => mockAdmin.store(...a), fetchAdminOrders: () => mockAdmin.orders(), refundItems: (...a: unknown[]) => mockAdmin.refund(...a), resolveDelivery: (...a: unknown[]) => mockAdmin.resolve(...a) }));
 jest.mock("@/lib/storeRequests", () => ({ ...jest.requireActual("@/lib/storeRequests"), fetchStoreRequests: async () => [] }));
 
 import PartnerLayout from "../app/(partner)/_layout";
@@ -48,7 +48,7 @@ import { useRoles } from "@/store/roles";
 const show = (el: React.ReactElement) => render(<ThemeProvider scheme="light">{el}</ThemeProvider>);
 const store = (over: Partial<MyStore> = {}): MyStore => ({ id: "s1", name: "Paper & Bow", category: "gifts", about: null, phone: null, line1: "1 Test Way", city: "Newport Beach", zip: "92660", lat: 33.6, lng: -117.9, status: "live", note: null, hours: [{ weekday: 1, opens: "10:00:00", closes: "18:00:00" }], closedDays: [], ...over });
 const partner = (over: Partial<MyPartner> = {}): MyPartner => ({ id: "p1", name: "Paper & Bow", status: "approved", note: null, stores: [store()], ...over });
-const order = (over: Partial<StoreOrder> = {}): StoreOrder => ({ id: "ab12cd34-0000-4000-8000-000000000001", state: "waiting", orderState: "placed", confirmBy: new Date(Date.now() + 12 * 60_000).toISOString(), placedAt: new Date().toISOString(), items: [{ id: "i1", name: "Mug", priceCents: 1850, qty: 2, confirmed: null }, { id: "i2", name: "Card", priceCents: 500, qty: 1, confirmed: null }], ...over });
+const order = (over: Partial<StoreOrder> = {}): StoreOrder => ({ id: "ab12cd34-0000-4000-8000-000000000001", state: "waiting", orderState: "placed", confirmBy: new Date(Date.now() + 12 * 60_000).toISOString(), placedAt: new Date().toISOString(), pickedUpAt: null, items: [{ id: "i1", name: "Mug", priceCents: 1850, qty: 2, confirmed: null }, { id: "i2", name: "Card", priceCents: 500, qty: 1, confirmed: null }], ...over });
 const product = (over: Partial<MyProduct> = {}): MyProduct => ({ id: "x1", source: "csv", externalId: "mug", name: "Mug", description: null, priceCents: 1850, stock: 3, imageUrl: null, status: "draft", blocked: null, ...over });
 
 beforeEach(() => { jest.clearAllMocks(); mockParams = {}; usePartner.getState().reset(); mockApi.partner.mockResolvedValue(partner()); mockApi.open.mockResolvedValue(true); });
@@ -114,6 +114,12 @@ describe("an order to pack", () => {
     expect(mockApi.answer).not.toHaveBeenCalled();
     await fireEvent.press(view.getByTestId("none-yes"));
     expect(mockApi.answer).toHaveBeenCalledWith(expect.any(String), "s1", {});
+  });
+  it("says when the driver took it", async () => {
+    mockApi.orders.mockResolvedValue([order({ state: "confirmed", orderState: "confirmed" }), order({ id: "cd000000-0000-4000-8000-000000000002", state: "confirmed", orderState: "confirmed", pickedUpAt: "2026-12-24T01:00:00Z" })]);
+    const view = await show(<Orders />);
+    expect(await view.findByText("Ready for the driver")).toBeOnTheScreen();
+    expect(view.getByText("Picked up")).toBeOnTheScreen();
   });
   it("offers nothing to answer on a canceled or missed one", async () => {
     mockApi.orders.mockResolvedValue([order({ orderState: "canceled" }), order({ id: "cd000000-0000-4000-8000-000000000002", state: "missed", orderState: "confirmed" })]);
@@ -265,6 +271,19 @@ describe("a refund", () => {
     await fireEvent.press(view.getByTestId("refund-send"));
     expect(mockAdmin.refund).toHaveBeenCalledWith("ab12cd34-0000-4000-8000-000000000001", [{ id: "i1", qty: 1 }], "Broke on the way", false);
     expect(await view.findByText("$21.54 is going back to their card.")).toBeOnTheScreen();
+  });
+  it("a delivery that went wrong waits for a person, and can go out again", async () => {
+    mockAdmin.orders.mockResolvedValue([{ ...paid()!, delivery: "problem", driver: "Dee" }]);
+    const view = await show(<ShopOrdersAdmin />);
+    expect(await view.findByText("Problem")).toBeOnTheScreen();
+    mockAdmin.resolve.mockResolvedValueOnce("That didn't save. Try again.");
+    await fireEvent.press(view.getByTestId("settle-again"));
+    expect(await view.findByText("That didn't save. Try again.")).toBeOnTheScreen();
+    mockAdmin.orders.mockResolvedValue([{ ...paid()!, delivery: "on_the_way", driver: null }]);
+    await fireEvent.press(view.getByTestId("settle-again"));
+    expect(mockAdmin.resolve).toHaveBeenLastCalledWith("ab12cd34-0000-4000-8000-000000000001", true);
+    expect(await view.findByText("Needs a driver")).toBeOnTheScreen();
+    expect(view.queryByTestId("settle")).toBeNull();
   });
   it("isn't offered before the card is charged", async () => {
     mockAdmin.orders.mockResolvedValue([{ ...paid()!, paidCents: 0 }]);

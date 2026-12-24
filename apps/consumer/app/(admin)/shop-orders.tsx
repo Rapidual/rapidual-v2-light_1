@@ -8,11 +8,12 @@ import { Choice, PriceLine } from "@/components/OrderRows";
 import { ShopHeader, money } from "@/components/shop/ShopParts";
 import { useGoBack } from "@/hooks/useGoBack";
 import { showPhone } from "@/lib/driverApplication";
-import { fetchAdminOrders, refundItems, type AdminOrder } from "@/partner/admin";
+import { fetchAdminOrders, refundItems, resolveDelivery, type AdminOrder } from "@/partner/admin";
 import { orderCode } from "@/partner/data";
 import { Done, Problem } from "@/partner/parts";
 
 const STATE: Record<string, string> = { placed: "Stores are checking", confirmed: "Confirmed", canceled: "Canceled", expired: "Canceled" };
+const DELIVERY: Record<string, string> = { waiting: "Needs a driver", on_the_way: "On its way", delivered: "Delivered", problem: "Problem", closed: "Closed" };
 const STORE: Record<string, string> = { waiting: "Hasn't answered", confirmed: "Packed", declined: "Had none of it", missed: "Didn't answer in time" };
 
 /** Admin: every order from local stores, and refunds. */
@@ -40,11 +41,12 @@ function OrderCard({ order: o, onChange }: { order: AdminOrder; onChange: () => 
   const left = o.stores.some((s) => s.items.some((i) => (i.confirmed ?? 0) > i.refunded));
   return (
     <Card className="mb-4" testID={`shop-order-${o.id}`}>
-      <Badge label={STATE[o.state] ?? o.state} tone="navy" />
+      <Badge label={o.delivery === "waiting" && o.driver ? "Assigned" : o.delivery === "on_the_way" && !o.driver ? "Needs a driver" : DELIVERY[o.delivery ?? ""] ?? STATE[o.state] ?? o.state} tone={o.delivery === "problem" ? "danger" : "navy"} />
       <Text variant="title2" className="mt-2">{orderCode(o.id)}</Text>
       <Text variant="body" className="mt-0.5">{[o.customer ?? "Deleted account", o.phone ? showPhone(o.phone.replace(/\D/g, "").slice(-10)) : null].filter(Boolean).join(", ")}</Text>
       {o.address ? <Text variant="body">{o.address}</Text> : null}
-      <Text variant="footnote" className="mt-0.5">{whenLabel(o.placedAt)}</Text>
+      <Text variant="footnote" className="mt-0.5">{[whenLabel(o.placedAt), o.driver ? `Driver: ${o.driver}` : null].filter(Boolean).join(" · ")}</Text>
+      {o.delivery === "problem" ? <Settle id={o.id} onChange={onChange} /> : null}
       {o.stores.map((s) => (
         <View key={s.id} className="mt-4 pt-4 border-t border-line">
           <Text variant="headline">{s.name}</Text>
@@ -62,6 +64,27 @@ function OrderCard({ order: o, onChange }: { order: AdminOrder; onChange: () => 
       {refunding ? <Refund order={o} onCancel={() => setRefunding(false)} onDone={async (cents) => { setSent(cents); setRefunding(false); await onChange(); }} />
         : o.paidCents > 0 && left ? <Button title="Refund something" variant="secondary" size="md" className="mt-3" onPress={() => { setSent(null); setRefunding(true); }} testID="refund-start" /> : null}
     </Card>
+  );
+}
+
+/** A delivery that went wrong waits here until someone decides. */
+function Settle({ id, onChange }: { id: string; onChange: () => Promise<void> }) {
+  const [busy, setBusy] = useState<"again" | "close" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (what: "again" | "close") => {
+    setBusy(what);
+    const problem = await resolveDelivery(id, what === "again");
+    setError(problem);
+    if (!problem) await onChange();
+    setBusy(null);
+  };
+  return (
+    <View className="mt-4" testID="settle">
+      <Text variant="body" className="mb-3">Call the customer. Then send it out again, or refund it below and close it.</Text>
+      <Problem message={error} testID="settle-error" />
+      <Button title="Send it out again" size="md" loading={busy === "again"} disabled={busy === "close"} onPress={() => void run("again")} testID="settle-again" />
+      <Button title="Close it" size="md" variant="secondary" className="mt-2" loading={busy === "close"} disabled={busy === "again"} onPress={() => void run("close")} testID="settle-close" />
+    </View>
   );
 }
 

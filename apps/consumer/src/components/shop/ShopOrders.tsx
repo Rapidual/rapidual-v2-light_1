@@ -8,6 +8,9 @@ import { currentUserId } from "@/lib/live";
 import { money } from "./ShopParts";
 
 const SAYS: Record<ShopOrder["state"], string> = { placing: "Finishing your order", placed: "The stores are checking", confirmed: "Confirmed", canceled: "Canceled", expired: "Canceled" };
+const DELIVERY: Record<NonNullable<ShopOrder["delivery"]>, string> = { waiting: "Confirmed", on_the_way: "On its way", delivered: "Delivered", problem: "There's a problem", closed: "Closed" };
+const says = (o: ShopOrder) => (o.state === "confirmed" && o.delivery ? DELIVERY[o.delivery] : SAYS[o.state]);
+const tabOf = (o: ShopOrder): Tab => (o.state === "canceled" ? "canceled" : o.delivery === "delivered" || o.delivery === "closed" ? "completed" : "in_progress");
 
 type Tab = "in_progress" | "upcoming" | "completed" | "canceled";
 
@@ -24,7 +27,7 @@ export function useShopOrders(tab: Tab): ShopOrder[] {
     })();
     return () => { current = false; };
   }, []));
-  return orders.filter((o) => (o.state === "canceled" ? "canceled" : "in_progress") === tab);
+  return orders.filter((o) => tabOf(o) === tab);
 }
 
 /** Orders from local stores, above the laundry. Nothing shows until there's one. */
@@ -38,7 +41,7 @@ export function ShopOrders({ list }: { list: readonly ShopOrder[] }) {
       <ListGroup className="mb-6" testID="orders-shop">
         {list.map((o) => (
           <ListRow
-            key={o.id} testID={`shop-order-${o.id}`} title={o.stores.map((s) => s.name).join(", ") || "Local stores"} detail={`${SAYS[o.state]} · ${whenLabel(o.createdAt)}`}
+            key={o.id} testID={`shop-order-${o.id}`} title={o.stores.map((s) => s.name).join(", ") || "Local stores"} detail={`${says(o)} · ${whenLabel(o.createdAt)}`}
             value={o.state === "canceled" ? undefined : money(orderTotalCents(o))} trailing={<Ionicons name="chevron-forward" size={18} color={colors.ink3} />} onPress={() => router.push(`/shop/order/${o.id}`)}
           />
         ))}

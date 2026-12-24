@@ -26,6 +26,7 @@ const MESSAGES: Record<string, (name: string) => string> = {
   stores: () => "That's too many stores for one trip.",
   far: () => "These stores are too far apart for one trip.",
   store_closed: (name) => `${name || "A store"} is closed or about to close.`,
+  hours: () => "Ordering is closed for today. Your cart will be here tomorrow.",
   minimum: () => "Your cart is under the smallest order.",
   price: () => "The total changed. Check it and try again.",
   unpaid: () => "Your last order still needs a payment. Settle that first.",

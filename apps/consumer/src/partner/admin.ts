@@ -37,7 +37,7 @@ export const reviewStore = (id: string, status: "live" | "returned" | "paused", 
 // ── Store orders ─────────────────────────────────────────────
 export interface AdminOrderItem { id: string; name: string; priceCents: number; qty: number; confirmed: number | null; refunded: number }
 export interface AdminOrder {
-  id: string; state: string; placedAt: string; customer: string | null; phone: string | null; address: string | null; paidCents: number; refundedCents: number;
+  id: string; state: string; placedAt: string; customer: string | null; phone: string | null; address: string | null; paidCents: number; refundedCents: number; delivery: string | null; driver: string | null;
   stores: { id: string; name: string; state: string; phone: string | null; items: AdminOrderItem[] }[];
 }
 type Row = Record<string, unknown>;
@@ -48,7 +48,7 @@ export function readAdminOrder(r: Row): AdminOrder | null {
   const id = text(r.order_id), placedAt = text(r.placed_at);
   if (!id || !placedAt) return null;
   return {
-    id, placedAt, state: text(r.state) ?? "", customer: text(r.customer), phone: text(r.phone), address: [text(r.line1), text(r.city)].filter(Boolean).join(", ") || null, paidCents: num(r.paid_cents), refundedCents: num(r.refunded_cents),
+    id, placedAt, state: text(r.state) ?? "", customer: text(r.customer), phone: text(r.phone), address: [text(r.line1), text(r.city)].filter(Boolean).join(", ") || null, paidCents: num(r.paid_cents), refundedCents: num(r.refunded_cents), delivery: text(r.delivery), driver: text(r.driver),
     stores: rows(r.stores).map((s) => ({
       id: text(s.id) ?? "", name: text(s.name) ?? "Store", state: text(s.state) ?? "", phone: text(s.phone),
       items: rows(s.items).flatMap((i) => { const iid = text(i.id); return iid ? [{ id: iid, name: text(i.name) ?? "Item", priceCents: num(i.price_cents), qty: num(i.qty), confirmed: typeof i.confirmed_qty === "number" ? i.confirmed_qty : null, refunded: num(i.refunded_qty) }] : []; }),
@@ -71,5 +71,25 @@ export async function refundItems(orderId: string, items: readonly { id: string;
     return { message: error?.hint === "unpaid" ? "Their card hasn't been charged yet. Try again in a minute." : error?.hint === "items" ? "Some of that was already refunded. Go back and check." : "That didn't send. Try again." };
   } catch {
     return { message: "You're offline. That didn't send." };
+  }
+}
+
+/** After a delivery went wrong: send it out again, or close it. */
+export async function resolveDelivery(orderId: string, again: boolean): Promise<string | null> {
+  try {
+    const { error } = await supabase.rpc("resolve_shop_delivery", { p_order: orderId, p_again: again });
+    return error ? (error.hint === "state" ? "This was already settled. Go back and check." : "That didn't save. Try again.") : null;
+  } catch {
+    return "You're offline. That wasn't saved.";
+  }
+}
+export interface Fit { driverId: string; online: boolean; stopsLeft: number; /** Null when we don't know where they are. */ minutes: number | null }
+/** Who's working today, and what this order adds to their route. Best first. */
+export async function fetchFits(orderId: string): Promise<Fit[] | undefined> {
+  try {
+    const { data, error } = await supabase.rpc("suggest_drivers", { p_order: orderId });
+    return error ? undefined : rows(data).flatMap((r) => { const id = text(r.driver_id); return id ? [{ driverId: id, online: r.online === true, stopsLeft: num(r.stops_left), minutes: typeof r.added_minutes === "number" ? r.added_minutes : null }] : []; });
+  } catch {
+    return undefined;
   }
 }

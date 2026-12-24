@@ -10,7 +10,7 @@ export interface MyPartner { id: string; name: string; status: PartnerStatus; no
 export type ProductStatus = "draft" | "live" | "hidden";
 export interface MyProduct { id: string; source: string; externalId: string; name: string; description: string | null; priceCents: number; stock: number | null; imageUrl: string | null; status: ProductStatus; blocked: string | null }
 export interface OrderItem { id: string; name: string; priceCents: number; qty: number; confirmed: number | null }
-export interface StoreOrder { id: string; state: "waiting" | "confirmed" | "declined" | "missed"; orderState: string; confirmBy: string | null; placedAt: string; items: OrderItem[] }
+export interface StoreOrder { id: string; state: "waiting" | "confirmed" | "declined" | "missed"; orderState: string; confirmBy: string | null; placedAt: string; /** When the driver took it. */ pickedUpAt: string | null; items: OrderItem[] }
 
 type Row = Record<string, unknown>;
 const isRow = (v: unknown): v is Row => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -155,7 +155,7 @@ export function readStoreOrder(r: Row): StoreOrder | null {
   const id = text(r.order_id), placedAt = text(r.placed_at);
   if (!id || !placedAt) return null;
   return {
-    id, placedAt, state: one(r.state, ["waiting", "confirmed", "declined", "missed"] as const, "waiting"), orderState: text(r.order_state) ?? "placed", confirmBy: text(r.confirm_by),
+    id, placedAt, state: one(r.state, ["waiting", "confirmed", "declined", "missed"] as const, "waiting"), orderState: text(r.order_state) ?? "placed", confirmBy: text(r.confirm_by), pickedUpAt: text(r.picked_up_at),
     items: rows(r.items).flatMap((i) => { const iid = text(i.id), name = text(i.name), priceCents = num(i.price_cents), qty = num(i.qty); return iid && name && priceCents !== null && qty !== null ? [{ id: iid, name, priceCents, qty, confirmed: num(i.confirmed_qty) }] : []; }),
   };
 }

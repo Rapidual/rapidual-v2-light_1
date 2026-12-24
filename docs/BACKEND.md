@@ -62,8 +62,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0064 | Store orders. A card hold, each store's answer, a charge for what's coming, and refunds. Off, and no ZIP can check out until its sales tax rate is set. |
 | 0065 | The store's side: applying (off), days off, and alerts about orders and reviews. A partner with nobody left on it is paused. |
 | 0066 | What stores have earned after our commission, refunds that say whose fault it was, and weekly payouts through Stripe Connect. Off. |
+| 0067 | Store orders on a driver's route: a stop at each store, then the door, assigned together, with who fits best. Ordering hours. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0067.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0068.
 
 ### Apply mode
 

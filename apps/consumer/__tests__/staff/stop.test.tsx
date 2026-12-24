@@ -106,3 +106,15 @@ describe("one step at a time", () => {
     expect(mockOps.savePhoto).toHaveBeenCalledWith("stop-priya", "file:///bag.jpg");
   });
 });
+
+it("shows a driver the bag code at the store, and says what a miss means there", async () => {
+  reset();
+  Object.assign(stop, { kind: "retail_store_pickup", customerName: "Paper & Bow", orderId: undefined, stopStatus: "enroute", notes: "The bag says F91EC9" });
+  mockOps.world.stops = [{ id: stop.id, orderId: null, kind: "retail_store_pickup"}] as unknown as typeof mockOps.world.stops;
+  const view = await render(<StopDetail />);
+  expect(view.getByTestId("stop-note")).toHaveTextContent("The bag says F91EC9");
+  expect(view.getByText("At the store")).toBeOnTheScreen();
+  expect(view.getByText("Pick up 1 store bag")).toBeOnTheScreen();
+  await fireEvent.press(view.getByText("Problem?"));
+  expect(await view.findByText("The store is closed or doesn't have it")).toBeOnTheScreen();
+});

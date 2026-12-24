@@ -34,9 +34,10 @@ Slices 2 to 5 stay behind a flag until a real partner is approved.
 2. Each store has 30 minutes to say what it has. A store that doesn't answer is left out.
 3. When every store has answered, the shopper is charged for what's coming, never more than the hold. If nothing is, they pay nothing.
 4. Canceling is free until a store has packed something.
-5. An admin can refund items later. The tax comes back with them, and so does delivery when nothing is left.
-
-6. Stores are paid every Monday for the week before: their items, less our commission. The first 60 days are free. A refund comes out of the store's pay only when it was the store's fault.
+5. Paying puts the order on a driver's route: one stop at each store, then the shopper's door. The admin sees who it adds the least driving for and picks. The whole order moves together.
+6. The shopper sees it on its way, then delivered, only when the driver confirms. A miss waits for an admin, who sends it out again or closes it.
+7. An admin can refund items later. The tax comes back with them, and so does delivery when nothing is left.
+8. Stores are paid every Monday for the week before: their items, less our commission. The first 60 days are free. A refund comes out of the store's pay only when it was the store's fault.
 
 A store sees what to pack. It never sees who ordered or where it goes.
 

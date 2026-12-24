@@ -137,6 +137,9 @@ select public.t_as(4);
 select is((public.my_sales() ->> 'owed_cents')::int, -2833, 'it sees what it owes');
 select is((public.my_sales() ->> 'due_cents')::int, 0, 'and no payout below zero');
 
+-- 0067 made stops for the paid orders above.
+update public.shop_orders set delivery = 'closed';
+\ir 0067_rollback_body.sqlinc
 savepoint money;
 \set ON_ERROR_STOP off
 \ir 0066_rollback_body.sqlinc
@@ -149,6 +152,7 @@ delete from private.partner_ledger; delete from private.partner_payouts; delete 
 select hasnt_table('private', 'partner_ledger', 'and works once they''re settled');
 select hasnt_column('public', 'shop_order_stores', 'commission_bps', 'with nothing left behind');
 \ir 0066_apply_body.sqlinc
+\ir 0067_apply_body.sqlinc
 select has_table('private', 'partner_ledger', 'and it applies again');
 select * from finish();
 rollback;

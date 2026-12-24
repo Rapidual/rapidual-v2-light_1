@@ -196,7 +196,7 @@ It runs every morning at 9 (10 in summer). Stripe needs enough in your balance. 
 
 ## Store orders (0064)
 
-Two switches, both off. `marketplace_open` shows stores. `shop.enabled` lets people order. **Leave both off until drivers can be sent to a store.** That isn't built yet.
+Two switches, both off. `marketplace_open` shows stores. `shop.enabled` lets people order. **Leave both off until a store is live and a driver is working.**
 
 1. In the same terminal as step 2 of this runbook:
 
@@ -212,6 +212,17 @@ Two switches, both off. `marketplace_open` shows stores. `shop.enabled` lets peo
    `update public.app_settings set value = jsonb_set(value, '{tax_bps,92660}', '<rate x 100>') where key = 'shop';`
 4. Try it with test keys on your own account first: `update public.app_settings set value = jsonb_set(value, '{testers}', '["<your user id>"]') where key = 'shop';`
 5. The fee, the smallest order, and the time a store has to answer are in the same row: `delivery_cents`, `minimum_cents`, `confirm_minutes`.
+
+### Getting orders delivered (0067)
+
+Apply 0067 after 0066. A paid order lands on the Assign tab as one stop per store and one at the door. Pick a driver on any of them and all of them move.
+
+- **Ordering hours.** Orders are taken 9 AM to 5 PM on pickup days. Change them with
+  `update public.app_settings set value = value || '{"order_from":"09:00","order_until":"17:00"}' where key = 'shop';`
+- **Let the app pick the driver.** Off to start. When it's on, an order goes by itself to the online driver it adds the least driving for, up to 40 minutes. Otherwise it waits for you.
+  `update public.app_settings set value = value || '{"auto_assign":true}' where key = 'shop';`
+- **The minutes are an estimate** from straight-line distance, not live traffic. "Location unknown" means the driver has no stops today and hasn't shared where they are.
+- **When a delivery goes wrong**, it shows as Problem in Store orders. Call the customer, then send it out again, or refund it and close it.
 
 ### Paying stores (0066)
 

@@ -44,7 +44,7 @@ function Orders({ store }: { store: MyStore }) {
         <Card key={o.id} className="mb-3" testID={`past-${o.id}`}>
           <View className="flex-row flex-wrap items-center justify-between" style={{ gap: 8 }}>
             <Text variant="headline">{orderCode(o.id)}</Text>
-            <Badge label={o.orderState === "canceled" ? "Canceled" : SAYS[o.state]} tone="navy" />
+            <Badge label={o.orderState === "canceled" ? "Canceled" : o.pickedUpAt ? "Picked up" : o.state === "confirmed" ? "Ready for the driver" : SAYS[o.state]} tone="navy" />
           </View>
           <Text variant="footnote" className="mt-1">{whenLabel(o.placedAt)}</Text>
           {o.items.map((i) => <Text key={i.id} variant="body" className="mt-1">{o.state === "confirmed" ? (i.confirmed ? `${i.confirmed} × ${i.name}` : `${i.name}, out`) : `${i.qty} × ${i.name}`}</Text>)}

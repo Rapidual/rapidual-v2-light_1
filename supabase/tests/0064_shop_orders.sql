@@ -26,6 +26,8 @@ end $$;
 select public.t_server();
 
 update public.app_settings set value = '[]' where key = 'closed_dates';
+update public.app_settings set value = value || '{"days": [0, 1, 2, 3, 4, 5, 6]}' where key = 'pickup_windows';
+update public.app_settings set value = value || '{"order_from": "00:00", "order_until": "24:00"}' where key = 'shop';
 update public.app_settings set value = 'true' where key = 'marketplace_open';
 insert into public.partners (id, name, contact_name, phone, status) values (public.uid(2), 'Test Partner', 'Tess Owner', '9495550100', 'approved'), (public.uid(5), 'Rival', 'Rae Rival', '9495550101', 'approved');
 insert into public.partner_members (partner_id, user_id) values (public.uid(2), public.uid(2)), (public.uid(5), public.uid(5));
@@ -149,6 +151,7 @@ select public.shop_payment_captured('pi_a', 4100);
 select lives_ok($$ select public.shop_payment_captured('pi_a', 4100) $$, 'hearing it twice is fine');
 update private.shop_payments set leased_until = null;
 select is((select count(*)::int from public.claim_shop_payments()), 0, 'and it''s never charged again');
+update public.shop_orders set delivery = 'delivered';
 select is(public.account_deletion_block_reason(public.uid(1)), null, 'a settled order doesn''t hold up leaving');
 
 -- Refunds: the mug was broken, then the balloons too.

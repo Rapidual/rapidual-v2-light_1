@@ -33,8 +33,8 @@ function headline(stop: ManifestStop, bagCount: number): string {
   if (isLaundryKind(stop.kind)) return `${returning(stop) ? "Return" : "Pick up"} ${bagWord(stop.bagCount ?? bagCount)}`;
   const parcels = stop.parcelCount ?? 1;
   return stop.kind === "retail_store_pickup"
-    ? `Pick up ${parcels} from ${stop.partner ?? stop.customerName}`
-    : `Drop off ${parcels} ${parcels === 1 ? "parcel" : "parcels"}`;
+    ? `Pick up ${parcels} store ${parcels === 1 ? "bag" : "bags"}`
+    : `Drop off ${parcels} store ${parcels === 1 ? "bag" : "bags"}`;
 }
 
 export default function StopDetail() {
@@ -201,6 +201,13 @@ export default function StopDetail() {
           </Card>
         ) : null}
 
+        {!laundry && note ? (
+          <Card className="mt-4" testID="stop-prefs">
+            <Text variant="label">{stop.kind === "retail_store_pickup" ? "At the store" : "Note"}</Text>
+            <Text variant="heading" className="mt-1" testID="stop-note">{note}</Text>
+          </Card>
+        ) : null}
+
         {laundry ? (
           <Card className="mt-4" testID="stop-prefs">
             {note ? (
@@ -256,7 +263,7 @@ export default function StopDetail() {
                 style={{ minHeight: 56 }}
               >
                 <Ionicons name={problem === exception ? "radio-button-on" : "radio-button-off"} size={20} color={problem === exception ? colors.primary : colors.ink3} />
-                <Text className="text-ink ml-3">{STOP_EXCEPTION_LABEL[exception]}</Text>
+                <Text className="text-ink ml-3">{stop.kind === "retail_store_pickup" && exception === "no_show" ? "The store is closed or doesn't have it" : STOP_EXCEPTION_LABEL[exception]}</Text>
               </Pressable>
             ))}
           </View>
