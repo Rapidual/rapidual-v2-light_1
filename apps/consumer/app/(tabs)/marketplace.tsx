@@ -3,13 +3,14 @@ import { View, ScrollView, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Text, Card } from "@rapidual/ui";
+import { Text, Card, useScrollEnd } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 import { RETAIL_PARTNERS, PARTNER_CATEGORIES } from "@/data/retailers";
 import { useCart } from "@/store/cart";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 
 export default function Marketplace() {
+  const scrollEnd = useScrollEnd();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState("All");
@@ -27,7 +28,7 @@ export default function Marketplace() {
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-28" showsVerticalScrollIndicator={false}>
+      <ScrollView className="flex-1 px-5" contentContainerStyle={{ paddingBottom: scrollEnd }} showsVerticalScrollIndicator={false}>
       <View className="flex-row items-center justify-between pt-2">
         <Text variant="title">Marketplace</Text>
         {cartCount > 0 ? (

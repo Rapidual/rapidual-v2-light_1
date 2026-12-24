@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Card, Text } from "@rapidual/ui";
+import { Card, Text, useScrollEnd } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL } from "@rapidual/utils";
 import { BagScanner } from "@/staff/components/BagScanner";
 import { IntakeOrder, intakeStep } from "@/staff/components/IntakeOrder";
@@ -12,6 +12,7 @@ import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 
 export default function WashOrder() {
+  const scrollEnd = useScrollEnd();
   const params = useLocalSearchParams<{ orderId: string }>();
   const orderId = typeof params.orderId === "string" ? params.orderId : "";
   const router = useRouter();
@@ -34,7 +35,7 @@ export default function WashOrder() {
         </Pressable>
         <Text variant="title" className="ml-2">Order</Text>
       </View>
-      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-10 pt-4" keyboardShouldPersistTaps="handled">
+      <ScrollView className="flex-1 px-5" contentContainerStyle={{ paddingTop: 16, paddingBottom: scrollEnd }} keyboardShouldPersistTaps="handled">
         {intakeStep(bags) === "scan" ? <View className="mb-4"><BagScanner onScan={(code) => void onScan(code)} /></View> : null}
         {message ? <Text testID="scan-notice" accessibilityRole="alert" className="text-danger text-sm mb-4">{message}</Text> : null}
         <IntakeOrder orderId={orderId} />

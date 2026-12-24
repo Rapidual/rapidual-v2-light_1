@@ -15,6 +15,7 @@ function stop(over: Partial<ManifestStop> & Pick<ManifestStop, "id" | "kind" | "
     lat: 33.74,
     lng: -117.85,
     status: "upcoming",
+    acceptedAt: "2099-01-01T16:00:00Z",
     ...over,
   };
 }
@@ -37,6 +38,7 @@ const mockManifest: DriverManifest = {
       orderId: "ord-synth",
       parcelCount: 1,
       status: "upcoming",
+      acceptedAt: "2099-01-01T16:00:00Z",
     }),
     stop({
       id: "store",
@@ -50,6 +52,7 @@ const mockManifest: DriverManifest = {
       parcelCount: 1,
       partner: "Synth Retail",
       status: "active",
+      acceptedAt: "2099-01-01T16:00:00Z",
     }),
   ],
 };
@@ -106,7 +109,7 @@ describe("manifest stop order", () => {
     const shown = cards.map((card) => String(card.props.testID).replace("stop-card-", ""));
     expect(shown).toEqual(planned);
     expect(shown.indexOf("store")).toBeLessThan(shown.indexOf("drop"));
-    expect(view.getByText("Synthetic Store · 9 Synthetic Store St")).toBeTruthy();
-    expect(view.getByText("Synthetic Drop · 1 Synthetic Drop St")).toBeTruthy();
+    expect(view.getAllByText("Synthetic Store · 9 Synthetic Store St").length).toBeGreaterThan(0);
+    expect(view.getAllByText("Synthetic Drop · 1 Synthetic Drop St").length).toBeGreaterThan(0);
   });
 });

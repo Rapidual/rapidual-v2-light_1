@@ -1,5 +1,5 @@
-import { StaffAccount } from "@/staff/components/StaffAccount";
+import { AccountScreen } from "@/components/account/AccountScreen";
 
-export default function DriveAccount() {
-  return <StaffAccount mode="driver" />;
+export default function Account() {
+  return <AccountScreen mode="driver" />;
 }

@@ -1,3 +1,4 @@
+import { shortDayLabel } from "@rapidual/shared";
 import { useCallback, useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -82,7 +83,7 @@ export default function Receipt() {
           <Text variant="heading">Wash · Dry · Fold</Text>
           <Text variant="caption" className="mt-0.5">
             Order #{receipt.orderId.slice(-4).toUpperCase()}
-            {receipt.countedAt ? ` · counted ${new Date(receipt.countedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}
+            {receipt.countedAt ? ` · counted ${shortDayLabel(receipt.countedAt)}` : ""}
           </Text>
           <View className="h-px bg-navy-600 my-3" />
           {receipt.amountCents === null ? (

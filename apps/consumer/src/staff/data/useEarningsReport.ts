@@ -3,7 +3,7 @@ import { AccessibilityInfo, AppState } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { loadEarnings } from "@/staff/data/earnings";
 import type { EarningsReport } from "@/staff/lib/earnings";
-import { ocTimeLabel } from "@/staff/lib/ocDate";
+import { clockLabel } from "@rapidual/shared";
 
 export function useEarningsReport(from: string, to: string) {
   const [report, setReport] = useState<EarningsReport | null>(null);
@@ -64,7 +64,7 @@ export function useEarningsReport(from: string, to: string) {
     if (offline && report && fetchedAt && !announced.current) {
       announced.current = true;
       AccessibilityInfo.announceForAccessibility(
-        `You're offline. Showing saved earnings, last updated ${ocTimeLabel(fetchedAt)}.`,
+        `You're offline. Showing saved earnings, last updated ${clockLabel(fetchedAt)}.`,
       );
     }
     if (!offline) announced.current = false;

@@ -1,3 +1,4 @@
+import { dayLabel } from "@rapidual/shared";
 import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
 
 export interface RetailActivitySource {
@@ -57,7 +58,7 @@ export function retailActivityItem(row: RetailActivitySource): ActivityItem {
     kind: "retail",
     title: row.storeName ?? "Marketplace order",
     subtitle: `${count} · ${detail}`,
-    date: new Date(parseServerTimestamp(row.createdAt)).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }),
+    date: dayLabel(new Date(parseServerTimestamp(row.createdAt))),
     amount: row.status === "canceled" ? 0 : row.subtotalCents / 100,
     status,
     icon: "basket",

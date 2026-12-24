@@ -134,6 +134,8 @@ export interface StopRow {
   exceptionNote?: string | null;
   scannedTags: string[];
   routeId?: string;
+  /** "2–6 PM", for a laundry pickup the customer booked. */
+  windowLabel?: string;
   windowStart?: string;
   windowEnd?: string;
   preferences?: LaundryPreferences;

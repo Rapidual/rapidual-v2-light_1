@@ -3,7 +3,7 @@ import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Card, Text } from "@rapidual/ui";
+import { Card, Text, useScrollEnd } from "@rapidual/ui";
 import type { BagRow } from "@rapidual/utils";
 import { BagScanner } from "@/staff/components/BagScanner";
 import { IntakeOrder, intakeStep, orderTag, type IntakeStep } from "@/staff/components/IntakeOrder";
@@ -34,6 +34,7 @@ export function ordersInPlant(bags: readonly BagRow[]): { orderId: string; bags:
 
 /** Scan first. Each scan checks the bag in and brings its order to the top. */
 export default function Intake() {
+  const scrollEnd = useScrollEnd();
   const router = useRouter();
   const hydrate = useOps((s) => s.hydrate);
   const error = useOps((s) => s.error);
@@ -67,7 +68,7 @@ export default function Intake() {
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <ScrollView
         className="flex-1"
-        contentContainerClassName="px-5 pb-8"
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.ink} />}
       >

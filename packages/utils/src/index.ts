@@ -12,12 +12,6 @@ export type { SustainabilityInput } from "./sustainability";
 export const currency = (usd: number): string =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(usd);
 
-export const shortDate = (iso: string): string =>
-  new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-
-export const timeOfDay = (iso: string): string =>
-  new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-
 const STAGE_LABELS: Record<OrderStage, string> = {
   scheduled: "Scheduled",
   driver_enroute_pickup: "Driver en route",

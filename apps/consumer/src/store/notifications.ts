@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { clockLabel, dayLabel } from "@rapidual/shared";
 import { fetchInbox, markInboxRead } from "@/data/repo";
 
 export interface Notif {
@@ -13,8 +14,8 @@ export interface Notif {
 const timeago = (iso: string) => {
   const d = new Date(iso), now = Date.now(), mins = Math.round((now - d.getTime()) / 60000);
   if (mins < 60) return `${Math.max(1, mins)}m ago`;
-  if (mins < 60 * 24) return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  return d.toLocaleDateString(undefined, { weekday: "short" });
+  if (mins < 60 * 24) return clockLabel(d);
+  return dayLabel(d);
 };
 
 interface NotifState {

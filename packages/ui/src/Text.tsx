@@ -1,5 +1,5 @@
-import { Text as RNText, type TextProps, type TextStyle } from "react-native";
-import { typeScale } from "./theme/tokens";
+import { StyleSheet, Text as RNText, type TextProps, type TextStyle } from "react-native";
+import { maxGrowth, typeScale } from "./theme/tokens";
 
 type Variant =
   | "display"
@@ -36,6 +36,24 @@ const STYLE: Record<Variant, TextStyle> = {
   eta: { ...typeScale.eta, fontVariant: ["tabular-nums"] },
 };
 
+const GROWTH: Record<Variant, number> = {
+  display: maxGrowth.display,
+  title: maxGrowth.title1,
+  title1: maxGrowth.title1,
+  title2: maxGrowth.title2,
+  heading: maxGrowth.headline,
+  headline: maxGrowth.headline,
+  body: maxGrowth.body,
+  callout: maxGrowth.callout,
+  subhead: maxGrowth.subhead,
+  label: maxGrowth.subhead,
+  footnote: maxGrowth.footnote,
+  caption: maxGrowth.caption,
+  eyebrow: maxGrowth.caption,
+  metric: maxGrowth.metric,
+  eta: maxGrowth.eta,
+};
+
 const COLOR: Record<Variant, string> = {
   display: "text-ink",
   title: "text-ink",
@@ -58,14 +76,17 @@ export function Text({
   variant = "body",
   className = "",
   style,
+  maxFontSizeMultiplier = GROWTH[variant],
   ...rest
 }: TextProps & { variant?: Variant }) {
   // Both classes set a color, and the stylesheet order would pick ink over danger.
-  const color = /(^|\s)text-danger(\s|$)/.test(className) ? "" : COLOR[variant];
+  // A color passed as a style has the same problem on web.
+  const color = /(^|\s)text-danger(\s|$)/.test(className) || StyleSheet.flatten(style)?.color ? "" : COLOR[variant];
   return (
     <RNText
       className={`${color} ${variant === "eyebrow" ? "uppercase" : ""} ${className}`}
       style={[STYLE[variant], style]}
+      maxFontSizeMultiplier={maxFontSizeMultiplier ?? GROWTH[variant]}
       {...rest}
     />
   );

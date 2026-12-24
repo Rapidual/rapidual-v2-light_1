@@ -7,7 +7,7 @@ import type { ManifestMapProps } from "./types";
 
 const W = 360;
 
-export function FallbackManifestMap({ stops, driver, height = 220 }: ManifestMapProps) {
+export function FallbackManifestMap({ stops, driver, height = 220, fill = false }: ManifestMapProps) {
   const located = stops.filter(hasCoords);
   const unlocated = stops.filter((s) => !hasCoords(s));
   const driverPin = usableFix(driver) ? driver : null;
@@ -16,6 +16,14 @@ export function FallbackManifestMap({ stops, driver, height = 220 }: ManifestMap
   const d = located.map((s, i) => `${i === 0 ? "M" : "L"}${project(s).x},${project(s).y}`).join(" ");
   const dr = driverPin ? project(driverPin) : null;
   const activeIdx = located.findIndex((s) => s.status === "active");
+
+  if (fill) {
+    return (
+      <View className="flex-1 items-center px-6 bg-bg" testID="map-unavailable">
+        <Text variant="footnote" className="text-center" style={{ marginTop: "70%" }}>The map isn't available on this device.</Text>
+      </View>
+    );
+  }
 
   return (
     <View className="rounded-2xl overflow-hidden border border-navy-600/60" style={{ height: H }}>

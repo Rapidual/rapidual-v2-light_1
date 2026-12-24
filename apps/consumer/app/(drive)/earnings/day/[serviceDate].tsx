@@ -2,15 +2,16 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FlashList } from "@shopify/flash-list";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text } from "@rapidual/ui";
+import { typeScale, Text, useScrollEnd } from "@rapidual/ui";
 import { useEarningsReport } from "@/staff/data/useEarningsReport";
 import { EarningsHeader, EarningsSkeleton, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, PendingStrip, StopRow, TipRow } from "@/staff/components/earnings/Chrome";
 import { heroAccessibilityLabel, tipsInReport } from "@/staff/lib/earnings";
-import { formatWeekdayDate } from "@/staff/lib/earningsWeek";
+import { dayLabel } from "@rapidual/shared";
 import { ocToday } from "@/staff/lib/ocDate";
 import { earn } from "@/staff/theme/earnings";
 
 export default function RouteDayDetail() {
+  const scrollEnd = useScrollEnd();
   const { serviceDate = "" } = useLocalSearchParams<{ serviceDate: string }>();
   const router = useRouter();
   const state = useEarningsReport(serviceDate, serviceDate);
@@ -23,7 +24,7 @@ export default function RouteDayDetail() {
 
   return (
     <SafeAreaView testID="earnings-day-detail" style={styles.screen} edges={["top"]}>
-      <EarningsHeader title={serviceDate ? formatWeekdayDate(serviceDate) : "Route day"} onBack={() => router.back()} />
+      <EarningsHeader title={serviceDate ? dayLabel(serviceDate) : "Route day"} onBack={() => router.back()} />
       {state.offline && state.report ? <OfflineBanner fetchedAt={state.fetchedAt} /> : null}
       {state.skeleton && !state.report ? (
         <View style={styles.pad}><EarningsSkeleton /></View>
@@ -36,7 +37,7 @@ export default function RouteDayDetail() {
           keyExtractor={(item) => item.stopId}
           renderItem={({ item }) => <StopRow stop={item} />}
           refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={() => void state.reload()} tintColor={earn.ink} />}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: scrollEnd }]}
           ListHeaderComponent={
             <View>
               <Text style={styles.kicker}>{subtitle}</Text>
@@ -45,7 +46,7 @@ export default function RouteDayDetail() {
                 eyebrow="TIPS CHARGED THIS ROUTE DAY"
                 cents={charged}
                 muted={charged === 0}
-                subhead={`${day?.stopsCompleted ?? 0} stops completed · ${serviceDate ? formatWeekdayDate(serviceDate) : ""}`}
+                subhead={`${day?.stopsCompleted ?? 0} stops completed · ${serviceDate ? dayLabel(serviceDate) : ""}`}
                 label={heroAccessibilityLabel("Tips charged this route day", charged, day?.tipsChargedCount ?? 0)}
               />
               <PendingStrip cents={day?.tipsPendingCents ?? 0} count={day?.tipsPendingCount ?? 0} />
@@ -71,9 +72,9 @@ export default function RouteDayDetail() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: earn.bg },
   pad: { flex: 1, paddingHorizontal: 20 },
-  list: { paddingHorizontal: 20, paddingBottom: 24 },
-  kicker: { color: earn.ink3, fontSize: 13, marginBottom: 8 },
-  section: { color: earn.ink3, fontSize: 12, fontWeight: "700", letterSpacing: 0.6, marginBottom: 8, marginTop: 8 },
+  list: { paddingHorizontal: 20 },
+  kicker: { color: earn.ink3, ...typeScale.footnote, marginBottom: 8 },
+  section: { color: earn.ink3, ...typeScale.caption, fontWeight: "700", letterSpacing: 0.6, marginBottom: 8, marginTop: 8 },
   sectionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-  sectionMeta: { color: earn.ink3, fontSize: 12 },
+  sectionMeta: { color: earn.ink3, ...typeScale.caption },
 });

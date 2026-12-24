@@ -6,7 +6,7 @@ function Harness({ suggested, onOrder }: { suggested?: number; onOrder?: () => v
   const [bags, setBags] = useState(1);
   return (
     <>
-      <QuickOrderCard bags={bags} onBagsChange={setBags} suggestedBags={suggested} onOrder={onOrder ?? (() => {})} />
+      <QuickOrderCard bags={bags} onBagsChange={setBags} suggestedBags={suggested} />
       <OrderNowBar bags={bags} onOrder={onOrder ?? (() => {})} />
     </>
   );
@@ -18,7 +18,7 @@ describe("Quick bag ordering (original web app flow)", () => {
     expect(view.getByText("How many bags?")).toBeOnTheScreen();
     expect(view.getByText("bag")).toBeOnTheScreen();
     // card estimate and sticky bar both show $7.00
-    expect(view.getAllByText("$7.00").length).toBe(2);
+    expect(view.getAllByText(/\$7\.00/).length).toBe(2);
   });
 
   it("plus and minus change the count and the estimate stays on the v2 ladder", async () => {
@@ -26,32 +26,31 @@ describe("Quick bag ordering (original web app flow)", () => {
     await fireEvent.press(view.getByLabelText("Add a bag"));
     await fireEvent.press(view.getByLabelText("Add a bag"));
     expect(view.getByText("bags")).toBeOnTheScreen();
-    expect(view.getAllByText("$18.00").length).toBe(2); // 3 × $6.00
+    expect(view.getAllByText(/\$18\.00/).length).toBe(2); // 3 × $6.00
     await fireEvent.press(view.getByLabelText("Remove a bag"));
-    expect(view.getAllByText("$13.00").length).toBe(2); // 2 × $6.50
+    expect(view.getAllByText(/\$13\.00/).length).toBe(2); // 2 × $6.50
   });
 
   it("never goes below one bag", async () => {
     const view = await render(<Harness />);
     await fireEvent.press(view.getByLabelText("Remove a bag"));
-    expect(view.getAllByText("$7.00").length).toBe(2);
+    expect(view.getAllByText(/\$7\.00/).length).toBe(2);
   });
 
   it("offers the usual bag count from history and applies it", async () => {
     const view = await render(<Harness suggested={3} />);
     await fireEvent.press(view.getByText("Set 3 bags"));
-    expect(view.getAllByText("$18.00").length).toBe(2);
+    expect(view.getAllByText(/\$18\.00/).length).toBe(2);
     expect(view.queryByText("Set 3 bags")).toBeNull();
   });
 
-  it("Order Now fires from the card and from the sticky bar", async () => {
+  it("has one way to order, with the bags and the price on it", async () => {
     const onOrder = jest.fn();
     const view = await render(<Harness onOrder={onOrder} />);
-    const buttons = view.getAllByText("Order Now");
-    expect(buttons.length).toBe(2);
-    await fireEvent.press(buttons[0]!);
-    await fireEvent.press(buttons[1]!);
-    expect(onOrder).toHaveBeenCalledTimes(2);
+    expect(view.getAllByText(/order now/i).length).toBe(1);
+    expect(view.getByText("1 bag · $7.00")).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("order-now"));
+    expect(onOrder).toHaveBeenCalledTimes(1);
   });
 });
 

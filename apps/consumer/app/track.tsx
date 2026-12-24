@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { EtaText, Text, Card, Badge } from "@rapidual/ui";
+import { EtaText, Text, Card, Badge, useScrollEnd } from "@rapidual/ui";
 import type { DriverLocationPayload } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, stageLabel } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
@@ -64,6 +64,7 @@ export default function Track() {
 }
 
 function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: DriverLocationPayload | null; refresh: () => Promise<void> }) {
+  const scrollEnd = useScrollEnd();
   const router = useRouter();
   const bags = useBagTags(order.id);
   const [photo, setPhoto] = useState<"idle" | "saving" | "failed">("idle");
@@ -90,7 +91,7 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
+      <ScrollView className="flex-1 px-5" contentContainerStyle={{ paddingBottom: scrollEnd }} showsVerticalScrollIndicator={false}>
         <Header title={stageLabel(order.stage)} caption={`Order #${order.id.slice(-4).toUpperCase()}`} bags={order.bagCount} />
         <ChargeAttention
           className="pb-4"

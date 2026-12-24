@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { View, Pressable, ScrollView, useWindowDimensions } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import { Text, Card, space } from "@rapidual/ui";
@@ -45,8 +45,6 @@ const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Hre
 const DAYL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const GUTTER = space[5];
 const SECTION = space[6];
-const TAB_BAR = space[14] + space[8];
-const ORDER_BAR = space[2] + space[3] + space[10] + space[3] + space[3];
 const CHIP = space[14] + space[8];
 
 function liveSuggestions(items: Suggestion[], historyLive: boolean, activityLive: boolean): Suggestion[] {
@@ -156,7 +154,6 @@ export default function Home() {
   };
 
   const pilotPartners = RETAIL_PARTNERS.filter((p) => p.available);
-  const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const promoWidth = screenWidth - GUTTER * 2 - space[8];
   const suggestionsForHome = liveSuggestions(suggestions, historyLive, activityLive);
@@ -166,7 +163,7 @@ export default function Home() {
       <ScrollView
         className="flex-1"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: ORDER_BAR + TAB_BAR + insets.bottom }}
+        contentContainerStyle={{ paddingBottom: space[8] }}
       >
         {/* ── Deliver-to pill + bell (the Uber Eats header) ── */}
         <View className="flex-row items-center justify-between" style={{ paddingHorizontal: GUTTER, paddingTop: space[2], paddingBottom: space[3] }}>
@@ -175,10 +172,11 @@ export default function Home() {
             accessibilityRole="button"
             accessibilityLabel={addressA11y}
             testID="home-address"
-            className="flex-row items-center active:opacity-70"
+            className="flex-1 flex-row flex-wrap items-center active:opacity-70"
+            style={{ minHeight: 44, marginRight: space[2] }}
           >
-            <Text variant="caption" style={{ marginRight: space[1] }}>Pickup at</Text>
-            {addressLabel ? <Text variant="headline">{addressLabel}</Text> : null}
+            <Text variant="footnote" style={{ marginRight: space[1] }}>Pickup at</Text>
+            {addressLabel ? <Text variant="headline" style={{ flexShrink: 1 }}>{addressLabel}</Text> : null}
             <Ionicons name="chevron-down" size={16} color={colors.ink} style={{ marginLeft: space[1] }} />
           </Pressable>
           <Pressable
@@ -202,12 +200,12 @@ export default function Home() {
         <Pressable
           onPress={() => router.push("/marketplace")}
           accessibilityRole="button"
-          accessibilityLabel="Search Target, Home Depot, laundry"
+          accessibilityLabel="Search stores and laundry"
           className="flex-row items-center rounded-full bg-navy-600 active:opacity-80"
           style={{ marginHorizontal: GUTTER, marginBottom: space[4], paddingHorizontal: space[4], paddingVertical: space[3] }}
         >
           <Ionicons name="search" size={18} color={colors.inkMuted} />
-          <Text variant="body" style={{ marginLeft: space[2] }}>Search Target, Home Depot, laundry…</Text>
+          <Text variant="body" numberOfLines={1} style={{ marginLeft: space[2], flex: 1 }}>Search stores and laundry</Text>
         </Pressable>
 
         {/* ── Service chips ── */}
@@ -261,7 +259,6 @@ export default function Home() {
             bags={bags}
             onBagsChange={setBags}
             suggestedBags={pred?.typicalBags ?? null}
-            onOrder={orderNow}
           />
         </View>
 

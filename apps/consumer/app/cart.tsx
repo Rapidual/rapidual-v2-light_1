@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { View, ScrollView, Pressable, AccessibilityInfo } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, Card, Button } from "@rapidual/ui";
+import { Text, Card, Button, useBarEnd } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
@@ -15,6 +15,7 @@ import { presentCartPayment, type CartChargeLine } from "@/lib/payments";
 import { useActivity } from "@/store/activity";
 
 export default function Cart() {
+  const barEnd = useBarEnd();
   const router = useRouter();
   const items = useCart((s) => s.items);
   const add = useCart((s) => s.add);
@@ -146,7 +147,7 @@ export default function Cart() {
         </View>
       ) : (
         <>
-          <ScrollView className="flex-1 px-5" contentContainerClassName="pb-40" showsVerticalScrollIndicator={false}>
+          <ScrollView className="flex-1 px-5" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
             {Object.entries(groups).map(([retailerId, lines]) => (
               <View key={retailerId} className="mt-4">
                 <Text variant="label" className="mb-2">{retailerName(retailerId) ?? "Store"}</Text>
@@ -175,7 +176,7 @@ export default function Cart() {
 
           </ScrollView>
 
-          <View className="absolute left-0 right-0 bottom-0 px-5 pb-7 pt-3 bg-navy-900 border-t border-navy-700">
+          <View className="px-5 pt-3 bg-navy-900 border-t border-navy-700" style={{ paddingBottom: barEnd }}>
             <View className="flex-row flex-wrap items-baseline justify-between mb-3" style={{ gap: 4 }}>
               <Text variant="heading">Subtotal</Text>
               <Text variant="heading">{currency(subtotalCents / 100)}</Text>

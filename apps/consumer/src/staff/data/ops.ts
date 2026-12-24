@@ -2,10 +2,10 @@
  * Live dispatch reads. Returns offline when Supabase isn't configured or nobody
  * is signed in. A signed-in user only receives the stops RLS allows.
  */
-import type { BagCustody, LaundryPreferences, StopException, StopKind } from "@rapidual/shared";
+import { addDays, pickupWindowAt, type BagCustody, type LaundryPreferences, type StopException, type StopKind } from "@rapidual/shared";
 import type { BagRow, RouteStopStatus, StopRow } from "@rapidual/utils";
 import { env } from "@/lib/env";
-import { ocToday, addDays } from "@/staff/lib/ocDate";
+import { ocToday } from "@/staff/lib/ocDate";
 import { onlineDriverIds } from "@/staff/data/shifts";
 import { supabase } from "@/lib/supabase";
 
@@ -54,17 +54,18 @@ interface StopRecord {
   exception_note: string | null;
 }
 
+interface BookedOrder { preferences: LaundryPreferences | null; scheduled_for: string | null }
+
 /**
- * Wash preferences by order id. Staff cannot read `orders`, because a row there
+ * Wash preferences and the pickup time by order id. Staff cannot read `orders`, because a row there
  * carries payment columns, so this asks staff_orders() (0046) for the safe ones.
- * A failure leaves the preferences off the stop. It must not hide the route.
+ * A failure leaves both off the stop. It must not hide the route.
  */
-async function preferencesFor(orderIds: string[]): Promise<Map<string, LaundryPreferences>> {
+async function bookedOrders(orderIds: string[]): Promise<Map<string, BookedOrder>> {
   if (orderIds.length === 0) return new Map();
   const { data, error } = await supabase.rpc("staff_orders", { p_orders: orderIds });
   if (error || !Array.isArray(data)) return new Map();
-  return new Map((data as { id: string; preferences: LaundryPreferences | null }[])
-    .flatMap((o) => (o.preferences ? [[o.id, o.preferences] as const] : [])));
+  return new Map((data as (BookedOrder & { id: string })[]).map((o) => [o.id, o]));
 }
 
 /** The fake 0005 point stays in the row. Callers must not route to it. */
@@ -132,7 +133,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
     }
 
     const rows = (stopsRes.data ?? []) as StopRecord[];
-    const preferences = await preferencesFor([...new Set(rows.flatMap((row) => (row.order_id ? [row.order_id] : [])))]);
+    const booked = await bookedOrders([...new Set(rows.flatMap((row) => (row.order_id ? [row.order_id] : [])))]);
 
     const stops: StopRow[] = rows.map((row) => ({
       id: row.id,
@@ -157,7 +158,8 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       exception: row.exception,
       exceptionNote: row.exception_note,
       scannedTags: tags.get(row.id) ?? [],
-      preferences: row.order_id ? preferences.get(row.order_id) : undefined,
+      preferences: (row.order_id ? booked.get(row.order_id)?.preferences : null) ?? undefined,
+      windowLabel: row.kind === "laundry_pickup" && row.order_id ? pickupWindowAt(booked.get(row.order_id)?.scheduled_for ?? "")?.label : undefined,
     }));
 
     const bags: BagRow[] = (bagsRes.data ?? []).map((row) => ({

@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Text } from "@rapidual/ui";
+import { radius, typeScale, Text } from "@rapidual/ui";
 import { useShift } from "@/staff/store/shift";
 import { formatUsd } from "@/staff/lib/money";
-import { ocTimeLabel } from "@/staff/lib/ocDate";
+import { clockLabel } from "@rapidual/shared";
 import {
   FAILED_TIP_DETAIL,
   pendingAccessibilityLabel,
@@ -32,12 +32,12 @@ export function EarningsHeader({ title = "Earnings", onBack }: { title?: string;
             <Ionicons name="chevron-back" size={26} color={earn.ink} />
           </Pressable>
         ) : null}
-        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+        <Text variant="title" accessibilityRole="header" style={styles.title}>{title}</Text>
       </View>
       {onBack ? null : online == null ? <View style={styles.pill} /> : (
         <View testID="earnings-online" accessibilityLabel={online ? "Online" : "Offline"} style={styles.pill}>
           <View style={[styles.dot, { backgroundColor: online ? earn.accent : earn.ink3 }]} />
-          <Text style={styles.pillText}>{online ? "ONLINE" : "OFFLINE"}</Text>
+          <Text variant="footnote" style={styles.pillText}>{online ? "ONLINE" : "OFFLINE"}</Text>
         </View>
       )}
     </View>
@@ -89,7 +89,7 @@ export function HeroCard({
 }) {
   return (
     <View testID={testID} accessible accessibilityLabel={label} style={styles.card}>
-      <Text style={styles.eyebrow}>{eyebrow}</Text>
+      <Text variant="eyebrow" style={styles.eyebrow}>{eyebrow}</Text>
       <Text testID={`${testID}-amount`} style={[styles.hero, muted && { color: earn.ink2 }]} maxFontSizeMultiplier={2}>
         {formatUsd(cents)}
       </Text>
@@ -126,7 +126,7 @@ export function BasePayRow() {
 }
 
 export function OfflineBanner({ fetchedAt }: { fetchedAt: string | null }) {
-  const time = fetchedAt ? ocTimeLabel(fetchedAt) : "";
+  const time = fetchedAt ? clockLabel(fetchedAt) : "";
   return (
     <View testID="earnings-offline" accessibilityRole="alert" accessibilityLabel={`You're offline. Showing saved earnings, last updated ${time}.`} style={styles.offline}>
       <Ionicons name="cloud-offline-outline" size={18} color={earn.accent} importantForAccessibility="no" accessibilityElementsHidden />
@@ -185,7 +185,7 @@ export function EarningsSkeleton() {
 export function TipRow({ tip }: { tip: EarningTip }) {
   const failed = tip.status === "not_charged";
   const pending = tip.status === "pending";
-  const time = tip.chargedAt ? ocTimeLabel(tip.chargedAt) : "";
+  const time = tip.chargedAt ? clockLabel(tip.chargedAt) : "";
   const title = tip.city ? `Tip · ${tip.city}` : "Tip";
   return (
     <View testID={`tip-row-${tip.orderId}`} accessible accessibilityLabel={tipAccessibilityLabel(tip)} style={styles.row}>
@@ -248,59 +248,59 @@ export function tipsPerStopLabel(chargedCents: number, stops: number): string | 
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
-  headerSide: { flexDirection: "row", alignItems: "center", flex: 1 },
+  header: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
+  headerSide: { flexDirection: "row", alignItems: "center", flexGrow: 1 },
   back: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: 4 },
-  title: { color: earn.ink, fontSize: 28, fontWeight: "700" },
+  title: { color: earn.ink, ...typeScale.title1, fontWeight: "700" },
   pill: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: earn.surface, flexDirection: "row", alignItems: "center" },
   dot: { width: 10, height: 10, borderRadius: 5, marginRight: 8 },
-  pillText: { color: earn.ink, fontSize: 13, fontWeight: "700", letterSpacing: 0.4 },
-  period: { flexDirection: "row", flexWrap: "wrap", backgroundColor: earn.surface, borderRadius: 16, padding: 4, marginHorizontal: 20, marginBottom: 12, minHeight: 56 },
-  segment: { flexGrow: 1, minHeight: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  pillText: { color: earn.ink, ...typeScale.footnote, fontWeight: "700", letterSpacing: 0.4 },
+  period: { flexDirection: "row", flexWrap: "wrap", backgroundColor: earn.surface, borderRadius: radius.card, padding: 4, marginHorizontal: 20, marginBottom: 12, minHeight: 56 },
+  segment: { flexGrow: 1, minHeight: 48, borderRadius: radius.chip, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
   segmentOn: { backgroundColor: earn.primary },
-  segmentText: { color: earn.ink2, fontSize: 14, fontWeight: "600" },
+  segmentText: { color: earn.ink2, ...typeScale.subhead, fontWeight: "600" },
   segmentTextOn: { color: earn.onPrimary },
-  card: { backgroundColor: earn.surface, borderRadius: 24, padding: 18, marginBottom: 12 },
-  eyebrow: { color: earn.ink3, fontSize: 12, fontWeight: "700", letterSpacing: 0.6 },
-  hero: { color: earn.ink, fontSize: 48, lineHeight: 56, fontWeight: "700", marginTop: 4, ...tabular },
-  subhead: { color: earn.ink2, fontSize: 15, marginTop: 4 },
-  pending: { flexDirection: "row", borderWidth: 1.5, borderStyle: "dashed", borderColor: earn.accent, backgroundColor: "rgba(255,198,30,0.08)", borderRadius: 18, padding: 14, marginBottom: 12 },
+  card: { backgroundColor: earn.surface, borderRadius: radius.hero, padding: 18, marginBottom: 12 },
+  eyebrow: { color: earn.ink3, ...typeScale.caption, fontWeight: "700", letterSpacing: 0.6 },
+  hero: { color: earn.ink, ...typeScale.metric, fontWeight: "700", marginTop: 4, ...tabular },
+  subhead: { color: earn.ink2, ...typeScale.subhead, marginTop: 4 },
+  pending: { flexDirection: "row", borderWidth: 1.5, borderStyle: "dashed", borderColor: earn.accent, backgroundColor: "rgba(255,198,30,0.08)", borderRadius: radius.card, padding: 14, marginBottom: 12 },
   pendingCopy: { flex: 1, marginLeft: 10 },
-  pendingTitle: { color: earn.accent, fontSize: 16, fontWeight: "700" },
-  pendingBody: { color: earn.ink2, fontSize: 13, marginTop: 2 },
-  base: { flexDirection: "row", alignItems: "center", backgroundColor: earn.surface, borderRadius: 18, padding: 14, minHeight: 76, marginBottom: 12 },
-  infoTile: { width: 40, height: 40, borderRadius: 12, backgroundColor: earn.surface2, alignItems: "center", justifyContent: "center" },
+  pendingTitle: { color: earn.accent, ...typeScale.headline, fontWeight: "700" },
+  pendingBody: { color: earn.ink2, ...typeScale.footnote, marginTop: 2 },
+  base: { flexDirection: "row", alignItems: "center", backgroundColor: earn.surface, borderRadius: radius.card, padding: 14, minHeight: 76, marginBottom: 12 },
+  infoTile: { width: 40, height: 40, borderRadius: radius.chip, backgroundColor: earn.surface2, alignItems: "center", justifyContent: "center" },
   baseCopy: { flex: 1, marginLeft: 12 },
-  baseTitle: { color: earn.ink, fontSize: 18, fontWeight: "600" },
-  baseSub: { color: earn.ink2, fontSize: 13, marginTop: 2 },
-  offline: { flexDirection: "row", borderWidth: 1.5, borderColor: earn.accent, borderRadius: 16, padding: 12, marginHorizontal: 20, marginBottom: 12 },
-  empty: { backgroundColor: earn.surface, borderRadius: 18, padding: 24, alignItems: "center" },
-  emptyTitle: { color: earn.ink, fontSize: 18, fontWeight: "700", marginTop: 8 },
-  emptyBody: { color: earn.ink2, fontSize: 15, textAlign: "center", marginTop: 6 },
-  errorCard: { backgroundColor: earn.surface, borderRadius: 18, padding: 20, alignItems: "center", marginBottom: 12 },
-  errorTitle: { color: earn.ink, fontSize: 20, fontWeight: "700", textAlign: "center", marginTop: 8 },
-  errorBody: { color: earn.ink2, fontSize: 15, textAlign: "center", marginTop: 6 },
-  retry: { marginTop: 16, minHeight: 56, borderRadius: 16, backgroundColor: earn.primary, alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  retryText: { color: earn.onPrimary, fontSize: 16, fontWeight: "700" },
-  block: { backgroundColor: earn.surface, borderRadius: 18, marginBottom: 12 },
+  baseTitle: { color: earn.ink, ...typeScale.headline, fontWeight: "600" },
+  baseSub: { color: earn.ink2, ...typeScale.footnote, marginTop: 2 },
+  offline: { flexDirection: "row", borderWidth: 1.5, borderColor: earn.accent, borderRadius: radius.card, padding: 12, marginHorizontal: 20, marginBottom: 12 },
+  empty: { backgroundColor: earn.surface, borderRadius: radius.card, padding: 24, alignItems: "center" },
+  emptyTitle: { color: earn.ink, ...typeScale.headline, fontWeight: "700", marginTop: 8 },
+  emptyBody: { color: earn.ink2, ...typeScale.subhead, textAlign: "center", marginTop: 6 },
+  errorCard: { backgroundColor: earn.surface, borderRadius: radius.card, padding: 20, alignItems: "center", marginBottom: 12 },
+  errorTitle: { color: earn.ink, ...typeScale.title2, fontWeight: "700", textAlign: "center", marginTop: 8 },
+  errorBody: { color: earn.ink2, ...typeScale.subhead, textAlign: "center", marginTop: 6 },
+  retry: { marginTop: 16, minHeight: 56, borderRadius: radius.card, backgroundColor: earn.primary, alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  retryText: { color: earn.onPrimary, ...typeScale.headline, fontWeight: "700" },
+  block: { backgroundColor: earn.surface, borderRadius: radius.card, marginBottom: 12 },
   blockHero: { height: 120 },
   blockBase: { height: 76 },
   blockList: { height: 180 },
   pulse: { opacity: 0.72 },
   row: { minHeight: 72, flexDirection: "row", alignItems: "center", paddingVertical: 10 },
   coin: { width: 40, height: 40, borderRadius: 20, backgroundColor: earn.surface2, alignItems: "center", justifyContent: "center" },
-  seq: { width: 36, height: 36, borderRadius: 10, backgroundColor: earn.surface2, alignItems: "center", justifyContent: "center" },
+  seq: { width: 36, height: 36, borderRadius: radius.chip, backgroundColor: earn.surface2, alignItems: "center", justifyContent: "center" },
   seqText: { color: earn.primary, fontWeight: "700" },
   rowCopy: { flex: 1, marginLeft: 12 },
-  rowTitle: { color: earn.ink, fontSize: 17, fontWeight: "600" },
-  rowMeta: { color: earn.ink2, fontSize: 13, marginTop: 2 },
-  failedDetail: { color: earn.ink3, fontSize: 13, marginTop: 2 },
-  notCharged: { color: earn.ink3, fontSize: 15, fontWeight: "600" },
-  noTip: { color: earn.ink3, fontSize: 15 },
+  rowTitle: { color: earn.ink, ...typeScale.headline, fontWeight: "600" },
+  rowMeta: { color: earn.ink2, ...typeScale.footnote, marginTop: 2 },
+  failedDetail: { color: earn.ink3, ...typeScale.footnote, marginTop: 2 },
+  notCharged: { color: earn.ink3, ...typeScale.subhead, fontWeight: "600" },
+  noTip: { color: earn.ink3, ...typeScale.subhead },
   amountCol: { alignItems: "flex-end" },
-  amount: { color: earn.ink, fontSize: 19, fontWeight: "600", ...tabular },
-  chip: { flexDirection: "row", alignItems: "center", marginTop: 4, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2, gap: 3 },
+  amount: { color: earn.ink, ...typeScale.headline, fontWeight: "600", ...tabular },
+  chip: { flexDirection: "row", alignItems: "center", marginTop: 4, borderRadius: radius.chip, paddingHorizontal: 6, paddingVertical: 2, gap: 3 },
   chipCharged: { backgroundColor: earn.surface2 },
   chipPending: { borderWidth: 1, borderStyle: "dashed", borderColor: earn.accent },
-  chipText: { color: earn.primary, fontSize: 10, fontWeight: "700" },
+  chipText: { color: earn.primary, ...typeScale.caption, fontWeight: "700" },
 });

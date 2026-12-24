@@ -34,7 +34,7 @@ import { useShift } from "@/staff/store/shift";
 const Manifest = () => <><DriverPresence /><ManifestScreen /></>;
 beforeEach(() => { useShift.setState({ status: "online", startedAt: "2099-01-01T17:00:00Z", busy: false, error: null }); });
 
-const st = (id: string, over: Partial<ManifestStop> = {}): ManifestStop => ({ id, seq: 1, kind: "laundry_pickup", customerName: "SYNTHETIC", address: id + " St", lat: null, lng: null, status: "upcoming", ...over }) as ManifestStop;
+const st = (id: string, over: Partial<ManifestStop> = {}): ManifestStop => ({ id, seq: 1, kind: "laundry_pickup", customerName: "SYNTHETIC", address: id + " St", acceptedAt: "2099-01-01T16:00:00Z", lat: null, lng: null, status: "upcoming", ...over }) as ManifestStop;
 const READY = (lat: number, lng: number) => ({ status: "ready", point: { lat, lng, addressLine: "SYNTHETIC" } });
 const IN = { lat: 33.7, lng: -117.8 }, IN2 = { lat: 33.65, lng: -117.9 }, LA = { lat: 34.0522, lng: -118.2437 }, LB = { lat: 33.7701, lng: -118.1937 };
 const OUT_TEXT = "Outside service area - navigate by address";

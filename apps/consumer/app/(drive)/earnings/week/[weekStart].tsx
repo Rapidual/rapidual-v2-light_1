@@ -3,15 +3,17 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { FlashList } from "@shopify/flash-list";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text } from "@rapidual/ui";
+import { typeScale, Text, useScrollEnd } from "@rapidual/ui";
 import { useEarningsReport } from "@/staff/data/useEarningsReport";
 import { BasePayRow, EarningsHeader, EarningsSkeleton, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, tipsPerStopLabel } from "@/staff/components/earnings/Chrome";
 import { heroAccessibilityLabel, routeDayAccessibilityLabel } from "@/staff/lib/earnings";
 import { formatUsd } from "@/staff/lib/money";
-import { formatWeekdayDate, formatWeekSpan, weekEndOn } from "@/staff/lib/earningsWeek";
+import { dayLabel, daySpanLabel } from "@rapidual/shared";
+import { weekEndOn } from "@/staff/lib/earningsWeek";
 import { earn } from "@/staff/theme/earnings";
 
 export default function PastWeekDetail() {
+  const scrollEnd = useScrollEnd();
   const { weekStart: start = "" } = useLocalSearchParams<{ weekStart: string }>();
   const end = start ? weekEndOn(start) : start;
   const router = useRouter();
@@ -23,7 +25,7 @@ export default function PastWeekDetail() {
 
   return (
     <SafeAreaView testID="earnings-week-detail" style={styles.screen} edges={["top"]}>
-      <EarningsHeader title={start ? formatWeekSpan(start, end) : "Week"} onBack={() => router.back()} />
+      <EarningsHeader title={start ? daySpanLabel(start, end) : "Week"} onBack={() => router.back()} />
       {state.offline && state.report ? <OfflineBanner fetchedAt={state.fetchedAt} /> : null}
       {state.skeleton && !state.report ? (
         <View style={styles.pad}><EarningsSkeleton /></View>
@@ -35,7 +37,7 @@ export default function PastWeekDetail() {
           data={days}
           keyExtractor={(item) => item.serviceDate}
           refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={() => void state.reload()} tintColor={earn.ink} />}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[styles.list, { paddingBottom: scrollEnd }]}
           ListHeaderComponent={
             <View>
               <Text style={styles.kicker}>Past week</Text>
@@ -60,7 +62,7 @@ export default function PastWeekDetail() {
               style={styles.row}
             >
               <View style={styles.flex}>
-                <Text style={styles.title}>{formatWeekdayDate(item.serviceDate)}</Text>
+                <Text style={styles.title}>{dayLabel(item.serviceDate)}</Text>
                 <Text style={styles.meta}>{item.stopsCompleted} stops completed</Text>
                 {tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted) ? (
                   <Text style={styles.meta} maxFontSizeMultiplier={2}>{tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted)}</Text>
@@ -80,12 +82,12 @@ export default function PastWeekDetail() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: earn.bg },
   pad: { flex: 1, paddingHorizontal: 20 },
-  list: { paddingHorizontal: 20, paddingBottom: 24 },
-  kicker: { color: earn.ink3, fontSize: 13, marginBottom: 8 },
-  section: { color: earn.ink3, fontSize: 12, fontWeight: "700", letterSpacing: 0.6, marginBottom: 8 },
+  list: { paddingHorizontal: 20 },
+  kicker: { color: earn.ink3, ...typeScale.footnote, marginBottom: 8 },
+  section: { color: earn.ink3, ...typeScale.caption, fontWeight: "700", letterSpacing: 0.6, marginBottom: 8 },
   row: { minHeight: 72, flexDirection: "row", alignItems: "center" },
   flex: { flex: 1 },
-  title: { color: earn.ink, fontSize: 17, fontWeight: "600" },
-  meta: { color: earn.ink2, fontSize: 13, marginTop: 2 },
-  amount: { color: earn.ink, fontSize: 19, fontWeight: "600", fontVariant: ["tabular-nums"], marginRight: 6 },
+  title: { color: earn.ink, ...typeScale.headline, fontWeight: "600" },
+  meta: { color: earn.ink2, ...typeScale.footnote, marginTop: 2 },
+  amount: { color: earn.ink, ...typeScale.headline, fontWeight: "600", fontVariant: ["tabular-nums"], marginRight: 6 },
 });

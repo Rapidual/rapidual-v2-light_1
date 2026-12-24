@@ -1,7 +1,8 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Button } from "@rapidual/ui";
-import { currency, shortDate } from "@rapidual/utils";
+import { dayLabel } from "@rapidual/shared";
+import { currency } from "@rapidual/utils";
 import type { UnpaidCharge } from "@/data/unpaidCharge";
 import { receiptAttentionCopy } from "@/data/unpaidCharge";
 
@@ -295,7 +296,7 @@ export function BlockedBooking({
           style={{ backgroundColor: "#FFFFFF", borderRadius: 18, borderWidth: 1, borderColor: "#E6E8EC", padding: 16 }}
         >
           <Text variant="body" style={{ color: "#17181C" }}>
-            {`Unpaid order · ${shortDate(charge.scheduledFor)} — ${bags} · ${amount}`}
+            {`Unpaid order · ${dayLabel(charge.scheduledFor)} — ${bags} · ${amount}`}
           </Text>
         </View>
       </View>

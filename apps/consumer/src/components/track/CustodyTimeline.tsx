@@ -4,7 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { Text } from "@rapidual/ui";
 import type { CustodyPhoto } from "@rapidual/shared";
 import type { TrackedOrder } from "@/data/track";
-import { progressSteps, whenOf } from "@/lib/liveOrder";
+import { whenLabel } from "@rapidual/shared";
+import { progressSteps } from "@/lib/liveOrder";
 import { colors } from "@/theme/tokens";
 
 const BY: Record<CustodyPhoto["capturedBy"], string> = { customer: "You", driver: "Driver", washhq: "WashHQ" };
@@ -67,9 +68,9 @@ export function CustodyTimeline({
             </View>
 
             <View className="flex-1 pb-6">
-              <View className="flex-row items-baseline justify-between" accessible accessibilityLabel={[label, at ? whenOf(at) : isCurrent && stage !== "scheduled" ? "in progress" : upcoming ? "not yet" : "done"].join(", ")}>
+              <View className="flex-row items-baseline justify-between" accessible accessibilityLabel={[label, at ? whenLabel(at) : isCurrent && stage !== "scheduled" ? "in progress" : upcoming ? "not yet" : "done"].join(", ")}>
                 <Text variant="heading" className={`text-base flex-1 ${upcoming ? "text-ink-faint" : ""}`}>{label}</Text>
-                {at ? <Text variant="caption">{whenOf(at)}</Text> : null}
+                {at ? <Text variant="caption">{whenLabel(at)}</Text> : null}
               </View>
               {paymentNeeded && stage === "at_washhq" ? (
                 <Pressable

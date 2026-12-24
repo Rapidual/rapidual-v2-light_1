@@ -1,6 +1,6 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, Card, Button } from "@rapidual/ui";
+import { Text, Card, PRICE_ETA_MAX_FONT_SIZE } from "@rapidual/ui";
 import { currency, pickupQuote } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
 import { BagStepper } from "./BagStepper";
@@ -15,13 +15,11 @@ export function QuickOrderCard({
   bags,
   onBagsChange,
   suggestedBags,
-  onOrder,
 }: {
   bags: number;
   onBagsChange: (next: number) => void;
   /** Typical bag count from pickup history, if known. */
   suggestedBags?: number | null;
-  onOrder: () => void;
 }) {
   const quote = pickupQuote(bags);
   const showSuggestion = !!suggestedBags && suggestedBags > 0 && suggestedBags !== bags;
@@ -56,33 +54,28 @@ export function QuickOrderCard({
       <Text variant="caption" className="text-ink-faint text-center mt-2">
         Charged after we count the bags that go out
       </Text>
-
-      <Button title="Order Now" className="mt-4" onPress={onOrder} />
     </Card>
   );
 }
 
-/** Sticky Order Now bar pinned above the tab bar, like the original web app. */
+/** The one way to order from Home: a bar above the tabs. It takes its own space, so it never covers the page. */
 export function OrderNowBar({ bags, onOrder, total }: { bags: number; onOrder: () => void; total?: number }) {
   const quote = pickupQuote(bags);
   // `total` is the price after a Home promo code; without one it's the ladder price.
   const price = total ?? quote.total;
+  const count = `${bags} ${bags === 1 ? "bag" : "bags"}`;
   return (
-    <View className="absolute left-0 right-0 bottom-0 px-4 pb-3 pt-2">
+    <View className="px-4 py-2 bg-surface border-t border-line">
       <Pressable
+        testID="order-now"
         accessibilityRole="button"
-        accessibilityLabel={`Order now, ${bags} ${bags === 1 ? "bag" : "bags"}, ${currency(price)}`}
+        accessibilityLabel={`Order now, ${count}, ${currency(price)}`}
         onPress={onOrder}
-        className="flex-row items-center rounded-2xl bg-orange-500 px-4 py-3 active:opacity-90"
+        style={{ minHeight: 52, columnGap: 12, alignContent: "center" }}
+        className="flex-row flex-wrap items-center justify-between rounded-3xl bg-primary px-5 py-2 active:opacity-90"
       >
-        <View className="w-10 h-10 rounded-xl bg-white/20 items-center justify-center">
-          <Ionicons name="bag-handle" size={20} color="#FFFFFF" />
-        </View>
-        <View className="flex-1 ml-3">
-          <Text className="text-white font-bold text-base">Order Now</Text>
-          <Text className="text-white/80 text-xs">{bags} {bags === 1 ? "bag" : "bags"} · pick your pickup day next</Text>
-        </View>
-        <Text className="text-white font-extrabold text-xl">{currency(price)}</Text>
+        <Text variant="headline" style={{ color: colors.onPrimary }}>Order now</Text>
+        <Text variant="headline" maxFontSizeMultiplier={PRICE_ETA_MAX_FONT_SIZE} style={{ color: colors.onPrimary, fontVariant: ["tabular-nums"] }}>{count} · {currency(price)}</Text>
       </Pressable>
     </View>
   );

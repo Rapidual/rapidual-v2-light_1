@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text, Card, Button, Badge } from "@rapidual/ui";
+import { Text, Card, Button, Badge, useBarEnd } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, stopKindLabel, type BagRow } from "@rapidual/utils";
-import type { ManifestStop, StopException } from "@rapidual/shared";
+import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
 import { labelOfPrefs } from "@/staff/lib/prefs";
 import { colors } from "@/staff/theme/tokens";
+import { isAccepted } from "@/staff/lib/accepted";
 import { useOps } from "@/staff/store/manifest";
+import { useShift } from "@/staff/store/shift";
 import { capturePhoto, uploadCustody, uploadProof } from "@/staff/lib/photos";
 import { failure, success } from "@/staff/lib/haptics";
 import { navigationUrl } from "@/staff/lib/navigation";
@@ -43,12 +45,19 @@ export default function StopDetail() {
   const completeStop = useOps((s) => s.completeStop);
   const markException = useOps((s) => s.markException);
   const saveProof = useOps((s) => s.saveProof);
+  const shift = useShift((s) => s.status);
+  const barEnd = useBarEnd();
 
   const [photo, setPhoto] = useState<{ uri: string } | null>(null);
   const [problemOpen, setProblemOpen] = useState(false);
   const [problem, setProblem] = useState<StopException | null>(null);
   const [busy, setBusy] = useState<"start" | "photo" | "confirm" | null>(null);
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
+
+  // Stops open after going online and accepting. A notification can point here before that.
+  const early = shift !== "unknown" && stop !== undefined && stop.status !== "done" && (shift === "offline" || !isAccepted(stop));
+  useEffect(() => { if (early) router.replace("/(drive)/manifest"); }, [early, router]);
+  if (early) return <View className="flex-1 bg-bg" testID="stop-not-yet" />;
 
   if (!stop) {
     return (
@@ -61,6 +70,8 @@ export default function StopDetail() {
 
   const laundry = isLaundryKind(stop.kind);
   const bags = laundry && stop.orderId ? allBags.filter((b) => b.orderId === stop.orderId) : NO_BAGS;
+  const prefs = labelOfPrefs(stop.preferences ?? {});
+  const note = [stop.preferences?.notes, stop.notes].map((n) => n?.trim()).filter(Boolean).join("\n");
   const left = unscanned(stop, bags);
   const step = stopStep(stop, bags);
   const say = (text: string | null) => {
@@ -77,7 +88,7 @@ export default function StopDetail() {
   };
 
   const onScan = async (code: string) => {
-    const tag = code.trim().toUpperCase();
+    const tag = cleanBagTag(code);
     const err = await scanStop(stop.id, tag);
     if (err) {
       say(err);
@@ -166,17 +177,22 @@ export default function StopDetail() {
           </Card>
         ) : null}
 
-        {stop.preferences ? (
-          <Card className="mt-4">
+        {laundry ? (
+          <Card className="mt-4" testID="stop-prefs">
+            {note ? (
+              <View className="mb-4">
+                <Text variant="label">Note from the customer</Text>
+                <Text variant="body" className="mt-1" testID="stop-note">{note}</Text>
+              </View>
+            ) : null}
             <Text variant="label">Wash preferences</Text>
-            <View className="flex-row flex-wrap gap-2 mt-3">
-              {labelOfPrefs(stop.preferences).map((l) => (
-                <View key={l} className="rounded-full bg-navy-600 border border-navy-500 px-3 py-1.5">
-                  <Text className="text-ink text-xs">{l}</Text>
-                </View>
-              ))}
-            </View>
-            {stop.preferences.notes ? <Text variant="body" className="mt-3 text-sm">{stop.preferences.notes}</Text> : null}
+            {prefs.length > 0 ? (
+              <View className="flex-row flex-wrap gap-2 mt-3">
+                {prefs.map((l) => (
+                  <View key={l} className="rounded-xl bg-surface-2 border border-line px-3 py-1.5"><Text variant="subhead" className="text-ink">{l}</Text></View>
+                ))}
+              </View>
+            ) : <Text variant="body" className="mt-1">None chosen. Wash as usual.</Text>}
           </Card>
         ) : null}
 
@@ -223,7 +239,7 @@ export default function StopDetail() {
       </ScrollView>
 
       {step === "done" ? null : (
-        <View className="px-5 pb-6 pt-2">
+        <View className="px-5 pt-2" style={{ paddingBottom: barEnd }}>
           {step === "start" ? (
             <>
               <Button title="Start and get directions" testID="stop-start" loading={busy === "start"} onPress={() => void onStart(true)} />

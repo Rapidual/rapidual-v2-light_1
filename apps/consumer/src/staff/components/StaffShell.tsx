@@ -1,12 +1,15 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, AppState, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter } from "expo-router";
 import { Button, Text, ThemeProvider } from "@rapidual/ui";
-import { gateFor, type Mode } from "@/lib/modes";
+import { gateFor, homeOf, launchMode, type Mode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
+
+/** Leaving takes an instant. The explanation is only for when it doesn't happen. */
+export const STUCK_MS = 2000;
 
 const WHO: Record<Exclude<Mode, "customer">, string> = {
   driver: "This account isn't a driver yet",
@@ -34,6 +37,22 @@ export function StaffShell({ mode, screens }: { mode: Exclude<Mode, "customer">;
 
   useEffect(() => { if (gate === "open") remember(mode); }, [gate, mode, remember]);
 
+  // Only jobs the server gave this account are ever offered. An old link or
+  // notification can still point here, so it goes home before anything shows.
+  const [stuck, setStuck] = useState(false);
+  const mine = useOps((s) => s.userId);
+  useEffect(() => {
+    if (gate !== "no_role") {
+      setStuck(false);
+      return;
+    }
+    const { lastMode } = useRoles.getState();
+    router.replace(homeOf(launchMode(lastMode === mode ? null : lastMode, roles)));
+    if (mine) void useRoles.getState().refresh(mine);
+    const timer = setTimeout(() => setStuck(true), STUCK_MS);
+    return () => clearTimeout(timer);
+  }, [gate, mine, mode, roles, router]);
+
   const toCustomer = () => {
     remember("customer");
     router.replace("/(tabs)");
@@ -49,7 +68,7 @@ export function StaffShell({ mode, screens }: { mode: Exclude<Mode, "customer">;
         </Stack>
         {gate === "open" ? null : (
           <View style={styles.cover} testID={`gate-${gate}`}>
-            {gate === "loading" ? (
+            {gate === "loading" || (gate === "no_role" && !stuck) ? (
               <ActivityIndicator color={colors.primary} accessibilityLabel="Loading" />
             ) : (
               <>

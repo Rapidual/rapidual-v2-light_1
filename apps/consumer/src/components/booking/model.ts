@@ -1,15 +1,11 @@
 import type { Address, Route } from "@rapidual/shared";
-import { isInServiceArea, nextServiceDate, weekendReturnNote } from "@rapidual/shared";
+import { dayLabel, isInServiceArea, nextServiceDate, pacificDate, PICKUP_WINDOWS, weekendReturnNote } from "@rapidual/shared";
 import { matchRoutes } from "@rapidual/logistics-engine";
 import { bagSubtotalCents, bagTierCents, currency } from "@rapidual/utils";
 
 export const MAX_BAGS = 40;
 
-export const PICKUP_WINDOWS = [
-  { id: "am-8", label: "8–11 AM", startHour: 8, endHour: 11 },
-  { id: "mid", label: "11 AM–2 PM", startHour: 11, endHour: 14 },
-  { id: "aft", label: "2–6 PM", startHour: 14, endHour: 18 },
-] as const;
+export { PICKUP_WINDOWS };
 
 export type WindowId = (typeof PICKUP_WINDOWS)[number]["id"];
 
@@ -55,17 +51,9 @@ export function returnNote(info: ReturnInfo): string | null {
 }
 
 /** "Closed Christmas Day (Fri, Dec 25)." for closed days a customer would look for in the days on offer. */
-export function closedDatesLine(closed: readonly { date: string; name: string }[], lastOffered: string | null, today = pacificToday()): string | null {
+export function closedDatesLine(closed: readonly { date: string; name: string }[], lastOffered: string | null, today = pacificDate()): string | null {
   const shown = closed.filter((c) => c.date >= today && lastOffered !== null && c.date <= lastOffered);
   return shown.length > 0 ? `Closed ${shown.map((c) => `${c.name} (${dayLabel(c.date)})`).join(" and ")}.` : null;
-}
-
-export function dayLabel(isoDate: string): string {
-  return dateFromISO(isoDate).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-}
-
-export function dayA11y(isoDate: string): string {
-  return dateFromISO(isoDate).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 }
 
 export function scheduledISO(isoDate: string, startHour: number): string {
@@ -95,13 +83,8 @@ export function isSavedAddressId(id: string): boolean {
   return SAVED_ADDRESS.test(id);
 }
 
-/** Calendar date in Pacific time, matching the booking trigger. */
-export function pacificToday(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(now);
-}
-
 /** Drop today and anything earlier. The server list already starts tomorrow. */
-export function futureServiceDates(dates: readonly string[], today = pacificToday()): string[] {
+export function futureServiceDates(dates: readonly string[], today = pacificDate()): string[] {
   return dates.filter((iso) => iso > today);
 }
 
@@ -109,7 +92,7 @@ export function matchingSlot<T extends { serviceDate: string; windowLabel: strin
   slots: readonly T[],
   dateISO: string,
   windowLabel: string,
-  today = pacificToday(),
+  today = pacificDate(),
 ): T | null {
   if (dateISO <= today) return null;
   return slots.find((slot) => slot.serviceDate === dateISO && slot.windowLabel === windowLabel) ?? null;

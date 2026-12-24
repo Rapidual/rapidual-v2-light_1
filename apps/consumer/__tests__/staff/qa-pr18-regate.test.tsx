@@ -60,7 +60,7 @@ import { FallbackManifestMap } from "../../src/staff/components/map/FallbackMani
 import DriveTabs from "../../app/(drive)/(tabs)/_layout";
 
 function st(id: string, over: Partial<ManifestStop> = {}): ManifestStop {
-  return { id, seq: 1, kind: "laundry_pickup", customerName: "SYNTHETIC", address: id + " St", lat: null, lng: null, status: "upcoming", ...over } as ManifestStop;
+  return { id, seq: 1, kind: "laundry_pickup", customerName: "SYNTHETIC", address: id + " St", acceptedAt: "2099-01-01T16:00:00Z", lat: null, lng: null, status: "upcoming", ...over } as ManifestStop;
 }
 const lastBroadcast = () => mockBroadcast.mock.calls[mockBroadcast.mock.calls.length - 1]![1] as null | { lat: number; lng: number };
 const lastMapProps = () => mockMapProps.mock.calls[mockMapProps.mock.calls.length - 1]?.[0] as undefined | { stops: ManifestStop[]; driver: { lat: number; lng: number } };

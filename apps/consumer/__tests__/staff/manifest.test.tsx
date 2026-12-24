@@ -63,7 +63,12 @@ jest.mock("@/staff/lib/location", () => ({
 }));
 
 jest.mock("@/staff/lib/broadcast", () => ({ useDriverBroadcast: () => {} }));
-jest.mock("@/staff/components/map/ManifestMap", () => ({ ManifestMap: () => null }));
+jest.mock("@/staff/components/map/ManifestMap", () => ({
+  ManifestMap: ({ fill }: { fill?: boolean }) => { const { View } = jest.requireActual("react-native"); return <View testID={fill ? "map-fill" : "map-card"} />; },
+}));
+jest.mock("@/staff/data/useEarningsReport", () => ({
+  useEarningsReport: () => ({ report: { days: [{ tipsChargedCents: 1250 }] }, phase: "ready", reload: jest.fn() }),
+}));
 jest.mock("@/staff/lib/optimize", () => ({
   planFullDay: () => ({
     distanceMiles: 4,
@@ -89,11 +94,31 @@ import { useShift } from "@/staff/store/shift";
 const Manifest = () => <><DriverPresence /><ManifestScreen /></>;
 beforeEach(() => { useShift.setState({ status: "online", startedAt: "2099-01-01T17:00:00Z", busy: false, error: null }); });
 
-describe("driver manifest", () => {
-  it("lists today's stop", async () => {
+/** As if dispatch assigned it and the driver tapped Accept. */
+const accepted = async (run: () => Promise<void>) => {
+  manifest.stops[0]!.acceptedAt = "2099-01-01T17:05:00Z";
+  try { await run(); } finally { manifest.stops[0]!.acceptedAt = null; }
+};
+const routeIsHidden = (view: Awaited<ReturnType<typeof render>>) => {
+  expect(view.queryByText(/Priya S\.|612 N Flower St/)).toBeNull();
+  expect(view.queryByText(/Sequenced|Peak load|Progress|\bmi\b/i)).toBeNull();
+  expect(view.queryByTestId("stop-list")).toBeNull();
+};
+
+describe("driver home", () => {
+  it("offline shows today's earnings and Go online, over the map, and nothing about the route", async () => {
+    useShift.setState({ status: "offline", startedAt: null });
     const view = await render(<Manifest />);
-    expect(view.getByTestId("stop-card-stop-priya")).toBeOnTheScreen();
-    expect(view.getByText("Priya S. · 612 N Flower St")).toBeOnTheScreen();
+    expect(view.getByText("You're offline")).toBeOnTheScreen();
+    expect(view.getByTestId("map-fill")).toBeOnTheScreen();
+    expect(await view.findByTestId("today-earnings-amount")).toHaveTextContent("$12.50");
+    expect(view.getByText("Go online")).toBeOnTheScreen();
+    routeIsHidden(view);
+  });
+
+  it("offline hides a route the driver had already accepted", async () => {
+    useShift.setState({ status: "offline", startedAt: null });
+    await accepted(async () => routeIsHidden(await render(<Manifest />)));
   });
 
   it("go online asks to share location, and stays offline without it", async () => {
@@ -105,19 +130,23 @@ describe("driver manifest", () => {
     expect(view.getByText("You're offline")).toBeOnTheScreen();
   });
 
-  it("asks for one thing at a time: accept, then the next stop", async () => {
+  it("online says how many stops are waiting, and keeps the names and addresses until they're accepted", async () => {
     const view = await render(<Manifest />);
+    expect(view.getByText("1 stop today. 1 laundry.")).toBeOnTheScreen();
+    routeIsHidden(view);
     await fireEvent.press(view.getByTestId("accept-route-button"));
     expect(mockOps.acceptRoute).toHaveBeenCalled();
-    expect(view.queryByTestId("next-stop")).toBeNull();
-    const stop = manifest.stops[0]!;
-    stop.acceptedAt = "2099-01-01T17:05:00Z";
-    try {
-      const after = await render(<Manifest />);
-      expect(after.queryByTestId("accept-route")).toBeNull();
-      expect(after.getByText("Start stop")).toBeOnTheScreen();
-    } finally {
-      stop.acceptedAt = null;
-    }
+  });
+
+  it("online and accepted shows the route, with one thing to do next", async () => {
+    await accepted(async () => {
+      const view = await render(<Manifest />);
+      expect(view.getByTestId("stop-card-stop-priya")).toBeOnTheScreen();
+      expect(view.getAllByText("Priya S. · 612 N Flower St").length).toBeGreaterThan(0);
+      expect(view.queryByTestId("accept-route")).toBeNull();
+      expect(view.getByText("Start stop")).toBeOnTheScreen();
+      // No vehicle capacity is set, so there is no "2/—".
+      expect(view.queryByText(/Peak load|—/)).toBeNull();
+    });
   });
 });

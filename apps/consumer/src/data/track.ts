@@ -1,5 +1,5 @@
 import type { BagCustody, CustodyPhoto, DriverLocationPayload, OrderStage } from "@rapidual/shared";
-import { ORDER_STAGE_ORDER } from "@rapidual/shared";
+import { clockLabel, dayLabel, ORDER_STAGE_ORDER, pacificDate, pickupWindowAt, relativeDayLabel } from "@rapidual/shared";
 import { etaText, stageLabel } from "@rapidual/utils";
 import { PICKUP_WINDOWS } from "@/components/booking/model";
 import { ownerId } from "@/lib/live";
@@ -134,22 +134,6 @@ export async function fetchTrack(id: string): Promise<TrackRead> {
 
 // ── What the screen says ───────────────────────────────────
 
-const PACIFIC = "America/Los_Angeles";
-const pacificDate = (at: Date) => at.toLocaleDateString("en-CA", { timeZone: PACIFIC });
-const dayLabel = (isoDate: string) =>
-  new Date(`${isoDate}T20:00:00Z`).toLocaleDateString("en-US", { timeZone: PACIFIC, weekday: "short", month: "short", day: "numeric" });
-const relativeDay = (isoDate: string, now: Date) => {
-  if (isoDate === pacificDate(now)) return "Today";
-  if (isoDate === pacificDate(new Date(now.getTime() + 86_400_000))) return "Tomorrow";
-  return dayLabel(isoDate);
-};
-const clock = (at: Date) => at.toLocaleTimeString("en-US", { timeZone: PACIFIC, hour: "numeric", minute: "2-digit" });
-
-function pickupWindow(scheduledFor: string) {
-  const hour = Number(new Date(scheduledFor).toLocaleString("en-US", { timeZone: PACIFIC, hour: "numeric", hourCycle: "h23" }));
-  return PICKUP_WINDOWS.find((w) => w.startHour === hour) ?? null;
-}
-
 export interface TrackHeadline { label: string; value: string; detail: string | null; live: boolean }
 
 const AT_WASHHQ: readonly OrderStage[] = ["picked_up", "at_washhq", "washing", "folding", "quality_check"];
@@ -160,12 +144,12 @@ export const isEnRoute = (stage: OrderStage) => stage === "driver_enroute_pickup
  * stop the driver is heading to. Everything else is a date the server holds.
  */
 export function trackHeadline(order: TrackedOrder, live: DriverLocationPayload | null, now = new Date()): TrackHeadline {
-  const window = pickupWindow(order.scheduledFor);
+  const window = pickupWindowAt(order.scheduledFor);
   const pickupDay = order.pickup?.serviceDate ?? pacificDate(new Date(order.scheduledFor));
 
   if (order.stage === "delivered") {
     const at = order.stepTimes.delivered;
-    return { label: "Delivered", value: at ? `${relativeDay(pacificDate(new Date(at)), now)}, ${clock(new Date(at))}` : "Your bags are home", detail: null, live: false };
+    return { label: "Delivered", value: at ? `${relativeDayLabel(pacificDate(new Date(at)), now)}, ${clockLabel(new Date(at))}` : "Your bags are home", detail: null, live: false };
   }
   if (isEnRoute(order.stage)) {
     if (live?.nextOrderId === order.id && live.etaMinutes !== null) {
@@ -174,7 +158,7 @@ export function trackHeadline(order: TrackedOrder, live: DriverLocationPayload |
       return {
         label: arriving ? "Your driver is" : "Arriving in about",
         value: eta,
-        detail: arriving ? null : `Around ${clock(new Date(now.getTime() + live.etaMinutes * 60_000))}`,
+        detail: arriving ? null : `Around ${clockLabel(new Date(now.getTime() + live.etaMinutes * 60_000))}`,
         live: true,
       };
     }
@@ -184,16 +168,16 @@ export function trackHeadline(order: TrackedOrder, live: DriverLocationPayload |
         ? "Your driver has another stop first."
         : live.nextOrderId ? "Your driver is headed to you now." : "Minutes show once your driver is headed to you."
       : "Minutes show once your driver shares a live location.";
-    return { label: goingHome ? "Out for delivery" : "Driver on the way", value: goingHome ? "Today" : window ? window.label : relativeDay(pickupDay, now), detail, live: live !== null };
+    return { label: goingHome ? "Out for delivery" : "Driver on the way", value: goingHome ? "Today" : window ? window.label : relativeDayLabel(pickupDay, now), detail, live: live !== null };
   }
   if (AT_WASHHQ.includes(order.stage)) {
     const day = order.back?.serviceDate;
-    if (day && day >= pacificDate(now)) return { label: "Back", value: relativeDay(day, now), detail: null, live: false };
+    if (day && day >= pacificDate(now)) return { label: "Back", value: relativeDayLabel(day, now), detail: null, live: false };
     return { label: "Right now", value: stageLabel(order.stage), detail: day ? `Expected back ${dayLabel(day)}. It's running late.` : null, live: false };
   }
   const late = window !== null && now.getTime() > new Date(order.scheduledFor).getTime() + (window.endHour - window.startHour) * 3_600_000;
   if (late) return { label: "Pickup", value: "Running late", detail: `Your window was ${dayLabel(pickupDay)}, ${window.label}.`, live: false };
-  return { label: "Pickup", value: relativeDay(pickupDay, now), detail: window?.label ?? clock(new Date(order.scheduledFor)), live: false };
+  return { label: "Pickup", value: relativeDayLabel(pickupDay, now), detail: window?.label ?? clockLabel(new Date(order.scheduledFor)), live: false };
 }
 
 /** Who has this order now. A name shows only for the person dispatch assigned to this leg. */

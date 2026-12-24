@@ -1,6 +1,5 @@
-import { formatWeekdayLong } from "./earningsWeek";
+import { clockLabel, longDayLabel } from "@rapidual/shared";
 import { spokenDollars, spokenTipCount } from "./money";
-import { ocTimeLabel } from "./ocDate";
 
 export type TipVisualStatus = "charged" | "pending" | "not_charged";
 
@@ -230,7 +229,7 @@ export function tipAccessibilityLabel(tip: EarningTip): string {
   if (tip.status === "not_charged") {
     return `Tip${place}, not charged. ${tip.detail ?? FAILED_TIP_DETAIL}`;
   }
-  const time = tip.chargedAt ? `, ${ocTimeLabel(tip.chargedAt)}` : "";
+  const time = tip.chargedAt ? `, ${clockLabel(tip.chargedAt)}` : "";
   if (tip.status === "pending") {
     return `Tip${place}${time}, pending, ${spokenDollars(tip.pendingCents)}`;
   }
@@ -252,7 +251,7 @@ export function stopAccessibilityLabel(stop: EarningStop): string {
 }
 
 export function routeDayAccessibilityLabel(day: EarningDay, today: string): string {
-  const when = formatWeekdayLong(day.serviceDate);
+  const when = longDayLabel(day.serviceDate);
   const todayBit = day.serviceDate === today ? ", today" : "";
   const pending = day.tipsPendingCents > 0 ? `, ${spokenDollars(day.tipsPendingCents)} pending` : "";
   const per = tipsPerStopSpeech(day.tipsChargedCents, day.stopsCompleted);

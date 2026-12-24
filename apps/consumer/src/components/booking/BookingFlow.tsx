@@ -5,8 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
-import { SERVICE_HOURS } from "@rapidual/shared";
-import { Button, EtaText, PriceText, Text, useTheme } from "@rapidual/ui";
+import { dayLabel, longDayLabel, SERVICE_HOURS } from "@rapidual/shared";
+import { Button, EtaText, PriceText, Text, useTheme, useBarEnd } from "@rapidual/ui";
 import { PROMO_USED, pickupPrice } from "@/lib/promo";
 import { usePromo } from "@/store/promo";
 import { useBooking } from "@/store/booking";
@@ -22,8 +22,6 @@ import {
   canBookAddress,
   isSavedAddressId,
   matchingSlot,
-  dayA11y,
-  dayLabel,
   MAX_BAGS,
   money,
   nextBagLine,
@@ -52,6 +50,7 @@ export function BookingFlow({
   /** Code from the Home route or a link. The server checks it before it changes the price. */
   promoCode?: string | null;
 }) {
+  const barEnd = useBarEnd();
   const router = useRouter();
   const { colors } = useTheme();
   const load = useBooking((s) => s.load);
@@ -374,7 +373,7 @@ export function BookingFlow({
         title={title}
         testID="wizard-confirm"
         accessibilityLabel={totalCents != null ? `Confirm pickup, estimated ${spokenMoney(totalCents)}` : "Confirm pickup"}
-        accessibilityHint={address && window && dateISO && bagCount ? `Pickup ${dayA11y(dateISO)}, ${window.label}, ${bagCount} bags, ${address.label}` : undefined}
+        accessibilityHint={address && window && dateISO && bagCount ? `Pickup ${longDayLabel(dateISO)}, ${window.label}, ${bagCount} bags, ${address.label}` : undefined}
         priceOrEta={price != null}
         disabled={!ready || load !== "ready" || checkingPromo}
         loading={submitting}
@@ -480,7 +479,7 @@ export function BookingFlow({
               title={dateISO && window ? `${dayLabel(dateISO)} · ${window.label}` : "Choose"}
               sub={back ?? "Choose a window"}
               eta={Boolean(dateISO && window)}
-              label={dateISO && window ? `Pickup window, ${dayA11y(dateISO)}, ${window.label}. ${back ?? ""}. Button.` : "Pickup window, choose. Button."}
+              label={dateISO && window ? `Pickup window, ${longDayLabel(dateISO)}, ${window.label}. ${back ?? ""}. Button.` : "Pickup window, choose. Button."}
               onPress={() => setStep("window")}
             />
             {lateNote ? <ReturnNote text={lateNote} testID="book-return-note" /> : null}
@@ -591,7 +590,7 @@ export function BookingFlow({
         ) : null}
       </Scroll>
 
-      <View className="px-5 pt-3 border-t border-line bg-surface" style={{ paddingBottom: 16 }}>
+      <View className="px-5 pt-3 border-t border-line bg-surface" style={{ paddingBottom: barEnd }}>
         {step === "review" && load === "loading" ? (
           <Button title="Confirm pickup" disabled accessibilityLabel="Loading your pickup details" accessibilityState={{ busy: true, disabled: true }} testID="wizard-confirm" />
         ) : load === "error" && step === "review" && !confirmError ? (
@@ -734,7 +733,7 @@ function WindowEditor({
               onPress={() => onDate(day.isoDate)}
               accessibilityRole="button"
               accessibilityState={{ selected, disabled: day.full }}
-              accessibilityLabel={day.full ? `${dayA11y(day.isoDate)}, full, unavailable` : `${dayA11y(day.isoDate)}${selected ? ", selected" : ""}`}
+              accessibilityLabel={day.full ? `${longDayLabel(day.isoDate)}, full, unavailable` : `${longDayLabel(day.isoDate)}${selected ? ", selected" : ""}`}
               testID={day.isoDate === firstOpen ? "schedule-date-open" : `book-day-${day.isoDate}`}
               className={`items-center justify-center rounded-2xl ${selected ? "bg-primary" : "bg-surface-2"}`}
               style={{ width: 74, minHeight: 78, opacity: day.full ? 1 : 1 }}
