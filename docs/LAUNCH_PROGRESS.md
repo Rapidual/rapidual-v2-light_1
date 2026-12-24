@@ -1,8 +1,8 @@
 # Launch progress report
 
-Updated December 23, 2026, 10:05 PM Pacific. To resume, say **"Continue from the Launch progress report."**
+Updated December 23, 2026, 11:10 PM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. CI is green on every PR below, except `migration-siblings` on #109, which is advisory. #121 is still running.
+**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #119 is green. #120 to #125 were updated at 11 PM and CI is rerunning on them; every check passes on my machine.
 
 ## Merge order
 
@@ -21,8 +21,12 @@ Say "merge" and take them in this order. Each one builds on the one before.
 | 9 | **#117** Shop local | b973d28 | Suggest a store, and Admin sees who is most wanted. Migration 0052. |
 | 10 | **#118** Marketplace catalog | cc6fddb | Stores, products, approval, and search. Off. Migration 0053. |
 | 11 | **#119** Launch operations | 40170bb | Several pickup days per ZIP, the go-live runbook, store listing text, and two CI fixes. Migration 0054. |
-| 12 | **#120** On-demand: jobs and dispatch | 3dc3987 | The engine that finds one driver. Off. Migrations 0055 to 0057. |
-| 13 | **#121** On-demand: card holds | 1064422 | Hold, then charge only what's due. Off. Migration 0058. |
+| 12 | **#120** On-demand: jobs and dispatch | aed90a0 | The engine that finds one driver. Off. Migrations 0055 to 0057. |
+| 13 | **#121** On-demand: card holds | bbefba7 | Hold, then charge only what's due. Off. Migration 0058. |
+| 14 | **#122** On-demand: drivers | 22f5cf0 | Offers, arriving, waiting, handing back. Off. Migration 0059. |
+| 15 | **#123** On-demand: customers | dec8f18 | "Pick up now," from the price to the driver at the door. Off. |
+| 16 | **#124** Admin numbers and live board | 80276af | Real numbers, the on-demand board, and its switches. Migration 0060. |
+| 17 | **#125** Dark mode and design docs | ba74731 | Customer screens follow the phone. Needs a new app build. |
 
 #109 lists the older PRs it replaces, so you can close those.
 
@@ -67,9 +71,9 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 |---|---|---|
 | Phase 0. Design, approved | Done | #95 |
 | Phase 1. Jobs, dispatch, offers, card hold | Done, off | #120, #121. **Needs a run against real Stripe test mode.** |
-| Phase 2. Driver offers and active job | Not started | |
-| Phase 3. "Pick up now" for customers | Not started | |
-| Phase 4. Live board, metrics, rollout flag | Not started | |
+| Phase 2. Driver offers and active job | Done, off | #122. **Needs a check on a phone.** |
+| Phase 3. "Pick up now" for customers | Done, off | #123. Shows distance, not minutes, until there's a real ETA. **Needs a check on a phone with Stripe test keys.** |
+| Phase 4. Live board, metrics, rollout flag | Done, off | #124. You can try it on your own account from Admin. |
 | No live driver offers | Holds | Offers have their own switch, and it's off. The database refuses them until it's turned on. |
 
 ### 4. Closed days and Resend
@@ -99,11 +103,11 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 | W0. Release branch | Done | #109 |
 | W1. One app | Done | #110, #114 |
 | W2. Launch fixes | Done | #109, #115 |
-| W3. Design excellence | In progress | #111 to #113. Left: dark customer screens, gallery, skeletons, motion, onboarding, largest text everywhere, `design-principles.md`. |
-| W4. On-demand | In progress | #120, #121. Left: the driver, customer, and admin screens. |
+| W3. Design excellence | In progress | #111 to #113, #125. Left: gallery, skeletons, motion, onboarding, and the largest text on Home. |
+| W4. On-demand | Done, off | #120 to #124. Left out on purpose: live ETA minutes, and offering scheduled pickups automatically. |
 | W5. Marketplace | In progress | #117, #118. Left: shopping screens, checkout, partner portal, catalog sync, dispatch. |
 | W6. Driver payouts | Not started | |
-| W7. Customer completeness | In progress | History, receipts, addresses, and cards are in. Left: notification choices, bag-count disputes. Cancel fees come with W4. |
+| W7. Customer completeness | In progress | History, receipts, addresses, and cards are in. Left: notification choices, bag-count disputes. Cancel fees are in #121 and #123. |
 | W8. Reliability | In progress | Booking-date test fixed in #74. Left: Sentry (#5 predates one app), offline queue, six of seven test flows, other fixed dates. |
 | W9. Release engineering | Done, except store screenshots | #115, #119 |
 
@@ -119,8 +123,8 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 | Card hold, then capture, with idempotency | Done, off | #121, for on-demand. Scheduled pickups still save a card and charge after the count, because a pickup can be further out than a hold lasts. |
 | Several pickup days per ZIP | Done | #119. Set them in Admin, Pickup days. |
 | Mixed-route optimization | In progress | One driver's laundry and retail stops are ordered together (#12). Left: choosing which driver. |
-| `docs/metrics.md` and real-data metrics | Not started | |
-| `docs/design-system.md` | Not started | |
+| `docs/metrics.md` and real-data metrics | Done | #124 |
+| `docs/design-system.md` | Done | #125, with `docs/design-principles.md` |
 
 ### 8. Screenshot reviews and driver approval
 
@@ -143,6 +147,9 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 
 ## Before and after
 
+![Pick up now](https://github.com/Rapidual/rapidual-v2-light_1/blob/claude/pr-screenshots/od-customer.png?raw=true)
+![A driver's trip](https://github.com/Rapidual/rapidual-v2-light_1/blob/claude/pr-screenshots/od-driver.png?raw=true)
+![Dark mode](https://github.com/Rapidual/rapidual-v2-light_1/blob/claude/pr-screenshots/dark-1.png?raw=true)
 ![Driver review](https://github.com/Rapidual/rapidual-v2-light_1/blob/claude/pr-screenshots/checks-admin.png?raw=true)
 ![Shop](https://github.com/Rapidual/rapidual-v2-light_1/blob/claude/pr-screenshots/shop-local.png?raw=true)
 
