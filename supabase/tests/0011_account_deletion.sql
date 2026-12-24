@@ -2,6 +2,8 @@
 
 begin;
 select plan(77);
+-- 0047 closes real dates. This file books near today, so it starts with none.
+delete from public.app_settings where key = 'closed_dates';
 
 -- Hosted storage has protect_objects_delete (BEFORE DELETE FOR EACH STATEMENT),
 -- which raises even for zero rows. The pgTAP role cannot create in schema

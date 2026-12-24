@@ -2,6 +2,8 @@
 
 begin;
 select plan(31);
+-- 0047 closes real dates. This file books near today, so it starts with none.
+delete from public.app_settings where key = 'closed_dates';
 
 create function pg_temp.pilot_slot(p_dow int, p_extra_weeks int default 0)
 returns timestamptz

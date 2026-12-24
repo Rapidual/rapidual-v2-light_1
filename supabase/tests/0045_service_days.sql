@@ -3,6 +3,8 @@
 
 begin;
 select no_plan();
+-- 0047 builds on 0045, so it comes off first, as it would on a real rollback.
+\ir 0047_rollback_body.sqlinc
 
 -- ── The one config row ─────────────────────────────────────
 select is(
