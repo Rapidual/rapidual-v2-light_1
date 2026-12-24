@@ -1,8 +1,8 @@
 # Launch progress report
 
-Updated December 24, 2026, 3:55 AM Pacific. To resume, say **"Continue from the Launch progress report."**
+Updated December 24, 2026, 4:37 AM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #139 is green. #140 is running.
+**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #142 is green.
 
 ## Merge order
 
@@ -41,7 +41,9 @@ Say "merge" and take them in this order. Each one builds on the one before.
 | 29 | **#137** Store deliveries | f2290a6 | A paid store order goes on a driver's route, and Assign shows who it adds the least time for. Off. Migration 0067. |
 | 30 | **#138** Product photos | 98497ff | Stores add photos from the app, with the location taken out first. An admin can take a product down. Migration 0068. |
 | 31 | **#139** Filters and partners page | 68ffb78 | Filter stores by kind, best sellers, a shopping phone flow, and copy for rapidual.com/partners. Migration 0069. |
-| 32 | **#140** Sign-up and password reset | 44fafb0 | Reset a forgotten password, plain errors, a first screen that starts a pickup, and Your details. No migration. |
+| 32 | **#140** Sign-up and password reset | 9c61ee5 | Reset a forgotten password, plain errors, a first screen that starts a pickup, and Your details. No migration. |
+| 33 | **#141** Placeholders and parts | 7f0d61e | Loading shapes instead of spinners, feedback you can feel, and a gallery for development builds. No migration. |
+| 34 | **#142** Store ratings | c2b96e6 | Customers rate a store after delivery. Off with the marketplace. Migration 0070. |
 
 #109 lists the older PRs it replaces, so you can close those.
 
@@ -118,11 +120,11 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 | W0. Release branch | Done | #109 |
 | W1. One app | Done | #110, #114 |
 | W2. Launch fixes | Done | #109, #115 |
-| W3. Design excellence | In progress | #111 to #113, #125, #132, #140. Left: gallery, skeletons, and motion. |
+| W3. Design excellence | In progress | #111 to #113, #125, #132, #140, #141. Left: moving a product photo smoothly between pages, which has to be judged on a phone. |
 | W4. On-demand | Done, off | #120 to #124. Left out on purpose: live ETA minutes, and offering scheduled pickups automatically. |
-| W5. Marketplace | In progress | #117, #118, #133 to #139. Left: customer ratings, a referral link for stores, and catalog sync, which needs developer accounts. |
+| W5. Marketplace | In progress | #117, #118, #133 to #139, #142. Left: catalog sync, which needs your developer accounts, and a link for stores to refer other stores, which needs the partners page live. |
 | W6. Driver payouts | Done, off | #131. Pay for scheduled routes needs your rate. **Needs a run against Stripe test mode, and a lawyer's answer on ask 6.** |
-| W7. Customer completeness | Done, except referral credit | #129, #130. History, receipts, addresses, and cards were in. Cancel fees are in #121 and #123. |
+| W7. Customer completeness | Done, except referral credit | Referral credit waits on ask 30. #129, #130, #140. History, receipts, addresses, and cards were in. Cancel fees are in #121 and #123. |
 | W8. Reliability | Done | #126, #127, #128. The Marketplace flow is in #139, checked up to the order button. The flows passed against a web build, not on a phone. |
 | W9. Release engineering | Done, except store screenshots | #115, #119 |
 
@@ -207,3 +209,6 @@ The rest are in each PR. They come from the web build at iPhone sizes. **I have 
 | 26 | A seller agreement from a lawyer. Stores don't accept any terms in the app today. | No store goes live without one |
 | 27 | Publish rapidual.com/partners. The copy is in `docs/partners-page.md`. | Wait until you've agreed the terms in ask 18 |
 | 28 | **Set up sign-in email before launch.** Until you do, nobody can reset a password. Steps in the runbook, "Emails from sign-in". It uses the same Resend account as ask 11. | None. Only you can. |
+| 29 | Should shoppers see store ratings | Not yet. Only the store sees them. |
+| 30 | Credit for referring a friend: how much, and when it's earned | No referral program. The page stays hidden. |
+| 31 | Developer accounts for syncing store catalogs (Shopify, Square, or Clover) | Stores upload a file or type products in |
