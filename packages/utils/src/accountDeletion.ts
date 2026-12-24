@@ -9,8 +9,8 @@
  * in one transaction, delete the Stripe customer, then delete the auth user
  * last. The Stripe customer id is read before anonymize and kept on a
  * server-only row so a retry can still delete it. A failure stops there and
- * leaves the login in place. A missing Stripe customer is success. Apple
- * revoke is best-effort and is not one of these steps.
+ * leaves the login in place. A missing Stripe customer is success. The
+ * edge function revokes Sign in with Apple inside the anonymize step.
  */
 
 /** Product copy. Do not reword. The database function returns this same sentence. */

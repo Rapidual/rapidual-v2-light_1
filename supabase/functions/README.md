@@ -13,7 +13,7 @@
 | `stripe-payment-methods` | consumer wallet | List, save, detach, or default a card. |
 | `stripe-webhook` | Stripe | Signature-verified, then claims `event.id` in `stripe_events` before any order write. A duplicate processed id is a no-op. A handler failure releases the claim so Stripe can retry. A `payment_intent.succeeded` that does not match the order is written once to `private.backend_errors` and `stripe_events.status` becomes `mismatch`, not `processed`. The order stays unpaid. If that write fails, the event stays unprocessed and Stripe retries. A redelivery keeps that one row: the first mismatch detail stays, the latest detail is stored beside it, and the row reopens only while the delivery still holds the processing lease. A settled event is not reopened by a stale caller. Endpoint: `https://<ref>.supabase.co/functions/v1/stripe-webhook`. Marks laundry/cart paid, or records a tip, only when the PaymentIntent matches the row. Also saves a laundry card on `setup_intent.succeeded`. |
 | `send-push` | status trigger / ops | Push + inbox. Verifies `x-push-signature` with the Vault secret read through `public.push_dispatch_secret()` (0017). A title and body, or an event name, is enough. A `dedupeKey` claims `push_dispatches` so a retry does not send twice. During quiet hours the inbox row is written and only the device push waits until 7 AM PT. `DeviceNotRegistered` tokens are pruned, and the expo-router path goes in `data.url`. A missing APNs key is a no-op. |
-| `delete-account` | consumer profile | Refuses while an order is active (`We'll finish returning your bags first`). Otherwise deletes the Stripe customer, revokes Sign in with Apple when a token is stored, deletes personal data and custody photos, anonymizes order and tax rows, then deletes the auth user. |
+| `delete-account` | consumer profile | Refuses while an order is active (`We'll finish returning your bags first`). Otherwise deletes the Stripe customer, revokes Sign in with Apple (stops if Apple can't be reached), deletes personal data and custody photos, anonymizes order and tax rows, then deletes the auth user. |
 | `stripe-charge-bag` | nothing | Retired. Returns 410. Do not charge from a client bag count. |
 
 `stripe-subscribe` and `stripe-portal` are not part of this app.
@@ -32,6 +32,8 @@ supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staf
 supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
 # Leave unset until build 7 ships the Verify your card banner. Default is off.
 # supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true
+# Before delete-account. From Apple Developer > Keys, a key with Sign in with Apple turned on.
+supabase secrets set APPLE_TEAM_ID=... APPLE_KEY_ID=... APPLE_PRIVATE_KEY="$(cat AuthKey_XXXX.p8)"
 supabase secrets set REPORT_EMAIL_SECRET=...   # same value as Vault report_email_secret
 supabase secrets set RESEND_API_KEY=... REPORT_EMAIL_TO=... REPORT_EMAIL_FROM=...   # who gets reports, and a verified sender
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
