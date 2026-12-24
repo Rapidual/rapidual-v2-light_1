@@ -1,6 +1,7 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Button, Screen, Text, Card } from "@rapidual/ui";
+import { SERVICE_HOURS, SERVICE_WEEKDAYS } from "@rapidual/shared";
 import { daysOfWeek } from "@rapidual/utils";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
@@ -34,16 +35,21 @@ export default function Recurring() {
       <View style={{ opacity: active ? 1 : 0.4 }} pointerEvents={active ? "auto" : "none"}>
         <Text variant="heading" className="mt-6 mb-3">Pickup day</Text>
         <View className="flex-row flex-wrap gap-2">
-          {daysOfWeek.map((d, i) => (
+          {SERVICE_WEEKDAYS.map((i) => (
             <Pressable
-              key={d}
+              key={i}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: i === weekday }}
+              accessibilityLabel={daysOfWeek[i]}
               onPress={() => setWeekday(i)}
               className={`px-4 py-2.5 rounded-xl ${i === weekday ? "bg-primary" : "bg-navy-700 border border-navy-600/60"}`}
             >
-              <Text className={i === weekday ? "text-white font-semibold" : "text-ink-muted"}>{d}</Text>
+              <Text className={i === weekday ? "text-white font-semibold" : "text-ink-muted"}>{daysOfWeek[i]}</Text>
             </Pressable>
           ))}
         </View>
+
+        <Text variant="caption" className="mt-3">Pickups run {SERVICE_HOURS}.</Text>
 
         <Text variant="heading" className="mt-6 mb-3">Usual bags</Text>
         <Card className="flex-row items-center justify-between">

@@ -266,6 +266,7 @@ export function parseDriverChannel(topic: string): string | null {
 }
 export const DRIVER_LOCATION_EVENT = "driver_location";
 
+export { SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, weekendReturnNote } from "./serviceWeek.ts";
 export {
   countedBagsPush,
   paymentNeededPush,

@@ -6,6 +6,7 @@ import {
   isSavedAddressId,
   matchingSlot,
   nextBagLine,
+  PICKUP_WINDOWS,
   priceView,
   returnLabel,
 } from "../src/components/booking/model";
@@ -33,8 +34,16 @@ describe("booking price and return date", () => {
     expect(nextBagLine(3)).toContain("$22.00");
   });
 
-  it("formats the return as the day after pickup", () => {
-    expect(returnLabel("2026-12-11")).toBe("Back Sat, Dec 12");
+  it("brings laundry back the next driving day, so Friday comes back Monday", () => {
+    expect(returnLabel("2026-12-10")).toBe("Back Fri, Dec 11");
+    expect(returnLabel("2026-12-11")).toBe("Back Mon, Dec 14");
+    expect(returnLabel("2027-01-01")).toBe("Back Mon, Jan 4");
+  });
+
+  it("offers windows from 8 AM to 6 PM with no gap", () => {
+    expect(PICKUP_WINDOWS[0].startHour).toBe(8);
+    expect(PICKUP_WINDOWS[PICKUP_WINDOWS.length - 1]?.endHour).toBe(18);
+    PICKUP_WINDOWS.slice(1).forEach((w, i) => expect(w.startHour).toBe(PICKUP_WINDOWS[i]?.endHour));
   });
 
   it("keeps only a future server window on a saved address", () => {
