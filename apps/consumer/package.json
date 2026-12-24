@@ -28,6 +28,7 @@
     "expo-auth-session": "~56.0.13",
     "expo-calendar": "~56.0.10",
     "expo-constants": "~56.0.17",
+    "expo-crypto": "~56.0.4",
     "expo-dev-client": "~56.0.19",
     "expo-haptics": "~56.0.3",
     "expo-image": "~56.0.10",

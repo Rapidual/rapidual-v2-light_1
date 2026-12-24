@@ -1,4 +1,4 @@
-import { laundryChargeIdempotencyKey } from "./billing.ts";
+import { laundryChargeIdempotencyKey } from "./idempotency.ts";
 
 /**
  * Laundry payment ledger decisions. The database enforces the same transitions

@@ -9,6 +9,8 @@ import {
   VERIFY_COPY,
   type LaundryVerifyResult,
 } from "@/lib/verifyCardMachine";
+import { applyPaymentSheetError, chargeCart, type CartChargeLine, type SheetError } from "./cartCharge";
+import { commitPaidCheckout } from "./checkoutAttempt";
 import { supabase } from "./supabase";
 
 export type { LaundryVerifyResult };
@@ -43,7 +45,7 @@ interface FnBody {
 
 interface InvokeResult {
   data: FnBody | null;
-  /** No Stripe key, or the function is not deployed. Callers may simulate. */
+  /** No Stripe key, or the function is not deployed. */
   missing: boolean;
   /** The device could not reach the function. Tips must not be treated as paid. */
   network: boolean;
@@ -198,36 +200,48 @@ export async function presentBagPayment(_bags: number, orderId?: string): Promis
 }
 
 // ── Cart checkout (retail order rides the laundry route) ──────
-export interface CartChargeLine {
-  productId: string;
-  retailerId: string;
-  name: string;
-  qty: number;
-  /** Display-only. stripe-charge-cart prices the line from retail_products. */
-  unitPriceCents: number;
+export type { CartChargeLine };
+
+interface PaymentSheetApi {
+  initPaymentSheet: (params: { paymentIntentClientSecret: string; merchantDisplayName: string }) => Promise<{ error?: SheetError }>;
+  presentPaymentSheet: () => Promise<{ error?: SheetError }>;
 }
 
-const CART_UNAVAILABLE = "Checkout isn't available right now.";
+const CART_NEEDS_APP = "Checkout needs the Rapidual app.";
 
 /** Server creates the retail order + PaymentIntent from catalog prices; webhook marks it paid. */
-export async function presentCartPayment(items: CartChargeLine[]): Promise<PayResult & { retailOrderId?: string }> {
-  // That call inserts a pending order, so do not make it where no sheet can open.
-  if (isExpoGo) return { ok: false, message: CART_UNAVAILABLE };
-  const res = await invokeFunction("stripe-charge-cart", { items });
-  const clientSecret = res.data?.clientSecret ?? null;
-  const retailOrderId = res.data?.retailOrderId;
-  if (res.missing) return { ok: false, message: CART_UNAVAILABLE, retailOrderId };
-  if (!clientSecret) return { ok: false, message: res.message || "Checkout failed.", retailOrderId };
+export async function presentCartPayment(
+  items: CartChargeLine[],
+): Promise<PayResult & { retailOrderId?: string; checkoutCode?: "route_invalid" }> {
+  // Charging inserts a pending order, so check first that this app can take the payment.
+  let Stripe: PaymentSheetApi;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Stripe = require("@stripe/stripe-react-native");
-    const init = await Stripe.initPaymentSheet({ paymentIntentClientSecret: clientSecret, merchantDisplayName: "Rapidual" });
-    if (init.error) return { ok: false, message: init.error.message };
+    const module = require("@stripe/stripe-react-native") as Partial<PaymentSheetApi>;
+    if (isExpoGo || typeof module.initPaymentSheet !== "function" || typeof module.presentPaymentSheet !== "function") {
+      return { ok: false, message: CART_NEEDS_APP };
+    }
+    Stripe = module as PaymentSheetApi;
+  } catch {
+    return { ok: false, message: CART_NEEDS_APP };
+  }
+  const res = await chargeCart(items);
+  if (!res.ok) return { ok: false, message: res.message, retailOrderId: res.retailOrderId, checkoutCode: res.code };
+  if (res.kind === "already_paid") return { ok: true, message: res.message, retailOrderId: res.retailOrderId };
+  try {
+    const init = await Stripe.initPaymentSheet({ paymentIntentClientSecret: res.clientSecret, merchantDisplayName: "Rapidual" });
+    if (init.error) {
+      return { ok: false, message: applyPaymentSheetError(init.error).message, retailOrderId: res.retailOrderId };
+    }
     const presented = await Stripe.presentPaymentSheet();
-    if (presented.error) return { ok: false, message: presented.error.message };
-    return { ok: true, message: "Payment complete.", retailOrderId };
+    if (presented.error) {
+      return { ok: false, message: applyPaymentSheetError(presented.error).message, retailOrderId: res.retailOrderId };
+    }
+    await commitPaidCheckout();
+    return { ok: true, message: "Payment complete.", amountCents: res.amountCents, retailOrderId: res.retailOrderId };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : "Payment failed." };
+    const message = e instanceof Error ? e.message : "";
+    return { ok: false, message: applyPaymentSheetError({ message }).message, retailOrderId: res.retailOrderId };
   }
 }
 

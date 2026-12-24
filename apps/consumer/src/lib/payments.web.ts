@@ -7,6 +7,7 @@ import {
   VERIFY_COPY,
   type LaundryVerifyResult,
 } from "@/lib/verifyCardMachine";
+import type { CartChargeLine } from "./cartCharge";
 import { supabase } from "./supabase";
 
 export type { LaundryVerifyResult };
@@ -89,12 +90,16 @@ export async function presentBagPayment(_bags: number, orderId?: string): Promis
   return presentSavePaymentMethod(orderId);
 }
 
-export interface CartChargeLine {
-  productId: string; retailerId: string; name: string; qty: number; unitPriceCents: number;
-}
+export type { CartChargeLine };
 
-export async function presentCartPayment(_items: CartChargeLine[]): Promise<PayResult & { retailOrderId?: string }> {
-  return { ok: false, message: "Checkout needs the Rapidual app." };
+export async function presentCartPayment(
+  items: CartChargeLine[],
+): Promise<PayResult & { retailOrderId?: string; checkoutCode?: "route_invalid" }> {
+  void items;
+  return {
+    ok: false,
+    message: "Checkout needs the Rapidual app.",
+  };
 }
 
 export async function presentTipPayment(orderId: string, tipCents: number): Promise<PayResult> {

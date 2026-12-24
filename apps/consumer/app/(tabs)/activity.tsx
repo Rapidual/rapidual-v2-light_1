@@ -23,6 +23,7 @@ const TABS: { key: ActivityStatus; label: string }[] = [
   { key: "in_progress", label: "In Progress" },
   { key: "upcoming", label: "Upcoming" },
   { key: "completed", label: "Completed" },
+  { key: "canceled", label: "Canceled" },
 ];
 
 function Chip({ icon, label, onPress, tone = "muted" }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; tone?: "muted" | "orange" | "danger" }) {
@@ -91,7 +92,14 @@ export default function Activity() {
 
       <View className="flex-row rounded-2xl bg-navy-700 border border-navy-600/60 p-1">
         {TABS.map((t) => (
-          <Pressable key={t.key} onPress={() => setStatus(t.key)} className={`flex-1 rounded-xl py-2.5 items-center ${status === t.key ? "bg-primary" : ""}`}>
+          <Pressable
+            key={t.key}
+            accessibilityRole="tab"
+            accessibilityLabel={t.label}
+            accessibilityState={{ selected: status === t.key }}
+            onPress={() => setStatus(t.key)}
+            className={`flex-1 rounded-xl py-2.5 items-center ${status === t.key ? "bg-primary" : ""}`}
+          >
             <Text className={`text-sm font-semibold ${status === t.key ? "text-white" : "text-ink-muted"}`}>{t.label}</Text>
           </Pressable>
         ))}
@@ -108,7 +116,12 @@ export default function Activity() {
           </Card>
         ) : (
           list.map((a) => (
-            <Card key={a.id} className="mb-3">
+            <Card
+              key={a.id}
+              className="mb-3"
+              accessible={a.status === "canceled"}
+              accessibilityLabel={a.status === "canceled" ? `${a.title}, ${a.subtitle}, ${a.date}` : undefined}
+            >
               <View className="flex-row items-center">
                 <View className={`w-12 h-12 rounded-2xl items-center justify-center ${a.kind === "laundry" ? "bg-primary/15" : "bg-blue-500/15"}`}>
                   <Ionicons name={a.icon as keyof typeof Ionicons.glyphMap} size={22} color={a.kind === "laundry" ? colors.orange : "#60A5FA"} />
@@ -118,13 +131,15 @@ export default function Activity() {
                   <Text variant="caption" className="mt-0.5">{a.subtitle}</Text>
                   <Text variant="caption" className="mt-0.5 text-ink-faint">{a.date}</Text>
                 </View>
-                <View className="items-end">
-                  <Text variant="body" className="font-semibold">{a.amount === null ? "After count" : currency(a.amount)}</Text>
-                  {a.estimated && a.amount !== null ? <Text variant="caption">est.</Text> : null}
-                </View>
+                {a.status === "canceled" ? null : (
+                  <View className="items-end">
+                    <Text variant="body" className="font-semibold">{a.amount === null ? "After count" : currency(a.amount)}</Text>
+                    {a.estimated && a.amount !== null ? <Text variant="caption">est.</Text> : null}
+                  </View>
+                )}
               </View>
 
-              {/* Per-status actions */}
+              {a.status === "canceled" ? null : (
               <View className="flex-row flex-wrap gap-2 mt-3 pt-3 border-t border-navy-600/60">
                 {a.status === "in_progress" && a.kind === "laundry" ? (
                   <>
@@ -169,6 +184,7 @@ export default function Activity() {
                   </>
                 ) : null}
               </View>
+              )}
 
               {canceling?.id === a.id && canceling.phase === "confirm" ? (
                 <Text variant="caption" className="mt-2">To change the day, cancel this pickup and book a new one. You pay only after we count your bags.</Text>

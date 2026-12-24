@@ -1,4 +1,4 @@
-export type ActivityStatus = "in_progress" | "upcoming" | "completed";
+export type ActivityStatus = "in_progress" | "upcoming" | "completed" | "canceled";
 export type ActivityKind = "laundry" | "retail";
 
 export interface ActivityItem {

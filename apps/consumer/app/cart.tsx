@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View, ScrollView, Pressable, AccessibilityInfo } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -10,6 +10,7 @@ import { retailerName } from "@/data/retailers";
 import { LoadState } from "@/components/LoadState";
 import { cartSubtotalCents, useRetailCatalog } from "@/store/retailCatalog";
 import { useCart } from "@/store/cart";
+import { claimPayTap, releasePayTap } from "@/lib/checkoutAttempt";
 import { presentCartPayment, type CartChargeLine } from "@/lib/payments";
 import { useActivity } from "@/store/activity";
 
@@ -19,7 +20,6 @@ export default function Cart() {
   const add = useCart((s) => s.add);
   const dec = useCart((s) => s.dec);
   const remove = useCart((s) => s.remove);
-  const clear = useCart((s) => s.clear);
   const byId = useRetailCatalog((s) => s.byId);
   const catalog = useRetailCatalog((s) => s.status);
   const loadCatalog = useRetailCatalog((s) => s.hydrate);
@@ -29,6 +29,15 @@ export default function Cart() {
   const [placed, setPlaced] = useState(false);
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const payingRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // group line items by retailer
   const groups = useMemo(() => {
@@ -41,24 +50,53 @@ export default function Cart() {
     return byRetailer;
   }, [items, byId]);
 
-  const checkout = async () => {
-    setPaying(true);
-    setPayError(null);
-    const lines: CartChargeLine[] = Object.entries(items).flatMap(([id, qty]) => {
-      const p = byId[id];
-      return p ? [{ productId: p.id, retailerId: p.retailerId, name: p.name, qty, unitPriceCents: p.unitPriceCents }] : [];
+  const checkout = () => {
+    if (!claimPayTap(payingRef)) return;
+    if (mountedRef.current) setPayError(null);
+    queueMicrotask(() => {
+      if (mountedRef.current) setPaying(true);
     });
-    const res = await presentCartPayment(lines);
-    setPaying(false);
-    if (!res.ok) {
-      setPayError(res.message);
-      AccessibilityInfo.announceForAccessibility(res.message);
-      return;
+    const currentItems = useCart.getState().items;
+    const lines: CartChargeLine[] = [];
+    for (const [id, qty] of Object.entries(currentItems)) {
+      const product = byId[id];
+      if (!product) continue;
+      lines.push({
+        productId: product.id,
+        retailerId: product.retailerId,
+        name: product.name,
+        qty,
+        unitPriceCents: product.unitPriceCents,
+      });
     }
-    clear();
-    setPlaced(true);
-    void useActivity.getState().hydrate(); // pull the new order into the feed
-    setTimeout(() => router.back(), 1200);
+    void (async () => {
+      try {
+        if (lines.length === 0) {
+          if (mountedRef.current) {
+            setPayError("Your cart is empty.");
+            AccessibilityInfo.announceForAccessibility("Your cart is empty.");
+          }
+          return;
+        }
+        const res = await presentCartPayment(lines);
+        if (!res.ok) {
+          if (mountedRef.current) {
+            setPayError(res.message);
+            AccessibilityInfo.announceForAccessibility(res.message);
+            if (res.checkoutCode === "route_invalid") router.back();
+          }
+          return;
+        }
+        useCart.getState().clear();
+        if (!mountedRef.current) return;
+        setPlaced(true);
+        AccessibilityInfo.announceForAccessibility("Order placed");
+        void useActivity.getState().hydrate();
+      } finally {
+        releasePayTap(payingRef);
+        if (mountedRef.current) setPaying(false);
+      }
+    })();
   };
 
   if (placed) {
@@ -70,6 +108,16 @@ export default function Cart() {
           </View>
           <Text variant="title" className="mt-4 text-center">Order placed!</Text>
           <Text variant="label" className="mt-1 text-center">It'll ride your next laundry route — no extra trip.</Text>
+          <Button
+            title="Done"
+            testID="cart-done"
+            accessibilityLabel="Done"
+            className="mt-6"
+            onPress={() => {
+              useCart.getState().clear();
+              router.back();
+            }}
+          />
         </View>
       </SafeAreaView>
     );
@@ -133,12 +181,19 @@ export default function Cart() {
               <Text variant="heading">{currency(subtotalCents / 100)}</Text>
             </View>
             {payError ? (
-              <View accessibilityRole="alert" className="flex-row items-center mb-2">
+              <Pressable accessibilityRole="button" accessibilityLabel={payError} onPress={checkout} className="flex-row items-center mb-2">
                 <Ionicons name="alert-circle" size={16} color={colors.danger} />
                 <Text variant="caption" className="text-danger ml-1 flex-1">{payError}</Text>
-              </View>
+              </Pressable>
             ) : null}
-            <Button title={paying ? "Processing…" : "Pay"} testID="cart-pay" accessibilityLabel="Pay" disabled={paying} loading={paying} onPress={checkout} />
+            <Button
+              title={paying ? "Processing…" : "Pay"}
+              testID="cart-pay"
+              accessibilityLabel={paying ? "Processing payment" : "Pay"}
+              disabled={paying}
+              loading={paying}
+              onPress={checkout}
+            />
           </View>
         </>
       )}

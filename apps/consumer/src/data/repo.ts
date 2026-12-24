@@ -19,6 +19,8 @@ import { retailerName } from "@/data/retailers";
 import { isServiceWeekday, type OrderStage } from "@rapidual/shared";
 import { stepTimesFromBags, type BagEventRow, type LiveOrder } from "@/lib/liveOrder";
 
+import { retailActivityItem } from "@/lib/retailActivity";
+
 export type { UnpaidCharge, UnpaidChargeKind } from "@/data/unpaidCharge";
 
 // ── Loyalty ────────────────────────────────────────────────
@@ -85,20 +87,16 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
     });
   }
   for (const r of retail.data ?? []) {
-    const st = r.status as string;
-    const status: ActivityStatus = st === "delivered" || st === "canceled" ? "completed" : st === "out_for_delivery" ? "in_progress" : "upcoming";
     const rows = (r.retail_order_items as { qty: number; product_id: string; retailer_id: string }[] | null) ?? [];
-    const count = rows.reduce((s, i) => s + i.qty, 0);
     const stores = [...new Set(rows.map((i) => i.retailer_id))];
-    items.push({
-      id: r.id as string, kind: "retail",
-      title: stores.length === 1 ? (retailerName(stores[0] ?? "") ?? "Marketplace order") : "Marketplace order",
-      subtitle: `${count} item${count === 1 ? "" : "s"} · ${st.replace(/_/g, " ")}`,
-      date: fmtDate(r.created_at as string),
-      amount: (r.subtotal_cents as number) / 100,
-      status, icon: "basket",
+    items.push(retailActivityItem({
+      id: r.id as string,
+      status: r.status as string,
+      subtotalCents: r.subtotal_cents as number,
+      createdAt: r.created_at as string,
+      storeName: stores.length === 1 ? retailerName(stores[0] ?? "") ?? null : null,
       lines: rows.map((i) => ({ productId: i.product_id, retailerId: i.retailer_id, qty: i.qty })),
-    });
+    }));
   }
   return items;
 }
