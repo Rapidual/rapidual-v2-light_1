@@ -274,7 +274,7 @@ export const DRIVER_LOCATION_EVENT = "driver_location";
 
 export { REPORT_ISSUE_LABEL, isReportIssue, type ReportIssue } from "./reports.ts";
 export {
-  addDays, clockLabel, dayAndWindow, dayLabel, daySpanLabel, longDayLabel, momentLabel, pacificCivil, pacificDate, relativeDayLabel, shortDayLabel, weekdayLabel, weekdayOf, whenLabel, yearDayLabel,
+  addDays, clockLabel, dayAndWindow, dayLabel, daySpanLabel, longDayLabel, momentLabel, pacificCivil, pacificDate, relativeDayLabel, shortDayLabel, weekdayLabel, weekdayName, weekdayOf, whenLabel, yearDayLabel,
 } from "./dates.ts";
 export { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE, SUPPORT_TEL_URL } from "./support.ts";
 export { LEGAL_LINKS, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "./legal.ts";

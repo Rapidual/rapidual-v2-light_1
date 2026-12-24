@@ -53,6 +53,9 @@ export const longDayLabel = (value: When): string => civil(value, { weekday: "lo
 /** "Tuesday" */
 export const weekdayLabel = (value: When): string => civil(value, { weekday: "long" });
 
+/** "Tuesday" for 2. 0 is Sunday, the same as Date.getDay(). */
+export const weekdayName = (day: number): string => weekdayLabel(addDays("2023-01-01", day));
+
 /** "Dec 8" */
 export const shortDayLabel = (value: When): string => civil(value, { month: "short", day: "numeric" });
 

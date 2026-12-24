@@ -1,0 +1,171 @@
+# Go-live runbook
+
+Every step from a merged branch to the App Store, in order. **Nothing here has been run.** The founder, or someone he names, runs each step. Secret values never go in chat, a PR, or a commit.
+
+Project: `iqnmpvxgdwoixfxmqhba`. Functions live at `https://iqnmpvxgdwoixfxmqhba.supabase.co/functions/v1/<name>`.
+
+**The date that matters: Newport Beach's one-time pickup on Thursday, December 31 needs migrations through 0049 on the hosted database first.** Until then customers can also still book December 25.
+
+## 0. Before you start
+
+- [ ] rapidual.com/privacy, /terms, and /support all load. The privacy page says you collect license, insurance, and registration photos if you'll take driver applications.
+- [ ] The branch you deploy is merged, and its CI is green. Write down its commit.
+- [ ] You have the database connection string, set as `DATABASE_URL` in your own terminal.
+- [ ] An hour with few customers. Never on a pickup morning.
+
+## 1. Database
+
+```bash
+git checkout <the merged commit>
+supabase login
+supabase link --project-ref iqnmpvxgdwoixfxmqhba
+
+# What's applied, and what's next. Changes nothing.
+python3 scripts/apply_migs.py --mode apply --check-only
+
+# Back up. Don't go on without this file.
+supabase db dump --db-url "$DATABASE_URL" -f backup-schema.sql
+supabase db dump --db-url "$DATABASE_URL" --data-only -f backup-data.sql
+```
+
+Expect 0001 to 0012 applied. If it says anything else, stop and ask.
+
+```bash
+python3 scripts/apply_migs.py --fail-on-warning --to 0016
+```
+
+**0017 is a set of three, inside 5 minutes.** `vault` below makes a secret without printing it.
+
+```bash
+vault() { f=$(mktemp); chmod 600 "$f"; printf %s "$2" > "$f"; psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q >/dev/null <<SQL
+\set v \`cat "$f"\`
+select vault.create_secret(:'v', '$1');
+SQL
+rm -f "$f"; }
+
+PUSH=$(openssl rand -hex 32); vault push_dispatch_secret "$PUSH"
+python3 scripts/apply_migs.py --fail-on-warning --to 0017
+supabase functions deploy send-push
+```
+
+Send yourself one push from the app and check it arrives. Then:
+
+```bash
+python3 scripts/apply_migs.py --fail-on-warning
+python3 scripts/apply_migs.py --mode verify
+```
+
+`verify` must report no differences. If any file fails, that file is undone and the rest wait. Fix the cause before you go on. Don't use `supabase db push`: it skips the record.
+
+**Check Newport.** In the SQL editor:
+
+```sql
+select public.closed_date_name('2026-12-25'), public.is_extra_pickup_day('oc-newport-coast', '2026-12-31');
+```
+
+Expect `Christmas Day` and `true`.
+
+## 2. Secrets
+
+Make each random value once and use it in both places it's needed. Close the terminal when you're done.
+
+```bash
+REPORT=$(openssl rand -hex 32); ROUTES=$(openssl rand -hex 32); ALERT=$(openssl rand -hex 32); RETRY=$(openssl rand -hex 32); SWEEP=$(openssl rand -hex 32)
+FN=https://iqnmpvxgdwoixfxmqhba.supabase.co/functions/v1
+
+supabase secrets set REPORT_EMAIL_SECRET="$REPORT" ROUTE_DISTANCES_SECRET="$ROUTES" ALERT_SIGNING_SECRET="$ALERT" LAUNDRY_RETRY_SECRET="$RETRY" CART_SWEEP_SECRET="$SWEEP"
+vault report_email_secret "$REPORT";    vault report_email_url "$FN/email-problem-report"
+vault route_distances_secret "$ROUTES"; vault route_distances_url "$FN/compute-route-distances"
+vault alert_signing_secret "$ALERT"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v retry="$RETRY" -v sweep="$SWEEP" -v fn="$FN" -q <<'SQL'
+insert into private.laundry_retry (id, function_url, secret) values (1, :'fn' || '/stripe-retry-laundry', :'retry')
+  on conflict (id) do update set function_url = excluded.function_url, secret = excluded.secret;
+insert into private.cart_sweep (id, function_url, secret) values (1, :'fn' || '/stripe-sweep-abandoned-carts', :'sweep')
+  on conflict (id) do update set function_url = excluded.function_url, secret = excluded.secret;
+SQL
+```
+
+If `vault` says a name exists, it was set before. Leave it unless you're replacing both copies.
+
+| Secret | Where it comes from | Without it |
+|---|---|---|
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_ACCOUNT_ID` | Stripe | No charges |
+| `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Apple Developer, Keys, with Sign in with Apple on | Apple accounts can't be deleted. **Set before you deploy `delete-account`.** |
+| `RESEND_API_KEY`, `REPORT_EMAIL_TO`, `REPORT_EMAIL_FROM` | Resend, with a verified domain and a key that can only send | Reports still show in Admin, with no email |
+| `MAPBOX_SERVER_TOKEN` | Mapbox, a secret token | Miles stay "coming soon" |
+| `WASHHQ_FN_SECRET` | `openssl rand -hex 32` | Only signed-in WashHQ staff can record a count |
+| `ALERT_DESTINATION` | `email`, with `ALERT_EMAIL_WEBHOOK_URL` and `ALERT_EMAIL_WEBHOOK_TOKEN` | `check-backend-errors` stays red |
+| `CHECKR_API_KEY`, `CHECKR_PACKAGE` | Checkr. See `driver-checks.md` | Nobody can be approved to drive |
+
+Set each with `supabase secrets set NAME=value`.
+
+## 3. Functions
+
+```bash
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook
+supabase functions deploy delete-account     # only after the three Apple secrets
+```
+
+## 4. Stripe webhook
+
+**Leave every old endpoint on.** The new code ignores an event it has already handled, so two endpoints are safe.
+
+1. Stripe, Developers, Webhooks, Add endpoint: `https://iqnmpvxgdwoixfxmqhba.supabase.co/functions/v1/stripe-webhook`
+2. Events: `payment_intent.succeeded` and `setup_intent.succeeded`
+3. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+4. Use Stripe's Send test event. Expect 200.
+
+Do this in test mode first, all the way through step 5. Then repeat with live keys.
+
+## 5. Smoke test, in Stripe test mode
+
+- [ ] Sign up, add a 92660 address, and book. December 25 and January 1 aren't offered. December 31 is.
+- [ ] Assign the pickup, drive it, scan it in, and count it. The price on screen is the price charged.
+- [ ] Send a problem report. It's in Admin, and in your email.
+- [ ] Cancel an order. Nothing is charged.
+- [ ] `select count(*) from private.backend_errors where acknowledged_at is null;` returns 0.
+
+## 6. App build (one app)
+
+```bash
+cd apps/consumer
+eas env:list --environment production     # expect the four EXPO_PUBLIC names below
+eas build --platform ios --profile production
+eas submit --platform ios --latest
+```
+
+`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_MAPBOX_TOKEN`. Build numbers go up on their own. The version is 1.0.0.
+
+## 7. TestFlight
+
+1. App Store Connect, TestFlight, External Testing, add a group called `Launch testers`.
+2. Add the build. Paste the notes from `app-store-review.md`. The first external build waits for Apple's beta review.
+3. Test on a real iPhone. **None of this has run on one yet:** cold launch, Apple Pay, the camera, bag scans, push, background location while online, and dark mode.
+
+## 8. App Store
+
+Follow `app-store-review.md` for the two review accounts, the notes, and the privacy answers. The listing text and screenshot list are in `app-store-listing.md`.
+
+## 9. Switches
+
+All off at launch, except pickup days. Run in the SQL editor.
+
+| Turn on | Command | Only after |
+|---|---|---|
+| Driver applications | `update public.app_settings set value = 'true' where key = 'driver_applications_open';` | The privacy page covers their photos |
+| Background checks | `driver-checks.md`, "Turning it on" | A Checkr account |
+| More pickup days | Admin, Account, Pickup days | You have a driver for that day |
+| Real WashHQ address | The `depots` update in #82 | You have the address. Miles and CO2 start counting. |
+| Marketplace | Leave off | Checkout ships |
+
+## If something goes wrong
+
+| What | Do this |
+|---|---|
+| The app is broken | App Store Connect: remove the build from testing, or pause a phased release. Build 14 still works with this database, but can't earn or redeem points. |
+| A function is broken | `git checkout <last good commit>` and deploy that one function again |
+| Charges look wrong | Take `stripe-record-bag-count` down: `supabase functions delete stripe-record-bag-count`. Nothing is charged, and counts can't be recorded, until you deploy it again. Write them down. |
+| A migration is wrong | `python3 scripts/rollback-migration.py <number>`, newest first. Each file in `supabase/rollbacks` says what it deletes. |
+| Data is lost | Stop. Restoring the backup into hosted has never been rehearsed. Restore it into a new project, compare, then copy back what's missing. |
+
+After any of these, check `private.backend_errors` and the Stripe dashboard before you turn anything back on.
