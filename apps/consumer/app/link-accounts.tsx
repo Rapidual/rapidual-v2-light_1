@@ -1,10 +1,10 @@
-import { View, Pressable, Image } from "react-native";
+import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text } from "@rapidual/ui";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { RETAIL_PARTNERS } from "@/data/retailers";
-import { RETAILER_LOGOS } from "@/data/retailerLogos";
+import { RetailMark } from "@/components/retail/RetailLinkCard";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 
 /** Every tile opens the store's own site. No account is linked, so none is shown as linked. */
@@ -30,12 +30,8 @@ export default function LinkAccounts() {
             className="w-[23%] items-center mb-4 active:opacity-80"
             style={{ opacity: p.available ? 1 : 0.4 }}
           >
-            <View className="w-full aspect-square rounded-2xl items-center justify-center border p-1.5" style={{ backgroundColor: "#FFFFFF", borderColor: `${p.accent}55` }}>
-              {RETAILER_LOGOS[p.id] ? (
-                <Image source={RETAILER_LOGOS[p.id]!} resizeMode="contain" style={{ width: "100%", height: "100%" }} />
-              ) : (
-                <Text className="font-extrabold text-base" style={{ color: p.accent }}>{p.id === "ulta" ? "ULTA" : p.short}</Text>
-              )}
+            <View className="w-full aspect-square rounded-2xl items-center justify-center border p-1" style={{ backgroundColor: "#FFFFFF", borderColor: `${p.accent}55` }}>
+              <RetailMark partner={p} />
             </View>
             <Text variant="caption" className="mt-1.5 text-center" numberOfLines={1}>{p.available ? p.name : "Soon"}</Text>
           </Pressable>

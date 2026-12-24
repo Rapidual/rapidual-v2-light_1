@@ -428,7 +428,7 @@ export default function Home() {
             <Pressable key={p.id} onPress={() => void openRetailerSite(p.id)} accessibilityRole="button" accessibilityLabel={retailTileLabel(p)} accessibilityHint={retailerSiteHint(p.id)} className="active:opacity-90">
               <View className="rounded-2xl bg-navy-700 border border-navy-500" style={{ width: space[14] + space[14] + space[10], padding: space[3] }}>
                 <View className="rounded-full items-center justify-center overflow-hidden" style={{ width: space[8] + space[4], height: space[8] + space[4], backgroundColor: "#FFFFFF" }}>
-                  <RetailMark partner={p} />
+                  <RetailMark partner={p} small />
                 </View>
                 <Text variant="headline" numberOfLines={1} style={{ marginTop: space[2] }}>{retailTileLabel(p)}</Text>
                 <Text variant="caption" style={{ marginTop: space[1] }}>{p.category}</Text>

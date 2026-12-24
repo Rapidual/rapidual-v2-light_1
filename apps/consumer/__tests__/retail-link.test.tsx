@@ -1,17 +1,29 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render, fireEvent } from "@testing-library/react-native";
 import { RetailLinkCard } from "@/components/retail/RetailLinkCard";
-import { RETAILER_LOGOS, HOME_LINK_ORDER } from "@/data/retailerLogos";
+import { HOME_LINK_ORDER } from "@/data/retailerMarks";
 import { RETAIL_PARTNERS } from "@/data/retailers";
 import { retailerSite } from "@/lib/retailerSites";
 
 describe("Link Your Retail Accounts card (original web app)", () => {
-  it("uses the original's companies, each with an official logo", () => {
+  it("keeps the original's companies and order, each named in text", async () => {
     expect([...HOME_LINK_ORDER]).toEqual(["walmart", "target", "ulta", "costco", "homedepot", "bestbuy", "kohls", "bedbathbeyond"]);
+    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} onOpenMarketplace={() => {}} />);
     for (const id of HOME_LINK_ORDER) {
       expect(RETAIL_PARTNERS.some((p) => p.id === id)).toBe(true);
-      if (id !== "ulta") expect(RETAILER_LOGOS[id]).toBeTruthy();
+      expect(view.getByTestId(`wordmark-${id}`, { includeHiddenElements: true })).toBeOnTheScreen();
     }
-    expect(RETAILER_LOGOS.ulta).toBeUndefined();
+    expect(view.getByTestId("wordmark-walmart")).toHaveTextContent("Walmart");
+  });
+
+  it("ships no retailer logo until permission is in writing", () => {
+    const assets = readdirSync(join(__dirname, "../assets"), { recursive: true }).map(String);
+    const names = /walmart|target|ulta|costco|depot|lowes|bestbuy|kohl|bedbath/i;
+    expect(assets.filter((file) => names.test(file))).toEqual([]);
+    const marks = readFileSync(join(__dirname, "../src/data/retailerMarks.ts"), "utf8");
+    expect(marks).toMatch(/LOGO PERMISSION: none/);
+    expect(marks).not.toMatch(/require\(/);
   });
 
   it("shows the original's heading and lines", async () => {
