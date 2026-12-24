@@ -187,6 +187,25 @@ select is((select assigned_driver_id from public.stops where order_id = (select 
 select is(public.dispatch_tick(), 0, 'and nobody else is asked');
 
 -- ── A driver already on a route ────────────────────────────
+-- Driver 7 has a scheduled stop today, down the street.
+select public.t_scheduled('b5700000-0000-4000-8000-000000000001');
+update public.stops set assigned_driver_id = public.t_user(7), service_date = (now() at time zone 'America/Los_Angeles')::date, seq = 1, lat = 33.640, lng = -117.870 where order_id = 'b5700000-0000-4000-8000-000000000001' and kind = 'laundry_pickup';
+update public.stops set assigned_driver_id = public.t_user(7), service_date = (now() at time zone 'America/Los_Angeles')::date, seq = 2, lat = 33.641, lng = -117.870 where order_id = 'b5700000-0000-4000-8000-000000000001' and kind = 'laundry_return';
+delete from public.driver_locations;
+select public.t_online(7, 33.600, -117.87);  -- 1.4 miles back, but driving past
+select public.t_online(6, 33.606, -117.87);  -- closer, but free, so it's a whole trip
+create temporary table r as select id from public.t_open(p_request => 'c5500000-0000-4000-8000-000000000004');
+update public.jobs set state = 'delivered' where id = (select id from m);
+select public.confirm_job_hold((select id from r));
+select public.dispatch_tick();
+select is(public.t_offer_to((select id from r)), 7, 'the driver passing the street beats the closer one');
+select ok((select on_route from public.job_offers where job_id = (select id from r) and state = 'open'), 'and is told it''s added to their route');
+create temporary table rx as select public.t_offer((select id from r)) as id;
+grant select on rx to authenticated;
+select public.t_as(7);
+select ok((public.accept_offer((select id from rx)) ->> 'ok')::boolean, 'a driver with stops today can take it');
+select public.t_server();
+select is((select s.seq from public.stops s join public.jobs j on j.order_id = s.order_id where j.id = (select id from r) and s.kind = 'laundry_pickup'), 3, 'and it joins the end of their line');
 select ok(private.drive_miles(33.62, -117.87, 33.62, -117.87) < 0.001, 'no distance is no distance');
 select is(private.trip_pay(10, 3, false), 800, '$2.50 + $3.50 + $1.20 is under the $8 minimum');
 select is(private.trip_pay(40, 10, false), 2050, '$2.50 + $14 + $4');
