@@ -4,7 +4,7 @@
  * only decides whether those updates are allowed.
  */
 
-import { decideSucceededCharge, type ExpectedOrderPayment, type StripeChargeView } from "./billing";
+import { decideSucceededCharge, type ExpectedOrderPayment, type StripeChargeView } from "./billing.ts";
 
 export interface ClassifiedCharge {
   action: "settle" | "already_settled" | "mismatch";

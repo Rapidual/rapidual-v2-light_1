@@ -4,7 +4,7 @@
  * A missing 0013 migration must be named in the HTTP body, not logged.
  */
 
-import { RetryableQueryError } from "./stripeEvents";
+import { RetryableQueryError } from "./stripeEvents.ts";
 
 export class MigrationNotAppliedError extends Error {
   readonly migration = "0013_stripe_charge_rejects";

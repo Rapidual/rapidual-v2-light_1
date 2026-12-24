@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyChargeFailure, laundryChargeIdempotencyKey, nextRetryAt, settleLaundryRetry } from "./billing";
+import { applyChargeFailure, laundryChargeIdempotencyKey, nextRetryAt, settleLaundryRetry } from "./billing.ts";
 
 /**
  * Money-path gaps. Remaining skipped cases are still not built.

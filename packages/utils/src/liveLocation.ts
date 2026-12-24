@@ -1,5 +1,5 @@
 import type { DriverLocationPayload } from "@rapidual/shared";
-import { milesBetween } from "./index";
+import { milesBetween } from "./index.ts";
 
 interface Point { lat: number; lng: number }
 

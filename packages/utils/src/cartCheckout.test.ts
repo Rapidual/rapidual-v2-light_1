@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PricedCartLine } from "./billing";
+import type { PricedCartLine } from "./billing.ts";
 import {
   CHECKOUT_ATTEMPT_FLAG_REMOVAL_DATE,
   DERIVED_CHECKOUT_WINDOW_MS,
@@ -17,7 +17,7 @@ import {
   type CartCheckoutIo,
   type CartPaymentIntent,
   type CheckoutOrder,
-} from "./cartCheckout";
+} from "./cartCheckout.ts";
 
 const ATTEMPT = "11111111-1111-4111-8111-111111111111";
 const USER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

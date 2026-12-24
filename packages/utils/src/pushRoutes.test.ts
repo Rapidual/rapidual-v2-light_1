@@ -5,7 +5,7 @@ import {
   notificationResponseId,
   readNotificationUrl,
   resolveNotificationUrl,
-} from "./pushRoutes";
+} from "./pushRoutes.ts";
 
 const ORDER = "d3111111-1111-4111-8111-111111111111";
 const STOP = "e3111111-1111-4111-8111-111111111111";

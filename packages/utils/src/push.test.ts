@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { countedChargeNotice, notifyCountedCharge, paymentNeededNotice, postCustomerPush } from "./charges";
+import { countedChargeNotice, notifyCountedCharge, paymentNeededNotice, postCustomerPush } from "./charges.ts";
 
 const counted = {
   bagCount: 3,
@@ -105,7 +105,7 @@ import {
   unregisterPushToken,
   pushAlertsAllowed,
   type PushDeps,
-} from "./push";
+} from "./push.ts";
 
 function deps(overrides: Partial<PushDeps> = {}): PushDeps {
   return {

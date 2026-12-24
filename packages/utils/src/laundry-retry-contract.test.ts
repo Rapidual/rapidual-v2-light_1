@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { laundryClientHold } from "./charges";
+import { laundryClientHold } from "./charges.ts";
 
 describe("owner retry client contract", () => {
   it("gives the app a stable code, a short message, and a retry hint", () => {

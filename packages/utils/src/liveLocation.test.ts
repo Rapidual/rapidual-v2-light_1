@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driveMinutes, driverLocationPayload, headingTo, readDriverLocation } from "./liveLocation";
+import { driveMinutes, driverLocationPayload, headingTo, readDriverLocation } from "./liveLocation.ts";
 
 const here = { lat: 33.6189, lng: -117.8735 };
 const door = { lat: 33.6489, lng: -117.8735 };

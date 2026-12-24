@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createUsableTipIntent, planTipCharge, tipIdempotencyKey } from "./charges";
+import { createUsableTipIntent, planTipCharge, tipIdempotencyKey } from "./charges.ts";
 
 const ORDER = "11111111-1111-4111-8111-111111111111";
 

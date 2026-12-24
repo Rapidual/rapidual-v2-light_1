@@ -5,9 +5,9 @@ import {
   SAVINGS_PER_BAG_DERIVED,
   VALUE_RATES_DERIVED,
   HOME_LOADS_PER_BAG,
-} from "./sustainability";
-export { SUSTAINABILITY_INPUTS, SAVINGS_EXPLAINERS, HOME_LOADS_PER_BAG } from "./sustainability";
-export type { SustainabilityInput } from "./sustainability";
+} from "./sustainability.ts";
+export { SUSTAINABILITY_INPUTS, SAVINGS_EXPLAINERS, HOME_LOADS_PER_BAG } from "./sustainability.ts";
+export type { SustainabilityInput } from "./sustainability.ts";
 
 export const currency = (usd: number): string =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(usd);
@@ -204,7 +204,7 @@ export interface PayoutSummary {
 }
 
 // ./billing is server only: it holds the promo codes. Do not export it here.
-export { bagTierCents, bagSubtotalCents, BAG_BASE_CENTS, BAG_FLOOR_CENTS, MIN_CHARGE_CENTS } from "./ladder";
+export { bagTierCents, bagSubtotalCents, BAG_BASE_CENTS, BAG_FLOOR_CENTS, MIN_CHARGE_CENTS } from "./ladder.ts";
 export {
   validateTip,
   tipIdempotencyKey,
@@ -246,7 +246,7 @@ export {
   type LaundryPaymentConfig,
   type LaundryRetryPlan,
   type TipStatus,
-} from "./charges";
+} from "./charges.ts";
 export {
   LAUNDRY_STRIPE_TIMEOUT_MS,
   laundryConfirmIdempotencyKey,
@@ -259,7 +259,7 @@ export {
   type LedgerStatus,
   type ExitDecision,
   type InFlightResolution,
-} from "./laundryLedger";
+} from "./laundryLedger.ts";
 
 export {
   ACTIVE_ORDER_CODE,
@@ -269,7 +269,7 @@ export {
   DELETE_ERROR_TITLE,
   activeDeletionBody,
   orderIsActive,
-} from "./accountDeletion";
+} from "./accountDeletion.ts";
 
 export {
   BAG_CUSTODY_LABEL,
@@ -313,9 +313,9 @@ export {
   type RouteStopStatus,
   type StopRow,
   type VisibilityOrder,
-} from "./custody";
+} from "./custody.ts";
 
-export { normalizeZip } from "./zip";
+export { normalizeZip } from "./zip.ts";
 export {
   PIN_DRIFT_WARN_METERS,
   geocodeResultFromFailure,
@@ -327,7 +327,7 @@ export {
   pinIsFar,
   type GeocodeCandidate,
   type GeocodeResult,
-} from "./geocode";
+} from "./geocode.ts";
 
 export {
   normalizePermission,
@@ -341,7 +341,7 @@ export {
   type PushPlatform,
   type PushSyncMode,
   type PushSyncResult,
-} from "./push";
+} from "./push.ts";
 
 export {
   CONSUMER_PUSH_ROUTES,
@@ -350,7 +350,7 @@ export {
   readNotificationUrl,
   resolveNotificationUrl,
   type PushRoute,
-} from "./pushRoutes";
+} from "./pushRoutes.ts";
 
 export {
   AUTH_BOOTSTRAP_TIMEOUT_MS,
@@ -360,7 +360,7 @@ export {
   supabaseAuthStorageKey,
   withTimeout,
   type CachedAuthSession,
-} from "./launchSession";
+} from "./launchSession.ts";
 
 export function driverPayout(stops: number, tips: number, opts?: { base?: number; perStop?: number }): PayoutSummary {
   const base = opts?.base ?? 18;
@@ -378,8 +378,8 @@ export interface LifetimeImpact {
   value: number;
 }
 
-export { openRouteIdsForDriver, type RouteBroadcastStop } from "./routeBroadcast";
-export { driveMinutes, driverLocationPayload, headingTo, readDriverLocation, LOCATION_FRESH_MS, type NextStop } from "./liveLocation";
+export { openRouteIdsForDriver, type RouteBroadcastStop } from "./routeBroadcast.ts";
+export { driveMinutes, driverLocationPayload, headingTo, readDriverLocation, LOCATION_FRESH_MS, type NextStop } from "./liveLocation.ts";
 
 export function lifetimeSavings(bagCounts: number[]): LifetimeImpact {
   return bagCounts.reduce<LifetimeImpact>(
