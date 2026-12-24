@@ -49,6 +49,7 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 
 | Words | Source |
 |---|---|
+| `8 AM to 8 PM, every day` | Setting. Support hours, Thomas, December 24, 2026. One constant, `SUPPORT_HOURS` |
 | `10-digit phone number` | A US phone number |
 | `Enter all 10 digits` | A US phone number |
 | `5-digit ZIP` | A US ZIP |
