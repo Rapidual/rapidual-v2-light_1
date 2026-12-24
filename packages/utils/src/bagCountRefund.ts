@@ -28,6 +28,8 @@ export type StripeAnswer =
 export interface CountRefundDeps {
   read: (claimId: string) => Promise<CountCase>;
   decide: (claimId: string, bags: number | null, cents: number | null) => Promise<{ ok: true; refunds: RefundToSend[] } | { ok: false; message: string }>;
+  /** The refund an earlier try already made, or null. Stripe forgets a key after a day, so the key alone isn't enough. */
+  find: (input: RefundToSend) => Promise<StripeAnswer | null>;
   refund: (input: RefundToSend, idempotencyKey: string) => Promise<StripeAnswer>;
   finish: (refund: RefundToSend, status: "pending" | "succeeded" | "failed", stripeId: string | null, failure: string | null) => Promise<void>;
 }
@@ -59,7 +61,7 @@ export async function settleBagCount(claimId: string, bags: number | null, deps:
   let failure: string | null = null;
   let unknown = false;
   for (const refund of decided.refunds) {
-    const answer = await deps.refund(refund, refundKey(refund));
+    const answer = (await deps.find(refund)) ?? (await deps.refund(refund, refundKey(refund)));
     if (!answer.ok && !answer.refused) {
       unknown = true;
       continue;

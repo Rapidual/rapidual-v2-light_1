@@ -39,6 +39,15 @@ Deno.serve(async (req) => {
         if (error) throw new Error(error.message);
         return { ok: true, refunds: (data ?? []) as RefundToSend[] };
       },
+      find: async (refund) => {
+        try {
+          const made = await stripe.refunds.list({ payment_intent: refund.intent, limit: 100 });
+          const mine = made.data.find((r) => r.metadata?.rapidual_order_refund === refund.refund_id && r.metadata?.rapidual_attempt === String(refund.attempt));
+          return mine ? { ok: true, id: mine.id, status: mine.status } : null;
+        } catch {
+          return { ok: false, refused: false };
+        }
+      },
       refund: async (refund, idempotencyKey) => {
         try {
           const made = await stripe.refunds.create({

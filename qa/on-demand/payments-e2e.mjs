@@ -42,6 +42,7 @@ const stripeServer = http.createServer(async (req, res) => {
   if (p === "/v1/customers/search") return send(200, { object: "search_result", data: [] });
   if (p.startsWith("/v1/payment_methods/")) return send(200, { id: p.split("/").at(-1), customer: p.endsWith("other") ? "cus_other" : "cus_e2e", card: { brand: "visa", last4: "4242" } });
   if (p.startsWith("/v1/refunds/")) return refunds.has(p.split("/").at(-1)) ? send(200, refunds.get(p.split("/").at(-1))) : send(404, { error: { message: "missing" } });
+  if (p === "/v1/refunds" && req.method === "GET") return send(200, { object: "list", data: [...refunds.values()].filter((r) => r.payment_intent === url.searchParams.get("payment_intent")) });
   if (p === "/v1/refunds") {
     if (!key) return send(400, { error: { message: "no idempotency key" } });
     if (!done.has(key)) {
@@ -227,6 +228,8 @@ async function main() {
   j = await atWashhq(); await count(j.order, 3); let c = await claim(j.order, 1);
   check("only an admin can decide a count", (await decide(c, 2, C)).status === 403 && refunds.size === 0);
   dropAfter = "refund"; const lost = await decide(c, 1); dropAfter = null;
+  // A day later. Stripe has forgotten its keys.
+  for (const k of done.keys()) if (k.startsWith("order-refund:")) done.delete(k);
   check("Stripe sent it and the answer was lost: we say we don't know, and tell nobody", lost.status === 503 && (await told(c)) === "0 -", JSON.stringify(lost) + await told(c));
   r = await decide(c, 1);
   check("3 counted, 1 was right: $11.00 back, once, across both charges", r.status === 200 && r.body.refundedCents === 1100 && sentBack(j.job) === 1100 && refunds.size === 2, JSON.stringify(r) + [...refunds.values()].map((x) => x.amount));

@@ -7,8 +7,9 @@ const make = (answers: StripeAnswer[], refunds = [one]) => {
   const finish = vi.fn(async () => undefined);
   const refund = vi.fn(async (_r: RefundToSend, _key: string) => answers.shift()!);
   const decide = vi.fn(async (_c: string, _bags: number | null, _cents: number | null) => ({ ok: true as const, refunds }));
-  const deps: CountRefundDeps = { read: async () => ({ counted_bags: 3, promo_code: null }), decide, refund, finish };
-  return { deps, finish, refund, decide };
+  const find = vi.fn(async (_r: RefundToSend): Promise<StripeAnswer | null> => null);
+  const deps: CountRefundDeps = { find, read: async () => ({ counted_bags: 3, promo_code: null }), decide, refund, finish };
+  return { deps, finish, refund, decide, find };
 };
 
 describe("what a wrong count costs", () => {
@@ -53,6 +54,19 @@ describe("settling one", () => {
     const t = make([{ ok: false, refused: false }]);
     expect(await settleBagCount("c", 2, t.deps)).toEqual({ status: "unknown" });
     expect(t.finish).not.toHaveBeenCalled();
+  });
+  it("uses the one an earlier try already sent, however long ago", async () => {
+    const t = make([]);
+    t.find.mockResolvedValue({ ok: true, id: "re_old", status: "succeeded" });
+    expect(await settleBagCount("c", 2, t.deps)).toEqual({ status: "refunded", cents: 500 });
+    expect(t.refund).not.toHaveBeenCalled();
+    expect(t.finish).toHaveBeenCalledWith(one, "succeeded", "re_old", null);
+  });
+  it("sends nothing when it can't look for an earlier one", async () => {
+    const t = make([]);
+    t.find.mockResolvedValue({ ok: false, refused: false });
+    expect(await settleBagCount("c", 2, t.deps)).toEqual({ status: "unknown" });
+    expect(t.refund).not.toHaveBeenCalled();
   });
   it("asks for nothing when there's nothing left to send", async () => {
     const t = make([], []);
