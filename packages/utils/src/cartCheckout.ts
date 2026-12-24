@@ -109,6 +109,32 @@ export function cartStripeIdempotencyKey(userId: string, attemptId: string, piAt
   return piAttempt > 1 ? `${base}-${piAttempt}` : base;
 }
 
+/** Attempt stored on the PaymentIntent. A key with no suffix is attempt 1. */
+export function checkoutAttemptFromIdempotencyKey(idempotencyKey: string): string {
+  const match = /-(\d+)$/.exec(idempotencyKey);
+  return match?.[1] ?? "1";
+}
+
+/**
+ * Pick the PaymentIntent for this attempt from a customer list.
+ * Stripe Search lags behind a PaymentIntent that was just created. The list
+ * does not. The match is the attempt metadata written at create time.
+ */
+export function paymentIntentForCheckoutAttempt<T extends {
+  metadata?: Record<string, string | null | undefined> | null;
+}>(
+  listed: readonly T[],
+  idempotencyKey: string,
+): T | null {
+  const attempt = checkoutAttemptFromIdempotencyKey(idempotencyKey);
+  return listed.find((intent) => {
+    const metadata = intent.metadata ?? {};
+    if (metadata.checkout_idempotency_key !== idempotencyKey) return false;
+    if (metadata.checkout_pi_attempt && metadata.checkout_pi_attempt !== attempt) return false;
+    return true;
+  }) ?? null;
+}
+
 /** Full canonical cart. Not truncated. The database stores sha256 of this string. */
 export function cartCheckoutFingerprint(items: readonly PricedCartLine[]): string {
   return items
@@ -328,10 +354,16 @@ async function retireUnlinkedAttempt(
   }
   if (!orphan) return null;
   if (orphan.status === "succeeded") {
+    let linked: { error: string | null };
     try {
-      await io.linkPaymentIntent(order.id, orphan.id);
+      linked = await io.linkPaymentIntent(order.id, orphan.id);
     } catch (error) {
       await log(io, error, order.id, orphan.id);
+      return { ok: false, status: 500, code: "payment_link_failed", message: "Could not save the payment. Retry this checkout." };
+    }
+    if (linked.error) {
+      await log(io, linked.error, order.id, orphan.id);
+      return { ok: false, status: 500, code: "payment_link_failed", message: "Could not save the payment. Retry this checkout." };
     }
     return {
       ok: false,

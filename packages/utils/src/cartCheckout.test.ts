@@ -6,6 +6,7 @@ import {
   cartCheckoutFingerprint,
   cartCheckoutHttpBody,
   cartStripeIdempotencyKey,
+  paymentIntentForCheckoutAttempt,
   checkoutAttemptRequired,
   readCheckoutAttemptFlag,
   classifyClaimError,
@@ -237,6 +238,19 @@ describe("parseCheckoutAttemptId", () => {
       ok: false,
       code: "idempotency_key_mismatch",
     });
+  });
+
+  it("finds this attempt in a customer PaymentIntent list and ignores another attempt", () => {
+    const key = cartStripeIdempotencyKey(USER, ATTEMPT, 2);
+    const found = paymentIntentForCheckoutAttempt([
+      { id: "pi_other", metadata: { checkout_idempotency_key: cartStripeIdempotencyKey(USER, ATTEMPT, 1), checkout_pi_attempt: "1", retail_order_id: "ord_1" } },
+      { id: "pi_decoy", metadata: { checkout_idempotency_key: "cart-other", checkout_pi_attempt: "2", retail_order_id: "ord_9" } },
+      { id: "pi_orphan", metadata: { checkout_idempotency_key: key, checkout_pi_attempt: "2", retail_order_id: "ord_1" } },
+    ], key);
+    expect(found?.id).toBe("pi_orphan");
+    expect(paymentIntentForCheckoutAttempt([
+      { id: "pi_wrong_attempt", metadata: { checkout_idempotency_key: key, checkout_pi_attempt: "9" } },
+    ], key)).toBeNull();
   });
 
   it("builds one Stripe key per user and attempt, and a new suffix only after a cancel", () => {
