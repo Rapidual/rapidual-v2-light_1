@@ -1,8 +1,8 @@
 # Launch progress report
 
-Updated December 23, 2026, 11:40 PM Pacific. To resume, say **"Continue from the Launch progress report."**
+Updated December 24, 2026, 12:14 AM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #126 is green. #127 and #128 are running.
+**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #129 is green. #130 is running.
 
 ## Merge order
 
@@ -30,6 +30,8 @@ Say "merge" and take them in this order. Each one builds on the one before.
 | 18 | **#126** Crash reports | da00ecf | A way back when a screen breaks. Reports are off until you add a key. Replaces #5. |
 | 19 | **#127** Drivers with no signal | 8d31dbe | A whole stop works in a garage and sends itself later. |
 | 20 | **#128** Tests that don't expire | cfe11e1 | 13 tests that would have broken on their own, and six phone flows. |
+| 21 | **#129** Notification choices | 2d57203 | Pick which laundry updates reach your phone. Migration 0061. |
+| 22 | **#130** Wrong bag counts | 6f1714c | The customer says how many they sent, you refund the difference. Migration 0062. |
 
 #109 lists the older PRs it replaces, so you can close those.
 
@@ -110,7 +112,7 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 | W4. On-demand | Done, off | #120 to #124. Left out on purpose: live ETA minutes, and offering scheduled pickups automatically. |
 | W5. Marketplace | In progress | #117, #118. Left: shopping screens, checkout, partner portal, catalog sync, dispatch. |
 | W6. Driver payouts | Not started | |
-| W7. Customer completeness | In progress | History, receipts, addresses, and cards are in. Left: notification choices, bag-count disputes. Cancel fees are in #121 and #123. |
+| W7. Customer completeness | Done, except referral credit | #129, #130. History, receipts, addresses, and cards were in. Cancel fees are in #121 and #123. |
 | W8. Reliability | Done, except one flow | #126, #127, #128. The Marketplace flow waits for checkout. The flows passed against a web build, not on a phone. |
 | W9. Release engineering | Done, except store screenshots | #115, #119 |
 
@@ -189,3 +191,4 @@ The rest are in each PR. They come from the web build at iPhone sizes. **I have 
 | 20 | Which stores to talk to first | The eight in `docs/marketplace.md` |
 | 21 | Promo codes on "Pick up now" | Off. A solo trip barely breaks even. |
 | 22 | Turn on crash reports. It needs a free Sentry account, and the privacy page has to name Sentry. | Off. Steps in the runbook, section 6 |
+| 23 | How long someone can dispute a bag count | No limit |
