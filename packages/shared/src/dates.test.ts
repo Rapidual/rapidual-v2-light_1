@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  addDays, clockLabel, dayAndWindow, dayLabel, daySpanLabel, longDayLabel, momentLabel, pacificDate, relativeDayLabel, shortDayLabel, weekdayLabel, whenLabel,
+  addDays, clockLabel, dayAndWindow, dayLabel, daySpanLabel, longDayLabel, momentLabel, pacificDate, relativeDayLabel, shortDayLabel, weekdayLabel, whenLabel, yearDayLabel,
 } from "./dates";
 import { pickupWindowAt } from "./serviceWeek";
 
@@ -22,6 +22,11 @@ describe("dates people read", () => {
     expect(shortDayLabel("2026-12-08")).toBe("Dec 8");
     expect(daySpanLabel("2026-12-07", "2026-12-13")).toBe("Dec 7 – Dec 13");
     expect(["2026-12-08", "2026-12-09", "2026-12-10"].map((d) => relativeDayLabel(d, NOW))).toEqual(["Today", "Tomorrow", "Thu, Dec 10"]);
+  });
+
+  it("always gives the year when it matters", () => {
+    expect(yearDayLabel("2099-01-31")).toBe("Jan 31, 2099");
+    expect(yearDayLabel("soon")).toBe("");
   });
 
   it("adds the year only to a day in an earlier year", () => {

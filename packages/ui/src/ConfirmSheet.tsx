@@ -3,6 +3,7 @@ import { Button } from "./Button";
 import { useBarEnd } from "./Screen";
 import { Sheet } from "./Sheet";
 import { Text } from "./Text";
+import { ThemeProvider, useTheme } from "./theme/ThemeProvider";
 
 /** Asks before something that can't be taken back. Swiping away, tapping outside, and the second button all mean no. */
 export function ConfirmSheet({
@@ -23,9 +24,12 @@ export function ConfirmSheet({
 }) {
   const bottom = useBarEnd();
   const { height } = useWindowDimensions();
+  const { scheme } = useTheme();
   const close = () => { if (!busy) onCancel(); };
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
+      {/* A modal is drawn outside the screen, so it needs the theme again. */}
+      <ThemeProvider scheme={scheme}>
       <View style={styles.fill}>
         <Pressable style={styles.shade} onPress={close} accessibilityRole="button" accessibilityLabel={cancelLabel} testID={`${testID}-outside`} />
         <Sheet testID={`${testID}-sheet`} style={styles.sheet}>
@@ -38,6 +42,7 @@ export function ConfirmSheet({
           </ScrollView>
         </Sheet>
       </View>
+      </ThemeProvider>
     </Modal>
   );
 }

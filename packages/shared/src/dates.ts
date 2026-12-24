@@ -56,6 +56,9 @@ export const weekdayLabel = (value: When): string => civil(value, { weekday: "lo
 /** "Dec 8" */
 export const shortDayLabel = (value: When): string => civil(value, { month: "short", day: "numeric" });
 
+/** "Jan 31, 2029". For a date where the year matters, such as when a license runs out. */
+export const yearDayLabel = (value: When): string => civil(value, { month: "short", day: "numeric", year: "numeric" });
+
 /** "Dec 7 – Dec 13" */
 export const daySpanLabel = (start: When, end: When): string => `${shortDayLabel(start)} – ${shortDayLabel(end)}`;
 

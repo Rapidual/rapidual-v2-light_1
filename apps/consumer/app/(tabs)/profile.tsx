@@ -1,12 +1,14 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, Card } from "@rapidual/ui";
+import { Card, ListGroup, ListRow, Text } from "@rapidual/ui";
 import { bagTierCents, currency } from "@rapidual/utils";
 import { useRouter } from "expo-router";
 import { AccountScreen, type AccountRow } from "@/components/account/AccountScreen";
 import { useAddressDraft } from "@/store/addressDraft";
+import { useDriverApplication } from "@/hooks/useDriverApplication";
 import { useImpact } from "@/store/impact";
 import { useLoyalty } from "@/store/loyalty";
+import { useRoles } from "@/store/roles";
 import { colors } from "@/theme/tokens";
 
 const ROWS: readonly AccountRow[] = [
@@ -19,6 +21,10 @@ const ROWS: readonly AccountRow[] = [
 
 export default function Profile() {
   const router = useRouter();
+  const drives = useRoles((s) => s.roles.driver);
+  const { application: mine, open } = useDriverApplication();
+  // Nothing shows until the server says applications are open, or this person already has one.
+  const offerDriving = !drives && (mine ? mine.status !== "declined" : open);
   const points = useLoyalty((s) => s.points);
   const status = useImpact((s) => s.status);
   const bagsWashed = useImpact((s) => s.snapshot?.bagsWashed);
@@ -42,6 +48,18 @@ export default function Profile() {
         </View>
       )}
     >
+      {offerDriving ? (
+        <ListGroup className="mt-3" testID="account-drive">
+          <ListRow
+            testID="account-become-driver"
+            title="Drive with Rapidual"
+            detail={mine?.status === "submitted" ? "We're reviewing your application" : mine?.status === "needs_changes" ? "Your application needs a change" : mine ? "Finish your application" : "Apply in about 5 minutes"}
+            icon={<View className="w-10 h-10 rounded-full bg-primary items-center justify-center"><Ionicons name="car" size={20} color={colors.onPrimary} /></View>}
+            trailing={<Ionicons name="chevron-forward" size={18} color={colors.ink3} />}
+            onPress={() => router.push("/become-a-driver")}
+          />
+        </ListGroup>
+      ) : null}
       <Pressable onPress={() => router.push("/impact")} accessibilityRole="button" accessibilityLabel="Your impact" testID="account-impact" className="active:opacity-80">
         <Card className="mt-3 flex-row items-center">
           <View className="w-11 h-11 rounded-full bg-success/15 items-center justify-center">

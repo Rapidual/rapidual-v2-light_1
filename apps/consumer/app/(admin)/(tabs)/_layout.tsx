@@ -5,6 +5,7 @@ export default function AdminTabs() {
     <AppTabs
       tabs={[
         { name: "dispatch", title: "Assign", icon: "people" },
+        { name: "approvals", title: "Drivers", icon: "car" },
         { name: "reports", title: "Reports", icon: "flag" },
         { name: "admin-account", title: "Account", icon: "person" },
       ]}

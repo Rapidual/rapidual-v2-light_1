@@ -28,7 +28,7 @@ export const MODES: readonly ModeInfo[] = [
   { mode: "driver", title: "Drive", detail: "Your route, scans, and earnings", icon: "car", home: "/(drive)/manifest", group: "(drive)", allowed: (r) => r.driver },
   // Admin staff can also run intake.
   { mode: "washhq", title: "WashHQ", detail: "Scan and count bags", icon: "qr-code", home: "/(washhq)/washhq", group: "(washhq)", allowed: (r) => r.washhq || r.admin },
-  { mode: "admin", title: "Admin", detail: "Assign stops and read reports", icon: "people", home: "/(admin)/dispatch", group: "(admin)", allowed: (r) => r.admin },
+  { mode: "admin", title: "Admin", detail: "Assign stops, approve drivers, read reports", icon: "people", home: "/(admin)/dispatch", group: "(admin)", allowed: (r) => r.admin },
 ];
 
 const info = (mode: Mode): ModeInfo => MODES.find((m) => m.mode === mode) ?? MODES[0]!;

@@ -32,6 +32,7 @@ export const PUSH_ROUTES: readonly PushRoute[] = [
   { pattern: "/impact" },
   { pattern: "/link-accounts" },
   { pattern: "/delete-account" },
+  { pattern: "/become-a-driver" },
   { pattern: "/onboarding" },
   { pattern: "/welcome" },
   { pattern: "/login" },
@@ -53,6 +54,7 @@ export const PUSH_ROUTES: readonly PushRoute[] = [
   { pattern: "/washhq/:orderId", uuidParams: ["orderId"] },
   { pattern: "/dispatch" },
   { pattern: "/reports" },
+  { pattern: "/approvals" },
 ];
 
 /** The separate driver app kept its screens in this folder. Its pushes still open the right one. */
