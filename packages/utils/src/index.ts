@@ -344,8 +344,7 @@ export {
 } from "./push";
 
 export {
-  CONSUMER_PUSH_ROUTES,
-  DRIVER_PUSH_ROUTES,
+  PUSH_ROUTES,
   notificationResponseId,
   readNotificationUrl,
   resolveNotificationUrl,

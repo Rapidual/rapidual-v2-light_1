@@ -5,7 +5,6 @@ import * as SecureStore from "expo-secure-store";
 import type { Href } from "expo-router";
 import { useRouter } from "expo-router";
 import {
-  CONSUMER_PUSH_ROUTES,
   normalizePermission,
   pushAlertsAllowed,
   notificationResponseId,
@@ -265,7 +264,7 @@ export function usePushRegistration(): void {
     let cancelled = false;
 
     const accept = async (response: unknown) => {
-      const path = resolveNotificationUrl(readNotificationUrl(response), CONSUMER_PUSH_ROUTES);
+      const path = resolveNotificationUrl(readNotificationUrl(response));
       if (!path) return;
       const id = notificationResponseId(response);
       const key = id ?? path;

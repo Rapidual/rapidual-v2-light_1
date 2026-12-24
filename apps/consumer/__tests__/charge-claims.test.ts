@@ -16,7 +16,8 @@ it("says a card was not charged only where the server said so", () => {
     return statSync(path).isDirectory() ? files(path) : /\.tsx?$/.test(name) ? [path] : [];
   });
   const root = join(__dirname, "..");
-  const claims = [...files(join(root, "src")), ...files(join(root, "app"))].flatMap((path) =>
+  // Staff screens show tip status from driver_earnings, and shift.test.tsx covers the bag count.
+  const claims = [...files(join(root, "src")), ...files(join(root, "app"))].filter((path) => !path.includes("/staff/")).flatMap((path) =>
     readFileSync(path, "utf8").split("\n")
       .filter((line) => NO_CHARGE.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line))
       .map((line) => `${path.slice(root.length + 1)}: ${line.trim().replace(/<[^>]*>/g, "")}`));

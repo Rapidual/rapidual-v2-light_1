@@ -36,10 +36,9 @@ npm i -g supabase eas-cli
 ```bash
 pnpm install                       # installs the whole monorepo
 cp .env.example apps/consumer/.env # then fill it in (see below)
-cp .env.example apps/driver/.env
 ```
 
-Fill `apps/consumer/.env` (driver needs the Mapbox + Supabase values too):
+Fill `apps/consumer/.env`:
 
 | Variable | Where it comes from |
 |---|---|
@@ -201,12 +200,10 @@ eas build --profile development --platform ios       # simulator (per eas.json)
 eas build --profile development --platform android
 ```
 
-Then repeat in `apps/driver` (its own `eas init` + build).
-
 > **Push notes:** local pickup reminders work on a dev build once permission is
 > granted. Remote push needs an APNs key (iOS) / FCM (Android) via `eas credentials`.
-> Both apps include the `expo-notifications` plugin. Until that key exists,
-> registration and delivery stay a no-op. A new driver build is required before
+> The app includes the `expo-notifications` plugin. Until that key exists,
+> registration and delivery stay a no-op. A new build is required before
 > TestFlight can show the permission prompt.
 
 ---
@@ -228,7 +225,7 @@ Open the dev build and scan the QR (or pick the simulator).
 - **Stripe** — schedule a pickup → PaymentSheet saves a card (test card `4242 4242 4242 4242`) and nothing is charged yet. Then POST `stripe-record-bag-count` with the order id and a bag count; after the webhook, `orders.paid` is true and `amount_cents` is the ladder (3 bags = 1800).
 - **Push** — Profile → Notifications → toggle on → grant permission → a weekly pickup reminder is scheduled.
 - **QR bag tags** — Track or Activity → Bag tags → real scannable codes render.
-- **Live location** — Driver app → manifest → "Go live"; consumer Track shows the moving marker.
+- **Live location** — Account → Drive → Go online; Track shows the moving marker.
 - **Maps** — Mapbox tiles render on Home / Track / manifest (SVG fallback only appears if the token is missing).
 
 ---

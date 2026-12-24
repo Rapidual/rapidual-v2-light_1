@@ -32,8 +32,6 @@ jobs:
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
-      - name: Driver tests
-        run: pnpm --filter @rapidual/driver test -- --ci
       - name: B-211 launch harness
         run: bash scripts/b211-isolated.sh
 

@@ -3,7 +3,7 @@
 | Function | Called by | Purpose |
 |---|---|---|
 | `stripe-setup-laundry` | consumer schedule flow | SetupIntent (`usage: off_session`) so the pickup can be charged later. Returns a PaymentSheet setup secret. `action: "confirm"` stores the payment method on the order after Stripe says the setup succeeded. |
-| `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. A decline sets `payment_needed`. |
+| `stripe-record-bag-count` | WashHQ mode in the app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. A decline sets `payment_needed`. |
 | `email-problem-report` | database trigger on `claims`, then a retry every 5 minutes | Emails one customer report to `REPORT_EMAIL_TO` through Resend. The database signs the request and sends only the report's id. One report is one email, however often it is called. |
 | `compute-route-distances` | pg_cron at 23:30 in Los Angeles, or an admin | Measures each driver's day with Mapbox: the combined route, the laundry stops alone, and the store stops alone. Miles saved and CO2 come from it. Does nothing while `depots.washhq.is_placeholder` is true. WashHQ has a temporary Irvine location for driver routes and ETAs. Set the real one by updating that row and turning the flag off. |
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
@@ -70,6 +70,6 @@ curl -X POST "$SUPABASE_URL/functions/v1/stripe-record-bag-count" \
   -d '{"orderId":"<orders.id>","bagCount":3}'
 ```
 
-A signed-in user with `profiles.is_washhq = true` can call it with their JWT instead of the secret. The WashHQ desk in `apps/driver` does that after the bags are scanned in. With no Stripe key the screen keeps the count locally and says the card was not charged.
+A signed-in user with `profiles.is_washhq = true` can call it with their JWT instead of the secret. WashHQ mode does that after the bags are scanned in. With no Stripe key the screen keeps the count locally and says the card was not charged.
 
 The client `src/lib/payments.ts` falls back to a simulated success when Stripe is not configured (`code: "not_configured"`) or the function is not deployed, so the app still schedules without keys.

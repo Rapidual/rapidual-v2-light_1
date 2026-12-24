@@ -45,15 +45,10 @@ run_case() {
   fi
 }
 
-for app in consumer driver; do
-  for id in '\(i\)' '\(i-b\)' '\(ii\)' '\(ii-b\)' '\(iii\)' '\(iv-a\)' '\(iv-b\)' '\(iv-c\)' '\(v\)'; do
-    run_case "$app" "b211-launch.test.tsx" "^.* ${id} "
-  done
-  for id in "RC-1 " "RC-2 " "RC-3 " "RC-4 " "RC-5 " "RC-6 "; do
-    run_case "$app" "b211-real-client.test.tsx" "$id"
-  done
+for id in '\(i\)' '\(i-b\)' '\(ii\)' '\(ii-b\)' '\(iii\)' '\(iv-a\)' '\(iv-b\)' '\(iv-c\)' '\(v\)'; do
+  run_case consumer "b211-launch.test.tsx" "^.* ${id} "
 done
-for id in '\(d1\)' '\(d2\)'; do
-  run_case driver "b211-demo.test.tsx" "^.* ${id} "
+for id in "RC-1 " "RC-2 " "RC-3 " "RC-4 " "RC-5 " "RC-6 "; do
+  run_case consumer "b211-real-client.test.tsx" "$id"
 done
 exit "$fail"

@@ -1,4 +1,4 @@
-appId: com.rapidual.driver
+appId: com.rapidual.consumer
 name: Driver core loop
 # Real route only. The login needs both roles, and dispatch must have assigned a
 # two-bag laundry pickup for today. Pass its two tags in.
@@ -16,6 +16,12 @@ env:
 - tapOn:
     text: "Allow Once"
     optional: true
+- extendedWaitUntil:
+    visible:
+      id: "welcome-login"
+    timeout: 30000
+- tapOn:
+    id: "welcome-login"
 - runFlow:
     when:
       visible:
@@ -30,6 +36,14 @@ env:
       - hideKeyboard
       - tapOn:
           id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "tab-account"
+    timeout: 30000
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-driver"
 - extendedWaitUntil:
     visible:
       id: "go-live"
@@ -86,10 +100,12 @@ env:
     duration: 900
 - extendedWaitUntil:
     visible:
-      id: "tab-washhq"
+      id: "tab-drive-account"
     timeout: 15000
 - tapOn:
-    id: "tab-washhq"
+    id: "tab-drive-account"
+- tapOn:
+    id: "mode-washhq"
 - runFlow:
     when:
       visible:

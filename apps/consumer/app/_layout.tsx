@@ -12,7 +12,10 @@ import { colors } from "@/theme/tokens";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
 import { initMonitoring } from "@/lib/monitoring";
 import { useLiveHydration } from "@/lib/hydrate";
+import { homeOf, launchMode } from "@/lib/modes";
+import { useRoles } from "@/store/roles";
 import { useSession } from "@/store/session";
+import { DriverPresenceHost } from "@/staff/components/DriverPresenceHost";
 import { StripeGate } from "@/components/StripeGate";
 import { usePushRegistration } from "@/lib/push";
 
@@ -22,11 +25,22 @@ function isLaunchRoute(segments: readonly string[]): boolean {
   return segments.length === 0 || segments[0] === "index";
 }
 
+/** Knows this account's jobs: from the phone first, so launch never waits on the network, then from the server. */
+function useAccountRoles() {
+  const userId = useSession((s) => s.session?.user.id ?? null);
+  const restored = useRoles((s) => s.restored);
+  const refresh = useRoles((s) => s.refresh);
+  useEffect(() => {
+    if (userId && restored) void refresh(userId);
+  }, [userId, restored, refresh]);
+}
+
 /** Redirect between the (auth) group and the app based on session state. */
 function useProtectedRoute() {
   const segments = useSegments();
   const router = useRouter();
   const { session, initializing } = useSession();
+  const restored = useRoles((s) => s.restored);
 
   useEffect(() => {
     if (initializing) return;
@@ -35,17 +49,20 @@ function useProtectedRoute() {
 
     if (!session && !inAuthGroup) {
       router.replace("/(auth)/welcome");
-    } else if (session && (inAuthGroup || atLaunch)) {
-      router.replace("/(tabs)");
+    } else if (session && restored && (inAuthGroup || atLaunch)) {
+      const { lastMode, roles, userId } = useRoles.getState();
+      router.replace(homeOf(userId === session.user.id ? launchMode(lastMode, roles) : "customer"));
     }
-  }, [session, initializing, segments, router]);
+  }, [session, initializing, restored, segments, router]);
 }
 
 initMonitoring();
+void useRoles.getState().restore();
 
 export default function RootLayout() {
   const { offline } = useAuthBootstrap();
   useLiveHydration();
+  useAccountRoles();
   useProtectedRoute();
   usePushRegistration();
 
@@ -56,6 +73,7 @@ export default function RootLayout() {
         <StripeGate>
           <BottomSheetModalProvider>
           <StatusBar style="dark" />
+          <DriverPresenceHost />
           {offline ? (
             <Text accessibilityLiveRegion="polite" style={{ textAlign: "center", color: colors.ink, paddingTop: 54, paddingHorizontal: 16 }}>
               You're offline.
@@ -68,6 +86,9 @@ export default function RootLayout() {
             animation: "fade",
           }}
         >
+          <Stack.Screen name="(drive)" />
+          <Stack.Screen name="(washhq)" />
+          <Stack.Screen name="(admin)" />
           <Stack.Screen name="onboarding" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="schedule" options={{ animation: "slide_from_bottom" }} />
           <Stack.Screen name="address/search" options={{ animation: "slide_from_right" }} />

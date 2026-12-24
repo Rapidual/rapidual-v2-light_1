@@ -8,6 +8,7 @@ import { useSession } from "@/store/session";
 import { useLoyalty } from "@/store/loyalty";
 import { useImpact } from "@/store/impact";
 import { signOut } from "@/lib/auth";
+import { ModeSwitch } from "@/components/ModeSwitch";
 import { callSupport } from "@/components/SupportCall";
 import { useAddressDraft } from "@/store/addressDraft";
 
@@ -55,6 +56,8 @@ export default function Profile() {
           </View>
         )}
       </Card>
+
+      <View className="mt-3"><ModeSwitch current="customer" /></View>
 
       <Pressable onPress={() => router.push("/impact")} accessibilityRole="button" accessibilityLabel="Your impact" testID="account-impact" className="active:opacity-80">
         <Card className="mt-3 flex-row items-center">

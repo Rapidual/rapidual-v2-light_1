@@ -26,8 +26,8 @@ describe("driverChannel", () => {
 describe("private route channel call sites", () => {
   it("sets private: true where the driver publishes and the customer subscribes", () => {
     const files = [
-      "apps/driver/src/lib/broadcast.ts",
-      "apps/driver/src/lib/location.ts",
+      "apps/consumer/src/staff/lib/broadcast.ts",
+      "apps/consumer/src/staff/lib/location.ts",
       "apps/consumer/src/hooks/useTrackedOrder.ts",
       "apps/consumer/src/hooks/useBagTags.ts",
       "apps/consumer/src/lib/orderChannel.ts",
@@ -37,10 +37,10 @@ describe("private route channel call sites", () => {
       expect(source, file).toMatch(/private:\s*true/);
       expect(source, file).toMatch(/authorizeRealtime\(/);
     }
-    const location = readFileSync(path.join(root, "apps/driver/src/lib/location.ts"), "utf8");
+    const location = readFileSync(path.join(root, "apps/consumer/src/staff/lib/location.ts"), "utf8");
     expect(location).toMatch(/CHANNEL_ERROR/);
     expect(location).toMatch(/TIMED_OUT/);
-    const broadcast = readFileSync(path.join(root, "apps/driver/src/lib/broadcast.ts"), "utf8");
+    const broadcast = readFileSync(path.join(root, "apps/consumer/src/staff/lib/broadcast.ts"), "utf8");
     expect(broadcast).toMatch(/subscribedRef\.current\.has\(ch\)/);
   });
 });

@@ -23,7 +23,6 @@ supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-re
 ## 2. App env
 ```bash
 cp .env.example apps/consumer/.env   # fill Supabase + Mapbox + Stripe publishable
-cp .env.example apps/driver/.env     # Supabase + Mapbox
 ```
 
 ## 3. Dev build (unlocks Mapbox, Apple sign-in, camera, Stripe PaymentSheet)
@@ -42,14 +41,12 @@ eas build --profile development --platform ios       # or android
 pnpm consumer                          # Metro serves into the dev build
 ```
 
-Same steps in `apps/driver` (no Stripe needed there).
-
 ## Profiles
 - **development** — dev client, internal distribution, iOS simulator allowed.
 - **preview** — internal distribution release build (TestFlight/ad-hoc).
 - **production** — store build, auto-incrementing build number.
 
 ## Expo Go (no build)
-`pnpm consumer` / `pnpm driver` run in Expo Go for email auth, the full UI, the
+`pnpm consumer` runs in Expo Go for email auth, the full UI, the
 SVG fallback maps, scheduling (card save is simulated), and library photo capture. The dev
 build is only needed for the native modules listed above.

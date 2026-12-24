@@ -28,9 +28,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     usesAppleSignIn: true,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        "Rapidual uses your location to show nearby routes and track your laundry pickup and re-delivery.",
+        "Rapidual uses your location to find your pickup address and show stores near you. If you drive with Rapidual, it also orders your stops.",
+      // Asked only when an approved driver goes online. Customers never see it.
+      NSLocationAlwaysAndWhenInUseUsageDescription:
+        "While you're online as a Rapidual driver, customers on your route see where you are and when you'll arrive. Sharing stops when you go offline.",
       NSCameraUsageDescription:
-        "Rapidual uses the camera to capture chain-of-custody photos of your bags.",
+        "Rapidual uses the camera to photograph your bags. If you drive with Rapidual, it also scans bag tags.",
+      UIBackgroundModes: ["location"],
       NSPhotoLibraryUsageDescription:
         "Rapidual lets you attach photos of your laundry bags for chain-of-custody records.",
       NSCalendarsUsageDescription: "Add your Rapidual pickup to your calendar.",
@@ -44,7 +48,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#1B365D",
     },
-    permissions: ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA", "POST_NOTIFICATIONS"],
+    permissions: ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "CAMERA", "POST_NOTIFICATIONS"],
   },
   web: {
     bundler: "metro",
@@ -65,7 +69,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     }],
     "expo-apple-authentication",
     ["expo-image-picker", { photosPermission: "Allow Rapidual to attach bag photos." }],
-    ["expo-location", { locationWhenInUsePermission: "Show nearby routes and track deliveries." }],
+    ["expo-camera", {
+      cameraPermission: "Rapidual uses the camera to photograph your bags. If you drive with Rapidual, it also scans bag tags.",
+      microphonePermission: false,
+      recordAudioAndroid: false,
+    }],
+    ["expo-location", {
+      locationWhenInUsePermission: "Rapidual uses your location to find your pickup address and show stores near you. If you drive with Rapidual, it also orders your stops.",
+      locationAlwaysAndWhenInUsePermission: "While you're online as a Rapidual driver, customers on your route see where you are and when you'll arrive. Sharing stops when you go offline.",
+      isIosBackgroundLocationEnabled: true,
+      isAndroidBackgroundLocationEnabled: true,
+      isAndroidForegroundServiceEnabled: true,
+    }],
     ["expo-notifications", { color: "#1B365D", defaultChannel: "default" }],
     [
       "@rnmapbox/maps",
