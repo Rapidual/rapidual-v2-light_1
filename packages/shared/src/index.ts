@@ -302,3 +302,4 @@ export interface DriverLocationPayload {
   /** Minutes to that order's door. It says nothing about any other order. */
   etaMinutes: number | null;
 }
+export { storeStatus, timeLabel, type StoreDay } from "./storeHours.ts";

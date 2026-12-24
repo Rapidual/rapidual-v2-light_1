@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -6,12 +6,16 @@ import { useRouter } from "expo-router";
 import { Button, Card, EmptyState, ListGroup, ListRow, Text, useLargeText, useScrollEnd, useTheme } from "@rapidual/ui";
 import { PARTNER_CATEGORIES, RETAIL_PARTNERS } from "@/data/retailers";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
+import { LoadState } from "@/components/LoadState";
+import { CART_BAR_SPACE, CartBar, ProductRow, StoreRow } from "@/components/shop/ShopParts";
+import { useProductSearch, useStores } from "@/hooks/useShop";
 import { useCart } from "@/store/cart";
+import { shopCartCount, useShopCart } from "@/store/shopCart";
 
 /**
- * Shop. A local store shows here only once it's an approved partner with its own
- * catalog, and there are none yet, so the page says so and asks who should be
- * first. The big stores are links to their own sites.
+ * Shop. Local stores come first: approved partners with their own catalog, sent
+ * by the server only while the marketplace is on. With none, the page says so and
+ * asks who should be first. The big stores are links to their own sites.
  */
 export default function Marketplace() {
   const scrollEnd = useScrollEnd();
@@ -22,12 +26,16 @@ export default function Marketplace() {
   const [cat, setCat] = useState("All");
   const [blocked, setBlocked] = useState<string | null>(null);
   const cartCount = useCart((s) => s.count)();
+  const shopCount = useShopCart(shopCartCount);
   const typed = query.trim();
+  const { stores, reload } = useStores();
+  const [openOnly, setOpenOnly] = useState(false);
+  const local = stores.status === "ready" ? stores.data : [];
+  const { found, retry } = useProductSearch(query, null, local.length > 0);
+  const someClosed = local.some((s) => s.openNow) && local.some((s) => !s.openNow);
+  const localShown = local.filter((s) => (typed ? `${s.name} ${s.category}`.toLowerCase().includes(typed.toLowerCase()) : !openOnly || !someClosed || s.openNow));
 
-  const results = useMemo(
-    () => RETAIL_PARTNERS.filter((p) => p.available && (cat === "All" || p.category === cat) && `${p.name} ${p.category}`.toLowerCase().includes(typed.toLowerCase())),
-    [typed, cat],
-  );
+  const results = RETAIL_PARTNERS.filter((p) => p.available && (cat === "All" || p.category === cat) && `${p.name} ${p.category}`.toLowerCase().includes(typed.toLowerCase()));
   const suggest = (name = "") => router.push({ pathname: "/suggest-store", params: name ? { name } : {} });
   const visit = async (id: string, name: string) => {
     setBlocked(null);
@@ -36,16 +44,16 @@ export default function Marketplace() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="shop-screen">
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd + (cartCount > 0 ? 76 : 0) }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd + (cartCount + shopCount > 0 ? CART_BAR_SPACE : 0) }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Text variant="title" accessibilityRole="header" className="pt-3 mb-4">Shop</Text>
         <View className="flex-row items-center rounded-2xl bg-surface border border-line px-4" style={{ minHeight: 52 }}>
           <Ionicons name="search" size={20} color={colors.ink3} />
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder={large ? "Search" : "Search stores"}
+            placeholder={large ? "Search" : local.length > 0 ? "Search stores and products" : "Search stores"}
             placeholderTextColor={colors.ink3}
-            accessibilityLabel="Search stores"
+            accessibilityLabel={local.length > 0 ? "Search stores and products" : "Search stores"}
             returnKeyType="search"
             autoCorrect={false}
             clearButtonMode="while-editing"
@@ -54,7 +62,26 @@ export default function Marketplace() {
           />
         </View>
 
-        {typed ? null : (
+        {localShown.length > 0 ? (
+          <View testID="shop-local-stores">
+            <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">{localShown.some((s) => s.miles !== null) ? "Near you" : "Local stores"}</Text>
+            {someClosed && !typed ? (
+              <Pressable onPress={() => setOpenOnly(!openOnly)} accessibilityRole="switch" accessibilityState={{ checked: openOnly }} accessibilityLabel="Only show open stores" testID="shop-open-only" style={{ minHeight: 44, alignSelf: "flex-start" }} className={`rounded-full px-4 mb-3 items-center justify-center border ${openOnly ? "bg-primary border-primary" : "bg-surface border-line"}`}>
+                <Text variant="subhead" style={{ color: openOnly ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>Open now</Text>
+              </Pressable>
+            ) : null}
+            <ListGroup>{localShown.map((s) => <StoreRow key={s.id} store={s} onPress={() => router.push(`/shop/${s.id}`)} />)}</ListGroup>
+          </View>
+        ) : null}
+        {found && found.status !== "ready" ? <LoadState status={found.status} what="products" onRetry={retry} testID="shop-find" /> : null}
+        {found?.status === "ready" && found.data.length > 0 ? (
+          <View testID="shop-found">
+            <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">Products</Text>
+            <ListGroup>{found.data.map((p) => <ProductRow key={p.id} id={p.id} name={p.name} note={p.storeName} priceCents={p.priceCents} imageUrl={p.imageUrl} soldOut={!p.inStock} onPress={() => router.push(`/shop/product/${p.id}`)} />)}</ListGroup>
+          </View>
+        ) : null}
+        {!typed && stores.status === "error" ? <View className="mt-5"><LoadState status="error" what="local stores" onRetry={reload} testID="shop-local" /></View> : null}
+        {typed || stores.status !== "ready" || local.length > 0 ? null : (
           <Card className="mt-5" testID="shop-local">
             <Ionicons name="storefront" size={28} color={colors.primary} />
             <Text variant="title2" accessibilityRole="header" className="mt-2">New local stores are coming to your area</Text>
@@ -62,8 +89,9 @@ export default function Marketplace() {
             <Button title="Suggest a store" className="mt-4" onPress={() => suggest()} testID="shop-suggest" />
           </Card>
         )}
+        {!typed && local.length > 0 ? <Button title="Suggest a store" variant="secondary" className="mt-4" onPress={() => suggest()} testID="shop-suggest" /> : null}
 
-        {typed && results.length === 0 ? (
+        {typed && results.length === 0 ? (localShown.length > 0 || (found && (found.status !== "ready" || found.data.length > 0)) ? null :
           <EmptyState
             testID="stores-empty"
             className="mt-5"
@@ -105,7 +133,7 @@ export default function Marketplace() {
         )}
       </ScrollView>
 
-      {cartCount > 0 ? (
+      {shopCount > 0 ? <CartBar inTabs /> : cartCount > 0 ? (
         <View className="absolute left-5 right-5" style={{ bottom: 16 }}>
           <Button title={`View cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}`} onPress={() => router.push("/cart")} testID="shop-cart" />
         </View>

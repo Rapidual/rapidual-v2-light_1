@@ -1,3 +1,4 @@
+import { useShopCart } from "@/store/shopCart";
 import { useEffect } from "react";
 import { supabase } from "./supabase";
 import { useLoyalty } from "@/store/loyalty";
@@ -27,6 +28,7 @@ export async function hydrateAll(): Promise<void> {
 
 /** Clears one customer's data so the next sign-in on this phone starts empty. */
 export function resetAll(): void {
+  useShopCart.getState().clear();
   useLoyalty.getState().reset();
   useActivity.getState().reset();
   useRecurring.getState().reset();

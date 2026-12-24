@@ -13,6 +13,9 @@ jest.mock("@/lib/storeRequests", () => ({
   suggestStore: (...a: string[]) => mockApi.suggest(...a), fetchStoreRequests: (d: boolean) => mockApi.list(d), setStoreRequest: (...a: string[]) => mockApi.set(...a),
 }));
 
+jest.mock("@/lib/addresses", () => ({ ...jest.requireActual("@/lib/addresses"), fetchAddresses: async () => [{ lat: 33.62, lng: -117.87 }] }));
+jest.mock("@/data/shop", () => ({ ...jest.requireActual("@/data/shop"), fetchStores: async () => [] }));
+
 import Stores from "../app/(admin)/(tabs)/stores";
 import Marketplace from "../app/(tabs)/marketplace";
 import SuggestStore from "../app/suggest-store";
@@ -24,7 +27,7 @@ beforeEach(() => { jest.clearAllMocks(); mockParams = {}; });
 describe("Shop", () => {
   it("says local stores aren't here yet, and never names one that isn't", async () => {
     const view = await show(<Marketplace />);
-    expect(view.getByText("New local stores are coming to your area")).toBeOnTheScreen();
+    expect(await view.findByText("New local stores are coming to your area")).toBeOnTheScreen();
     // No partnership, no link: not on the page.
     for (const name of ["Costco", "Best Buy", "Bed Bath & Beyond", "Coming soon"]) expect(view.queryByText(name)).toBeNull();
     await fireEvent.press(view.getByTestId("shop-suggest"));
