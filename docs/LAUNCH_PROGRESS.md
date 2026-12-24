@@ -2,7 +2,7 @@
 
 Updated December 24, 2026, 4:37 AM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #142 is green.
+**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. Every required check is green through #142. `migration-siblings`, which is advisory, still flags #109 to #118 and #120. It clears when you close #22 after merging.
 
 ## Merge order
 
