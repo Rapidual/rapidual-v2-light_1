@@ -23,6 +23,8 @@ create table public.job_offers (
   added_miles numeric(6, 1) not null,
   trip_minutes numeric(6, 1) not null,
   trip_miles numeric(6, 1) not null,
+  -- The driver was already on a route, so the minutes and miles are what this adds to it.
+  on_route boolean not null default false,
   -- Straight-line miles from the driver to the first door.
   away_miles numeric(6, 1) not null,
   created_at timestamptz not null default now()
@@ -90,7 +92,7 @@ $$;
  * A driver with nobody's laundry on board has room for 40 bags.
  */
 create or replace function private.rank_drivers(p_job uuid, p_leg text)
-returns table (driver_id uuid, away_miles double precision, added_miles double precision, added_minutes double precision, trip_miles double precision, trip_minutes double precision)
+returns table (driver_id uuid, on_route boolean, away_miles double precision, added_miles double precision, added_minutes double precision, trip_miles double precision, trip_minutes double precision)
 language sql
 stable
 security definer
@@ -140,13 +142,13 @@ as $$
         else private.drive_miles(a.lat, a.lng, j.from_lat, j.from_lng) + j.haul end as extra
     from able a cross join j where a.bags_on + j.bags <= 40
   )
-  select p.driver_id, p.away, greatest(p.extra, 0), private.drive_minutes(greatest(p.extra, 0)) + 7,
+  select p.driver_id, p.busy, p.away, greatest(p.extra, 0), private.drive_minutes(greatest(p.extra, 0)) + 7,
     -- What the driver is paid for: the detour on a route, or the whole trip on its own.
     greatest(p.extra, 0), private.drive_minutes(greatest(p.extra, 0)) + 7
   from priced p
   -- Someone on a route isn't pulled more than 10 minutes out of the way.
   where not p.busy or private.drive_minutes(greatest(p.extra, 0)) <= 10
-  order by 4, 2, 1
+  order by 5, 3, 1
   limit 10;
 $$;
 
@@ -178,9 +180,9 @@ begin
   end if;
   for d in select * from private.rank_drivers(p_job, p_leg) loop
     begin
-      insert into public.job_offers (job_id, leg, driver_id, expires_at, pay_cents, added_minutes, added_miles, trip_minutes, trip_miles, away_miles)
+      insert into public.job_offers (job_id, leg, driver_id, expires_at, pay_cents, added_minutes, added_miles, trip_minutes, trip_miles, away_miles, on_route)
       values (p_job, p_leg, d.driver_id, clock_timestamp() + make_interval(secs => private.on_demand_int('offer_seconds')),
-        private.trip_pay(d.trip_minutes, d.trip_miles, private.is_night(now())), d.added_minutes, d.added_miles, d.trip_minutes, d.trip_miles, d.away_miles)
+        private.trip_pay(d.trip_minutes, d.trip_miles, private.is_night(now())), d.added_minutes, d.added_miles, d.trip_minutes, d.trip_miles, d.away_miles, d.on_route)
       returning id into v_id;
       exit;
     exception when unique_violation then
@@ -410,7 +412,7 @@ declare
   v_sub text := current_setting('request.jwt.claim.sub', true);
 begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true), set_config('request.jwt.claim.role', 'service_role', true), set_config('request.jwt.claim.sub', '', true);
-  update public.stops set assigned_driver_id = p_driver, service_date = (now() at time zone 'America/Los_Angeles')::date
+  update public.stops set assigned_driver_id = p_driver, service_date = (now() at time zone 'America/Los_Angeles')::date, seq = private.next_stop_seq(p_driver)
   where order_id = p_order and kind = 'laundry_return' and status = 'pending';
   perform set_config('request.jwt.claims', coalesce(v_claims, ''), true), set_config('request.jwt.claim.role', coalesce(v_role, ''), true), set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
 end;
@@ -514,14 +516,14 @@ create trigger jobs_withdraw_offers after update on public.jobs for each row
 -- ── What each side sees ────────────────────────────────────
 /* The driver's open offer. The street comes after they accept. */
 create or replace function public.my_offer()
-returns table (id uuid, leg text, pay_cents integer, trip_minutes numeric, trip_miles numeric, away_miles numeric, bags integer, city text, leave_at_door boolean, seconds_left numeric)
+returns table (id uuid, leg text, pay_cents integer, trip_minutes numeric, trip_miles numeric, away_miles numeric, bags integer, city text, leave_at_door boolean, seconds_left numeric, on_route boolean)
 language sql
 stable
 security definer
 set search_path = public
 as $$
   select o.id, o.leg, o.pay_cents, o.trip_minutes, o.trip_miles, o.away_miles, j.bags, z.city, j.handoff = 'leave_at_door',
-    greatest(0, extract(epoch from o.expires_at - clock_timestamp()))::numeric(6, 1)
+    greatest(0, extract(epoch from o.expires_at - clock_timestamp()))::numeric(6, 1), o.on_route
   from public.job_offers o join public.jobs j on j.id = o.job_id left join public.service_area_zips z on z.zip = j.zip
   where o.driver_id = auth.uid() and o.state = 'open' and o.expires_at > clock_timestamp();
 $$;

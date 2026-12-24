@@ -627,6 +627,18 @@ begin
 end;
 $wrap$;
 
+/* The end of the driver's line for today. Two stops can't share a place in it. */
+create or replace function private.next_stop_seq(p_driver uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(max(s.seq), 0) + 1 from public.stops s
+  where s.assigned_driver_id = p_driver and s.service_date = (now() at time zone 'America/Los_Angeles')::date;
+$$;
+
 /* Makes the order, its tags, and its stops, and puts the driver on the pickup. */
 create or replace function private.order_for_job(p_job uuid, p_driver uuid)
 returns uuid
@@ -652,7 +664,7 @@ begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true), set_config('request.jwt.claim.role', 'service_role', true), set_config('request.jwt.claim.sub', '', true);
   insert into public.orders (id, user_id, address_id, zip, bag_count, estimated_bag_count, scheduled_for, preferences)
   values (v_id, v.user_id, v.address_id, v.zip, v.bags, v.bags, now(), v.preferences);
-  update public.stops set assigned_driver_id = p_driver, service_date = (now() at time zone 'America/Los_Angeles')::date,
+  update public.stops set assigned_driver_id = p_driver, service_date = (now() at time zone 'America/Los_Angeles')::date, seq = private.next_stop_seq(p_driver),
     notes = nullif(concat_ws(E'\n', case when v.handoff = 'leave_at_door' then 'Leave at door' end, v.instructions), '')
   where order_id = v_id and kind = 'laundry_pickup';
   perform set_config('request.jwt.claims', coalesce(v_claims, ''), true), set_config('request.jwt.claim.role', coalesce(v_role, ''), true), set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
@@ -667,7 +679,7 @@ begin
   foreach f in array array['private.on_demand(text)', 'private.on_demand_int(text)', 'private.job_move_allowed(public.job_state, public.job_state, text)',
     'private.move_job(uuid, public.job_state, text, uuid, text)', 'private.job_actor(public.jobs)', 'private.job_state_for_stage(public.order_stage)', 'private.follow_order(uuid)',
     'private.jobs_follow_orders()', 'private.jobs_follow_stops()', 'private.job_order_deleted()', 'private.forget_job_person()', 'private.is_night(timestamptz)', 'private.area_open_at(text, timestamptz)',
-    'private.cancel_fee(public.jobs, timestamptz)', 'private.order_for_job(uuid, uuid)'] loop
+    'private.cancel_fee(public.jobs, timestamptz)', 'private.order_for_job(uuid, uuid)', 'private.next_stop_seq(uuid)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
   foreach f in array array['open_job(uuid, uuid, integer, integer, integer, uuid, text, text, text, jsonb)', 'confirm_job_hold(uuid)', 'cancel_job(uuid, text, uuid, integer, text)'] loop

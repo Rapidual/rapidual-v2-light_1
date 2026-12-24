@@ -4,6 +4,7 @@ drop trigger if exists orders_zz_job on public.orders;
 drop trigger if exists orders_zz_job_canceled on public.orders;
 drop trigger if exists stops_zz_job on public.stops;
 drop function if exists private.order_for_job(uuid, uuid);
+drop function if exists private.next_stop_seq(uuid);
 drop function if exists public.cancel_job(uuid, text, uuid, integer, text);
 drop function if exists public.cancel_quote(uuid);
 drop function if exists private.cancel_fee(public.jobs, timestamptz);
