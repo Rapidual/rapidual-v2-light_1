@@ -1,25 +1,12 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
-import { Platform } from "react-native";
-import { savePushToken } from "@/data/repo";
+import { syncPushRegistration } from "@/lib/push";
 
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
-/** Requests push permission on a dev/standalone build. No-ops in Expo Go. */
+/** Registers this device after sign-in. No-ops in Expo Go and when push credentials are missing. */
 export async function registerForPush(): Promise<boolean> {
-  if (isExpoGo) return false;
-  try {
-    const N = require("expo-notifications");
-    const { status } = await N.requestPermissionsAsync();
-    if (status !== "granted") return false;
-    try {
-      const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-      const { data: token } = await N.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
-      if (token) await savePushToken(token, Platform.OS === "ios" ? "ios" : "android");
-    } catch { /* token save is best-effort */ }
-    return true;
-  } catch {
-    return false;
-  }
+  const result = await syncPushRegistration("sign_in");
+  return result.ok;
 }
 
 /** Schedules a weekly local reminder the morning before a standing pickup. */

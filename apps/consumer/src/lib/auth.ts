@@ -2,6 +2,8 @@ import { Platform } from "react-native";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
+import { checkoutStorageKey, clearCheckoutOnSignOut } from "./checkoutAttempt";
+import { unregisterCurrentPushToken } from "./push";
 import { supabase } from "./supabase";
 
 // Dismisses the in-app browser automatically once auth completes.
@@ -41,6 +43,42 @@ export async function signInWithApple() {
     token: credential.identityToken,
   });
   if (error) throw error;
+  if (credential.authorizationCode) {
+    // Best-effort. Sign-in already succeeded. Delete-account revokes this token later.
+    void supabase.functions.invoke("delete-account", {
+      body: { action: "link-apple", authorizationCode: credential.authorizationCode },
+    }).catch(() => undefined);
+  }
+}
+
+export type AppleConfirm =
+  /** Not an Apple account, or Apple's prompt isn't on this phone. */
+  | { status: "not_needed" }
+  | { status: "confirmed"; code: string }
+  | { status: "canceled" };
+
+/**
+ * Asks an Apple account to confirm before it is deleted. The one-time code
+ * lets the server revoke Sign in with Apple, which Apple requires. A code
+ * lasts five minutes, so ask right before deleting.
+ */
+export async function confirmAppleForDeletion(): Promise<AppleConfirm> {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  const providers: unknown[] = [
+    user?.app_metadata.provider,
+    ...(Array.isArray(user?.app_metadata.providers) ? user.app_metadata.providers : []),
+    ...(user?.identities ?? []).map((identity) => identity.provider),
+  ];
+  if (!providers.includes("apple") || !(await isAppleAuthAvailable())) return { status: "not_needed" };
+  try {
+    const credential = await AppleAuthentication.signInAsync();
+    return credential.authorizationCode ? { status: "confirmed", code: credential.authorizationCode } : { status: "not_needed" };
+  } catch (e) {
+    if ((e as { code?: unknown } | null)?.code === "ERR_REQUEST_CANCELED") return { status: "canceled" };
+    // Apple's prompt broke. That must not trap the account. The server still has the token from sign-in.
+    return { status: "not_needed" };
+  }
 }
 
 export async function signInWithGoogle() {
@@ -63,6 +101,9 @@ export async function signInWithGoogle() {
 }
 
 export async function signOut() {
+  await unregisterCurrentPushToken();
+  const key = checkoutStorageKey();
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
+  await clearCheckoutOnSignOut(key);
 }

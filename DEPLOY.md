@@ -53,19 +53,31 @@ Fill `apps/consumer/.env` (driver needs the Mapbox + Supabase values too):
 
 ---
 
+## Stripe webhook and migration 0027
+
+Apply `0027_requeue_mismatch_reopen` and deploy `stripe-webhook` as one step. Apply the migration first, then deploy the function immediately.
+
+The function sends `record_stripe_mismatch` a lease argument. Before 0027 that argument does not exist, so every mismatch returns 500 and Stripe retries until the migration is applied. After 0027, a function that omits the lease is treated as not owning the processing row: no alert is written, the webhook returns 500, and Stripe retries for days. A laundry SetupIntent mismatch (`kind = setup`) is lost that way.
+
 ## 2. Supabase: schema
 
 ```bash
 supabase login
 supabase link --project-ref <YOUR_PROJECT_REF>   # ref is in your project URL
-supabase db push   # applies migrations 0001 through 0005 (dispatch + bag custody)
+# DATABASE_URL is the direct connection string. The applier never prints it.
+python3 scripts/apply_migs.py --mode apply --check-only   # lists what would run
+python3 scripts/apply_migs.py --fail-on-warning           # one transaction per file, records sha256
 # optional starter data (demo OC route geometry — no plans, no fake utilization):
 psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQL editor
 ```
 
-`supabase db push` needs a direct Postgres connection (the database host and password from Project Settings → Database). If that port is blocked, run the migration SQL through the Management API SQL endpoint instead, in order from `0001` through `0005`.
+Do not use `supabase db push`, the SQL editor, or the Management API SQL endpoint for a file numbered 0013 or higher. They do not write the sha256 row, so `python3 scripts/apply_migs.py --mode verify` then reports that version. The applier needs a direct Postgres connection (host and password from Project Settings → Database). If that port is blocked, run it from a network that allows it. On an existing project, follow the hosted apply runbook in `docs/BACKEND.md`.
 
-`db push` creates `profiles` (auto-populated on signup via trigger), `routes`,
+**Build 7, before the driver binary is cut:** Apply hosted migrations 0013, 0014, 0015, 0020 before cutting build 7. Otherwise old 33.73,-117.87 stop rows broadcast as real pins.
+
+`0006_impact.sql` inserts the WashHQ depot with null coordinates. Set `lat` and `lng` only after the real address is confirmed. Miles saved stay empty until then.
+
+The migrations create `profiles` (auto-populated on signup via trigger), `routes`,
 `orders`, the retail catalog (`retail_products`), RLS policies, and the payment
 columns. Migration `0004_charge_after_count.sql` is required before laundry
 charges or marketplace checkout will price correctly. Migration
@@ -100,10 +112,9 @@ keys and the WashHQ secret. There are **no** subscription Price IDs to create.
 supabase secrets set \
   STRIPE_SECRET_KEY=sk_test_xxx \
   STRIPE_WEBHOOK_SECRET=whsec_xxx \
-  WASHHQ_FN_SECRET=choose-a-long-random-string \
-  PUSH_FN_SECRET=choose-another-long-random-string
+  WASHHQ_FN_SECRET=choose-a-long-random-string
 
-for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account; do
+for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push send-backend-alert delete-account; do
   supabase functions deploy $f
 done
 ```
@@ -118,7 +129,7 @@ What each one does:
 | `stripe-charge-tip` | Driver tip. |
 | `stripe-payment-methods` | Saved cards. |
 | `stripe-webhook` | Marks an order paid only when the event matches that order. |
-| `send-push`, `delete-account` | Push and account deletion. `send-push` refuses every call until the `PUSH_FN_SECRET` function secret is set. |
+| `send-push`, `delete-account` | Push and account deletion. From 0017 on, `send-push` checks `x-push-signature` against the Vault secret `push_dispatch_secret` and refuses every call until that secret exists. Deploy it only in the order in `docs/BACKEND.md`, "Before 0017". |
 
 `stripe-charge-bag` is retired (it returns 410). `stripe-subscribe` and `stripe-portal` are not deployed.
 
@@ -138,7 +149,9 @@ To iterate locally: `supabase functions serve` (reads secrets from `supabase/.en
 
 The function checks the Stripe signature, then marks a laundry order or cart paid only when the PaymentIntent id, amount received, currency (`usd`), and customer match the row the server wrote. A metadata `order_id` on its own is not enough. Customers cannot set `paid` or the PaymentIntent id themselves (migration 0004).
 
-`config.toml` turns JWT verification off for `stripe-webhook` (Stripe has no user JWT), `send-push`, and `stripe-record-bag-count`. Deploy from this repo so that config is applied.
+`config.toml` turns JWT verification off for `stripe-webhook` (Stripe has no user JWT), `send-push`, `stripe-record-bag-count`, and `send-backend-alert`. Deploy from this repo so that config is applied.
+
+`send-backend-alert` reads `ALERT_DESTINATION` (`sentry`, `email`, or `none`; unset is `none`), `SENTRY_DSN`, `ALERT_EMAIL_WEBHOOK_URL`, `ALERT_EMAIL_WEBHOOK_TOKEN`, and `ALERT_SIGNING_SECRET`. Store the same signing value in Vault as `alert_signing_secret`. Set `private.alert_dispatch.function_url` to `https://<project-ref>.supabase.co/functions/v1/send-backend-alert`. A blank URL or a missing Vault secret is recorded and the backend-error health check raises. `none` writes a heartbeat and returns `no destination is configured`. Do not commit any of these values.
 
 ### 3c. WashHQ bag count
 Either set `profiles.is_washhq = true` for a staff login, or call the function with the shared secret:
@@ -157,8 +170,16 @@ Marketplace prices live in `retail_products`. Change them there; the app's catal
 
 ### 3d. Drivers & push
 - Driver, WashHQ, and admin flags are set in step 2b. `is_driver` alone does not reveal every order.
-- Remote push needs APNs/FCM credentials in your Expo project (`eas credentials`); tokens are saved automatically on first launch.
-- `send-push` requires the `PUSH_FN_SECRET` function secret from step 3. Trigger pushes from ops tooling or DB webhooks by POSTing to `https://<project-ref>.supabase.co/functions/v1/send-push` with header `x-push-secret: $PUSH_FN_SECRET`.
+- Remote push needs APNs/FCM credentials in the Expo project (`eas credentials`). Until that key exists, the apps stay quiet: token registration is a no-op and `send-push` does not drop the device row. Do not commit the key.
+- Tokens are saved after sign-in (and refreshed with the session), and removed on sign-out. The permission prompt is not shown before sign-in.
+- Status changes call `send-push` only after this row exists. Before 0017 the function compares `secret` with the `PUSH_FN_SECRET` function secret. From 0017 on, the database signs each call with the Vault secret `push_dispatch_secret` (created in `docs/BACKEND.md`, "Before 0017") and `PUSH_FN_SECRET` is not read. The column is `not null`, so keep a random value in it:
+
+```sql
+insert into private.push_dispatch (id, function_url, secret)
+values (1, 'https://<project-ref>.supabase.co/functions/v1/send-push', '<random value>')
+on conflict (id) do update
+  set function_url = excluded.function_url, secret = excluded.secret, updated_at = now();
+```
 - Optional crash reporting: set `EXPO_PUBLIC_SENTRY_DSN` and `pnpm add @sentry/react-native` in each app.
 
 ## 4. EAS: build a dev client
@@ -182,11 +203,11 @@ eas build --profile development --platform android
 
 Then repeat in `apps/driver` (its own `eas init` + build).
 
-> **Push notes:** the in-app pickup reminders are *local* notifications and work
-> on any dev build once you grant permission. Server-sent (remote) push also
-> needs an APNs key (iOS) / FCM (Android) — run `eas credentials` and wire a
-> sender when you want that. The app is configured (`expo-notifications` plugin,
-> `POST_NOTIFICATIONS`) and ready for both.
+> **Push notes:** local pickup reminders work on a dev build once permission is
+> granted. Remote push needs an APNs key (iOS) / FCM (Android) via `eas credentials`.
+> Both apps include the `expo-notifications` plugin. Until that key exists,
+> registration and delivery stay a no-op. A new driver build is required before
+> TestFlight can show the permission prompt.
 
 ---
 

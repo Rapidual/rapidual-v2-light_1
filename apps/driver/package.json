@@ -9,7 +9,8 @@
     "android": "expo run:android",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "jest"
   },
   "dependencies": {
     "@rapidual/shared": "workspace:*",
@@ -25,9 +26,12 @@
     "expo-status-bar": "~56.0.4",
     "expo-splash-screen": "~56.0.10",
     "expo-secure-store": "~56.0.4",
+    "expo-haptics": "~56.0.3",
     "expo-image": "~56.0.10",
     "expo-image-picker": "~56.0.16",
     "expo-location": "~56.0.16",
+    "expo-network": "~56.0.5",
+    "expo-notifications": "~56.0.16",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.85.3",
@@ -42,17 +46,23 @@
     "nativewind": "^4.2.5",
     "tailwindcss": "^3.4.19",
     "zustand": "^5.0.14",
+    "@shopify/flash-list": "^2.0.2",
     "react-native-url-polyfill": "^3.0.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo-dev-client": "~56.0.19",
-    "expo-task-manager": "~13.0.0",
+    "expo-task-manager": "~56.0.27",
     "expo-updates": "~56.0.18"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
     "@types/react": "~19.2.0",
+    "@testing-library/react-native": "^14.0.0",
+    "@types/jest": "^30.0.0",
     "eslint": "^9.39.4",
     "eslint-config-expo": "~56.0.4",
+    "jest": "~30.4.2",
+    "jest-expo": "~56.0.4",
+    "react-test-renderer": "19.2.3",
     "typescript": "~5.9.3"
   }
 }

@@ -4,13 +4,13 @@ import { Text } from "./Text";
 export function Divider({ label }: { label?: string }) {
   return (
     <View className="flex-row items-center my-5">
-      <View className="flex-1 h-px bg-navy-600" />
+      <View className="flex-1 h-px bg-line" />
       {label ? (
-        <Text variant="caption" className="mx-3 uppercase tracking-widest">
+        <Text variant="eyebrow" className="mx-3">
           {label}
         </Text>
       ) : null}
-      <View className="flex-1 h-px bg-navy-600" />
+      <View className="flex-1 h-px bg-line" />
     </View>
   );
 }

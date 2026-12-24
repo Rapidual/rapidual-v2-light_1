@@ -1,12 +1,6 @@
 /**
- * @rapidual/logistics-engine — STUB.
- *
- * The "Dual" in Rapidual: every route is loaded both directions. This package
- * will eventually own the optimization that co-schedules laundry pickups/
- * re-deliveries with same-day parcel legs to keep utilization above 94%.
- *
- * For the MVP it exposes typed, deterministic stubs the consumer app can call
- * so the UI is wired to a real interface from day one.
+ * @rapidual/logistics-engine: route matching, stop order, and slot capacity
+ * for routes that carry laundry and parcels together.
  */
 import type { Route } from "@rapidual/shared";
 import { milesBetween } from "@rapidual/utils";
@@ -37,28 +31,6 @@ export function matchRoutes(origin: LatLng, routes: Route[], maxMiles = 8): Rout
     })
     .filter((m) => m.distanceMiles <= maxMiles)
     .sort((a, b) => a.distanceMiles - b.distanceMiles);
-}
-
-export interface DualLoadEstimate {
-  laundryLegs: number;
-  parcelLegs: number;
-  projectedUtilization: number;
-}
-
-/**
- * Placeholder for the dual-load co-scheduling math. Returns a naive blended
- * utilization so dashboards/marketing surfaces have something to render.
- */
-export function estimateDualLoad(route: Route): DualLoadEstimate {
-  const laundryLegs = route.activeSubscribers * 2; // pickup + re-deliver
-  const parcelLegs = route.parcelStops;
-  const total = laundryLegs + parcelLegs;
-  const capacity = Math.max(total, 1) * 1.06; // ~94% target headroom
-  return {
-    laundryLegs,
-    parcelLegs,
-    projectedUtilization: Math.min(0.99, total / capacity),
-  };
 }
 
 export * from "./optimize";

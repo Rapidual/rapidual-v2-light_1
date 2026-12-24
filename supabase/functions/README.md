@@ -3,20 +3,24 @@
 | Function | Called by | Purpose |
 |---|---|---|
 | `stripe-setup-laundry` | consumer schedule flow | SetupIntent (`usage: off_session`) so the pickup can be charged later. Returns a PaymentSheet setup secret. `action: "confirm"` stores the payment method on the order after Stripe says the setup succeeded. |
-| `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. |
-| `stripe-charge-cart` | consumer cart | Creates the retail order and a PaymentIntent from `retail_products`. Client prices are ignored. |
-| `stripe-charge-tip` | consumer rating | PaymentIntent for a tip. Webhook writes `tip_cents` only if it matches the stored amount and customer. |
-| `stripe-payment-methods` | consumer wallet | List, save, detach, or default a card. |
-| `stripe-webhook` | Stripe | Signature-verified. Endpoint: `https://<ref>.supabase.co/functions/v1/stripe-webhook`. Marks laundry/cart paid, or records a tip, only when the PaymentIntent matches the row. Also saves a laundry card on `setup_intent.succeeded`. |
-| `send-push` | ops / DB webhook | Push + inbox. Requires the `PUSH_FN_SECRET` function secret, sent as `x-push-secret`. |
-| `delete-account` | consumer profile | Deletes the auth user. |
+| `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. A decline sets `payment_needed`. |
+| `email-problem-report` | database trigger on `claims`, then a retry every 5 minutes | Emails one customer report to `REPORT_EMAIL_TO` through Resend. The database signs the request and sends only the report's id. One report is one email, however often it is called. |
+| `compute-route-distances` | pg_cron at 23:30 in Los Angeles, or an admin | Measures each driver's day with Mapbox: the combined route, the laundry stops alone, and the store stops alone. Miles saved and CO2 come from it. Does nothing while `depots.washhq.is_placeholder` is true. WashHQ has a temporary Irvine location for driver routes and ETAs. Set the real one by updating that row and turning the flag off. |
+| `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
+| `stripe-charge-cart` | consumer cart | Creates the retail order and a PaymentIntent from `retail_products`. Client prices are ignored. `checkoutAttemptId` (UUID v4) is reused on every retry. A missing id is derived inside the claim (`drv:<sha256>`) unless `REQUIRE_CHECKOUT_ATTEMPT_ID` is `1` or `true`. The flag is read per request. `1` and `true` require the UUID. `0`, `false`, and unset derive a key. Any other value is logged, written to `private.backend_errors`, and the request is 500. The compat path is removed on 2027-02-01. A malformed id is always 400. |
+| `stripe-sweep-abandoned-carts` | pg_cron | Cancels PaymentIntents on due `pending_payment` retail orders. Never-tried orders come first. Age is the PaymentIntent `created` time with a 60-minute margin; `requires_action` waits at least six hours. A succeeded PaymentIntent is left alone. An unknown PaymentIntent is canceled after 6 misses across 2 hours. The cron command stores no secret. |
+| `stripe-charge-tip` | consumer rating | Off-session charge on the saved card. One tip per delivered, paid order. `tip_cents` is written from the PaymentIntent that succeeded. |
+| `stripe-payment-methods` | consumer wallet | List, save, detach, or default a card. Detach and set-default retrieve the PaymentMethod and refuse it unless it is attached to the caller's Stripe customer. |
+| `stripe-webhook` | Stripe | Signature-verified, then claims `event.id` in `stripe_events` before any order write. A duplicate processed id is a no-op. A handler failure releases the claim so Stripe can retry. A `payment_intent.succeeded` that does not match the order is written once to `private.backend_errors` and `stripe_events.status` becomes `mismatch`, not `processed`. The order stays unpaid. If that write fails, the event stays unprocessed and Stripe retries. A redelivery keeps that one row: the first mismatch detail stays, the latest detail is stored beside it, and the row reopens only while the delivery still holds the processing lease. A settled event is not reopened by a stale caller. Endpoint: `https://<ref>.supabase.co/functions/v1/stripe-webhook`. Marks laundry/cart paid, or records a tip, only when the PaymentIntent matches the row. Also saves a laundry card on `setup_intent.succeeded`. |
+| `send-push` | status trigger / ops | Push + inbox. Verifies `x-push-signature` with the Vault secret read through `public.push_dispatch_secret()` (0017). A title and body, or an event name, is enough. A `dedupeKey` claims `push_dispatches` so a retry does not send twice. During quiet hours the inbox row is written and only the device push waits until 7 AM PT. `DeviceNotRegistered` tokens are pruned, and the expo-router path goes in `data.url`. A missing APNs key is a no-op. |
+| `delete-account` | consumer profile | Refuses while an order is active (`We'll finish returning your bags first`). Otherwise deletes the Stripe customer, revokes Sign in with Apple (stops if Apple can't be reached), deletes personal data and custody photos, anonymizes order and tax rows, then deletes the auth user. |
 | `stripe-charge-bag` | nothing | Retired. Returns 410. Do not charge from a client bag count. |
 
 `stripe-subscribe` and `stripe-portal` are not part of this app.
 
 ## Why a SetupIntent, not a 7-day authorization
 
-The bag count happens at WashHQ after the route runs, and a pickup can be scheduled more than a week out. A manual-capture PaymentIntent expires in about 7 days and would hold an estimate that may be wrong. A SetupIntent saves the card with `usage: off_session` and does not expire. The tradeoff: funds are not held, so the later charge can be declined. `stripe-record-bag-count` leaves `payment_status = failed` in that case and can be retried after the customer updates the card.
+The bag count happens at WashHQ after the route runs, and a pickup can be scheduled more than a week out. A manual-capture PaymentIntent expires in about 7 days and would hold an estimate that may be wrong. A SetupIntent saves the card with `usage: off_session` and does not expire. The tradeoff: funds are not held, so the later charge can be declined. `stripe-record-bag-count` leaves `payment_status = payment_needed` in that case. The bags still go back. `stripe-retry-laundry` retries after the customer updates the card, and on the schedule in `app_settings.laundry_payment`.
 
 ## Required secrets
 
@@ -24,11 +28,18 @@ The bag count happens at WashHQ after the route runs, and a pickup can be schedu
 supabase secrets set STRIPE_SECRET_KEY=sk_test_...
 supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staff accounts
-supabase secrets set PUSH_FN_SECRET=...     # required. send-push rejects calls without it.
+# send-push verifies x-push-signature with the Vault secret read through public.push_dispatch_secret() (0017).
+supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
+# Leave unset until build 7 ships the Verify your card banner. Default is off.
+# supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true
+# Before delete-account. From Apple Developer > Keys, a key with Sign in with Apple turned on.
+supabase secrets set APPLE_TEAM_ID=... APPLE_KEY_ID=... APPLE_PRIVATE_KEY="$(cat AuthKey_XXXX.p8)"
+supabase secrets set REPORT_EMAIL_SECRET=...   # same value as Vault report_email_secret
+supabase secrets set RESEND_API_KEY=... REPORT_EMAIL_TO=... REPORT_EMAIL_FROM=...   # who gets reports, and a verified sender
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
-Schema changes are not applied by `functions deploy`. `supabase db push` needs a direct Postgres connection. If that port is blocked, run the migration files in order through the Management API SQL endpoint instead.
+Schema changes are not applied by `functions deploy`. Hosted schema changes go through `scripts/apply_migs.py`, which records a sha256 for each file from 0013 on. `supabase db push`, the SQL editor, and the Management API SQL endpoint skip that record. See the hosted apply runbook in `docs/BACKEND.md`.
 
 Stripe's webhook endpoint is `https://<ref>.supabase.co/functions/v1/stripe-webhook` (events: `payment_intent.succeeded`, `setup_intent.succeeded`). The older `*.functions.supabase.co` host is not the one this project uses.
 
@@ -36,11 +47,19 @@ There are no Stripe Price IDs to create. Laundry amounts are computed in code. M
 
 ## Deploy
 
+Deploy from a commit that contains the migrations already applied to the target. `send-push` has its own order: Vault secret, then 0017, then this function, inside 5 minutes (`docs/BACKEND.md`, "Before 0017"). Leave it out of a deploy that happens before 0017.
+
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts send-push send-backend-alert delete-account compute-route-distances email-problem-report
 ```
 
-`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, and `stripe-record-bag-count`. Those functions authenticate themselves (Stripe signature, `x-push-secret` checked against the `PUSH_FN_SECRET` function secret, `x-washhq-secret` or an `is_washhq` user). `send-push` does not run until `PUSH_FN_SECRET` is set.
+Apply migration `0013_stripe_charge_rejects` before deploying this `stripe-webhook`. Until that function is deployed, a mismatch is still acknowledged the old way. After it is deployed, `check-backend-errors` runs every 5 minutes and raises while `private.backend_errors.acknowledged_at` is null. Set `acknowledged_at` in the SQL editor once the PaymentIntent is refunded or reconciled. The cron command stores no secrets.
+
+`config.toml` sets `import_map = "./functions/deno.json"` on every function. That path is relative to `supabase/config.toml`. CLI 2.72.7 keeps a configured import map ahead of a per-function `deno.json`, and because this map is not inside the function directory it passes `--import-map` to the bundler. A plain `supabase functions deploy <name>` therefore uses the map without the flag.
+
+Verified locally without uploading: `deno bundle --import-map supabase/functions/deno.json` (the flag the CLI adds) bundled `stripe-webhook`, `stripe-retry-laundry`, `stripe-record-bag-count`, `stripe-charge-tip`, and `delete-account` with `node_modules` absent. `supabase functions deploy` itself stops first on this machine because there is no access token, and `functions serve` stops because Docker is not running. Neither was given credentials.
+
+`config.toml` sets `verify_jwt = false` for `stripe-webhook`, `send-push`, `stripe-record-bag-count`, `stripe-retry-laundry`, `stripe-sweep-abandoned-carts`, and `send-backend-alert`. Those functions authenticate themselves (Stripe signature, `x-push-signature` checked against the Vault secret from `public.push_dispatch_secret()` (0017), `x-washhq-secret` or an `is_washhq` user, `x-retry-secret`, or `x-sweep-secret` checked against `CART_SWEEP_SECRET`). `send-push` does not run until `PUSH_FN_SECRET` is set. The sweep does not run until `CART_SWEEP_SECRET` is set. Redeploy `stripe-webhook` before inserting the `private.cart_sweep` row. The restricted key needs `refunds:write`; a refund call without it writes `stripe key is missing refunds:write`. After the refund re-fetch fix in migration 0032 is merged, and only with Thomas's OK, add `refund.failed`, `refund.updated`, and `charge.refund.updated` to the test and live Stripe webhook endpoints. Do not add those events before that fix is merged.
 
 ## WashHQ bag count
 

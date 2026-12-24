@@ -51,16 +51,35 @@ export interface Subscription {
 // ── Addresses ──────────────────────────────────────────────
 export interface Address {
   id: string;
-  label: string; // "Home", "Office"
+  label: string; // "Home", "Work"
   line1: string;
   line2?: string;
   city: string;
   state: string;
+  /** Normalized 5-digit ZIP. */
   zip: string;
+  /** Confirmed pickup pin. Never a device GPS fix or a fixed fallback. */
   lat: number;
   lng: number;
   routeId?: string;
+  /** `mapbox_search` when lat/lng were confirmed from a Mapbox geocode. */
+  verifiedSource?: "mapbox_search";
+  /** Geocoder point before the customer moved the pin. */
+  geocodedLat?: number;
+  geocodedLng?: number;
+  mapboxId?: string;
 }
+
+export { normalizeZip } from "./zip.ts";
+export {
+  SERVICE_AREA_ZIPS,
+  PILOT_ZIPS,
+  isPilotZip,
+  isInServiceArea,
+  serviceAreaCity,
+  serviceAreaCityList,
+  type ServiceAreaCity,
+} from "./serviceArea.ts";
 
 // ── Orders / chain-of-custody ──────────────────────────────
 export type OrderStage =
@@ -75,8 +94,8 @@ export type OrderStage =
   | "delivered";
 
 /**
- * One row per physical bag. `tagId` is the QR payload
- * (`RPL-` + first 8 hex chars of the order id + `-B` + seq).
+ * One row per physical bag. `tagId` is the QR payload, such as
+ * `RPL-7KQ4WMXR-B1`. Only the server makes one (0047). Never build it here.
  * Custody is the source of truth; `orders.stage` is derived from the
  * slowest bag so the customer timeline cannot run ahead of a bag.
  */
@@ -155,7 +174,7 @@ export interface Route {
   /** 0=Sun service day */
   serviceDay: number;
   loadType: RouteLoadType;
-  /** % of capacity used both directions — the 94%+ thesis */
+  /** Share of capacity used in both directions, when measured. */
   utilization: number;
   /** simplified path for the map */
   path: { lat: number; lng: number }[];
@@ -198,11 +217,16 @@ export interface ManifestStop {
   kind: StopKind;
   customerName: string; // or partner name for parcels
   address: string;
-  lat: number;
-  lng: number;
+  /** Null when the stop has no confirmed coordinates. Do not invent a depot point. */
+  lat: number | null;
+  lng: number | null;
+  /** stops.coord_source. legacy_default is kept in the database and read as no pin. */
+  coordSource?: string | null;
   /** View status for the route list. Database status is `stopStatus`. */
   status: "done" | "active" | "upcoming";
   stopStatus?: RouteStopStatus;
+  /** When the driver accepted this stop. Null until then. */
+  acceptedAt?: string | null;
   exception?: StopException | null;
   /** laundry */
   bagCount?: number;
@@ -229,13 +253,39 @@ export interface DriverManifest {
 }
 
 // ── Realtime: driver live-location broadcast ───────────────
-/** Broadcast channel a driver publishes to and consumers subscribe to. */
+/**
+ * Private broadcast channel. Clients pass `{ config: { private: true } }`.
+ * Keep the pattern in sync with `public.route_channel_id`.
+ */
+const ROUTE_CHANNEL = /^route:([A-Za-z0-9][A-Za-z0-9_-]*)$/;
 export const driverChannel = (routeId: string) => `route:${routeId}`;
+/** Route id from a channel topic, or null when the topic is not a single route id. */
+export function parseDriverChannel(topic: string): string | null {
+  const match = ROUTE_CHANNEL.exec(topic);
+  return match?.[1] ?? null;
+}
 export const DRIVER_LOCATION_EVENT = "driver_location";
+
+export { REPORT_ISSUE_LABEL, isReportIssue, type ReportIssue } from "./reports.ts";
+export { SUPPORT_PHONE, SUPPORT_TEL_URL } from "./support.ts";
+export { LEGAL_LINKS, PRIVACY_URL, TERMS_URL } from "./legal.ts";
+export { SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, weekendReturnNote } from "./serviceWeek.ts";
+export {
+  countedBagsPush,
+  paymentNeededPush,
+  displayCardBrand,
+  cardBullets,
+  laundryReturnLabel,
+  type PushCopy,
+} from "./pushCopy.ts";
 
 export interface DriverLocationPayload {
   lat: number;
   lng: number;
-  etaMinutes: number;
-  stage?: OrderStage;
+  /** Always a GPS fix. Builds without this flag could send an invented position. */
+  gps: true;
+  /** The laundry order the driver is heading to now. Null between stops. */
+  nextOrderId: string | null;
+  /** Minutes to that order's door. It says nothing about any other order. */
+  etaMinutes: number | null;
 }

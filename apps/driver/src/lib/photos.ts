@@ -16,34 +16,34 @@ export async function capturePhoto(): Promise<string | null> {
   return result.assets[0]?.uri ?? null;
 }
 
-/** Uploads a custody photo for an order. Best-effort; safe to call without a backend. */
+async function putPhoto(folder: string, name: string, uri: string): Promise<string | null> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  const bytes = await (await fetch(uri)).arrayBuffer();
+  const path = `${user.id}/${folder}/${name}-${Date.now()}.jpg`;
+  const { error } = await supabase.storage.from("custody-photos").upload(path, bytes, { contentType: "image/jpeg" });
+  return error ? null : path;
+}
+
+/** Saves a photo to a laundry order's record. The path, or null when it was not saved. */
 export async function uploadCustody(orderId: string, stage: OrderStage, uri: string): Promise<string | null> {
   try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return null;
-    const bytes = await (await fetch(uri)).arrayBuffer();
-    const path = `${user.id}/${orderId}/${stage}-${Date.now()}.jpg`;
-    const { error } = await supabase.storage
-      .from("custody-photos")
-      .upload(path, bytes, { contentType: "image/jpeg" });
-    if (error) return null;
-    await supabase
+    const path = await putPhoto(orderId, stage, uri);
+    if (!path) return null;
+    const { error } = await supabase
       .from("custody_photos")
       .insert({ order_id: orderId, stage, storage_path: path, captured_by: "driver" });
-    return path;
+    return error ? null : path;
   } catch {
     return null;
   }
 }
 
-/** Advances an order's stage (drives the consumer's Realtime timeline). */
-export async function advanceOrderStage(orderId: string, stage: OrderStage): Promise<void> {
+/** Proof for a retail stop, which has no laundry record. The path, or null when it was not saved. */
+export async function uploadProof(stopId: string, uri: string): Promise<string | null> {
   try {
-    await supabase
-      .from("orders")
-      .update({ stage, updated_at: new Date().toISOString() })
-      .eq("id", orderId);
+    return await putPhoto(stopId, "proof", uri);
   } catch {
-    // simulation mode
+    return null;
   }
 }

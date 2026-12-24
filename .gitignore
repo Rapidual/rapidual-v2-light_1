@@ -34,3 +34,9 @@ supabase/.temp
 .DS_Store
 *.log
 .vscode/
+
+# hosted e2e output
+e2e-results/
+
+# Python bytecode from scripts/*.py
+__pycache__/

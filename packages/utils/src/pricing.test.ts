@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pickupQuote, bagTierPrice, marginalBagPrice, BAG_FLOOR, BASE_BAG_PRICE, RUSH_FEE } from "./index";
+import { pickupQuote, bagTierPrice, marginalBagPrice, BAG_FLOOR, BASE_BAG_PRICE } from "./index";
 
 describe("ladder pricing (Business Plan v4 §07 table)", () => {
   it("matches the investor-deck totals exactly", () => {
@@ -34,7 +34,9 @@ describe("ladder pricing (Business Plan v4 §07 table)", () => {
     expect(pickupQuote(0).total).toBe(0);
     expect(pickupQuote(0).effectivePerBag).toBe(0);
   });
-  it("rush is a flat per-order fee", () => {
-    expect(RUSH_FEE).toBe(5);
+  it("does not export a same-day add-on", async () => {
+    const api = await import("./index");
+    const removed = ["RUSH", "FEE"].join("_");
+    expect(Object.keys(api)).not.toContain(removed);
   });
 });

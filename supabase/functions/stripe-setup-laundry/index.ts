@@ -1,5 +1,7 @@
 import { decideSetupIntent } from "../../../packages/utils/src/billing.ts";
-import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { cardSaveKeepsPaymentStatus } from "../../../packages/utils/src/charges.ts";
+import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured, customerErrorResponse } from "../_shared/clients.ts";
+import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { setupView } from "../_shared/stripeView.ts";
 
@@ -20,14 +22,16 @@ Deno.serve(async (req) => {
 
     const { data: { user } } = await userClient(req).auth.getUser();
     if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
+    const pending = await refuseIfDeletionPending(user.id);
+    if (pending) return pending;
 
     const { data: order } = await adminClient.from("orders")
-      .select("id, user_id, payment_status, paid")
+      .select("id, user_id, payment_status, paid, counted_at")
       .eq("id", orderId)
       .eq("user_id", user.id)
       .maybeSingle();
     if (!order) return json({ ok: false, message: "Order not found" }, 404);
-    if (order.paid === true || order.payment_status === "charged") {
+    if (order.paid === true || order.payment_status === "charged" || order.payment_status === "paid") {
       return json({ ok: false, message: "Order already charged" }, 409);
     }
 
@@ -43,12 +47,20 @@ Deno.serve(async (req) => {
         alreadyCharged: false,
       });
       if (decision.action !== "save") return json({ ok: false, message: decision.reason }, 400);
+      const keepStatus = cardSaveKeepsPaymentStatus(order.payment_status as string);
       const { error } = await adminClient.from("orders").update({
         stripe_payment_method_id: decision.paymentMethodId,
-        payment_status: "method_saved",
+        ...(keepStatus ? {} : { payment_status: "method_saved" }),
       }).eq("id", order.id).eq("user_id", user.id);
       if (error) return json({ ok: false, message: error.message }, 500);
-      return json({ ok: true, message: "Card saved. You'll be charged after we count the bags." });
+      return json({
+        ok: true,
+        message: order.payment_status === "authentication_required"
+          ? "Card saved. Your bank still needs to verify this charge."
+          : keepStatus
+            ? "Card updated. We'll retry this charge."
+            : "Card saved. You'll be charged after we count the bags.",
+      });
     }
 
     const key = await stripe.ephemeralKeys.create({ customer }, { apiVersion: "2024-06-20" });
@@ -66,6 +78,8 @@ Deno.serve(async (req) => {
       customer,
     });
   } catch (e) {
+    const customerError = customerErrorResponse(e);
+    if (customerError) return json({ ok: false, code: customerError.code, message: customerError.message }, customerError.status);
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });

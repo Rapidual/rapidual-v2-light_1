@@ -1,21 +1,247 @@
-import { userClient, adminClient } from "../_shared/clients.ts";
+import { handleDeleteAccount, type StoredPhoto } from "../../../packages/utils/src/edge/handlers.ts";
+import {
+  isStripeCustomerAlreadyGone,
+  removeStoredPhotos,
+  signedInWithApple,
+  stripeCustomerDeleteIdempotencyKey,
+  type StripeCustomerDeleteError,
+} from "../../../packages/utils/src/accountDeletion.ts";
+import { appleKey, exchangeAppleCode, revokeAppleForDeletion, type AppleToken } from "../_shared/apple.ts";
+import { adminClient, stripe, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
-// Full account deletion (App Store requirement). Verifies the caller's JWT,
-// then removes the auth user — every owned row cascades via FK constraints.
+// Member JWT only. A user id in the body is ignored.
+// Block first (including a delivered order that is still unpaid or failed),
+// mark the account deletion_pending, then delete the Stripe customer, remove
+// photo files through the Storage API, anonymize books, and delete the auth user.
+// Sign in with Apple is revoked before anything personal is removed (B-116). If
+// Apple cannot be reached, the login stays and the customer can try again. If
+// our Apple key is missing, an Apple account's deletion does not start.
+
+function stripeErrorShape(error: unknown): StripeCustomerDeleteError {
+  if (typeof error !== "object" || error === null) return {};
+  const candidate = error as { statusCode?: unknown; code?: unknown; raw?: { code?: unknown } };
+  const rawCode = candidate.raw?.code;
+  return {
+    statusCode: typeof candidate.statusCode === "number" ? candidate.statusCode : undefined,
+    code: typeof candidate.code === "string" ? candidate.code : typeof rawCode === "string" ? rawCode : undefined,
+  };
+}
+
+async function jwtUser(req: Request): Promise<{ id: string; identity: { provider?: string; providers?: string[]; identityProviders?: string[] } } | null> {
+  const { data: { user } } = await userClient(req).auth.getUser();
+  if (!user) return null;
+  const app = user.app_metadata as { provider?: string; providers?: string[] } | undefined;
+  const identities = user.identities ?? [];
+  return {
+    id: user.id,
+    identity: {
+      provider: app?.provider,
+      providers: app?.providers,
+      identityProviders: identities.map((row) => row.provider),
+    },
+  };
+}
+
+async function storedAppleToken(userId: string): Promise<AppleToken | null> {
+  const { data, error } = await adminClient
+    .from("apple_refresh_tokens")
+    .select("refresh_token, token_type")
+    .eq("user_id", userId)
+    .maybeSingle();
+  // A failed read is not "no token". Stop, so a retry can still revoke it.
+  if (error) throw new Error("could not read the Apple token");
+  const token = data?.refresh_token;
+  if (typeof token !== "string" || token.length === 0) return null;
+  const tokenType = data?.token_type === "access_token" ? "access_token" : "refresh_token";
+  return { token, tokenType };
+}
+
+async function saveAppleToken(userId: string, token: AppleToken): Promise<void> {
+  const { error } = await adminClient.from("apple_refresh_tokens").upsert({
+    user_id: userId,
+    refresh_token: token.token,
+    token_type: token.tokenType,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) console.warn("delete-account: could not store the Apple token.");
+}
+
+function authorizationCodeFrom(value: unknown): string | null {
+  return typeof value === "string" && value.length >= 8 && value.length <= 2048 ? value : null;
+}
+
+/** Called after sign-in. Best effort: the app asks for a new code at deletion anyway. */
+async function linkApple(req: Request, authorizationCode: unknown): Promise<Response> {
+  const user = await jwtUser(req);
+  if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
+  const code = authorizationCodeFrom(authorizationCode);
+  if (!code) return json({ ok: false, message: "Missing Apple authorization code" }, 400);
+  const key = appleKey((name) => Deno.env.get(name));
+  if (!key) {
+    console.warn("delete-account: the Apple key is not configured, so no Apple token was stored.");
+    return json({ ok: true, skipped: true });
+  }
+  const exchanged = await exchangeAppleCode(key, code, fetch);
+  if (exchanged.status !== "ok") {
+    console.warn(`delete-account: no Apple token was stored: ${exchanged.status === "unavailable" ? exchanged.reason : "bad code"}.`);
+    return json({ ok: true, skipped: true });
+  }
+  await saveAppleToken(user.id, exchanged.token);
+  return json({ ok: true });
+}
+
+async function listFolder(bucket: string, prefix: string): Promise<string[]> {
+  const { data, error } = await adminClient.storage.from(bucket).list(prefix);
+  if (error || !data) return [];
+  const paths: string[] = [];
+  for (const item of data) {
+    const path = prefix ? `${prefix}/${item.name}` : item.name;
+    if (item.id == null) paths.push(...await listFolder(bucket, path));
+    else paths.push(path);
+  }
+  return paths;
+}
+
+async function photoPaths(userId: string): Promise<StoredPhoto[]> {
+  const files: StoredPhoto[] = [];
+  const { data: orders } = await adminClient.from("orders").select("id").eq("user_id", userId);
+  const orderIds = (orders ?? []).map((row) => row.id as string);
+  if (orderIds.length > 0) {
+    const { data: photos } = await adminClient.from("custody_photos").select("storage_path").in("order_id", orderIds);
+    for (const photo of photos ?? []) {
+      if (typeof photo.storage_path === "string" && photo.storage_path.length > 0) {
+        files.push({ bucket: "custody-photos", path: photo.storage_path });
+      }
+    }
+    const { data: stops } = await adminClient.from("stops").select("proof_photo_path").in("order_id", orderIds);
+    for (const stop of stops ?? []) {
+      if (typeof stop.proof_photo_path === "string" && stop.proof_photo_path.length > 0) {
+        files.push({ bucket: "custody-photos", path: stop.proof_photo_path });
+      }
+    }
+  }
+  const listed = await listFolder("custody-photos", userId);
+  for (const path of listed) files.push({ bucket: "custody-photos", path });
+  return files;
+}
+
+async function appleIdentity(userId: string): Promise<{ usesApple: boolean; subject: string | null }> {
+  const { data, error } = await adminClient.auth.admin.getUserById(userId);
+  if (error || !data.user) throw new Error("could not read the sign-in methods");
+  const app = data.user.app_metadata as { provider?: string; providers?: string[] } | undefined;
+  const identities = data.user.identities ?? [];
+  const subject = identities.find((row) => row.provider === "apple")?.identity_data?.sub;
+  return {
+    usesApple: signedInWithApple({
+      provider: app?.provider,
+      providers: app?.providers,
+      identityProviders: identities.map((row) => row.provider),
+    }),
+    subject: typeof subject === "string" ? subject : null,
+  };
+}
+
+async function revokeApple(userId: string, code: string | null): Promise<void> {
+  const [identity, stored] = await Promise.all([appleIdentity(userId), storedAppleToken(userId)]);
+  await revokeAppleForDeletion({
+    ...identity,
+    key: appleKey((name) => Deno.env.get(name)),
+    code,
+    stored,
+    save: (token) => saveAppleToken(userId, token),
+    fetcher: fetch,
+    warn: (message) => console.warn(`delete-account: ${message}.`),
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ ok: false, message: "POST required" }, 405);
+
+  let body: { confirm?: unknown; action?: unknown; authorizationCode?: unknown };
   try {
-    const { confirm } = await req.json();
-    if (confirm !== "DELETE") return json({ ok: false, message: "Send { confirm: \"DELETE\" }" }, 400);
+    body = await req.json();
+  } catch {
+    return json({ ok: false, message: 'Send { confirm: "DELETE" }' }, 400);
+  }
+  if (body.action === "link-apple") return linkApple(req, body.authorizationCode);
 
-    const { data: { user } } = await userClient(req).auth.getUser();
-    if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
-
-    const { error } = await adminClient.auth.admin.deleteUser(user.id);
-    if (error) return json({ ok: false, message: error.message }, 500);
-    return json({ ok: true });
-  } catch (e) {
-    return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
+  try {
+    const user = await jwtUser(req);
+    const userId = user?.id ?? "";
+    const [{ data: orders }, { data: retail }, { data: profile }] = user
+      ? await Promise.all([
+        adminClient.from("orders").select("stage, payment_status, paid").eq("user_id", user.id),
+        adminClient.from("retail_orders").select("status").eq("user_id", user.id),
+        adminClient.from("profiles").select("stripe_customer_id").eq("id", user.id).maybeSingle(),
+      ])
+      : [{ data: [] }, { data: [] }, { data: null }];
+    let stripeCustomerId = typeof profile?.stripe_customer_id === "string" ? profile.stripe_customer_id : null;
+    if (!stripeCustomerId && user) {
+      const { data: saved } = await adminClient
+        .from("deletion_stripe_customers")
+        .select("stripe_customer_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (typeof saved?.stripe_customer_id === "string" && saved.stripe_customer_id.length > 0) {
+        stripeCustomerId = saved.stripe_customer_id;
+      }
+    }
+    const photos = user ? await photoPaths(user.id) : [];
+    const result = await handleDeleteAccount({ confirm: body.confirm }, user ? { id: user.id } : null, {
+      orders: (orders ?? []).map((row) => ({
+        stage: String(row.stage),
+        paymentStatus: typeof row.payment_status === "string" ? row.payment_status : null,
+        paid: row.paid === true,
+      })),
+      retail: (retail ?? []).map((row) => ({ status: String(row.status) })),
+      stripeCustomerId,
+      markDeletionPending: async (id) => {
+        // Without our Apple key the revoke below cannot work, so do not start.
+        if (!appleKey((name) => Deno.env.get(name)) && (await appleIdentity(id)).usesApple) {
+          console.error("delete-account: set APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY. An Apple account could not be deleted.");
+          return "error";
+        }
+        const { data, error } = await adminClient.rpc("begin_account_deletion", { p_user: id });
+        if (error) return "error";
+        const body = data as { ok?: boolean; blocked?: boolean } | null;
+        if (body?.blocked) return "blocked";
+        return body?.ok === true ? "marked" : "error";
+      },
+      deleteStripeCustomer: async (customerId) => {
+        try {
+          await stripe.customers.del(customerId, {}, {
+            idempotencyKey: stripeCustomerDeleteIdempotencyKey(userId),
+          });
+        } catch (error) {
+          // A retry after a successful delete sees resource_missing. That is success.
+          if (isStripeCustomerAlreadyGone(stripeErrorShape(error))) return;
+          throw error;
+        }
+      },
+      photos,
+      listPaymentIntentStatuses: async (customerId) => {
+        const listed = await stripe.paymentIntents.list({ customer: customerId, limit: 100 });
+        return listed.data.map((intent) => intent.status);
+      },
+      removePhotos: async (files) => {
+        const failures = await removeStoredPhotos(adminClient.storage, files);
+        if (failures.length > 0) throw new Error(failures.join("; "));
+      },
+      anonymize: async (id) => {
+        await revokeApple(id, authorizationCodeFrom(body.authorizationCode));
+        const { error } = await adminClient.rpc("anonymize_deleted_account", { p_user: id });
+        return error?.message ?? null;
+      },
+      deleteUser: async (id) => {
+        const { error } = await adminClient.auth.admin.deleteUser(id);
+        return error?.message ?? null;
+      },
+    });
+    return json(result.body, result.status);
+  } catch (error) {
+    console.warn(`delete-account: ${error instanceof Error ? error.message : "Error"}`);
+    return json({ ok: false, nothingDeleted: true, message: "Account deletion did not finish. Try again." }, 503);
   }
 });

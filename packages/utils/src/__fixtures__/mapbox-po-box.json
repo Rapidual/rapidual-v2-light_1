@@ -1,0 +1,18 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "id": "address.pobox",
+      "type": "Feature",
+      "place_type": ["address"],
+      "address": "PO",
+      "text": "Box 15",
+      "place_name": "PO Box 15, Huntington Beach, California 92615, United States",
+      "center": [-117.999, 33.66],
+      "context": [
+        { "id": "postcode.92615", "text": "92615" },
+        { "id": "place.hb", "text": "Huntington Beach" }
+      ]
+    }
+  ]
+}

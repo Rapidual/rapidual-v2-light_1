@@ -44,10 +44,10 @@ export function MapboxMap({ origin, routes, height = 260 }: RouteMapProps) {
         </ShapeSource>
 
         <ShapeSource id="user" shape={userPoint}>
-          <CircleLayer id="user-halo" style={{ circleRadius: 16, circleColor: "#FF6B2C", circleOpacity: 0.18 }} />
+          <CircleLayer id="user-halo" style={{ circleRadius: 16, circleColor: "#1B365D", circleOpacity: 0.18 }} />
           <CircleLayer
             id="user-dot"
-            style={{ circleRadius: 6, circleColor: "#FF6B2C", circleStrokeColor: "#FFFFFF", circleStrokeWidth: 2 }}
+            style={{ circleRadius: 6, circleColor: "#1B365D", circleStrokeColor: "#FFFFFF", circleStrokeWidth: 2 }}
           />
         </ShapeSource>
       </MapView>

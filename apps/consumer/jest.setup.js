@@ -13,12 +13,23 @@ void globalThis.fetch;
 
 require("@testing-library/react-native/matchers");
 
+jest.mock("@react-native-async-storage/async-storage", () =>
+  require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
+
 jest.mock("react-native-safe-area-context", () => require("./jest.safe-area"));
+jest.mock("@react-native-async-storage/async-storage", () =>
+  require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useSegments: () => [],
   useLocalSearchParams: () => ({}),
+  useFocusEffect: (effect) => {
+    const React = require("react");
+    React.useEffect(() => effect(), []);
+  },
   Link: ({ children }) => children,
   Stack: Object.assign(() => null, { Screen: () => null }),
   Tabs: Object.assign(() => null, { Screen: () => null }),
@@ -40,6 +51,11 @@ jest.mock("expo-linking", () => ({
   createURL: jest.fn(() => "rapidual://"),
   parse: jest.fn(() => ({ queryParams: {} })),
 }));
+// jest-expo's expo-crypto mock returns undefined. Use the platform UUID.
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => globalThis.crypto.randomUUID(),
+}));
+
 jest.mock("expo-location", () => ({
   requestForegroundPermissionsAsync: jest.fn().mockResolvedValue({ status: "denied", granted: false }),
   getCurrentPositionAsync: jest.fn(),
@@ -64,6 +80,7 @@ jest.mock("@/lib/supabase", () => ({
     })),
     channel: jest.fn(() => ({ on: jest.fn().mockReturnThis(), subscribe: jest.fn().mockReturnThis(), send: jest.fn() })),
     removeChannel: jest.fn(),
+    realtime: { setAuth: jest.fn().mockResolvedValue(undefined) },
     functions: { invoke: jest.fn().mockResolvedValue({ data: null, error: null }) },
     storage: { from: jest.fn(() => ({ upload: jest.fn(), createSignedUrl: jest.fn() })) },
   },

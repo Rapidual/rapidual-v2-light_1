@@ -13,7 +13,7 @@ export function Screen({
 }) {
   const Body = scroll ? ScrollView : View;
   return (
-    <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
       <Body
         className={`flex-1 px-5 ${className}`}
         {...(scroll

@@ -1,0 +1,92 @@
+import { useState } from "react";
+import { render, fireEvent } from "@testing-library/react-native";
+import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
+
+function Harness({ suggested, onOrder }: { suggested?: number; onOrder?: () => void }) {
+  const [bags, setBags] = useState(1);
+  return (
+    <>
+      <QuickOrderCard bags={bags} onBagsChange={setBags} suggestedBags={suggested} onOrder={onOrder ?? (() => {})} />
+      <OrderNowBar bags={bags} onOrder={onOrder ?? (() => {})} />
+    </>
+  );
+}
+
+describe("Quick bag ordering (original web app flow)", () => {
+  it("starts at one bag with the single-bag estimate", async () => {
+    const view = await render(<Harness />);
+    expect(view.getByText("How many bags?")).toBeOnTheScreen();
+    expect(view.getByText("bag")).toBeOnTheScreen();
+    // card estimate and sticky bar both show $7.00
+    expect(view.getAllByText("$7.00").length).toBe(2);
+  });
+
+  it("plus and minus change the count and the estimate stays on the v2 ladder", async () => {
+    const view = await render(<Harness />);
+    await fireEvent.press(view.getByLabelText("Add a bag"));
+    await fireEvent.press(view.getByLabelText("Add a bag"));
+    expect(view.getByText("bags")).toBeOnTheScreen();
+    expect(view.getAllByText("$18.00").length).toBe(2); // 3 × $6.00
+    await fireEvent.press(view.getByLabelText("Remove a bag"));
+    expect(view.getAllByText("$13.00").length).toBe(2); // 2 × $6.50
+  });
+
+  it("never goes below one bag", async () => {
+    const view = await render(<Harness />);
+    await fireEvent.press(view.getByLabelText("Remove a bag"));
+    expect(view.getAllByText("$7.00").length).toBe(2);
+  });
+
+  it("offers the usual bag count from history and applies it", async () => {
+    const view = await render(<Harness suggested={3} />);
+    await fireEvent.press(view.getByText("Set 3 bags"));
+    expect(view.getAllByText("$18.00").length).toBe(2);
+    expect(view.queryByText("Set 3 bags")).toBeNull();
+  });
+
+  it("Order Now fires from the card and from the sticky bar", async () => {
+    const onOrder = jest.fn();
+    const view = await render(<Harness onOrder={onOrder} />);
+    const buttons = view.getAllByText("Order Now");
+    expect(buttons.length).toBe(2);
+    await fireEvent.press(buttons[0]!);
+    await fireEvent.press(buttons[1]!);
+    expect(onOrder).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Sustainability card on Home (original web app)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { SavingsCard } = require("@/components/SavingsPanel");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { savingsFor, pickupQuote } = require("@rapidual/utils");
+
+  it("shows the four savings tiles computed from the bag count", async () => {
+    const view = await render(<SavingsCard bagCount={2} orderTotal={pickupQuote(2).total} />);
+    const s = savingsFor(2);
+    expect(view.getByText("Environmental & Cost Savings")).toBeOnTheScreen();
+    expect(view.getByText(String(s.gallons))).toBeOnTheScreen();
+    expect(view.getByText(String(s.minutes))).toBeOnTheScreen();
+    expect(view.getByText("Total Cost Savings")).toBeOnTheScreen();
+    expect(view.getByText("Real Order Price")).toBeOnTheScreen();
+  });
+
+  it("shows a negative real order price when the value is more than the order", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { orderValue, currency } = require("@rapidual/utils");
+    const { realPrice } = orderValue(7, 1);
+    expect(realPrice).toBeLessThan(0);
+    const view = await render(<SavingsCard bagCount={1} orderTotal={7} />);
+    expect(view.getByText(currency(realPrice))).toBeOnTheScreen();
+    expect(currency(realPrice).startsWith("-$")).toBe(true);
+  });
+
+  it("tapping a tile shows how that figure is calculated", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { SAVINGS_EXPLAINERS } = require("@rapidual/utils");
+    const view = await render(<SavingsCard bagCount={1} orderTotal={7} />);
+    await fireEvent.press(view.getByText("Gallons of water"));
+    expect(view.getByText(SAVINGS_EXPLAINERS.water)).toBeOnTheScreen();
+    expect(view.getByText("kWh of electricity")).toBeOnTheScreen();
+  });
+});

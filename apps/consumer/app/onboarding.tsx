@@ -54,7 +54,7 @@ export default function Onboarding() {
       <View className="gap-3">
         {STEPS.map((s, i) => (
           <Card key={s.title} className="flex-row items-center">
-            <View className="w-11 h-11 rounded-2xl bg-orange-500/15 items-center justify-center">
+            <View className="w-11 h-11 rounded-2xl bg-primary/15 items-center justify-center">
               <Ionicons name={s.icon} size={22} color={colors.orange} />
             </View>
             <View className="flex-1 ml-4">

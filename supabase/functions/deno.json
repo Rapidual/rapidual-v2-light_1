@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "@rapidual/shared": "../../packages/shared/src/index.ts",
+    "@rapidual/utils": "../../packages/utils/src/index.ts"
+  },
+  "unstable": ["sloppy-imports"]
+}

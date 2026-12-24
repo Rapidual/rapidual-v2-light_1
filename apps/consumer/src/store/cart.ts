@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { productById } from "@/mock/catalog";
+
+export const CART_STORAGE_KEY = "rapidual-cart";
 
 interface CartState {
   items: Record<string, number>; // productId -> qty
@@ -10,7 +11,6 @@ interface CartState {
   remove: (productId: string) => void;
   clear: () => void;
   count: () => number;
-  subtotal: () => number;
 }
 
 export const useCart = create<CartState>()(
@@ -34,11 +34,7 @@ export const useCart = create<CartState>()(
     }),
   clear: () => set({ items: {} }),
   count: () => Object.values(get().items).reduce((a, b) => a + b, 0),
-  subtotal: () =>
-    Math.round(
-      Object.entries(get().items).reduce((sum, [id, qty]) => sum + (productById(id)?.price ?? 0) * qty, 0) * 100,
-    ) / 100,
     }),
-    { name: "rapidual-cart", storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ items: s.items }) },
+    { name: CART_STORAGE_KEY, storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ items: s.items }) },
   ),
 );

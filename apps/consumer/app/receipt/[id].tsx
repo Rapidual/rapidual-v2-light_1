@@ -1,60 +1,114 @@
+import { useCallback, useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
-import { currency, pickupQuote, savingsFor } from "@rapidual/utils";
+import { currency } from "@rapidual/utils";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
+import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
+import { fetchReceipt, type Receipt as ReceiptData, type ReceiptRead, type ReceiptState } from "@/data/receipt";
+import { receiptAttentionCopy } from "@/components/PaymentNeeded";
+import { LoadState } from "@/components/LoadState";
 
-function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+const money = (cents: number) => currency(cents / 100);
+
+const TOTAL_LABEL: Record<Exclude<ReceiptState, "not_counted">, string> = {
+  paid: "Total charged",
+  due: "Payment due",
+  processing: "Charge in progress",
+};
+
+function Row({ label, value, strong, testID }: { label: string; value: string; strong?: boolean; testID?: string }) {
   return (
-    <View className="flex-row justify-between py-1.5">
-      <Text variant={strong ? "heading" : "label"} className={strong ? "" : ""}>{label}</Text>
-      <Text variant={strong ? "heading" : "body"} className={strong ? "text-orange-400" : ""}>{value}</Text>
+    <View testID={testID} className="flex-row justify-between py-1.5">
+      <Text variant={strong ? "heading" : "label"}>{label}</Text>
+      <Text variant={strong ? "heading" : "body"} className={strong ? "text-primary" : ""}>{value}</Text>
     </View>
   );
 }
 
+function Charged({ receipt, amountCents }: { receipt: ReceiptData; amountCents: number }) {
+  const { lines, bags, state, tipCents } = receipt;
+  if (state === "not_counted") return null;
+  return (
+    <>
+      {lines ? <Row testID="receipt-bags" label={`${bags} bag${bags === 1 ? "" : "s"} × ${money(lines.tierCents)}`} value={money(lines.subtotalCents)} /> : null}
+      {lines?.promoCode ? <Row testID="receipt-promo" label={`Promo ${lines.promoCode}`} value={`−${money(lines.discountCents)}`} /> : null}
+      {tipCents > 0 ? (
+        <>
+          <Row testID="receipt-laundry" label="Laundry" value={money(amountCents)} />
+          <Row testID="receipt-tip" label="Driver tip" value={money(tipCents)} />
+        </>
+      ) : null}
+      <View className="h-px bg-navy-600 my-2" />
+      <Row testID="receipt-total" label={TOTAL_LABEL[state]} value={money(amountCents + (state === "paid" ? tipCents : 0))} strong />
+    </>
+  );
+}
+
+/** Every number is read from the order. Nothing is priced on the phone. */
 export default function Receipt() {
   const router = useRouter();
-  const { id, bags } = useLocalSearchParams<{ id: string; bags?: string }>();
-  const n = Math.max(1, Number(bags ?? 3));
-  const q = pickupQuote(n);
-  const s = savingsFor(n);
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const orderId = typeof id === "string" ? id : "";
+  const [read, setRead] = useState<ReceiptRead | null>(null);
+  const [due, setDue] = useState<UnpaidCharge | null>(null);
+
+  const load = useCallback(() => {
+    setRead(null);
+    void fetchReceipt(orderId).then(setRead);
+    void fetchUnpaidCharge(orderId).then((charge) => setDue(charge?.orderId === orderId ? charge : null));
+  }, [orderId]);
+  useEffect(load, [load]);
+
+  const receipt = read?.status === "ready" ? read.receipt : null;
 
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Receipt</Text>
       </View>
 
-      <Card elevated>
-        <View className="flex-row items-center justify-between mb-3">
-          <View>
-            <Text variant="heading">Wash · Dry · Fold</Text>
-            <Text variant="caption" className="mt-0.5">Order {String(id).toUpperCase()}</Text>
-          </View>
-          <View className="rounded-full bg-success/15 px-3 py-1"><Text className="text-success text-xs font-semibold">Delivered</Text></View>
-        </View>
-        <View className="h-px bg-navy-600 mb-2" />
-        {q.breakdown.map((p, i) => (
-          <Row key={i} label={`Bag ${i + 1}`} value={currency(p)} />
-        ))}
-        <View className="h-px bg-navy-600 my-2" />
-        <Row label="Subtotal" value={currency(q.total)} />
-        <Row label="Promo" value="—" />
-        <View className="h-px bg-navy-600 my-2" />
-        <Row label="Total paid" value={currency(q.total)} strong />
-      </Card>
+      {read === null || read.status === "error" ? (
+        <LoadState status={read === null ? "loading" : "error"} what="your receipt" testID="receipt" onRetry={load} />
+      ) : null}
+      {read?.status === "missing" ? (
+        <Card testID="receipt-missing"><Text variant="heading" className="text-base">This order isn't on your account.</Text></Card>
+      ) : null}
 
-      <Card className="mt-3 flex-row items-center">
-        <Ionicons name="leaf" size={20} color={colors.success} />
-        <Text variant="caption" className="ml-3 flex-1 leading-5">
-          This order saved ~{s.gallons} gal water, {s.kwh} kWh, and {s.minutes} min — about {currency(s.value.total)} in value.
+      {receipt ? (
+        <Card elevated>
+          <Text variant="heading">Wash · Dry · Fold</Text>
+          <Text variant="caption" className="mt-0.5">
+            Order #{receipt.orderId.slice(-4).toUpperCase()}
+            {receipt.countedAt ? ` · counted ${new Date(receipt.countedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : ""}
+          </Text>
+          <View className="h-px bg-navy-600 my-3" />
+          {receipt.amountCents === null ? (
+            <View testID="receipt-not-counted">
+              <Text variant="heading" className="text-base">Not charged yet</Text>
+              <Text variant="caption" className="mt-1">You're charged after WashHQ counts your bags.</Text>
+            </View>
+          ) : (
+            <Charged receipt={receipt} amountCents={receipt.amountCents} />
+          )}
+        </Card>
+      ) : null}
+
+      {due ? (
+        <Text
+          variant="body"
+          className="mt-4"
+          testID="receipt-payment-status"
+          accessibilityLabel={due.kind === "authentication_required" ? "Verify your card" : "Payment needed"}
+          style={{ color: "#17181C" }}
+        >
+          {receiptAttentionCopy(due)}
         </Text>
-      </Card>
+      ) : null}
 
-      <Button title="Report a problem" variant="ghost" className="mt-4" onPress={() => router.push(`/report/${id}`)} />
+      {receipt ? <Button testID="receipt-report" title="Report a problem" variant="ghost" className="mt-4" onPress={() => router.push(`/report/${orderId}`)} /> : null}
     </Screen>
   );
 }

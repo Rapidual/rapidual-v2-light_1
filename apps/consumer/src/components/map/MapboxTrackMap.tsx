@@ -31,7 +31,7 @@ export function MapboxTrackMap({ path, driver, destination, height = 220 }: Trac
         <Camera centerCoordinate={[driver.lng, driver.lat]} zoomLevel={12.5} animationMode="easeTo" animationDuration={800} />
 
         <ShapeSource id="track-line" shape={line}>
-          <LineLayer id="track-line-layer" style={{ lineColor: "#FF6B2C", lineWidth: 4, lineCap: "round", lineJoin: "round", lineOpacity: 0.85 }} />
+          <LineLayer id="track-line-layer" style={{ lineColor: "#1B365D", lineWidth: 4, lineCap: "round", lineJoin: "round", lineOpacity: 0.85 }} />
         </ShapeSource>
 
         <ShapeSource id="dest" shape={point(destination)}>
@@ -39,8 +39,8 @@ export function MapboxTrackMap({ path, driver, destination, height = 220 }: Trac
         </ShapeSource>
 
         <ShapeSource id="driver" shape={point(driver)}>
-          <CircleLayer id="driver-halo" style={{ circleRadius: 18, circleColor: "#FF6B2C", circleOpacity: 0.2 }} />
-          <CircleLayer id="driver-dot" style={{ circleRadius: 7, circleColor: "#FF6B2C", circleStrokeColor: "#FFFFFF", circleStrokeWidth: 2 }} />
+          <CircleLayer id="driver-halo" style={{ circleRadius: 18, circleColor: "#1B365D", circleOpacity: 0.2 }} />
+          <CircleLayer id="driver-dot" style={{ circleRadius: 7, circleColor: "#1B365D", circleStrokeColor: "#FFFFFF", circleStrokeWidth: 2 }} />
         </ShapeSource>
       </MapView>
     </View>

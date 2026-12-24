@@ -1,0 +1,25 @@
+import { cleanup } from "./cleanup.mjs";
+import { createRunner, loadEnv, summarize } from "./lib.mjs";
+import { runOrderFlow } from "./order-flow.mjs";
+import { runTamperFlow } from "./tamper-flow.mjs";
+
+const env = loadEnv();
+const ctx = createRunner(env);
+
+try {
+  await runOrderFlow(ctx);
+  await runTamperFlow(ctx);
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  ctx.assert("unhandled error", false, message);
+} finally {
+  try {
+    await cleanup(ctx);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    ctx.assert("cleanup threw", false, message);
+  }
+}
+
+const failed = summarize(ctx);
+process.exit(failed ? 1 : 0);

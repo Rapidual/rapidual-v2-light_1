@@ -2,8 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   pull_request:
+  # Nightly hosted e2e. The other jobs run too. 07:15 UTC.
+  schedule:
+    - cron: "15 7 * * *"
+  workflow_dispatch:
 
 jobs:
   verify:
@@ -19,9 +24,501 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
+      - name: Driver tests
+        run: pnpm --filter @rapidual/driver test -- --ci
+      - name: B-211 launch harness
+        run: bash scripts/b211-isolated.sh
+
+  # Deploy-equivalent bundle. `supabase functions deploy` has no --dry-run
+  # (CLI 2.72.7 and 3.5.0). This job does not install node_modules and does
+  # not deploy. deno bundle uses the same deno.json the functions ship with.
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - name: No Node globals in the edge graph
+        run: python3 scripts/check-edge-globals.py
+      - name: Functions authenticate themselves
+        run: sh scripts/check-verify-jwt.sh
+      - name: Push signature
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: |
+          deno test --config supabase/functions/deno.json --no-lock --allow-read \
+            supabase/functions/_shared/pushPlan.deno.ts \
+            supabase/functions/_shared/alerts.deno.ts
+      - name: Typecheck every edge function
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: |
+          set -euo pipefail
+          found=0
+          for entry in supabase/functions/*/index.ts; do
+            found=$((found + 1))
+            echo "deno check ${entry}"
+            deno check --config supabase/functions/deno.json --no-lock "$entry"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "no edge function entries found" >&2
+            exit 1
+          fi
+      - name: Sign in with Apple revoke tests
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/_shared/apple.deno.ts
+      - name: Route distance tests
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/compute-route-distances
+      - name: Report email tests
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/email-problem-report
+      - name: Bundle every edge function
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/edge-bundles
+          found=0
+          for entry in supabase/functions/*/index.ts; do
+            found=$((found + 1))
+            name="$(basename "$(dirname "$entry")")"
+            echo "bundling ${name}"
+            deno bundle \
+              --config supabase/functions/deno.json \
+              --no-lock \
+              --node-modules-dir=none \
+              --output "/tmp/edge-bundles/${name}.js" \
+              "$entry"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "no edge function entries found" >&2
+            exit 1
+          fi
+
+  # Local Postgres only. Do not pass --linked and do not set SUPABASE_ACCESS_TOKEN:
+  # this job must not touch the hosted project.
+  pgtap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: No duplicate migration prefixes
+        run: python3 scripts/check-migration-prefixes.py
+      - name: No SQL delete of storage.objects
+        run: |
+          python3 - <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          pattern = re.compile(r"delete\s+from\s+storage\.objects", re.IGNORECASE)
+          block = re.compile(r"/\*.*?\*/", re.DOTALL)
+          hits = []
+          for root in (Path("supabase/migrations"), Path("supabase/functions")):
+              for path in root.rglob("*"):
+                  if not path.is_file() or path.suffix.lower() not in {".sql", ".ts", ".js"}:
+                      continue
+                  text = block.sub("", path.read_text())
+                  kept = []
+                  for line in text.splitlines():
+                      stripped = line.strip()
+                      if stripped.startswith("--") or stripped.startswith("//"):
+                          continue
+                      code = re.split(r"--|//", line, maxsplit=1)[0]
+                      kept.append(code)
+                  if pattern.search("\n".join(kept)):
+                      hits.append(str(path))
+          if hits:
+              print("delete from storage.objects is not allowed:", file=sys.stderr)
+              print("\n".join(hits), file=sys.stderr)
+              sys.exit(1)
+          PY
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.72.7
+      - name: Start local database
+        run: supabase db start
+      - name: 0037 rollback copy matches
+        run: diff -u supabase/rollbacks/0037_lock_profile_role_columns.sql supabase/tests/0037_rollback_body.sqlinc
+      - name: Replay 0013 forward through head
+        run: |
+          set -euo pipefail
+          db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -1)
+          test -n "$db"
+          # db start already applied every file. The applier refuses a lower
+          # version than the highest recorded one, so a lone re-apply of 0013
+          # is not a deploy. Replay 0013 and every later file, in order, and
+          # require the 0027 bodies at the end.
+          # 0038 and later create tables and columns once, so roll them back first,
+          # newest first. The loop then puts them back.
+          for f in $(ls supabase/rollbacks/*.sql | sort -r); do
+            ver=$(basename "$f"); ver=${ver%%_*}
+            if [[ "$ver" < "0038" ]]; then
+              break
+            fi
+            echo "roll back $(basename "$f")"
+            docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$f"
+          done
+          for f in supabase/migrations/*.sql; do
+            base=$(basename "$f")
+            ver=${base%%_*}
+            if [[ "$ver" < "0013" ]]; then
+              continue
+            fi
+            # 0014 creates note_canceled_retail_payment without dropping it first, so it
+            # cannot run twice. It defines none of the functions checked below.
+            if [[ "$ver" == "0014" ]]; then
+              continue
+            fi
+            echo "replay $base"
+            docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$f"
+          done
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
+            "do \$\$ begin
+               if position('seen_count' in pg_get_functiondef('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure)) = 0
+                  or position('p_lease' in pg_get_functiondef('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure)) = 0
+                  or obj_description('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text,uuid)'::regprocedure, 'pg_proc') is distinct from '0027' then
+                 raise exception 'forward replay undid record_stripe_mismatch';
+               end if;
+               if position('set acknowledged_at = now()' in pg_get_functiondef('public.requeue_stripe_event(text,text)'::regprocedure)) > 0
+                  or obj_description('public.requeue_stripe_event(text,text)'::regprocedure, 'pg_proc') is distinct from '0027' then
+                 raise exception 'forward replay made requeue acknowledge the mismatch again';
+               end if;
+               if position('p_outcome = ''settled''' in pg_get_functiondef('public.complete_stripe_event(text,uuid,text)'::regprocedure)) = 0
+                  or position('lease = p_lease' in pg_get_functiondef('public.complete_stripe_event(text,uuid,text)'::regprocedure)) = 0
+                  or obj_description('public.complete_stripe_event(text,uuid,text)'::regprocedure, 'pg_proc') is distinct from '0027' then
+                 raise exception 'forward replay undid complete_stripe_event';
+               end if;
+               if to_regprocedure('public.record_stripe_mismatch(text,text,text,text,text,text,integer,integer,integer,text,text)') is not null then
+                 raise exception 'forward replay left the 11-arg record_stripe_mismatch';
+               end if;
+             end \$\$;"
+      - name: 0038 rollback copy matches
+        run: diff -u supabase/rollbacks/0038_revoke_profiles_destructive_grants.sql supabase/tests/0038_rollback_body.sqlinc
+      - name: 0039 copies match
+        run: |
+          diff -u supabase/rollbacks/0039_public_view_guard.sql supabase/tests/0039_rollback_body.sqlinc
+          diff -u supabase/migrations/0039_public_view_guard.sql supabase/tests/0039_apply_body.sqlinc
+      - name: 0040 copies match
+        run: |
+          diff -u supabase/rollbacks/0040_append_only_custody_and_loyalty.sql supabase/tests/0040_rollback_body.sqlinc
+          diff -u supabase/migrations/0040_append_only_custody_and_loyalty.sql supabase/tests/0040_apply_body.sqlinc
+      - name: 0041 copies match
+        run: |
+          diff -u supabase/rollbacks/0041_driver_shifts.sql supabase/tests/0041_rollback_body.sqlinc
+          diff -u supabase/migrations/0041_driver_shifts.sql supabase/tests/0041_apply_body.sqlinc
+      - name: 0042 copies match
+        run: |
+          diff -u supabase/rollbacks/0042_route_distances.sql supabase/tests/0042_rollback_body.sqlinc
+          diff -u supabase/migrations/0042_route_distances.sql supabase/tests/0042_apply_body.sqlinc
+      - name: 0043 copies match
+        run: |
+          diff -u supabase/rollbacks/0043_service_days.sql supabase/tests/0043_rollback_body.sqlinc
+          diff -u supabase/migrations/0043_service_days.sql supabase/tests/0043_apply_body.sqlinc
+      - name: 0044 copies match
+        run: |
+          diff -u supabase/rollbacks/0044_problem_reports.sql supabase/tests/0044_rollback_body.sqlinc
+          diff -u supabase/migrations/0044_problem_reports.sql supabase/tests/0044_apply_body.sqlinc
+      - name: 0045 copies match
+        run: |
+          diff -u supabase/rollbacks/0045_closed_dates.sql supabase/tests/0045_rollback_body.sqlinc
+          diff -u supabase/migrations/0045_closed_dates.sql supabase/tests/0045_apply_body.sqlinc
+      - name: 0046 copies match
+        run: |
+          diff -u supabase/rollbacks/0046_driver_order_access.sql supabase/tests/0046_rollback_body.sqlinc
+          diff -u supabase/migrations/0046_driver_order_access.sql supabase/tests/0046_apply_body.sqlinc
+      - name: 0047 copies match
+        run: |
+          diff -u supabase/rollbacks/0047_unique_bag_tags.sql supabase/tests/0047_rollback_body.sqlinc
+          diff -u supabase/migrations/0047_unique_bag_tags.sql supabase/tests/0047_apply_body.sqlinc
+      - name: 0048 copies match
+        run: |
+          diff -u supabase/rollbacks/0048_promo_once.sql supabase/tests/0048_rollback_body.sqlinc
+          diff -u supabase/migrations/0048_promo_once.sql supabase/tests/0048_apply_body.sqlinc
+      - name: 0049 copies match
+        run: |
+          diff -u supabase/rollbacks/0049_extra_pickup_days.sql supabase/tests/0049_rollback_body.sqlinc
+          diff -u supabase/migrations/0049_extra_pickup_days.sql supabase/tests/0049_apply_body.sqlinc
+      - name: Rollback copy matches
+        run: |
+          diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0012_pg_net_schema_fix.sql supabase/tests/0012_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0013_stripe_charge_rejects.sql supabase/tests/0013_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0016_laundry_payment_ledger.sql supabase/tests/0016_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0017_push_outbox.sql supabase/tests/0017_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0025_laundry_charge_followups.sql supabase/tests/0025_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0026_backend_error_alerts.sql supabase/tests/0026_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0027_requeue_mismatch_reopen.sql supabase/tests/0027_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0028_lease_predicate.sql supabase/tests/0028_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0030_backend_info_rows.sql supabase/tests/0030_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0031_alert_redaction_and_flap.sql supabase/tests/0031_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0034_alert_redaction_followups.sql supabase/tests/0034_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0035_open_backend_error.sql supabase/tests/0035_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0014_cart_checkout_attempt.sql supabase/tests/0014_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0018_sweep_abandoned_carts.sql supabase/tests/0018_rollback_body.sqlinc
+          diff -u supabase/rollbacks/0032_refund_scope_and_sweep_misses.sql supabase/tests/0032_rollback_body.sqlinc
+      - name: Migration order checks
+        run: |
+          set -euo pipefail
+          python3 scripts/migration_order.py | tee /tmp/order-g.txt
+          grep -F "19/19" /tmp/order-g.txt
+      - name: Real checkout apply and pr modes
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin main
+          if [[ -n "${PR_BASE_SHA:-}" ]]; then
+            if [[ -z "${PR_BASE_REF:-}" ]]; then
+              echo "refuse: PR base ref is empty" >&2
+              exit 1
+            fi
+            BASE_SHA="$PR_BASE_SHA"
+            BASE_REF="$PR_BASE_REF"
+            git fetch --depth=1 origin "$BASE_SHA"
+          else
+            BASE_REF="origin/main"
+            BASE_SHA="$(git rev-parse --verify 'origin/main^{commit}')"
+          fi
+          if [[ -z "$BASE_SHA" || -z "$BASE_REF" ]]; then
+            echo "refuse: PR base sha is empty" >&2
+            exit 1
+          fi
+          BASE_RESOLVED="$(git rev-parse --verify "${BASE_SHA}^{commit}")"
+          MAIN_RESOLVED="$(git rev-parse --verify 'origin/main^{commit}')"
+          if [[ -z "$BASE_RESOLVED" || -z "$MAIN_RESOLVED" ]]; then
+            echo "refuse: PR base sha is empty" >&2
+            exit 1
+          fi
+          echo "pr base ref: $BASE_REF"
+          echo "pr base sha: $BASE_RESOLVED"
+          echo "origin/main sha: $MAIN_RESOLVED"
+          python3 scripts/apply_migs.py --mode pr --base "$BASE_RESOLVED" --base-ref "$BASE_REF"
+          # The self-test needs a commit that already holds a file above 0010.
+          # main ends at 0005, so a release into main uses this checkout.
+          FIXTURE="$BASE_RESOLVED"
+          if ! git ls-tree --name-only "$BASE_RESOLVED" supabase/migrations/ | grep -qE '/00(1[1-9]|[2-9][0-9])_'; then
+            FIXTURE="$(git rev-parse HEAD)"
+          fi
+          python3 scripts/migration_order.py --fixture-bad-0010 "$FIXTURE"
+          set +e
+          python3 scripts/apply_migs.py --mode pr --base 0000000000000000000000000000000000000000 --base-ref missing-ref \
+            >/tmp/missing-base.out 2>/tmp/missing-base.err
+          missing_status=$?
+          set -e
+          if [[ "$missing_status" -eq 0 ]] || grep -q Traceback /tmp/missing-base.err; then
+            echo "missing base ref did not fail closed" >&2
+            cat /tmp/missing-base.err >&2
+            exit 1
+          fi
+          grep -F "does not resolve" /tmp/missing-base.err
+          echo "missing base ref failed closed"
+          RECORDED="$(git ls-tree -r --name-only "$BASE_SHA" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | paste -sd, -)"
+          set +e
+          APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --mode apply --check-only \
+            > /tmp/apply-real.out 2> /tmp/apply-real.err
+          status=$?
+          set -e
+          if grep -q Traceback /tmp/apply-real.err; then
+            cat /tmp/apply-real.err >&2
+            exit 1
+          fi
+          if python3 -c 'import sys; sys.path.insert(0,"scripts"); from migration_order import file_gaps, list_migrations, load_retired; raise SystemExit(1 if file_gaps(list_migrations(), load_retired()) else 0)'; then
+            test "$status" -eq 0
+            echo "apply mode accepted the real checkout"
+          else
+            test "$status" -eq 1
+            test "$(grep -cve '^$' /tmp/apply-real.err)" -eq 1
+            grep -F "migration files have a gap" /tmp/apply-real.err
+            echo "apply mode refused the real checkout's gaps"
+            cat /tmp/apply-real.err
+          fi
+      - name: pgTAP
+        run: supabase test db --local
+      - name: psql client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Apply 0015 twice over the short guard
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/reapply-0015-guard.sql
+          echo "reapply-0015: short guard repaired"
+          DATABASE_URL="$DB_URL" bash scripts/0024-order-proof.sh
+      - name: Record migration checksums
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          DATABASE_URL="$DB_URL" bash scripts/0036-checksum-proof.sh
+      - name: Applier transaction and ledger proof
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          DATABASE_URL="$DB_URL" python3 scripts/applier-s2-proof.py
+          DATABASE_URL="$DB_URL" python3 scripts/release-rehearsal.py
+      - name: Roll back 0015, 0016, and 0017
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          DATABASE_URL="$DB_URL" python3 scripts/rollback-roundtrip.py
+      - name: One live charge under concurrent claims
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          grep -E '^[A-Za-z_][A-Za-z0-9_]*=' /tmp/supabase-env > /tmp/supabase-env.sh
+          set -a
+          # shellcheck disable=SC1091
+          source /tmp/supabase-env.sh
+          set +a
+          rm -f /tmp/supabase-env /tmp/supabase-env.sh
+          DATABASE_URL="$DB_URL" bash scripts/race-one-charge.sh
+      - name: 0025 rollback round trip
+        run: bash supabase/tests/rollback-0025.sh
+      - name: 0034 rollback round trip
+        run: bash supabase/tests/rollback-0034.sh
+      - name: Overlapping claim race
+        run: bash supabase/tests/race-claims.sh
+      - name: Overlapping sweep race
+        run: bash supabase/tests/race-sweep.sh
+      - name: 3DS mark does not strand a settled order
+        run: bash supabase/tests/race-mark.sh
+      - name: Promo code race
+        run: bash supabase/tests/race-promo.sh
+      - name: Alert claim race
+        run: bash supabase/tests/race-alert.sh
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - name: Webhook lease e2e
+        run: |
+          set -euo pipefail
+          supabase status -o env > /tmp/supabase-env
+          DB_URL=$(sed -n 's/^DB_URL=//p' /tmp/supabase-env | tr -d '"')
+          if [ -z "$DB_URL" ]; then
+            echo "supabase status did not print DB_URL" >&2
+            sed -n 's/=.*/=.../' /tmp/supabase-env >&2
+            exit 1
+          fi
+          export DB_URL PGPASSWORD PGPORT
+          PGPASSWORD=$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlparse(os.environ["DB_URL"]).password or "")')
+          PGPORT=$(python3 -c 'import os, urllib.parse; print(urllib.parse.urlparse(os.environ["DB_URL"]).port or "")')
+          test -n "$PGPORT"
+          mkdir -p /tmp/pr31wt/deno-cache
+          sudo mkdir -p /workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin
+          sudo ln -sfn "$(command -v deno)" /workspace/rapidual-deploy/qa/deno-tool/node_modules/.bin/deno
+          sudo chmod -R a+rX /workspace
+          export WT="$GITHUB_WORKSPACE"
+          export DB_URL
+          node qa/pr45-webhook/w45-e2e.mjs /tmp/pr31wt/e2e-results.json
+          node -e 'const r=require("/tmp/pr31wt/e2e-results.json"); const bad=r.filter(x=>!x.ok); if(!r.length||bad.length){ console.error(bad); process.exit(1); }'
+          psql -h 127.0.0.1 -p "$PGPORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -c \
+            "delete from public.retail_order_items where retail_order_id in (select id from public.retail_orders where user_id in (select id from auth.users where email like 'qa-pr31-%@rapidual.test')); delete from public.retail_orders where user_id in (select id from auth.users where email like 'qa-pr31-%@rapidual.test'); delete from public.orders where user_id in (select id from auth.users where email like 'qa-pr31-%@rapidual.test'); delete from auth.users where email like 'qa-pr31-%@rapidual.test';"
+          web="$GITHUB_WORKSPACE/supabase/functions/stripe-webhook/index.ts"
+          cp "$web" /tmp/webhook.good.ts
+          python3 qa/pr45-webhook/mutate-lease.py "$web"
+          set +e
+          node qa/pr45-webhook/w45-e2e.mjs /tmp/pr31wt/mutant.json
+          mutant_code=$?
+          set -e
+          cp /tmp/webhook.good.ts "$web"
+          if [ "$mutant_code" -ne 0 ] && [ ! -f /tmp/pr31wt/mutant.json ]; then
+            echo "mutant harness failed to start"
+            exit 1
+          fi
+          node -e 'const r=require("/tmp/pr31wt/mutant.json"); const e1=r.find(x=>x.id==="E1"); if(!e1||e1.ok){ console.error("a wrong lease was not caught", r); process.exit(1); } console.log("wrong-lease mutant failed E1:", e1.detail);'
+
+  # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Laundry 3DS flag cases
+        run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/laundry-3ds-flag.mjs
+      - name: Hosted e2e
+        id: e2e
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          WASHHQ_FN_SECRET: ${{ secrets.WASHHQ_FN_SECRET }}
+        run: |
+          missing=()
+          for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY STRIPE_SECRET_KEY WASHHQ_FN_SECRET; do
+            if [ -z "${!name}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::notice title=Hosted e2e skipped::Missing ${missing[*]}. This is expected on forks and before those secrets are set."
+            {
+              echo "### Hosted e2e"
+              echo ""
+              echo "Skipped. Required secrets were not available to this run."
+              echo ""
+              echo "Missing: ${missing[*]}"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node e2e/run.mjs
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f e2e-results/summary.md ]; then
+            cat e2e-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: e2e-results/
+          if-no-files-found: ignore

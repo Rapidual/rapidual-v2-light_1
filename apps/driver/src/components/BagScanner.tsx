@@ -1,23 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Button, Input, Text } from "@rapidual/ui";
 
+/** The camera reads the same code many times a second. */
+const LOCK_MS = 1200;
+/** A bag still in view after its scan is not a second scan. */
+const SAME_CODE_MS = 5000;
+
 /**
- * QR scan for bag tags. The camera fires the same code repeatedly, so a short
- * lock lets the parent handle one scan. Typing the tag works on web and when
- * the camera permission is denied.
+ * Reads bag tags. With the camera on, scanning is the whole job and typing is
+ * one tap away for a torn tag. Without it, the field shows right away.
  */
-export function BagScanner({
-  onScan,
-  onClose,
-}: {
-  onScan: (code: string) => void;
-  onClose: () => void;
-}) {
+export function BagScanner({ onScan }: { onScan: (code: string) => void }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [manual, setManual] = useState("");
-  const [locked, setLocked] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const last = useRef<{ code: string; at: number }>({ code: "", at: 0 });
   const cameraOk = Platform.OS !== "web" && permission?.granted === true;
 
   useEffect(() => {
@@ -26,42 +25,53 @@ export function BagScanner({
     }
   }, [permission, requestPermission]);
 
-  const submit = (code: string) => {
-    const trimmed = code.trim();
-    if (!trimmed || locked) return;
-    setLocked(true);
-    onScan(trimmed);
-    setTimeout(() => setLocked(false), 1200);
+  const fromCamera = (data: string) => {
+    const code = data.trim();
+    const now = Date.now();
+    const since = now - last.current.at;
+    if (!code || since < LOCK_MS || (code === last.current.code && since < SAME_CODE_MS)) return;
+    last.current = { code, at: now };
+    onScan(code);
+  };
+  const submit = () => {
+    const code = manual.trim();
+    if (!code) return;
+    setManual("");
+    onScan(code);
   };
 
   return (
-    <View className="mb-3">
+    <View>
       {cameraOk ? (
-        <View className="overflow-hidden rounded-2xl mb-3" style={{ height: 220 }}>
+        <View className="overflow-hidden rounded-2xl" style={{ height: 240 }} accessible accessibilityLabel="Camera. Point it at the tag on the bag.">
           <CameraView
             style={{ flex: 1 }}
             facing="back"
             barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-            onBarcodeScanned={locked ? undefined : ({ data }) => submit(data)}
+            onBarcodeScanned={({ data }) => fromCamera(data)}
           />
         </View>
+      ) : null}
+      {cameraOk && !typing ? (
+        <Button title="Tag won't scan? Type it" testID="bag-tag-type" variant="ghost" onPress={() => setTyping(true)} />
       ) : (
-        <Text variant="caption" className="mb-2">
-          {Platform.OS === "web"
-            ? "This browser preview has no scanner. Type the tag printed on the bag."
-            : "Camera permission is off. Type the tag, or allow the camera and reopen the scanner."}
-        </Text>
+        <View className={cameraOk ? "mt-3" : ""}>
+          {cameraOk || Platform.OS === "web" ? null : (
+            <Text variant="caption" className="mb-2">Camera access is off. Type the tag, or allow the camera in Settings.</Text>
+          )}
+          <Input
+            testID="bag-tag-input"
+            label="Bag tag"
+            value={manual}
+            onChangeText={setManual}
+            onSubmitEditing={submit}
+            placeholder="RPL-XXXXXXXX-B1"
+            autoCapitalize="characters"
+            autoCorrect={false}
+          />
+          <Button title="Add bag" testID="bag-tag-submit" variant="secondary" disabled={!manual.trim()} onPress={submit} />
+        </View>
       )}
-      <Input
-        label="Bag tag"
-        value={manual}
-        onChangeText={setManual}
-        placeholder="RPL-XXXXXXXX-B1"
-        autoCapitalize="characters"
-        autoCorrect={false}
-      />
-      <Button title="Use this tag" variant="secondary" onPress={() => submit(manual)} className="mb-2" />
-      <Button title="Close scanner" variant="ghost" onPress={onClose} />
     </View>
   );
 }

@@ -14,24 +14,25 @@ export default function Welcome() {
         <Badge label="Orange County · Now serving" tone="orange" />
         <Text variant="display" className="mt-5">
           Laundry that{"\n"}rides the{" "}
-          <Text variant="display" className="text-orange-500">
+          <Text variant="display" className="text-primary">
             same route.
           </Text>
         </Text>
         <Text variant="label" className="mt-3 leading-6">
-          Per-bag wash-dry-fold with live tracking and chain-of-custody photos —
-          delivered on routes that run 94%+ full both directions. No subscription.
+          Per-bag wash, dry, and fold with live tracking and chain-of-custody photos.
+          You save a card when you schedule, and you are charged after WashHQ counts the bags.
+          No subscription.
         </Text>
 
         <View className="flex-row gap-3 mt-8">
           {[
             { k: "From", v: "$7/bag" },
-            { k: "Utilization", v: "94%+" },
+            { k: "Charge", v: "After count" },
             { k: "Tracking", v: "Live" },
           ].map((s) => (
             <View key={s.k} className="flex-1 rounded-2xl bg-navy-700 border border-navy-600/60 p-4">
               <Text variant="caption">{s.k.toUpperCase()}</Text>
-              <Text variant="heading" className="text-orange-400 mt-1">
+              <Text variant="heading" className="text-primary mt-1">
                 {s.v}
               </Text>
             </View>
@@ -45,6 +46,8 @@ export default function Welcome() {
           title="I already have an account"
           variant="ghost"
           className="mt-1"
+          testID="welcome-login"
+          accessibilityLabel="I already have an account"
           onPress={() => router.push("/(auth)/login")}
         />
 

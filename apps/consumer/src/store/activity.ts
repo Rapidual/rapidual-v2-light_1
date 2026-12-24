@@ -1,28 +1,57 @@
 import { create } from "zustand";
-import { ACTIVITY, type ActivityItem } from "@/mock/activity";
-import { fetchActivity, rescheduleOrder, cancelOrder } from "@/data/repo";
+import type { ActivityItem } from "@/data/activityTypes";
+import { cancelOrder, fetchActivity } from "@/data/repo";
+
+export type ActivityLoad = "loading" | "ready" | "error";
 
 interface ActivityState {
   items: ActivityItem[];
-  live: boolean; // true once real orders have loaded
+  /** Only "ready" means an empty list is a real empty list. */
+  status: ActivityLoad;
+  /** True once the customer's own orders have loaded. */
+  live: boolean;
   hydrate: () => Promise<void>;
-  reschedule: (id: string, date: string) => void;
-  cancel: (id: string) => void;
+  /** Removes the row only after the server deleted the pickup. */
+  cancel: (id: string) => Promise<boolean>;
+  markRated: (id: string) => void;
+  /** Sign-out. The next customer on this phone must not see these orders. */
+  reset: () => void;
 }
 
-export const useActivity = create<ActivityState>((set) => ({
-  items: ACTIVITY.map((a) => ({ ...a })),
+/** Drops a response that started before a sign-out. */
+let generation = 0;
+
+export const useActivity = create<ActivityState>((set, get) => ({
+  items: [],
+  status: "loading",
   live: false,
   hydrate: async () => {
-    const rows = await fetchActivity();
-    if (rows) set({ items: rows, live: true });
+    const mine = generation;
+    if (get().status === "error") set({ status: "loading" });
+    let rows: ActivityItem[] | null = null;
+    try {
+      rows = await fetchActivity();
+    } catch {
+      rows = null;
+    }
+    if (mine !== generation) return;
+    if (rows) set({ items: rows, status: "ready", live: true });
+    // A failed refresh keeps the last real list. Only a first failure is an error.
+    else if (!get().live) set({ status: "error" });
   },
-  reschedule: (id, date) => {
-    set((s) => ({ items: s.items.map((a) => (a.id === id ? { ...a, date } : a)) }));
-    void rescheduleOrder(id, new Date(date).toISOString?.() ? date : date); // best-effort live sync
+  cancel: async (id) => {
+    let ok = false;
+    try {
+      ok = await cancelOrder(id);
+    } catch {
+      ok = false;
+    }
+    if (ok) set((s) => ({ items: s.items.filter((a) => a.id !== id) }));
+    return ok;
   },
-  cancel: (id) => {
-    set((s) => ({ items: s.items.filter((a) => a.id !== id) }));
-    void cancelOrder(id);
+  markRated: (id) => set((s) => ({ items: s.items.map((a) => (a.id === id ? { ...a, rated: true } : a)) })),
+  reset: () => {
+    generation += 1;
+    set({ items: [], status: "loading", live: false });
   },
 }));
