@@ -1,9 +1,9 @@
 import type { ComponentProps, ReactNode } from "react";
 import { useCallback } from "react";
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
-import { SUPPORT_PHONE } from "@rapidual/shared";
+import { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE } from "@rapidual/shared";
 import { Button, Card, ListGroup, ListRow, Screen, Text, useTheme } from "@rapidual/ui";
 import { ModeSwitch } from "@/components/ModeSwitch";
 import { callSupport } from "@/components/SupportCall";
@@ -78,6 +78,14 @@ export function AccountScreen({ mode, rows = [], badge, children, footer }: { mo
             value={SUPPORT_PHONE}
             icon={<Ionicons name="call" size={20} color={colors.ink2} />}
             onPress={callSupport}
+          />
+          <ListRow
+            testID="account-email"
+            role="link"
+            title="Email us"
+            value={SUPPORT_EMAIL}
+            icon={<Ionicons name="mail" size={20} color={colors.ink2} />}
+            onPress={() => { Linking.openURL(SUPPORT_MAIL_URL).catch(() => undefined); }}
           />
         </ListGroup>
 

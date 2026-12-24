@@ -1,6 +1,55 @@
 import type { ExpoConfig, ConfigContext } from "expo/config";
 
 /**
+ * PrivacyInfo.xcprivacy. Two lists Apple checks:
+ * - why the app and its libraries use certain iOS functions, and
+ * - what the app collects. App Store Connect asks the same questions. Give the same answers there.
+ *
+ * __tests__/privacy-manifest.test.ts reads every library's own manifest and fails
+ * if a reason is missing here, so an upgrade can't get the app rejected.
+ * It lives in this file because Expo's config reader can't import another TypeScript file.
+ * Mapbox and Stripe ship their own manifests inside their frameworks.
+ */
+const FUNCTIONALITY = "NSPrivacyCollectedDataTypePurposeAppFunctionality";
+/** Tied to the account, used to run the service, and never used to track anyone. */
+const collected = (type: string) => ({
+  NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
+  NSPrivacyCollectedDataTypeLinked: true,
+  NSPrivacyCollectedDataTypeTracking: false,
+  NSPrivacyCollectedDataTypePurposes: [FUNCTIONALITY],
+});
+
+const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManifests"]> = {
+  NSPrivacyTracking: false,
+  NSPrivacyTrackingDomains: [],
+  NSPrivacyAccessedAPITypes: [
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults", NSPrivacyAccessedAPITypeReasons: ["CA92.1"] },
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp", NSPrivacyAccessedAPITypeReasons: ["C617.1", "0A2A.1", "3B52.1"] },
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryDiskSpace", NSPrivacyAccessedAPITypeReasons: ["E174.1", "85F4.1"] },
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategorySystemBootTime", NSPrivacyAccessedAPITypeReasons: ["35F9.1"] },
+  ],
+  NSPrivacyCollectedDataTypes: [
+    collected("Name"),
+    collected("EmailAddress"),
+    collected("PhoneNumber"),
+    collected("PhysicalAddress"),
+    // A pickup pin, and an online driver's position.
+    collected("PreciseLocation"),
+    // Bags, problem reports, proof of delivery, and driver documents.
+    collected("PhotosorVideos"),
+    // Stripe collects the card. Rapidual keeps the brand, the last four digits, and Stripe's reference.
+    collected("PaymentInfo"),
+    collected("PurchaseHistory"),
+    collected("CustomerSupport"),
+    collected("UserID"),
+    // The push token.
+    collected("DeviceID"),
+    // Wash preferences, delivery notes, and ratings.
+    collected("OtherUserContent"),
+  ],
+};
+
+/**
  * Rapidual Consumer — Expo config.
  * Brand: navy #1B365D. The customer app is light.
  * icon-tinted-opaque.png is an unused fallback if the tinted icon's
@@ -12,7 +61,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   owner: "rapidual",
   slug: "rapidual-consumer",
   scheme: "rapidual",
-  version: "0.1.0",
+  version: "1.0.0",
   orientation: "portrait",
   userInterfaceStyle: "light",
   icon: "./assets/icon.png",
@@ -33,14 +82,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       NSLocationAlwaysAndWhenInUseUsageDescription:
         "While you're online as a Rapidual driver, customers on your route see where you are and when you'll arrive. Sharing stops when you go offline.",
       NSCameraUsageDescription:
-        "Rapidual uses the camera to photograph your bags. If you drive with Rapidual, it also scans bag tags.",
+        "Rapidual uses the camera for photos of your bags, a problem you report, or a driver application. Drivers and WashHQ staff also scan bag tags.",
       UIBackgroundModes: ["location"],
-      NSPhotoLibraryUsageDescription:
-        "Rapidual lets you attach photos of your laundry bags for chain-of-custody records.",
-      NSCalendarsUsageDescription: "Add your Rapidual pickup to your calendar.",
-      NSCalendarsFullAccessUsageDescription: "Add your Rapidual pickup to your calendar.",
       ITSAppUsesNonExemptEncryption: false,
     },
+    privacyManifests: privacyManifest,
   },
   android: {
     package: "com.rapidual.consumer",
@@ -59,7 +105,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   updates: { fallbackToCacheTimeout: 0 },
   plugins: [
     "expo-router",
-    "expo-secure-store",
+    // False leaves the permission out. The app never asks for it.
+    ["expo-secure-store", { faceIDPermission: false }],
+    // Adding a pickup needs permission to write one event, never to read the calendar.
+    ["expo-calendar", {
+      calendarPermission: "Rapidual adds your pickup to your calendar when you ask it to.",
+      writeOnlyCalendarPermission: "Rapidual adds your pickup to your calendar when you ask it to. It can't see your other events.",
+      remindersPermission: false,
+      writeOnlyAccess: true,
+    }],
     ["expo-splash-screen", {
       image: "./assets/splash-light.png",
       backgroundColor: "#F5F7FA",
@@ -68,15 +122,22 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       dark: { image: "./assets/splash-dark.png", backgroundColor: "#0B1220" },
     }],
     "expo-apple-authentication",
-    ["expo-image-picker", { photosPermission: "Allow Rapidual to attach bag photos." }],
+    ["expo-image-picker", {
+      photosPermission: "Rapidual attaches the photos you pick to your order, your report, or your driver application.",
+      cameraPermission: false,
+      microphonePermission: false,
+    }],
     ["expo-camera", {
-      cameraPermission: "Rapidual uses the camera to photograph your bags. If you drive with Rapidual, it also scans bag tags.",
+      cameraPermission: "Rapidual uses the camera for photos of your bags, a problem you report, or a driver application. Drivers and WashHQ staff also scan bag tags.",
       microphonePermission: false,
       recordAudioAndroid: false,
     }],
     ["expo-location", {
       locationWhenInUsePermission: "Rapidual uses your location to find your pickup address and show stores near you. If you drive with Rapidual, it also orders your stops.",
       locationAlwaysAndWhenInUsePermission: "While you're online as a Rapidual driver, customers on your route see where you are and when you'll arrive. Sharing stops when you go offline.",
+      locationAlwaysPermission: false,
+      // The location library contains motion code, so Apple requires a reason even though the app never asks.
+      motionUsagePermission: "Rapidual doesn't use your motion activity.",
       isIosBackgroundLocationEnabled: true,
       isAndroidBackgroundLocationEnabled: true,
       isAndroidForegroundServiceEnabled: true,

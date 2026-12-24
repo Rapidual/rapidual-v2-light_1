@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "fs";
 import { join, relative } from "path";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { Linking } from "react-native";
-import { PRIVACY_URL, TERMS_URL } from "@rapidual/shared";
+import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "@rapidual/shared";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
@@ -26,19 +26,21 @@ it("asks for a driver's permissions in words a customer can understand", () => {
   const ios = appConfig({ config: {} } as Parameters<typeof appConfig>[0]).ios?.infoPlist as Record<string, string>;
   // Apple shows this only when a driver goes online (DriverPresenceHost), and it says so.
   expect(ios.NSLocationAlwaysAndWhenInUseUsageDescription).toMatch(/online as a Rapidual driver.*Sharing stops when you go offline/);
-  expect(ios.NSCameraUsageDescription).toMatch(/photograph your bags/);
+  expect(ios.NSCameraUsageDescription).toMatch(/photos of your bags/);
   const always = files.filter((f) => /requestBackgroundPermissionsAsync/.test(readFileSync(f, "utf8")));
   expect(always.map((f) => relative(REPO, f))).toEqual(["apps/consumer/src/staff/lib/location.ts"]);
 });
 
-it("opens the Privacy Policy and the Terms from Legal", async () => {
+it("opens the Privacy Policy, the Terms, and the help page from Legal", async () => {
   const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
   const view = await render(<Legal />);
   await fireEvent.press(view.getByTestId("legal-privacy"));
   await fireEvent.press(view.getByTestId("legal-terms"));
-  expect(openURL.mock.calls).toEqual([[PRIVACY_URL], [TERMS_URL]]);
+  await fireEvent.press(view.getByTestId("legal-support"));
+  expect(openURL.mock.calls).toEqual([[PRIVACY_URL], [TERMS_URL], [SUPPORT_URL]]);
   expect(PRIVACY_URL).toBe("https://rapidual.com/privacy");
   expect(TERMS_URL).toBe("https://rapidual.com/terms");
+  expect(SUPPORT_URL).toBe("https://rapidual.com/support");
   expect(view.queryByTestId("legal-failed")).toBeNull();
   expect(view.getByTestId("delete-account-legal-row")).toBeOnTheScreen();
 });
@@ -51,7 +53,7 @@ it("shows the address when the page can't open", async () => {
 });
 
 it("keeps the legal addresses in one place", () => {
-  const hits = files.filter((f) => /rapidual\.com\/(privacy|terms)/.test(readFileSync(f, "utf8")));
+  const hits = files.filter((f) => /rapidual\.com\/(privacy|terms|support)/.test(readFileSync(f, "utf8")));
   expect(hits.map((f) => relative(REPO, f))).toEqual(["packages/shared/src/legal.ts"]);
 });
 
