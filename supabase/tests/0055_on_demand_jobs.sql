@@ -38,6 +38,7 @@ delete from public.app_settings where key = 'closed_dates';
 
 -- ── Asking ─────────────────────────────────────────────────
 select throws_ok($$ select public.t_open(p_seen => 100) $$, 'P0001', 'The price changed', 'the price has to be the one they saw');
+select throws_ok($$ select public.t_open(p_bags => 1) $$, '22023', null, 'two bags at least, since one loses money');
 select throws_ok($$ select public.t_open(p_bags => 11) $$, '22023', null, 'ten bags at most');
 select public.t_scheduled('b5500000-0000-4000-8000-000000000009');
 update public.orders set payment_status = 'payment_needed', payment_failed_at = now(), counted_at = now() where id = 'b5500000-0000-4000-8000-000000000009';
