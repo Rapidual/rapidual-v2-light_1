@@ -71,6 +71,14 @@ jobs:
             echo "no edge function entries found" >&2
             exit 1
           fi
+      - name: Route distance tests
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/compute-route-distances
+      - name: Report email tests
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/email-problem-report
       - name: Bundle every edge function
         env:
           DENO_NO_PACKAGE_JSON: "1"
@@ -149,6 +157,16 @@ jobs:
           # version than the highest recorded one, so a lone re-apply of 0013
           # is not a deploy. Replay 0013 and every later file, in order, and
           # require the 0027 bodies at the end.
+          # 0038 and later create tables and columns once, so roll them back first,
+          # newest first. The loop then puts them back.
+          for f in $(ls supabase/rollbacks/*.sql | sort -r); do
+            ver=$(basename "$f"); ver=${ver%%_*}
+            if [[ "$ver" < "0038" ]]; then
+              break
+            fi
+            echo "roll back $(basename "$f")"
+            docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$f"
+          done
           for f in supabase/migrations/*.sql; do
             base=$(basename "$f")
             ver=${base%%_*}
@@ -183,6 +201,36 @@ jobs:
                  raise exception 'forward replay left the 11-arg record_stripe_mismatch';
                end if;
              end \$\$;"
+      - name: 0038 rollback copy matches
+        run: diff -u supabase/rollbacks/0038_revoke_profiles_destructive_grants.sql supabase/tests/0038_rollback_body.sqlinc
+      - name: 0039 copies match
+        run: |
+          diff -u supabase/rollbacks/0039_public_view_guard.sql supabase/tests/0039_rollback_body.sqlinc
+          diff -u supabase/migrations/0039_public_view_guard.sql supabase/tests/0039_apply_body.sqlinc
+      - name: 0040 copies match
+        run: |
+          diff -u supabase/rollbacks/0040_append_only_custody_and_loyalty.sql supabase/tests/0040_rollback_body.sqlinc
+          diff -u supabase/migrations/0040_append_only_custody_and_loyalty.sql supabase/tests/0040_apply_body.sqlinc
+      - name: 0041 copies match
+        run: |
+          diff -u supabase/rollbacks/0041_driver_shifts.sql supabase/tests/0041_rollback_body.sqlinc
+          diff -u supabase/migrations/0041_driver_shifts.sql supabase/tests/0041_apply_body.sqlinc
+      - name: 0042 copies match
+        run: |
+          diff -u supabase/rollbacks/0042_route_distances.sql supabase/tests/0042_rollback_body.sqlinc
+          diff -u supabase/migrations/0042_route_distances.sql supabase/tests/0042_apply_body.sqlinc
+      - name: 0043 copies match
+        run: |
+          diff -u supabase/rollbacks/0043_service_days.sql supabase/tests/0043_rollback_body.sqlinc
+          diff -u supabase/migrations/0043_service_days.sql supabase/tests/0043_apply_body.sqlinc
+      - name: 0044 copies match
+        run: |
+          diff -u supabase/rollbacks/0044_problem_reports.sql supabase/tests/0044_rollback_body.sqlinc
+          diff -u supabase/migrations/0044_problem_reports.sql supabase/tests/0044_apply_body.sqlinc
+      - name: 0045 copies match
+        run: |
+          diff -u supabase/rollbacks/0045_closed_dates.sql supabase/tests/0045_rollback_body.sqlinc
+          diff -u supabase/migrations/0045_closed_dates.sql supabase/tests/0045_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc

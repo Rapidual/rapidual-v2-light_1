@@ -33,11 +33,16 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0035 | #55, `0035_open_backend_error`. Not retired. |
 | 0036 | #54, checksum ledger. sha256 of each migration file from 0013 on. |
 | 0037 | #57, B-251. |
-| 0038 | #62, B-277. The file is still named 0040 there. B-299 renames it once #57 is merged. |
-| 0039 | B-280. The file is 0041 until #62 is renamed. |
-| 0040 | B-300, B-298, B-301. The file is 0042 until #62 is renamed. |
+| 0038 | #62, B-277. Its own PR names the file 0040. Renamed here, B-299. |
+| 0039 | #72, B-280, public view guard. |
+| 0040 | #73, B-300, B-298, B-301, append-only custody and loyalty. |
+| 0041 | #80, driver shifts. |
+| 0042 | #82, route distances. |
+| 0043 | #85, service days. |
+| 0044 | #89, problem reports. |
+| 0045 | #92, closed dates. |
 
-Nothing is reserved for Routing any more. Routing and Shop take the next free number when their PR opens. The next free number is 0043 before the B-299 rename and 0041 after it.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0046.
 
 ### Apply mode
 

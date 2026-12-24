@@ -8,6 +8,8 @@
 
 begin;
 select plan(43);
+-- 0045 closes real dates. This file books near today, so it starts with none.
+delete from public.app_settings where key = 'closed_dates';
 
 -- A real table: SET ROLE authenticated cannot read pg_temp, and the pilot
 -- gate (0007) only accepts a future Friday for ZIP 92660.

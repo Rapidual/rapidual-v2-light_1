@@ -722,24 +722,22 @@ def self_check() -> None:
     ):
         raise SystemExit(f"--to 0018 failed: {capped.returncode} {capped.stderr!r} {capped.stdout!r}")
     print("to 0018 ok")
-    # Open-PR stack through 0040. 0038 and 0039 have no file. 0040 is #62.
-    # B-299 renames that file to 0038, and 0039 stays above the new top.
+    # A stack that skips two numbers is refused, and closing the gap is accepted.
     # Existing versions keep their real bytes so the version freeze still passes.
-    stack_versions = [
-        number
-        for number in range(1, 41)
-        if number not in required_retired and number not in (38, 39)
-    ]
+    top = max(int(p.name[:4]) for p in (ROOT / "supabase" / "migrations").glob("[0-9]*_*.sql"))
     stacked: dict[str, str] = {}
-    for number in stack_versions:
+    for number in range(1, top + 1):
+        if number in required_retired:
+            continue
         name = f"{number:04d}_m.sql"
         exists = list((ROOT / "supabase" / "migrations").glob(f"{number:04d}_*.sql"))
         stacked[name] = "--\n" if len(exists) == 1 else f"select {number};\n"
-    gapped = _run_apply(stacked, "", "", use_repo_retired=True)
-    if gapped.returncode == 0 or "0033" in gapped.stderr or "0038, 0039" not in gapped.stderr:
+    missing = f"{top + 1:04d}, {top + 2:04d}"
+    gapped_files = {**stacked, f"{top + 3:04d}_m.sql": f"select {top + 3};\n"}
+    gapped = _run_apply(gapped_files, "", "", use_repo_retired=True)
+    if gapped.returncode == 0 or "0033" in gapped.stderr or missing not in gapped.stderr:
         raise SystemExit(f"stack gap was wrong: {gapped.returncode} {gapped.stderr!r}")
-    renamed = {name: body for name, body in stacked.items() if not name.startswith("0040")}
-    renamed["0038_revoke_profiles_destructive_grants.sql"] = "select 40;\n"
+    renamed = {**stacked, f"{top + 1:04d}_m.sql": f"select {top + 3};\n"}
     closed = _run_apply(renamed, "", "", use_repo_retired=True)
     if closed.returncode != 0 or "gap" in closed.stderr:
         raise SystemExit(f"renamed stack was refused: {closed.returncode} {closed.stderr!r} {closed.stdout[:200]!r}")

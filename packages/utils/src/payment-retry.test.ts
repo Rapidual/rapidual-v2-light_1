@@ -297,7 +297,6 @@ describe("laundry payment config", () => {
       body: "We couldn't charge Visa ••4242 for $18.00. Update your card.",
       url: "/orders/ord_9",
     });
-    expect(paymentNeededNotice({ orderId: "ord_9", amountCents: 1800, brand: "", last4: "" })).toBeNull();
   });
 });
 

@@ -2,6 +2,8 @@
 
 begin;
 select plan(8);
+-- 0045 closes real dates. This file books near today, so it starts with none.
+delete from public.app_settings where key = 'closed_dates';
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,

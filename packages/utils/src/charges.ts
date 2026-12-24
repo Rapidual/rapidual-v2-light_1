@@ -48,6 +48,35 @@ export function tipIdempotencyKey(orderId: string, tipCents: number): string {
   return `tip-${orderId}-${tipCents}`;
 }
 
+/** How many canceled payments one tip amount may step past. */
+const TIP_REPLAY_LIMIT = 5;
+
+/**
+ * Creates the tip payment, or returns the open one for the same key.
+ *
+ * Stripe replays the first answer for an idempotency key for at least a day.
+ * A customer who goes $5, $8, then $5 again would get back the $5 payment that
+ * was canceled for the $8 one, and every try would read as a declined card. A
+ * canceled payment can never charge, so stepping to the next key is safe. The
+ * next key comes from the canceled id, so a retry walks the same steps and
+ * lands on the same payment.
+ */
+export async function createUsableTipIntent<T extends { id: string; status: string }>(
+  key: string,
+  io: { create: (idempotencyKey: string) => Promise<T>; retrieve: (id: string) => Promise<T | null> },
+): Promise<T | null> {
+  let next = key;
+  for (let step = 0; step < TIP_REPLAY_LIMIT; step += 1) {
+    const created = await io.create(next);
+    // The replayed body has the status from the first day, so ask again.
+    const current = await io.retrieve(created.id);
+    if (!current) return null;
+    if (current.status !== "canceled") return current;
+    next = `${key}-after-${current.id}`;
+  }
+  return null;
+}
+
 export interface TipIntentView {
   id: string;
   status: string;
@@ -570,6 +599,12 @@ export function formatUsdFromCents(cents: number): string {
   return `${negative ? "-" : ""}$${dollars}.${rem.toString().padStart(2, "0")}`;
 }
 
+/** `Mon, Dec 28` from a database date. Empty when there is none, so the push skips it instead of guessing. */
+function isoDateLabel(date: string | null): string {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+}
+
 /** Customer copy for a verified laundry charge. The amount is the stored charge, not a new quote. */
 export function countedChargeNotice(input: {
   bagCount: number;
@@ -578,6 +613,8 @@ export function countedChargeNotice(input: {
   brand: string;
   last4: string;
   scheduledFor: string;
+  /** The return stop's real date, YYYY-MM-DD. Null leaves the date out. Undefined works it out from the pickup. */
+  returnOn?: string | null;
 }): { title: string; body: string } | null {
   return countedBagsPush({
     bagCount: input.bagCount,
@@ -585,7 +622,7 @@ export function countedChargeNotice(input: {
     amount: formatUsdFromCents(input.amountCents),
     brand: input.brand,
     last4: input.last4,
-    returnDate: laundryReturnLabel(input.scheduledFor),
+    returnDate: input.returnOn === undefined ? laundryReturnLabel(input.scheduledFor) : isoDateLabel(input.returnOn),
   });
 }
 

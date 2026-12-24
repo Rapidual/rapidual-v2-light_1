@@ -9,6 +9,8 @@
 
 begin;
 select plan(31);
+-- 0045 closes real dates. This file books near today, so it starts with none.
+delete from public.app_settings where key = 'closed_dates';
 
 -- Hosted storage raises on DELETE from storage.objects. The pgTAP role cannot
 -- install that trigger. This file does not delete those rows; the count below
@@ -210,7 +212,6 @@ select is(
   'a raw auth delete leaves bucket files for a later Storage API cleanup'
 );
 
-select todo('deleting a driver cascades route_day_distances and erases measured miles', 1);
 select is(
   (select count(*)::int from public.route_day_distances where service_date = '2026-10-12'),
   1,
