@@ -9,10 +9,11 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `reoptimize-driver-route` (Drive mode live reorder). Existing `routing.v1` fields stay. A signed-in driver may call it for their own `driver_id`.
 - `learn-eta-corrections` (service time and drive factor by stop kind, ZIP, and time of day).
 - `dispatch-driver-day` (assign one service date across drivers).
+- `record-stop-event` (one write path for arrival and departure).
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
-Every routing function is `POST`. Most callers send a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. `reoptimize-driver-route` also accepts a signed-in driver when `driver_id` is their own id. Any other method returns `405`.
+Every routing function is `POST`. Most callers send a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. `reoptimize-driver-route` and `record-stop-event` also accept a signed-in driver when `driver_id` is their own id. Any other method returns `405`.
 
 Secret names only: `MAPBOX_SERVER_TOKEN`. When it is unset, travel times use the fallback (haversine miles × 1.3 at 18 mph) and `plan.matrixSource` is `fallback`.
 
@@ -184,7 +185,7 @@ Response `200`:
 
 ## `learn-eta-corrections`
 
-Admin reads completed stops that have `arrived_at`, `completed_at`, a ZIP, and a planned ETA. It learns median service minutes (`completed_at - arrived_at`) and a drive-time factor by stop kind, ZIP, and time of day (`morning` before 11:00, `midday` before 14:00, `afternoon` before 18:00, otherwise `evening`). `optimize-driver-route` applies the stored model when one exists.
+Admin reads completed stops that have `arrived_at`, `completed_at`, a ZIP, and a planned ETA. It learns median service minutes (`completed_at - arrived_at`) and a drive-time factor by stop kind, ZIP, and time of day (`morning` before 11:00, `midday` before 14:00, `afternoon` before 18:00, otherwise `evening`). `optimize-driver-route` applies the stored model only when its sample count is at least 8.
 
 Request: `{ "persist": true, "use_fixture": false }`.
 
@@ -203,12 +204,16 @@ Response `200`:
     "gap": "No hosted completed stop has arrived_at, completed_at, a ZIP, and a planned ETA."
   },
   "hosted_samples": 0,
+  "min_samples": 8,
+  "learner_ready": false,
   "persisted": false,
   "customer_metrics": "coming_soon"
 }
 ```
 
 `use_fixture: true` is allowed only when hosted samples are empty. The response then says the observations are fixtures. Fixture rows are not written as hosted history. ETA error is absolute minutes between planned ETA and arrival. A null error means there is nothing to measure.
+
+The learner stays on the default clock until `hosted_samples` reaches `min_samples` (default 8). The response reports `hosted_samples`, `min_samples`, and `learner_ready`. `optimize-driver-route` applies a stored model only when its sample count is at least 8.
 
 Historical stops have `completed_at` and no `arrived_at`, so they cannot teach service time until arrival is recorded. This function does not invent those arrivals.
 
@@ -239,6 +244,62 @@ If a driver omits `currentStopId`, the function pins that driver's `enroute` sto
 A closed date returns no assignments. Scheduled shifts stay 08:00–18:00. On-demand hours stay off.
 
 Real service-time learning still needs `stops.arrived_at`. This function does not write arrival times.
+
+## `record-stop-event`
+
+This is the only write path for `stops.arrived_at` and `stops.departed_at`. Drive mode geofence auto-arrive, the manual "I'm here" tap, an offline queue replay, and departure all call this function. A second writer is not part of `routing.v1`.
+
+`arrived_at` and `departed_at` stay nullable. The function never invents a time. `observed_at` must come from the device. A missing or future `observed_at` is refused.
+
+A signed-in driver may write only a stop assigned to them. An admin may write any stop. `driver_id` for a driver must be their own id.
+
+Geofence (`source: "geofence"`) requires `lat` and `lng` within `routing_arrival.geofence_m` (default 75 meters) of the stop. Outside that radius the geofence write is refused with `outside geofence, tap to confirm`. The manual tap (`source: "tap"`) is the fallback and does not require the geofence. A refused geofence does not consume `client_event_id`, so the same id or a later tap can still record the arrival.
+
+Departure uses the same function. A tap is the usual departure write. A geofence departure still needs the device inside the radius.
+
+`client_event_id` makes a write idempotent. A repeat of the same id returns the stored times and does not write again. A later arrive or depart for a stop that already has that time keeps the first time.
+
+Offline queue: send `events` in one POST. The function applies them in `observed_at` order. Each event still needs its own `client_event_id` and `observed_at`. Set `queued: true` on events that waited on the device.
+
+Departure is refused until arrival is recorded.
+
+After a write, if hosted completed stops with arrival, completion, ZIP, and a planned ETA reach `min_samples`, the learner persists the model. Until then it reports the sample count and leaves the default clock.
+
+Request:
+
+```json
+{
+  "driver_id": "uuid",
+  "events": [
+    {
+      "stop_id": "uuid",
+      "kind": "arrive",
+      "source": "geofence",
+      "client_event_id": "device-evt-1",
+      "observed_at": "2026-12-28T17:59:00.000Z",
+      "lat": 33.6846,
+      "lng": -117.851,
+      "queued": false
+    }
+  ]
+}
+```
+
+`kind` is `arrive` or `depart`. `source` is `geofence` or `tap`. A single event may be sent as those fields on the body instead of `events`.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "results": [{ "stop_id": "uuid", "ok": true, "reason": "arrival recorded", "arrived_at": "2026-12-28T17:59:00.000Z", "departed_at": null, "idempotent": false }],
+  "hosted_samples": 0,
+  "min_samples": 8,
+  "learner_ready": false,
+  "learner_persisted": false,
+  "geofence_m": 75
+}
+```
 
 ## What v1 does not promise
 

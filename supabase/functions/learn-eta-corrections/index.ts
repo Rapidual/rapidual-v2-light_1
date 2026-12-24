@@ -4,7 +4,9 @@ import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import {
   etaErrorReport,
   fixtureEtaObservations,
+  learnerReady,
   learnEtaModel,
+  MIN_ETA_SAMPLES,
   ROUTING_API_VERSION,
   todBucket,
   type EtaObservation,
@@ -111,11 +113,12 @@ Deno.serve(async (req) => {
     }
   }
 
-  const model = learnEtaModel(used);
-  const report = etaErrorReport(used, gap);
+  const ready = body.use_fixture === true || learnerReady(observations.length, MIN_ETA_SAMPLES);
+  const model = ready ? learnEtaModel(used) : { source: "default" as const, sampleCount: observations.length, cells: [] };
+  const report = etaErrorReport(used, ready ? gap : (gap ?? `Need ${MIN_ETA_SAMPLES} hosted samples before the learner leaves the default clock. Have ${observations.length}.`));
 
   let persisted = false;
-  if (body.persist !== false && used.length > 0 && body.use_fixture !== true) {
+  if (ready && body.persist !== false && used.length > 0 && body.use_fixture !== true) {
     await adminClient.from("routing_eta_samples").delete().eq("source", "hosted");
     const { error: sampleError } = await adminClient.from("routing_eta_samples").insert(used.map((row) => ({
       stop_id: row.stopId,
@@ -152,6 +155,8 @@ Deno.serve(async (req) => {
     model,
     report,
     hosted_samples: observations.length,
+    min_samples: MIN_ETA_SAMPLES,
+    learner_ready: ready && body.use_fixture !== true,
     persisted,
     customer_metrics: "coming_soon",
   });

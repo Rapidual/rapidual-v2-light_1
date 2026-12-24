@@ -181,3 +181,7 @@ import_map = "./functions/deno.json"
 # Admin JWT. Assigns a day across drivers. Does not rewrite stops or create offers.
 [functions.dispatch-driver-day]
 import_map = "./functions/deno.json"
+
+# Admin JWT, or a signed-in driver for their own stops. One write path for arrival and departure.
+[functions.record-stop-event]
+import_map = "./functions/deno.json"

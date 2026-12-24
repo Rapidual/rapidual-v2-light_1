@@ -14,6 +14,10 @@ export const ON_DEMAND_SHIFT_END_MIN = 20 * 60;
 export const INSERTION_MAX_ADDED_MINUTES = 10;
 /** Default WashHQ intake until Thomas sets the real daily bag limit. Two vans of 40. */
 export const DEFAULT_INTAKE_BAGS = 80;
+/** Straight-line geofence for auto-arrive. Manual tap is the fallback outside this radius. */
+export const GEOFENCE_METERS = 75;
+/** Hosted completed stops with arrival times required before the learner leaves the default clock. */
+export const MIN_ETA_SAMPLES = 8;
 export const CO2_G_PER_VEHICLE_MILE = 400;
 
 export const CLOSED_DATES = new Set(["2026-12-25", "2027-01-01"]);
