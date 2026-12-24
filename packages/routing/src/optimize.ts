@@ -49,21 +49,35 @@ interface Walk {
   violations: string[];
 }
 
+export interface WalkStart {
+  prevId: string;
+  load: { bags: number; parcels: number };
+  visited: Iterable<string>;
+  seq?: number;
+  /** Mid-route: returns already left the depot, so the morning depot check is skipped. */
+  skipDepotCapacityCheck?: boolean;
+}
+
 function walk(
   order: RoutingStop[],
   all: RoutingStop[],
   matrix: TravelMatrix,
   vehicle: Vehicle,
   startMin: number,
+  start?: WalkStart,
 ): Walk {
   const planned: PlannedStop[] = [];
   const violations: string[] = [];
-  let load = startLoad(all);
+  let load = start ? { bags: start.load.bags, parcels: start.load.parcels } : startLoad(all);
   let peakBags = load.bags;
   let peakParcels = load.parcels;
-  if (load.bags > vehicle.bags) violations.push("returns exceed bag capacity at the depot");
-  const visited = new Set<string>();
-  let prev = DEPOT_ID;
+  if (!start?.skipDepotCapacityCheck && load.bags > vehicle.bags) {
+    violations.push("returns exceed bag capacity at the depot");
+  }
+  if (start && load.bags > vehicle.bags) violations.push("bag capacity at reoptimization");
+  if (start && load.parcels > vehicle.parcels) violations.push("parcel capacity at reoptimization");
+  const visited = new Set<string>(start ? start.visited : []);
+  let prev = start?.prevId ?? DEPOT_ID;
   let timeMin = startMin;
   let meters = 0;
   let driveSec = 0;
@@ -71,7 +85,7 @@ function walk(
   let waitSec = 0;
   let lateStops = 0;
   let onTimeStops = 0;
-  let seq = 1;
+  let seq = start?.seq ?? 1;
 
   const visitDepotIfNeeded = (next: RoutingStop | null) => {
     const nextPickup = next?.kind === "laundry_pickup" ? next.units : 0;
@@ -322,6 +336,32 @@ export function naivePlan(input: OptimizeInput): RoutePlan {
     peakBags: walked.peakBags,
     peakParcels: walked.peakParcels,
   };
+}
+
+export interface EvaluatedOrder {
+  stops: PlannedStop[];
+  meters: number;
+  driveSec: number;
+  serviceSec: number;
+  waitSec: number;
+  lateStops: number;
+  onTimeStops: number;
+  peakBags: number;
+  peakParcels: number;
+  finishMin: number;
+  violations: string[];
+}
+
+/** Score one stop order. Live reoptimization passes a mid-route start. */
+export function evaluateOrder(
+  order: RoutingStop[],
+  all: RoutingStop[],
+  matrix: TravelMatrix,
+  vehicle: Vehicle,
+  startMin: number,
+  start?: WalkStart,
+): EvaluatedOrder {
+  return walk(order, all, matrix, vehicle, startMin, start);
 }
 
 export { DEPOT_ID };

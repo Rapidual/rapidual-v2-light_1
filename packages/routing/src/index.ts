@@ -5,6 +5,7 @@ export * from "./calendar.ts";
 export * from "./constraints.ts";
 export * from "./load.ts";
 export * from "./optimize.ts";
+export * from "./reoptimize.ts";
 export * from "./insert.ts";
 export * from "./metrics.ts";
 export * from "./mapbox.ts";

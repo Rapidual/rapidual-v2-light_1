@@ -5,6 +5,7 @@
 import type {
   DayScore,
   InsertionCandidate,
+  LatLng,
   LiveRoute,
   RankedOffer,
   ReplayReport,
@@ -12,6 +13,7 @@ import type {
   RoutingStop,
   Vehicle,
 } from "./types.ts";
+import type { ReoptTrigger } from "./reoptimize.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -55,6 +57,34 @@ export interface ReplayRouteDayRequest {
 
 export interface ReplayRouteDayResponse extends ReplayReport {
   contract: typeof ROUTING_API_VERSION;
+}
+
+/** Drive mode. Added in routing.v1; existing optimize fields are unchanged. */
+export interface ReoptimizeDriverRouteRequest {
+  driver_id: string;
+  service_date: string;
+  trigger: ReoptTrigger;
+  now_min: number;
+  current_stop_id?: string | null;
+  origin?: LatLng | null;
+  cached_plan?: RoutePlan | null;
+  offline?: boolean;
+  persist?: boolean;
+  stops?: RoutingStop[];
+  vehicle?: Vehicle;
+}
+
+export interface ReoptimizeDriverRouteResponse {
+  contract: typeof ROUTING_API_VERSION;
+  plan: RoutePlan;
+  customer_metrics: CustomerMetrics;
+  persisted: boolean;
+  trigger: ReoptTrigger;
+  kept_current: boolean;
+  reordered: boolean;
+  offline: boolean;
+  stable_etas: number;
+  remaining_ids: string[];
 }
 
 export interface RoutingApiError {
