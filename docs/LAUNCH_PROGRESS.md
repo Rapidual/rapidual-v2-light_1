@@ -19,6 +19,7 @@ Say "merge" and take them in this order. Each one builds on the one before.
 | 7 | **#115** App Store | 676fb9e | Privacy manifest, permission text, support links, review accounts |
 | 8 | **#116** Driver checks | 694cc87 | Checkr decides, readable photos, renewals and reminders. Migration 0051. |
 | 9 | **#117** Shop local | b973d28 | Suggest a store, and Admin sees who is most wanted. Migration 0052. |
+| 10 | **#118** Marketplace catalog | cc6fddb | Stores, products, approval, and search. Off. Migration 0053. |
 
 #109 lists the older PRs it replaces, so you can close those.
 
@@ -62,9 +63,9 @@ The rest are in each PR. They come from the web build at iPhone sizes. **I have 
 | W0. Release branch | Done, #109 | Your "merge" |
 | W1. One app | Done, #110, #114, and #116 | Your Checkr account |
 | W2. Fix before launch | Done, #109 and #115 | A check in Xcode, and your three web pages |
-| W3. Design | Started in #111 to #113 | The full design system, dark customer mode, motion, onboarding, the largest text size |
+| W3. Design | Started in #111 to #113. Dark customer screens are half done on `claude/route-design`, which has no PR and does not build yet. | The full design system, dark customer mode, motion, onboarding, the largest text size |
 | W4. On-demand | Design approved, #95 | Phases 1 to 4, behind a flag |
-| W5. Marketplace | Started, #117 | Stores and products, shopping, checkout, partner portal, catalog sync |
+| W5. Marketplace | #117 and #118 | Shopping screens, checkout, partner portal, catalog sync |
 | W6. Driver payouts | Not started | Until then, "Today's earnings" counts tips only, because pay per stop isn't recorded anywhere |
 | W7. Customer completeness | Not started | |
 | W8. Reliability | Not started | |
