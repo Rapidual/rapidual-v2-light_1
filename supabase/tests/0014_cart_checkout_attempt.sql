@@ -163,7 +163,7 @@ select is(
     '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
   )->>'outcome'),
   'existing',
-  'a replay that leaves the route out is the same checkout (0072)'
+  'a replay that leaves the route out is the same checkout (0080)'
 );
 insert into public.routes (id, name, city, service_day) values ('route-b', 'Route B', 'Austin', 1);
 select is(

@@ -1,4 +1,4 @@
--- pgTAP for migration 0072. Local database only.
+-- pgTAP for migration 0080. Local database only.
 
 begin;
 select no_plan();
@@ -24,9 +24,9 @@ select is(public.claim(null) ->> 'outcome', 'existing', 'its retry finds the fir
 select is(public.carts(), 2, 'so it''s one more order, not two');
 
 -- Again, and back.
-\ir 0072_apply_body.sqlinc
+\ir 0080_apply_body.sqlinc
 select is(public.claim('11111111-1111-4111-8111-111111111111') ->> 'outcome', 'existing', 'running it again changes nothing');
-\ir 0072_rollback_body.sqlinc
+\ir 0080_rollback_body.sqlinc
 select is(public.claim('11111111-1111-4111-8111-111111111111') ->> 'outcome', 'conflict', 'rolling back brings the old body back');
 select ok(not has_function_privilege('authenticated', 'public.claim_retail_checkout(uuid,text,text,integer,text,jsonb)', 'execute'), 'members still can''t call it');
 select * from finish();
