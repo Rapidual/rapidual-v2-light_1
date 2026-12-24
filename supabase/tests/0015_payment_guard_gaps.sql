@@ -4,6 +4,9 @@
 
 begin;
 select plan(27);
+-- 0046 stops a driver from reaching the row at all. This file tests the trigger
+-- behind that, so 0046 comes off first.
+\ir 0046_rollback_body.sqlinc
 
 create temp table fixture_pickup as
 select (

@@ -13,6 +13,9 @@
 
 begin;
 select plan(65);
+-- 0046 stops a driver from reaching the row at all. This file tests the trigger
+-- behind that, so 0046 comes off first.
+\ir 0046_rollback_body.sqlinc
 
 -- Next Tuesday 08:30 America/Los_Angeles. ZIP 92618 (Irvine) is a Tuesday route.
 -- Today itself is skipped so 08:30 is not already in the past.
