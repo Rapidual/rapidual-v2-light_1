@@ -25,6 +25,7 @@ export interface AccountRow {
 const COMMON: readonly AccountRow[] = [
   { icon: "notifications", label: "Notifications", href: "/notifications" },
   { icon: "document-text", label: "Legal", href: "/legal", testID: "account-legal-row" },
+  ...(__DEV__ ? [{ icon: "color-palette", label: "Parts (development only)", href: "/gallery" } as const] : []),
 ];
 
 /** Account, the same in every mode. A mode adds its own rows above the common ones. */

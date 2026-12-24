@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { momentLabel } from "@rapidual/shared";
-import { Button, Card, Text, useScrollEnd } from "@rapidual/ui";
+import { Button, Card, Text, useScrollEnd, Skeleton } from "@rapidual/ui";
 import { BagCountPanel } from "@/staff/components/BagCountPanel";
 import { StaffPhoto } from "@/staff/components/StaffPhoto";
 import type { ProblemReport } from "@/staff/data/reports";
@@ -46,7 +46,7 @@ export default function Reports() {
         {message ? <Text variant="body" className="text-danger mb-4" accessibilityRole="alert" testID="reports-message">{message}</Text> : null}
 
         {status === "loading" ? (
-          <View className="items-center py-16" accessibilityLabel="Loading reports" testID="reports-loading"><ActivityIndicator color={colors.primary} /></View>
+          <Skeleton label="Loading reports" testID="reports-loading" />
         ) : status === "error" ? (
           <Button title="Try again" variant="secondary" onPress={() => void load()} testID="reports-retry" />
         ) : reports.length === 0 ? (

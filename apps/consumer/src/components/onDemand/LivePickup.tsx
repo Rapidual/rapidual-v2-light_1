@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -7,6 +7,7 @@ import { Button, Card, ConfirmSheet, Text, useBarEnd, useTheme } from "@rapidual
 import { SupportCall } from "@/components/SupportCall";
 import { TrackMap } from "@/components/map/TrackMap";
 import { cancelQuote, keepLooking, type Job, type JobDriver } from "@/data/onDemand";
+import { success } from "@/lib/haptics";
 import { cancelPickup, confirmPickupHold } from "@/lib/payments";
 import { liveCopy, milesAway, usd } from "./copy";
 
@@ -31,6 +32,12 @@ export function LivePickup({ job, driver, address, stale, onChange, onStartOver 
   const [fee, setFee] = useState<number | null>(null);
   const over = OVER.includes(job.state);
 
+  // Felt in a pocket: someone is coming.
+  const before = useRef(job.state);
+  useEffect(() => {
+    if (["requested", "offering", "no_driver"].includes(before.current) && job.state === "accepted") success();
+    before.current = job.state;
+  }, [job.state]);
   useEffect(() => { AccessibilityInfo.announceForAccessibility(title); }, [title]);
   // The app closed between the card and our server hearing about it. Ask once more.
   useEffect(() => { if (job.state === "requested") void confirmPickupHold(job.id).then((ok) => { if (ok) void onChange(); }); }, [job.id, job.state, onChange]);

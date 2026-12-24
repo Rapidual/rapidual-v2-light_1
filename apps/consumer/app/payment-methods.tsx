@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Button, Card, Screen, Text } from "@rapidual/ui";
+import { Button, Card, Screen, Text, Skeleton } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
 import { useWallet, type SavedCard } from "@/store/wallet";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -37,10 +37,7 @@ export default function PaymentMethods() {
       </View>
 
       {loading ? (
-        <View testID="payment-methods-loading" accessibilityRole="progressbar" accessibilityLabel="Loading your cards">
-          <ActivityIndicator color={colors.primary} />
-          <Text variant="body" className="mt-3">Loading your cards</Text>
-        </View>
+        <Skeleton rows={2} testID="payment-methods-loading" label="Loading your cards" />
       ) : null}
 
       {status === "error" ? (

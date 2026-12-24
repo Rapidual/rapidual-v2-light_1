@@ -85,3 +85,18 @@ The iPhone's own font, at Apple's sizes. `<Text variant="…">`
 - Dates come from `packages/shared/src/dates.ts`. A test fails if a screen formats one by hand.
 - The support phone and email come from `packages/shared/src/support.ts`.
 - "WashHQ," "Pick up now," and "Rapidual" are always written that way.
+
+## Loading
+
+- A list or card that's loading shows `<Skeleton label="Loading your orders" />`, its own shape with nothing written in it. `<LoadState>` does this for you, and handles the error too.
+- A spinner is only for something small that's busy: a button, a photo, the wait for a driver.
+- Never put words or numbers in a placeholder. Someone could read them as real.
+
+## Motion and feel
+
+- `useReduceMotion()` starts out true. Nothing moves until the phone says it may.
+- `tick`, `success`, and `failure` from `@/lib/haptics`. Use one when something the person did lands, or when it doesn't: a scan, an order placed, a driver found. Not on every tap.
+
+## See it all
+
+In a development build, open Account, then "Parts (development only)". It shows every part in light, dark, and the driver look. The page isn't in the app people download.

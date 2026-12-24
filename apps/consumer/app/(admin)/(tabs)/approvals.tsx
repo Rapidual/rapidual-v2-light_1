@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { pacificDate, whenLabel, yearDayLabel } from "@rapidual/shared";
-import { Badge, Button, Card, ConfirmSheet, EmptyState, Input, Text, useLargeText, useScrollEnd, useTheme } from "@rapidual/ui";
+import { Badge, Button, Card, ConfirmSheet, EmptyState, Input, Text, useLargeText, useScrollEnd, useTheme, Skeleton } from "@rapidual/ui";
 import { DriverPhotos } from "@/components/driver/DriverPhotos";
 import { RenewalReview } from "@/components/driver/RenewalReview";
 import {
@@ -57,7 +57,7 @@ export default function Approvals() {
           ))}
         </View>
         {state.status === "loading" ? (
-          <View className="items-center py-16" accessibilityLabel="Loading applications" testID="approvals-loading"><ActivityIndicator color={colors.primary} /></View>
+          <Skeleton label="Loading applications" testID="approvals-loading" />
         ) : state.status === "error" ? (
           <EmptyState testID="approvals-error" tone="problem" title="Applications didn't load" body="Check your connection and try again." action={{ label: "Try again", onPress: () => void refresh(), loading: refreshing }} />
         ) : state.list.length + state.renewals.length === 0 ? (

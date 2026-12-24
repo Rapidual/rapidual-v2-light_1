@@ -11,6 +11,7 @@ import { Choice, PriceLine } from "@/components/OrderRows";
 import { cancelShopOrder, quoteShopOrder, type ShopQuote } from "@/data/shopOrder";
 import { fetchAddresses } from "@/lib/addresses";
 import { defaultSavedAddress } from "@/lib/homeAddress";
+import { success } from "@/lib/haptics";
 import { holdForShopOrder } from "@/lib/payments";
 import { useShopCart } from "@/store/shopCart";
 import { money } from "./ShopParts";
@@ -67,6 +68,7 @@ export function Checkout({ items, blocked }: { items: readonly { productId: stri
     const held = await holdForShopOrder({ requestId, addressId: usable, items: [...items], seenCents: fresh.totalCents, instructions: note.trim() });
     if (held.ok) {
       useShopCart.getState().remove(items.map((i) => i.productId));
+      success();
       router.replace(`/shop/order/${held.orderId}`);
       return;
     }

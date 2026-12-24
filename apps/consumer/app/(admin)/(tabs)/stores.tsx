@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { whenLabel } from "@rapidual/shared";
-import { Badge, Button, Card, EmptyState, Text, useLargeText, useScrollEnd, useTheme } from "@rapidual/ui";
+import { Badge, Button, Card, EmptyState, Text, useLargeText, useScrollEnd, useTheme, Skeleton } from "@rapidual/ui";
 import { fetchPartners, needsReview } from "@/partner/admin";
 import { PartnerReviews } from "@/partner/PartnerReviews";
 import { fetchStoreRequests, setStoreRequest, type LeadStatus, type StoreRequest } from "@/lib/storeRequests";
@@ -68,7 +68,7 @@ export default function Stores() {
           ))}
         </View>
         {tab === "selling" ? <PartnerReviews /> : state.status === "loading" ? (
-          <View className="items-center py-16" accessibilityLabel="Loading stores" testID="stores-loading"><ActivityIndicator color={colors.primary} /></View>
+          <Skeleton label="Loading stores" testID="stores-loading" />
         ) : state.status === "error" ? (
           <EmptyState testID="stores-error" tone="problem" title="Store requests didn't load" body="Check your connection and try again." action={{ label: "Try again", onPress: () => void refresh(), loading: refreshing }} />
         ) : state.list.length === 0 ? (

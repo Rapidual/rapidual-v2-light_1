@@ -6,6 +6,7 @@ import { Badge, Button, Card, ConfirmSheet, EmptyState, Stepper, Text } from "@r
 import { LoadState } from "@/components/LoadState";
 import { money } from "@/components/shop/ShopParts";
 import { answerOrder, fetchStoreOrders, orderCode, waiting, type MyStore, type StoreOrder } from "@/partner/data";
+import { failure, success } from "@/lib/haptics";
 import { Problem, WithStore } from "@/partner/parts";
 
 const EVERY_MS = 20_000;
@@ -71,8 +72,8 @@ function Answer({ order, storeId, onDone }: { order: StoreOrder; storeId: string
     const sent = await answerOrder(order.id, storeId, answer);
     setBusy(false);
     setNone(false);
-    if (!sent.ok) setError(sent.message);
-    else await onDone();
+    if (!sent.ok) { failure(); setError(sent.message); }
+    else { success(); await onDone(); }
   };
   return (
     <Card className="mb-4" elevated testID={`order-${order.id}`}>

@@ -9,6 +9,7 @@ import { ProductPhoto, ShopHeader, money } from "@/components/shop/ShopParts";
 import type { Product } from "@/data/shop";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useProduct } from "@/hooks/useShop";
+import { tick } from "@/lib/haptics";
 import { TakeDown } from "@/partner/TakeDown";
 import { MAX_EACH, useShopCart } from "@/store/shopCart";
 
@@ -83,7 +84,7 @@ function AddToCart({ product }: { product: Product }) {
         title={`Add ${count === 1 ? "to cart" : `${count} to cart`}, ${money(product.priceCents * count)}`}
         priceOrEta
         className="mt-4"
-        onPress={() => { add(product, count); setWant(1); AccessibilityInfo.announceForAccessibility(`Added ${count} to your cart`); }}
+        onPress={() => { tick(); add(product, count); setWant(1); AccessibilityInfo.announceForAccessibility(`Added ${count} to your cart`); }}
         testID="product-add"
       />
       {inCart}

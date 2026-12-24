@@ -13,6 +13,7 @@ export { Badge } from "./Badge";
 export { StatusChip } from "./StatusChip";
 export type { StatusTone } from "./StatusChip";
 export { Input } from "./Input";
+export { Skeleton, useReduceMotion } from "./Skeleton";
 export { Divider } from "./Divider";
 export { Sheet } from "./Sheet";
 export { ThemeProvider, useTheme } from "./theme/ThemeProvider";

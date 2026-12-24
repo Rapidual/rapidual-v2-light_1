@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { Badge, Button, Card, Text, useLargeText, useScrollEnd } from "@rapidual/ui";
+import { Badge, Button, Card, Text, useLargeText, useScrollEnd, Skeleton } from "@rapidual/ui";
 import { stopKindLabel, STOP_EXCEPTION_LABEL, type RouteStopStatus, type StopRow } from "@rapidual/utils";
 import { fetchFits, type Fit } from "@/partner/admin";
 import type { StaffProfile } from "@/staff/data/ops";
@@ -50,7 +50,7 @@ export default function Dispatch() {
         {message ? <Text variant="body" accessibilityRole="alert" className="text-danger mb-4" testID="dispatch-message">{message}</Text> : null}
 
         {!ready ? (
-          <View className="items-center py-16" accessibilityLabel="Loading stops" testID="dispatch-loading"><ActivityIndicator color={colors.primary} /></View>
+          <Skeleton label="Loading stops" testID="dispatch-loading" />
         ) : error && stops.length === 0 ? (
           <Card testID="dispatch-error">
             <Text variant="heading">Stops didn't load</Text>
