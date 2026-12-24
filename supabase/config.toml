@@ -170,7 +170,7 @@ import_map = "./functions/deno.json"
 [functions.replay-route-day]
 import_map = "./functions/deno.json"
 
-# Admin JWT. Reorders the rest of a driver-day for Drive mode.
+# Admin JWT, or a signed-in driver for their own driver_id. Reorders the rest of a driver-day.
 [functions.reoptimize-driver-route]
 import_map = "./functions/deno.json"
 
