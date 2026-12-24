@@ -2,6 +2,8 @@
 
 begin;
 select plan(31);
+-- 0045 closes real dates. This file books near today, so it starts with none.
+delete from public.app_settings where key = 'closed_dates';
 
 create function pg_temp.pilot_slot(p_dow int, p_extra_weeks int default 0)
 returns timestamptz
@@ -210,8 +212,8 @@ select ok(
 select is(
   (select count(*)::int from public.available_pickup_days(
     (select id from public.addresses where line1 = '1 Pilot 92618'), 6)),
-  24,
-  'six route days each have the four windows from app_settings'
+  18,
+  'six route days each have the three windows from app_settings'
 );
 
 select ok(
@@ -319,6 +321,12 @@ reset role;
 update public.routes
 set service_day = extract(dow from (now() at time zone 'America/Los_Angeles'))::int
 where id = 'oc-irvine-north';
+-- 0043 closes weekends and evenings. This test is about booking today, so CI
+-- has to pass on a Saturday night too: one all-day window, every day.
+create temporary table saved_hours as select value from public.app_settings where key = 'pickup_windows';
+update public.app_settings
+set value = (value - 'days') || '{"windows":[{"start":"00:00","end":"24:00","label":"All day","sort":1}]}'
+where key = 'pickup_windows';
 set local role authenticated;
 
 select lives_ok(
@@ -333,6 +341,7 @@ select lives_ok(
 
 reset role;
 update public.routes set service_day = 2 where id = 'oc-irvine-north';
+update public.app_settings set value = (select value from saved_hours) where key = 'pickup_windows';
 set local role authenticated;
 
 reset role;

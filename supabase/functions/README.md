@@ -4,6 +4,8 @@
 |---|---|---|
 | `stripe-setup-laundry` | consumer schedule flow | SetupIntent (`usage: off_session`) so the pickup can be charged later. Returns a PaymentSheet setup secret. `action: "confirm"` stores the payment method on the order after Stripe says the setup succeeded. |
 | `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. A decline sets `payment_needed`. |
+| `email-problem-report` | database trigger on `claims`, then a retry every 5 minutes | Emails one customer report to `REPORT_EMAIL_TO` through Resend. The database signs the request and sends only the report's id. One report is one email, however often it is called. |
+| `compute-route-distances` | pg_cron at 23:30 in Los Angeles, or an admin | Measures each driver's day with Mapbox: the combined route, the laundry stops alone, and the store stops alone. Miles saved and CO2 come from it. Does nothing while `depots.washhq.is_placeholder` is true. WashHQ has a temporary Irvine location for driver routes and ETAs. Set the real one by updating that row and turning the flag off. |
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
 | `stripe-charge-cart` | consumer cart | Creates the retail order and a PaymentIntent from `retail_products`. Client prices are ignored. `checkoutAttemptId` (UUID v4) is reused on every retry. A missing id is derived inside the claim (`drv:<sha256>`) unless `REQUIRE_CHECKOUT_ATTEMPT_ID` is `1` or `true`. The flag is read per request. `1` and `true` require the UUID. `0`, `false`, and unset derive a key. Any other value is logged, written to `private.backend_errors`, and the request is 500. The compat path is removed on 2027-02-01. A malformed id is always 400. |
 | `stripe-sweep-abandoned-carts` | pg_cron | Cancels PaymentIntents on due `pending_payment` retail orders. Never-tried orders come first. Age is the PaymentIntent `created` time with a 60-minute margin; `requires_action` waits at least six hours. A succeeded PaymentIntent is left alone. An unknown PaymentIntent is canceled after 6 misses across 2 hours. The cron command stores no secret. |
@@ -30,6 +32,8 @@ supabase secrets set WASHHQ_FN_SECRET=...   # or set profiles.is_washhq for staf
 supabase secrets set LAUNDRY_RETRY_SECRET=...  # same value as private.laundry_retry.secret. Not committed.
 # Leave unset until build 7 ships the Verify your card banner. Default is off.
 # supabase secrets set LAUNDRY_3DS_HOLDS_ENABLED=true
+supabase secrets set REPORT_EMAIL_SECRET=...   # same value as Vault report_email_secret
+supabase secrets set RESEND_API_KEY=... REPORT_EMAIL_TO=... REPORT_EMAIL_FROM=...   # who gets reports, and a verified sender
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 ```
 
@@ -44,7 +48,7 @@ There are no Stripe Price IDs to create. Laundry amounts are computed in code. M
 Deploy from a commit that contains the migrations already applied to the target. `send-push` has its own order: Vault secret, then 0017, then this function, inside 5 minutes (`docs/BACKEND.md`, "Before 0017"). Leave it out of a deploy that happens before 0017.
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts send-push send-backend-alert delete-account
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts send-push send-backend-alert delete-account compute-route-distances email-problem-report
 ```
 
 Apply migration `0013_stripe_charge_rejects` before deploying this `stripe-webhook`. Until that function is deployed, a mismatch is still acknowledged the old way. After it is deployed, `check-backend-errors` runs every 5 minutes and raises while `private.backend_errors.acknowledged_at` is null. Set `acknowledged_at` in the SQL editor once the PaymentIntent is refunded or reconciled. The cron command stores no secrets.
