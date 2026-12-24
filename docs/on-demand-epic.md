@@ -164,7 +164,7 @@ sequenceDiagram
 
 ## 5. Data model and migrations
 
-The next free number is `0052`, on top of release 1.0 (#109).
+The next free number is `0050`, on top of release 1.0 (#109).
 
 | Migration | Adds | Why |
 | --- | --- | --- |
