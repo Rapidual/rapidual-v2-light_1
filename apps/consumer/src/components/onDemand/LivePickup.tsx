@@ -7,6 +7,7 @@ import { Button, Card, ConfirmSheet, Text, useBarEnd, useTheme } from "@rapidual
 import { SupportCall } from "@/components/SupportCall";
 import { TrackMap } from "@/components/map/TrackMap";
 import { cancelQuote, keepLooking, type Job, type JobDriver } from "@/data/onDemand";
+import { useOnDemandRules } from "@/hooks/useOnDemand";
 import { success } from "@/lib/haptics";
 import { cancelPickup, confirmPickupHold } from "@/lib/payments";
 import { liveCopy, milesAway, usd } from "./copy";
@@ -26,7 +27,7 @@ export function LivePickup({ job, driver, address, stale, onChange, onStartOver 
   const router = useRouter();
   const barEnd = useBarEnd();
   const { colors } = useTheme();
-  const { title, body } = liveCopy(job, driver);
+  const { title, body } = liveCopy(job, driver, useOnDemandRules());
   const [busy, setBusy] = useState<"cancel" | "look" | "card" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [fee, setFee] = useState<number | null>(null);

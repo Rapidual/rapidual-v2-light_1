@@ -13,8 +13,10 @@ describe("predictPickup", () => {
     expect(p?.typicalBags).toBe(3);
     expect(p?.confidence).toBeGreaterThan(0.5);
   });
-  it("returns null with no history", () => {
+  it("needs three pickups before anything is usual", () => {
     expect(predictPickup([])).toBeNull();
+    expect(predictPickup([{ weekday: 2, bags: 3 }])).toBeNull();
+    expect(predictPickup([{ weekday: 2, bags: 3 }, { weekday: 2, bags: 3 }])).toBeNull();
   });
 });
 

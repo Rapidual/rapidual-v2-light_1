@@ -54,7 +54,7 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
     });
   }
 
-  if (pred) {
+  if (pred?.weekday != null) {
     out.push({
       id: "day",
       icon: "calendar",
@@ -77,7 +77,8 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
     .map(([id, n]) => ({ partner: RETAIL_PARTNERS.find((p) => p.id === id), n }))
     .filter((x) => x.partner?.available)
     .sort((a, b) => b.n - a.n)[0];
-  if (top?.partner) {
+  // One order isn't a favorite.
+  if (top?.partner && top.n >= 2) {
     out.push({
       id: "store",
       icon: "storefront",
@@ -88,7 +89,7 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
     });
   }
 
-  if (!recurringActive && pred && history.length >= 2) {
+  if (!recurringActive && pred?.weekday != null) {
     out.push({
       id: "recurring",
       icon: "repeat",

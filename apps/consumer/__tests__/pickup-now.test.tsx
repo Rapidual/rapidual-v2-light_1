@@ -1,7 +1,7 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { quoteLaundryCharge } from "../../../packages/utils/src/billing";
-import { closedText, liveCopy, milesAway, onDemandPrice } from "@/components/onDemand/copy";
-import { fetchOrderFees, readJob, readStatus, WAITING, type JobState } from "@/data/onDemand";
+import { cancelTerms, closedText, liveCopy, milesAway, onDemandPrice } from "@/components/onDemand/copy";
+import { fetchOrderFees, readJob, readRules, readStatus, WAITING, type JobState } from "@/data/onDemand";
 import { receiptFromRow } from "@/data/receipt";
 
 const mockReplace = jest.fn();
@@ -187,6 +187,16 @@ describe("while it's on its way", () => {
     mockJob = job("picked_up", { order_id: "o1" });
     await render(<PickupNow />);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/track?id=o1"));
+  });
+
+  it("says the server's limits, and no number at all without them", () => {
+    const rules = readRules({ search_seconds: 420, wait_seconds: 60, cancel_free_seconds: 180 });
+    expect(liveCopy(readJob(job("offering"))!, null, rules).body).toMatch(/up to 7 minutes/);
+    expect(liveCopy(readJob(job("arrived"))!, null, rules).body).toMatch(/wait 1 minute\./);
+    expect(cancelTerms(rules)).toMatch(/until 3 minutes after/);
+    expect(readRules({ search_seconds: 420 })).toBeNull();
+    for (const state of ["offering", "arrived"] as JobState[]) expect(liveCopy(readJob(job(state))!, null).body).not.toMatch(/\d/);
+    expect(cancelTerms(null)).not.toMatch(/\d/);
   });
 
   it("has words for every step", () => {

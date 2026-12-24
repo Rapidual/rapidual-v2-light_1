@@ -59,6 +59,24 @@ export function readJob(data: unknown): Job | null {
   };
 }
 
+/** The limits people read while they wait. From the settings that enforce them. */
+export interface OnDemandRules { searchMinutes: number; waitMinutes: number; cancelFreeMinutes: number }
+const minutes = (v: unknown): number | null => { const s = cents(v); return s === null || s < 60 ? null : Math.round(s / 60); };
+/** Null when any is missing. The screen then says it without a number. */
+export function readRules(data: unknown): OnDemandRules | null {
+  const r = row(data);
+  const searchMinutes = minutes(r?.search_seconds), waitMinutes = minutes(r?.wait_seconds), cancelFreeMinutes = minutes(r?.cancel_free_seconds);
+  return searchMinutes === null || waitMinutes === null || cancelFreeMinutes === null ? null : { searchMinutes, waitMinutes, cancelFreeMinutes };
+}
+export async function fetchOnDemandRules(): Promise<OnDemandRules | null> {
+  try {
+    const { data, error } = await supabase.rpc("on_demand_rules");
+    return error ? null : readRules(data);
+  } catch {
+    return null;
+  }
+}
+
 /** Closed on any failure. Home shows nothing rather than an offer it can't keep. */
 export async function fetchOnDemandStatus(addressId: string): Promise<OnDemandStatus> {
   try {

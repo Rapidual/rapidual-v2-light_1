@@ -123,7 +123,7 @@ function Bank({ pay, needs, stripe, onBack }: { pay: Pay; needs: string; stripe:
       <Text variant="body" className="mt-2">
         {ready
           ? asks ? "Stripe needs one more thing to keep paying you." : "Change your bank, or see deposits and tax forms, on your Stripe page."
-          : `It takes about 5 minutes. You'll need ${needs}.`}
+          : `You'll need ${needs}.`}
       </Text>
       {ready ? null : <Text variant="subhead" className="mt-2">You enter those on Stripe's page. Rapidual never sees them.</Text>}
       {error ? <Text variant="body" className="text-danger mt-3" accessibilityRole="alert" testID="bank-error">{error}</Text> : null}

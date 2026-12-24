@@ -280,7 +280,7 @@ export { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE, SUPPORT_TEL_URL } from 
 export { LEGAL_LINKS, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "./legal.ts";
 export { cleanPhoto, type CleanPhoto } from "./photoBytes.ts";
 export { inBatches, readCatalog, type CatalogFile, type CatalogProblem, type CatalogRow, priceCents } from "./catalogCsv.ts";
-export { PICKUP_WINDOWS, SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, pickupWindowAt, weekendReturnNote } from "./serviceWeek.ts";
+export { PICKUP_WINDOWS, SERVICE_END, SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, pickupWindowAt, weekendReturnNote } from "./serviceWeek.ts";
 export {
   countedBagsPush,
   paymentNeededPush,

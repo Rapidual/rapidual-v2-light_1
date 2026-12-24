@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import { fetchActiveJob, fetchJob, fetchJobDriver, fetchOnDemandStatus, WAITING, type Job, type JobDriver, type OnDemandStatus } from "@/data/onDemand";
+import { fetchActiveJob, fetchJob, fetchJobDriver, fetchOnDemandRules, fetchOnDemandStatus, WAITING, type Job, type JobDriver, type OnDemandRules, type OnDemandStatus } from "@/data/onDemand";
 
 export const JOB_POLL_MS = 4000;
 
@@ -14,6 +14,17 @@ export function useOnDemandStatus(addressId: string | null) {
     return () => { live = false; };
   }, [addressId]);
   return { status, refresh };
+}
+
+/** The real waits and limits. Null until they're read, and the words then leave the number out. */
+export function useOnDemandRules(): OnDemandRules | null {
+  const [rules, setRules] = useState<OnDemandRules | null>(null);
+  useEffect(() => {
+    let live = true;
+    void fetchOnDemandRules().then((r) => { if (live) setRules(r); });
+    return () => { live = false; };
+  }, []);
+  return rules;
 }
 
 const withDriver = (job: Job | null) => job !== null && ["accepted", "en_route", "arrived"].includes(job.state);

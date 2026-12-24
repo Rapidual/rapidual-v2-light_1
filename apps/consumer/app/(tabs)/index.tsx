@@ -53,6 +53,9 @@ function greeting() {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
+/** "$7", not "$7.00". Always from the price ladder. */
+const dollars = (n: number) => currency(n).replace(".00", "");
+
 export default function Home() {
   const colors = useColors();
   const { scheme } = useTheme();
@@ -334,7 +337,7 @@ export default function Home() {
               </View>
               <View style={large ? undefined : { flex: 1, marginLeft: space[3] }}>
                 <Text variant="headline">
-                  {recurringActive ? `Your usual day is ${DAYL[recurringDay] ?? ""}` : pred ? `You usually book ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
+                  {recurringActive ? `Your usual day is ${DAYL[recurringDay] ?? ""}` : pred?.weekday != null ? `You usually book ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
                 </Text>
                 <Text variant="caption" style={{ marginTop: space[1] }}>
                   {recurringActive ? "Tap to book your next one" : pred ? `Usually ${pred.typicalBags} ${pred.typicalBags === 1 ? "bag" : "bags"} · tap to book` : "Pay only for the bags that go out"}
@@ -360,11 +363,11 @@ export default function Home() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[3], marginTop: SECTION }}
         >
-          <Pressable onPress={() => router.push("/schedule")} accessibilityRole="button" accessibilityLabel="$7 a bag. No subscription." className="active:opacity-90">
+          <Pressable onPress={() => router.push("/schedule")} accessibilityRole="button" accessibilityLabel={`${dollars(bagTierPrice(1))} a bag. No subscription.`} className="active:opacity-90">
             <View className="rounded-2xl bg-orange-500" style={{ width: promoWidth, padding: space[4] }}>
-              <Text variant="title2" style={{ color: colors.onPrimary }}>$7 a bag.</Text>
+              <Text variant="title2" style={{ color: colors.onPrimary }}>{dollars(bagTierPrice(1))} a bag.</Text>
               <Text variant="title2" style={{ color: colors.onPrimary }}>No subscription.</Text>
-              <Text variant="caption" style={{ color: colors.onPrimary, marginTop: space[2] }}>Falls to {currency(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
+              <Text variant="caption" style={{ color: colors.onPrimary, marginTop: space[2] }}>Falls to {dollars(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
             </View>
           </Pressable>
           {FEATURES.referrals ? (

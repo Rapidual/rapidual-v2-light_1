@@ -132,7 +132,7 @@ export default function Receipt() {
           {!report.answered
             ? `You told us you sent ${report.claimedBags}. We're checking, and we'll let you know.`
             : report.refundCents > 0
-              ? "Banks usually take 5 to 10 days to show a refund."
+              ? "Banks usually take 5 to 10 business days to show a refund."
               : "We checked, and this count is right. Call us if it still looks wrong."}
         </Text>
       ) : null}

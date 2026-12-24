@@ -76,6 +76,7 @@ describe("home impact card", () => {
         bagsWashed: 12,
         ordersCounted: 4,
         storeStopsShared: 7,
+        dualDays: 2,
         depotConfigured: true,
         milesSaved: 3.2,
         co2Kg: 1.28,
@@ -90,11 +91,21 @@ describe("home impact card", () => {
     expect(view.queryByText(/coming/i)).toBeNull();
   });
 
+  it.each([
+    ["WashHQ's address isn't the real one", { depotConfigured: false, dualDays: 2, milesSaved: 3.2, co2Kg: 1.28 }],
+    ["no route carried both", { depotConfigured: true, dualDays: 0, milesSaved: 0, co2Kg: 0 }],
+    ["the combined route was no shorter", { depotConfigured: true, dualDays: 2, milesSaved: 0, co2Kg: 0 }],
+  ])("shows no miles or CO₂ when %s", async (_why, over) => {
+    const view = await card({ status: "ok", data: { ...base, bagsWashed: 12, ordersCounted: 4, ...over } });
+    expect(view.queryByText("Miles saved")).toBeNull();
+    expect(view.queryByText("CO₂ avoided")).toBeNull();
+  });
+
   it("hides a null metric and lets the odd last tile span the row", async () => {
     const view = await card(
       {
         status: "ok",
-        data: { ...base, bagsWashed: 12, ordersCounted: 4, storeStopsShared: 7, milesSaved: 3.2, co2Kg: null },
+        data: { ...base, bagsWashed: 12, ordersCounted: 4, storeStopsShared: 7, dualDays: 2, depotConfigured: true, milesSaved: 3.2, co2Kg: null },
       },
       1,
     );
@@ -108,7 +119,7 @@ describe("home impact card", () => {
     const view = await card(
       {
         status: "ok",
-        data: { ...base, bagsWashed: 12, ordersCounted: 4, storeStopsShared: 7, milesSaved: 3.2, co2Kg: 1.28, depotConfigured: true },
+        data: { ...base, bagsWashed: 12, ordersCounted: 4, storeStopsShared: 7, dualDays: 2, milesSaved: 3.2, co2Kg: 1.28, depotConfigured: true },
       },
       1.6,
     );

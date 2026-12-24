@@ -61,7 +61,7 @@ export default function Profile() {
           <ListRow
             testID="account-become-driver"
             title="Drive with Rapidual"
-            detail={mine?.status === "submitted" ? "We're reviewing your application" : mine?.status === "needs_changes" ? "Your application needs a change" : mine ? "Finish your application" : "Apply in about 5 minutes"}
+            detail={mine?.status === "submitted" ? "We're reviewing your application" : mine?.status === "needs_changes" ? "Your application needs a change" : mine ? "Finish your application" : "Apply here"}
             icon={<View className="w-10 h-10 rounded-full bg-primary items-center justify-center"><Ionicons name="car" size={20} color={colors.onPrimary} /></View>}
             trailing={<Ionicons name="chevron-forward" size={18} color={colors.ink3} />}
             onPress={() => router.push("/become-a-driver")}

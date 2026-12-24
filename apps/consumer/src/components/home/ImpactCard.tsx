@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Text } from "@rapidual/ui";
 import type { ImpactSnapshot } from "@/data/repo";
+import { measuredMiles } from "@/lib/impact";
 
 const NAVY = "#1B365D";
 const NAVY_PRESSED = "#162B4A";
@@ -117,7 +118,7 @@ type ImpactTileModel = {
   spoken: string;
 };
 
-/** A tile exists only when impact_for_user returned a non-null metric. */
+/** Miles and CO₂ get a tile only once a route was measured. */
 export function impactTiles(data: ImpactSnapshot, fresh = data.ordersCounted === 0 && data.bagsWashed === 0 && data.storeStopsShared === 0): ImpactTileModel[] {
   const tiles: ImpactTileModel[] = [
     {
@@ -135,22 +136,23 @@ export function impactTiles(data: ImpactSnapshot, fresh = data.ordersCounted ===
       spoken: `${data.storeStopsShared} store stops on your routes.`,
     },
   ];
-  if (data.milesSaved != null) {
+  const route = measuredMiles(data);
+  if (route) {
     tiles.push({
       id: "miles",
-      value: String(data.milesSaved),
+      value: String(route.miles),
       label: "Miles saved",
       source: "measured route distance",
-      spoken: `${data.milesSaved} miles saved.`,
+      spoken: `${route.miles} miles saved.`,
     });
   }
-  if (data.co2Kg != null) {
+  if (route?.co2Kg) {
     tiles.push({
       id: "co2",
-      value: String(data.co2Kg),
+      value: String(route.co2Kg),
       label: "CO₂ avoided",
       source: "measured route distance",
-      spoken: `${data.co2Kg} kilograms of CO2 avoided.`,
+      spoken: `${route.co2Kg} kilograms of CO2 avoided.`,
     });
   }
   return tiles;
