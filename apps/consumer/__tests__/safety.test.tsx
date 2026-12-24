@@ -1,6 +1,6 @@
 import { Share, Linking } from "react-native";
 import { render, fireEvent } from "@testing-library/react-native";
-import { orderStatusMessage, telUrl } from "@/lib/safety";
+import { orderStatusMessage } from "@/lib/safety";
 import { SAFETY_TIPS } from "@/lib/safety";
 
 const mockPush = jest.fn();
@@ -21,7 +21,6 @@ describe("Safety & Security", () => {
     expect(orderStatusMessage(order)).toBe("My Rapidual laundry order (2 bags) is washing.");
     expect(orderStatusMessage({ stage: "driver_enroute_delivery", bags: 1, driverName: "Marisol R." }))
       .toBe("My Rapidual laundry order (1 bag) is out for delivery. Driver: Marisol R.");
-    expect(telUrl("+1 (949) 555-0100")).toBe("tel:+19495550100");
   });
 
   it("shares through the phone's share sheet only", async () => {
@@ -40,14 +39,21 @@ describe("Safety & Security", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it("opens the dialer for 911 and shows no support row until a number is supplied", async () => {
+  it("opens the dialer for 911 and calls support at the real number", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
     const view = await render(<SafetySection order={order} />);
     await fireEvent.press(view.getByText("Call 911"));
     expect(open).toHaveBeenCalledWith("tel:911");
-    expect(view.queryByText("Rapidual Support")).toBeNull();
-    expect(view.queryByText(/coming soon/)).toBeNull();
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(view.getByText("(714) 321-1421")).toBeOnTheScreen();
+    await fireEvent.press(view.getByLabelText("Call Rapidual support, (714) 321-1421"));
+    expect(open).toHaveBeenLastCalledWith("tel:+17143211421");
+  });
+
+  it("keeps the number on screen when the device can't place a call", async () => {
+    jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("no dialer"));
+    const view = await render(<SafetySection order={order} />);
+    await fireEvent.press(view.getByLabelText("Call Rapidual support, (714) 321-1421"));
+    expect(view.getByText("(714) 321-1421")).toBeOnTheScreen();
   });
 
   it("shows the safety tips", async () => {

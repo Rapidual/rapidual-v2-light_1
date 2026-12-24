@@ -1,6 +1,8 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { DeleteAccountFlow, type ActiveDeletion } from "@rapidual/ui";
 
+const mockCall = jest.fn();
+
 function screen(loadActive: () => Promise<ActiveDeletion | null>, submit = jest.fn(async () => ({ ok: true }))) {
   return render(
     <DeleteAccountFlow
@@ -11,7 +13,8 @@ function screen(loadActive: () => Promise<ActiveDeletion | null>, submit = jest.
       onTrack={jest.fn()}
       onBackToAccount={jest.fn()}
       onDone={jest.fn()}
-      onContactSupport={jest.fn()}
+      onContactSupport={mockCall}
+      supportPhone="(714) 321-1421"
     />,
   );
 }
@@ -55,7 +58,9 @@ describe("Delete account", () => {
     expect(await view.findByText("We couldn't delete your account")).toBeOnTheScreen();
     expect(view.getByText("Nothing was deleted…")).toBeOnTheScreen();
     expect(view.getByTestId("delete-account-try-again")).toBeOnTheScreen();
-    expect(view.getByTestId("delete-account-contact-support")).toBeOnTheScreen();
+    expect(view.getByText("Call support (714) 321-1421")).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("delete-account-contact-support"));
+    expect(mockCall).toHaveBeenCalledTimes(1);
   });
 
   it("shows the processing message when a payment is still open", async () => {

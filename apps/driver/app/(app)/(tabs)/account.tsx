@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { SUPPORT_PHONE, SUPPORT_TEL_URL } from "@rapidual/shared";
 import { Text } from "@rapidual/ui";
 import { signOut } from "@/lib/auth";
 import { colors } from "@/theme/tokens";
@@ -25,6 +26,18 @@ export default function Account() {
           <Ionicons name="document-text" size={20} color={colors.inkMuted} />
           <Text variant="body" className="flex-1 ml-3">Legal</Text>
           <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
+        </Pressable>
+        <Pressable
+          testID="account-support"
+          accessibilityRole="link"
+          accessibilityLabel={`Call support, ${SUPPORT_PHONE}`}
+          onPress={() => { Linking.openURL(SUPPORT_TEL_URL).catch(() => undefined); }}
+          style={{ minHeight: 44 }}
+          className="flex-row items-center py-4 border-b border-navy-600"
+        >
+          <Ionicons name="call" size={20} color={colors.inkMuted} />
+          <Text variant="body" className="flex-1 ml-3">Call support</Text>
+          <Text variant="body" className="text-primary">{SUPPORT_PHONE}</Text>
         </Pressable>
         <Pressable
           testID="account-sign-out"

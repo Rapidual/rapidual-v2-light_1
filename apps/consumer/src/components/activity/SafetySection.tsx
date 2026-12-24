@@ -2,15 +2,15 @@ import { View, Pressable, Share, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Card, Text } from "@rapidual/ui";
-import type { OrderStage } from "@rapidual/shared";
+import { SUPPORT_PHONE, type OrderStage } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
-import { SUPPORT_PHONE } from "@/config/support";
-import { orderStatusMessage, telUrl, SAFETY_TIPS } from "@/lib/safety";
+import { callSupport } from "@/components/SupportCall";
+import { orderStatusMessage, SAFETY_TIPS } from "@/lib/safety";
 
 function Row({
-  icon, title, subtitle, cta, onPress, disabled, tone = "orange",
+  icon, title, subtitle, cta, label, onPress, disabled, tone = "orange",
 }: {
-  icon: keyof typeof Ionicons.glyphMap; title: string; subtitle: string; cta?: string;
+  icon: keyof typeof Ionicons.glyphMap; title: string; subtitle: string; cta?: string; label?: string;
   onPress?: () => void; disabled?: boolean; tone?: "orange" | "danger";
 }) {
   const color = tone === "danger" ? colors.danger : colors.orange;
@@ -28,6 +28,7 @@ function Row({
           onPress={onPress}
           disabled={disabled}
           accessibilityRole="button"
+          accessibilityLabel={label}
           accessibilityState={{ disabled: !!disabled }}
           className={`rounded-full px-3 py-1.5 ${disabled ? "bg-navy-600" : tone === "danger" ? "bg-danger" : "bg-orange-500"} active:opacity-80`}
         >
@@ -49,7 +50,6 @@ export function SafetySection({
   order: { id: string; stage: OrderStage; bags: number; driverName?: string | null } | null;
 }) {
   const router = useRouter();
-  const phone = SUPPORT_PHONE;
 
   const share = () => {
     if (!order) return;
@@ -91,9 +91,7 @@ export function SafetySection({
       <View className="mt-2 pt-3 border-t border-navy-600/60">
         <Text variant="label" className="mb-1">Emergency Information</Text>
         <Row icon="call" title="Emergency" subtitle="911" cta="Call 911" tone="danger" onPress={() => void Linking.openURL("tel:911")} />
-        {phone ? (
-          <Row icon="call-outline" title="Rapidual Support" subtitle={phone} cta="Call" onPress={() => void Linking.openURL(telUrl(phone))} />
-        ) : null}
+        <Row icon="call-outline" title="Rapidual Support" subtitle={SUPPORT_PHONE} cta="Call" label={`Call Rapidual support, ${SUPPORT_PHONE}`} onPress={callSupport} />
       </View>
 
       <View className="mt-2 pt-3 border-t border-navy-600/60">
