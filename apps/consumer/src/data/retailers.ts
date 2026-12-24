@@ -5,7 +5,7 @@
 export interface RetailPartner {
   id: string;
   name: string;
-  /** Tile initials for a store with no logo file. */
+  /** Initials for the small round-cornered tile beside the store's name. */
   short: string;
   accent: string;
   /** False shows the store as coming soon. */

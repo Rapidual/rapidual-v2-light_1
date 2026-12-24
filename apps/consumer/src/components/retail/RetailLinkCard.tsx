@@ -1,8 +1,8 @@
-import { View, Pressable, Image, type StyleProp, type ViewStyle } from "react-native";
+import { View, Pressable, type StyleProp, type ViewStyle } from "react-native";
 import { Card, Text, space } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 import { RETAIL_PARTNERS, type RetailPartner } from "@/data/retailers";
-import { RETAILER_LOGOS, HOME_LINK_ORDER } from "@/data/retailerLogos";
+import { HOME_LINK_ORDER, retailerWordmark } from "@/data/retailerMarks";
 import { SectionHeader } from "@/components/home/SectionHeader";
 import { retailerSiteHint } from "@/lib/retailerSites";
 
@@ -16,15 +16,23 @@ export function retailTileLabel(partner: RetailPartner): string {
   return TILE_LABEL[partner.id] ?? partner.name;
 }
 
-/** Logo image, or the ULTA wordmark when no asset exists. */
-export function RetailMark({ partner }: { partner: RetailPartner }) {
-  const logo = RETAILER_LOGOS[partner.id];
-  if (logo) {
-    return <Image source={logo} resizeMode="contain" style={{ width: "100%", height: "100%" }} accessibilityIgnoresInvertColors />;
-  }
+/**
+ * The store's name as text. No logo image ships until that store gives written
+ * permission. Status is in data/retailerMarks.ts.
+ */
+export function RetailMark({ partner, small }: { partner: RetailPartner; small?: boolean }) {
+  // A 48-point circle has no room for a whole name. The name is printed under it.
+  const mark = small ? partner.short : retailerWordmark(partner);
   return (
-    <Text variant="caption" style={{ color: partner.accent }}>
-      {partner.id === "ulta" ? "ULTA" : partner.short}
+    <Text
+      numberOfLines={mark.includes("\n") ? 2 : 1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.6}
+      maxFontSizeMultiplier={1.2}
+      testID={`wordmark-${partner.id}`}
+      style={{ color: partner.accent, fontSize: small ? 15 : 13, lineHeight: small ? 20 : 16, fontWeight: "800", textAlign: "center" }}
+    >
+      {mark}
     </Text>
   );
 }
@@ -33,7 +41,7 @@ const HOME_PARTNERS: RetailPartner[] = HOME_LINK_ORDER.map((id) => RETAIL_PARTNE
   (p): p is RetailPartner => !!p,
 );
 
-/** One retailer tile: official logo on white with a brand-tinted border. */
+/** One retailer tile: the store's name on white with a brand-tinted border. */
 export function RetailLogoTile({
   partner,
   onPress,
@@ -50,7 +58,7 @@ export function RetailLogoTile({
       style={style}
     >
       <View
-        className="w-full aspect-square rounded-2xl bg-white items-center justify-center p-1.5"
+        className="w-full aspect-square rounded-2xl bg-white items-center justify-center p-1"
         style={{ borderWidth: 1, borderColor: `${partner.accent}55`, opacity: soon ? 0.55 : 1 }}
       >
         <RetailMark partner={partner} />
