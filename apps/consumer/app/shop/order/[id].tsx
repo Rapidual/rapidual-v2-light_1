@@ -7,6 +7,7 @@ import { LoadState } from "@/components/LoadState";
 import { PriceLine } from "@/components/OrderRows";
 import { ShopHeader, money } from "@/components/shop/ShopParts";
 import { SupportCall } from "@/components/SupportCall";
+import { RateStore } from "@/components/shop/RateStore";
 import { cancelShopOrder, fetchShopOrder, orderTotalCents, type ShopOrder, type ShopReceiptLine } from "@/data/shopOrder";
 import { useGoBack } from "@/hooks/useGoBack";
 import { confirmShopHold } from "@/lib/payments";
@@ -71,6 +72,8 @@ export default function ShopOrderPage() {
   const { order, receipt } = state;
   const { title, body } = heading(order);
   const ended = order.state === "canceled" || order.state === "expired";
+  // The server takes a rating for 30 days.
+  const canRate = order.delivery === "delivered" && order.deliveredAt !== null && Date.now() - Date.parse(order.deliveredAt) < 30 * 86_400_000;
   const paid = receipt.find((r) => r.kind === "payment" && r.status === "captured");
   const cancelable = order.state === "placing" || (order.state === "placed" && !order.stores.some((s) => s.state === "confirmed"));
   const cancel = async () => {
@@ -100,6 +103,7 @@ export default function ShopOrderPage() {
               );
             })}
             {order.state === "placed" ? <Text variant="footnote" className="mt-2">{s.state === "waiting" ? "Checking" : s.state === "confirmed" ? "Packed" : "Nothing in stock"}</Text> : null}
+            {canRate && s.state === "confirmed" ? <RateStore orderId={order.id} storeId={s.id} storeName={s.name} rated={s.rating} /> : null}
           </Card>
         ))}
         {ended ? null : (

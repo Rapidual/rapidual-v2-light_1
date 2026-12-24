@@ -65,8 +65,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0067 | Store orders on a driver's route: a stop at each store, then the door, assigned together, with who fits best. Ordering hours. |
 | 0068 | Product photos: a public bucket each store can only add to, and a file upload that keeps photos added by hand. |
 | 0069 | Best sellers for one store: paid orders, less refunds. |
+| 0070 | Customers rate a store after delivery. The store sees its average and the words, with no name. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0070.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0071.
 
 ### Apply mode
 

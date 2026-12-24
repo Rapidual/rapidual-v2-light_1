@@ -190,3 +190,16 @@ export async function fetchBestSellers(storeId: string): Promise<BestSeller[] | 
     return undefined;
   }
 }
+
+export interface Ratings { average: number; count: number; notes: { stars: number; note: string; at: string }[] }
+/** Null when nobody has rated the store. Undefined when it didn't load. */
+export async function fetchRatings(storeId: string): Promise<Ratings | null | undefined> {
+  try {
+    const { data, error } = await supabase.rpc("store_ratings", { p_store: storeId });
+    if (error) return undefined;
+    const r = rows([data])[0] ?? {}, average = num(r.average), count = num(r.count);
+    return average === null || !count ? null : { average, count, notes: rows(r.notes).flatMap((n) => { const note = text(n.note), at = text(n.at), stars = num(n.stars); return note && at && stars ? [{ note, at, stars }] : []; }) };
+  } catch {
+    return undefined;
+  }
+}

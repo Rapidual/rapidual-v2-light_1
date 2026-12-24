@@ -9,7 +9,7 @@ jest.mock("expo-router", () => {
   return { useRouter: () => ({ push: mockPush, back: mockBack, replace: mockReplace, canGoBack: () => true }), useLocalSearchParams: () => mockParams, useFocusEffect: (e: () => void) => useEffect(e, [e]), Stack };
 });
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({ __esModule: true, default: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }) }));
-const mockApi = { best: jest.fn(async (_s: string): Promise<unknown> => []),
+const mockApi = { ratings: jest.fn(async (_s: string): Promise<unknown> => null), best: jest.fn(async (_s: string): Promise<unknown> => []),
   partner: jest.fn(async (): Promise<unknown> => null), open: jest.fn(async (): Promise<unknown> => true), apply: jest.fn(async (..._a: unknown[]): Promise<string | null> => null),
   save: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), submit: jest.fn(async (_id: string): Promise<string | null> => null), closed: jest.fn(async (..._a: unknown[]): Promise<string | null> => null),
   orders: jest.fn(async (_id: string): Promise<unknown> => []), answer: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true, state: "confirmed" })),
@@ -17,7 +17,7 @@ const mockApi = { best: jest.fn(async (_s: string): Promise<unknown> => []),
   saveProducts: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ added: 0, updated: 0, problem: null })), status: jest.fn(async (..._a: unknown[]): Promise<string | null> => null),
 };
 jest.mock("@/partner/data", () => ({
-  ...jest.requireActual("@/partner/data"), fetchBestSellers: (id: string) => mockApi.best(id),
+  ...jest.requireActual("@/partner/data"), fetchRatings: (id: string) => mockApi.ratings(id), fetchBestSellers: (id: string) => mockApi.best(id),
   fetchMyPartner: () => mockApi.partner(), fetchApplyOpen: () => mockApi.open(), applyAsPartner: (...a: unknown[]) => mockApi.apply(...a), saveStore: (...a: unknown[]) => mockApi.save(...a),
   submitStore: (id: string) => mockApi.submit(id), setClosed: (...a: unknown[]) => mockApi.closed(...a), fetchStoreOrders: (id: string) => mockApi.orders(id), answerOrder: (...a: unknown[]) => mockApi.answer(...a),
   fetchMyProducts: (...a: unknown[]) => mockApi.products(...a), fetchMyProduct: (id: string) => mockApi.product(id), publishDrafts: (id: string) => mockApi.publish(id),
@@ -375,5 +375,19 @@ describe("best sellers", () => {
     expect(view.getByText("$7,800.00")).toBeOnTheScreen();
     mockApi.best.mockResolvedValue(undefined);
     expect(await (await show(<MyStorePage />)).findByTestId("best-error")).toBeOnTheScreen();
+  });
+});
+
+describe("ratings", () => {
+  it("shows the store its average and what people wrote", async () => {
+    ready();
+    mockApi.ratings.mockResolvedValue({ average: 4.5, count: 2, notes: [{ stars: 5, note: "Lovely wrapping", at: "2026-12-20T23:30:00Z" }] });
+    const view = await show(<MyStorePage />);
+    expect(await view.findByText("4.5 out of 5")).toBeOnTheScreen();
+    expect(view.getByText(/Lovely wrapping/)).toBeOnTheScreen();
+    mockApi.ratings.mockResolvedValue(null);
+    expect((await show(<MyStorePage />)).queryByTestId("ratings-card")).toBeNull();
+    mockApi.ratings.mockResolvedValue(undefined);
+    expect(await (await show(<MyStorePage />)).findByTestId("ratings-error")).toBeOnTheScreen();
   });
 });

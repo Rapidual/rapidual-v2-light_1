@@ -247,6 +247,10 @@ Apply 0068 after 0067. It makes a public bucket named `product-photos`. Stores a
 
 Apply 0069 after 0068. Stores see what sold in the last 30 days. Nothing to turn on. The page for new stores is ready to paste from `docs/partners-page.md`.
 
+### Store ratings (0070)
+
+Apply 0070 after 0069. Customers can rate each store for 30 days after delivery. The store sees its average and the words, never a name. Shoppers don't see ratings. Rolling back deletes them.
+
 ### Paying stores (0066)
 
 Off until you change a switch. Sales are recorded either way. Do "Driver payouts" step 1 first, since it's the same Stripe Connect.

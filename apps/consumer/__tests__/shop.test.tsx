@@ -27,6 +27,7 @@ jest.mock("@/data/shop", () => ({
 }));
 
 const mockShop = {
+  rate: jest.fn(async (..._a: unknown[]): Promise<string | null> => null),
   quote: jest.fn(async (_a: string, _i: unknown): Promise<unknown> => null),
   hold: jest.fn(async (_i: { requestId: string; seenCents: number; addressId: string; items: unknown }): Promise<unknown> => ({ ok: true, orderId: "o1" })),
   cancel: jest.fn(async (_id: string): Promise<string | null> => null),
@@ -36,7 +37,7 @@ const mockShop = {
 };
 jest.mock("@/data/shopOrder", () => ({
   ...jest.requireActual("@/data/shopOrder"),
-  quoteShopOrder: (a: string, i: unknown) => mockShop.quote(a, i), cancelShopOrder: (id: string) => mockShop.cancel(id), fetchShopOrder: (id: string) => mockShop.order(id), fetchShopOrders: (u: string) => mockShop.list(u),
+  rateStore: (...a: unknown[]) => mockShop.rate(...a), quoteShopOrder: (a: string, i: unknown) => mockShop.quote(a, i), cancelShopOrder: (id: string) => mockShop.cancel(id), fetchShopOrder: (id: string) => mockShop.order(id), fetchShopOrders: (u: string) => mockShop.list(u),
 }));
 jest.mock("@/lib/payments", () => ({ holdForShopOrder: (i: never) => mockShop.hold(i), confirmShopHold: (id: string) => mockShop.confirm(id) }));
 
@@ -310,6 +311,26 @@ describe("an order's page", () => {
   ])("follows the driver: %s", async (delivery, title) => {
     mockShop.order.mockResolvedValue({ order: order({ state: "confirmed", delivery }), receipt: [{ kind: "payment", status: "captured", cents: 2592 }] });
     expect(await (await show(<ShopOrderPage />)).findByText(title)).toBeOnTheScreen();
+  });
+  it("takes a rating once it's delivered, and only then", async () => {
+    const at = new Date(Date.now() - 86_400_000).toISOString();
+    const stores = [{ store_id: "s1", store_name: "Paper & Bow", state: "confirmed", rating: null, shop_order_items: [] }, { store_id: "s2", store_name: "Had Nothing", state: "declined", rating: null, shop_order_items: [] }];
+    mockShop.order.mockResolvedValue({ order: order({ shop_order_stores: stores, state: "confirmed", delivery: "on_the_way" }), receipt: [] });
+    expect((await show(<ShopOrderPage />)).queryByText(/^How was/)).toBeNull();
+    mockShop.order.mockResolvedValue({ order: order({ shop_order_stores: stores, state: "confirmed", delivery: "delivered", delivered_at: at }), receipt: [] });
+    const view = await show(<ShopOrderPage />);
+    expect(await view.findByText("How was Paper & Bow?")).toBeOnTheScreen();
+    expect(view.queryByText("How was Had Nothing?")).toBeNull();
+    await fireEvent.press(view.getByLabelText("4 stars"));
+    await fireEvent.changeText(view.getByTestId(/-note$/), "Lovely wrapping");
+    mockShop.rate.mockResolvedValueOnce("That didn't save. Try again.");
+    await fireEvent.press(view.getByTestId(/-send$/));
+    expect(await view.findByText("That didn't save. Try again.")).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId(/-send$/));
+    expect(mockShop.rate).toHaveBeenLastCalledWith("o1", "s1", 4, "Lovely wrapping");
+    expect(await view.findByText(/4 stars\. Thank you\./)).toBeOnTheScreen();
+    mockShop.order.mockResolvedValue({ order: order({ shop_order_stores: stores, state: "confirmed", delivery: "delivered", delivered_at: "2026-01-01T00:00:00Z" }), receipt: [] });
+    expect((await show(<ShopOrderPage />)).queryByText(/^How was/)).toBeNull();
   });
   it("says it came only when the driver said so", async () => {
     mockShop.order.mockResolvedValue({ order: order({ state: "confirmed", delivery: "delivered", delivered_at: "2026-12-20T23:30:00Z" }), receipt: [] });
