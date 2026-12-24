@@ -6,6 +6,7 @@ import { driverChannel, DRIVER_LOCATION_EVENT } from "@rapidual/shared";
 import { driverLocationPayload, type NextStop } from "@rapidual/utils";
 import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
+import { heartbeat } from "@/staff/data/offers";
 
 export const LOCATION_TASK = "rapidual-driver-location";
 
@@ -19,6 +20,19 @@ export const setNextStop = (next: NextStop | null) => {
 export const setActiveRoutes = (routeIds: readonly string[]) => {
   activeRouteIds = [...new Set(routeIds.filter((id) => id.trim().length > 0))];
 };
+
+/** On only for a driver the server lets take trips. Nobody else's position goes to the search. */
+let heartbeats = false;
+let lastBeat = 0;
+export const setHeartbeats = (on: boolean) => { heartbeats = on; lastBeat = 0; };
+export const HEARTBEAT_MS = 12_000;
+
+/** True or null when all is well. False when the server says the shift has ended. */
+export async function beat(at: { lat: number; lng: number }): Promise<boolean | null> {
+  if (!heartbeats || Date.now() - lastBeat < HEARTBEAT_MS) return null;
+  lastBeat = Date.now();
+  return heartbeat(at);
+}
 
 function subscribeWithTimeout(channel: ReturnType<typeof supabase.channel>): Promise<boolean> {
   return new Promise((resolve) => {
@@ -39,7 +53,7 @@ function subscribeWithTimeout(channel: ReturnType<typeof supabase.channel>): Pro
 // even when the app is backgrounded. A denied or timed-out join must not hang
 // the task. Requires a dev build (background location + task manager).
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
-  if (error || activeRouteIds.length === 0) return;
+  if (error || (activeRouteIds.length === 0 && !heartbeats)) return;
   // On screen, useDriverBroadcast owns these channels. Joining the same topic
   // here would return its channel, and removing it below would cut it off.
   if (AppState.currentState === "active") return;
@@ -47,6 +61,8 @@ TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
   const last = locations[locations.length - 1];
   if (!last) return;
 
+  await beat({ lat: last.coords.latitude, lng: last.coords.longitude });
+  if (activeRouteIds.length === 0) return;
   await authorizeRealtime();
   const payload = driverLocationPayload({ lat: last.coords.latitude, lng: last.coords.longitude }, activeNext);
   if (!payload) return;

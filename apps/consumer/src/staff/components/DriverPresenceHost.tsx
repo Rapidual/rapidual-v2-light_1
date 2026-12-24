@@ -1,5 +1,6 @@
 import { useSegments } from "expo-router";
 import { DriverPresence } from "@/staff/components/DriverPresence";
+import { OfferHost } from "@/staff/components/OfferHost";
 // Registers the background location task when the app starts, which the phone
 // needs when it wakes the app during a shift. This asks for no permission.
 import "@/staff/lib/location";
@@ -8,8 +9,8 @@ import { modeOf } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
 
 /**
- * Keeps sharing the driver's position from any screen while they are online,
- * including when they switch to ordering. A customer never mounts it, so they
+ * Keeps sharing the driver's position, and showing trip offers, from any screen
+ * while they are online, including when they switch to ordering. A customer never mounts it, so they
  * are never asked for the driver's permissions.
  */
 export function DriverPresenceHost() {
@@ -17,5 +18,10 @@ export function DriverPresenceHost() {
   const isDriver = useRoles((s) => s.roles.driver);
   const online = useShift((s) => s.status === "online");
   if (!isDriver || (!online && modeOf(segments) !== "driver")) return null;
-  return <DriverPresence />;
+  return (
+    <>
+      <DriverPresence />
+      <OfferHost />
+    </>
+  );
 }

@@ -3,9 +3,10 @@ import { driverLocationPayload, headingTo, openRouteIdsForDriver } from "@rapidu
 import { isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { hasCoords } from "@/staff/components/map/projection";
 import { useDriverBroadcast } from "@/staff/lib/broadcast";
-import { setActiveRoutes, setNextStop, useDriverPosition } from "@/staff/lib/location";
+import { beat, HEARTBEAT_MS, setActiveRoutes, setNextStop, useDriverPosition } from "@/staff/lib/location";
 import { ocToday } from "@/staff/lib/ocDate";
 import { useOps } from "@/staff/store/manifest";
+import { useOffers } from "@/staff/store/offers";
 import { useShift } from "@/staff/store/shift";
 
 /**
@@ -21,7 +22,14 @@ export function DriverPresence() {
   const online = status === "online";
   const position = useDriverPosition();
   const fix = position && isRoutableCoordinate(position.lat, position.lng) ? position : null;
-  const routeIds = useMemo(() => openRouteIdsForDriver(world.stops, userId, ocToday()), [world.stops, userId]);
+  const trips = useOffers((s) => s.trips);
+  const allowed = useOffers((s) => s.allowed);
+  // An on-demand customer follows their own driver by their own job. Their trip
+  // never puts the driver on the map of everyone else on that route.
+  const routeIds = useMemo(
+    () => openRouteIdsForDriver(world.stops.filter((stop) => !trips.some((t) => t.stopId === stop.id)), userId, ocToday()),
+    [trips, world.stops, userId],
+  );
   const next = useMemo(
     () => headingTo(stops.map((stop) => (hasCoords(stop) ? stop : { ...stop, lat: null, lng: null }))),
     [stops],
@@ -32,6 +40,15 @@ export function DriverPresence() {
   }, [load, routeIds, status, userId]);
   useEffect(() => { if (online) setActiveRoutes(routeIds); }, [online, routeIds]);
   useEffect(() => { setNextStop(online ? next : null); }, [next, online]);
+  const lat = fix?.lat;
+  const lng = fix?.lng;
+  useEffect(() => {
+    if (!online || !allowed || lat === undefined || lng === undefined) return;
+    const send = () => void beat({ lat, lng }).then((alive) => { if (alive === false) void load(userId, routeIds); });
+    send();
+    const timer = setInterval(send, HEARTBEAT_MS + 500);
+    return () => clearInterval(timer);
+  }, [allowed, lat, lng, load, online, routeIds, userId]);
   useDriverBroadcast(online ? routeIds : [], driverLocationPayload(fix, next));
   return null;
 }

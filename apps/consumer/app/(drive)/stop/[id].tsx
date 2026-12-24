@@ -11,6 +11,7 @@ import { labelOfPrefs } from "@/staff/lib/prefs";
 import { colors } from "@/staff/theme/tokens";
 import { isAccepted } from "@/staff/lib/accepted";
 import { useOps } from "@/staff/store/manifest";
+import { useOffers } from "@/staff/store/offers";
 import { useShift } from "@/staff/store/shift";
 import { capturePhoto, uploadCustody, uploadProof } from "@/staff/lib/photos";
 import { failure, success } from "@/staff/lib/haptics";
@@ -19,6 +20,7 @@ import { confirmLabel, stopStep, unscanned } from "@/staff/lib/stopStep";
 import { BagScanner } from "@/staff/components/BagScanner";
 import { NavigateButton } from "@/staff/components/NavigateButton";
 import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
+import { ArriveButton, needsArrival, TripPanel } from "@/staff/components/TripPanel";
 import { UnverifiedLocation } from "@/staff/components/UnverifiedLocation";
 import { useGoBack } from "@/hooks/useGoBack";
 
@@ -51,6 +53,9 @@ export default function StopDetail() {
   const barEnd = useBarEnd();
   const ready = useOps((s) => s.ready);
   const hydrate = useOps((s) => s.hydrate);
+
+  const trip = useOffers((s) => s.trips.find((t) => t.stopId === id));
+  const refreshTrips = useOffers((s) => s.refresh);
 
   const [photo, setPhoto] = useState<{ uri: string } | null>(null);
   const [problemOpen, setProblemOpen] = useState(false);
@@ -88,6 +93,8 @@ export default function StopDetail() {
   const prefs = labelOfPrefs(stop.preferences ?? {});
   const note = [stop.preferences?.notes, stop.notes].map((n) => n?.trim()).filter(Boolean).join("\n");
   const left = unscanned(stop, bags);
+  // On an on-demand pickup there's one more step before scanning: being there.
+  const arriving = needsArrival(trip) && stop.stopStatus === "enroute";
   const step = stopStep(stop, bags);
   const say = (text: string | null) => {
     if (text) failure();
@@ -99,6 +106,7 @@ export default function StopDetail() {
     const err = await startStop(stop.id);
     setBusy(null);
     say(err);
+    if (!err && trip) void refreshTrips();
     if (!err && openMaps) void Linking.openURL(navigationUrl(stop));
   };
 
@@ -160,7 +168,9 @@ export default function StopDetail() {
           <Text testID="ops-message" accessibilityRole="alert" className={`text-sm mt-4 ${message.bad ? "text-danger" : "text-ink"}`}>{message.text}</Text>
         ) : null}
 
-        {step === "scan" && !problemOpen ? (
+        {trip && step !== "done" ? <TripPanel trip={trip} onError={say} /> : null}
+
+        {step === "scan" && !problemOpen && !arriving ? (
           <View className="mt-4" testID="stop-scan">
             <Text variant="heading" className="mb-3">Scan {left.length === bags.length ? "every bag" : `${left.length} more`}</Text>
             <BagScanner onScan={(code) => void onScan(code)} />
@@ -219,7 +229,7 @@ export default function StopDetail() {
           </Card>
         ) : null}
 
-        {step !== "done" && step !== "start" ? (
+        {step !== "done" && step !== "start" && !arriving ? (
           <View className="flex-row gap-2.5 mt-4">
             <Button title="Add photo" testID="stop-photo" variant="secondary" size="md" loading={busy === "photo"} onPress={() => void onPhoto()} className="flex-1" />
             <Button
@@ -235,7 +245,8 @@ export default function StopDetail() {
         {problemOpen && step !== "done" ? (
           <View className="mt-4" testID="stop-problems">
             <Text variant="label" className="mb-2">What happened?</Text>
-            {(["no_show", "wrong_bag_count", "damaged"] as const).map((exception) => (
+            {/* An on-demand pickup with nobody there ends from the wait timer, which also settles the fee. */}
+            {(trip?.leg === "pickup" ? ["wrong_bag_count", "damaged"] as const : ["no_show", "wrong_bag_count", "damaged"] as const).map((exception) => (
               <Pressable
                 key={exception}
                 testID={`problem-${exception}`}
@@ -268,6 +279,11 @@ export default function StopDetail() {
               busy={busy === "confirm"}
               onConfirm={() => void onConfirm()}
             />
+          ) : arriving && trip ? (
+            <>
+              <ArriveButton trip={trip} onError={say} />
+              <View className="mt-2"><NavigateButton stop={stop} /></View>
+            </>
           ) : step === "scan" ? (
             <NavigateButton stop={stop} />
           ) : (
