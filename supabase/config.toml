@@ -25,6 +25,12 @@ enable_signup = true
 enable_signup = true
 enable_confirmations = false
 
+# The app asks for the code, so the email has to show it. Paste the same file into
+# the hosted project: Authentication, Emails, Reset password.
+[auth.email.template.recovery]
+subject = "Your Rapidual code"
+content_path = "./supabase/templates/recovery.html"
+
 [auth.external.apple]
 enabled = true
 client_id = "env(SUPABASE_AUTH_APPLE_CLIENT_ID)"

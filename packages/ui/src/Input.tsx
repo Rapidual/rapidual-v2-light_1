@@ -40,7 +40,7 @@ export const Input = forwardRef<TextInput, TextInputProps & { label?: string; er
               className="items-center justify-center"
               style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: colors.danger }}
             >
-              <Text style={{ color: colors.onPrimary, fontSize: 11, lineHeight: 14, fontWeight: "700" }}>!</Text>
+              <Text allowFontScaling={false} style={{ color: colors.onPrimary, fontSize: 11, lineHeight: 14, fontWeight: "700" }}>!</Text>
             </View>
             <Text variant="footnote" className="text-danger ml-1 flex-1">
               {error}

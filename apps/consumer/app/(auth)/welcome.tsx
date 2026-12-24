@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Screen, Text, Button, Badge, Divider } from "@rapidual/ui";
+import { LegalNote } from "@/components/LegalNote";
 import { SocialButtons } from "@/components/SocialButtons";
 
 export default function Welcome() {
@@ -53,7 +54,8 @@ export default function Welcome() {
 
         <Divider label="or" />
         <SocialButtons onError={setError} />
-        {error ? <Text className="text-danger text-xs text-center mt-1">{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" className="text-danger text-center mt-1">{error}</Text> : null}
+        <LegalNote />
       </View>
     </Screen>
   );

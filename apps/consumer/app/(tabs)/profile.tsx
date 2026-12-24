@@ -14,6 +14,7 @@ import { useRoles } from "@/store/roles";
 import { useColors } from "@/theme/tokens";
 
 const ROWS: readonly AccountRow[] = [
+  { icon: "person-circle", label: "Your details", href: "/my-details" },
   { icon: "star", label: "Rapid Points", href: "/rewards" },
   { icon: "repeat", label: "Usual pickup day", href: "/recurring" },
   { icon: "time", label: "Order history", href: "/(tabs)/activity" },

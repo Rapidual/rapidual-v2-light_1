@@ -89,6 +89,24 @@ describe("B-211 cold launch must leave the loading state within 5s (consumer)", 
     expect(mockReplace).toHaveBeenCalledWith(HOME);
   });
 
+  test("someone who signed up a moment ago starts with the first screen", async () => {
+    const now = new Date().toISOString();
+    mockGetSession.mockResolvedValue({ data: { session: { ...fakeSession, user: { id: "u1", created_at: now, last_sign_in_at: now } } }, error: null });
+    mockSegments = ["(auth)"];
+    await launchAndWait(5000);
+    expect(mockReplace).toHaveBeenCalledWith("/onboarding");
+  });
+
+  test("a reset code signs them in, and they stay until the new password is saved", async () => {
+    mockGetSession.mockResolvedValue({ data: { session: fakeSession }, error: null });
+    mockSegments = ["(auth)", "reset"];
+    useSession.setState({ holding: true });
+    await launchAndWait(5000);
+    expect(mockReplace).not.toHaveBeenCalled();
+    await act(async () => { useSession.setState({ holding: false }); });
+    expect(mockReplace).toHaveBeenCalledWith(HOME);
+  });
+
   test("(ii) expired session: getSession REJECTS with invalid-refresh-token AuthError -> Login, local session cleared", async () => {
     const err: any = new Error("Invalid Refresh Token: Refresh Token Not Found");
     err.name = "AuthApiError"; err.status = 400; err.code = "refresh_token_not_found"; err.__isAuthError = true;

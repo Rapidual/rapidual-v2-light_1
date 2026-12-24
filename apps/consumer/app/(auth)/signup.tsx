@@ -2,88 +2,64 @@ import { useState } from "react";
 import { View, KeyboardAvoidingView, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { Screen, Text, Button, Input, Divider } from "@rapidual/ui";
+import { LegalNote } from "@/components/LegalNote";
 import { SocialButtons } from "@/components/SocialButtons";
 import { signUpWithEmail } from "@/lib/auth";
+import { authProblem, isEmail, MIN_PASSWORD } from "@/lib/authErrors";
 
 export default function Signup() {
   const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [tried, setTried] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The server wants the email confirmed first. */
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const badName = fullName.trim().length < 2, badEmail = !isEmail(email), badPassword = password.length < MIN_PASSWORD;
 
   const onSubmit = async () => {
+    setTried(true);
     setError(null);
-    if (!fullName || !email || !password) {
-      setError("Please fill in every field.");
-      return;
-    }
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
-    }
+    if (badName || badEmail || badPassword) return;
     setLoading(true);
     try {
-      await signUpWithEmail(email.trim(), password, fullName.trim());
-      // Session is created (email confirmations off for MVP) → finish profile setup.
-      router.replace("/onboarding");
+      const { session } = await signUpWithEmail(email.trim(), password, fullName.trim());
+      // Signed in: the app moves to the first question by itself.
+      if (!session) setSentTo(email.trim());
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create your account.");
+      setError(authProblem(e, "That didn't make your account. Try again."));
     } finally {
       setLoading(false);
     }
   };
 
+  if (sentTo) {
+    return (
+      <Screen scroll>
+        <View className="pt-12" testID="signup-check-email">
+          <Text variant="title" accessibilityRole="header">Check your email</Text>
+          <Text variant="body" className="mt-2 mb-6">{`We sent a link to ${sentTo}. Open it, then log in.`}</Text>
+          <Button title="Log in" onPress={() => router.replace("/(auth)/login")} testID="signup-to-login" />
+          <Button title="Use a different email" variant="ghost" className="mt-2" onPress={() => setSentTo(null)} testID="signup-again" />
+        </View>
+      </Screen>
+    );
+  }
   return (
     <Screen scroll>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View className="pt-12 pb-6">
-          <Text variant="title">Create your account</Text>
-          <Text variant="label" className="mt-2">
-            Two bags, zero laundry days. Start in under a minute.
-          </Text>
-        </View>
-
-        <Input
-          label="Full name"
-          value={fullName}
-          onChangeText={setFullName}
-          placeholder="Alex Rivera"
-          autoCapitalize="words"
-          autoComplete="name"
-        />
-        <Input
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          placeholder="you@example.com"
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          inputMode="email"
-        />
-        <Input
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          placeholder="At least 8 characters"
-          secureTextEntry
-          autoComplete="new-password"
-        />
-
-        {error ? <Text className="text-danger text-sm mb-3">{error}</Text> : null}
-
-        <Button title="Create account" loading={loading} onPress={onSubmit} />
-        <Button
-          title="Already have an account? Log in"
-          variant="ghost"
-          className="mt-1"
-          onPress={() => router.replace("/(auth)/login")}
-        />
-
+        <Text variant="title" accessibilityRole="header" className="pt-12 pb-6">Create your account</Text>
+        <Input label="Full name" value={fullName} onChangeText={setFullName} autoCapitalize="words" autoComplete="name" textContentType="name" error={tried && badName ? "Enter your name" : undefined} testID="signup-name" />
+        <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" inputMode="email" error={tried && badEmail ? "Enter your whole email address" : undefined} testID="signup-email" />
+        <Input label={`Password (${MIN_PASSWORD} characters or more)`} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={tried && badPassword ? `Use at least ${MIN_PASSWORD} characters` : undefined} testID="signup-password" />
+        {error ? <Text accessibilityRole="alert" className="text-danger mb-3" testID="signup-error">{error}</Text> : null}
+        <Button title="Create account" loading={loading} onPress={() => void onSubmit()} testID="signup-submit" />
+        <Button title="Already have an account? Log in" variant="ghost" className="mt-1" onPress={() => router.replace("/(auth)/login")} />
         <Divider label="or" />
         <SocialButtons onError={setError} />
+        <LegalNote />
       </KeyboardAvoidingView>
     </Screen>
   );

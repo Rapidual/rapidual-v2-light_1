@@ -100,6 +100,17 @@ If `vault` says a name exists, it was set before. Leave it unless you're replaci
 
 Set each with `supabase secrets set NAME=value`.
 
+### Emails from sign-in
+
+Do this before launch. Without it, nobody can reset a password.
+
+1. **Send through Resend.** In Supabase: Authentication, Emails, SMTP settings. Turn on custom SMTP, with host `smtp.resend.com`, port `465`, username `resend`, and a Resend key as the password. Until you do, Supabase [only emails people on your own team](https://supabase.com/docs/guides/auth/auth-smtp), so a customer's code never arrives.
+2. **Show the code.** Authentication, Emails, Reset password. Set the subject to `Your Rapidual code` and paste `supabase/templates/recovery.html` as the body. The app asks for the code. The standard email may show only a link, which the app doesn't open.
+3. **Password length.** Authentication, Providers, Email. Set the minimum to 8, the same as the app.
+4. **Try it.** Log out, tap Forgot your password, and finish it.
+
+The app works with "Confirm email" on or off. On, a new customer has to open a link before logging in.
+
 ## 3. Functions
 
 ```bash

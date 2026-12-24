@@ -17,6 +17,7 @@ import { useRoles } from "@/store/roles";
 import { useSession } from "@/store/session";
 import { DriverPresenceHost } from "@/staff/components/DriverPresenceHost";
 import { StripeGate } from "@/components/StripeGate";
+import { isBrandNew } from "@/lib/details";
 import { usePushRegistration } from "@/lib/push";
 
 SplashScreen.preventAutoHideAsync();
@@ -39,21 +40,25 @@ function useAccountRoles() {
 function useProtectedRoute() {
   const segments = useSegments();
   const router = useRouter();
-  const { session, initializing } = useSession();
+  const { session, initializing, holding } = useSession();
   const restored = useRoles((s) => s.restored);
 
   useEffect(() => {
-    if (initializing) return;
+    if (initializing || holding) return;
     const atLaunch = isLaunchRoute(segments);
     const inAuthGroup = segments[0] === "(auth)";
 
     if (!session && !inAuthGroup) {
       router.replace("/(auth)/welcome");
     } else if (session && restored && (inAuthGroup || atLaunch)) {
+      if (inAuthGroup && isBrandNew(session.user)) {
+        router.replace("/onboarding");
+        return;
+      }
       const { lastMode, roles, userId } = useRoles.getState();
       router.replace(homeOf(userId === session.user.id ? launchMode(lastMode, roles) : "customer"));
     }
-  }, [session, initializing, restored, segments, router]);
+  }, [session, initializing, holding, restored, segments, router]);
 }
 
 initMonitoring();
@@ -110,6 +115,7 @@ function RootLayout() {
           <Stack.Screen name="(partner)" />
           <Stack.Screen name="sell" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="become-a-driver" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="my-details" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="onboarding" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="schedule" options={{ animation: "slide_from_bottom" }} />
           <Stack.Screen name="pickup-now" options={{ animation: "slide_from_bottom" }} />
