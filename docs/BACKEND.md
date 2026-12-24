@@ -45,8 +45,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0047 | Bag tags from a random, collision-checked code. |
 | 0048 | A promo code works once per customer. |
 | 0049 | One-time pickup days for a route, starting with Newport Beach on December 31. |
+| 0050 | Become a driver: applications, photos, and admin review. Closed until switched on. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0050.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0051.
 
 ### Apply mode
 

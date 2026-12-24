@@ -251,6 +251,10 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0049_extra_pickup_days.sql supabase/tests/0049_rollback_body.sqlinc
           diff -u supabase/migrations/0049_extra_pickup_days.sql supabase/tests/0049_apply_body.sqlinc
+      - name: 0050 copies match
+        run: |
+          diff -u supabase/rollbacks/0050_driver_applications.sql supabase/tests/0050_rollback_body.sqlinc
+          diff -u supabase/migrations/0050_driver_applications.sql supabase/tests/0050_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc

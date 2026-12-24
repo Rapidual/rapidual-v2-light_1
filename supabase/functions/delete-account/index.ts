@@ -121,8 +121,10 @@ async function photoPaths(userId: string): Promise<StoredPhoto[]> {
       }
     }
   }
-  const listed = await listFolder("custody-photos", userId);
-  for (const path of listed) files.push({ bucket: "custody-photos", path });
+  // driver-documents holds license and insurance photos from a driver application.
+  for (const bucket of ["custody-photos", "driver-documents"]) {
+    for (const path of await listFolder(bucket, userId)) files.push({ bucket, path });
+  }
   return files;
 }
 
