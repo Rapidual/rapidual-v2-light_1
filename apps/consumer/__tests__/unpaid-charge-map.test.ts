@@ -11,7 +11,7 @@ import {
 } from "@/data/unpaidCharge";
 
 jest.mock("@/lib/live", () => ({
-  isLive: jest.fn(async () => true),
+  isLive: jest.fn(async () => true), ownerId: jest.fn(async () => "user_1"),
   currentUserId: jest.fn(async () => "user_1"),
 }));
 

@@ -2,7 +2,7 @@ import type { BagCustody, CustodyPhoto, DriverLocationPayload, OrderStage } from
 import { ORDER_STAGE_ORDER } from "@rapidual/shared";
 import { etaText, stageLabel } from "@rapidual/utils";
 import { PICKUP_WINDOWS } from "@/components/booking/model";
-import { isLive } from "@/lib/live";
+import { ownerId } from "@/lib/live";
 import { stepTimesFromBags } from "@/lib/liveOrder";
 import { supabase } from "@/lib/supabase";
 
@@ -112,11 +112,13 @@ async function signPhotos(rows: Record<string, unknown>[]): Promise<CustodyPhoto
 export async function fetchTrack(id: string): Promise<TrackRead> {
   if (!UUID.test(id)) return { status: "missing" };
   try {
-    if (!(await isLive())) return { status: "error" };
+    const uid = await ownerId();
+    if (!uid) return { status: "error" };
     const { data, error } = await supabase
       .from("orders")
       .select("id, route_id, stage, bag_count, scheduled_for, created_at, driver, addresses(line1, lat, lng), stops(kind, status, service_date, assigned_driver_id, completed_at), bags(id, bag_events(to_status, created_at)), custody_photos(id, stage, storage_path, captured_by, captured_at)")
       .eq("id", id)
+      .eq("user_id", uid)
       .maybeSingle();
     if (error) return { status: "error" };
     if (!data) return { status: "missing" };

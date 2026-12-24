@@ -1,5 +1,5 @@
 import { currency } from "@rapidual/utils";
-import { currentUserId, isLive } from "@/lib/live";
+import { ownerId } from "@/lib/live";
 import { supabase } from "@/lib/supabase";
 
 /** A bag count that has been charged. Every number is what the server wrote on the order. */
@@ -43,9 +43,8 @@ export const COUNTED_CHARGE_DAYS = 3;
  */
 export async function fetchCountedCharge(orderId?: string, now = Date.now()): Promise<CountedCharge | null | undefined> {
   try {
-    const uid = await currentUserId();
-    if (!uid || !(await isLive())) return undefined;
-    // RLS also lets a driver read the orders they carry, so ask for our own.
+    const uid = await ownerId();
+    if (!uid) return undefined;
     const mine = supabase
       .from("orders")
       .select("id, bag_count, estimated_bag_count, amount_cents, counted_at, paid, payment_status")

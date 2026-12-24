@@ -11,7 +11,7 @@ jest.mock("expo-router", () => {
   const React = jest.requireActual("react") as typeof import("react");
   return { useFocusEffect: (cb: () => void) => React.useEffect(cb, [cb]), useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) };
 });
-jest.mock("@/lib/live", () => ({ isLive: jest.fn(async () => true), currentUserId: jest.fn(async () => "user_1") }));
+jest.mock("@/lib/live", () => ({ isLive: jest.fn(async () => true), ownerId: jest.fn(async () => "user_1"), currentUserId: jest.fn(async () => "user_1") }));
 jest.mock("@/lib/payments", () => {
   const actual = jest.requireActual("@/lib/payments") as typeof import("@/lib/payments");
   return { ...actual, verifyLaundryCard: jest.fn(), fixUnpaidCharge: jest.fn(), listSavedCards: jest.fn(async () => ({ ok: true, cards: [{ id: "pm_1", brand: "Visa", last4: "4242", exp: "12/30", isDefault: true }] })) };
