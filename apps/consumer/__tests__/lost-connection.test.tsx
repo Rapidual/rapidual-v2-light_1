@@ -4,7 +4,7 @@ import { LoadState } from "@/components/LoadState";
 import { OfflinePill } from "@/components/OfflinePill";
 import { useBooking } from "@/store/booking";
 import { useAbandoned } from "@/store/abandoned";
-import { useOnline } from "@/store/online";
+import { useOnline, useWatchConnection } from "@/store/online";
 import { createLaundryOrder, removeOrder } from "@/data/repo";
 
 const mockAnswers: Record<string, unknown>[] = [];
@@ -18,6 +18,7 @@ const chain = (kind: string) => {
 jest.mock("@/lib/supabase", () => ({ supabase: { from: () => ({ insert: () => chain("insert"), delete: () => chain("delete"), select: () => chain("select") }) } }));
 jest.mock("@/lib/live", () => ({ isLive: async () => true, currentUserId: async () => "me", ownerId: async () => "me" }));
 
+const Watch = () => { useWatchConnection(); return null; };
 const DROPPED = { data: null, error: { message: "TypeError: Network request failed" } };
 const order = { id: "b1", bagCount: 2, perBag: 6.5, scheduledForISO: "2027-01-05T16:00:00Z", routeId: null, addressId: "a1", preferences: {} };
 beforeEach(() => { mockAnswers.length = 0; mockCalls.length = 0; useAbandoned.setState({ ids: [] }); useBooking.setState({ attempt: null }); useOnline.setState({ online: true }); });
@@ -78,6 +79,19 @@ it("a list that didn't load tries again by itself when the connection is back", 
   expect(retry).not.toHaveBeenCalled();
   await act(async () => { useOnline.setState({ online: true }); });
   expect(retry).toHaveBeenCalledTimes(1);
+});
+
+it("a phone that can't say is treated as online", async () => {
+  const Network = jest.requireActual<typeof import("expo-network")>("expo-network");
+  for (const [state, online] of [[undefined, true], [{}, true], [{ isConnected: true, isInternetReachable: false }, false], [{ isConnected: false }, false], [{ isConnected: true }, true]] as const) {
+    useOnline.setState({ online: true });
+    const spy = jest.spyOn(Network, "getNetworkStateAsync").mockResolvedValue(state as never);
+    const view = await render(<Watch />);
+    await act(async () => undefined);
+    expect(useOnline.getState().online).toBe(online);
+    await view.unmount();
+    spy.mockRestore();
+  }
 });
 
 it("says Offline over any screen, and never blocks a tap", async () => {

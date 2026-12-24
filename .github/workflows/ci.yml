@@ -32,6 +32,8 @@ jobs:
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
+      - name: Laundry 3DS flag cases
+        run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/laundry-3ds-flag.mjs
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
       # What EAS does first. A bundler setting that breaks it would otherwise show up only in a build.
@@ -476,8 +478,6 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.72.7
-      - name: Laundry 3DS flag cases
-        run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/laundry-3ds-flag.mjs
       - name: Start Supabase
         run: supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
       - name: End to end, on this machine
