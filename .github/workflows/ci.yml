@@ -243,6 +243,10 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0047_unique_bag_tags.sql supabase/tests/0047_rollback_body.sqlinc
           diff -u supabase/migrations/0047_unique_bag_tags.sql supabase/tests/0047_apply_body.sqlinc
+      - name: 0048 copies match
+        run: |
+          diff -u supabase/rollbacks/0048_promo_once.sql supabase/tests/0048_rollback_body.sqlinc
+          diff -u supabase/migrations/0048_promo_once.sql supabase/tests/0048_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
@@ -410,6 +414,8 @@ jobs:
         run: bash supabase/tests/race-sweep.sh
       - name: 3DS mark does not strand a settled order
         run: bash supabase/tests/race-mark.sh
+      - name: Promo code race
+        run: bash supabase/tests/race-promo.sh
       - name: Alert claim race
         run: bash supabase/tests/race-alert.sh
       - uses: denoland/setup-deno@v2

@@ -43,8 +43,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0045 | #92, closed dates. |
 | 0046 | Drivers and WashHQ read orders through `staff_orders()`, never the table. |
 | 0047 | Bag tags from a random, collision-checked code. |
+| 0048 | A promo code works once per customer. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0048.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0049.
 
 ### Apply mode
 
