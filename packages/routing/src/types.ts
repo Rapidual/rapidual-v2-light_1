@@ -43,6 +43,8 @@ export interface OptimizeInput {
   serviceDate: string;
   mode?: "scheduled" | "on_demand";
   matrix?: TravelMatrix;
+  /** Learned service times and drive factors. Omitted means the default 4-minute clock. */
+  etaModel?: import("./eta.ts").EtaModel | null;
 }
 
 export interface TravelMatrix {

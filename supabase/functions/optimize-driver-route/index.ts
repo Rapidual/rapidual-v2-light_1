@@ -7,6 +7,7 @@ import {
   optimizeRoute,
   ROUTING_API_VERSION,
   WASHHQ_PLACEHOLDER,
+  type EtaModel,
   type RoutingStop,
   type Vehicle,
 } from "../../../packages/routing/src/index.ts";
@@ -91,12 +92,28 @@ Deno.serve(async (req) => {
   };
   const points = [{ id: "__depot__", ...depotPoint }, ...stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng }))];
   const matrix = await matrixOrFallback(points, blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN")), fallbackMatrix);
+  const { data: modelRows } = await adminClient.from("routing_eta_model").select("kind,zip,tod,service_min,drive_factor,samples,source");
+  const etaModel: EtaModel | null = modelRows && modelRows.length > 0
+    ? {
+      source: modelRows[0]!.source === "hosted" ? "hosted" : "fixture",
+      sampleCount: modelRows.reduce((sum, row) => sum + Number(row.samples), 0),
+      cells: modelRows.map((row) => ({
+        kind: row.kind,
+        zip: row.zip,
+        tod: row.tod,
+        serviceMin: Number(row.service_min),
+        driveFactor: Number(row.drive_factor),
+        samples: Number(row.samples),
+      })),
+    }
+    : null;
   const plan = optimizeRoute({
     depot: depotPoint,
     stops,
     vehicle,
     serviceDate: body.service_date,
     matrix,
+    etaModel,
   });
 
   let persisted = false;
