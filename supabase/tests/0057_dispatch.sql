@@ -92,6 +92,7 @@ select is((select count(*)::int from public.orders where user_id = public.t_user
 select is((select state || ' ' || right(driver_id::text, 1) from public.jobs where id = (select id from j)), 'accepted 6', 'one driver');
 select is((select count(*)::int from public.job_events where job_id = (select id from j) and to_state = 'accepted'), 1, 'one row on the record');
 select is((select assigned_driver_id from public.stops where order_id = (select id from o) and kind = 'laundry_pickup'), public.t_user(6), 'the pickup is theirs');
+select isnt((select accepted_at from public.stops where order_id = (select id from o) and kind = 'laundry_pickup'), null, 'and already accepted, so they aren''t asked twice');
 select is((select assigned_driver_id from public.stops where order_id = (select id from o) and kind = 'laundry_return'), null, 'the return is not');
 select ok((select legacy.n from (select count(*)::int as n from public.job_offers where state = 'open') legacy) = 0, 'and nobody else is still being asked');
 

@@ -390,6 +390,9 @@ begin
     v_order := v.order_id;
     perform private.assign_return(v_order, auth.uid());
   end if;
+  -- Taking the offer is accepting the stop. The driver isn't asked again on their route.
+  update public.stops set accepted_at = now()
+  where order_id = v_order and kind = (case o.leg when 'pickup' then 'laundry_pickup' else 'laundry_return' end)::public.stop_kind and assigned_driver_id = auth.uid() and accepted_at is null;
   return jsonb_build_object('ok', true, 'job_id', v.id, 'order_id', v_order);
 end;
 $$;
