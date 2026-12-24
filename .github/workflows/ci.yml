@@ -462,10 +462,6 @@ jobs:
         run: bash supabase/tests/rollback-0025.sh
       - name: 0034 rollback round trip
         run: bash supabase/tests/rollback-0034.sh
-      - name: On-demand card holds, end to end, against a fake Stripe
-        env:
-          DENO_NO_PACKAGE_JSON: "1"
-        run: node qa/on-demand/payments-e2e.mjs
       - name: Driver offer races
         run: bash scripts/test-dispatch-race.sh
       - name: Overlapping claim race
@@ -481,6 +477,10 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.9
+      - name: On-demand card holds, end to end, against a fake Stripe
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: node qa/on-demand/payments-e2e.mjs
       - name: Webhook lease e2e
         run: |
           set -euo pipefail
