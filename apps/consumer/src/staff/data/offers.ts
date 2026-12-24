@@ -10,6 +10,8 @@ export interface Offer {
   bags: number;
   city: string | null;
   leaveAtDoor: boolean;
+  /** Already on a route, so the minutes and miles are what this adds to it. */
+  onRoute: boolean;
   /** From the server's clock, so a phone with the wrong time still counts down right. */
   secondsLeft: number;
 }
@@ -37,7 +39,7 @@ export function readOffer(data: unknown): Offer | null {
   if (!r || typeof r.id !== "string") return null;
   const offer: Offer = {
     id: r.id, leg: legOf(r.leg), payCents: num(r.pay_cents), minutes: num(r.trip_minutes), miles: num(r.trip_miles), awayMiles: num(r.away_miles),
-    bags: num(r.bags), city: typeof r.city === "string" ? r.city : null, leaveAtDoor: r.leave_at_door === true, secondsLeft: num(r.seconds_left),
+    bags: num(r.bags), city: typeof r.city === "string" ? r.city : null, leaveAtDoor: r.leave_at_door === true, onRoute: r.on_route === true, secondsLeft: num(r.seconds_left),
   };
   const whole = [offer.payCents, offer.minutes, offer.miles, offer.awayMiles, offer.bags, offer.secondsLeft].every(Number.isFinite);
   return whole && offer.secondsLeft > 0 ? offer : null;
@@ -77,7 +79,8 @@ export async function loadOffer(): Promise<{ ok: true; offer: Offer | null; trip
 export async function acceptOffer(id: string): Promise<{ result: "accepted"; jobId: string } | { result: "gone" } | { result: "failed"; message: string }> {
   try {
     const { data, error } = await supabase.rpc("accept_offer", { p_offer: id });
-    if (error) return { result: "failed", message: error.message };
+    // The database's own words are for us, not for someone driving.
+    if (error) return { result: "failed", message: "That didn't go through. Tap Accept again." };
     const r = (data ?? {}) as Row;
     if (r.ok === true && typeof r.job_id === "string") return { result: "accepted", jobId: r.job_id };
     return r.reason === "offline" ? { result: "failed", message: "You're not online. Go online to take trips." } : { result: "gone" };
@@ -89,7 +92,9 @@ export async function acceptOffer(id: string): Promise<{ result: "accepted"; job
 const act = async (name: string, args: Row): Promise<{ message: string; hint: string } | null> => {
   try {
     const { error } = await supabase.rpc(name, args);
-    return error ? { message: error.message, hint: error.hint ?? "" } : null;
+    if (!error) return null;
+    // P0001 is a message we wrote for the driver. Anything else is a fault.
+    return { message: error.code === "P0001" ? error.message : "That didn't go through. Try again.", hint: error.hint ?? "" };
   } catch {
     return { message: OFFLINE, hint: "" };
   }

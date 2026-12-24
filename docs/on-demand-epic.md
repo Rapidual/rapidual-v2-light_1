@@ -168,7 +168,8 @@ Checking every promised window on the rest of the route is not built yet. The 10
 | `0056_driver_presence` | PostGIS, `driver_locations`, `heartbeat()`, shifts that can cross midnight | Yes |
 | `0057_dispatch` | `job_offers`, `accept_offer()`, `decline_offer()`, `drop_job()`, `arrive_at_job()`, `dispatch_tick()` | Yes |
 | `0058_job_payments` | `job_charges`: the hold, the difference, and giving holds back | Yes |
-| `0059_dispatch_metrics` | Views and alert checks | Phase 4 |
+| `0059_driver_trips` | `my_trips()`, `can_take_offers()`, `no_bags_at_door()` | Yes |
+| `0060_dispatch_metrics` | Views and alert checks | Phase 4 |
 
 **Jobs follow the bags.** The first design had jobs write the order's stage. The order's stage already comes from bag scans and stops, so a second writer could disagree with it. Jobs follow that evidence instead, and every step is written to `job_events`.
 

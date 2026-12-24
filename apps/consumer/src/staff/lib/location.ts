@@ -34,6 +34,21 @@ export async function beat(at: { lat: number; lng: number }): Promise<boolean | 
   return heartbeat(at);
 }
 
+/** Sends where they are this second. "I'm here" is checked against it, and the last beat can be 12 seconds old. */
+export async function beatNow(): Promise<void> {
+  try {
+    const fix = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+      new Promise<null>((resolve) => { setTimeout(() => resolve(null), 4000); }),
+    ]);
+    if (!fix) return;
+    lastBeat = Date.now();
+    await heartbeat({ lat: fix.coords.latitude, lng: fix.coords.longitude });
+  } catch {
+    // The server still has the last one.
+  }
+}
+
 function subscribeWithTimeout(channel: ReturnType<typeof supabase.channel>): Promise<boolean> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(false), 4000);

@@ -14,7 +14,7 @@ const mi = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)} mi`;
 export const offerTitle = (o: Pick<OpenOffer, "leg" | "bags" | "city">) =>
   `${o.leg === "pickup" ? "Pick up" : "Return"} ${bagWord(o.bags)}${o.city ? ` in ${o.city}` : ""}`;
 export const offerSpoken = (o: OpenOffer) =>
-  `New trip. ${formatUsd(o.payCents)}. About ${Math.round(o.minutes)} minutes. ${offerTitle(o)}. ${Math.round(o.seconds)} seconds to answer.`;
+  `New trip. ${formatUsd(o.payCents)}. ${o.onRoute ? "Adds about" : "About"} ${Math.round(o.minutes)} minutes${o.onRoute ? " to your route" : ""}. ${offerTitle(o)}. ${Math.round(o.seconds)} seconds to answer.`;
 
 /** Seconds left, once a second. */
 function useCountdown(endsAt: number | undefined, onEnd: () => void) {
@@ -82,19 +82,19 @@ function OfferBody({ offer, onAccept }: { offer: OpenOffer; onAccept: () => void
           </View>
           <View className="flex-1 justify-center py-6">
             <Text variant="metric" className="text-center" style={large ? undefined : { fontSize: 64, lineHeight: 72 }} testID="offer-pay">{formatUsd(offer.payCents)}</Text>
-            <Text variant="body" className="text-center mt-1 text-ink-2">About {Math.round(offer.minutes)} min · {mi(offer.miles)}</Text>
+            <Text variant="body" className="text-center mt-1 text-ink-2">{offer.onRoute ? "Adds about" : "About"} {Math.round(offer.minutes)} min · {mi(offer.miles)}{offer.onRoute ? " to your route" : ""}</Text>
           </View>
           <View>
             <Fact icon="navigate" title={`${mi(offer.awayMiles)} from you`} detail="Straight-line distance to the first stop" />
             <Fact icon={offer.leg === "pickup" ? "basket" : "home"} title={offerTitle(offer)} detail={offer.leg === "pickup" ? "Then to WashHQ. You get the address when you accept." : "From WashHQ. You get the address when you accept."} />
             {offer.leaveAtDoor ? <Fact icon="moon" title={offer.leg === "pickup" ? "Bags are outside" : "Leave at the door"} detail="No need to knock" /> : null}
+            <Text variant="footnote" className="text-center mt-3">Saying no never counts against you.</Text>
           </View>
         </ScrollView>
         <View className="px-5 pt-2" style={{ paddingBottom: bottom }}>
           {error ? <Text variant="body" className="text-danger mb-3 text-center" accessibilityRole="alert" testID="offer-error">{error}</Text> : null}
           <Button title="Accept" size="lg" testID="offer-accept" loading={busy === "accept"} disabled={busy === "decline"} onPress={onAccept} />
           <Button title="No thanks" variant="ghost" className="mt-1" testID="offer-decline" disabled={busy !== null} onPress={() => void decline()} />
-          <Text variant="footnote" className="text-center mt-1">Saying no never counts against you.</Text>
         </View>
       </SafeAreaView>
     </View>

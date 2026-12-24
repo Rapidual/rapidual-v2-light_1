@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
+import { SUPPORT_PHONE } from "@rapidual/shared";
 import { Button, Card, ConfirmSheet, Text } from "@rapidual/ui";
 import { arriveAt, dropTrip, noBags, type Trip } from "@/staff/data/offers";
 import { failure, success } from "@/staff/lib/haptics";
+import { beatNow } from "@/staff/lib/location";
 import { formatUsd } from "@/staff/lib/money";
 import { useOps } from "@/staff/store/manifest";
 import { useOffers } from "@/staff/store/offers";
@@ -39,7 +41,7 @@ export function TripPanel({ trip, onError }: { trip: Trip; onError: (message: st
     setBusy(false);
     if (failed) {
       failure();
-      setError(failed.hint === "support" ? "You arrived without a location match, so support has to close this one. Call (714) 321-1421." : failed.message);
+      setError(failed.hint === "support" ? `You arrived without a location match, so support has to close this one. Call ${SUPPORT_PHONE}.` : failed.message);
       return;
     }
     success();
@@ -84,6 +86,7 @@ export function ArriveButton({ trip, onError }: { trip: Trip; onError: (message:
   const [far, setFar] = useState(false);
   const go = async (reason: string | null) => {
     setBusy(true);
+    if (!reason) await beatNow();
     const failed = await arriveAt(trip.jobId, reason);
     if (!failed) await useOffers.getState().refresh();
     setBusy(false);

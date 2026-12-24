@@ -1,4 +1,5 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { SUPPORT_PHONE } from "@rapidual/shared";
 import { ThemeProvider } from "@rapidual/ui";
 import { readOffer, readTrips } from "@/staff/data/offers";
 import { OfferSheet, offerSpoken } from "@/staff/components/OfferSheet";
@@ -6,7 +7,7 @@ import { ArriveButton, clock, needsArrival, TripPanel } from "@/staff/components
 import { useOffers } from "@/staff/store/offers";
 import { beat, setHeartbeats } from "@/staff/lib/location";
 
-type Answer = { data: unknown; error: { message: string; hint?: string } | null };
+type Answer = { data: unknown; error: { message: string; hint?: string; code?: string } | null };
 const mockAnswers: Record<string, (args: unknown) => Answer | Promise<Answer>> = {};
 const mockCalls: [string, unknown][] = [];
 jest.mock("@/lib/supabase", () => ({
@@ -23,6 +24,10 @@ jest.mock("react-native-safe-area-context", () => {
 const ROW = { id: "o1", leg: "pickup", pay_cents: 1234, trip_minutes: "21.4", trip_miles: "5.4", away_miles: "1.4", bags: 2, city: "Newport Beach", leave_at_door: true, seconds_left: 18.2 };
 const TRIP = { job_id: "j1", leg: "pickup", state: "accepted", stop_id: "s1", pay_cents: 1234, handoff: "leave_at_door", wait_seconds_left: null, wait_fee_cents: 1000 };
 const trip = (over: object = {}) => readTrips([{ ...TRIP, ...over }])[0]!;
+jest.mock("expo-location", () => ({
+  ...jest.requireActual("expo-location"),
+  getCurrentPositionAsync: jest.fn().mockResolvedValue({ coords: { latitude: 33.621, longitude: -117.879 } }),
+}));
 const names = () => mockCalls.map(([n]) => n);
 const show = (ui: React.ReactElement) => render(<ThemeProvider scheme="dark">{ui}</ThemeProvider>);
 
@@ -100,6 +105,20 @@ describe("the offer screen", () => {
     expect(view.getByTestId("offer-pay")).toBeTruthy();
   });
 
+  it("never shows a driver the database's own words", async () => {
+    mockAnswers.accept_offer = () => ({ data: null, error: { message: 'duplicate key value violates unique constraint "x"', code: "23505" } });
+    await useOffers.getState().check(true);
+    await useOffers.getState().accept();
+    expect(useOffers.getState().error).toBe("That didn't go through. Tap Accept again.");
+  });
+
+  it("tells a driver on a route what the trip adds, not what it is", async () => {
+    mockAnswers.my_offer = () => ({ data: [{ ...ROW, on_route: true }], error: null });
+    await useOffers.getState().check(true);
+    const view = await show(<OfferSheet onAccept={jest.fn()} />);
+    expect(view.getByText("Adds about 21 min · 5.4 mi to your route")).toBeTruthy();
+  });
+
   it("says when it's gone, whether someone else took it or time ran out", async () => {
     mockAnswers.accept_offer = () => ({ data: { ok: false, reason: "gone" }, error: null });
     await useOffers.getState().check(true);
@@ -133,11 +152,13 @@ describe("at the door", () => {
   });
 
   it("lets a driver whose location is off carry on, with a note", async () => {
-    mockAnswers.arrive_at_job = (args) => ((args as { p_reason: string | null }).p_reason ? { data: "arrived", error: null } : { data: null, error: { message: "You don't look close enough yet", hint: "far" } });
+    mockAnswers.arrive_at_job = (args) => ((args as { p_reason: string | null }).p_reason ? { data: "arrived", error: null } : { data: null, error: { message: "You don't look close enough yet", hint: "far", code: "P0001" } });
     const view = await show(<ArriveButton trip={trip()} onError={jest.fn()} />);
     await fireEvent.press(view.getByTestId("trip-arrive"));
     await fireEvent.press(view.getByTestId("trip-far-yes"));
     expect(mockCalls.filter(([n]) => n === "arrive_at_job").map(([, a]) => (a as { p_reason: string | null }).p_reason)).toEqual([null, "location was off"]);
+    // Checked against where they are now, not the last time the phone reported in.
+    expect(names().slice(0, 2)).toEqual(["heartbeat", "arrive_at_job"]);
   });
 
   it("can't end a pickup before the wait is over", async () => {
@@ -156,11 +177,11 @@ describe("at the door", () => {
   });
 
   it("sends a driver to support when their arrival couldn't be checked", async () => {
-    mockAnswers.no_bags_at_door = () => ({ data: null, error: { message: "Call support to close this one", hint: "support" } });
+    mockAnswers.no_bags_at_door = () => ({ data: null, error: { message: "Call support to close this one", hint: "support", code: "P0001" } });
     const view = await show(<TripPanel trip={trip({ state: "arrived", wait_seconds_left: 0 })} onError={jest.fn()} />);
     await fireEvent.press(view.getByTestId("trip-no-bags"));
     await fireEvent.press(await view.findByTestId("trip-empty-sheet-yes"));
-    expect(view.getByTestId("trip-empty-sheet-error")).toHaveTextContent(/Call \(714\) 321-1421/);
+    expect(view.getByTestId("trip-empty-sheet-error")).toHaveTextContent(new RegExp(`Call ${SUPPORT_PHONE.replace(/[()]/g, "\\$&")}`));
     expect(mockReplace).not.toHaveBeenCalled();
   });
 

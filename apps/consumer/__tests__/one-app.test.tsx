@@ -5,6 +5,7 @@ const mockSegments = jest.fn((): string[] => ["(tabs)"]);
 const mockReplace = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ replace: mockReplace, push: jest.fn() }), useSegments: () => mockSegments() }));
 jest.mock("@/staff/components/DriverPresence", () => ({ DriverPresence: () => { const { Text } = jest.requireActual("react-native"); return <Text>sharing</Text>; } }));
+jest.mock("@/staff/components/OfferHost", () => ({ OfferHost: () => { const { Text } = jest.requireActual("react-native"); return <Text>offers</Text>; } }));
 jest.mock("@/staff/lib/location", () => ({ startBackgroundLocation: jest.fn(), stopBackgroundLocation: jest.fn() }));
 let mockProfile: { data: unknown; error: unknown } = { data: null, error: null };
 jest.mock("@/lib/supabase", () => ({
@@ -84,7 +85,7 @@ describe("switching modes", () => {
 describe("the driver's location", () => {
   it("is never touched for a customer", async () => {
     useShift.setState({ status: "online" });
-    expect((await render(<DriverPresenceHost />)).queryByText("sharing")).toBeNull();
+    expect((await render(<DriverPresenceHost />)).queryByText(/sharing|offers/)).toBeNull();
   });
 
   it("starts in Drive, and an online driver who is ordering keeps sharing", async () => {
@@ -95,6 +96,9 @@ describe("the driver's location", () => {
     expect((await render(<DriverPresenceHost />)).getByText("sharing")).toBeOnTheScreen();
     mockSegments.mockReturnValue(["(tabs)"]);
     useShift.setState({ status: "online" });
-    expect((await render(<DriverPresenceHost />)).getByText("sharing")).toBeOnTheScreen();
+    const ordering = await render(<DriverPresenceHost />);
+    expect(ordering.getByText("sharing")).toBeOnTheScreen();
+    // A trip offer reaches them there too.
+    expect(ordering.getByText("offers")).toBeOnTheScreen();
   });
 });
