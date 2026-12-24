@@ -1,28 +1,14 @@
 import type { Address, Route } from "@rapidual/shared";
-import { isInServiceArea } from "@rapidual/shared";
-import { matchRoutes, slotStatus } from "@rapidual/logistics-engine";
-import { currency, quoteLaundryCharge } from "@rapidual/utils";
-/** Next N calendar occurrences of a weekday (0 = Sunday), starting tomorrow. */
-function nextServiceDates(serviceDay: number, count = 4): Date[] {
-  const out: Date[] = [];
-  const cursor = new Date();
-  cursor.setHours(8, 0, 0, 0);
-  let guard = 0;
-  while (out.length < count && guard < 60) {
-    guard += 1;
-    cursor.setDate(cursor.getDate() + 1);
-    if (cursor.getDay() === serviceDay) out.push(new Date(cursor));
-  }
-  return out;
-}
+import { isInServiceArea, nextServiceDate, weekendReturnNote } from "@rapidual/shared";
+import { matchRoutes } from "@rapidual/logistics-engine";
+import { bagSubtotalCents, bagTierCents, currency } from "@rapidual/utils";
 
 export const MAX_BAGS = 40;
 
 export const PICKUP_WINDOWS = [
   { id: "am-8", label: "8–11 AM", startHour: 8, endHour: 11 },
   { id: "mid", label: "11 AM–2 PM", startHour: 11, endHour: 14 },
-  { id: "aft", label: "2–5 PM", startHour: 14, endHour: 17 },
-  { id: "eve", label: "5–8 PM", startHour: 17, endHour: 20 },
+  { id: "aft", label: "2–6 PM", startHour: 14, endHour: 18 },
 ] as const;
 
 export type WindowId = (typeof PICKUP_WINDOWS)[number]["id"];
@@ -43,12 +29,35 @@ export function dateFromISO(isoDate: string): Date {
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
 }
 
-/** Laundry comes back the day after pickup. There is no same-day add-on. */
-export function returnLabel(isoDate: string): string {
-  const pickup = dateFromISO(isoDate);
-  const back = new Date(pickup.getFullYear(), pickup.getMonth(), pickup.getDate() + 1);
-  const formatted = back.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-  return `Back ${formatted}`;
+/** What the server said about one pickup day's return. */
+export interface ReturnInfo {
+  serviceDate: string;
+  returnDate: string | null;
+  returnClosed: string | null;
+}
+
+/** The server's return date. The weekday rule covers a server that doesn't send one yet. */
+export function returnDateFor(info: ReturnInfo): string | null {
+  return info.returnDate ?? nextServiceDate(info.serviceDate);
+}
+
+/** Laundry comes back the next driving day. There is no same-day add-on. */
+export function returnLabel(info: ReturnInfo): string | null {
+  const back = returnDateFor(info);
+  return back ? `Back ${dayLabel(back)}` : null;
+}
+
+/** Why it isn't back the next day. A closed day is named. Null when it is back the next day. */
+export function returnNote(info: ReturnInfo): string | null {
+  const back = returnDateFor(info);
+  if (back && info.returnClosed) return `We're closed ${info.returnClosed}. This pickup comes back ${dayLabel(back)}.`;
+  return weekendReturnNote(info.serviceDate);
+}
+
+/** "Closed Christmas Day (Fri, Dec 25)." for closed days a customer would look for in the days on offer. */
+export function closedDatesLine(closed: readonly { date: string; name: string }[], lastOffered: string | null, today = pacificToday()): string | null {
+  const shown = closed.filter((c) => c.date >= today && lastOffered !== null && c.date <= lastOffered);
+  return shown.length > 0 ? `Closed ${shown.map((c) => `${c.name} (${dayLabel(c.date)})`).join(" and ")}.` : null;
 }
 
 export function dayLabel(isoDate: string): string {
@@ -68,26 +77,6 @@ export function scheduledISO(isoDate: string, startHour: number): string {
 export interface DayOption {
   isoDate: string;
   full: boolean;
-}
-
-export function serviceDays(serviceDay: number, committed: Record<string, number> | null, count = 4): DayOption[] {
-  return nextServiceDates(serviceDay, count).map((date) => {
-    const isoDate = localISODate(date);
-    const bags = committed?.[isoDate];
-    return { isoDate, full: bags == null ? false : slotStatus(bags).full };
-  });
-}
-
-/** Next open days when the address has no route day yet. No invented slot counts. */
-export function upcomingDays(count = 4): DayOption[] {
-  const out: DayOption[] = [];
-  const cursor = new Date();
-  cursor.setHours(12, 0, 0, 0);
-  while (out.length < count) {
-    cursor.setDate(cursor.getDate() + 1);
-    out.push({ isoDate: localISODate(cursor), full: false });
-  }
-  return out;
 }
 
 export function addressInArea(address: Address): boolean {
@@ -153,13 +142,11 @@ export interface PriceView {
 }
 
 export function priceView(bags: number): PriceView {
-  const quote = quoteLaundryCharge(bags);
   const highlight = Math.min(5, Math.max(1, bags));
   const tiers = [1, 2, 3, 4, 5].map((n) => {
-    const tier = quoteLaundryCharge(n);
-    return { bags: n, label: n === 5 ? "5+" : String(n), cents: tier.tierCents, current: n === highlight };
+    return { bags: n, label: n === 5 ? "5+" : String(n), cents: bagTierCents(n), current: n === highlight };
   });
-  return { bags: quote.bags, tierCents: quote.tierCents, amountCents: quote.amountCents, tiers };
+  return { bags, tierCents: bagTierCents(bags), amountCents: bagSubtotalCents(bags), tiers };
 }
 
 function ordinal(n: number): string {
@@ -175,11 +162,10 @@ function ordinal(n: number): string {
 
 export function nextBagLine(bags: number): string | null {
   if (bags < 1 || bags >= 5) return null;
-  const now = quoteLaundryCharge(bags);
-  const next = quoteLaundryCharge(bags + 1);
-  const delta = next.amountCents - now.amountCents;
+  const nextCents = bagSubtotalCents(bags + 1);
+  const delta = nextCents - bagSubtotalCents(bags);
   const sign = delta >= 0 ? "+" : "−";
-  return `Add a ${ordinal(bags + 1)} bag and every bag drops to ${money(next.tierCents)}. Your total would be ${money(next.amountCents)} (${sign}${money(Math.abs(delta))}).`;
+  return `Add a ${ordinal(bags + 1)} bag and every bag drops to ${money(bagTierCents(bags + 1))}. Your total would be ${money(nextCents)} (${sign}${money(Math.abs(delta))}).`;
 }
 
 export function windowStartLabel(id: WindowId): string {
@@ -187,6 +173,5 @@ export function windowStartLabel(id: WindowId): string {
     case "am-8": return "8 AM";
     case "mid": return "11 AM";
     case "aft": return "2 PM";
-    case "eve": return "5 PM";
   }
 }

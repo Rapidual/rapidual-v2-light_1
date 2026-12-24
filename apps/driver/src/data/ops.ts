@@ -2,15 +2,18 @@
  * Live dispatch reads. Returns offline when Supabase isn't configured or nobody
  * is signed in. A signed-in user only receives the stops RLS allows.
  */
-import type { BagCustody, LaundryPreferences, OrderStage, StopException, StopKind } from "@rapidual/shared";
+import type { BagCustody, LaundryPreferences, StopException, StopKind } from "@rapidual/shared";
 import type { BagRow, RouteStopStatus, StopRow } from "@rapidual/utils";
 import { env } from "@/lib/env";
 import { ocToday, addDays } from "@/lib/ocDate";
+import { onlineDriverIds } from "@/data/shifts";
 import { supabase } from "@/lib/supabase";
 
 export interface StaffProfile {
   id: string;
   name: string;
+  /** Has an open shift right now. */
+  online: boolean;
 }
 
 export interface LiveOps {
@@ -33,6 +36,7 @@ interface StopRecord {
   kind: StopKind;
   status: RouteStopStatus;
   assigned_driver_id: string | null;
+  accepted_at?: string | null;
   order_id: string | null;
   retail_order_id: string | null;
   customer_name: string;
@@ -48,13 +52,19 @@ interface StopRecord {
   proof_photo_path: string | null;
   exception: StopException | null;
   exception_note: string | null;
-  orders?: { preferences?: LaundryPreferences } | { preferences?: LaundryPreferences }[] | null;
 }
 
-function prefsOf(row: StopRecord): LaundryPreferences | undefined {
-  const embedded = row.orders;
-  const order = Array.isArray(embedded) ? embedded[0] : embedded;
-  return order?.preferences;
+/**
+ * Wash preferences by order id. Staff cannot read `orders`, because a row there
+ * carries payment columns, so this asks staff_orders() (0046) for the safe ones.
+ * A failure leaves the preferences off the stop. It must not hide the route.
+ */
+async function preferencesFor(orderIds: string[]): Promise<Map<string, LaundryPreferences>> {
+  if (orderIds.length === 0) return new Map();
+  const { data, error } = await supabase.rpc("staff_orders", { p_orders: orderIds });
+  if (error || !Array.isArray(data)) return new Map();
+  return new Map((data as { id: string; preferences: LaundryPreferences | null }[])
+    .flatMap((o) => (o.preferences ? [[o.id, o.preferences] as const] : [])));
 }
 
 /** The fake 0005 point stays in the row. Callers must not route to it. */
@@ -67,6 +77,8 @@ export function liveStopPoint(row: {
   return { lat: row.lat, lng: row.lng };
 }
 
+export const OFFLINE = "You're offline. This is your last saved view.";
+
 export function supabaseConfigured(): boolean {
   return Boolean(env.supabaseUrl && env.supabaseAnonKey);
 }
@@ -74,7 +86,9 @@ export function supabaseConfigured(): boolean {
 export async function loadLiveOps(): Promise<LiveLoad> {
   if (!supabaseConfigured()) return { mode: "offline" };
   try {
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    // Signed out and out of signal look the same here except for the error.
+    if (!user && userError && userError.name !== "AuthSessionMissingError") return { mode: "error", message: OFFLINE };
     if (!user) return { mode: "offline" };
 
     const { data: profile, error: profileError } = await supabase
@@ -92,10 +106,10 @@ export async function loadLiveOps(): Promise<LiveLoad> {
     const today = ocToday();
     const horizon = addDays(today, 7);
 
-    const [stopsRes, bagsRes, scansRes, driversRes] = await Promise.all([
+    const [stopsRes, bagsRes, scansRes, driversRes, online] = await Promise.all([
       supabase
         .from("stops")
-        .select("*, orders(preferences)")
+        .select("*")
         .gte("service_date", today)
         .lte("service_date", horizon)
         .order("seq"),
@@ -104,6 +118,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       roles.admin
         ? supabase.from("profiles").select("id, full_name").eq("is_driver", true)
         : Promise.resolve({ data: [], error: null }),
+      roles.admin ? onlineDriverIds() : Promise.resolve([]),
     ]);
 
     if (stopsRes.error) return { mode: "error", message: stopsRes.error.message };
@@ -116,13 +131,17 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       tags.set(scan.stop_id as string, list);
     }
 
-    const stops: StopRow[] = ((stopsRes.data ?? []) as StopRecord[]).map((row) => ({
+    const rows = (stopsRes.data ?? []) as StopRecord[];
+    const preferences = await preferencesFor([...new Set(rows.flatMap((row) => (row.order_id ? [row.order_id] : [])))]);
+
+    const stops: StopRow[] = rows.map((row) => ({
       id: row.id,
       serviceDate: String(row.service_date).slice(0, 10),
       seq: row.seq,
       kind: row.kind,
       status: row.status,
       assignedDriverId: row.assigned_driver_id,
+      acceptedAt: row.accepted_at ?? null,
       orderId: row.order_id,
       retailOrderId: row.retail_order_id,
       customerName: row.customer_name,
@@ -138,7 +157,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       exception: row.exception,
       exceptionNote: row.exception_note,
       scannedTags: tags.get(row.id) ?? [],
-      preferences: prefsOf(row),
+      preferences: row.order_id ? preferences.get(row.order_id) : undefined,
     }));
 
     const bags: BagRow[] = (bagsRes.data ?? []).map((row) => ({
@@ -153,6 +172,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       ? (driversRes.data ?? []).map((row) => ({
           id: row.id as string,
           name: (row.full_name as string | null) || "Driver",
+          online: online.includes(row.id as string),
         }))
       : [];
 
@@ -169,28 +189,44 @@ export async function loadLiveOps(): Promise<LiveLoad> {
   }
 }
 
-export async function submitBagCount(orderId: string, bagCount: number): Promise<{ ok: boolean; simulated: boolean; paymentNeeded: boolean; message: string }> {
+export type CountResult =
+  /** The count is saved and the charge went to Stripe. */
+  | { status: "charged"; message: string | null }
+  /** The count is saved. The card needs the customer. */
+  | { status: "payment_needed"; message: string }
+  /** The server did not confirm a save. The bags must not move on. */
+  | { status: "not_saved"; message: string };
+
+const NOT_SAVED = "The count was not saved.";
+/** No reply we can trust. The count may be saved and the card charged. Sending the same count again is safe. */
+const NOT_CONFIRMED = "We couldn't confirm the count or the charge. Check your connection, then send the same count again.";
+
+/** Records WashHQ's count, which charges the card. Only the server's own answer counts as saved. */
+export async function submitBagCount(orderId: string, bagCount: number): Promise<CountResult> {
   try {
-    const { data, error } = await supabase.functions.invoke("stripe-record-bag-count", {
-      body: { orderId, bagCount },
-    });
-    const body = (data ?? null) as { ok?: boolean; code?: string; message?: string; countSaved?: boolean } | null;
-    const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
-    const missing =
-      body?.code === "not_configured" ||
-      err?.name === "FunctionsFetchError" ||
-      err?.name === "FunctionsRelayError" ||
-      err?.context?.status === 404;
-    const paymentNeeded = body?.countSaved === true || body?.code === "payment_needed" || body?.code === "authentication_required";
-    if (missing) {
-      return { ok: true, simulated: true, paymentNeeded: false, message: "Count saved. Stripe is not configured, so the card was not charged." };
+    const { data, error } = await supabase.functions.invoke("stripe-record-bag-count", { body: { orderId, bagCount } });
+    let body = (data ?? null) as { ok?: boolean; code?: string; message?: string; countSaved?: boolean } | null;
+    const failed = error as { name?: string; message?: string; context?: unknown } | null;
+    // On a 4xx or 5xx the reply is on the error, not in data.
+    if (!body && failed?.context instanceof Response) {
+      body = await (failed.context.json() as Promise<typeof body>).catch(() => null);
     }
-    if (err || body?.ok === false) {
-      return { ok: false, simulated: false, paymentNeeded, message: body?.message ?? err?.message ?? "Could not record the count" };
+    if (body?.countSaved === true || body?.code === "payment_needed" || body?.code === "authentication_required") {
+      return { status: "payment_needed", message: body.message ?? "Counted. The card needs the customer. Keep washing." };
     }
-    return { ok: true, simulated: false, paymentNeeded: false, message: body?.message ?? "Charge submitted. The order is marked paid when the webhook verifies it." };
+    if (failed || body?.ok !== true) {
+      // The server checks this before it touches the order, so it is the one refusal that means no charge.
+      if (body?.code === "not_configured") {
+        return { status: "not_saved", message: `${NOT_SAVED} Payments aren't set up, so nothing was charged.` };
+      }
+      const status = failed?.context instanceof Response ? failed.context.status : 200;
+      if (body?.ok !== false || status >= 500) return { status: "not_saved", message: NOT_CONFIRMED };
+      // A refusal can mean an earlier count was already charged, so its own words are all we say.
+      return { status: "not_saved", message: `${NOT_SAVED} ${body.message ?? "Try again."}` };
+    }
+    return { status: "charged", message: body.message ?? null };
   } catch {
-    return { ok: true, simulated: true, paymentNeeded: false, message: "Count saved on this device. Stripe is not configured, so the card was not charged." };
+    return { status: "not_saved", message: NOT_CONFIRMED };
   }
 }
 
@@ -198,9 +234,4 @@ export function dbError(error: { message?: string; code?: string } | null, ignor
   if (!error) return null;
   if (ignoreUnique && error.code === "23505") return null;
   return error.message ?? "Could not save that change";
-}
-
-export async function orderStage(orderId: string): Promise<OrderStage | null> {
-  const { data } = await supabase.from("orders").select("stage").eq("id", orderId).maybeSingle();
-  return (data?.stage as OrderStage | undefined) ?? null;
 }

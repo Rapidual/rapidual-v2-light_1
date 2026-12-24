@@ -3,7 +3,7 @@
  * No Stripe SDK and no I/O, so a retry plan can be tested without a card.
  */
 import { countedBagsPush, laundryReturnLabel, paymentNeededPush } from "@rapidual/shared";
-import { laundryChargeIdempotencyKey } from "./billing.ts";
+import { laundryChargeIdempotencyKey } from "./idempotency.ts";
 import {
   createIntentForClaim,
   isLaundryAuthenticationFailure,
@@ -209,7 +209,7 @@ export function tipFailureCopy(code: TipClientCode): { title: string; message: s
     case "network":
       return {
         title: "Connection problem",
-        message: "We couldn't reach payments. The tip was not charged. You can try again.",
+        message: "We couldn't confirm your tip. Check this order's receipt before you try again.",
       };
     case "no_card":
       return { title: "No saved card", message: "This order has no saved card. The tip was not charged." };

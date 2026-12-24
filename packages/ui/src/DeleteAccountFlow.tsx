@@ -8,7 +8,11 @@ import {
   activeDeletionBody,
 } from "../../utils/src/accountDeletion";
 
-const PAYMENT_OPEN_MESSAGE = "A payment is still processing. Try again in a few minutes.";
+/** Reasons nothing was deleted that the customer can act on. */
+const NOTICE: Record<string, string> = {
+  payment_open: "A payment is still processing. Try again in a few minutes.",
+  apple_canceled: "Nothing was deleted. Confirm with Apple to delete your account.",
+};
 import { Text } from "./Text";
 
 export interface ActiveDeletion {
@@ -118,6 +122,7 @@ export function DeleteAccountFlow({
   onBackToAccount,
   onDone,
   onContactSupport,
+  supportPhone,
   onPhase,
 }: {
   appearance: Appearance;
@@ -128,13 +133,15 @@ export function DeleteAccountFlow({
   onBackToAccount: () => void;
   onDone: () => void;
   onContactSupport: () => void;
+  /** Shown on the button, so a device that can't call still has the number. */
+  supportPhone: string;
   onPhase?: (phase: DeletePhase) => void;
 }) {
   const ink = PALETTE[appearance];
   const [phase, setPhase] = useState<DeletePhase>("ready");
   const [active, setActive] = useState<ActiveDeletion | null>(null);
   const [partial, setPartial] = useState(false);
-  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [phrase, setPhrase] = useState("");
 
@@ -187,13 +194,14 @@ export function DeleteAccountFlow({
       go("active");
       return;
     }
-    if (result.code === "payment_open") {
-      setPaymentOpen(true);
+    const why = result.code ? NOTICE[result.code] : undefined;
+    if (why) {
+      setNotice(why);
       setPartial(false);
       go("error");
       return;
     }
-    setPaymentOpen(false);
+    setNotice(null);
     setPartial(result.nothingDeleted === false);
     go("error");
   };
@@ -212,12 +220,12 @@ export function DeleteAccountFlow({
           <View
             testID="delete-account-error"
             accessibilityRole="alert"
-            accessibilityLabel={`${DELETE_ERROR_TITLE}. ${paymentOpen ? PAYMENT_OPEN_MESSAGE : partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY}`}
+            accessibilityLabel={`${DELETE_ERROR_TITLE}. ${notice ?? (partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY)}`}
             style={{ marginTop: 16, backgroundColor: ink.banner, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.danger }}
           >
             <Text style={{ color: ink.errorText, fontWeight: "700", fontSize: 16 }}>{DELETE_ERROR_TITLE}</Text>
             <Text style={{ color: ink.text, marginTop: 6 }}>
-              {paymentOpen ? PAYMENT_OPEN_MESSAGE : partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY}
+              {notice ?? (partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY)}
             </Text>
           </View>
         ) : null}
@@ -376,12 +384,12 @@ export function DeleteAccountFlow({
               accessibilityLabel="Try again"
             />
             <FooterButton
-              title="Contact support"
+              title={`Call support ${supportPhone}`}
               background={ink.navy}
               color={ink.onNavy}
               onPress={onContactSupport}
               testID="delete-account-contact-support"
-              accessibilityLabel="Contact support"
+              accessibilityLabel={`Call support, ${supportPhone}`}
             />
           </>
         ) : null}

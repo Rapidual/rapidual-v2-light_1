@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text } from "@rapidual/ui";
 import { useEarningsReport } from "@/data/useEarningsReport";
-import { BasePayRow, EarningsHeader, EarningsSkeleton, EarningsTabBar, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, tipsPerStopLabel } from "@/components/earnings/Chrome";
+import { BasePayRow, EarningsHeader, EarningsSkeleton, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, tipsPerStopLabel } from "@/components/earnings/Chrome";
 import { heroAccessibilityLabel, routeDayAccessibilityLabel } from "@/lib/earnings";
 import { formatUsd } from "@/lib/money";
 import { formatWeekdayDate, formatWeekSpan, weekEndOn } from "@/lib/earningsWeek";
@@ -73,7 +73,6 @@ export default function PastWeekDetail() {
           ListEmptyComponent={<EmptyEarnings title="No route days" body="This week has no completed stops or charged tips." />}
         />
       )}
-      <EarningsTabBar current="earnings" />
     </SafeAreaView>
   );
 }

@@ -1,10 +1,18 @@
 import { useNavigation, useRouter } from "expo-router";
 import { useEffect } from "react";
-import { Linking } from "react-native";
+import { SUPPORT_PHONE } from "@rapidual/shared";
 import { DeleteAccountFlow } from "@rapidual/ui";
+import { callSupport } from "@/components/SupportCall";
 import { deleteAccount } from "@/data/repo";
+import { confirmAppleForDeletion } from "@/lib/auth";
 import { loadActiveDeletion } from "@/lib/deletionPreview";
 import { clearLocalAccountData } from "@/lib/wipeAccount";
+
+async function submit() {
+  const apple = await confirmAppleForDeletion();
+  if (apple.status === "canceled") return { ok: false, code: "apple_canceled", nothingDeleted: true };
+  return deleteAccount(apple.status === "confirmed" ? apple.code : undefined);
+}
 
 export default function DeleteAccount() {
   const router = useRouter();
@@ -22,7 +30,7 @@ export default function DeleteAccount() {
     <DeleteAccountFlow
       appearance="dark"
       loadActive={loadActiveDeletion}
-      submit={deleteAccount}
+      submit={submit}
       clearLocal={clearLocalAccountData}
       onPhase={(phase) => {
         (globalThis as { __deleteAccountLoading?: boolean }).__deleteAccountLoading = phase === "loading";
@@ -31,7 +39,8 @@ export default function DeleteAccount() {
       onTrack={(orderId) => router.push({ pathname: "/track", params: { id: orderId } })}
       onBackToAccount={() => router.back()}
       onDone={() => router.replace("/(auth)/welcome")}
-      onContactSupport={() => void Linking.openURL("mailto:support@rapidual.com")}
+      onContactSupport={callSupport}
+      supportPhone={SUPPORT_PHONE}
     />
   );
 }

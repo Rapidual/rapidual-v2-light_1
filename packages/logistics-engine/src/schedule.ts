@@ -65,13 +65,18 @@ export interface ScheduleAssessment {
   violations: RouteViolation[];
 }
 
-/** Haversine travel, then wait if early. Unroutable stops add service only, never miles. */
+/**
+ * Haversine travel, then wait if early. Unroutable stops, and ids in
+ * `holdIds`, add service only, never miles. An empty `holdIds` matches
+ * the previous clock.
+ */
 export function assessSchedule(
   order: SequenceStop[],
   start: LatLng | null,
   departAt: number,
   serviceMinutes: number,
   speedMph: number,
+  holdIds?: ReadonlySet<string>,
 ): ScheduleAssessment {
   let pos = start;
   let time = departAt;
@@ -79,7 +84,7 @@ export function assessSchedule(
   let totalLateness = 0;
   const violations: RouteViolation[] = [];
   for (const stop of order) {
-    const routable = isRoutableCoordinate(stop.lat, stop.lng, stop.coordSource);
+    const routable = !holdIds?.has(stop.id) && isRoutableCoordinate(stop.lat, stop.lng, stop.coordSource);
     const travel = pos && routable ? travelMinutes(pos, { lat: stop.lat as number, lng: stop.lng as number }, speedMph) : 0;
     const arrival = time + travel;
     const open = parseClock(stop.windowStart);

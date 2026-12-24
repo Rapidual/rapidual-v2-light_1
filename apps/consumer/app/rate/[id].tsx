@@ -5,7 +5,7 @@ import { Screen, Text, Card, Button } from "@rapidual/ui";
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
-import { useLoyalty } from "@/store/loyalty";
+import { useActivity } from "@/store/activity";
 import { submitRating } from "@/data/repo";
 import { presentTipPayment } from "@/lib/payments";
 
@@ -24,7 +24,7 @@ function Stars({ value, onChange, testID }: { value: number; onChange: (n: numbe
 export default function RateOrder() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const earn = useLoyalty((s) => s.earn);
+  const markRated = useActivity((s) => s.markRated);
   const [driver, setDriver] = useState(0);
   const [experience, setExperience] = useState(0);
   const [comments, setComments] = useState("");
@@ -71,7 +71,7 @@ export default function RateOrder() {
           : "The rating did not save. Try again.");
         return;
       }
-      earn(50, "review");
+      markRated(String(id));
       setDone(true);
       setTimeout(() => router.back(), 1100);
     } finally {
@@ -88,7 +88,6 @@ export default function RateOrder() {
             <Ionicons name="checkmark-circle" size={56} color={colors.success} />
           </View>
           <Text variant="title" className="mt-4">Thanks for the rating!</Text>
-          <Text variant="label" className="mt-1">You earned 50 Rapid Points</Text>
         </View>
       </Screen>
     );

@@ -30,6 +30,7 @@ describe("private route channel call sites", () => {
       "apps/driver/src/lib/location.ts",
       "apps/consumer/src/hooks/useTrackedOrder.ts",
       "apps/consumer/src/hooks/useBagTags.ts",
+      "apps/consumer/src/lib/orderChannel.ts",
     ];
     for (const file of files) {
       const source = readFileSync(path.join(root, file), "utf8");

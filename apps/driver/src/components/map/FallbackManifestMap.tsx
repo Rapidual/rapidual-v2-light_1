@@ -2,7 +2,7 @@ import { View } from "react-native";
 import Svg, { Rect, Line, Path, Circle, G } from "react-native-svg";
 import { Badge, Text } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
-import { hasCoords, makeProjector, stopColor } from "./projection";
+import { hasCoords, makeProjector, mapFramePoints, stopColor, usableFix } from "./projection";
 import type { ManifestMapProps } from "./types";
 
 const W = 360;
@@ -10,10 +10,11 @@ const W = 360;
 export function FallbackManifestMap({ stops, driver, height = 220 }: ManifestMapProps) {
   const located = stops.filter(hasCoords);
   const unlocated = stops.filter((s) => !hasCoords(s));
+  const driverPin = usableFix(driver) ? driver : null;
   const H = height;
-  const project = makeProjector([...located, driver], W, H);
+  const project = makeProjector(mapFramePoints(stops, driver), W, H);
   const d = located.map((s, i) => `${i === 0 ? "M" : "L"}${project(s).x},${project(s).y}`).join(" ");
-  const dr = project(driver);
+  const dr = driverPin ? project(driverPin) : null;
   const activeIdx = located.findIndex((s) => s.status === "active");
 
   return (
@@ -38,7 +39,7 @@ export function FallbackManifestMap({ stops, driver, height = 220 }: ManifestMap
           );
         })}
         {dr ? (
-          <G>
+          <G testID="driver-pin">
             <Circle cx={dr.x} cy={dr.y} r={9} fill={colors.navy900} stroke={colors.orange} strokeWidth={2} />
           </G>
         ) : null}

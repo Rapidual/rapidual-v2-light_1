@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Linking } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
+import { SUPPORT_PHONE, SUPPORT_TEL_URL } from "@rapidual/shared";
 import { DeleteAccountFlow } from "@rapidual/ui";
 import { clearLocalAccountData } from "@/lib/wipeAccount";
 import { deleteAccount, loadActiveDeletion } from "@/lib/deletionPreview";
@@ -30,7 +31,8 @@ export default function DeleteAccount() {
       onTrack={(orderId) => router.push({ pathname: "/(app)/track", params: { id: orderId } })}
       onBackToAccount={() => router.back()}
       onDone={() => router.replace("/(auth)/login")}
-      onContactSupport={() => void Linking.openURL("mailto:support@rapidual.com")}
+      onContactSupport={() => { Linking.openURL(SUPPORT_TEL_URL).catch(() => undefined); }}
+      supportPhone={SUPPORT_PHONE}
     />
   );
 }

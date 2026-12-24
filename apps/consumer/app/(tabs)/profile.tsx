@@ -1,19 +1,19 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
+import { SUPPORT_PHONE } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
 import { useRouter, type Href } from "expo-router";
 import { useSession } from "@/store/session";
 import { useLoyalty } from "@/store/loyalty";
 import { useImpact } from "@/store/impact";
 import { signOut } from "@/lib/auth";
+import { callSupport } from "@/components/SupportCall";
 import { useAddressDraft } from "@/store/addressDraft";
 
 const ROWS: { icon: keyof typeof Ionicons.glyphMap; label: string; href?: Href }[] = [
-  { icon: "star", label: "Rapid Points & Rewards", href: "/rewards" },
-  { icon: "gift", label: "Refer friends & earn", href: "/refer" },
-  { icon: "chatbubbles", label: "Chat support", href: "/chat" },
-  { icon: "repeat", label: "Standing pickup", href: "/recurring" },
+  { icon: "star", label: "Rapid Points", href: "/rewards" },
+  { icon: "repeat", label: "Usual pickup day", href: "/recurring" },
   { icon: "time", label: "Order history", href: "/(tabs)/activity" },
   { icon: "card", label: "Payment methods", href: "/payment-methods" },
   { icon: "notifications", label: "Notifications", href: "/notifications" },
@@ -48,10 +48,12 @@ export default function Profile() {
           <Text variant="heading">{name}</Text>
           <Text variant="caption" className="mt-0.5">{user?.email}</Text>
         </View>
-        <View className="items-end">
-          <Text variant="heading" className="text-primary">{points.toLocaleString()}</Text>
-          <Text variant="caption">points</Text>
-        </View>
+        {points === null ? null : (
+          <View className="items-end">
+            <Text variant="heading" className="text-primary">{points.toLocaleString()}</Text>
+            <Text variant="caption">points</Text>
+          </View>
+        )}
       </Card>
 
       <Pressable onPress={() => router.push("/impact")} accessibilityRole="button" accessibilityLabel="Your impact" testID="account-impact" className="active:opacity-80">
@@ -87,6 +89,18 @@ export default function Profile() {
             <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
           </Pressable>
         ))}
+        <Pressable
+          testID="account-support"
+          accessibilityRole="link"
+          accessibilityLabel={`Call support, ${SUPPORT_PHONE}`}
+          onPress={callSupport}
+          style={{ minHeight: 44 }}
+          className="flex-row items-center px-4 py-4 border-t border-navy-600/60 active:bg-navy-600/40"
+        >
+          <Ionicons name="call" size={20} color={colors.inkMuted} />
+          <Text variant="body" className="flex-1 ml-3">Call support</Text>
+          <Text variant="body" className="text-primary">{SUPPORT_PHONE}</Text>
+        </Pressable>
       </View>
 
       <Button title="Sign out" variant="secondary" className="mt-6" onPress={() => signOut()} />

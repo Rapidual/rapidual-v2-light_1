@@ -1,4 +1,5 @@
 import type { StopKind } from "@rapidual/shared";
+import type { ServiceAreaBBox } from "./serviceArea";
 
 export interface LatLng {
   lat: number;
@@ -64,6 +65,12 @@ export interface OptimizeInput {
   origin?: LatLng | null;
   /** Minutes from midnight the van is free to leave. Omitted: earliest booked window, else 0. */
   departAtMinutes?: number;
+  /**
+   * Inclusive service-area envelope. A routable stop outside it is left out
+   * of the sequence. A depot or GPS start outside it is not used.
+   * Omitted: Orange County, California.
+   */
+  serviceArea?: ServiceAreaBBox;
 }
 
 export interface LegLoad {
@@ -82,29 +89,69 @@ export type RouteViolationCode =
   | "negative_load"
   | "over_capacity"
   | "depot"
-  | "window";
+  | "window"
+  | "outside_service_area";
 
 export type LoadDimension = "bags" | "parcels" | "units";
+
+export type ViolationSeverity = "error" | "warning";
 
 export interface RouteViolation {
   code: RouteViolationCode;
   message: string;
+  /**
+   * Omitted means error, so existing violation objects stay unchanged.
+   * `outside_service_area`, and a window that closes on an excluded stop,
+   * are warnings. `feasible` ignores warnings. The UI chooses its text
+   * from `code`, not from `feasible`.
+   */
+  severity?: ViolationSeverity;
   stopId?: string;
+  /** Every leg of a retail order reported together. */
+  stopIds?: string[];
+  /** Set on a per-stop outside_service_area. The point that fell outside the envelope. */
+  lat?: number;
+  lng?: number;
   retailOrderId?: string;
   /** Signed load at this point. Negative values are kept, not clamped to zero. */
   load?: number;
   capacity?: number;
   dimension?: LoadDimension;
-  /** Minutes after window end. Present on window violations. */
+  /** Minutes after window end. Present on window violations for sequenced stops. */
   latenessMinutes?: number;
+}
+
+/**
+ * A free stop left out of the sequence. The arrival is null on purpose:
+ * the stop is not visited, and no ETA is guessed.
+ */
+export interface ExcludedStop {
+  id: string;
+  reason: "outside_service_area";
+  windowStart: string | null;
+  windowEnd: string | null;
+  /** The route's assumed minutes at a stop. Not an arrival. */
+  serviceMinutes: number;
+  eta: null;
 }
 
 export interface OptimizedRoute {
   sequence: SequenceStop[];
   /** Closed-tour ends, or null when the caller did not supply a usable depot. */
   depot: DepotEnds | null;
-  distanceMiles: number;
-  durationMinutes: number;
+  /**
+   * Closed-tour miles, rounded to 2 decimals, when the depot is used.
+   * Open-path miles when the caller supplied no depot.
+   * Null when a supplied depot was dropped (invalid or outside the service
+   * area). The depot legs are unmeasured: the total is null, not the shorter
+   * distance between stops. See `depotLegsUnmeasured`.
+   */
+  distanceMiles: number | null;
+  /**
+   * Travel plus service plus waiting. Null when `distanceMiles` is null,
+   * because the travel term includes the unmeasured depot legs.
+   */
+  durationMinutes: number | null;
   initialLoad: number;
   peakLoad: number;
   /** Combined unit cap, or null when the caller did not set one. */
@@ -117,12 +164,27 @@ export interface OptimizedRoute {
   utilization: number;
   /** Fraction of legs the van travels with a positive load. */
   loadedLegRatio: number;
-  /** False when any route invariant fails, including a negative or over-capacity load. */
+  /**
+   * True when no violation has error severity. Omitted severity is an error.
+   * Warnings (an excluded stop, an outside-area point) leave this true.
+   */
   feasible: boolean;
   violations: RouteViolation[];
   laundryLegs: number;
   parcelLegs: number;
   loadProfile: LegLoad[];
+  /**
+   * Free stops left out of the sequence. Omitted when none were excluded,
+   * so an in-area route with a valid depot keeps the previous shape.
+   */
+  excluded?: ExcludedStop[];
+  /**
+   * True when the caller supplied a depot that was dropped, so the legs
+   * to and from the depot were not measured. Omitted when the depot is
+   * used, and when the caller did not supply one (that tour is an open
+   * path on purpose).
+   */
+  depotLegsUnmeasured?: true;
 }
 
 export interface ValidateRouteOptions {

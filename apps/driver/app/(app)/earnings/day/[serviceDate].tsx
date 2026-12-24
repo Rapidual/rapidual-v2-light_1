@@ -4,7 +4,7 @@ import { FlashList } from "@shopify/flash-list";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text } from "@rapidual/ui";
 import { useEarningsReport } from "@/data/useEarningsReport";
-import { EarningsHeader, EarningsSkeleton, EarningsTabBar, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, PendingStrip, StopRow, TipRow } from "@/components/earnings/Chrome";
+import { EarningsHeader, EarningsSkeleton, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, PendingStrip, StopRow, TipRow } from "@/components/earnings/Chrome";
 import { heroAccessibilityLabel, tipsInReport } from "@/lib/earnings";
 import { formatWeekdayDate } from "@/lib/earningsWeek";
 import { ocToday } from "@/lib/ocDate";
@@ -64,7 +64,6 @@ export default function RouteDayDetail() {
           ListEmptyComponent={<EmptyEarnings title="No stops" body="Nothing was assigned on this route day." />}
         />
       )}
-      <EarningsTabBar current="earnings" />
     </SafeAreaView>
   );
 }

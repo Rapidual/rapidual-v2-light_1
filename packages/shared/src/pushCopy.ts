@@ -5,6 +5,8 @@
  * charge.failed is already allowed through quiet hours.
  */
 
+import { nextServiceDate } from "./serviceWeek.ts";
+
 export const PUSH_TITLE_MAX = 32;
 export const PUSH_BODY_MAX = 90;
 
@@ -304,28 +306,18 @@ export function cardBullets(brand: string, last4: string): string | null {
   return `${label} ••${last4}`;
 }
 
-/** The day after pickup, in Pacific time. `Tue, Jun 2`. */
+/** The next driving day after pickup, in Pacific time. `Tue, Jun 2`. A Friday pickup is back Monday. */
 export function laundryReturnLabel(scheduledForIso: string): string {
   const pickup = new Date(scheduledForIso);
   if (Number.isNaN(pickup.getTime())) return "";
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(pickup);
-  const num = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
-  const year = num("year");
-  const month = num("month");
-  const day = num("day");
-  if (!year || !month || !day) return "";
-  const back = new Date(Date.UTC(year, month - 1, day + 1, 20));
+  const back = nextServiceDate(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(pickup));
+  if (!back) return "";
   return new Intl.DateTimeFormat("en-US", {
     timeZone: "UTC",
     weekday: "short",
     month: "short",
     day: "numeric",
-  }).format(back);
+  }).format(new Date(`${back}T12:00:00Z`));
 }
 
 /**

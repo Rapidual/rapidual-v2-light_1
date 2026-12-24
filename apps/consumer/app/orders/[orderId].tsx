@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
-import { resolveOrderDestination, type OrderDestination } from "@/lib/orders";
+import { laundryTrackPath, resolveOrderDestination, type OrderDestination } from "@/lib/orders";
 
 const RETAIL_LABEL: Record<string, string> = {
   pending_payment: "Payment pending",
@@ -32,7 +32,7 @@ export default function OrderLink() {
     void resolveOrderDestination(id).then((found: OrderDestination) => {
       if (cancelled) return;
       if (found.kind === "laundry") {
-        router.replace(`/track?id=${id}`);
+        router.replace(laundryTrackPath(id));
         return;
       }
       if (found.kind === "retail") setState({ phase: "retail", status: found.status });
@@ -60,7 +60,7 @@ export default function OrderLink() {
       </View>
 
       {state.phase === "loading" ? (
-        <Card testID="order-loading">
+        <Card testID="order-loading" accessibilityLabel="Opening your order">
           <Text variant="heading">Opening your order…</Text>
         </Card>
       ) : null}
@@ -75,7 +75,7 @@ export default function OrderLink() {
       ) : null}
 
       {state.phase === "missing" ? (
-        <Card testID="order-empty">
+        <Card testID="order-empty" accessibilityRole="text" accessibilityLabel="This order isn't on your account.">
           <Text variant="heading">This order isn't on your account.</Text>
           <Text variant="caption" className="mt-2">
             It may have been canceled, or it belongs to a different sign-in.
@@ -84,7 +84,7 @@ export default function OrderLink() {
       ) : null}
 
       {state.phase === "error" ? (
-        <Card testID="order-error">
+        <Card testID="order-error" accessibilityRole="alert" accessibilityLabel={state.message}>
           <Text variant="heading">{state.message}</Text>
           <Button
             title="Try again"
@@ -94,7 +94,7 @@ export default function OrderLink() {
             onPress={() => {
               setState({ phase: "loading" });
               void resolveOrderDestination(id).then((found) => {
-                if (found.kind === "laundry") router.replace(`/track?id=${id}`);
+                if (found.kind === "laundry") router.replace(laundryTrackPath(id));
                 else if (found.kind === "retail") setState({ phase: "retail", status: found.status });
                 else if (found.kind === "error") setState({ phase: "error", message: found.message });
                 else setState({ phase: "missing" });

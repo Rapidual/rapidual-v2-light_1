@@ -5,14 +5,15 @@ import { planFullDay } from "@/lib/optimize";
 /**
  * SYNTHETIC TEST DATA — not real customers, addresses, or depot.
  * The drop-off is listed first in the manifest. The store pickup has no pin.
+ * The drop sits inside Orange County, so the service-area check leaves it on the route.
  */
 
 function stop(over: Partial<ManifestStop> & Pick<ManifestStop, "id" | "kind" | "seq">): ManifestStop {
   return {
     customerName: over.id,
     address: `${over.id} Synthetic St`,
-    lat: 0.2,
-    lng: 0.2,
+    lat: 33.74,
+    lng: -117.85,
     status: "upcoming",
     ...over,
   };
@@ -31,8 +32,8 @@ const mockManifest: DriverManifest = {
       kind: "retail_dropoff",
       customerName: "Synthetic Drop",
       address: "1 Synthetic Drop St",
-      lat: 0.001,
-      lng: 0.001,
+      lat: 33.74,
+      lng: -117.85,
       orderId: "ord-synth",
       parcelCount: 1,
       status: "upcoming",
@@ -73,6 +74,7 @@ jest.mock("@/store/manifest", () => ({
 jest.mock("@/lib/location", () => ({
   useDriverPosition: () => null,
   setActiveRoutes: () => undefined,
+  setNextStop: () => undefined,
   startBackgroundLocation: async () => false,
   stopBackgroundLocation: async () => undefined,
 }));
@@ -82,7 +84,13 @@ jest.mock("@/components/map/ManifestMap", () => ({ ManifestMap: () => null }));
 jest.mock("@/lib/auth", () => ({ signOut: jest.fn() }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
-import Manifest from "../app/(app)/manifest";
+import ManifestScreen from "../app/(app)/(tabs)/manifest";
+import { DriverPresence } from "@/components/DriverPresence";
+import { useShift } from "@/store/shift";
+
+// The layout mounts DriverPresence beside every driver screen.
+const Manifest = () => <><DriverPresence /><ManifestScreen /></>;
+beforeEach(() => { useShift.setState({ status: "online", startedAt: "2099-01-01T17:00:00Z", busy: false, error: null }); });
 
 describe("manifest stop order", () => {
   it("lists stops in the optimizer sequence, pickup before the unpinned drop's pair", async () => {

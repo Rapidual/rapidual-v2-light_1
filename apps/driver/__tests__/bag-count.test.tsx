@@ -1,7 +1,7 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
 
 const ORDER = "22222222-2222-4222-8222-222222222222";
-const mockRecordCount = jest.fn(async () => null);
+const mockRecordCount = jest.fn(async () => ({ saved: true, message: null as string | null }));
 
 const mockOps = {
   world: {
@@ -30,8 +30,26 @@ import WashOrder from "../app/(app)/washhq/[orderId]";
 describe("bag count entry", () => {
   it("records the count typed into the field", async () => {
     const view = await render(<WashOrder />);
-    fireEvent.changeText(view.getByTestId("bag-count-input"), "2");
-    fireEvent.press(view.getByTestId("bag-count-submit"));
+    await fireEvent.changeText(view.getByTestId("bag-count-input"), "2");
+    await fireEvent(view.getByTestId("bag-count-submit"), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
     expect(mockRecordCount).toHaveBeenCalledWith(ORDER, 2);
+    await waitFor(() => expect(view.getByText("2 bags counted. The customer is being charged.")).toBeOnTheScreen());
+  });
+
+  it("says plainly when nothing was saved, and never that it charged", async () => {
+    mockRecordCount.mockResolvedValueOnce({ saved: false, message: "The count was not saved. This order has no saved payment method yet" });
+    const view = await render(<WashOrder />);
+    await fireEvent(view.getByTestId("bag-count-submit"), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    await waitFor(() => expect(view.getByText(/was not saved/)).toBeOnTheScreen());
+    expect(view.queryByText(/being charged/)).toBeNull();
+  });
+
+  it("won't charge for a count outside 1 to 40", async () => {
+    mockRecordCount.mockClear();
+    const view = await render(<WashOrder />);
+    await fireEvent.changeText(view.getByTestId("bag-count-input"), "41");
+    await fireEvent(view.getByTestId("bag-count-submit"), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    expect(mockRecordCount).not.toHaveBeenCalled();
+    expect(view.getByText("Enter 1 to 40 bags")).toBeOnTheScreen();
   });
 });

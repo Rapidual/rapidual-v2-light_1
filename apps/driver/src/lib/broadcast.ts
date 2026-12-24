@@ -7,7 +7,7 @@ import { supabase } from "./supabase";
 /**
  * Publishes the driver's live location on each route's private broadcast
  * channel. Only the assigned driver can send. Customers on that route subscribe
- * from the tracking screen.
+ * from the tracking screen. A null payload sends nothing.
  */
 export function useDriverBroadcast(routeIds: readonly string[], payload: DriverLocationPayload | null) {
   const key = routeIds.join("\n");
@@ -38,12 +38,8 @@ export function useDriverBroadcast(routeIds: readonly string[], payload: DriverL
             return;
           }
           subscribedRef.current.add(ch);
-          if (!payloadRef.current) return;
-          void ch.send({
-            type: "broadcast",
-            event: DRIVER_LOCATION_EVENT,
-            payload: payloadRef.current,
-          });
+          const latest = payloadRef.current;
+          if (latest) void ch.send({ type: "broadcast", event: DRIVER_LOCATION_EVENT, payload: latest });
         });
       }
       if (cancelled) {
@@ -62,10 +58,11 @@ export function useDriverBroadcast(routeIds: readonly string[], payload: DriverL
   }, [key]);
 
   useEffect(() => {
-    if (!payload) return;
+    const latest = payloadRef.current;
+    if (!latest) return;
     for (const ch of channelsRef.current) {
       if (!subscribedRef.current.has(ch)) continue;
-      void ch.send({ type: "broadcast", event: DRIVER_LOCATION_EVENT, payload });
+      void ch.send({ type: "broadcast", event: DRIVER_LOCATION_EVENT, payload: latest });
     }
-  }, [payload?.lat, payload?.lng, payload?.etaMinutes, payload?.stage]);
+  }, [payload?.lat, payload?.lng, payload?.etaMinutes, payload?.nextOrderId]);
 }

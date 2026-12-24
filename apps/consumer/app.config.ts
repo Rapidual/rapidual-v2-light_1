@@ -22,7 +22,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       dark: "./assets/icon-dark.png",
       tinted: "./assets/icon-tinted.png",
     },
-    supportsTablet: true,
+    // iPhone only. An iPad still runs it in a phone-size window.
+    supportsTablet: false,
     bundleIdentifier: "com.rapidual.consumer",
     usesAppleSignIn: true,
     infoPlist: {

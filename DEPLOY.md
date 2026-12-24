@@ -73,6 +73,8 @@ psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQ
 
 Do not use `supabase db push`, the SQL editor, or the Management API SQL endpoint for a file numbered 0013 or higher. They do not write the sha256 row, so `python3 scripts/apply_migs.py --mode verify` then reports that version. The applier needs a direct Postgres connection (host and password from Project Settings → Database). If that port is blocked, run it from a network that allows it. On an existing project, follow the hosted apply runbook in `docs/BACKEND.md`.
 
+**Build 7, before the driver binary is cut:** Apply hosted migrations 0013, 0014, 0015, 0020 before cutting build 7. Otherwise old 33.73,-117.87 stop rows broadcast as real pins.
+
 `0006_impact.sql` inserts the WashHQ depot with null coordinates. Set `lat` and `lng` only after the real address is confirmed. Miles saved stay empty until then.
 
 The migrations create `profiles` (auto-populated on signup via trigger), `routes`,

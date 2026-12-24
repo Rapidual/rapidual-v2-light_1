@@ -1,6 +1,7 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { ThemeProvider } from "@rapidual/ui";
 import { BookingFlow } from "../src/components/booking/BookingFlow";
+import { usePromo } from "../src/store/promo";
 
 jest.mock("@gorhom/bottom-sheet", () => {
   const { ScrollView } = require("react-native");
@@ -157,6 +158,19 @@ describe("card save before the booked screen", () => {
     expect(view.getByText("Nothing was booked. Try again.")).toBeTruthy();
     expect(payments.presentSavePaymentMethod).not.toHaveBeenCalled();
     expect(repo.cancelOrder).not.toHaveBeenCalled();
+  });
+
+  it("takes a used code off, so the price on screen is the one they'd pay", async () => {
+    usePromo.setState({ promo: { code: "WELCOME15", label: "15% off your bags", rows: { 2: { discountCents: 195, amountCents: 1105 } } } });
+    repo.createLaundryOrder.mockResolvedValueOnce({ id: null, message: "You already used that code." });
+    const view = await renderSheet();
+    fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => {
+      expect(view.getByText("You already used that code. We took it off. Check the new price and try again.")).toBeTruthy();
+    });
+    expect(repo.createLaundryOrder).toHaveBeenLastCalledWith(expect.objectContaining({ promoCode: "WELCOME15" }));
+    expect(usePromo.getState().promo).toBeNull();
+    expect(payments.presentSavePaymentMethod).not.toHaveBeenCalled();
   });
 
   it("does not book when the server says the pin is outside the service area", async () => {

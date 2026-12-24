@@ -1,40 +1,54 @@
 import { useState } from "react";
-import { View, ScrollView, Pressable } from "react-native";
+import { Linking, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, Card, Button, Badge } from "@rapidual/ui";
-import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, stopKindLabel } from "@rapidual/utils";
-import type { StopException } from "@rapidual/shared";
+import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, stopKindLabel, type BagRow } from "@rapidual/utils";
+import type { ManifestStop, StopException } from "@rapidual/shared";
 import { labelOfPrefs } from "@/lib/prefs";
 import { colors } from "@/theme/tokens";
 import { useOps } from "@/store/manifest";
-import { capturePhoto, uploadCustody } from "@/lib/photos";
+import { capturePhoto, uploadCustody, uploadProof } from "@/lib/photos";
+import { failure, success } from "@/lib/haptics";
+import { navigationUrl } from "@/lib/navigation";
+import { confirmLabel, stopStep, unscanned } from "@/lib/stopStep";
 import { BagScanner } from "@/components/BagScanner";
 import { NavigateButton } from "@/components/NavigateButton";
+import { SwipeToConfirm } from "@/components/SwipeToConfirm";
 import { UnverifiedLocation } from "@/components/UnverifiedLocation";
+
+const NO_BAGS: BagRow[] = [];
+const bagWord = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
+const returning = (stop: ManifestStop) => stop.kind === "laundry_return" || stop.kind === "redeliver";
+
+function headline(stop: ManifestStop, bagCount: number): string {
+  if (isLaundryKind(stop.kind)) return `${returning(stop) ? "Return" : "Pick up"} ${bagWord(stop.bagCount ?? bagCount)}`;
+  const parcels = stop.parcelCount ?? 1;
+  return stop.kind === "retail_store_pickup"
+    ? `Pick up ${parcels} from ${stop.partner ?? stop.customerName}`
+    : `Drop off ${parcels} ${parcels === 1 ? "parcel" : "parcels"}`;
+}
 
 export default function StopDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const stop = useOps((s) => s.manifest.stops.find((x) => x.id === id));
-  const bags = useOps((s) => {
-    const row = s.world.stops.find((x) => x.id === id);
-    if (!row?.orderId || !isLaundryKind(row.kind)) return [];
-    return s.world.bags.filter((b) => b.orderId === row.orderId);
-  });
+  const allBags = useOps((s) => s.world.bags);
   const total = useOps((s) => s.manifest.stops.length);
+  const position = useOps((s) => s.manifest.stops.findIndex((x) => x.id === id)) + 1;
   const scanStop = useOps((s) => s.scanStop);
   const startStop = useOps((s) => s.startStop);
   const completeStop = useOps((s) => s.completeStop);
   const markException = useOps((s) => s.markException);
   const saveProof = useOps((s) => s.saveProof);
 
-  const [photoUri, setPhotoUri] = useState<string | null>(null);
-  const [scanning, setScanning] = useState(false);
-  const [busy, setBusy] = useState<"capture" | "confirm" | "exception" | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<{ uri: string } | null>(null);
+  const [problemOpen, setProblemOpen] = useState(false);
+  const [problem, setProblem] = useState<StopException | null>(null);
+  const [busy, setBusy] = useState<"start" | "photo" | "confirm" | null>(null);
+  const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
 
   if (!stop) {
     return (
@@ -46,32 +60,44 @@ export default function StopDetail() {
   }
 
   const laundry = isLaundryKind(stop.kind);
-  const finished = stop.stopStatus === "completed" || stop.stopStatus === "exception";
-  const tone = laundry ? "orange" : "navy";
-  const action = laundry
-    ? `${stop.kind === "laundry_return" || stop.kind === "redeliver" ? "Return" : "Pick up"} · ${stop.bagCount ?? bags.length} bag${(stop.bagCount ?? bags.length) === 1 ? "" : "s"}`
-    : stop.kind === "retail_store_pickup"
-      ? `Pick up · ${stop.parcelCount ?? 1} from ${stop.partner ?? stop.customerName}`
-      : `Drop off · ${stop.parcelCount ?? 1} parcel${(stop.parcelCount ?? 1) === 1 ? "" : "s"}`;
-
-  const onScan = async (code: string) => {
-    const err = await scanStop(stop.id, code);
-    setMessage(err ?? `Scanned ${code.toUpperCase()}`);
+  const bags = laundry && stop.orderId ? allBags.filter((b) => b.orderId === stop.orderId) : NO_BAGS;
+  const left = unscanned(stop, bags);
+  const step = stopStep(stop, bags);
+  const say = (text: string | null) => {
+    if (text) failure();
+    setMessage(text ? { text, bad: true } : null);
   };
 
-  const onCapture = async () => {
-    setBusy("capture");
+  const onStart = async (openMaps: boolean) => {
+    setBusy("start");
+    const err = await startStop(stop.id);
+    setBusy(null);
+    say(err);
+    if (!err && openMaps) void Linking.openURL(navigationUrl(stop));
+  };
+
+  const onScan = async (code: string) => {
+    const tag = code.trim().toUpperCase();
+    const err = await scanStop(stop.id, tag);
+    if (err) {
+      say(err);
+      return;
+    }
+    success();
+    setMessage({ text: `${tag} scanned`, bad: false });
+  };
+
+  const onPhoto = async () => {
+    setBusy("photo");
     try {
       const uri = await capturePhoto();
       if (!uri) return;
-      setPhotoUri(uri);
-      const stage = stop.stage ?? (stop.kind === "laundry_return" || stop.kind === "redeliver" ? "delivered" : "picked_up");
-      if (stop.orderId && laundry) {
-        const path = await uploadCustody(stop.orderId, stage, uri);
-        await saveProof(stop.id, path ?? uri);
-      } else {
-        await saveProof(stop.id, uri);
-      }
+      const path = stop.orderId && laundry
+        ? await uploadCustody(stop.orderId, stop.stage ?? (returning(stop) ? "delivered" : "picked_up"), uri)
+        : await uploadProof(stop.id, uri);
+      const err = path ? await saveProof(stop.id, path) : "That photo wasn't saved. Try again.";
+      say(err);
+      setPhoto(err ? null : { uri });
     } finally {
       setBusy(null);
     }
@@ -79,79 +105,47 @@ export default function StopDetail() {
 
   const onConfirm = async () => {
     setBusy("confirm");
-    const err = await completeStop(stop.id);
+    const err = problem ? await markException(stop.id, problem) : await completeStop(stop.id);
     setBusy(null);
-    if (err) {
-      setMessage(err);
-      return;
-    }
-    router.back();
-  };
-
-  const onException = async (exception: StopException) => {
-    setBusy("exception");
-    const err = await markException(stop.id, exception);
-    setBusy(null);
-    setMessage(err ?? STOP_EXCEPTION_LABEL[exception]);
+    say(err);
     if (!err) router.back();
   };
 
-  const confirmLabel = !laundry
-    ? stop.kind === "retail_store_pickup" ? "Confirm store pickup" : "Confirm drop-off"
-    : stop.kind === "laundry_return" || stop.kind === "redeliver" ? "Confirm delivery" : "Confirm pickup";
-
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <View className="px-5 pt-2">
-        <View className="flex-row items-center justify-between">
-          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}>
-            <Ionicons name="chevron-back" size={26} color={colors.ink} />
-          </Pressable>
-          <Text variant="label">Stop {stop.seq} of {total}</Text>
-          <View style={{ width: 26 }} />
-        </View>
+      <View className="px-5 pt-2 flex-row items-center justify-between">
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}>
+          <Ionicons name="chevron-back" size={26} color={colors.ink} />
+        </Pressable>
+        <Text variant="label">Stop {position} of {total}</Text>
+        <View style={{ width: 26 }} />
       </View>
 
-      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-4" showsVerticalScrollIndicator={false}>
+      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-4" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View className="pt-3">
-          <Badge label={stopKindLabel(stop.kind)} tone={tone} />
-          <Text variant="title" className="mt-3">{action}</Text>
-          <Text variant="label" className="mt-1">{stop.customerName}</Text>
+          <Badge label={stopKindLabel(stop.kind)} tone={laundry ? "orange" : "navy"} />
+          <Text variant="title" className="mt-3">{headline(stop, bags.length)}</Text>
+          <Text variant="body" className="mt-1">{stop.customerName}</Text>
           <Text variant="label" className="mt-0.5">{stop.address}</Text>
           <View className="mt-2"><UnverifiedLocation stop={stop} /></View>
         </View>
 
-        {stop.exception ? (
-          <Card className="mt-4 flex-row items-center">
-            <Ionicons name="warning" size={18} color={colors.orange} />
-            <Text variant="body" className="ml-2">{STOP_EXCEPTION_LABEL[stop.exception]}</Text>
-          </Card>
+        {message ? (
+          <Text testID="ops-message" accessibilityRole="alert" className={`text-sm mt-4 ${message.bad ? "text-danger" : "text-ink"}`}>{message.text}</Text>
         ) : null}
 
-        {stop.preferences ? (
-          <Card className="mt-5">
-            <Text variant="caption" className="tracking-wider">WASH PREFERENCES</Text>
-            <View className="flex-row flex-wrap gap-2 mt-3">
-              {labelOfPrefs(stop.preferences).map((l) => (
-                <View key={l} className="rounded-full bg-navy-600 border border-navy-500 px-3 py-1.5">
-                  <Text className="text-ink text-xs">{l}</Text>
-                </View>
-              ))}
-            </View>
-            {stop.preferences.notes ? (
-              <View className="flex-row items-start gap-2 mt-3 pt-3 border-t border-navy-600/60">
-                <Ionicons name="chatbox-ellipses" size={16} color={colors.orange} />
-                <Text variant="body" className="flex-1 text-sm">{stop.preferences.notes}</Text>
-              </View>
-            ) : null}
-          </Card>
+        {step === "scan" && !problemOpen ? (
+          <View className="mt-4" testID="stop-scan">
+            <Text variant="heading" className="mb-3">Scan {left.length === bags.length ? "every bag" : `${left.length} more`}</Text>
+            <BagScanner onScan={(code) => void onScan(code)} />
+          </View>
         ) : null}
 
-        {laundry && bags.length > 0 ? (
+        {bags.length > 0 ? (
           <Card className="mt-4">
-            <Text variant="caption" className="tracking-wider">BAGS</Text>
+            <Text variant="label">{bags.length - left.length} of {bags.length} scanned</Text>
             {bags.map((bag) => {
-              const scanned = (stop.scannedTags ?? []).some((t) => t.toUpperCase() === bag.tagId.toUpperCase());
+              const scanned = !left.includes(bag);
               return (
                 <View key={bag.id} className="flex-row items-center mt-3">
                   <Ionicons name={scanned ? "checkmark-circle" : "qr-code"} size={18} color={scanned ? colors.success : colors.inkMuted} />
@@ -162,67 +156,94 @@ export default function StopDetail() {
                 </View>
               );
             })}
-            <Text variant="caption" className="mt-3">The customer timeline moves when every bag has moved.</Text>
           </Card>
         ) : null}
 
-        {stop.windowStart ? (
-          <View className="flex-row items-center gap-2 mt-4">
-            <Ionicons name="time-outline" size={16} color={colors.inkMuted} />
-            <Text variant="label">Window {stop.windowStart}–{stop.windowEnd}</Text>
-          </View>
+        {stop.exception ? (
+          <Card className="mt-4 flex-row items-center">
+            <Ionicons name="warning" size={18} color={colors.orange} />
+            <Text variant="body" className="ml-2">{STOP_EXCEPTION_LABEL[stop.exception]}</Text>
+          </Card>
         ) : null}
 
-        {photoUri ? (
-          <Card className="mt-4 flex-row items-center">
-            <Image source={{ uri: photoUri }} style={{ width: 56, height: 56, borderRadius: 12 }} contentFit="cover" />
-            <View className="ml-3 flex-1">
-              <Text variant="body" className="text-sm">Custody photo captured</Text>
-              <Text variant="caption" className="mt-0.5">Saved on this stop</Text>
+        {stop.preferences ? (
+          <Card className="mt-4">
+            <Text variant="label">Wash preferences</Text>
+            <View className="flex-row flex-wrap gap-2 mt-3">
+              {labelOfPrefs(stop.preferences).map((l) => (
+                <View key={l} className="rounded-full bg-navy-600 border border-navy-500 px-3 py-1.5">
+                  <Text className="text-ink text-xs">{l}</Text>
+                </View>
+              ))}
             </View>
+            {stop.preferences.notes ? <Text variant="body" className="mt-3 text-sm">{stop.preferences.notes}</Text> : null}
+          </Card>
+        ) : null}
+
+        {photo ? (
+          <Card className="mt-4 flex-row items-center" testID="photo-saved">
+            <Image source={{ uri: photo.uri }} style={{ width: 56, height: 56, borderRadius: 12 }} contentFit="cover" />
+            <Text variant="body" className="ml-3 flex-1 text-sm">Photo saved</Text>
             <Ionicons name="checkmark-circle" size={22} color={colors.success} />
           </Card>
         ) : null}
 
-        {message ? <Text className="text-primary text-sm mt-4">{message}</Text> : null}
-
-        {!finished && laundry && scanning ? (
-          <View className="mt-4">
-            <BagScanner onScan={(code) => void onScan(code)} onClose={() => setScanning(false)} />
+        {step !== "done" && step !== "start" ? (
+          <View className="flex-row gap-2.5 mt-4">
+            <Button title="Add photo" testID="stop-photo" variant="secondary" size="md" loading={busy === "photo"} onPress={() => void onPhoto()} className="flex-1" />
+            <Button
+              title={problemOpen ? "Never mind" : "Problem?"}
+              testID="stop-problem"
+              variant="secondary"
+              size="md"
+              onPress={() => { setProblemOpen(!problemOpen); setProblem(null); }}
+              className="flex-1"
+            />
           </View>
         ) : null}
-
-        {!finished ? (
-          <View className="mt-5">
-            <Text variant="caption" className="mb-2">EXCEPTION</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {(["no_show", "wrong_bag_count", "damaged"] as const).map((exception) => (
-                <Pressable
-                  key={exception}
-                  onPress={() => void onException(exception)}
-                  disabled={busy !== null}
-                  className="rounded-full bg-navy-700 border border-navy-600 px-3 py-2"
-                >
-                  <Text className="text-ink text-xs">{STOP_EXCEPTION_LABEL[exception]}</Text>
-                </Pressable>
-              ))}
-            </View>
+        {problemOpen && step !== "done" ? (
+          <View className="mt-4" testID="stop-problems">
+            <Text variant="label" className="mb-2">What happened?</Text>
+            {(["no_show", "wrong_bag_count", "damaged"] as const).map((exception) => (
+              <Pressable
+                key={exception}
+                testID={`problem-${exception}`}
+                onPress={() => setProblem(exception)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: problem === exception }}
+                className={`flex-row items-center rounded-2xl border px-4 mb-2 ${problem === exception ? "border-primary bg-navy-600" : "border-line bg-surface"}`}
+                style={{ minHeight: 56 }}
+              >
+                <Ionicons name={problem === exception ? "radio-button-on" : "radio-button-off"} size={20} color={problem === exception ? colors.primary : colors.ink3} />
+                <Text className="text-ink ml-3">{STOP_EXCEPTION_LABEL[exception]}</Text>
+              </Pressable>
+            ))}
           </View>
         ) : null}
       </ScrollView>
 
-      {!finished ? (
-        <View className="px-5 pb-4">
-          {laundry ? (
-            <Button title={scanning ? "Scanner open" : "Scan bag"} testID="scan-bag" variant="secondary" onPress={() => setScanning(true)} className="mb-2" />
-          ) : null}
-          <NavigateButton stop={stop} onStart={() => { void startStop(stop.id); }} />
-          <View className="flex-row gap-2.5">
-            <Button title={busy === "capture" ? "Opening…" : "Capture"} variant="secondary" loading={busy === "capture"} onPress={onCapture} className="flex-1" />
-            <Button title={confirmLabel} testID="stop-confirm" accessibilityLabel={confirmLabel} loading={busy === "confirm"} onPress={onConfirm} className="flex-[1.4]" />
-          </View>
+      {step === "done" ? null : (
+        <View className="px-5 pb-6 pt-2">
+          {step === "start" ? (
+            <>
+              <Button title="Start and get directions" testID="stop-start" loading={busy === "start"} onPress={() => void onStart(true)} />
+              <Button title="I'm already here" testID="stop-here" variant="ghost" disabled={busy !== null} onPress={() => void onStart(false)} />
+            </>
+          ) : problemOpen ? (
+            <SwipeToConfirm
+              testID="stop-problem-confirm"
+              label={problem ? `Swipe to report: ${STOP_EXCEPTION_LABEL[problem]}` : "Pick what happened"}
+              disabled={!problem}
+              busy={busy === "confirm"}
+              onConfirm={() => void onConfirm()}
+            />
+          ) : step === "scan" ? (
+            <NavigateButton stop={stop} />
+          ) : (
+            <SwipeToConfirm testID="stop-confirm" label={confirmLabel(stop)} busy={busy === "confirm"} onConfirm={() => void onConfirm()} />
+          )}
         </View>
-      ) : null}
+      )}
     </SafeAreaView>
   );
 }

@@ -29,13 +29,6 @@ Deny the location prompt if it appears. The wizard then keeps the Santa Ana fall
 
 ## Driver (`com.rapidual.driver`)
 
-`maestro/driver-core.yaml` signs in when the login screen is shown (a build with no Supabase keys skips login and opens the sample day), taps **Go live**, opens Priya's pickup, scans both demo bag tags, confirms the stop, then records the bag count for Alana on the WashHQ desk.
+`maestro/driver-core.yaml` signs in, goes online, accepts the route, starts the next stop, scans two bags, swipes to confirm the pickup, then scans both bags in at WashHQ. It stops before the swipe that charges the card.
 
-Demo tags, from `apps/driver/src/mock/route.ts`:
-
-- Priya pickup: `RPL-11111111-B1`, `RPL-11111111-B2` (stop id `stop-priya`)
-- Alana at the plant: `RPL-22222222-B1`, `RPL-22222222-B2` (order `22222222-2222-4222-8222-222222222222`)
-
-Those ids are the `env` block in `driver-core.yaml`. Edit that block when the build is pointed at a real route. Sign-in uses `MAESTRO_DRIVER_EMAIL` and `MAESTRO_DRIVER_PASSWORD`.
-
-Background location may be denied on the simulator. The flow still taps Go live and continues. The bag-count step asserts the **Start wash** button, which is test id `bag-count-result`.
+There is no sample day anymore. It needs a real two-bag laundry pickup assigned for today, and a login with both the driver and WashHQ roles. Set `MAESTRO_DRIVER_EMAIL`, `MAESTRO_DRIVER_PASSWORD`, `MAESTRO_BAG_TAG_1`, and `MAESTRO_BAG_TAG_2`.

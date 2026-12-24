@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View, ScrollView, Pressable, AccessibilityInfo } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -6,14 +6,12 @@ import { Text, Card, Button } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
-import { productById } from "@/mock/catalog";
-import { RETAIL_PARTNERS } from "@/mock/retail-partners";
+import { retailerName } from "@/data/retailers";
+import { LoadState } from "@/components/LoadState";
+import { cartSubtotalCents, useRetailCatalog } from "@/store/retailCatalog";
 import { useCart } from "@/store/cart";
 import { presentCartPayment, type CartChargeLine } from "@/lib/payments";
 import { useActivity } from "@/store/activity";
-import { useLoyalty } from "@/store/loyalty";
-
-const partnerName = (id: string) => RETAIL_PARTNERS.find((p) => p.id === id)?.name ?? "Store";
 
 export default function Cart() {
   const router = useRouter();
@@ -22,8 +20,12 @@ export default function Cart() {
   const dec = useCart((s) => s.dec);
   const remove = useCart((s) => s.remove);
   const clear = useCart((s) => s.clear);
-  const subtotal = useCart((s) => s.subtotal)();
-  const earn = useLoyalty((s) => s.earn);
+  const byId = useRetailCatalog((s) => s.byId);
+  const catalog = useRetailCatalog((s) => s.status);
+  const loadCatalog = useRetailCatalog((s) => s.hydrate);
+  const hasItems = Object.keys(items).length > 0;
+  const subtotalCents = cartSubtotalCents(items, byId);
+  useEffect(() => { if (hasItems && catalog === "idle") void loadCatalog(); }, [hasItems, catalog, loadCatalog]);
   const [placed, setPlaced] = useState(false);
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
@@ -32,28 +34,27 @@ export default function Cart() {
   const groups = useMemo(() => {
     const byRetailer: Record<string, { id: string; qty: number }[]> = {};
     for (const [id, qty] of Object.entries(items)) {
-      const p = productById(id);
+      const p = byId[id];
       if (!p) continue;
       (byRetailer[p.retailerId] ??= []).push({ id, qty });
     }
     return byRetailer;
-  }, [items]);
+  }, [items, byId]);
 
   const checkout = async () => {
     setPaying(true);
     setPayError(null);
-    const lines: CartChargeLine[] = Object.entries(items).map(([id, qty]) => {
-      const p = productById(id)!;
-      return { productId: p.id, retailerId: p.retailerId, name: p.name, qty, unitPriceCents: Math.round(p.price * 100) };
+    const lines: CartChargeLine[] = Object.entries(items).flatMap(([id, qty]) => {
+      const p = byId[id];
+      return p ? [{ productId: p.id, retailerId: p.retailerId, name: p.name, qty, unitPriceCents: p.unitPriceCents }] : [];
     });
-    const res = await presentCartPayment(lines); // real PaymentSheet when live, simulated otherwise
+    const res = await presentCartPayment(lines);
     setPaying(false);
     if (!res.ok) {
       setPayError(res.message);
       AccessibilityInfo.announceForAccessibility(res.message);
       return;
     }
-    earn(Math.round(subtotal * 10), "retail order");
     clear();
     setPlaced(true);
     void useActivity.getState().hydrate(); // pull the new order into the feed
@@ -74,6 +75,7 @@ export default function Cart() {
     );
   }
 
+  const waiting = hasItems && catalog !== "ready";
   const empty = Object.keys(groups).length === 0;
 
   return (
@@ -83,11 +85,15 @@ export default function Cart() {
         <Text variant="heading" className="ml-2">Cart</Text>
       </View>
 
-      {empty ? (
+      {waiting ? (
+        <View className="px-5">
+          <LoadState status={catalog === "error" ? "error" : "loading"} what="your cart" testID="cart" onRetry={() => void loadCatalog()} />
+        </View>
+      ) : empty ? (
         <View className="flex-1 items-center justify-center px-8">
           <Ionicons name="cart-outline" size={40} color={colors.inkFaint} />
           <Text variant="label" className="mt-3">Your cart is empty</Text>
-          <Text variant="caption" className="mt-1 text-center">Link a retailer and add items — they'll ride your laundry route.</Text>
+          <Text variant="caption" className="mt-1 text-center">Tap a store to shop on its own site.</Text>
           <Button title="Browse retailers" variant="secondary" className="mt-5" onPress={() => router.back()} />
         </View>
       ) : (
@@ -95,22 +101,23 @@ export default function Cart() {
           <ScrollView className="flex-1 px-5" contentContainerClassName="pb-40" showsVerticalScrollIndicator={false}>
             {Object.entries(groups).map(([retailerId, lines]) => (
               <View key={retailerId} className="mt-4">
-                <Text variant="label" className="mb-2">{partnerName(retailerId)}</Text>
+                <Text variant="label" className="mb-2">{retailerName(retailerId) ?? "Store"}</Text>
                 <Card>
                   {lines.map((l, i) => {
-                    const p = productById(l.id)!;
+                    const p = byId[l.id];
+                    if (!p) return null;
                     return (
                       <View key={l.id} className={`flex-row items-center py-3 ${i > 0 ? "border-t border-navy-600/60" : ""}`}>
                         <View className="flex-1">
                           <Text variant="body" className="text-sm">{p.name}</Text>
-                          <Text variant="caption" className="mt-0.5">{currency(p.price)} each</Text>
+                          <Text variant="caption" className="mt-0.5">{currency(p.unitPriceCents / 100)} each</Text>
                         </View>
                         <View className="flex-row items-center mr-3">
                           <Pressable onPress={() => dec(l.id)} className="w-7 h-7 rounded-full bg-navy-600 border border-navy-500 items-center justify-center"><Ionicons name="remove" size={16} color={colors.ink} /></Pressable>
                           <Text variant="body" className="w-7 text-center text-sm">{l.qty}</Text>
                           <Pressable onPress={() => add(l.id)} className="w-7 h-7 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={16} color="#FFFFFF" /></Pressable>
                         </View>
-                        <Text variant="body" className="w-16 text-right text-sm">{currency(p.price * l.qty)}</Text>
+                        <Text variant="body" className="w-16 text-right text-sm">{currency((p.unitPriceCents * l.qty) / 100)}</Text>
                       </View>
                     );
                   })}
@@ -118,16 +125,12 @@ export default function Cart() {
               </View>
             ))}
 
-            <Card className="mt-5 flex-row items-start">
-              <Ionicons name="repeat" size={20} color={colors.orange} />
-              <Text variant="caption" className="ml-3 flex-1 leading-5">One cart across every linked store. Delivered on your next laundry route — no separate trips, no extra delivery fees.</Text>
-            </Card>
           </ScrollView>
 
           <View className="absolute left-0 right-0 bottom-0 px-5 pb-7 pt-3 bg-navy-900 border-t border-navy-700">
             <View className="flex-row flex-wrap items-baseline justify-between mb-3" style={{ gap: 4 }}>
               <Text variant="heading">Subtotal</Text>
-              <Text variant="heading">{currency(subtotal)}</Text>
+              <Text variant="heading">{currency(subtotalCents / 100)}</Text>
             </View>
             {payError ? (
               <View accessibilityRole="alert" className="flex-row items-center mb-2">

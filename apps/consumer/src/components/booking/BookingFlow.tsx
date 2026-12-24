@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, Pressable, ScrollView, AccessibilityInfo, Platform } from "react-native";
 import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
-import { Button, EtaText, PriceText, Text } from "@rapidual/ui";
-import { quoteLaundryCharge } from "@rapidual/utils";
-import { useTheme } from "@rapidual/ui";
+import { SERVICE_HOURS } from "@rapidual/shared";
+import { Button, EtaText, PriceText, Text, useTheme } from "@rapidual/ui";
+import { PROMO_USED, pickupPrice } from "@/lib/promo";
+import { usePromo } from "@/store/promo";
 import { useBooking } from "@/store/booking";
 import { createLaundryOrder, cancelOrder, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
 import { presentAddCard, presentSavePaymentMethod, saveKnownCard, fixUnpaidCharge } from "@/lib/payments";
@@ -28,14 +29,29 @@ import {
   nextBagLine,
   PICKUP_WINDOWS,
   priceView,
+  closedDatesLine,
   returnLabel,
+  returnNote,
+  type ReturnInfo,
   spokenMoney,
   windowById,
   windowStartLabel,
   type WindowId,
 } from "./model";
 
-export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: () => void }) {
+export function BookingFlow({
+  inSheet,
+  onClose,
+  initialBags = null,
+  promoCode = null,
+}: {
+  inSheet?: boolean;
+  onClose: () => void;
+  /** Bag count from the Home route. Null keeps the saved-order default. */
+  initialBags?: number | null;
+  /** Code from the Home route or a link. The server checks it before it changes the price. */
+  promoCode?: string | null;
+}) {
   const router = useRouter();
   const { colors } = useTheme();
   const load = useBooking((s) => s.load);
@@ -51,6 +67,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
   const slots = useBooking((s) => s.slots);
   const bagsMatchLast = useBooking((s) => s.bagsMatchLast);
   const card = useBooking((s) => s.card);
+  const cardLoad = useBooking((s) => s.cardLoad);
   const setAddress = useBooking((s) => s.setAddress);
   const setWhen = useBooking((s) => s.setWhen);
   const setBags = useBooking((s) => s.setBags);
@@ -65,12 +82,29 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [unpaid, setUnpaid] = useState<UnpaidCharge | null>(null);
   const [fixing, setFixing] = useState(false);
+  const appliedRouteBags = useRef<number | null>(null);
+  const promo = usePromo((s) => s.promo);
+  const checkingPromo = usePromo((s) => s.checking);
+  const promoError = usePromo((s) => s.error);
+  const applyPromo = usePromo((s) => s.apply);
+  const askedPromo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!promoCode || askedPromo.current === promoCode) return;
+    askedPromo.current = promoCode;
+    if (usePromo.getState().promo?.code !== promoCode.toUpperCase()) void applyPromo(promoCode);
+  }, [promoCode, applyPromo]);
 
   useEffect(() => {
     void fetchUnpaidCharge().then(setUnpaid);
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (initialBags != null && appliedRouteBags.current !== initialBags) {
+      appliedRouteBags.current = initialBags;
+      setBags(initialBags);
+    }
+    void refresh();
+  }, [refresh, initialBags, setBags]);
 
   useEffect(() => {
     if (load !== "loading") {
@@ -97,10 +131,20 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     address && isSavedAddressId(address.id) && canBookAddress(address) && dateOpen && window && bagCount,
   );
   const price = bagCount ? priceView(bagCount) : null;
-  const back = dateISO ? returnLabel(dateISO) : null;
+  const quoted = bagCount ? pickupPrice(bagCount, promo) : null;
+  const returning = dateISO ? returnInfo(slots, dateISO) : null;
+  const back = returning ? returnLabel(returning) : null;
+  const lateNote = returning ? returnNote(returning) : null;
 
   const confirm = async () => {
     if (!address || !dateISO || !window || !bagCount || !isSavedAddressId(address.id) || !canBookAddress(address) || !chosenSlot) return;
+    if (cardLoad === "error") {
+      setConfirmError({
+        title: "Couldn't load your card",
+        body: "Try again before booking this pickup.",
+      });
+      return;
+    }
     const held = await fetchUnpaidCharge();
     if (held?.blockBooking) {
       setUnpaid(held);
@@ -121,7 +165,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
       setSubmitting(false);
       return;
     }
-    const quote = quoteLaundryCharge(bagCount);
+    const quote = pickupPrice(bagCount, promo);
     const when = chosenSlot.startsAt;
     let orderId = pendingOrderId;
     if (!orderId) {
@@ -132,12 +176,15 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         routeId: chosenSlot.routeId ?? address.routeId ?? null,
         addressId: address.id,
         preferences: { ...DEFAULT_PREFERENCES },
-        promoCode: null,
+        promoCode: quote.promo?.code ?? null,
       });
       if (!booked.id) {
+        // Used on another pickup since it was applied here. Take it off, so the price on screen is the one they'd pay.
+        const used = booked.message === PROMO_USED;
+        if (used) usePromo.getState().clear();
         setConfirmError({
           title: "We couldn't book that pickup",
-          body: booked.message ?? "Nothing was booked. Try again.",
+          body: used ? `${PROMO_USED} We took it off. Check the new price and try again.` : booked.message ?? "Nothing was booked. Try again.",
         });
         setSubmitting(false);
         AccessibilityInfo.announceForAccessibility("We couldn't book that pickup");
@@ -179,6 +226,8 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setSubmitting(false);
     setStep("done");
+    // The order carries the code now. The next booking starts without it.
+    usePromo.getState().clear();
     void useImpact.getState().hydrate();
   };
 
@@ -291,12 +340,13 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
     }
     if (step === "bags") {
       const count = bagCount ?? 1;
-      const total = money(priceView(count).amountCents);
+      const totalCents = pickupPrice(count, promo).amountCents;
+      const total = money(totalCents);
       return (
         <Button
           title={`Update · ${total} est.`}
           testID="wizard-continue"
-          accessibilityLabel={`Update, estimated ${spokenMoney(priceView(count).amountCents)}`}
+          accessibilityLabel={`Update, estimated ${spokenMoney(totalCents)}`}
           priceOrEta
           onPress={() => {
             setBags(count);
@@ -316,16 +366,17 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         />
       );
     }
-    const total = price ? money(price.amountCents) : null;
+    const totalCents = quoted?.amountCents ?? null;
+    const total = totalCents != null ? money(totalCents) : null;
     const title = total ? `Confirm pickup · ${total} est.` : "Confirm pickup";
     return (
       <Button
         title={title}
         testID="wizard-confirm"
-        accessibilityLabel={price ? `Confirm pickup, estimated ${spokenMoney(price.amountCents)}` : "Confirm pickup"}
+        accessibilityLabel={totalCents != null ? `Confirm pickup, estimated ${spokenMoney(totalCents)}` : "Confirm pickup"}
         accessibilityHint={address && window && dateISO && bagCount ? `Pickup ${dayA11y(dateISO)}, ${window.label}, ${bagCount} bags, ${address.label}` : undefined}
         priceOrEta={price != null}
-        disabled={!ready || load !== "ready"}
+        disabled={!ready || load !== "ready" || checkingPromo}
         loading={submitting}
         onPress={() => void confirm()}
       />
@@ -393,15 +444,16 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
         {step === "done" && address && dateISO && window && bagCount ? (
           <Done
             line={`${dayLabel(dateISO)} · ${window.label} · ${bagCount} bag${bagCount === 1 ? "" : "s"}`}
-            back={returnLabel(dateISO)}
+            back={back}
+            lateNote={lateNote}
             leaveBy={windowStartLabel(window.id)}
-            total={money(priceView(bagCount).amountCents)}
+            total={money((quoted ?? priceView(bagCount)).amountCents)}
           />
         ) : null}
 
         {step === "review" && showSkeleton ? <Skeleton /> : null}
         {step === "review" && load === "error" ? (
-          <ErrorBanner title="We couldn't load your pickup" body="Check your connection and try again. You haven't been charged." />
+          <ErrorBanner title="We couldn't load your pickup" body="Check your connection and try again." />
         ) : null}
         {step === "review" && confirmError ? (
           <View testID="schedule-pay-error">
@@ -431,6 +483,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
               label={dateISO && window ? `Pickup window, ${dayA11y(dateISO)}, ${window.label}. ${back ?? ""}. Button.` : "Pickup window, choose. Button."}
               onPress={() => setStep("window")}
             />
+            {lateNote ? <ReturnNote text={lateNote} testID="book-return-note" /> : null}
             <Row
               testID="book-row-bags"
               icon="bag-handle"
@@ -443,7 +496,9 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
                 setStep("bags");
               }}
             />
-            {price ? <PriceCard bags={price.bags} /> : null}
+            {price && quoted ? <PriceCard bags={price.bags} /> : null}
+            {checkingPromo ? <Text variant="footnote" className="mt-3">Checking your promo code…</Text> : null}
+            {promoError && !promo ? <Text variant="footnote" className="text-danger mt-3" accessibilityRole="alert" testID="book-promo-error">{promoError} No discount is applied.</Text> : null}
             <View className="flex-row items-start mt-4">
               <Ionicons name="lock-closed" size={16} color={colors.ink2} />
               <Text variant="footnote" className="flex-1 ml-2">
@@ -452,11 +507,15 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
             </View>
             <Pressable
               onPress={() => {
+                if (cardLoad === "error") {
+                  void refresh();
+                  return;
+                }
                 if (card) router.push("/payment-methods");
                 else void presentAddCard().then(() => refresh());
               }}
               accessibilityRole="button"
-              accessibilityLabel={card ? `Payment, ${card.brand} ending in ${card.last4}` : "Payment, add a card"}
+              accessibilityLabel={cardLoad === "error" ? "Couldn't load your card. Try again." : card ? `Payment, ${card.brand} ending in ${card.last4}` : "Payment, add a card"}
               testID="book-payment"
               className="flex-row items-center mt-4 py-3 border-t border-line"
               style={{ minHeight: 62 }}
@@ -466,7 +525,7 @@ export function BookingFlow({ inSheet, onClose }: { inSheet?: boolean; onClose: 
               </View>
               <View className="flex-1 ml-3">
                 <Text variant="eyebrow">Payment</Text>
-                <Text variant="headline">{card ? `${card.brand} ·· ${card.last4}` : "Add a card"}</Text>
+                <Text variant="headline">{cardLoad === "error" ? "Couldn't load your card. Try again." : card ? `${card.brand} ·· ${card.last4}` : "Add a card"}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
             </Pressable>
@@ -586,14 +645,32 @@ function Row({
   );
 }
 
+/** The server sends the return with every window, so any window of that day has it. */
+function returnInfo(slots: readonly ReturnInfo[], dateISO: string): ReturnInfo {
+  return slots.find((slot) => slot.serviceDate === dateISO) ?? { serviceDate: dateISO, returnDate: null, returnClosed: null };
+}
+
+/** Laundry that skips a weekend or a closed day. Said when the day is picked, at checkout, and once it's booked. */
+function ReturnNote({ text, testID }: { text: string; testID: string }) {
+  const { colors } = useTheme();
+  return (
+    <View testID={testID} accessible accessibilityLabel={text} className="flex-row items-center mt-3 p-3 rounded-2xl bg-primary-soft">
+      <Ionicons name="information-circle" size={18} color={colors.primary} />
+      <Text variant="footnote" className="flex-1 ml-2 text-ink">{text}</Text>
+    </View>
+  );
+}
+
 function PriceCard({ bags }: { bags: number }) {
+  const promo = usePromo((s) => s.promo);
   const price = priceView(bags);
+  const quoted = pickupPrice(bags, promo);
   const hint = nextBagLine(bags);
   const { colors } = useTheme();
   return (
     <View
       accessible
-      accessibilityLabel={`Price. ${bags} bags at ${spokenMoney(price.tierCents)} each. Estimated total ${spokenMoney(price.amountCents)}.${hint ? ` ${hint}` : ""}`}
+      accessibilityLabel={`Price. ${bags} bags at ${spokenMoney(price.tierCents)} each. Estimated total ${spokenMoney(quoted.amountCents)}.${hint ? ` ${hint}` : ""}`}
       className="mt-4 p-4 rounded-[20px] bg-bg border border-line"
     >
       <Text variant="eyebrow">Price</Text>
@@ -613,8 +690,13 @@ function PriceCard({ bags }: { bags: number }) {
       </View>
       <View className="flex-row flex-wrap items-baseline justify-between mt-3 pt-3 border-t border-line" style={{ gap: 4 }}>
         <Text variant="headline">Estimated total</Text>
-        <PriceText variant="title2">{money(price.amountCents)}</PriceText>
+        <PriceText variant="title2">{money(quoted.amountCents)}</PriceText>
       </View>
+      {quoted.promo ? (
+        <Text variant="footnote" className="text-success mt-3">
+          {quoted.promo.code} applied: {quoted.promo.label} (−{money(quoted.discountCents)})
+        </Text>
+      ) : null}
       {hint ? <PriceText variant="footnote" className="mt-3" style={{ color: colors.ink2 }}>{hint}</PriceText> : null}
     </View>
   );
@@ -631,6 +713,9 @@ function WindowEditor({
   const { colors } = useTheme();
   const days = useBooking((s) => s.days);
   const slots = useBooking((s) => s.slots);
+  const lateNote = dateISO ? returnNote(returnInfo(slots, dateISO)) : null;
+  const closedDates = useBooking((s) => s.closedDates);
+  const closed = closedDatesLine(closedDates, days[days.length - 1]?.isoDate ?? null);
   const firstOpen = days.find((day) => !day.full)?.isoDate ?? null;
   const windows = PICKUP_WINDOWS.filter((item) =>
     slots.some((slot) => slot.serviceDate === dateISO && slot.windowLabel === item.label),
@@ -661,6 +746,7 @@ function WindowEditor({
           );
         })}
       </ScrollView>
+      {lateNote ? <ReturnNote text={lateNote} testID="book-window-return-note" /> : null}
       <Text variant="eyebrow" className="mt-5 mb-2">Window</Text>
       {windows.map((item, index) => {
         const selected = item.id === windowId;
@@ -685,7 +771,7 @@ function WindowEditor({
           </Pressable>
         );
       })}
-      <Text variant="footnote">Pick a pickup window. A day is marked full only when the route reports no room left.</Text>
+      <Text variant="footnote" testID="book-hours">Pickups run {SERVICE_HOURS}.{closed ? ` ${closed}` : ""}</Text>
     </View>
   );
 }
@@ -741,7 +827,7 @@ function BagEditor() {
   );
 }
 
-function Done({ line, back, leaveBy, total }: { line: string; back: string; leaveBy: string; total: string }) {
+function Done({ line, back, lateNote, leaveBy, total }: { line: string; back: string | null; lateNote: string | null; leaveBy: string; total: string }) {
   const { colors } = useTheme();
   return (
     <View testID="schedule-success" className="items-center pt-6">
@@ -750,7 +836,8 @@ function Done({ line, back, leaveBy, total }: { line: string; back: string; leav
       </View>
       <Text variant="title1" className="mt-6">You're booked</Text>
       <EtaText variant="body" className="mt-2 text-center">{line}</EtaText>
-      <EtaText variant="headline" className="mt-1">{back}</EtaText>
+      {back ? <EtaText variant="headline" className="mt-1">{back}</EtaText> : null}
+      {lateNote ? <ReturnNote text={lateNote} testID="booked-return-note" /> : null}
       <View className="w-full mt-6 p-4 rounded-2xl bg-surface-2 flex-row flex-wrap">
         <Ionicons name="bag-handle" size={18} color={colors.primary} />
         <EtaText variant="body" className="flex-1 ml-3">Leave your bags out by {leaveBy}.</EtaText>

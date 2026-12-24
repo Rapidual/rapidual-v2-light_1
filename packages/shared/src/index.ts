@@ -94,8 +94,8 @@ export type OrderStage =
   | "delivered";
 
 /**
- * One row per physical bag. `tagId` is the QR payload
- * (`RPL-` + first 8 hex chars of the order id + `-B` + seq).
+ * One row per physical bag. `tagId` is the QR payload, such as
+ * `RPL-7KQ4WMXR-B1`. Only the server makes one (0047). Never build it here.
  * Custody is the source of truth; `orders.stage` is derived from the
  * slowest bag so the customer timeline cannot run ahead of a bag.
  */
@@ -174,7 +174,7 @@ export interface Route {
   /** 0=Sun service day */
   serviceDay: number;
   loadType: RouteLoadType;
-  /** % of capacity used both directions — the 94%+ thesis */
+  /** Share of capacity used in both directions, when measured. */
   utilization: number;
   /** simplified path for the map */
   path: { lat: number; lng: number }[];
@@ -225,6 +225,8 @@ export interface ManifestStop {
   /** View status for the route list. Database status is `stopStatus`. */
   status: "done" | "active" | "upcoming";
   stopStatus?: RouteStopStatus;
+  /** When the driver accepted this stop. Null until then. */
+  acceptedAt?: string | null;
   exception?: StopException | null;
   /** laundry */
   bagCount?: number;
@@ -264,6 +266,10 @@ export function parseDriverChannel(topic: string): string | null {
 }
 export const DRIVER_LOCATION_EVENT = "driver_location";
 
+export { REPORT_ISSUE_LABEL, isReportIssue, type ReportIssue } from "./reports.ts";
+export { SUPPORT_PHONE, SUPPORT_TEL_URL } from "./support.ts";
+export { LEGAL_LINKS, PRIVACY_URL, TERMS_URL } from "./legal.ts";
+export { SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, weekendReturnNote } from "./serviceWeek.ts";
 export {
   countedBagsPush,
   paymentNeededPush,
@@ -276,6 +282,10 @@ export {
 export interface DriverLocationPayload {
   lat: number;
   lng: number;
-  etaMinutes: number;
-  stage?: OrderStage;
+  /** Always a GPS fix. Builds without this flag could send an invented position. */
+  gps: true;
+  /** The laundry order the driver is heading to now. Null between stops. */
+  nextOrderId: string | null;
+  /** Minutes to that order's door. It says nothing about any other order. */
+  etaMinutes: number | null;
 }

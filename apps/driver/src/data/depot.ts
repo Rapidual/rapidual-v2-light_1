@@ -1,3 +1,4 @@
+import { isInsideServiceArea, isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { supabaseConfigured } from "@/data/ops";
 import { supabase } from "@/lib/supabase";
 
@@ -10,6 +11,7 @@ export interface WashHqPoint {
 export type WashHqLoad =
   | { status: "unconfigured" }
   | { status: "missing" }
+  | { status: "outside"; point: WashHqPoint }
   | { status: "ready"; point: WashHqPoint }
   | { status: "error"; message: string };
 
@@ -25,6 +27,16 @@ function readPoint(value: unknown): WashHqPoint | null {
   return { lat, lng, addressLine: addressLine ?? null };
 }
 
+/**
+ * Ready only when the point is routable and inside the Orange County envelope
+ * #48 exports. 0,0, out-of-range, and neighboring counties are not ready.
+ */
+export function classifyDepot(lat: number, lng: number): "ready" | "outside" | "unset" {
+  if (!isRoutableCoordinate(lat, lng)) return "unset";
+  if (!isInsideServiceArea(lat, lng)) return "outside";
+  return "ready";
+}
+
 /** The washhq row from public.depots. Null coordinates are "not set", not a default pin. */
 export async function loadWashHq(): Promise<WashHqLoad> {
   if (!supabaseConfigured()) return { status: "unconfigured" };
@@ -33,5 +45,8 @@ export async function loadWashHq(): Promise<WashHqLoad> {
   if (!data) return { status: "missing" };
   const point = readPoint(data);
   if (!point) return { status: "missing" };
+  const kind = classifyDepot(point.lat, point.lng);
+  if (kind === "outside") return { status: "outside", point };
+  if (kind !== "ready") return { status: "missing" };
   return { status: "ready", point };
 }

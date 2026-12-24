@@ -1,0 +1,64 @@
+import { readdirSync, readFileSync, statSync } from "fs";
+import { join, relative } from "path";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { Linking } from "react-native";
+import { PRIVACY_URL, TERMS_URL } from "@rapidual/shared";
+
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+
+import appConfig from "../app.config";
+import Legal from "../app/legal";
+
+const REPO = join(__dirname, "../../..");
+const sources = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
+  const path = join(dir, name);
+  if (name === "node_modules" || name === "__tests__") return [];
+  return statSync(path).isDirectory() ? sources(path) : /\.tsx?$/.test(name) && !/\.test\./.test(name) ? [path] : [];
+});
+const files = ["apps/consumer/app", "apps/consumer/src", "apps/driver/app", "apps/driver/src", "packages"].flatMap((d) => sources(join(REPO, d)));
+
+it("is an iPhone app", () => {
+  expect(appConfig({ config: {} } as Parameters<typeof appConfig>[0]).ios?.supportsTablet).toBe(false);
+});
+
+it("opens the Privacy Policy and the Terms from Legal", async () => {
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  const view = await render(<Legal />);
+  await fireEvent.press(view.getByTestId("legal-privacy"));
+  await fireEvent.press(view.getByTestId("legal-terms"));
+  expect(openURL.mock.calls).toEqual([[PRIVACY_URL], [TERMS_URL]]);
+  expect(PRIVACY_URL).toBe("https://rapidual.com/privacy");
+  expect(TERMS_URL).toBe("https://rapidual.com/terms");
+  expect(view.queryByTestId("legal-failed")).toBeNull();
+  expect(view.getByTestId("delete-account-legal-row")).toBeOnTheScreen();
+});
+
+it("shows the address when the page can't open", async () => {
+  jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("no browser"));
+  const view = await render(<Legal />);
+  await fireEvent.press(view.getByTestId("legal-privacy"));
+  await waitFor(() => expect(view.getByText("Couldn't open the page. Go to rapidual.com/privacy in your browser.")).toBeOnTheScreen());
+});
+
+it("keeps the legal addresses in one place", () => {
+  const hits = files.filter((f) => /rapidual\.com\/(privacy|terms)/.test(readFileSync(f, "utf8")));
+  expect(hits.map((f) => relative(REPO, f))).toEqual(["packages/shared/src/legal.ts"]);
+});
+
+it("never says 24/7. Scheduled pickups run Monday to Friday, 8 AM to 6 PM", () => {
+  const hits = files.filter((f) => /24\s?\/\s?7|24 hours a day|around the clock|any time of day/i.test(readFileSync(f, "utf8")));
+  expect(hits.map((f) => relative(REPO, f))).toEqual([]);
+});
+
+it("has no chat screen, and nothing points at one", () => {
+  const hits = files.filter((f) => f.includes("/apps/") && /["'`(]\/?(\(tabs\)\/)?chat["'`/]|cannedReply|chat_messages/.test(readFileSync(f, "utf8")));
+  expect(hits.map((f) => relative(REPO, f))).toEqual([]);
+});
+
+it("offers no referral credit while referrals are closed", () => {
+  const home = readFileSync(join(REPO, "apps/consumer/app/(tabs)/index.tsx"), "utf8");
+  expect(home).toMatch(/FEATURES\.referrals \? \(\s*<Pressable onPress=\{\(\) => router\.push\("\/refer"\)\}/);
+  expect(files.filter((f) => /push\("\/refer"\)|href: "\/refer"/.test(readFileSync(f, "utf8"))).map((f) => relative(REPO, f)))
+    .toEqual(["apps/consumer/app/(tabs)/index.tsx"]);
+});

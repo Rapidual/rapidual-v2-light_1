@@ -10,13 +10,6 @@ export interface Notif {
   read: boolean;
 }
 
-const SEED: Notif[] = [
-  { id: "n1", title: "Your driver is on your street", body: "Maya is 2 minutes away for pickup.", at: "4:28 PM", icon: "navigate", read: false },
-  { id: "n2", title: "Laundry is ready", body: "3 bags washed, dried, and folded — out for delivery.", at: "1:10 PM", icon: "shirt", read: false },
-  { id: "n3", title: "You earned 195 Rapid Points", body: "Thanks for your order — points added to your balance.", at: "Yesterday", icon: "star", read: true },
-  { id: "n4", title: "Pickup reminder", body: "Your standing Tuesday pickup is tomorrow. Need an extra bag?", at: "Mon", icon: "calendar", read: true },
-];
-
 const timeago = (iso: string) => {
   const d = new Date(iso), now = Date.now(), mins = Math.round((now - d.getTime()) / 60000);
   if (mins < 60) return `${Math.max(1, mins)}m ago`;
@@ -25,30 +18,45 @@ const timeago = (iso: string) => {
 };
 
 interface NotifState {
-  enabled: boolean;
   items: Notif[];
+  /** Only "ready" means an empty list is a real empty inbox. */
+  status: "loading" | "ready" | "error";
   live: boolean;
   hydrate: () => Promise<void>;
-  setEnabled: (b: boolean) => void;
   markAllRead: () => void;
-  push: (n: Omit<Notif, "id" | "read">) => void;
+  reset: () => void;
 }
 
-export const useNotifications = create<NotifState>((set) => ({
-  enabled: true,
-  items: SEED,
+let generation = 0;
+
+export const useNotifications = create<NotifState>((set, get) => ({
+  items: [],
+  status: "loading",
   live: false,
   hydrate: async () => {
-    const rows = await fetchInbox();
-    if (rows) set({
-      live: true,
-      items: rows.map((r) => ({ id: r.id, title: r.title, body: r.body, icon: r.icon, read: r.read, at: timeago(r.created_at) })),
-    });
+    const mine = generation;
+    if (get().status === "error") set({ status: "loading" });
+    let rows: Awaited<ReturnType<typeof fetchInbox>> = null;
+    try {
+      rows = await fetchInbox();
+    } catch {
+      rows = null;
+    }
+    if (mine !== generation) return;
+    if (rows) {
+      set({
+        live: true,
+        status: "ready",
+        items: rows.map((r) => ({ id: r.id, title: r.title, body: r.body, icon: r.icon, read: r.read, at: timeago(r.created_at) })),
+      });
+    } else if (!get().live) set({ status: "error" });
   },
-  setEnabled: (enabled) => set({ enabled }),
   markAllRead: () => {
     set((s) => ({ items: s.items.map((n) => ({ ...n, read: true })) }));
     void markInboxRead();
   },
-  push: (n) => set((s) => ({ items: [{ ...n, id: `n${Date.now()}`, read: false }, ...s.items] })),
+  reset: () => {
+    generation += 1;
+    set({ items: [], status: "loading", live: false });
+  },
 }));

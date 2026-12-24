@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from "react";
+import { AppState, Platform } from "react-native";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import { driverChannel, DRIVER_LOCATION_EVENT } from "@rapidual/shared";
+import { driverLocationPayload, type NextStop } from "@rapidual/utils";
 import { authorizeRealtime } from "./realtime";
 import { supabase } from "./supabase";
 
 export const LOCATION_TASK = "rapidual-driver-location";
 
-// The background task runs outside React, so the active routes are module-level.
+// The background task runs outside React, so these are module-level.
 let activeRouteIds: string[] = [];
+let activeNext: NextStop | null = null;
+/** The stop being driven to, so the background task can send a real arrival time. */
+export const setNextStop = (next: NextStop | null) => {
+  activeNext = next;
+};
 export const setActiveRoutes = (routeIds: readonly string[]) => {
   activeRouteIds = [...new Set(routeIds.filter((id) => id.trim().length > 0))];
 };
@@ -33,12 +40,16 @@ function subscribeWithTimeout(channel: ReturnType<typeof supabase.channel>): Pro
 // the task. Requires a dev build (background location + task manager).
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
   if (error || activeRouteIds.length === 0) return;
+  // On screen, useDriverBroadcast owns these channels. Joining the same topic
+  // here would return its channel, and removing it below would cut it off.
+  if (AppState.currentState === "active") return;
   const locations = (data as { locations?: Location.LocationObject[] })?.locations ?? [];
   const last = locations[locations.length - 1];
   if (!last) return;
 
   await authorizeRealtime();
-  const payload = { lat: last.coords.latitude, lng: last.coords.longitude, etaMinutes: 0 };
+  const payload = driverLocationPayload({ lat: last.coords.latitude, lng: last.coords.longitude }, activeNext);
+  if (!payload) return;
   for (const routeId of activeRouteIds) {
     const ch = supabase.channel(driverChannel(routeId), {
       config: { private: true, broadcast: { self: false } },
@@ -51,33 +62,41 @@ TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
   }
 });
 
+/** True when the driver's position is being shared. A phone that refuses is false, never an error. */
 export async function startBackgroundLocation(routeIds: readonly string[]): Promise<boolean> {
   setActiveRoutes(routeIds);
-  const fg = await Location.requestForegroundPermissionsAsync();
-  if (!fg.granted) return false;
-  await Location.requestBackgroundPermissionsAsync();
+  try {
+    const fg = await Location.requestForegroundPermissionsAsync();
+    if (!fg.granted) return false;
+    // A browser preview has no background task. The open screen still shares.
+    if (Platform.OS === "web") return true;
+    await Location.requestBackgroundPermissionsAsync();
 
-  const already = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
-  if (already) return true;
+    const already = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
+    if (already) return true;
 
-  await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-    accuracy: Location.Accuracy.Balanced,
-    timeInterval: 8000,
-    distanceInterval: 40,
-    pausesUpdatesAutomatically: false,
-    showsBackgroundLocationIndicator: true,
-    foregroundService: {
-      notificationTitle: "Rapidual — on route",
-      notificationBody: "Sharing live location so customers see live ETAs.",
-    },
-  });
-  return true;
+    await Location.startLocationUpdatesAsync(LOCATION_TASK, {
+      accuracy: Location.Accuracy.Balanced,
+      timeInterval: 8000,
+      distanceInterval: 40,
+      pausesUpdatesAutomatically: false,
+      showsBackgroundLocationIndicator: true,
+      foregroundService: {
+        notificationTitle: "Rapidual: on route",
+        notificationBody: "Customers on your route can see when you're close.",
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function stopBackgroundLocation(): Promise<void> {
   setActiveRoutes([]);
+  if (Platform.OS === "web") return;
   const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
-  if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+  if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
 }
 
 /** Foreground live position for the map marker (null until the first fix). */

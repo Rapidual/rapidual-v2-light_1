@@ -25,24 +25,27 @@ export function MapboxManifestMap({ stops, driver, height = 220 }: ManifestMapPr
       geometry: { type: "Point" as const, coordinates: [s.lng, s.lat] },
     })),
   };
-  const driverPoint = {
+  const focus = driver ?? located.find((s) => s.status === "active") ?? located[0];
+  const driverPoint = driver ? {
     type: "FeatureCollection" as const,
     features: [{ type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: [driver.lng, driver.lat] } }],
-  };
+  } : null;
 
   return (
     <View className="rounded-2xl overflow-hidden border border-navy-600/60" style={{ height }}>
       <MapView style={{ flex: 1 }} styleURL={MAP_STYLE_URL} scaleBarEnabled={false} logoEnabled={false} attributionEnabled={false}>
-        <Camera centerCoordinate={[driver.lng, driver.lat]} zoomLevel={12.5} animationMode="easeTo" animationDuration={600} />
+        {focus ? <Camera centerCoordinate={[focus.lng, focus.lat]} zoomLevel={12.5} animationMode="easeTo" animationDuration={600} /> : null}
         <ShapeSource id="m-line" shape={line}>
           <LineLayer id="m-line-layer" style={{ lineColor: "#27365F", lineWidth: 3, lineCap: "round", lineJoin: "round" }} />
         </ShapeSource>
         <ShapeSource id="m-stops" shape={stopFeatures}>
           <CircleLayer id="m-stops-layer" style={{ circleRadius: 6, circleColor: ["get", "color"], circleOpacity: ["get", "opacity"], circleStrokeColor: "#FFFFFF", circleStrokeWidth: 1.5 }} />
         </ShapeSource>
-        <ShapeSource id="m-driver" shape={driverPoint}>
-          <CircleLayer id="m-driver-dot" style={{ circleRadius: 7, circleColor: "#0B1220", circleStrokeColor: "#8FB3E8", circleStrokeWidth: 2 }} />
-        </ShapeSource>
+        {driverPoint ? (
+          <ShapeSource id="m-driver" shape={driverPoint}>
+            <CircleLayer id="m-driver-dot" style={{ circleRadius: 7, circleColor: "#0B1220", circleStrokeColor: "#8FB3E8", circleStrokeWidth: 2 }} />
+          </ShapeSource>
+        ) : null}
       </MapView>
       <View testID="map-pins" accessibilityLabel={located.map((s) => s.id).join(" ")} />
       {unlocated.length > 0 ? (
