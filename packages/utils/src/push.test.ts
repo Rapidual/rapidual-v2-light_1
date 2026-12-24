@@ -31,6 +31,13 @@ describe("counted charge push", () => {
     expect(countedChargeNotice(noCard)?.body).toBe("$18.00 charged to your card. Back Tue, Jun 2.");
     expect(countedChargeNotice({ ...noCard, bookedBagCount: 2 })?.body).toBe("You booked 2. $18.00 charged to your card. See photos.");
     expect(countedChargeNotice({ ...counted, scheduledFor: "" })?.body).toBe("$18.00 charged to Visa ••4242.");
+  });
+
+  it("gives the return stop's real date, across a closed day, or no date at all", () => {
+    const eve = { ...counted, scheduledFor: "2026-12-24T18:00:00Z" };
+    expect(countedChargeNotice({ ...eve, returnOn: "2026-12-28" })?.body).toBe("$18.00 charged to Visa ••4242. Back Mon, Dec 28.");
+    expect(countedChargeNotice({ ...eve, returnOn: null })?.body).toBe("$18.00 charged to Visa ••4242.");
+    expect(countedChargeNotice({ ...eve, returnOn: "soon" })?.body).toBe("$18.00 charged to Visa ••4242.");
     expect(paymentNeededNotice({ orderId: "ord_1", amountCents: 1800, brand: "", last4: "" })?.body).toBe("We couldn't charge your card for $18.00. Update your card.");
   });
 

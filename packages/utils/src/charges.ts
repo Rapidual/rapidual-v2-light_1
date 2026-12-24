@@ -570,6 +570,12 @@ export function formatUsdFromCents(cents: number): string {
   return `${negative ? "-" : ""}$${dollars}.${rem.toString().padStart(2, "0")}`;
 }
 
+/** `Mon, Dec 28` from a database date. Empty when there is none, so the push skips it instead of guessing. */
+function isoDateLabel(date: string | null): string {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+}
+
 /** Customer copy for a verified laundry charge. The amount is the stored charge, not a new quote. */
 export function countedChargeNotice(input: {
   bagCount: number;
@@ -578,6 +584,8 @@ export function countedChargeNotice(input: {
   brand: string;
   last4: string;
   scheduledFor: string;
+  /** The return stop's real date, YYYY-MM-DD. Null leaves the date out. Undefined works it out from the pickup. */
+  returnOn?: string | null;
 }): { title: string; body: string } | null {
   return countedBagsPush({
     bagCount: input.bagCount,
@@ -585,7 +593,7 @@ export function countedChargeNotice(input: {
     amount: formatUsdFromCents(input.amountCents),
     brand: input.brand,
     last4: input.last4,
-    returnDate: laundryReturnLabel(input.scheduledFor),
+    returnDate: input.returnOn === undefined ? laundryReturnLabel(input.scheduledFor) : isoDateLabel(input.returnOn),
   });
 }
 
