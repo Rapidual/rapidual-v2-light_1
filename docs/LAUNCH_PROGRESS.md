@@ -1,12 +1,17 @@
 # Launch progress report
 
-Updated December 24, 2026, 4:37 AM Pacific. To resume, say **"Continue from the Launch progress report."**
+Updated December 24, 2026, 2:15 PM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. Every required check is green through #142. `migration-siblings`, which is advisory, still flags #109 to #118 and #120. It clears when you close #22 after merging.
+**Release 1.0 (#109) is merged.** The hosted database is being brought to 0049 by the CTO.
 
-## Merge order
+**Next: [#145, Release 1.1](https://github.com/Rapidual/rapidual-v2-light_1/pull/145).** One merge brings in #110 to #143. Say "merge", and use a merge commit, not squash. Everything that isn't ready is switched off. Deploy steps are in `docs/release-1.1.md` on that branch.
 
-Say "merge" and take them in this order. Each one builds on the one before.
+- On-demand is now 8 AM to 8 PM in all 21 pilot ZIPs.
+- #144 (routing engine) has to renumber its migration from 0050 to 0071 after 1.1 is in.
+
+## What's inside 1.1
+
+These are kept for reading. **Don't merge them one by one.** #109 is already in.
 
 | # | PR | Head | What it does |
 |---|---|---|---|
