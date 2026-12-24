@@ -4,12 +4,13 @@ import { Text, useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { palette, ThemeProvider } from "@rapidual/ui";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
-import { initMonitoring } from "@/lib/monitoring";
+import { initMonitoring, reportClientError } from "@/lib/monitoring";
+import { CrashBoundary, CrashScreen } from "@/components/CrashScreen";
 import { useLiveHydration } from "@/lib/hydrate";
 import { homeOf, launchMode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
@@ -58,7 +59,22 @@ function useProtectedRoute() {
 initMonitoring();
 void useRoles.getState().restore();
 
-export default function RootLayout() {
+/** One screen broke. The rest of the app is still there. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => { reportClientError(error); }, [error]);
+  return <CrashScreen onRetry={() => { void retry(); }} />;
+}
+
+/** Outside everything, for a crash in the frame around the screens. */
+export default function Root() {
+  return (
+    <CrashBoundary onError={reportClientError}>
+      <RootLayout />
+    </CrashBoundary>
+  );
+}
+
+function RootLayout() {
   // Follows the phone. Staff screens are always dark.
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];

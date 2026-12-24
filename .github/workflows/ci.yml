@@ -32,6 +32,10 @@ jobs:
         run: pnpm test
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
+      # What EAS does first. A bundler setting that breaks it would otherwise show up only in a build.
+      - name: Bundle for iPhone
+        run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/ios-bundle"
+        working-directory: apps/consumer
       - name: B-211 launch harness
         run: bash scripts/b211-isolated.sh
 

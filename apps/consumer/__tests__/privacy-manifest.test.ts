@@ -11,7 +11,7 @@ const find = (dir: string, depth = 0): string[] =>
     e.isDirectory() ? (/^(example|node_modules|android|__tests__)$/.test(e.name) ? [] : find(join(dir, e.name), depth + 1)) : e.name === "PrivacyInfo.xcprivacy" ? [join(dir, e.name)] : []);
 /** Every library the app installs that can hold iOS code. */
 const libraries = readdirSync(modules).flatMap((name) => (name.startsWith("@") ? readdirSync(join(modules, name)).map((n) => `${name}/${n}`) : [name]))
-  .filter((name) => /^(expo|react-native)|^@(expo|react-native|stripe|rnmapbox|shopify|gorhom)/.test(name) && existsSync(join(modules, name, "package.json")));
+  .filter((name) => /^(expo|react-native)|^@(expo|react-native|stripe|rnmapbox|sentry|shopify|gorhom)/.test(name) && existsSync(join(modules, name, "package.json")));
 const declared = new Map((privacyManifest.NSPrivacyAccessedAPITypes ?? []).map((t) => [t.NSPrivacyAccessedAPIType, t.NSPrivacyAccessedAPITypeReasons]));
 
 it("gives every reason its libraries give", () => {
@@ -25,6 +25,16 @@ it("gives every reason its libraries give", () => {
       .map(({ type, reason }) => `${type} ${reason}`);
   });
   expect([...new Set(missing)]).toEqual([]);
+});
+
+it("lists crash data only in a build that reports crashes, and ties it to nobody", () => {
+  const crash = () => (config({ config: {} } as never).ios?.privacyManifests?.NSPrivacyCollectedDataTypes ?? []).find((t) => t.NSPrivacyCollectedDataType.endsWith("CrashData"));
+  const before = process.env.EXPO_PUBLIC_SENTRY_DSN;
+  delete process.env.EXPO_PUBLIC_SENTRY_DSN;
+  expect(crash()).toBeUndefined();
+  process.env.EXPO_PUBLIC_SENTRY_DSN = "https://key@example.ingest.sentry.io/1";
+  expect(crash()).toMatchObject({ NSPrivacyCollectedDataTypeLinked: false, NSPrivacyCollectedDataTypeTracking: false });
+  if (before === undefined) delete process.env.EXPO_PUBLIC_SENTRY_DSN; else process.env.EXPO_PUBLIC_SENTRY_DSN = before;
 });
 
 it("tracks nobody", () => {

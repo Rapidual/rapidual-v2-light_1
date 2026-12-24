@@ -389,3 +389,14 @@ export function lifetimeSavings(bagCounts: number[]): LifetimeImpact {
     { gallons: 0, kwh: 0, co2: 0, minutes: 0, value: 0 },
   );
 }
+export {
+  initSentry,
+  scrubSentryEvent,
+  sentryRelease,
+  shouldInitSentry,
+  withoutReplay,
+  type NamedIntegration,
+  type SentryClientOptions,
+  type SentryEventLike,
+  type SentryRelease,
+} from "./monitoring";

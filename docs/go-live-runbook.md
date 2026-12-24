@@ -95,6 +95,7 @@ If `vault` says a name exists, it was set before. Leave it unless you're replaci
 | `MAPBOX_SERVER_TOKEN` | Mapbox, a secret token | Miles stay "coming soon" |
 | `WASHHQ_FN_SECRET` | `openssl rand -hex 32` | Only signed-in WashHQ staff can record a count |
 | `ALERT_DESTINATION` | `email`, with `ALERT_EMAIL_WEBHOOK_URL` and `ALERT_EMAIL_WEBHOOK_TOKEN` | `check-backend-errors` stays red |
+| `ALERT_DESTINATION=sentry` and `SENTRY_DSN` | Instead of email: a Sentry project for the server | Same |
 | `CHECKR_API_KEY`, `CHECKR_PACKAGE` | Checkr. See `driver-checks.md` | Nobody can be approved to drive |
 
 Set each with `supabase secrets set NAME=value`.
@@ -135,6 +136,17 @@ eas submit --platform ios --latest
 ```
 
 `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_MAPBOX_TOKEN`. Build numbers go up on their own. The version is 1.0.0.
+
+**Crash reports (optional, off until you do this).** Make a free Sentry account with an organization called `rapidual` and a React Native project called `consumer`. Then, before the build:
+
+```bash
+eas env:create --environment production --name EXPO_PUBLIC_SENTRY_DSN --visibility plaintext
+eas env:create --environment production --name SENTRY_AUTH_TOKEN --visibility secret   # so crashes show readable code
+```
+
+Each command asks for the value, so it doesn't end up in your shell history. Without the first, nothing is sent. Without the second, the build still works and crash reports are hard to read. Reports leave out names, emails, phone numbers, addresses, locations, and payment ids, and never record the screen.
+
+With crash reports on, App Store Connect's privacy answers need one more: **Crash Data, not linked to the user, for App Functionality.** The privacy page should name Sentry.
 
 ## 7. TestFlight
 

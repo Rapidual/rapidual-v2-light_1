@@ -19,6 +19,9 @@ const collected = (type: string) => ({
   NSPrivacyCollectedDataTypePurposes: [FUNCTIONALITY],
 });
 
+/** Only a build with crash reporting on collects this. It isn't tied to anyone. */
+const crashData = () => (process.env.EXPO_PUBLIC_SENTRY_DSN ? [{ ...collected("CrashData"), NSPrivacyCollectedDataTypeLinked: false }] : []);
+
 const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManifests"]> = {
   NSPrivacyTracking: false,
   NSPrivacyTrackingDomains: [],
@@ -86,7 +89,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       UIBackgroundModes: ["location"],
       ITSAppUsesNonExemptEncryption: false,
     },
-    privacyManifests: privacyManifest,
+    privacyManifests: { ...privacyManifest, NSPrivacyCollectedDataTypes: [...(privacyManifest.NSPrivacyCollectedDataTypes ?? []), ...crashData()] },
   },
   android: {
     package: "com.rapidual.consumer",
@@ -104,6 +107,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   runtimeVersion: { policy: "appVersion" },
   updates: { fallbackToCacheTimeout: 0 },
   plugins: [
+    // First, so it can edit what Sentry's plugin adds. It skips uploading source maps
+    // when there's no token, which would otherwise fail the build.
+    "../../plugins/withSentrySkipUpload.js",
+    ["@sentry/react-native/expo", { url: "https://sentry.io/", organization: "rapidual", project: "consumer" }],
     "expo-router",
     // False leaves the permission out. The app never asks for it.
     ["expo-secure-store", { faceIDPermission: false }],
@@ -159,6 +166,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ],
   experiments: { typedRoutes: true, tsconfigPaths: true },
   extra: {
+    sentryEnvironment: process.env.EAS_BUILD_PROFILE ?? "development",
     eas: { projectId: "f30c6904-3812-4f8d-be4e-e50764703162" },
   },
 });
