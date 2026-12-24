@@ -19,7 +19,7 @@ insert into public.app_settings (key, value) values ('on_demand', jsonb_build_ob
   'offer_drivers', '[]'::jsonb,
   -- While enabled is false, these customers can still use it.
   'testers', '[]'::jsonb,
-  'min_bags', 1, 'max_bags', 10,
+  'min_bags', 2, 'max_bags', 10,
   'trip_fee_cents', 1499, 'night_fee_cents', 500, 'night_start', '22:00', 'night_end', '06:00',
   'cancel_free_seconds', 120, 'cancel_fee_cents', 600, 'wait_seconds', 300, 'wait_fee_cents', 1000,
   'hold_seconds', 600, 'offer_seconds', 20, 'search_seconds', 300, 'choose_seconds', 1800,
