@@ -69,3 +69,13 @@ Admin → Account → **Pick up now** refreshes every 10 seconds. Pickups that n
 - **Miles and CO2.** They need the real WashHQ address.
 - **What a bag costs to wash,** so there's no profit number. I need that cost from you.
 - **Store orders,** until checkout is built.
+
+## Route miles and CO2
+
+These formulas are what a planned driver-day stores. They do not change the Admin Numbers screen.
+
+- Miles for a route: `miles = distance_m / 1609.344`.
+- Miles saved on a dual day: `saved_m = laundry_only_m + retail_only_m - combined_m`, then `saved_miles = saved_m / 1609.344`. A negative figure is kept.
+- CO2: `co2_kg = saved_miles * co2_g_per_vehicle_mile / 1000`. The factor is **400 g CO2 per vehicle mile** (US EPA EPA-420-F-23-014, June 2023).
+
+WashHQ is still the Irvine, CA 92614 placeholder (`depots.washhq.is_placeholder = true`). Routing and ETAs may use that point. **Customer-facing miles saved and CO2 stay "coming soon"** until the real address is set and `washhq_confirmed()` is true. The API contract is `docs/routing-api.md`.

@@ -1,7 +1,13 @@
 # Rapidual routing engine (design)
 
-Status: design posted first; implementation follows on this branch. Do not merge
-this PR. No app screens change. On-demand insertion stays off.
+Status: implemented on this branch. Do not merge this PR. No app screens change.
+On-demand insertion stays off.
+
+```bash
+pnpm --filter @rapidual/routing typecheck
+pnpm exec vitest run packages/routing
+pnpm --filter @rapidual/routing replay
+```
 
 ## Algorithm
 

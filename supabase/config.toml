@@ -157,4 +157,15 @@ import_map = "./functions/deno.json"
 # The database signs its body. The function checks the signature.
 [functions.run-partner-payouts]
 verify_jwt = false
+
+# Admin JWT. Sequences a driver-day and stores ETAs and miles.
+[functions.optimize-driver-route]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Ranks insertion; creates no offer. Flag stays off.
+[functions.rank-route-insertion]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Replays a fixture or a stored day.
+[functions.replay-route-day]
 import_map = "./functions/deno.json"

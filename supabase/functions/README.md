@@ -8,6 +8,9 @@
 | `driver-check` | the app | An admin starts or re-reads a driver's Checkr check. An applicant gets the link to their own page on Checkr. |
 | `checkr-webhook` | Checkr | A check moved. Verifies `X-Checkr-Signature`, asks Checkr for the status, and saves only that. |
 | `compute-route-distances` | pg_cron at 23:30 in Los Angeles, or an admin | Measures each driver's day with Mapbox: the combined route, the laundry stops alone, and the store stops alone. Miles saved and CO2 come from it. Does nothing while `depots.washhq.is_placeholder` is true. WashHQ has a temporary Irvine location for driver routes and ETAs. Set the real one by updating that row and turning the flag off. |
+| `optimize-driver-route` | admin | Sequences one driver-day with the routing package, stores per-stop ETAs and miles. Customer miles stay coming soon while WashHQ is a placeholder. |
+| `rank-route-insertion` | admin, later on-demand dispatch | Ranks live routes by added minutes. Returns disabled while `routing_insertion.enabled` is false. Creates no offer. |
+| `replay-route-day` | admin | Replays the OC pilot fixture or a supplied day. Reports miles, stops/hour, and on-time % vs naive `seq` order. |
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
 | `request-pickup` | consumer Pick up now | Makes the job and a card hold for exactly the price shown. The search for a driver starts only when Stripe says the money is held. |
 | `cancel-pickup` | consumer Pick up now, and admin | Cancels before pickup. Keeps only the fee the customer agreed to. |
@@ -43,6 +46,8 @@ supabase secrets set REPORT_EMAIL_SECRET=...   # same value as Vault report_emai
 supabase secrets set RESEND_API_KEY=... REPORT_EMAIL_TO=... REPORT_EMAIL_FROM=...   # who gets reports, and a verified sender
 supabase secrets set CHECKR_API_KEY=... CHECKR_PACKAGE=...   # Checkr. Test server until CHECKR_LIVE=true. CHECKR_WEBHOOK_KEY only if the account's oldest key is a different one
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
+# Routing Matrix/Directions. Name only; the value is never committed.
+# supabase secrets set MAPBOX_SERVER_TOKEN=...
 ```
 
 Schema changes are not applied by `functions deploy`. Hosted schema changes go through `scripts/apply_migs.py`, which records a sha256 for each file from 0013 on. `supabase db push`, the SQL editor, and the Management API SQL endpoint skip that record. See the hosted apply runbook in `docs/BACKEND.md`.
