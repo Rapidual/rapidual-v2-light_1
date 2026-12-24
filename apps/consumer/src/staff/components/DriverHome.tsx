@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { space, Text, useTheme } from "@rapidual/ui";
 import { ManifestMap } from "@/staff/components/map/ManifestMap";
 import { usableFix } from "@/staff/components/map/projection";
+import { fetchTripPay } from "@/staff/data/pay";
 import { useEarningsReport } from "@/staff/data/useEarningsReport";
 import { formatUsd } from "@/staff/lib/money";
 import { ocToday } from "@/staff/lib/ocDate";
@@ -51,23 +52,29 @@ export function DriverHome({
   );
 }
 
-/** Everything the server has recorded for today, with what it came from. Tips are all it records until payouts (W6) add pay per job. */
+/** Tips and trips the server has recorded for today, with what they came from. */
 export function TodayEarnings() {
   const router = useRouter();
   const { colors } = useTheme();
   const today = ocToday();
   const { report, phase, reload } = useEarningsReport(today, today);
+  // Undefined while it loads. Null when it didn't, and then the total says what's missing.
+  const [trip, setTrip] = useState<{ cents: number; trips: number } | null | undefined>(undefined);
+  const loadTrips = useCallback(() => { void fetchTripPay(today, today).then(setTrip); }, [today]);
+  useFocusEffect(loadTrips);
   const failed = phase === "error" && !report;
   const stops = report?.days.reduce((sum, day) => sum + day.stopsCompleted, 0) ?? 0;
   const tips = report?.days.reduce((sum, day) => sum + day.tipsChargedCount, 0) ?? 0;
-  const cents = report?.days.reduce((sum, day) => sum + day.tipsChargedCents, 0) ?? null;
-  const amount = cents === null ? null : formatUsd(cents);
+  const tipCents = report?.days.reduce((sum, day) => sum + day.tipsChargedCents, 0) ?? null;
+  const amount = tipCents === null || trip === undefined ? null : formatUsd(tipCents + (trip?.cents ?? 0));
+  const from = [`${stops} ${stops === 1 ? "stop" : "stops"}`, trip && trip.trips > 0 ? `${trip.trips} ${trip.trips === 1 ? "trip" : "trips"}` : null, `${tips} ${tips === 1 ? "tip" : "tips"}`].filter(Boolean).join(" · ");
+  const line = trip === null ? "Tips only. Trips didn't load." : from;
   return (
     <Pressable
       testID="today-earnings"
       accessibilityRole="button"
-      accessibilityLabel={failed ? "Today's earnings didn't load. Try again" : `Today's earnings, ${amount ?? "loading"}, ${stops} stops, ${tips} tips`}
-      onPress={() => (failed ? void reload() : router.push("/(drive)/earnings"))}
+      accessibilityLabel={failed ? "Today's earnings didn't load. Try again" : `Today's earnings, ${amount ?? "loading"}, ${line}`}
+      onPress={() => { if (failed) { void reload(); loadTrips(); } else router.push("/(drive)/earnings"); }}
       className="items-center pb-4 active:opacity-80"
     >
       <Text variant="subhead" className="text-center">Today's earnings</Text>
@@ -78,7 +85,7 @@ export function TodayEarnings() {
       ) : (
         <>
           <Text variant="metric" testID="today-earnings-amount">{amount}</Text>
-          <Text variant="footnote" className="text-center">{stops} {stops === 1 ? "stop" : "stops"} · {tips} {tips === 1 ? "tip" : "tips"}</Text>
+          <Text variant="footnote" className="text-center">{line}</Text>
         </>
       )}
     </Pressable>

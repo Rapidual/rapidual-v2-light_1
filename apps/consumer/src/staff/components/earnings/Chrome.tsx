@@ -111,17 +111,20 @@ export function PendingStrip({ cents, count }: { cents: number; count: number })
   );
 }
 
-export function BasePayRow() {
+/** The way to trips, payouts, and the bank. This screen is tips only. */
+export function PayRow() {
+  const router = useRouter();
   return (
-    <View testID="base-pay" accessible accessibilityLabel="Base pay: set by Rapidual. Only tips are shown on this screen." style={styles.base}>
+    <Pressable testID="open-pay" onPress={() => router.push("/(drive)/earnings/pay")} accessibilityRole="button" accessibilityLabel="Pay. Trips, tips, and your payouts" style={styles.base}>
       <View style={styles.infoTile}>
-        <Ionicons name="information-circle" size={22} color={earn.primary} importantForAccessibility="no" accessibilityElementsHidden />
+        <Ionicons name="wallet" size={22} color={earn.primary} importantForAccessibility="no" accessibilityElementsHidden />
       </View>
       <View style={styles.baseCopy}>
-        <Text style={styles.baseTitle}>Base pay: set by Rapidual</Text>
-        <Text style={styles.baseSub}>Only tips are shown on this screen.</Text>
+        <Text style={styles.baseTitle}>Pay</Text>
+        <Text style={styles.baseSub}>Trips, tips, and your payouts</Text>
       </View>
-    </View>
+      <Ionicons name="chevron-forward" size={18} color={earn.ink3} importantForAccessibility="no" accessibilityElementsHidden />
+    </Pressable>
   );
 }
 
@@ -163,7 +166,7 @@ export function ErrorCard({ offline, onRetry }: { offline: boolean; onRetry: () 
           <Text style={styles.retryText}>Try again</Text>
         </Pressable>
       </View>
-      <BasePayRow />
+      <PayRow />
     </View>
   );
 }

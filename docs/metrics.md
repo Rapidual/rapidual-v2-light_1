@@ -13,6 +13,7 @@ Admin → Account → **Numbers**. The server works them out from real orders, s
 | Charged | The full price of orders counted in the range that are fully paid, trip and night fees included | Tips, cancel fees, store orders, or an order that's only partly paid |
 | Refunded | What went back to cards in the range for a bag count that was too high | Refunds made by hand in Stripe |
 | Tips | Tips charged in the range. All of it belongs to drivers. | Tips that failed or are waiting |
+| Owed to drivers now | Trips, tips, and cancel fees a driver has earned that no payout has sent. **It ignores the range.** | Pay for scheduled routes |
 | Owed to us now | Every counted order that isn't paid, less what a card hold already covered. **It ignores the range,** because an old debt is still owed. | Orders not counted yet |
 
 **Charged is before Stripe's fees, refunds, and disputes.** Stripe's own reports are the record for those.

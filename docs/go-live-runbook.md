@@ -103,7 +103,7 @@ Set each with `supabase secrets set NAME=value`.
 ## 3. Functions
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag resolve-bag-count quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag resolve-bag-count quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook driver-payouts run-driver-payouts
 supabase functions deploy delete-account     # only after the three Apple secrets
 ```
 
@@ -169,7 +169,29 @@ All off at launch, except pickup days. Run in the SQL editor.
 | Background checks | `driver-checks.md`, "Turning it on" | A Checkr account |
 | More pickup days | Admin, Account, Pickup days | You have a driver for that day |
 | Real WashHQ address | The `depots` update in #82 | You have the address. Miles and CO2 start counting. |
+| Driver payouts | See "Driver payouts" below | A lawyer says drivers are contractors, and Stripe Connect is on |
 | Marketplace | Leave off | Checkout ships |
+
+## Driver payouts (0063)
+
+Off until you change a switch. While it's off, the app still records trips, tips, and cancel fees, so nothing earned is lost. **Pay for scheduled routes isn't part of this.** If your lawyer says drivers are employees, use payroll and leave it off.
+
+1. Stripe, Connect: turn it on, choose Express, and fill in your brand. To let drivers get paid right away for a fee, turn on Instant Payouts there. Do all of this in test mode first.
+2. In the same terminal as step 2 of this runbook:
+
+   ```bash
+   PAY=$(openssl rand -hex 32)
+   supabase secrets set DRIVER_PAYOUTS_SECRET="$PAY"
+   vault driver_payouts_secret "$PAY"; vault driver_payouts_url "$FN/run-driver-payouts"
+   ```
+
+3. Deploy `driver-payouts` and `run-driver-payouts`.
+4. Turn it on for test keys: `update public.app_settings set value = '{"mode": "test"}' where key = 'driver_payouts';`
+5. In the app as a driver: Drive, Earnings, Pay, Continue to Stripe. Use Stripe's test details.
+6. `select public.driver_payouts_tick();` pays anything earned before this Monday. It says `nothing due` when there isn't any. Check the transfer in Stripe, under Connect.
+7. For real money, set live keys first, then `"mode": "live"`. If the switch and the key don't match, nobody is paid. Test accounts don't carry over, so each driver sets up again.
+
+It runs every morning at 9 (10 in summer). Stripe needs enough in your balance. If it doesn't have enough, the payout fails, you get a backend alert, and it tries again the next morning.
 
 ## On-demand pickup (0055 to 0060)
 

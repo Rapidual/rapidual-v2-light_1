@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { typeScale, Text, useScrollEnd } from "@rapidual/ui";
 import { useEarningsReport } from "@/staff/data/useEarningsReport";
-import { BasePayRow, EarningsHeader, EarningsSkeleton, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, tipsPerStopLabel } from "@/staff/components/earnings/Chrome";
+import { PayRow, EarningsHeader, EarningsSkeleton, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, tipsPerStopLabel } from "@/staff/components/earnings/Chrome";
 import { heroAccessibilityLabel, routeDayAccessibilityLabel } from "@/staff/lib/earnings";
 import { formatUsd } from "@/staff/lib/money";
 import { dayLabel, daySpanLabel } from "@rapidual/shared";
@@ -51,7 +51,7 @@ export default function PastWeekDetail() {
                 subhead={`${stops} stops completed${per ? ` · ${per.replace(" in tips per stop", " tips per completed stop")}` : ""}`}
                 label={heroAccessibilityLabel("Tips charged", charged, days.reduce((sum, day) => sum + day.tipsChargedCount, 0))}
               />
-              <BasePayRow />
+              <PayRow />
               <Text style={styles.section}>ROUTE DAYS</Text>
             </View>
           }

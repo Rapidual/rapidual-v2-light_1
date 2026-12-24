@@ -41,7 +41,8 @@ describe("Numbers", () => {
   it("asks again for another range", async () => {
     const view = await render(<Numbers />);
     await fireEvent.press(view.getByTestId("range-7"));
-    expect(mockCalls.slice(-2)).toEqual([["business_metrics", { p_days: 7 }], ["refunded_cents", { p_days: 7 }]]);
+    expect(mockCalls.slice(-3).map((c) => c[0])).toEqual(["business_metrics", "refunded_cents", "owed_to_drivers_cents"]);
+    expect(mockCalls.at(-3)).toEqual(["business_metrics", { p_days: 7 }]);
   });
   it("never turns a missing number into zero", async () => {
     mockAnswers.business_metrics = { from: "2026-11-25" };

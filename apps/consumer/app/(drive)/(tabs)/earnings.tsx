@@ -7,7 +7,7 @@ import { useRouter } from "expo-router";
 import { radius, typeScale, Text, useScrollEnd } from "@rapidual/ui";
 import { useEarningsReport } from "@/staff/data/useEarningsReport";
 import {
-  BasePayRow,
+  PayRow,
   EarningsHeader,
   EarningsSkeleton,
   EmptyEarnings,
@@ -105,7 +105,7 @@ function TodayList({ today, days, refresh }: { today: string; days: EarningDay[]
             label={`${heroAccessibilityLabel("Tips charged today", charged, chargedCount)}. ${stops} stops completed`}
           />
           <PendingStrip cents={pending} count={pendingCount} />
-          <BasePayRow />
+          <PayRow />
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>TIPS</Text>
             <Text style={styles.sectionMeta}>{stops} stops completed today</Text>
@@ -174,7 +174,7 @@ function WeekList({ today, days, refresh }: { today: string; days: EarningDay[];
             label={`${heroAccessibilityLabel("Tips charged this week", charged, days.reduce((sum, day) => sum + day.tipsChargedCount, 0))}. ${stops} stops completed`}
           />
           <PendingStrip cents={pending} count={pendingCount} />
-          <BasePayRow />
+          <PayRow />
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>ROUTE DAYS</Text>
             <Text style={styles.sectionMeta}>Week starts Monday</Text>

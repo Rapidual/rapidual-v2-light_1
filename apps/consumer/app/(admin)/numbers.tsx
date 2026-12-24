@@ -57,6 +57,7 @@ export default function Numbers() {
             <Stat label="Charged" value={usd(n("charged_cents"))} note="Counted orders that are fully paid" />
             <Stat label="Refunded" value={usd(n("refunded_cents"))} note="For a bag count that was too high. Not taken off Charged." />
             <Stat label="Tips" value={usd(n("tips_cents"))} note="All of it belongs to drivers" />
+            <Stat label="Owed to drivers now" value={usd(n("driver_owed_cents"))} note="Trips, tips, and cancel fees not paid out yet, however old" />
             <Stat label="Owed to us now" value={usd(n("owed_cents"))} note="Counted and not paid yet, however old" />
           </Group>
           <Group title="Laundry">

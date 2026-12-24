@@ -17,6 +17,8 @@ check() {
 }
 check stripe-webhook
 check settle-job-holds
+check run-driver-payouts
+check driver-payouts
 check send-push
 check stripe-record-bag-count
 check stripe-retry-laundry

@@ -124,3 +124,13 @@ import_map = "./functions/deno.json"
 
 [functions.resolve-bag-count]
 import_map = "./functions/deno.json"
+
+# POST checks the driver's session. GET is the page Stripe sends them back to, with nothing on it.
+[functions.driver-payouts]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# The database signs its body. The function checks the signature.
+[functions.run-driver-payouts]
+verify_jwt = false
+import_map = "./functions/deno.json"

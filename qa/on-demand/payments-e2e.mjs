@@ -20,14 +20,15 @@ const { startShim, sql, faults } = await import("../pr45-webhook/shim.mjs");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const DENO = process.env.DENO ?? "deno";
 // Below 32768, where Linux doesn't hand out ports on its own.
-const SHIM = 24511, STRIPE = 24512, PORTS = { "request-pickup": 24513, "cancel-pickup": 24514, "settle-job-holds": 24515, "stripe-record-bag-count": 24516, "stripe-webhook": 24517, "stripe-retry-laundry": 24518, "resolve-bag-count": 24519 };
-const WHSEC = "whsec_" + crypto.randomBytes(16).toString("hex"), JOB = crypto.randomBytes(16).toString("hex"), HQ = crypto.randomBytes(16).toString("hex");
+const SHIM = 24511, STRIPE = 24512, PORTS = { "request-pickup": 24513, "cancel-pickup": 24514, "settle-job-holds": 24515, "stripe-record-bag-count": 24516, "stripe-webhook": 24517, "stripe-retry-laundry": 24518, "resolve-bag-count": 24519, "driver-payouts": 24521, "run-driver-payouts": 24522 };
+const WHSEC = "whsec_" + crypto.randomBytes(16).toString("hex"), JOB = crypto.randomBytes(16).toString("hex"), HQ = crypto.randomBytes(16).toString("hex"), PAY = crypto.randomBytes(16).toString("hex");
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => { ok ? pass++ : fail++; console.log((ok ? "PASS  " : "FAIL  ") + name + (ok ? "" : "  -> " + detail)); };
 
 // ── A fake Stripe ─────────────────────────────────────────
 const intents = new Map(), refunds = new Map(), done = new Map();
-let decline = null, down = false, dropAfter = null, refundWall = null, n = 0;
+const accounts = new Map(), transfers = new Map();
+let broke = false, decline = null, down = false, dropAfter = null, refundWall = null, n = 0;
 const back = (intent) => [...refunds.values()].filter((r) => r.payment_intent === intent && r.status !== "failed").reduce((s, r) => s + r.amount, 0);
 const sentBack = (job) => [...intents.values()].filter((i) => i.metadata.job_id === job).reduce((s, i) => s + back(i.id), 0);
 const taken = (job) => [...intents.values()].filter((i) => i.metadata.job_id === job).reduce((s, i) => s + i.amount_received, 0);
@@ -41,6 +42,23 @@ const stripeServer = http.createServer(async (req, res) => {
   if (p === "/v1/customers") return send(200, { id: "cus_e2e", object: "customer" });
   if (p === "/v1/customers/search") return send(200, { object: "search_result", data: [] });
   if (p.startsWith("/v1/payment_methods/")) return send(200, { id: p.split("/").at(-1), customer: p.endsWith("other") ? "cus_other" : "cus_e2e", card: { brand: "visa", last4: "4242" } });
+  if (p === "/v1/accounts") {
+    if (!done.has(key)) { const a = { id: "acct_e2e_" + ++n, object: "account", type: b.get("type"), payouts_enabled: false, details_submitted: false, capabilities: { transfers: "inactive" }, requirements: { currently_due: ["external_account"] } }; accounts.set(a.id, a); done.set(key, [200, a]); }
+    return send(...done.get(key));
+  }
+  const am = /^\/v1\/accounts\/([^/]+)(\/login_links)?$/.exec(p);
+  if (am) return am[2] ? send(200, { object: "login_link", url: "https://stripe.test/express/" + am[1] }) : send(200, accounts.get(am[1]));
+  if (p === "/v1/account_links") return send(200, { object: "account_link", url: "https://stripe.test/setup/" + b.get("account") });
+  if (p === "/v1/transfers") {
+    if (req.method === "GET") return send(200, { object: "list", data: [...transfers.values()].filter((t) => t.transfer_group === url.searchParams.get("transfer_group")) });
+    if (!key) return send(400, { error: { message: "no idempotency key" } });
+    if (!done.has(key)) {
+      if (broke) done.set(key, [400, { error: { type: "invalid_request_error", code: "balance_insufficient", message: "Insufficient funds in Stripe account" } }]);
+      else { const t = { id: "tr_e2e_" + ++n, object: "transfer", amount: +b.get("amount"), destination: b.get("destination"), transfer_group: b.get("transfer_group") }; transfers.set(t.id, t); done.set(key, [200, t]); }
+    }
+    if (dropAfter === "transfer") return req.socket.destroy();
+    return send(...done.get(key));
+  }
   if (p.startsWith("/v1/refunds/")) return refunds.has(p.split("/").at(-1)) ? send(200, refunds.get(p.split("/").at(-1))) : send(404, { error: { message: "missing" } });
   if (p === "/v1/refunds" && req.method === "GET") return send(200, { object: "list", data: [...refunds.values()].filter((r) => r.payment_intent === url.searchParams.get("payment_intent")) });
   if (p === "/v1/refunds") {
@@ -100,6 +118,7 @@ const webhook = (type, intent) => {
   const t = Math.floor(Date.now() / 1000), v1 = crypto.createHmac("sha256", WHSEC).update(t + "." + raw).digest("hex");
   return call("stripe-webhook", raw, { "stripe-signature": `t=${t},v1=${v1}` });
 };
+const payday = (secret = PAY) => { const raw = JSON.stringify({ requested_at: Math.floor(Date.now() / 1000) }); return call("run-driver-payouts", raw, { "x-job-signature": crypto.createHmac("sha256", secret).update(raw).digest("hex") }); };
 const signed = (secret) => { const raw = JSON.stringify({ requested_at: Math.floor(Date.now() / 1000) }); return call("settle-job-holds", raw, { "x-job-signature": crypto.createHmac("sha256", secret).update(raw).digest("hex") }); };
 const count = (order, bags) => call("stripe-record-bag-count", { orderId: order, bagCount: bags }, { "x-washhq-secret": HQ });
 const one = async (q) => (await sql(q)).split("\n").at(-1);
@@ -250,14 +269,46 @@ async function main() {
   check("the count was right: nothing goes back, and they're told", r.status === 200 && sentBack(j.job) === 0 && (await told(c)) === "1 We checked your bag count", JSON.stringify(r) + await told(c));
   await clear();
 
+  // Paying drivers
+  const setup = (action, who = D) => call("driver-payouts", { action }, as(who));
+  const sent = () => [...transfers.values()].reduce((s, t) => s + t.amount, 0);
+  check("payouts are off: a driver can't start setup", (await setup("open")).status === 409 && accounts.size === 0);
+  await sql(`update public.app_settings set value = '{"mode": "live"}' where key = 'driver_payouts'`);
+  check("switched to live with a test key: refused", (await setup("open")).status === 503 && accounts.size === 0);
+  await sql(`update public.app_settings set value = '{"mode": "test"}' where key = 'driver_payouts'`);
+  check("a customer can't set up pay", (await setup("open", C)).status === 403);
+  const [s1, s2] = await Promise.all([setup("open"), setup("open")]);
+  const acct = await one(`select stripe_account_id from private.driver_payout_accounts where driver_id = '${D}'`);
+  check("two taps make one account, and open Stripe's setup page", accounts.size === 1 && s1.body.url === "https://stripe.test/setup/" + acct && s2.body.url === s1.body.url, JSON.stringify([s1, s2]));
+  // Earned two weeks ago.
+  await sql(`insert into private.driver_ledger (driver_id, kind, amount_cents, source, earned_at) values ('${D}', 'trip', 1150, 'trip:e2e-1', now() - interval '14 days'), ('${D}', 'tip', 500, 'tip:e2e-1', now() - interval '14 days')`);
+  check("a forged payday: refused", (await payday("wrong")).status === 403);
+  let day = await payday();
+  check("setup isn't finished: nobody is paid", day.status === 200 && day.body.sent === 0 && transfers.size === 0, JSON.stringify(day));
+  Object.assign(accounts.get(acct), { payouts_enabled: true, details_submitted: true, capabilities: { transfers: "active" }, requirements: { currently_due: [] } });
+  check("back from Stripe, the app sees it's ready", (await setup("refresh")).body.ready === true);
+  check("and setup now opens their Stripe page", (await setup("open")).body.url === "https://stripe.test/express/" + acct);
+  broke = true; day = await payday(); broke = false;
+  check("Stripe has no money to send: it says why, and stays owed", day.status === 500 && day.body.failed === 1 && (await one(`select status || ' ' || failure from private.driver_payouts where driver_id = '${D}'`)) === "failed Insufficient funds in Stripe account", JSON.stringify(day));
+  dropAfter = "transfer"; day = await payday(); dropAfter = null;
+  check("the next day it's sent, and the answer is lost", day.body.unknown === 1 && sent() === 1650, JSON.stringify(day));
+  // A day later. Stripe has forgotten its keys, and our claim has run out.
+  for (const k of done.keys()) if (k.startsWith("driver-payout:")) done.delete(k);
+  await sql(`update private.driver_payouts set leased_until = null where driver_id = '${D}'`);
+  day = await payday();
+  check("the day after: found in Stripe, not sent again", day.status === 200 && day.body.sent === 1 && transfers.size === 1 && sent() === 1650 && (await one(`select status from private.driver_payouts where driver_id = '${D}'`)) === "sent", JSON.stringify(day));
+  day = await payday();
+  check("nothing left to pay", day.body.sent === 0 && transfers.size === 1, JSON.stringify(day));
+
   // Scheduled orders don't come near any of this.
-  check("no call to Stripe went out without a fixed key", [...done.keys()].every((k) => /^(hold|capture|difference|confirm|cancel|cancel-fee|release|order-refund):/.test(k)), [...done.keys()].join(" ").slice(0, 300));
+  check("no call to Stripe went out without a fixed key", [...done.keys()].every((k) => /^(hold|capture|difference|confirm|cancel|cancel-fee|release|order-refund|driver-payout|driver-account):/.test(k)), [...done.keys()].join(" ").slice(0, 300));
 }
 
 // ── Set up, run, clean up ─────────────────────────────────
 const before = await one("select value from public.app_settings where key = 'on_demand'");
+const beforePay = await one("select value from public.app_settings where key = 'driver_payouts'");
 await sql("select cron.alter_job(jobid, active := false) from cron.job");
-const wipe = `${claims(C, "service_role")} delete from public.job_charges where job_id in (select id from public.jobs where user_id = '${C}'); delete from public.jobs where user_id = '${C}'; delete from public.orders where user_id = '${C}'; delete from auth.users where id in ('${C}', '${C2}', '${D}'); delete from public.stripe_events where id like 'evt_e2e_%';`;
+const wipe = `${claims(C, "service_role")} delete from public.job_charges where job_id in (select id from public.jobs where user_id = '${C}'); delete from public.jobs where user_id = '${C}'; delete from public.orders where user_id = '${C}'; delete from auth.users where id in ('${C}', '${C2}', '${D}'); delete from public.stripe_events where id like 'evt_e2e_%'; alter table private.driver_ledger disable trigger driver_ledger_keep; delete from private.driver_ledger where driver_id = '${D}'; delete from private.driver_payouts where driver_id = '${D}'; delete from private.driver_payout_accounts where driver_id = '${D}'; alter table private.driver_ledger enable trigger driver_ledger_keep;`;
 await sql(wipe).catch(() => {});
 await sql(`insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token, is_sso_user, is_anonymous)
   select '00000000-0000-0000-0000-000000000000', id::uuid, 'authenticated', 'authenticated', 'od-pay-' || right(id, 1) || '@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Pay Test"}', now(), now(), '', '', '', '', false, false from unnest(array['${C}', '${C2}', '${D}']) id;
@@ -268,7 +319,7 @@ await sql(`insert into auth.users (instance_id, id, aud, role, email, encrypted_
 const shim = await startShim(SHIM);
 await new Promise((ok) => stripeServer.listen(STRIPE, "127.0.0.1", ok));
 const logs = fs.mkdtempSync("/tmp/od-pay-");
-const env = { ...process.env, SUPABASE_URL: "http://127.0.0.1:" + SHIM, SUPABASE_SERVICE_ROLE_KEY: "local-dummy", SUPABASE_ANON_KEY: "local-dummy", STRIPE_SECRET_KEY: "sk_test_localdummy0000", STRIPE_WEBHOOK_SECRET: WHSEC, WASHHQ_FN_SECRET: HQ, JOB_HOLDS_SECRET: JOB, LAUNDRY_RETRY_SECRET: "x", FAKE_STRIPE_URL: "http://127.0.0.1:" + STRIPE, DENO_NO_PACKAGE_JSON: "1", NO_COLOR: "1" };
+const env = { ...process.env, SUPABASE_URL: "http://127.0.0.1:" + SHIM, SUPABASE_SERVICE_ROLE_KEY: "local-dummy", SUPABASE_ANON_KEY: "local-dummy", STRIPE_SECRET_KEY: "sk_test_localdummy0000", STRIPE_WEBHOOK_SECRET: WHSEC, WASHHQ_FN_SECRET: HQ, JOB_HOLDS_SECRET: JOB, DRIVER_PAYOUTS_SECRET: PAY, LAUNDRY_RETRY_SECRET: "x", FAKE_STRIPE_URL: "http://127.0.0.1:" + STRIPE, DENO_NO_PACKAGE_JSON: "1", NO_COLOR: "1" };
 const children = Object.entries(PORTS).map(([fn, port]) => {
   const fd = fs.openSync(path.join(logs, fn + ".log"), "w");
   return spawn(DENO, ["run", "--allow-all", "--no-lock", "--preload", path.join(ROOT, "qa/pr45-webhook/fake-stripe-fetch.ts"), "--node-modules-dir=none", "--config", path.join(ROOT, "supabase/functions/deno.json"), path.join(ROOT, "supabase/functions", fn, "index.ts")], { env: { ...env, DENO_SERVE_ADDRESS: "tcp:127.0.0.1:" + port }, stdio: ["ignore", fd, fd] });
@@ -285,7 +336,7 @@ try {
 } finally {
   children.forEach((c) => c.kill()); shim.close(); stripeServer.close();
   await sql(wipe).catch((e) => { fail++; console.log("FAIL  clean up:", String(e.stderr ?? e).slice(0, 400)); });
-  await sql(`update public.app_settings set value = '${before}' where key = 'on_demand'; update private.backend_errors set acknowledged_at = now() where acknowledged_at is null; select cron.alter_job(jobid, active := true) from cron.job;`);
+  await sql(`update public.app_settings set value = '${before}' where key = 'on_demand'; update public.app_settings set value = '${beforePay}' where key = 'driver_payouts'; update private.backend_errors set acknowledged_at = now() where acknowledged_at is null; select cron.alter_job(jobid, active := true) from cron.job;`);
 }
 console.log(`\n${pass} passed, ${fail} failed. Logs: ${logs}`);
 process.exit(fail ? 1 : 0);
