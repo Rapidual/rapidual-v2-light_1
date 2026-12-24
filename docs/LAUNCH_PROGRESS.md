@@ -2,7 +2,7 @@
 
 Updated December 23, 2026, 9 PM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. CI is green on every PR through #116, except `migration-siblings`, which is advisory. CI on #117 is running.
+**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. CI is green on every PR below, except `migration-siblings`, which is advisory.
 
 ## Merge order
 
