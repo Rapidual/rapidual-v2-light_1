@@ -1,8 +1,8 @@
 # Launch progress report
 
-Updated December 23, 2026, 11:10 PM Pacific. To resume, say **"Continue from the Launch progress report."**
+Updated December 24, 2026, 12:20 AM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #119 is green. #120 to #125 were updated at 11 PM and CI is rerunning on them; every check passes on my machine.
+**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #126 is green. #127 and #128 are running.
 
 ## Merge order
 
@@ -27,6 +27,9 @@ Say "merge" and take them in this order. Each one builds on the one before.
 | 15 | **#123** On-demand: customers | dec8f18 | "Pick up now," from the price to the driver at the door. Off. |
 | 16 | **#124** Admin numbers and live board | 80276af | Real numbers, the on-demand board, and its switches. Migration 0060. |
 | 17 | **#125** Dark mode and design docs | ba74731 | Customer screens follow the phone. Needs a new app build. |
+| 18 | **#126** Crash reports | da00ecf | A way back when a screen breaks. Reports are off until you add a key. Replaces #5. |
+| 19 | **#127** Drivers with no signal | 8d31dbe | A whole stop works in a garage and sends itself later. |
+| 20 | **#128** Tests that don't expire | cfe11e1 | 13 tests that would have broken on their own, and six phone flows. |
 
 #109 lists the older PRs it replaces, so you can close those.
 
@@ -108,7 +111,7 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 | W5. Marketplace | In progress | #117, #118. Left: shopping screens, checkout, partner portal, catalog sync, dispatch. |
 | W6. Driver payouts | Not started | |
 | W7. Customer completeness | In progress | History, receipts, addresses, and cards are in. Left: notification choices, bag-count disputes. Cancel fees are in #121 and #123. |
-| W8. Reliability | In progress | Booking-date test fixed in #74. Left: Sentry (#5 predates one app), offline queue, six of seven test flows, other fixed dates. |
+| W8. Reliability | Done, except one flow | #126, #127, #128. The Marketplace flow waits for checkout. The flows passed against a web build, not on a phone. |
 | W9. Release engineering | Done, except store screenshots | #115, #119 |
 
 ### 7. The extra queue
@@ -185,3 +188,4 @@ The rest are in each PR. They come from the web build at iPhone sizes. **I have 
 | 19 | An accountant's answer on collecting sales tax for stores | No checkout until answered |
 | 20 | Which stores to talk to first | The eight in `docs/marketplace.md` |
 | 21 | Promo codes on "Pick up now" | Off. A solo trip barely breaks even. |
+| 22 | Turn on crash reports. It needs a free Sentry account, and the privacy page has to name Sentry. | Off. Steps in the runbook, section 6 |
