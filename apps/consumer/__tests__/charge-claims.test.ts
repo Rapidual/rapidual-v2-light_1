@@ -3,7 +3,7 @@ import { join } from "path";
 import { tipFailureCopy } from "@rapidual/utils";
 import { VERIFY_COPY } from "../src/lib/verifyCardMachine";
 
-const NO_CHARGE = /\b(not (been )?charged|n't (been )?charged|nothing (else )?was charged)\b/i;
+const NO_CHARGE = /(\bnot |n't )(been )?charged\b|\bnothing (else )?was charged\b/i;
 
 it("makes no claim about the card when a request gets no answer", () => {
   expect(tipFailureCopy("network").message).not.toMatch(NO_CHARGE);
@@ -21,12 +21,17 @@ it("says a card was not charged only where the server said so", () => {
     readFileSync(path, "utf8").split("\n")
       .filter((line) => NO_CHARGE.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line))
       .map((line) => `${path.slice(root.length + 1)}: ${line.trim().replace(/<[^>]*>/g, "")}`));
-  expect(claims.map((claim) => claim.replace(/ = ".*/, "")).sort()).toEqual([
+  const byFile: Record<string, number> = {};
+  for (const claim of claims) { const file = claim.split(": ")[0]!; byFile[file] = (byFile[file] ?? 0) + 1; }
+  expect(byFile).toEqual({
     // The receipt reads counted_at and payment_status from the server first.
-    "app/receipt/[id].tsx: Not charged yet",
+    "app/receipt/[id].tsx": 1,
     // Our server refused the checkout in a reply the app read (unconfirmed-charge-copy.test.ts).
-    "src/lib/cartCharge.ts: const ROUTE_INVALID",
-    "src/lib/cartCharge.ts: const SERVER_DECLINED",
-    "src/lib/cartCharge.ts: const SERVER_OFF",
-  ]);
+    "src/lib/cartCharge.ts": 3,
+    // Shown for a store order the server says is canceled. Only a confirmed one is ever charged (0064).
+    "app/shop/order/[id].tsx": 1,
+    // Pickups the server says ended without a driver or a fee (0055, 0058), and what an admin is about to do to one.
+    "src/components/onDemand/copy.ts": 3,
+    "app/(admin)/on-demand.tsx": 1,
+  });
 });

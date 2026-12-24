@@ -2,6 +2,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { ThemeProvider } from "@rapidual/ui";
 import type { Found, Product, ShopStore, StorePage } from "@/data/shop";
 
+const mockHome = { id: "11111111-1111-4111-8111-111111111111", label: "Home", line1: "1 Test Way", city: "Newport Beach", state: "CA", zip: "92660", lat: 33.62, lng: -117.87, routeId: "r", verifiedSource: "mapbox_search" };
 const mockPush = jest.fn(); const mockReplace = jest.fn(); let mockParams: Record<string, string> = {}; let mockFocus: (() => void) | null = null;
 jest.mock("expo-router", () => {
   const { useEffect } = require("react");
@@ -18,18 +19,38 @@ const mockApi = {
   byId: jest.fn(async (_ids: readonly string[]): Promise<Product[] | undefined> => []),
   search: jest.fn(async (_q: string, _s: string | null): Promise<Found[] | undefined> => []),
 };
-jest.mock("@/lib/addresses", () => ({ ...jest.requireActual("@/lib/addresses"), fetchAddresses: async () => [{ lat: 33.62, lng: -117.87 }] }));
+jest.mock("@/lib/addresses", () => ({ ...jest.requireActual("@/lib/addresses"), fetchAddresses: async () => [mockHome] }));
 jest.mock("@/data/shop", () => ({
   ...jest.requireActual("@/data/shop"),
   fetchStores: (n: unknown) => mockApi.stores(n), fetchStore: (id: string) => mockApi.store(id), fetchProducts: (id: string, p: number) => mockApi.products(id, p),
   fetchProductsById: (ids: readonly string[]) => mockApi.byId(ids), searchProducts: (q: string, s: string | null) => mockApi.search(q, s),
 }));
 
+const mockShop = {
+  quote: jest.fn(async (_a: string, _i: unknown): Promise<unknown> => null),
+  hold: jest.fn(async (_i: { requestId: string; seenCents: number; addressId: string; items: unknown }): Promise<unknown> => ({ ok: true, orderId: "o1" })),
+  cancel: jest.fn(async (_id: string): Promise<string | null> => null),
+  order: jest.fn(async (_id: string): Promise<unknown> => null),
+  list: jest.fn(async (_u: string): Promise<unknown> => []),
+  confirm: jest.fn(async (_id: string): Promise<boolean> => false),
+};
+jest.mock("@/data/shopOrder", () => ({
+  ...jest.requireActual("@/data/shopOrder"),
+  quoteShopOrder: (a: string, i: unknown) => mockShop.quote(a, i), cancelShopOrder: (id: string) => mockShop.cancel(id), fetchShopOrder: (id: string) => mockShop.order(id), fetchShopOrders: (u: string) => mockShop.list(u),
+}));
+jest.mock("@/lib/payments", () => ({ holdForShopOrder: (i: never) => mockShop.hold(i), confirmShopHold: (id: string) => mockShop.confirm(id) }));
+
+jest.mock("@/lib/live", () => ({ ...jest.requireActual("@/lib/live"), currentUserId: async () => "u1" }));
+
+import Orders from "../app/(tabs)/activity";
 import Marketplace from "../app/(tabs)/marketplace";
 import Store from "../app/shop/[store]";
 import ProductPage from "../app/shop/product/[id]";
 import ShopCart from "../app/shop/cart";
+import ShopOrderPage from "../app/shop/order/[id]";
+import { useActivity } from "@/store/activity";
 import { readProduct } from "@/data/shop";
+import { readQuote, readShopOrder } from "@/data/shopOrder";
 import { checkCart, milesBetween, oneTrip } from "@/lib/shopCart";
 import { shopCartCount, useShopCart } from "@/store/shopCart";
 
@@ -44,7 +65,9 @@ const lines = () => useShopCart.getState().lines;
 beforeEach(() => {
   jest.clearAllMocks(); mockParams = {}; useShopCart.setState({ lines: {} });
   mockApi.stores.mockResolvedValue([near]); mockApi.store.mockResolvedValue(page); mockApi.products.mockResolvedValue([cards, mug]); mockApi.byId.mockResolvedValue([mug]); mockApi.search.mockResolvedValue([]);
+  mockShop.quote.mockResolvedValue(quote());
 });
+const quote = (over: object = {}) => readQuote({ problem: null, items_cents: 3700, delivery_cents: 599, tax_cents: 287, total_cents: 4586, minimum_cents: 2500, ...over });
 
 describe("Shop with local stores", () => {
   it("shows them first, and can hide the closed ones", async () => {
@@ -129,6 +152,9 @@ describe("the cart", () => {
     expect(view.getByText("Old vase")).toBeOnTheScreen();
     expect(view.getByText("They only have 3")).toBeOnTheScreen();
     expect(view.getAllByText("$55.50").length).toBeGreaterThan(0);
+    // Nothing can be ordered until they've seen that.
+    await fireEvent.press(await view.findByTestId("checkout-place"));
+    expect(mockShop.hold).not.toHaveBeenCalled();
     await fireEvent.press(view.getByTestId("cart-changed-ok"));
     await fireEvent.press(view.getByTestId("cart-gone-remove"));
     expect(view.queryByTestId("cart-changed")).toBeNull();
@@ -168,6 +194,130 @@ describe("the cart", () => {
     expect(await view.findByTestId("line-p1")).toBeOnTheScreen();
     expect(shopCartCount(useShopCart.getState())).toBe(1);
   });
+});
+
+describe("ordering", () => {
+  beforeEach(() => { useShopCart.getState().add(mug, 2); });
+
+  it("shows the server's total, and orders exactly that", async () => {
+    const view = await show(<ShopCart />);
+    await fireEvent.press(await view.findByText("Place order, $45.86"));
+    expect(mockShop.hold).toHaveBeenCalledWith(expect.objectContaining({ addressId: mockHome.id, seenCents: 4586, items: [{ productId: "p1", qty: 2 }] }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/shop/order/o1"));
+    expect(lines()).toEqual({});
+  });
+
+  it("keeps the cart when the card doesn't go through, lets that order go, and starts a new one", async () => {
+    mockShop.hold.mockResolvedValueOnce({ ok: false, orderId: "o9", code: "canceled", message: "Nothing was ordered. Your cart is still here." });
+    const view = await show(<ShopCart />);
+    await fireEvent.press(await view.findByText("Place order, $45.86"));
+    expect(await view.findByText("Nothing was ordered. Your cart is still here.")).toBeOnTheScreen();
+    expect(mockShop.cancel).toHaveBeenCalledWith("o9");
+    expect(lines().p1?.qty).toBe(2);
+    await fireEvent.press(view.getByTestId("checkout-place"));
+    await waitFor(() => expect(mockShop.hold).toHaveBeenCalledTimes(2));
+    expect(mockShop.hold.mock.calls[0]![0].requestId).not.toBe(mockShop.hold.mock.calls[1]![0].requestId);
+  });
+
+  it.each([
+    [{ problem: "minimum", items_cents: 1850 }, "Add $6.50 more. The smallest order is $25.00."],
+    [{ problem: "store_closed", name: "Paper & Bow" }, "Paper & Bow is closed or about to close. We'll keep your cart."],
+    [{ problem: "area", tax_cents: null, total_cents: null }, "We don't deliver store orders to this address yet."],
+  ])("says why it can't be ordered: %j", async (over, says) => {
+    mockShop.quote.mockResolvedValue(quote(over));
+    const view = await show(<ShopCart />);
+    expect(await view.findByText(says)).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("checkout-place"));
+    expect(mockShop.hold).not.toHaveBeenCalled();
+  });
+
+  it("offers no button at all while ordering is off", async () => {
+    mockShop.quote.mockResolvedValue(quote({ problem: "off" }));
+    const view = await show(<ShopCart />);
+    expect(await view.findByText("You can't order from local stores yet. We'll keep your cart.")).toBeOnTheScreen();
+    expect(view.queryByTestId("checkout-place")).toBeNull();
+  });
+
+  it("can't be ordered on an old total", async () => {
+    const view = await show(<ShopCart />);
+    await view.findByText("Place order, $45.86");
+    mockShop.quote.mockResolvedValue(null);
+    await fireEvent.press(view.getByTestId("qty-p1-more"));
+    await fireEvent.press(view.getByTestId("checkout-place"));
+    expect(mockShop.hold).not.toHaveBeenCalled();
+    expect(await view.findByText("Couldn't load the total")).toBeOnTheScreen();
+  });
+});
+
+describe("an order's page", () => {
+  // The shape the API really sends: items inside their store.
+  const order = ({ items, ...over }: { items?: object[]; [k: string]: unknown } = {}) => readShopOrder({
+    id: "o1", state: "placed", end_reason: null, line1: "1 Test Way", city: "Newport Beach", created_at: "2026-12-23T17:00:00Z", confirm_by: "2026-12-23T23:30:00Z",
+    items_cents: 4599, tax_cents: 356, delivery_cents: 599, final_items_cents: null, final_tax_cents: null,
+    shop_order_stores: [{ store_id: "s1", store_name: "Paper & Bow", state: "waiting", shop_order_items: items ?? [{ id: "i1", store_id: "s1", name: "Mug", price_cents: 1850, qty: 2, confirmed_qty: null, refunded_qty: 0 }, { id: "i2", store_id: "s1", name: "Card set", price_cents: 899, qty: 1, confirmed_qty: null, refunded_qty: 0 }] }], ...over,
+  });
+  beforeEach(() => { mockParams = { id: "o1" }; });
+
+  it("says when they'll know, and cancels free", async () => {
+    mockShop.order.mockResolvedValue({ order: order(), receipt: [{ kind: "payment", status: "held", cents: 5554 }] });
+    const view = await show(<ShopOrderPage />);
+    expect(await view.findByText("You'll know by 3:30 PM. You only pay for what's coming.")).toBeOnTheScreen();
+    expect(view.getByText("Held on your card")).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("shop-order-cancel"));
+    mockShop.cancel.mockResolvedValueOnce("That didn't cancel. Try again.");
+    await fireEvent.press(view.getByTestId("shop-cancel-yes"));
+    expect(await view.findByText("That didn't cancel. Try again.")).toBeOnTheScreen();
+    mockShop.order.mockResolvedValue({ order: order({ state: "canceled", end_reason: "customer" }), receipt: [] });
+    await fireEvent.press(view.getByTestId("shop-cancel-yes"));
+    expect(await view.findByText(/^You canceled this\. You weren't charged\./)).toBeOnTheScreen();
+    expect(view.queryByTestId("shop-order-price")).toBeNull();
+  });
+
+  it("shows what's coming, what's out, what they paid, and what came back", async () => {
+    mockShop.order.mockResolvedValue({
+      order: order({ state: "confirmed", final_items_cents: 1850, final_tax_cents: 143, items: [{ id: "i1", store_id: "s1", name: "Mug", price_cents: 1850, qty: 2, confirmed_qty: 1, refunded_qty: 0 }, { id: "i2", store_id: "s1", name: "Card set", price_cents: 899, qty: 1, confirmed_qty: 0, refunded_qty: 0 }] }),
+      receipt: [{ kind: "payment", status: "captured", cents: 2592 }, { kind: "refund", status: "pending", cents: 500 }],
+    });
+    const view = await show(<ShopOrderPage />);
+    expect(await view.findByText("1 × Mug")).toBeOnTheScreen();
+    expect(view.getByText("They only had 1 of 2")).toBeOnTheScreen();
+    expect(view.getByText("Out")).toBeOnTheScreen();
+    expect(view.getByText("Paid")).toBeOnTheScreen();
+    expect(view.getByText("$25.92")).toBeOnTheScreen();
+    expect(view.getByText("Refund on its way")).toBeOnTheScreen();
+    expect(view.queryByTestId("shop-order-cancel")).toBeNull();
+  });
+
+  it("asks again about a card nobody confirmed, once", async () => {
+    mockShop.order.mockResolvedValue({ order: order({ state: "placing" }), receipt: [] });
+    const view = await show(<ShopOrderPage />);
+    expect(await view.findByText("Finishing your order")).toBeOnTheScreen();
+    expect(mockShop.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a lost connection from an order that isn't there", async () => {
+    mockShop.order.mockResolvedValueOnce(undefined).mockResolvedValue(null);
+    const view = await show(<ShopOrderPage />);
+    await fireEvent.press(await view.findByTestId("shop-order-retry"));
+    expect(await view.findByText("We can't find that order")).toBeOnTheScreen();
+  });
+  it("never reads a price it wasn't given", () => {
+    expect(readQuote({ items_cents: 100, delivery_cents: 599, problem: null, total_cents: null })?.problem).toBe("area");
+    expect(readQuote({ items_cents: 100, delivery_cents: 599, problem: "new reason", total_cents: 699 })?.problem).toBe("off");
+    expect(readQuote(null)).toBeNull();
+    expect(readShopOrder({ id: "o", state: "odd" })).toBeNull();
+  });
+});
+
+it("a store order isn't \"Nothing on the way\"", async () => {
+  mockShop.list.mockResolvedValue([readShopOrder({ id: "o1", state: "placed", created_at: "2026-12-23T17:00:00Z", items_cents: 1850, tax_cents: 143, delivery_cents: 599, shop_order_stores: [{ store_id: "s1", store_name: "Paper & Bow", state: "waiting" }] })]);
+  useActivity.setState({ items: [], status: "ready", live: true });
+  const view = await show(<Orders />);
+  await fireEvent.press(await view.findByText("Paper & Bow"));
+  expect(mockPush).toHaveBeenCalledWith("/shop/order/o1");
+  expect(view.queryByText("Nothing on the way")).toBeNull();
+  await fireEvent.press(view.getByTestId("orders-tab-completed"));
+  expect(view.getByText("No finished orders yet")).toBeOnTheScreen();
 });
 
 describe("the rules", () => {

@@ -13,7 +13,7 @@ A local store shows in Shop only when it's an approved partner with its own cata
 | 1. Suggest a store | Shoppers ask, Admin sees who is most wanted | #117 |
 | 2. Stores and products | Partners, stores, hours, products, approval, search, and a reader for CSV and Shopify files. No screens yet. | #118 |
 | 3. Shopping | Store pages, product pages, "Open now", one cart across stores within 5 miles of each other. No ordering yet. | #133 |
-| 4. Checkout | A hold when they order, a charge after the store confirms, refunds for what's missing | |
+| 4. Checkout | A hold when they order, a charge after the store confirms, refunds for what's missing. Off, and no ZIP can order until its tax rate is set. | #134 |
 | 5. Partner portal | Sign up, hours, CSV upload, orders, and payouts through Stripe Connect in test mode | |
 | 6. Catalog sync | Shopify and Square first, then WooCommerce and Clover. The store signs in and allows it. | Needs developer accounts |
 
@@ -26,6 +26,16 @@ Slices 2 to 5 stay behind a flag until a real partner is approved.
 3. New products wait as drafts until the owner publishes them. Later uploads change prices and stock right away, and keep hidden products hidden.
 4. An admin approves the partner, then the store. A live store that changes its name or address is looked at again.
 5. Shoppers see it once the marketplace is on. Pausing a partner takes its stores and products down at once.
+
+## How an order works
+
+1. The shopper sees one total: items, $5.99 delivery, and sales tax. Their card is held for that. Stores hear about it only once the money is held.
+2. Each store has 30 minutes to say what it has. A store that doesn't answer is left out.
+3. When every store has answered, the shopper is charged for what's coming, never more than the hold. If nothing is, they pay nothing.
+4. Canceling is free until a store has packed something.
+5. An admin can refund items later. The tax comes back with them, and so does delivery when nothing is left.
+
+A store sees what to pack. It never sees who ordered or where it goes.
 
 ## Decisions for the founder
 

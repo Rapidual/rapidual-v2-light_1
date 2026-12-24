@@ -6,40 +6,11 @@ import { useRouter } from "expo-router";
 import { dayLabel, type Address } from "@rapidual/shared";
 import { Button, Card, Input, Text, useBarEnd, useTheme } from "@rapidual/ui";
 import { canBookAddress } from "@/components/booking/model";
+import { Choice, PriceLine as Line } from "@/components/OrderRows";
 import { BagStepper } from "@/components/order/BagStepper";
 import type { OnDemandTerms, ReturnMode } from "@/data/onDemand";
 import { cancelPickup, holdForPickup } from "@/lib/payments";
 import { bagWord, onDemandPrice, usd } from "./copy";
-
-function Choice({ on, title, detail, price, onPress, testID }: { on: boolean; title: string; detail?: string; price?: string; onPress: () => void; testID: string }) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      testID={testID} onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }}
-      accessibilityLabel={[title, detail, price].filter(Boolean).join(". ")}
-      className={`flex-row items-center rounded-2xl border-2 px-4 py-3 mt-2 ${on ? "border-primary bg-primary-soft" : "border-line bg-surface"}`}
-      style={{ minHeight: 60 }}
-    >
-      <Ionicons name={on ? "radio-button-on" : "radio-button-off"} size={22} color={on ? colors.primary : colors.ink3} />
-      <View className="flex-1 ml-3">
-        <View className="flex-row flex-wrap justify-between" style={{ columnGap: 8 }}>
-          <Text variant="headline" style={{ flexShrink: 1 }}>{title}</Text>
-          {price ? <Text variant="headline">{price}</Text> : null}
-        </View>
-        {detail ? <Text variant="footnote" className="mt-0.5">{detail}</Text> : null}
-      </View>
-    </Pressable>
-  );
-}
-
-function Line({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
-  return (
-    <View className="flex-row flex-wrap justify-between py-1" style={{ columnGap: 12 }} accessible accessibilityLabel={`${label}, ${value}`}>
-      <Text variant={strong ? "headline" : "body"} style={{ flexShrink: 1 }}>{label}</Text>
-      <Text variant={strong ? "headline" : "body"} style={{ fontVariant: ["tabular-nums"] }}>{value}</Text>
-    </View>
-  );
-}
 
 /** Everything the customer agrees to, on one screen, with the whole price on the button. */
 export function OrderForm({ addresses, address, onAddress, terms, initialBags, onHeld, onRefused }: {

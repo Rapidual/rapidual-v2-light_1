@@ -216,6 +216,8 @@ async function applyEvent(event: { id: string; type: string; created?: number; d
 
   const onDemand = await applyJobEvent(event);
   if (onDemand) return onDemand;
+  const shop = await applyShopEvent(event);
+  if (shop) return shop;
 
   if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
     const pi = event.data.object as {
@@ -319,6 +321,22 @@ async function applyJobEvent(event: { id: string; type: string; data: { object: 
   }
   // A canceled hold or a declined card is written down by the function that asked for it.
   return { ok: true, outcome: "ignored" };
+}
+
+/** Store orders: the hold when they order, and the charge once the stores answer. Our own functions write these down too. */
+async function applyShopEvent(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult | null> {
+  if (!event.type.startsWith("payment_intent.")) return null;
+  const pi = event.data.object as { id: string; amount: number; amount_received?: number | null; metadata?: Record<string, string> | null };
+  if (pi.metadata?.kind !== "shop_hold") return null;
+  const call = event.type === "payment_intent.amount_capturable_updated"
+    ? adminClient.rpc("shop_hold_placed", { p_intent: pi.id, p_amount: pi.amount })
+    : event.type === "payment_intent.succeeded" ? adminClient.rpc("shop_payment_captured", { p_intent: pi.id, p_captured: pi.amount_received ?? 0 }) : null;
+  // A canceled hold or a declined card is written down by the function that asked for it.
+  if (!call) return { ok: true, outcome: "ignored" };
+  const { error } = await call;
+  if (!error) return { ok: true, outcome: "settled" };
+  await recordBackendError("stripe-webhook", error.message, { stripe_event_id: event.id, event_type: event.type, intentId: pi.id });
+  return { ok: false, retry: true };
 }
 
 /**
@@ -644,6 +662,19 @@ async function applyRefundEvent(eventType: string, object: unknown, eventCreated
       p_failure: retrieved.failure_reason ?? null,
     });
     if (error) console.error("bag count refund was not recorded", refundId, error.message);
+    return error ? { ok: false, retry: true } : { ok: true, outcome: "settled" };
+  }
+  const shopRefund = retrieved.metadata?.rapidual_shop_refund;
+  if (shopRefund) {
+    const status = normalizeRefundStatus(retrieved.status);
+    const { error } = await adminClient.rpc("finish_shop_refund", {
+      p_refund: shopRefund,
+      p_attempt: Number(retrieved.metadata?.rapidual_attempt) || 1,
+      p_status: status,
+      p_stripe_id: refundId,
+      p_failure: retrieved.failure_reason ?? null,
+    });
+    if (error) console.error("store order refund was not recorded", refundId, error.message);
     return error ? { ok: false, retry: true } : { ok: true, outcome: "settled" };
   }
   let captured: number | null = null;

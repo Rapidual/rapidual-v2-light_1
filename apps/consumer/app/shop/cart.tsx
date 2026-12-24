@@ -3,13 +3,15 @@ import { useRouter } from "expo-router";
 import { Button, Card, EmptyState, PriceText, Screen, Stepper, Text, useLargeText } from "@rapidual/ui";
 import { storeStatus } from "@rapidual/shared";
 import { LoadState } from "@/components/LoadState";
+import { Checkout } from "@/components/shop/Checkout";
+import { PriceLine } from "@/components/OrderRows";
 import { ProductPhoto, ShopHeader, money } from "@/components/shop/ShopParts";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useCheckedCart } from "@/hooks/useShop";
 import { oneTrip, type CheckedLine } from "@/lib/shopCart";
 import { MAX_EACH, useShopCart } from "@/store/shopCart";
 
-/** Everything they picked, from every store, with today's prices. */
+/** Everything they picked, from every store, with today's prices, and the button that orders it. */
 export default function ShopCart() {
   const router = useRouter();
   const goBack = useGoBack("/(tabs)/marketplace");
@@ -34,7 +36,7 @@ export default function ShopCart() {
       </Screen>
     );
   }
-  const { stores, gone, subtotalCents } = cart.data;
+  const { stores, gone } = cart.data;
   const changed = stores.flatMap((s) => s.lines).filter((l) => l.was !== null);
   const far = !oneTrip(stores.map((s) => s.store));
   return (
@@ -69,27 +71,14 @@ export default function ShopCart() {
               <Text variant="footnote" className="mt-0.5">{storeStatus(store.hours, store.closedDays).label}</Text>
             </Pressable>
             {lines.map((l) => <Line key={l.product.id} line={l} />)}
-            {stores.length > 1 ? <Total label={`From ${store.name}`} cents={sub} className="mt-4 pt-3 border-t border-line" /> : null}
+            {stores.length > 1 ? <View className="mt-4 pt-2 border-t border-line"><PriceLine label={`From ${store.name}`} value={money(sub)} /></View> : null}
           </Card>
         ))}
         {stores.length > 0 ? (
-          <Card testID="cart-total">
-            <Total label="Items" cents={subtotalCents} strong />
-            <Text variant="body" className="mt-2">You can't order from local stores yet. We'll keep your cart.</Text>
-            <Button title="Keep shopping" variant="secondary" className="mt-4" onPress={() => router.replace("/(tabs)/marketplace")} testID="cart-shop" />
-          </Card>
+          <Checkout items={stores.flatMap((s) => s.lines.map((l) => ({ productId: l.product.id, qty: l.qty })))} blocked={far || changed.length > 0 || gone.length > 0} />
         ) : null}
       </View>
     </Screen>
-  );
-}
-
-function Total({ label, cents, strong = false, className = "" }: { label: string; cents: number; strong?: boolean; className?: string }) {
-  return (
-    <View className={`flex-row flex-wrap items-baseline justify-between ${className}`} style={{ gap: 4 }}>
-      <Text variant={strong ? "headline" : "subhead"}>{label}</Text>
-      <PriceText variant={strong ? "title2" : "headline"}>{money(cents)}</PriceText>
-    </View>
   );
 }
 

@@ -338,6 +338,10 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0063_driver_payouts.sql supabase/tests/0063_rollback_body.sqlinc
           diff -u supabase/migrations/0063_driver_payouts.sql supabase/tests/0063_apply_body.sqlinc
+      - name: 0064 copies match
+        run: |
+          diff -u supabase/rollbacks/0064_shop_orders.sql supabase/tests/0064_rollback_body.sqlinc
+          diff -u supabase/migrations/0064_shop_orders.sql supabase/tests/0064_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
@@ -528,6 +532,10 @@ jobs:
         env:
           DENO_NO_PACKAGE_JSON: "1"
         run: node qa/on-demand/payments-e2e.mjs
+      - name: Store orders, end to end, against a fake Stripe
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: node qa/shop/checkout-e2e.mjs
       - name: Webhook lease e2e
         run: |
           set -euo pipefail

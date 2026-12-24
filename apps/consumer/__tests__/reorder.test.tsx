@@ -6,7 +6,7 @@ import { useActivity } from "@/store/activity";
 import { useCart } from "@/store/cart";
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+jest.mock("expo-router", () => ({ useFocusEffect: jest.fn(), useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
 
 // Imported after the mock so the screen picks it up.
 // eslint-disable-next-line @typescript-eslint/no-require-imports

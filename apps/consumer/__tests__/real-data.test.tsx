@@ -19,6 +19,7 @@ jest.mock("@/lib/photos", () => ({
 }));
 const mockRedirect = jest.fn((_props: { href: string }) => null);
 jest.mock("expo-router", () => ({
+  useFocusEffect: jest.fn(),
   Redirect: (props: { href: string }) => mockRedirect(props),
   useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
   useLocalSearchParams: () => ({ id: "a1111111-1111-4111-8111-111111111111" }),

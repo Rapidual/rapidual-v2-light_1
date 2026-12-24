@@ -124,6 +124,7 @@ function RootLayout() {
           <Stack.Screen name="suggest-store" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="shop/[store]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="shop/product/[id]" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="shop/order/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="shop/cart" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="cart" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="recurring" options={{ animation: "slide_from_right" }} />

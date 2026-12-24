@@ -29,7 +29,7 @@ jest.mock("../src/lib/supabase", () => ({
     auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
   },
 }));
-jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }));
+jest.mock("expo-router", () => ({ useFocusEffect: jest.fn(), useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }));
 jest.mock("expo-constants", () => ({ __esModule: true, default: { executionEnvironment: "bare" }, ExecutionEnvironment: { StoreClient: "storeClient" } }));
 const mockSheet = { init: jest.fn(), present: jest.fn() };
 jest.mock("@stripe/stripe-react-native", () => ({

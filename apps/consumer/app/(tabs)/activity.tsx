@@ -10,6 +10,7 @@ import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
 import { useActivity } from "@/store/activity";
 import { canReorder, reorderBags, reorderStores } from "@/lib/reorder";
 import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
+import { ShopOrders, useShopOrders } from "@/components/shop/ShopOrders";
 import { PersonalSuggestions } from "@/components/PersonalSuggestions";
 import { buildSuggestions, type SuggestionAction } from "@/lib/suggestions";
 import { useRecurring } from "@/store/recurring";
@@ -87,7 +88,8 @@ export default function Orders() {
   const liveItem = useMemo(() => items.find((a) => a.kind === "laundry" && a.status === "in_progress") ?? null, [items]);
   const list = useMemo(() => items.filter((a) => a.status === status && a.id !== liveItem?.id), [items, status, liveItem]);
   const tab = TABS.find((t) => t.key === status) ?? TABS[0]!;
-  const nothing = list.length === 0 && !(status === "in_progress" && liveItem);
+  const shopOrders = useShopOrders(status);
+  const nothing = list.length === 0 && shopOrders.length === 0 && !(status === "in_progress" && liveItem);
 
   return (
     <Screen scroll>
@@ -112,6 +114,8 @@ export default function Orders() {
           );
         })}
       </View>
+
+      <ShopOrders list={shopOrders} />
 
       {status === "in_progress" && liveItem ? <LiveOrderCard item={liveItem} /> : null}
 

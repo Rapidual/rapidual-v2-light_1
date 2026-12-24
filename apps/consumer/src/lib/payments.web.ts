@@ -150,7 +150,17 @@ export async function setDefaultCard(paymentMethodId: string): Promise<boolean> 
   } catch { return false; }
 }
 
-export type { PickupHold, PickupRequest } from "./payments";
+export type { PickupHold, PickupRequest, ShopHold, ShopRequest } from "./payments";
+
+/** Web has no PaymentSheet, so nothing is ordered. */
+export async function holdForShopOrder(): Promise<{ ok: false; orderId: null; code: string; message: string }> {
+  return { ok: false, orderId: null, code: "app", message: "Ordering needs the Rapidual app. Nothing was ordered." };
+}
+
+export async function confirmShopHold(orderId: string): Promise<boolean> {
+  const { data, error } = await supabase.functions.invoke("shop-checkout", { body: { action: "confirm", orderId } });
+  return !error && (data as { ok?: boolean } | null)?.ok === true;
+}
 
 /** Web has no PaymentSheet, so nothing is requested. */
 export async function holdForPickup(): Promise<{ ok: false; jobId: null; code: string; message: string }> {

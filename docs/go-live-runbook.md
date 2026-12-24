@@ -170,7 +170,7 @@ All off at launch, except pickup days. Run in the SQL editor.
 | More pickup days | Admin, Account, Pickup days | You have a driver for that day |
 | Real WashHQ address | The `depots` update in #82 | You have the address. Miles and CO2 start counting. |
 | Driver payouts | See "Driver payouts" below | A lawyer says drivers are contractors, and Stripe Connect is on |
-| Marketplace | Leave off | Checkout ships |
+| Marketplace | See "Store orders" below | A real partner, a sales tax rate from an accountant, and drivers who can be sent to a store |
 
 ## Driver payouts (0063)
 
@@ -192,6 +192,25 @@ Off until you change a switch. While it's off, the app still records trips, tips
 7. For real money, set live keys first, then `"mode": "live"`. If the switch and the key don't match, nobody is paid. Test accounts don't carry over, so each driver sets up again.
 
 It runs every morning at 9 (10 in summer). Stripe needs enough in your balance. If it doesn't have enough, the payout fails, you get a backend alert, and it tries again the next morning.
+
+## Store orders (0064)
+
+Two switches, both off. `marketplace_open` shows stores. `shop.enabled` lets people order. **Leave both off until drivers can be sent to a store.** That isn't built yet.
+
+1. In the same terminal as step 2 of this runbook:
+
+   ```bash
+   SHOP=$(openssl rand -hex 32)
+   supabase secrets set SHOP_ORDERS_SECRET="$SHOP"
+   vault shop_orders_secret "$SHOP"; vault shop_orders_url "$FN/settle-shop-orders"
+   ```
+
+   Without it, stores can answer, but nobody is charged, and a backend alert says so.
+2. Deploy `stripe-webhook` again. Deploy `shop-checkout` and `settle-shop-orders` for the first time. The webhook needs `payment_intent.amount_capturable_updated`, `payment_intent.succeeded`, and `refund.updated`.
+3. Sales tax. Get the rate for each delivery ZIP from your accountant, and ask which items aren't taxed. Every item is taxed at the ZIP's rate today, and delivery isn't. Set each rate times 100, so 7.75% is 775. A ZIP with no rate can't order:
+   `update public.app_settings set value = jsonb_set(value, '{tax_bps,92660}', '<rate x 100>') where key = 'shop';`
+4. Try it with test keys on your own account first: `update public.app_settings set value = jsonb_set(value, '{testers}', '["<your user id>"]') where key = 'shop';`
+5. The fee, the smallest order, and the time a store has to answer are in the same row: `delivery_cents`, `minimum_cents`, `confirm_minutes`.
 
 ## On-demand pickup (0055 to 0060)
 

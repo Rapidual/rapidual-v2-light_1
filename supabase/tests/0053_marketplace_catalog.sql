@@ -130,9 +130,11 @@ select is((select count(*)::int from public.live_stores()) + (select count(*)::i
 reset role;
 
 drop function public.test_id(text), public.test_save(uuid, text);
+\ir 0064_rollback_body.sqlinc
 \ir 0053_rollback_body.sqlinc
 select hasnt_table('public', 'products', 'rollback removes it');
 \ir 0053_apply_body.sqlinc
+\ir 0064_apply_body.sqlinc
 select has_table('public', 'products', 'and it applies again');
 select * from finish();
 rollback;

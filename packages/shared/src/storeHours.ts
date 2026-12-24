@@ -10,6 +10,7 @@ const minutes = (time: string): number => {
 /** "10:00:00" to "10 AM". */
 export function timeLabel(time: string): string {
   const all = minutes(time);
+  if (all === 1440) return "midnight";
   const h = Math.floor(all / 60), m = all % 60;
   return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
 }

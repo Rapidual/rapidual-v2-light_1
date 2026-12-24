@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { PAGE, fetchProducts, fetchProductsById, fetchStore, fetchStores, searchProducts, type Found, type Product, type ShopStore, type StorePage } from "@/data/shop";
 import { fetchAddresses } from "@/lib/addresses";
+import { defaultSavedAddress } from "@/lib/homeAddress";
 import { checkCart, type CheckedCart } from "@/lib/shopCart";
 import { useBooking } from "@/store/booking";
 import { useShopCart } from "@/store/shopCart";
@@ -17,7 +18,7 @@ export function useStores(): { stores: Loaded<ShopStore[]>; reload: () => void }
   const load = useCallback(async () => {
     const mine = (asked.current += 1);
     // Booking may not have loaded yet, so ask for the address it would start with.
-    const near = typeof lat === "number" && typeof lng === "number" ? { lat, lng } : (await fetchAddresses())?.[0];
+    const near = typeof lat === "number" && typeof lng === "number" ? { lat, lng } : defaultSavedAddress((await fetchAddresses()) ?? []);
     const found = await fetchStores(near ? { lat: near.lat, lng: near.lng } : null);
     if (mine !== asked.current) return;
     // What's on screen stays when a refresh fails.

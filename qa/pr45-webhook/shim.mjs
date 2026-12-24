@@ -7,7 +7,7 @@ const run = promisify(execFile);
 const ENV = { ...process.env, PGHOST: "127.0.0.1", PGPORT: process.env.PGPORT ?? "54428", PGUSER: "postgres" };
 export const faults = { readTables: new Set(), rpcFail: new Set() , log: [] };
 // Functions that return rows, not one value.
-const SETOF = new Set(["claim_job_holds", "claim_due_laundry_retry", "decide_bag_count", "payout_accounts_due", "claim_driver_payouts"]);
+const SETOF = new Set(["claim_job_holds", "claim_due_laundry_retry", "decide_bag_count", "payout_accounts_due", "claim_driver_payouts", "claim_shop_payments"]);
 const q = (v) => v === null || v === undefined ? "NULL" : typeof v === "number" || typeof v === "boolean" ? String(v) : "'" + (typeof v === "object" ? JSON.stringify(v) : String(v)).replaceAll("'", "''") + "'";
 async function sql(text) {
   const { stdout } = await run("psql", ["-X", "-At", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", text], { env: ENV, maxBuffer: 1 << 24 });
@@ -73,7 +73,7 @@ if (SETOF.has(fn)) return send(200, JSON.parse(await sql("select coalesce(json_a
     } catch (e) {
       const text = String(e.stderr ?? e.message ?? e);
       const raised = /ERROR:\s+(.*)/.exec(text)?.[1];
-      return send(raised ? 400 : 500, { message: (raised ?? text).slice(0, 300), code: raised ? "P0001" : "XX000", hint: /HINT:\s+(.*)/.exec(text)?.[1] ?? null });
+      return send(raised ? 400 : 500, { message: (raised ?? text).slice(0, 300), code: raised ? "P0001" : "XX000", hint: /HINT:\s+(.*)/.exec(text)?.[1] ?? null, details: /DETAIL:\s+(.*)/.exec(text)?.[1] ?? null });
     }
   });
   return new Promise((r) => server.listen(port, "127.0.0.1", () => r(server)));

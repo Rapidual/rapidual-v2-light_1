@@ -57,7 +57,7 @@ export const jobStripe: JobStripe = {
 
 export async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await adminClient.rpc(name, args);
-  if (error) throw Object.assign(new Error(error.message), { hint: error.hint ?? null, code: error.code });
+  if (error) throw Object.assign(new Error(error.message), { hint: error.hint ?? null, details: error.details ?? null, code: error.code });
   return data as T;
 }
 

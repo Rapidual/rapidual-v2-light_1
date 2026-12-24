@@ -27,5 +27,5 @@ describe("whether a store is open", () => {
 });
 
 it("reads a time the way people say it", () => {
-  expect(["00:00:00", "09:05", "12:00", "13:30:00"].map(timeLabel)).toEqual(["12 AM", "9:05 AM", "12 PM", "1:30 PM"]);
+  expect(["00:00:00", "09:05", "12:00", "13:30:00", "24:00:00"].map(timeLabel)).toEqual(["12 AM", "9:05 AM", "12 PM", "1:30 PM", "midnight"]);
 });

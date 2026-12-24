@@ -134,3 +134,11 @@ import_map = "./functions/deno.json"
 [functions.run-driver-payouts]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+[functions.shop-checkout]
+import_map = "./functions/deno.json"
+
+# The database signs its body. The function checks the signature.
+[functions.settle-shop-orders]
+verify_jwt = false
+import_map = "./functions/deno.json"
