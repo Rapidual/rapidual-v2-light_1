@@ -4,6 +4,7 @@
 |---|---|---|
 | `stripe-setup-laundry` | consumer schedule flow | SetupIntent (`usage: off_session`) so the pickup can be charged later. Returns a PaymentSheet setup secret. `action: "confirm"` stores the payment method on the order after Stripe says the setup succeeded. |
 | `stripe-record-bag-count` | WashHQ desk in the driver app | Records the real bag count and creates an off-session PaymentIntent for the server ladder. Does **not** mark the order paid. A decline sets `payment_needed`. |
+| `compute-route-distances` | pg_cron at 23:30 in Los Angeles, or an admin | Measures each driver's day with Mapbox: the combined route, the laundry stops alone, and the store stops alone. Miles saved and CO2 come from it. Does nothing while `depots.washhq.is_placeholder` is true. WashHQ has a temporary Irvine location for driver routes and ETAs. Set the real one by updating that row and turning the flag off. |
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
 | `stripe-charge-cart` | consumer cart | Creates the retail order and a PaymentIntent from `retail_products`. Client prices are ignored. |
 | `stripe-charge-tip` | consumer rating | Off-session charge on the saved card. One tip per delivered, paid order. `tip_cents` is written from the PaymentIntent that succeeded. |
@@ -39,7 +40,7 @@ There are no Stripe Price IDs to create. Laundry amounts are computed in code. M
 ## Deploy
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account compute-route-distances
 ```
 
 `config.toml` sets `import_map = "./functions/deno.json"` on every function. That path is relative to `supabase/config.toml`. CLI 2.72.7 keeps a configured import map ahead of a per-function `deno.json`, and because this map is not inside the function directory it passes `--import-map` to the bundler. A plain `supabase functions deploy <name>` therefore uses the map without the flag.

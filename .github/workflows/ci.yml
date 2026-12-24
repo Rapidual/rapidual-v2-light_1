@@ -47,6 +47,10 @@ jobs:
           deno-version: v2.9.9
       - name: No Node globals in the edge graph
         run: python3 scripts/check-edge-globals.py
+      - name: Route distance tests
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/compute-route-distances
       - name: Bundle every edge function
         env:
           DENO_NO_PACKAGE_JSON: "1"
@@ -126,6 +130,10 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0043_driver_shifts.sql supabase/tests/0043_rollback_body.sqlinc
           diff -u supabase/migrations/0043_driver_shifts.sql supabase/tests/0043_apply_body.sqlinc
+      - name: 0044 copies match
+        run: |
+          diff -u supabase/rollbacks/0044_route_distances.sql supabase/tests/0044_rollback_body.sqlinc
+          diff -u supabase/migrations/0044_route_distances.sql supabase/tests/0044_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
