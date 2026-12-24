@@ -173,12 +173,12 @@ export function ChargeAttentionError({ onRetry }: { onRetry: () => void }) {
     <View
       testID="charge-attention-error"
       accessibilityRole="alert"
-      accessibilityLabel="Couldn't check your payment. Nothing was charged."
+      accessibilityLabel="Couldn't check your payment. Check your connection and try again."
       style={{ backgroundColor: DANGER_SOFT, borderColor: DANGER, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
     >
       <Text variant="heading" style={{ color: DANGER }}>Couldn't check your payment</Text>
       <Text variant="body" className="mt-2" style={{ color: "#17181C" }}>
-        Check your connection and try again. Nothing was charged.
+        Check your connection and try again.
       </Text>
       <Button
         testID="charge-attention-retry"

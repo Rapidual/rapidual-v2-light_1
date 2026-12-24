@@ -207,7 +207,7 @@ export interface CartChargeLine {
   unitPriceCents: number;
 }
 
-const CART_UNAVAILABLE = "Checkout isn't available right now. Nothing was charged.";
+const CART_UNAVAILABLE = "Checkout isn't available right now.";
 
 /** Server creates the retail order + PaymentIntent from catalog prices; webhook marks it paid. */
 export async function presentCartPayment(items: CartChargeLine[]): Promise<PayResult & { retailOrderId?: string }> {
@@ -266,7 +266,7 @@ export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
 async function verifyLaundryCardAfterUpdate(orderId: string): Promise<PayResult | null> {
   const res = await invokeFunction("stripe-retry-laundry", { orderId, cardUpdated: true });
   if (res.network || res.missing) {
-    return { ok: false, code: "network", message: "We couldn't reach payments. Nothing else was charged." };
+    return { ok: false, code: "network", message: "We couldn't confirm this charge. Check this order before you try again." };
   }
   const found = classifyLaundryRetry({ status: res.status, payload: res.data, message: res.message });
   if (found.kind === "secret") {
@@ -295,7 +295,7 @@ export async function presentTipPayment(orderId: string, tipCents: number): Prom
   const res = await invokeFunction("stripe-charge-tip", { orderId, tipCents });
   if (res.network) return tipResult("network");
   if (res.missing || res.data?.code === "not_configured") {
-    return { ok: false, code: "network", message: "Tips can't be charged right now. Nothing was charged." };
+    return { ok: false, code: "network", message: "Tips can't be charged right now. Try again later." };
   }
 
   const code = res.data?.code;

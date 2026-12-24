@@ -450,7 +450,7 @@ export function BookingFlow({
 
         {step === "review" && showSkeleton ? <Skeleton /> : null}
         {step === "review" && load === "error" ? (
-          <ErrorBanner title="We couldn't load your pickup" body="Check your connection and try again. You haven't been charged." />
+          <ErrorBanner title="We couldn't load your pickup" body="Check your connection and try again." />
         ) : null}
         {step === "review" && confirmError ? (
           <View testID="schedule-pay-error">

@@ -194,10 +194,12 @@ export type CountResult =
   | { status: "charged"; message: string | null }
   /** The count is saved. The card needs the customer. */
   | { status: "payment_needed"; message: string }
-  /** Nothing was saved. The bags must not move on. */
+  /** The server did not confirm a save. The bags must not move on. */
   | { status: "not_saved"; message: string };
 
-const NOT_SAVED = "The count was not saved and nothing was charged.";
+const NOT_SAVED = "The count was not saved.";
+/** No reply we can trust. The count may be saved and the card charged. Sending the same count again is safe. */
+const NOT_CONFIRMED = "We couldn't confirm the count or the charge. Check your connection, then send the same count again.";
 
 /** Records WashHQ's count, which charges the card. Only the server's own answer counts as saved. */
 export async function submitBagCount(orderId: string, bagCount: number): Promise<CountResult> {
@@ -213,14 +215,18 @@ export async function submitBagCount(orderId: string, bagCount: number): Promise
       return { status: "payment_needed", message: body.message ?? "Counted. The card needs the customer. Keep washing." };
     }
     if (failed || body?.ok !== true) {
-      const why = body?.code === "not_configured"
-        ? "Payments aren't set up."
-        : body?.ok === false && body.message ? body.message : "Couldn't reach Rapidual. Try again.";
-      return { status: "not_saved", message: `${NOT_SAVED} ${why}` };
+      // The server checks this before it touches the order, so it is the one refusal that means no charge.
+      if (body?.code === "not_configured") {
+        return { status: "not_saved", message: `${NOT_SAVED} Payments aren't set up, so nothing was charged.` };
+      }
+      const status = failed?.context instanceof Response ? failed.context.status : 200;
+      if (body?.ok !== false || status >= 500) return { status: "not_saved", message: NOT_CONFIRMED };
+      // A refusal can mean an earlier count was already charged, so its own words are all we say.
+      return { status: "not_saved", message: `${NOT_SAVED} ${body.message ?? "Try again."}` };
     }
     return { status: "charged", message: body.message ?? null };
   } catch {
-    return { status: "not_saved", message: `${NOT_SAVED} Check your connection and try again.` };
+    return { status: "not_saved", message: NOT_CONFIRMED };
   }
 }
 

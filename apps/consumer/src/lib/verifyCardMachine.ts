@@ -5,7 +5,7 @@ export const VERIFY_COPY = {
   server: "Couldn't reach the server, try again",
   canceled: "Verification was canceled. Your card still needs a check.",
   failed: "We couldn't verify this card. Try again.",
-  network: "We couldn't reach payments. Nothing else was charged.",
+  network: "We couldn't confirm this charge. Check this order before you try again.",
   needsCard: "We couldn't open bank verification. Update the card instead.",
   unavailable: "Card verification needs the Rapidual app.",
 } as const;

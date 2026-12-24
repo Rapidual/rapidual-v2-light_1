@@ -60,7 +60,7 @@ export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
     const { data, error } = await supabase.functions.invoke("stripe-retry-laundry", { body: { orderId, cardUpdated: true } });
     const err = error as { name?: string; message?: string; context?: { status?: number } } | null;
     if (err && (err.name === "FunctionsFetchError" || err.name === "FunctionsRelayError")) {
-      return { ok: false, message: "We couldn't reach payments. Nothing else was charged." };
+      return { ok: false, message: "We couldn't confirm this charge. Check this order before you try again." };
     }
     const payload = await readInvokeJson(data, error);
     const message = payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
@@ -81,7 +81,7 @@ export async function fixUnpaidCharge(orderId: string): Promise<PayResult> {
     }
     return { ok: false, message: "The card was updated, but the charge still needs attention." };
   } catch {
-    return { ok: false, message: "We couldn't reach payments. Nothing else was charged." };
+    return { ok: false, message: "We couldn't confirm this charge. Check this order before you try again." };
   }
 }
 
@@ -94,7 +94,7 @@ export interface CartChargeLine {
 }
 
 export async function presentCartPayment(_items: CartChargeLine[]): Promise<PayResult & { retailOrderId?: string }> {
-  return { ok: false, message: "Checkout needs the Rapidual app. Nothing was charged." };
+  return { ok: false, message: "Checkout needs the Rapidual app." };
 }
 
 export async function presentTipPayment(orderId: string, tipCents: number): Promise<PayResult> {

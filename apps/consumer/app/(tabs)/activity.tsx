@@ -171,7 +171,7 @@ export default function Activity() {
               </View>
 
               {canceling?.id === a.id && canceling.phase === "confirm" ? (
-                <Text variant="caption" className="mt-2">To change the day, cancel this pickup and book a new one. You haven't been charged.</Text>
+                <Text variant="caption" className="mt-2">To change the day, cancel this pickup and book a new one. You pay only after we count your bags.</Text>
               ) : null}
               {canceling?.id === a.id && canceling.phase === "failed" ? (
                 <Text variant="caption" className="mt-2 text-danger" accessibilityRole="alert">We couldn't cancel this pickup. It's still booked. Try again.</Text>
