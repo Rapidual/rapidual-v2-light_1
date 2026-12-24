@@ -1,7 +1,8 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card } from "@rapidual/ui";
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
+import { FEATURES } from "@/lib/features";
 import { colors } from "@/theme/tokens";
 
 /**
@@ -10,6 +11,8 @@ import { colors } from "@/theme/tokens";
  */
 export default function Refer() {
   const router = useRouter();
+  // Nothing links here while referrals are closed. An old link goes Home.
+  if (!FEATURES.referrals) return <Redirect href="/(tabs)" />;
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">

@@ -268,6 +268,7 @@ export const DRIVER_LOCATION_EVENT = "driver_location";
 
 export { REPORT_ISSUE_LABEL, isReportIssue, type ReportIssue } from "./reports.ts";
 export { SUPPORT_PHONE, SUPPORT_TEL_URL } from "./support.ts";
+export { LEGAL_LINKS, PRIVACY_URL, TERMS_URL } from "./legal.ts";
 export { SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, weekendReturnNote } from "./serviceWeek.ts";
 export {
   countedBagsPush,

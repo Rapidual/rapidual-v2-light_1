@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import { Text, Card, space } from "@rapidual/ui";
 import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
+import { FEATURES } from "@/lib/features";
 import { colors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { RETAIL_PARTNERS } from "@/data/retailers";
@@ -379,12 +380,14 @@ export default function Home() {
               <Text variant="caption" style={{ color: "rgba(255,255,255,0.8)", marginTop: space[2] }}>Falls to {currency(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
             </View>
           </Pressable>
-          <Pressable onPress={() => router.push("/refer")} accessibilityRole="button" accessibilityLabel="Give $7, get $7" className="active:opacity-90">
-            <View className="rounded-2xl" style={{ width: promoWidth, padding: space[4], backgroundColor: "#17181C" }}>
-              <Text variant="title2" style={{ color: "#FFFFFF" }}>Give $7, get $7</Text>
-              <Text variant="caption" style={{ color: "rgba(255,255,255,0.7)", marginTop: space[2] }}>One free bag for you and every friend who tries Rapidual</Text>
-            </View>
-          </Pressable>
+          {FEATURES.referrals ? (
+            <Pressable onPress={() => router.push("/refer")} accessibilityRole="button" accessibilityLabel="Give $7, get $7" className="active:opacity-90">
+              <View className="rounded-2xl" style={{ width: promoWidth, padding: space[4], backgroundColor: "#17181C" }}>
+                <Text variant="title2" style={{ color: "#FFFFFF" }}>Give $7, get $7</Text>
+                <Text variant="caption" style={{ color: "rgba(255,255,255,0.7)", marginTop: space[2] }}>One free bag for you and every friend who tries Rapidual</Text>
+              </View>
+            </Pressable>
+          ) : null}
           <Pressable onPress={() => router.push("/marketplace")} accessibilityRole="button" accessibilityLabel="Same-day, from stores near you" className="active:opacity-90">
             <View className="rounded-2xl" style={{ width: promoWidth, padding: space[4], backgroundColor: "#0E9F6E" }}>
               <Text variant="title2" style={{ color: "#FFFFFF" }}>Same-day, from stores near you</Text>
