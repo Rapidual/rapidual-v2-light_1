@@ -1,14 +1,12 @@
 import { handleDeleteAccount, type StoredPhoto } from "../../../packages/utils/src/edge/handlers.ts";
 import {
-  appleSkipLog,
   isStripeCustomerAlreadyGone,
-  planAppleRevoke,
   removeStoredPhotos,
   signedInWithApple,
   stripeCustomerDeleteIdempotencyKey,
-  type AppleSkipReason,
   type StripeCustomerDeleteError,
 } from "../../../packages/utils/src/accountDeletion.ts";
+import { appleKey, exchangeAppleCode, revokeAppleForDeletion, type AppleToken } from "../_shared/apple.ts";
 import { adminClient, stripe, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
@@ -16,22 +14,9 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 // Block first (including a delivered order that is still unpaid or failed),
 // mark the account deletion_pending, then delete the Stripe customer, remove
 // photo files through the Storage API, anonymize books, and delete the auth user.
-// Sign in with Apple revoke is unchanged and is a known open decision (B-116).
-
-const APPLE_REVOKE_URL = "https://appleid.apple.com/auth/revoke";
-const APPLE_TOKEN_URL = "https://appleid.apple.com/auth/token";
-
-interface AppleConfig {
-  clientId: string;
-  clientSecret: string;
-}
-
-function appleConfig(): AppleConfig | null {
-  const clientId = Deno.env.get("APPLE_CLIENT_ID") ?? Deno.env.get("SUPABASE_AUTH_APPLE_CLIENT_ID") ?? "";
-  const clientSecret = Deno.env.get("APPLE_CLIENT_SECRET") ?? Deno.env.get("SUPABASE_AUTH_APPLE_SECRET") ?? "";
-  if (!clientId || !clientSecret) return null;
-  return { clientId, clientSecret };
-}
+// Sign in with Apple is revoked before anything personal is removed (B-116). If
+// Apple cannot be reached, the login stays and the customer can try again. If
+// our Apple key is missing, an Apple account's deletion does not start.
 
 function stripeErrorShape(error: unknown): StripeCustomerDeleteError {
   if (typeof error !== "object" || error === null) return {};
@@ -41,10 +26,6 @@ function stripeErrorShape(error: unknown): StripeCustomerDeleteError {
     statusCode: typeof candidate.statusCode === "number" ? candidate.statusCode : undefined,
     code: typeof candidate.code === "string" ? candidate.code : typeof rawCode === "string" ? rawCode : undefined,
   };
-}
-
-function logAppleSkip(reason: AppleSkipReason): void {
-  console.warn(appleSkipLog(reason));
 }
 
 async function jwtUser(req: Request): Promise<{ id: string; identity: { provider?: string; providers?: string[]; identityProviders?: string[] } } | null> {
@@ -62,68 +43,51 @@ async function jwtUser(req: Request): Promise<{ id: string; identity: { provider
   };
 }
 
-async function storedAppleToken(userId: string): Promise<{ token: string; tokenType: string } | null> {
+async function storedAppleToken(userId: string): Promise<AppleToken | null> {
   const { data, error } = await adminClient
     .from("apple_refresh_tokens")
     .select("refresh_token, token_type")
     .eq("user_id", userId)
     .maybeSingle();
-  if (error) return null;
+  // A failed read is not "no token". Stop, so a retry can still revoke it.
+  if (error) throw new Error("could not read the Apple token");
   const token = data?.refresh_token;
   if (typeof token !== "string" || token.length === 0) return null;
   const tokenType = data?.token_type === "access_token" ? "access_token" : "refresh_token";
   return { token, tokenType };
 }
 
+async function saveAppleToken(userId: string, token: AppleToken): Promise<void> {
+  const { error } = await adminClient.from("apple_refresh_tokens").upsert({
+    user_id: userId,
+    refresh_token: token.token,
+    token_type: token.tokenType,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) console.warn("delete-account: could not store the Apple token.");
+}
+
+function authorizationCodeFrom(value: unknown): string | null {
+  return typeof value === "string" && value.length >= 8 && value.length <= 2048 ? value : null;
+}
+
+/** Called after sign-in. Best effort: the app asks for a new code at deletion anyway. */
 async function linkApple(req: Request, authorizationCode: unknown): Promise<Response> {
   const user = await jwtUser(req);
   if (!user) return json({ ok: false, message: "Not authenticated" }, 401);
-  if (typeof authorizationCode !== "string" || authorizationCode.length < 8 || authorizationCode.length > 512) {
-    return json({ ok: false, message: "Missing Apple authorization code" }, 400);
-  }
-  const config = appleConfig();
-  if (!config) {
-    logAppleSkip("secret_not_configured");
+  const code = authorizationCodeFrom(authorizationCode);
+  if (!code) return json({ ok: false, message: "Missing Apple authorization code" }, 400);
+  const key = appleKey((name) => Deno.env.get(name));
+  if (!key) {
+    console.warn("delete-account: the Apple key is not configured, so no Apple token was stored.");
     return json({ ok: true, skipped: true });
   }
-  const body = new URLSearchParams({
-    client_id: config.clientId,
-    client_secret: config.clientSecret,
-    code: authorizationCode,
-    grant_type: "authorization_code",
-  });
-  try {
-    const response = await fetch(APPLE_TOKEN_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-    });
-    if (!response.ok) {
-      console.warn(`delete-account: Apple token exchange returned ${response.status}; Sign in with Apple was not stored.`);
-      return json({ ok: true, skipped: true });
-    }
-    const payload = await response.json() as { refresh_token?: unknown; access_token?: unknown };
-    const refresh = typeof payload.refresh_token === "string" ? payload.refresh_token : null;
-    const access = typeof payload.access_token === "string" ? payload.access_token : null;
-    const token = refresh ?? access;
-    if (!token) {
-      logAppleSkip("no_refresh_token");
-      return json({ ok: true, skipped: true });
-    }
-    const { error } = await adminClient.from("apple_refresh_tokens").upsert({
-      user_id: user.id,
-      refresh_token: token,
-      token_type: refresh ? "refresh_token" : "access_token",
-      updated_at: new Date().toISOString(),
-    });
-    if (error) {
-      console.warn("delete-account: could not store the Apple token; Sign in with Apple was not stored.");
-      return json({ ok: true, skipped: true });
-    }
-  } catch (error) {
-    console.warn(`delete-account: Apple token exchange failed; Sign in with Apple was not stored. ${error instanceof Error ? error.message : "Error"}`);
+  const exchanged = await exchangeAppleCode(key, code, fetch);
+  if (exchanged.status !== "ok") {
+    console.warn(`delete-account: no Apple token was stored: ${exchanged.status === "unavailable" ? exchanged.reason : "bad code"}.`);
     return json({ ok: true, skipped: true });
   }
+  await saveAppleToken(user.id, exchanged.token);
   return json({ ok: true });
 }
 
@@ -162,48 +126,32 @@ async function photoPaths(userId: string): Promise<StoredPhoto[]> {
   return files;
 }
 
-async function revokeApple(userId: string): Promise<void> {
-  const user = await jwtUserFromId(userId);
-  const stored = await storedAppleToken(userId);
-  const plan = planAppleRevoke({
-    signedInWithApple: user || stored !== null,
-    secretConfigured: appleConfig() !== null,
-    hasRefreshToken: stored !== null,
-  });
-  if (plan.action === "skip") {
-    if (plan.reason !== "not_apple") logAppleSkip(plan.reason);
-    return;
-  }
-  const config = appleConfig();
-  if (!config || !stored) {
-    logAppleSkip("no_refresh_token");
-    return;
-  }
-  try {
-    const response = await fetch(APPLE_REVOKE_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: config.clientId,
-        client_secret: config.clientSecret,
-        token: stored.token,
-        token_type_hint: stored.tokenType,
-      }),
-    });
-    if (!response.ok) console.warn(`delete-account: Apple revoke returned ${response.status}.`);
-  } catch (error) {
-    console.warn(`delete-account: Apple revoke failed. ${error instanceof Error ? error.message : "Error"}`);
-  }
+async function appleIdentity(userId: string): Promise<{ usesApple: boolean; subject: string | null }> {
+  const { data, error } = await adminClient.auth.admin.getUserById(userId);
+  if (error || !data.user) throw new Error("could not read the sign-in methods");
+  const app = data.user.app_metadata as { provider?: string; providers?: string[] } | undefined;
+  const identities = data.user.identities ?? [];
+  const subject = identities.find((row) => row.provider === "apple")?.identity_data?.sub;
+  return {
+    usesApple: signedInWithApple({
+      provider: app?.provider,
+      providers: app?.providers,
+      identityProviders: identities.map((row) => row.provider),
+    }),
+    subject: typeof subject === "string" ? subject : null,
+  };
 }
 
-async function jwtUserFromId(userId: string): Promise<boolean> {
-  const { data, error } = await adminClient.auth.admin.getUserById(userId);
-  if (error || !data.user) return false;
-  const app = data.user.app_metadata as { provider?: string; providers?: string[] } | undefined;
-  return signedInWithApple({
-    provider: app?.provider,
-    providers: app?.providers,
-    identityProviders: (data.user.identities ?? []).map((row) => row.provider),
+async function revokeApple(userId: string, code: string | null): Promise<void> {
+  const [identity, stored] = await Promise.all([appleIdentity(userId), storedAppleToken(userId)]);
+  await revokeAppleForDeletion({
+    ...identity,
+    key: appleKey((name) => Deno.env.get(name)),
+    code,
+    stored,
+    save: (token) => saveAppleToken(userId, token),
+    fetcher: fetch,
+    warn: (message) => console.warn(`delete-account: ${message}.`),
   });
 }
 
@@ -250,6 +198,11 @@ Deno.serve(async (req) => {
       retail: (retail ?? []).map((row) => ({ status: String(row.status) })),
       stripeCustomerId,
       markDeletionPending: async (id) => {
+        // Without our Apple key the revoke below cannot work, so do not start.
+        if (!appleKey((name) => Deno.env.get(name)) && (await appleIdentity(id)).usesApple) {
+          console.error("delete-account: set APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY. An Apple account could not be deleted.");
+          return "error";
+        }
         const { data, error } = await adminClient.rpc("begin_account_deletion", { p_user: id });
         if (error) return "error";
         const body = data as { ok?: boolean; blocked?: boolean } | null;
@@ -277,7 +230,7 @@ Deno.serve(async (req) => {
         if (failures.length > 0) throw new Error(failures.join("; "));
       },
       anonymize: async (id) => {
-        await revokeApple(id);
+        await revokeApple(id, authorizationCodeFrom(body.authorizationCode));
         const { error } = await adminClient.rpc("anonymize_deleted_account", { p_user: id });
         return error?.message ?? null;
       },

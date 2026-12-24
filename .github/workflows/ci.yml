@@ -71,6 +71,10 @@ jobs:
             echo "no edge function entries found" >&2
             exit 1
           fi
+      - name: Sign in with Apple revoke tests
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/_shared/apple.deno.ts
       - name: Route distance tests
         env:
           DENO_NO_PACKAGE_JSON: "1"
