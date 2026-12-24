@@ -80,7 +80,7 @@ describe("checkout attempt id", () => {
     const network = await chargeCart([MILK]);
     const restart = await chargeCart([MILK]);
     expect(network.ok).toBe(false);
-    expect(network.message).toMatch(/Nothing was charged/);
+    expect(network.message).toMatch(/reach payments/);
     expect(restart.ok).toBe(false);
     expect(restart.message).toMatch(/reset before it could finish/);
     expect(attemptId(0)).toBe(attemptId(1));

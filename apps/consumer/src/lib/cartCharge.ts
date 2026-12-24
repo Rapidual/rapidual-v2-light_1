@@ -34,14 +34,20 @@ export type CartChargeResult =
       code?: "route_invalid";
     };
 
-const NETWORK = "We couldn't reach payments. Nothing was charged. Try again.";
+// "You have not been charged" is said only when our server refused the checkout
+// in a reply we read. A dropped connection, a server error, or the payment sheet
+// closing does not tell us that: an earlier try with this same checkout may have
+// gone through. Trying again is safe either way. The checkout id is reused and
+// the server answers already_paid.
+const NETWORK = "We couldn't reach payments. Check your connection and try again.";
 const CONFLICT = "That checkout was already used for a different cart. Review your cart and try again.";
-const RESTART = "The payment was reset before it could finish. Try again. You have not been charged.";
-const FAILED = "The payment didn't go through. Nothing was charged. Try again.";
-const DECLINED = "Your card was declined. You have not been charged.";
-const UNAVAILABLE = "Payments aren't available right now. Nothing was charged.";
-const TRY_AGAIN = "Payments are busy right now. Try again. Nothing was charged.";
-const ROUTE_INVALID = "That delivery route or window is no longer valid. Pick another time. Nothing was charged.";
+const RESTART = "The payment was reset before it could finish. Try again.";
+const NOT_STARTED = "Checkout couldn't start. Try again.";
+const SERVER_DECLINED = "Your card was declined. You have not been charged.";
+const SERVER_OFF = "Payments aren't available right now. You have not been charged.";
+const UNAVAILABLE = "Payments aren't available right now. Try again later.";
+const TRY_AGAIN = "Payments are busy right now. Try again.";
+const ROUTE_INVALID = "That delivery route or window is no longer valid. You have not been charged. Pick another time.";
 const CHECKOUT_TIMED_OUT = "Your checkout timed out. Tap to try again.";
 const DEFAULT_BACKOFF_MS = 500;
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -181,7 +187,7 @@ function outcomeFrom(invoked: CartInvoke): CartChargeResult {
 
   if (body?.code === "declined" || body?.code === "card_declined") {
     finishCheckoutAttempt();
-    return failed(DECLINED, retailOrderId);
+    return failed(SERVER_DECLINED, retailOrderId);
   }
 
   const clientSecret = body?.clientSecret;
@@ -198,18 +204,18 @@ function outcomeFrom(invoked: CartInvoke): CartChargeResult {
 
   if (body?.code === "idempotency_key_invalid") {
     finishCheckoutAttempt();
-    return failed("Checkout couldn't start. Try again.", retailOrderId);
+    return failed(NOT_STARTED, retailOrderId);
   }
 
-  if (status === 404 || body?.code === "not_configured") return failed(UNAVAILABLE, retailOrderId);
+  if (body?.code === "not_configured") return failed(SERVER_OFF, retailOrderId);
+  if (status === 404) return failed(UNAVAILABLE, retailOrderId);
   if (status === 503) return failed(TRY_AGAIN, retailOrderId);
   if (status === 409 && body?.code === "checkout_restart") {
     finishCheckoutAttempt();
     return failed(CHECKOUT_TIMED_OUT, retailOrderId);
   }
-  if (body?.code === "checkout_restart" || status === 500) return failed(body?.code === "checkout_restart" ? RESTART : FAILED, retailOrderId);
-  if (invoked.errored || !clientSecret) return failed(FAILED, retailOrderId);
-  return failed(FAILED, retailOrderId);
+  if (body?.code === "checkout_restart" || status === 500) return failed(body?.code === "checkout_restart" ? RESTART : NOT_STARTED, retailOrderId);
+  return failed(NOT_STARTED, retailOrderId);
 }
 
 async function settle(invoked: CartInvoke): Promise<CartChargeResult> {
@@ -231,8 +237,11 @@ export async function chargeCart(items: readonly CartChargeLine[]): Promise<Cart
   return settle(first);
 }
 
-const SHEET_CANCELED = "Payment canceled. You have not been charged.";
-const SHEET_TIMEOUT = "The payment didn't finish. Try again. You have not been charged.";
+// The sheet runs on the phone. It can say what the customer did, not what happened to the money.
+const SHEET_CANCELED = "Payment canceled.";
+const SHEET_DECLINED = "Your card was declined. Try another card.";
+/** Stripe may have taken the payment. Never claim either way. */
+export const UNCONFIRMED = "We couldn't confirm this payment. Check Orders before you try again.";
 
 export interface SheetError {
   code?: string;
@@ -260,11 +269,10 @@ export function isServerCanceledPaymentIntent(error: SheetError | undefined): bo
 }
 
 export function paymentSheetFailure(error: SheetError | undefined): string {
-  if (isCardDecline(error)) return DECLINED;
+  if (isCardDecline(error)) return SHEET_DECLINED;
   if (isServerCanceledPaymentIntent(error)) return CHECKOUT_TIMED_OUT;
   if (error?.code === "Canceled") return SHEET_CANCELED;
-  if (error?.code === "Timeout") return SHEET_TIMEOUT;
-  return FAILED;
+  return UNCONFIRMED;
 }
 
 /** Never retires the attempt. The next Pay reuses the id and the server decides. */

@@ -69,7 +69,7 @@ describe("B-217 failure cases: error shown, cart kept, never 'Order placed!', Pa
   it.each([
     ["declined (Failed)", { code: "Failed", message: "Your card was declined." }, /declined/i],
     ["canceled sheet", { code: "Canceled", message: "The payment flow has been canceled" }, /canceled/i],
-    ["timeout", { code: "Timeout", message: "t" }, /didn't finish/i],
+    ["timeout", { code: "Timeout", message: "t" }, /couldn't confirm this payment/i],
   ])("J4 PaymentSheet %s: message shown, cart kept, no placed", async (_n, error, text) => {
     mockInvoke.mockResolvedValue(ok(1)); mockSheet.present.mockResolvedValue({ error });
     const u = await renderCart(); await tap(u);

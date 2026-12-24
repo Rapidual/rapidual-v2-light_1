@@ -42,8 +42,8 @@ const http = (status: number, body: Record<string, unknown> | null) => ({ data: 
 const ok = (n: number) => ({ data: { ok: true, retailOrderId: "ord_" + n, clientSecret: "pi_" + n + "_secret_x", amountCents: 696 }, error: null });
 const sentIds = () => mockInvoke.mock.calls.map((c) => (c[1] as { body: { checkoutAttemptId?: string } }).body.checkoutAttemptId);
 const TIMED_OUT = "Your checkout timed out. Tap to try again.";
-const DECLINED = "Your card was declined. You have not been charged.";
-const FAILED = "The payment didn't go through. Nothing was charged. Try again.";
+const DECLINED = "Your card was declined. Try another card.";
+const FAILED = "We couldn't confirm this payment. Check Orders before you try again.";
 
 beforeEach(async () => {
   resetCheckoutAttemptForTests();
@@ -148,9 +148,9 @@ describe("P43-2 classification matrix (code first, decline first)", () => {
     ["decline + unexpected_state", { code: "Failed", message: "x", stripeErrorCode: "payment_intent_unexpected_state", declineCode: "do_not_honor" }, DECLINED, false],
     ["unexpected_state succeeded", { code: "Failed", message: "has a status of succeeded", stripeErrorCode: "payment_intent_unexpected_state" }, FAILED, false],
     ["unexpected_state processing", { code: "Failed", message: "has a status of processing", stripeErrorCode: "payment_intent_unexpected_state" }, FAILED, false],
-    ["user dismissed", { code: "Canceled", message: "The payment has been canceled" }, "Payment canceled. You have not been charged.", false],
-    ["user dismissed + canceled text + unexpected_state", { code: "Canceled", message: "status of canceled", stripeErrorCode: "payment_intent_unexpected_state" }, "Payment canceled. You have not been charged.", false],
-    ["sheet timeout", { code: "Timeout", message: "The payment has timed out." }, "The payment didn't finish. Try again. You have not been charged.", false],
+    ["user dismissed", { code: "Canceled", message: "The payment has been canceled" }, "Payment canceled.", false],
+    ["user dismissed + canceled text + unexpected_state", { code: "Canceled", message: "status of canceled", stripeErrorCode: "payment_intent_unexpected_state" }, "Payment canceled.", false],
+    ["sheet timeout", { code: "Timeout", message: "The payment has timed out." }, "We couldn't confirm this payment. Check Orders before you try again.", false],
     ["generic Failed", { code: "Failed", message: "There was an unexpected error -- try again in a few seconds" }, FAILED, false],
     ["raw stripe text never shown", { code: "Failed", message: "No such payment_intent: pi_123_secret_abc" }, FAILED, false],
     ["undefined error", undefined as never, FAILED, false],

@@ -43,7 +43,7 @@ export async function presentCartPayment(
   void items;
   return {
     ok: false,
-    message: "Finish this payment in the Rapidual app. You have not been charged.",
+    message: "Finish this payment in the Rapidual app.",
   };
 }
 

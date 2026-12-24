@@ -25,10 +25,10 @@ describe("swept PaymentIntent errors", () => {
   it("maps a canceled PaymentIntent, and any raw Stripe error, to friendly copy", () => {
     expect(paymentSheetFailure({ code: "Failed", message: SWEPT })).toBe("Your checkout timed out. Tap to try again.");
     expect(paymentSheetFailure({ code: "payment_intent_unexpected_state", message: SWEPT })).not.toMatch(/payment_method|status of canceled/i);
-    expect(paymentSheetFailure({ code: "api_error", message: RAW })).toBe("The payment didn't go through. Nothing was charged. Try again.");
+    expect(paymentSheetFailure({ code: "api_error", message: RAW })).toBe("We couldn't confirm this payment. Check Orders before you try again.");
     expect(paymentSheetFailure({ message: RAW })).not.toContain("pi_");
     expect(paymentSheetFailure({ message: RAW })).not.toContain("secret");
-    expect(paymentSheetFailure({ code: "Canceled", message: "The payment has been canceled" })).toBe("Payment canceled. You have not been charged.");
+    expect(paymentSheetFailure({ code: "Canceled", message: "The payment has been canceled" })).toBe("Payment canceled.");
   });
 
   it("keeps the checkoutAttemptId after a swept sheet error", () => {
