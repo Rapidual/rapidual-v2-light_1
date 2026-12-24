@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { fetchActiveJob } from "@/data/onDemand";
 import { Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -46,6 +47,11 @@ export default function Orders() {
   const [status, setStatus] = useState<ActivityStatus>("in_progress");
   const [canceling, setCanceling] = useState<{ item: ActivityItem; busy: boolean; failed: boolean } | null>(null);
 
+  const askToCancel = async (item: ActivityItem) => {
+    // A "Pick up now" pickup may have a fee that belongs to the driver, so it's canceled where that's shown.
+    if ((await fetchActiveJob())?.orderId === item.id) router.push("/pickup-now");
+    else setCanceling({ item, busy: false, failed: false });
+  };
   const confirmCancel = async () => {
     if (!canceling || canceling.busy) return;
     setCanceling({ ...canceling, busy: true, failed: false });
@@ -142,7 +148,7 @@ export default function Orders() {
               ) : null}
               {a.kind === "retail" && a.status === "in_progress" ? <Badge label="Out for delivery" tone="navy" /> : null}
               {a.kind === "laundry" && a.status === "upcoming" ? (
-                <Action icon="close" label="Cancel" tone="danger" testID={`cancel-${a.id}`} onPress={() => setCanceling({ item: a, busy: false, failed: false })} />
+                <Action icon="close" label="Cancel" tone="danger" testID={`cancel-${a.id}`} onPress={() => void askToCancel(a)} />
               ) : null}
               {a.status === "completed" ? (
                 <>
