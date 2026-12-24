@@ -667,10 +667,10 @@ function Row({
       <View className="flex-1 ml-3">
         <Text variant="eyebrow">{eyebrow}</Text>
         {eta ? <EtaText variant="headline">{title}</EtaText> : <Text variant="headline">{title}</Text>}
-        <View className="flex-row items-center flex-wrap mt-0.5">
+        <View className="flex-row items-center flex-wrap mt-0.5" style={{ columnGap: 8, rowGap: 4 }}>
           {eta ? <EtaText variant="footnote">{sub}</EtaText> : <Text variant="footnote">{sub}</Text>}
           {pill ? (
-            <View className="ml-2 px-2 rounded-full bg-primary-soft" style={{ minHeight: 24, justifyContent: "center" }}>
+            <View className="px-2 rounded-xl bg-primary-soft" style={{ minHeight: 24, maxWidth: "100%", justifyContent: "center" }}>
               <Text variant="eyebrow" className="text-primary">{pill}</Text>
             </View>
           ) : null}

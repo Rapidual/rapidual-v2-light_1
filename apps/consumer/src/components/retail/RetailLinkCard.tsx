@@ -111,7 +111,7 @@ export function RetailLinkCard({
       <SectionHeader
         title="Shop your stores"
         trailing={
-          <Pressable onPress={onSeeAll} hitSlop={8} accessibilityRole="link" accessibilityLabel="See all">
+          <Pressable onPress={onSeeAll} hitSlop={12} accessibilityRole="link" accessibilityLabel="See all">
             <Text variant="label" style={{ color: colors.primary }}>See all</Text>
           </Pressable>
         }

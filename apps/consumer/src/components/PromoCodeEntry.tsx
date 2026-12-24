@@ -46,7 +46,7 @@ export function PromoCodeEntry({
         <Text className="text-success font-semibold text-sm ml-1.5">
           {applied.code} applied: {applied.label} (−{currency(discountCents / 100)})
         </Text>
-        <Pressable onPress={onClear} hitSlop={8} accessibilityRole="button" className="ml-2">
+        <Pressable onPress={onClear} hitSlop={12} accessibilityRole="button" className="ml-2">
           <Text className="text-ink-muted text-sm underline">Remove</Text>
         </Pressable>
       </View>
@@ -55,7 +55,7 @@ export function PromoCodeEntry({
 
   if (!open && !error) {
     return (
-      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" className="items-center mt-3 active:opacity-70">
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" hitSlop={12} className="items-center mt-3 active:opacity-70">
         <Text className="text-orange-400 font-semibold text-sm underline">Add Promo Code</Text>
       </Pressable>
     );

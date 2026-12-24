@@ -116,7 +116,7 @@ function HowCalculated({ snapshot }: { snapshot: ImpactSnapshot | null }) {
         <Text variant="caption" className="mt-2 leading-5">
           CO₂ is those miles times {grams} g per vehicle mile ({source}). Water and energy at WashHQ are not shown.
         </Text>
-        <Pressable onPress={() => void Linking.openURL(sourceUrl)} accessibilityRole="link" accessibilityLabel="EPA source" testID="impact-epa" className="mt-3">
+        <Pressable onPress={() => void Linking.openURL(sourceUrl)} accessibilityRole="link" accessibilityLabel="EPA source" testID="impact-epa" hitSlop={12} className="mt-3">
           <Text className="text-info text-sm">EPA source</Text>
         </Pressable>
       </Card>

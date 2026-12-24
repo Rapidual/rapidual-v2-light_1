@@ -19,7 +19,7 @@ function InfoTip({ label, lines, color = "#FFFFFF" }: { label: string; lines: st
         accessibilityRole="button"
         accessibilityLabel={label}
         onPress={() => setOpen(true)}
-        hitSlop={space[2]}
+        hitSlop={13}
       >
         <Ionicons name="information-circle-outline" size={18} color={color} />
       </Pressable>
