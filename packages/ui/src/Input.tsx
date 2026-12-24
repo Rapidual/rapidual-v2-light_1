@@ -27,6 +27,8 @@ export const Input = forwardRef<TextInput, TextInputProps & { label?: string; er
             minHeight: 56,
             fontSize: 17,
             lineHeight: 22,
+            // Several lines start at the top, off the border.
+            ...(rest.multiline ? { paddingTop: 16, paddingBottom: 16, minHeight: 96, textAlignVertical: "top" as const } : null),
             borderWidth: 1.5,
             borderColor: error ? colors.danger : colors.ink3,
           }}

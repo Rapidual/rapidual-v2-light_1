@@ -14,9 +14,12 @@ const LABEL = 16;
 /** The library pads each tab by this, on every side. */
 const PAD = 5;
 
+/** Five tabs leave each label less room than four, so they stop growing sooner. Holding a tab still shows it large. */
+export const labelGrowth = (tabs: number): number => (tabs > 4 ? 1.25 : TAB_LABEL_MAX_FONT_SIZE);
+
 /** iOS's bar is 49 points for a 10-point label. Ours is a little taller, because its label is 12 and grows with the person's text size. */
-export function tabBarHeight(fontScale: number, bottomInset: number): number {
-  const grown = Math.min(Math.max(fontScale, 1), TAB_LABEL_MAX_FONT_SIZE);
+export function tabBarHeight(fontScale: number, bottomInset: number, tabs = 4): number {
+  const grown = Math.min(Math.max(fontScale, 1), labelGrowth(tabs));
   return Math.ceil(PAD + ICON_BOX + LABEL * grown + PAD + 2) + bottomInset;
 }
 
@@ -41,7 +44,7 @@ export function AppTabs({ tabs }: { tabs: readonly AppTab[] }) {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.ink2,
         tabBarLabelPosition: "below-icon",
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, height: tabBarHeight(fontScale, bottom), paddingBottom: bottom },
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, height: tabBarHeight(fontScale, bottom, tabs.length), paddingBottom: bottom },
       }}
     >
       {tabs.map((tab) => (
@@ -54,7 +57,7 @@ export function AppTabs({ tabs }: { tabs: readonly AppTab[] }) {
             tabBarButtonTestID: tab.testID ?? `tab-${tab.name}`,
             tabBarIcon: ({ color }) => <Ionicons name={tab.icon} size={ICON} color={color} />,
             tabBarLabel: ({ color, focused }) => (
-              <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={TAB_LABEL_MAX_FONT_SIZE} style={{ color, fontWeight: focused ? "700" : "600"}}>{tab.title}</Text>
+              <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={labelGrowth(tabs.length)} style={{ color, fontWeight: focused ? "700" : "600"}}>{tab.title}</Text>
             ),
           }}
         />

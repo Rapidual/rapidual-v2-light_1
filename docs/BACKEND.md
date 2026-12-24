@@ -47,8 +47,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0049 | One-time pickup days for a route, starting with Newport Beach on December 31. |
 | 0050 | Become a driver: applications, photos, and admin review. Closed until switched on. |
 | 0051 | Driver checks: Checkr background and driving record, admin-only photos, renewals, reminders. Off until switched on. |
+| 0052 | Suggest a store: one lead per store, one vote per person, read by admins. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0052.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0053.
 
 ### Apply mode
 

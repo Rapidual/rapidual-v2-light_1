@@ -1,0 +1,65 @@
+# Marketplace: local stores, delivered today
+
+Updated December 23, 2026. Nothing here has been offered to a store. No store below has been contacted.
+
+## What a shopper sees
+
+A local store shows in Shop only when it's an approved partner with its own catalog. Until the first one signs, Shop says stores are coming and asks which one people want. Big stores stay as links to their own sites. Nothing is ever seeded.
+
+## What gets built, in order
+
+| Slice | What it does | Status |
+|---|---|---|
+| 1. Suggest a store | Shoppers ask, Admin sees who is most wanted | This PR |
+| 2. Stores and products | Partner, store, hours, and product tables. Admin approves both. Search that forgives typos. | Next |
+| 3. Shopping | Store pages, product pages, "Open now", one cart across stores on the same route | |
+| 4. Checkout | A hold when they order, a charge after the store confirms, refunds for what's missing | |
+| 5. Partner portal | Sign up, hours, CSV upload, orders, and payouts through Stripe Connect in test mode | |
+| 6. Catalog sync | Shopify and Square first, then WooCommerce and Clover. The store signs in and allows it. | Needs developer accounts |
+
+Slices 2 to 5 stay behind a flag until a real partner is approved.
+
+## Decisions for the founder
+
+| Decision | My default | Why |
+|---|---|---|
+| Commission | 15% of items, no monthly fee, nothing for the first 60 days | DoorDash lists 15%, 25%, and 30% for delivery. Matching its lowest is easy to explain. |
+| Delivery fee | $5.99 | See the math below |
+| Smallest order | $25 | Under that, one trip loses money |
+| First kinds of store | Gifts, kids' clothing, party supplies, flowers, and books | Light, fits beside laundry bags, and often needed today |
+| Not at launch | Alcohol, tobacco, prescriptions, hot food, furniture | Permits, ID checks, or won't fit |
+
+**The math on a $40 order.** 15% is $6.00, plus a $5.99 fee, is $11.99. Card fees at 2.9% + $0.30 on $45.99 are about $1.63. A driver on a trip of its own costs at least $8.00 at the on-demand rate, which leaves about $2.36. On a $25 order it leaves about $0.54. The profit is in batching: a store stop added to a laundry route doesn't need its own trip.
+
+**Ask an accountant before slice 4.** California generally makes the marketplace, not the store, collect and pay sales tax on what it sells for others. That would be Rapidual.
+
+## Who to talk to first
+
+Two streets come first because one driver can stop at several stores in one pass, and both are in launch ZIPs. The addresses come from a 2022 shopping guide, and one shop also shows in a November 2026 list. **Check that each is still open before you visit.**
+
+**Westcliff Drive, Newport Beach (92660)**
+
+| Rank | Store | Sells | Address |
+|---|---|---|---|
+| 1 | Open House Gifts | Housewarming and hostess gifts | 1733 Westcliff Dr |
+| 2 | The Red Balloon | Women's and children's clothing | 1701 Westcliff Dr |
+| 3 | Urban Gardener | Flowers and gifts | 1811 Westcliff Dr |
+| 4 | Olivia's | Home decor and gifts | 1747 Westcliff Dr |
+
+**East 17th Street, Costa Mesa (92627)**
+
+| Rank | Store | Sells | Address |
+|---|---|---|---|
+| 5 | Where's the Party | Party supplies, cards, gifts | 270 E 17th St |
+| 6 | Slow Goods (also listed November 2026) | Bags, stationery, home goods | 234 E 17th St #114 |
+| 7 | Mama Bijoux | Gold and diamond jewelry. High value, so settle insurance first. | 234 E 17th St #203 |
+| 8 | Surfside Sports | Surf, snow, and skate gear | 233 E 17th St |
+
+**Next:** Marine Avenue on Balboa Island, where Blue Atlas Marketplace (321 Marine Ave) sells gifts and books.
+
+A store that customers ask for in the app should move ahead of this list. **Admin, Stores** shows them, most wanted first.
+
+Sources:
+- [Newport Beach Shopping Guide, The Scout Guide](https://thescoutguide.com/newport-beach/editorial/newport-beach-shopping-guide/)
+- [15 Must-Visit Small Businesses, Travel Costa Mesa](https://www.travelcostamesa.com/blog/shop-unique-support-local-15-must-visit-small-businesses-in-costa-mesa/)
+- [DoorDash pricing](https://merchants.doordash.com/en-us/products/pricing)
