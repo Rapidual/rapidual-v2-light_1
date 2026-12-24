@@ -171,12 +171,12 @@ export async function presentCartPayment(
   const res = await chargeCart(items);
   if (!res.ok) return { ok: false, message: res.message, retailOrderId: res.retailOrderId, checkoutCode: res.code };
   if (res.kind === "already_paid") return { ok: true, message: res.message, retailOrderId: res.retailOrderId };
-  if (isExpoGo) return { ok: false, message: "Checkout needs the Rapidual app. Nothing was charged.", retailOrderId: res.retailOrderId };
+  if (isExpoGo) return { ok: false, message: "Checkout needs the Rapidual app.", retailOrderId: res.retailOrderId };
 
   try {
     const Stripe = require("@stripe/stripe-react-native") as Partial<PaymentSheetApi>;
     if (typeof Stripe.initPaymentSheet !== "function" || typeof Stripe.presentPaymentSheet !== "function") {
-      return { ok: false, message: "Checkout needs the Rapidual app. Nothing was charged.", retailOrderId: res.retailOrderId };
+      return { ok: false, message: "Checkout needs the Rapidual app.", retailOrderId: res.retailOrderId };
     }
     const init = await Stripe.initPaymentSheet({ paymentIntentClientSecret: res.clientSecret, merchantDisplayName: "Rapidual" });
     if (init.error) {

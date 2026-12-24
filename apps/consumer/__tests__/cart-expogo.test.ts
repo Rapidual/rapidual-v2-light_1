@@ -10,7 +10,7 @@ it("J3 Expo Go: cart checkout fails closed, no sheet, nothing simulated", async 
   mockInvoke.mockResolvedValue({ data: { ok: true, retailOrderId: "o", clientSecret: "pi_1_secret_x", amountCents: 696 }, error: null });
   const res = await presentCartPayment([{ productId: "wm1", retailerId: "walmart", name: "Milk", qty: 2, unitPriceCents: 348 }]);
   expect(res.ok).toBe(false);
-  expect(res.message).toMatch(/Nothing was charged/);
+  expect(res.message).toBe("Checkout needs the Rapidual app.");
   expect(mockSheet).not.toHaveBeenCalled();
 });
 it("J3b Expo Go and the function is missing: still ok:false", async () => {

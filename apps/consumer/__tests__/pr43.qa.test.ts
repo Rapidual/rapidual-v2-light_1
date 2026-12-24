@@ -15,7 +15,7 @@ jest.mock("../src/lib/supabase", () => ({
 const MILK = { productId: "wm1", retailerId: "walmart", name: "Whole Milk, 1 gal", qty: 2, unitPriceCents: 348 };
 const SWEPT = "A processing error occurred. This PaymentIntent could not be updated because it has a status of canceled.";
 const TIMED_OUT = "Your checkout timed out. Tap to try again.";
-const DECLINED = "Your card was declined. You have not been charged.";
+const DECLINED = "Your card was declined. Try another card.";
 const NOW = Date.parse("2026-12-10T20:00:00.000Z");
 
 type SheetErr = { code?: string; message?: string; stripeErrorCode?: string };
@@ -51,7 +51,7 @@ describe("5. swept-error detection", () => {
   });
 
   it("user-dismissed sheet stays 'Payment canceled'", () => {
-    expect(sheet({ code: "Canceled", message: "The payment has been canceled" })).toBe("Payment canceled. You have not been charged.");
+    expect(sheet({ code: "Canceled", message: "The payment has been canceled" })).toBe("Payment canceled.");
   });
 
   it("note: payment_intent_unexpected_state for a SUCCEEDED intent is labeled a timeout", () => {
