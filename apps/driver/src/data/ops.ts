@@ -2,7 +2,7 @@
  * Live dispatch reads. Returns offline when Supabase isn't configured or nobody
  * is signed in. A signed-in user only receives the stops RLS allows.
  */
-import type { BagCustody, LaundryPreferences, OrderStage, StopException, StopKind } from "@rapidual/shared";
+import type { BagCustody, LaundryPreferences, StopException, StopKind } from "@rapidual/shared";
 import type { BagRow, RouteStopStatus, StopRow } from "@rapidual/utils";
 import { env } from "@/lib/env";
 import { ocToday, addDays } from "@/lib/ocDate";
@@ -52,13 +52,19 @@ interface StopRecord {
   proof_photo_path: string | null;
   exception: StopException | null;
   exception_note: string | null;
-  orders?: { preferences?: LaundryPreferences } | { preferences?: LaundryPreferences }[] | null;
 }
 
-function prefsOf(row: StopRecord): LaundryPreferences | undefined {
-  const embedded = row.orders;
-  const order = Array.isArray(embedded) ? embedded[0] : embedded;
-  return order?.preferences;
+/**
+ * Wash preferences by order id. Staff cannot read `orders`, because a row there
+ * carries payment columns, so this asks staff_orders() (0046) for the safe ones.
+ * A failure leaves the preferences off the stop. It must not hide the route.
+ */
+async function preferencesFor(orderIds: string[]): Promise<Map<string, LaundryPreferences>> {
+  if (orderIds.length === 0) return new Map();
+  const { data, error } = await supabase.rpc("staff_orders", { p_orders: orderIds });
+  if (error || !Array.isArray(data)) return new Map();
+  return new Map((data as { id: string; preferences: LaundryPreferences | null }[])
+    .flatMap((o) => (o.preferences ? [[o.id, o.preferences] as const] : [])));
 }
 
 /** The fake 0005 point stays in the row. Callers must not route to it. */
@@ -103,7 +109,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
     const [stopsRes, bagsRes, scansRes, driversRes, online] = await Promise.all([
       supabase
         .from("stops")
-        .select("*, orders(preferences)")
+        .select("*")
         .gte("service_date", today)
         .lte("service_date", horizon)
         .order("seq"),
@@ -125,7 +131,10 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       tags.set(scan.stop_id as string, list);
     }
 
-    const stops: StopRow[] = ((stopsRes.data ?? []) as StopRecord[]).map((row) => ({
+    const rows = (stopsRes.data ?? []) as StopRecord[];
+    const preferences = await preferencesFor([...new Set(rows.flatMap((row) => (row.order_id ? [row.order_id] : [])))]);
+
+    const stops: StopRow[] = rows.map((row) => ({
       id: row.id,
       serviceDate: String(row.service_date).slice(0, 10),
       seq: row.seq,
@@ -148,7 +157,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       exception: row.exception,
       exceptionNote: row.exception_note,
       scannedTags: tags.get(row.id) ?? [],
-      preferences: prefsOf(row),
+      preferences: row.order_id ? preferences.get(row.order_id) : undefined,
     }));
 
     const bags: BagRow[] = (bagsRes.data ?? []).map((row) => ({
@@ -219,9 +228,4 @@ export function dbError(error: { message?: string; code?: string } | null, ignor
   if (!error) return null;
   if (ignoreUnique && error.code === "23505") return null;
   return error.message ?? "Could not save that change";
-}
-
-export async function orderStage(orderId: string): Promise<OrderStage | null> {
-  const { data } = await supabase.from("orders").select("stage").eq("id", orderId).maybeSingle();
-  return (data?.stage as OrderStage | undefined) ?? null;
 }
