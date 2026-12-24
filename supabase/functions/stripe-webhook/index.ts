@@ -277,6 +277,18 @@ async function applyEvent(event: { id: string; type: string; created?: number; d
   return { ok: false, outcome: "ignored" };
 }
 
+/**
+ * The day the driver is really booked to bring it back. Weekends and closed
+ * dates move that stop, so the push reads it. The charge is already made, so a
+ * failed read leaves the date out and never holds up the push.
+ */
+async function loadReturnDate(orderId: string): Promise<string | null> {
+  const { data, error } = await adminClient.from("stops").select("service_date")
+    .eq("order_id", orderId).eq("kind", "laundry_return").maybeSingle();
+  if (error || typeof data?.service_date !== "string") return null;
+  return data.service_date.slice(0, 10);
+}
+
 async function enqueueCountedCharge(
   orderId: string,
   intentId: string,
@@ -296,6 +308,7 @@ async function enqueueCountedCharge(
     brand: card?.brand ?? "",
     last4: card?.last4 ?? "",
     scheduledFor: typeof loaded.scheduled_for === "string" ? loaded.scheduled_for : "",
+    returnOn: await loadReturnDate(orderId),
   });
   if (!notice) return { retry: false };
   const dedupeKey = `laundry:${orderId}:counted:${intentId}`;
