@@ -452,6 +452,10 @@ begin
   if not exists (select 1 from public.addresses a where a.id = p_address and a.user_id = p_user and a.lat is not null and a.lng is not null) then
     raise exception 'Confirm the pin for this address first' using errcode = '22023', hint = 'address';
   end if;
+  -- An account being deleted can't book an order. Say so now, not when a driver accepts.
+  if exists (select 1 from public.profiles p where p.id = p_user and p.deletion_pending_at is not null) then
+    raise exception 'This account is being deleted' using errcode = 'P0001', hint = 'deleting';
+  end if;
   if exists (select 1 from public.jobs j where j.user_id = p_user and j.mode = 'on_demand' and j.state in ('requested', 'offering', 'no_driver', 'accepted', 'en_route', 'arrived')) then
     raise exception 'You already have a pickup on the way' using errcode = 'P0001', hint = 'active';
   end if;

@@ -39,6 +39,15 @@ delete from public.app_settings where key = 'closed_dates';
 -- ── Asking ─────────────────────────────────────────────────
 select throws_ok($$ select public.t_open(p_seen => 100) $$, 'P0001', 'The price changed', 'the price has to be the one they saw');
 select throws_ok($$ select public.t_open(p_bags => 11) $$, '22023', null, 'ten bags at most');
+select public.t_scheduled('b5500000-0000-4000-8000-000000000009');
+update public.orders set payment_status = 'payment_needed', payment_failed_at = now(), counted_at = now() where id = 'b5500000-0000-4000-8000-000000000009';
+select is(public.on_demand_status(public.t_address()) ->> 'reason', 'unpaid', 'an unpaid pickup is named as the reason');
+select throws_ok($$ select public.t_open(p_seen => 2799) $$, 'P0001', 'Pick up now is not open here', 'someone who owes for a pickup settles that first');
+delete from public.orders where id = 'b5500000-0000-4000-8000-000000000009';
+delete from public.jobs where mode = 'scheduled' and user_id = public.t_user(1);
+update public.profiles set deletion_pending_at = now() where id = public.t_user(1);
+select throws_ok($$ select public.t_open() $$, 'P0001', 'This account is being deleted', 'and a closing account can''t ask');
+update public.profiles set deletion_pending_at = null where id = public.t_user(1);
 create temporary table j as select * from public.t_open();
 grant select on j to authenticated;
 select is((select state from j), 'requested', 'asked');
@@ -92,7 +101,7 @@ select is((select state::text from public.jobs where id = (select id from s)), '
 select ok((select bool_and(private.job_move_allowed(e.from_state, e.to_state, 'scheduled')) from public.job_events e where e.job_id = (select id from s) and e.from_state is not null), 'with every step on the record');
 select public.t_scheduled('b5500000-0000-4000-8000-000000000002');
 delete from public.orders where id = 'b5500000-0000-4000-8000-000000000002';
-select is((select state::text from public.jobs where user_id = public.t_user(1) and mode = 'scheduled' and order_id is null), 'canceled', 'canceling a scheduled pickup keeps its job, canceled');
+select ok((select bool_and(state = 'canceled') from public.jobs where user_id = public.t_user(1) and mode = 'scheduled' and order_id is null), 'canceling a scheduled pickup keeps its job, canceled');
 
 -- ── Deleting an account ────────────────────────────────────
 delete from auth.users where id = public.t_user(1);
