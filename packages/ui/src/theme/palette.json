@@ -16,7 +16,11 @@
     "danger": "#B3261E",
     "info": "#1F5FBF",
     "loadLaundry": "#1B365D",
-    "loadRetail": "#1B365D"
+    "loadRetail": "#1B365D",
+    "success": "#0E7A4B",
+    "successSoft": "#E5F6ED",
+    "warning": "#B45309",
+    "dangerSoft": "#FDECEC"
   },
   "dark": {
     "bg": "#0B1220",
@@ -35,6 +39,10 @@
     "danger": "#F2817A",
     "info": "#7AA7F0",
     "loadLaundry": "#8FB3E8",
-    "loadRetail": "#8FB3E8"
+    "loadRetail": "#8FB3E8",
+    "success": "#34D399",
+    "successSoft": "#0F2E25",
+    "warning": "#FDBA74",
+    "dangerSoft": "#3A1717"
   }
 }

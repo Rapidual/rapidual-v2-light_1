@@ -2,7 +2,7 @@ import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Card, PRICE_ETA_MAX_FONT_SIZE } from "@rapidual/ui";
 import { currency, pickupQuote } from "@rapidual/utils";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { BagStepper } from "./BagStepper";
 
 /**
@@ -21,6 +21,7 @@ export function QuickOrderCard({
   /** Typical bag count from pickup history, if known. */
   suggestedBags?: number | null;
 }) {
+  const colors = useColors();
   const quote = pickupQuote(bags);
   const showSuggestion = !!suggestedBags && suggestedBags > 0 && suggestedBags !== bags;
 
@@ -60,6 +61,7 @@ export function QuickOrderCard({
 
 /** The one way to order from Home: a bar above the tabs. It takes its own space, so it never covers the page. */
 export function OrderNowBar({ bags, onOrder, total }: { bags: number; onOrder: () => void; total?: number }) {
+  const colors = useColors();
   const quote = pickupQuote(bags);
   // `total` is the price after a Home promo code; without one it's the ladder price.
   const price = total ?? quote.total;

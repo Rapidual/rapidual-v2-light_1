@@ -8,7 +8,7 @@ import { Text, Card, Button, Badge, useBarEnd, EmptyState } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, stopKindLabel, type BagRow } from "@rapidual/utils";
 import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
 import { labelOfPrefs } from "@/staff/lib/prefs";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/staff/theme/tokens";
 import { isAccepted } from "@/staff/lib/accepted";
 import { useOps } from "@/staff/store/manifest";
 import { useShift } from "@/staff/store/shift";
@@ -35,6 +35,7 @@ function headline(stop: ManifestStop, bagCount: number): string {
 }
 
 export default function StopDetail() {
+  const colors = useColors();
   const goBack = useGoBack("/(drive)/manifest");
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();

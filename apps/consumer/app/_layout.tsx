@@ -8,7 +8,7 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { ThemeProvider } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
 import { initMonitoring } from "@/lib/monitoring";
 import { useLiveHydration } from "@/lib/hydrate";
@@ -60,6 +60,7 @@ initMonitoring();
 void useRoles.getState().restore();
 
 export default function RootLayout() {
+  const colors = useColors();
   const { offline } = useAuthBootstrap();
   useLiveHydration();
   useAccountRoles();

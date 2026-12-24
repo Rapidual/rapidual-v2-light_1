@@ -6,7 +6,7 @@ import { useRouter, type Href } from "expo-router";
 import { Text, Card, space } from "@rapidual/ui";
 import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
 import { FEATURES } from "@/lib/features";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { RETAIL_PARTNERS } from "@/data/retailers";
 import { useLoyalty } from "@/store/loyalty";
@@ -53,6 +53,7 @@ function greeting() {
 }
 
 export default function Home() {
+  const colors = useColors();
   const router = useRouter();
   const user = useSession((s) => s.user);
   const firstName = ((user?.user_metadata?.full_name as string | undefined) ?? "").split(" ")[0] || "there";

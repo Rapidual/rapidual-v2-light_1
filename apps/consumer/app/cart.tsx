@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Card, Button, useBarEnd } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { retailerName } from "@/data/retailers";
 import { LoadState } from "@/components/LoadState";
 import { cartSubtotalCents, useRetailCatalog } from "@/store/retailCatalog";
@@ -16,6 +16,7 @@ import { useActivity } from "@/store/activity";
 import { useGoBack } from "@/hooks/useGoBack";
 
 export default function Cart() {
+  const colors = useColors();
   const router = useRouter();
   const goBack = useGoBack("/(tabs)/marketplace");
   const barEnd = useBarEnd();

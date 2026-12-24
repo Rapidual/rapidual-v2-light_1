@@ -3,7 +3,7 @@ import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button, EmptyState } from "@rapidual/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { laundryTrackPath, resolveOrderDestination, type OrderDestination } from "@/lib/orders";
 import { useGoBack } from "@/hooks/useGoBack";
 
@@ -22,6 +22,7 @@ type ViewState =
   | { phase: "error"; message: string };
 
 export default function OrderLink() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/activity");
   const router = useRouter();
   const { orderId } = useLocalSearchParams<{ orderId: string }>();

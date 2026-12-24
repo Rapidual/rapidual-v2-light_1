@@ -1,7 +1,7 @@
 import { ActivityIndicator, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { EmptyState, Text } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 /** The loading and error states every list on the app shares. */
 export function LoadState({
@@ -16,6 +16,7 @@ export function LoadState({
   onRetry: () => void;
   testID: string;
 }) {
+  const colors = useColors();
   if (status === "loading") {
     return (
       <View testID={`${testID}-loading`} accessibilityRole="progressbar" accessibilityLabel={`Loading ${what}`} className="items-center py-10">

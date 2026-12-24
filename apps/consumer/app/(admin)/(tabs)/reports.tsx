@@ -6,10 +6,11 @@ import { momentLabel } from "@rapidual/shared";
 import { Button, Card, Text, useScrollEnd } from "@rapidual/ui";
 import { reportPhotoUrl, type ProblemReport } from "@/staff/data/reports";
 import { useReports } from "@/staff/data/useReports";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/staff/theme/tokens";
 
 /** Admin: what customers reported, newest first. */
 export default function Reports() {
+  const colors = useColors();
   const scrollEnd = useScrollEnd();
   const [resolved, setResolved] = useState(false);
   const { reports, status, message, refreshing, busyId, load, refresh, move } = useReports(resolved);
@@ -64,6 +65,7 @@ export default function Reports() {
 }
 
 function ReportCard({ report, busy, disabled, onMove }: { report: ProblemReport; busy: boolean; disabled: boolean; onMove: () => void }) {
+  const colors = useColors();
   const phone = report.customerPhone;
   return (
     <Card className="mb-4" testID={`report-${report.id}`}>
@@ -101,6 +103,7 @@ function ReportCard({ report, busy, disabled, onMove }: { report: ProblemReport;
 
 /** Loads only when asked, so a long list doesn't sign a link for every photo. */
 function ReportPhoto({ path }: { path: string }) {
+  const colors = useColors();
   const [state, setState] = useState<"idle" | "loading" | "failed" | { url: string }>("idle");
   const open = async () => {
     setState("loading");

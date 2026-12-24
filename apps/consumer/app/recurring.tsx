@@ -4,7 +4,7 @@ import { Button, Screen, Text, Card } from "@rapidual/ui";
 import { SERVICE_HOURS, SERVICE_WEEKDAYS } from "@rapidual/shared";
 import { daysOfWeek } from "@rapidual/utils";
 import { useRouter } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useRecurring } from "@/store/recurring";
 import { useGoBack } from "@/hooks/useGoBack";
 
@@ -13,6 +13,7 @@ import { useGoBack } from "@/hooks/useGoBack";
  * screen never says a driver is coming.
  */
 export default function Recurring() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
   const { active, weekday, bags, setActive, setWeekday, setBags } = useRecurring();

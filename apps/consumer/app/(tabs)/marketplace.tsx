@@ -4,12 +4,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Text, Card, useScrollEnd, EmptyState } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { RETAIL_PARTNERS, PARTNER_CATEGORIES } from "@/data/retailers";
 import { useCart } from "@/store/cart";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 
 export default function Marketplace() {
+  const colors = useColors();
   const scrollEnd = useScrollEnd();
   const router = useRouter();
   const [query, setQuery] = useState("");

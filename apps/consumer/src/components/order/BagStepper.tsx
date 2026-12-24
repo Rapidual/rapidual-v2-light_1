@@ -1,7 +1,7 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 /**
  * The bag picker from the original Rapidual web app: a minus button, a big
@@ -9,6 +9,7 @@ import { colors } from "@/theme/tokens";
  * Never goes below one bag.
  */
 export function BagStepper({ bags, onChange }: { bags: number; onChange: (next: number) => void }) {
+  const colors = useColors();
   const atMin = bags <= 1;
   return (
     <View className="flex-row items-center justify-center">

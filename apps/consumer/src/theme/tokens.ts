@@ -1,41 +1,32 @@
-import { palette } from "@rapidual/ui";
+import { palette, useTheme, type ColorScheme } from "@rapidual/ui";
 
-/** Light customer theme. Legacy keys point at the locked navy tokens. */
-const c = palette.light;
+/** The app's color names on top of the locked palette. Older names point at the same tokens. */
+function build(scheme: ColorScheme) {
+  const c = palette[scheme];
+  return {
+    ...c,
+    inkMuted: c.ink2,
+    inkFaint: c.ink3,
+    background: c.bg,
+    chip: c.surface2,
+    border: c.line,
+    orange: c.primary,
+    orange400: c.primary,
+    orange600: c.primaryPressed,
+    navy950: scheme === "dark" ? "#070C18" : "#E8EDF4",
+    navy900: c.bg,
+    navy800: c.surface,
+    navy700: c.surface,
+    navy600: c.surface2,
+    navy500: c.line,
+    navy400: scheme === "dark" ? "#3D5278" : "#C5CEDA",
+  };
+}
+export type AppColors = ReturnType<typeof build>;
+const COLORS: Record<ColorScheme, AppColors> = { light: build("light"), dark: build("dark") };
 
-export const colors = {
-  bg: c.bg,
-  surface: c.surface,
-  surface2: c.surface2,
-  line: c.line,
-  ink: c.ink,
-  ink2: c.ink2,
-  ink3: c.ink3,
-  primary: c.primary,
-  primaryPressed: c.primaryPressed,
-  onPrimary: c.onPrimary,
-  primarySoft: c.primarySoft,
-  accent: c.accent,
-  onAccent: c.onAccent,
-  danger: c.danger,
-  info: c.info,
-  navy950: "#E8EDF4",
-  navy900: c.bg,
-  navy800: c.surface,
-  navy700: c.surface,
-  navy600: c.surface2,
-  navy500: c.line,
-  navy400: "#C5CEDA",
-  orange: c.primary,
-  orange400: c.primary,
-  orange600: c.primaryPressed,
-  inkMuted: c.ink2,
-  inkFaint: c.ink3,
-  success: "#0E7A4B",
-  warning: "#B45309",
-  background: c.bg,
-  chip: c.surface2,
-  border: c.line,
-} as const;
+/** Colors for icons and native props. Classes follow the theme on their own. */
+export const useColors = (): AppColors => COLORS[useTheme().scheme];
 
-export const MAP_STYLE_URL = "mapbox://styles/mapbox/light-v11";
+const MAP_STYLE = { light: "mapbox://styles/mapbox/light-v11", dark: "mapbox://styles/mapbox/navigation-night-v1" } as const;
+export const useMapStyle = () => MAP_STYLE[useTheme().scheme];

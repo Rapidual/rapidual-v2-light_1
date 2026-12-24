@@ -3,7 +3,7 @@ import { View } from "react-native";
 import Mapbox, { MapView, Camera, ShapeSource, LineLayer, CircleLayer } from "@rnmapbox/maps";
 import { Button, Text } from "@rapidual/ui";
 import { env } from "@/lib/env";
-import { colors, MAP_STYLE_URL } from "@/staff/theme/tokens";
+import { useColors, MAP_STYLE_URL } from "@/staff/theme/tokens";
 import { hasCoords, stopColor } from "./projection";
 import { NEWPORT_BEACH, type ManifestMapProps } from "./types";
 
@@ -12,6 +12,7 @@ Mapbox.setAccessToken(env.mapboxToken);
 const MAP_TIMEOUT_MS = 12_000;
 
 export function MapboxManifestMap({ stops, driver, height = 220, fill = false, coveredBottom = 0 }: ManifestMapProps) {
+  const colors = useColors();
   const [failed, setFailed] = useState(false);
   // One missing tile is not a failed map.
   const loaded = useRef(false);

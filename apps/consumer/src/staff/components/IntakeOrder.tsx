@@ -6,7 +6,7 @@ import { BAG_CUSTODY_LABEL, type BagRow } from "@rapidual/utils";
 import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { failure } from "@/staff/lib/haptics";
 import { useOps } from "@/staff/store/manifest";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/staff/theme/tokens";
 
 const bagWord = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
 
@@ -26,6 +26,7 @@ export function intakeStep(bags: readonly BagRow[]): IntakeStep {
 
 /** One order on the intake bench, with one action. */
 export function IntakeOrder({ orderId }: { orderId: string }) {
+  const colors = useColors();
   const bags = useOps((s) => s.world.bags).filter((b) => b.orderId === orderId);
   const name = useOps((s) => s.world.stops.find((stop) => stop.orderId === orderId)?.customerName ?? "Laundry order");
   const recordCount = useOps((s) => s.recordCount);

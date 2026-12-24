@@ -1,13 +1,8 @@
 // Brand locked 2026-12-10: navy #1B365D primary, yellow #FFC61E accent (sparingly).
 import paletteJson from "./palette.json";
 
-const dangerSoft = { light: "#FDECEC", dark: "#3A1717" } as const;
-
-export const lightColors = { ...paletteJson.light, dangerSoft: dangerSoft.light };
-export const darkColors: Record<keyof typeof lightColors, string> = {
-  ...paletteJson.dark,
-  dangerSoft: dangerSoft.dark,
-};
+export const lightColors = paletteJson.light;
+export const darkColors: Record<keyof typeof lightColors, string> = paletteJson.dark;
 
 export type ThemeColors = Record<keyof typeof lightColors, string>;
 export type ColorScheme = "light" | "dark";

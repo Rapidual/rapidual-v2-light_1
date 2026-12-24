@@ -9,7 +9,7 @@ import { BagScanner } from "@/staff/components/BagScanner";
 import { IntakeOrder, intakeStep, orderTag, type IntakeStep } from "@/staff/components/IntakeOrder";
 import { failure, success } from "@/staff/lib/haptics";
 import { useOps } from "@/staff/store/manifest";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/staff/theme/tokens";
 
 const STEP_LABEL: Record<IntakeStep, string> = {
   scan: "Bags still to scan",
@@ -34,6 +34,7 @@ export function ordersInPlant(bags: readonly BagRow[]): { orderId: string; bags:
 
 /** Scan first. Each scan checks the bag in and brings its order to the top. */
 export default function Intake() {
+  const colors = useColors();
   const scrollEnd = useScrollEnd();
   const router = useRouter();
   const hydrate = useOps((s) => s.hydrate);

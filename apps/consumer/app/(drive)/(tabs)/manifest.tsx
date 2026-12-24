@@ -7,7 +7,7 @@ import { Text, Card, Badge, Button, useScrollEnd } from "@rapidual/ui";
 import { isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { isRetailKind, openRouteIdsForDriver } from "@rapidual/utils";
 import { clockLabel, dayLabel, type ManifestStop } from "@rapidual/shared";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/staff/theme/tokens";
 import { useManifest } from "@/staff/store/manifest";
 import { ManifestMap } from "@/staff/components/map/ManifestMap";
 import { DriverHome, TodayEarnings } from "@/staff/components/DriverHome";
@@ -23,6 +23,7 @@ import { classifyDepot, loadWashHq, type WashHqLoad } from "@/staff/data/depot";
 const PARCEL_BLUE = "#85B7EB";
 
 function LoadMark({ letter, shape }: { letter: "L" | "S" | "D"; shape: "circle" | "square" | "diamond" }) {
+  const colors = useColors();
   const frame = {
     width: 28,
     height: 28,
@@ -72,6 +73,7 @@ function waitingText(stops: readonly ManifestStop[]): string {
 }
 
 export default function Manifest() {
+  const colors = useColors();
   const scrollEnd = useScrollEnd();
   const router = useRouter();
   const manifest = useManifest((s) => s.manifest);

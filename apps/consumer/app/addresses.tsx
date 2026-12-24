@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Button, Screen, Text } from "@rapidual/ui";
 import type { Address } from "@rapidual/shared";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { fetchAddresses } from "@/lib/addresses";
 import { addressInArea } from "@/components/booking/model";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -14,6 +14,7 @@ import { useGoBack } from "@/hooks/useGoBack";
  * This screen does not store the device GPS position as an address.
  */
 export default function Addresses() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
   const [rows, setRows] = useState<Address[] | null>(null);

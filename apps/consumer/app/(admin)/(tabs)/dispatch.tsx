@@ -8,7 +8,7 @@ import type { StaffProfile } from "@/staff/data/ops";
 import { dispatchDays, stopTitle } from "@/staff/lib/dispatchBoard";
 import { ocToday } from "@/staff/lib/ocDate";
 import { useOps } from "@/staff/store/manifest";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/staff/theme/tokens";
 
 const STATUS_LABEL: Record<RouteStopStatus, string> = {
   pending: "Not started", enroute: "On the way", completed: "Done", exception: "Problem",
@@ -16,6 +16,7 @@ const STATUS_LABEL: Record<RouteStopStatus, string> = {
 
 /** Admin: every stop for the next week, by day, and who is driving it. */
 export default function Dispatch() {
+  const colors = useColors();
   const scrollEnd = useScrollEnd();
   const hydrate = useOps((s) => s.hydrate);
   const ready = useOps((s) => s.ready);
@@ -83,6 +84,7 @@ export default function Dispatch() {
 }
 
 function StopCard({ stop, drivers, today, onAssign }: { stop: StopRow; drivers: StaffProfile[]; today: boolean; onAssign: ((driverId: string) => void) | null }) {
+  const colors = useColors();
   const large = useLargeText();
   const [choosing, setChoosing] = useState(false);
   const driver = drivers.find((d) => d.id === stop.assignedDriverId) ?? null;

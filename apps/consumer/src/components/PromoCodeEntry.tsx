@@ -3,7 +3,7 @@ import { View, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import type { AppliedPromo } from "@/lib/promo";
 
 /**
@@ -27,6 +27,7 @@ export function PromoCodeEntry({
   onApply: (code: string) => Promise<boolean>;
   onClear: () => void;
 }) {
+  const colors = useColors();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
 

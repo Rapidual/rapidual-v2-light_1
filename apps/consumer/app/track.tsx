@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { EtaText, Text, Card, Badge, useScrollEnd, Button, EmptyState } from "@rapidual/ui";
 import type { DriverLocationPayload } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, stageLabel } from "@rapidual/utils";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { trackDriver, trackHeadline, type TrackedOrder } from "@/data/track";
 import { useTrackedOrder } from "@/hooks/useTrackedOrder";
 import { LoadState } from "@/components/LoadState";
@@ -22,6 +22,7 @@ import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useBagTags } from "@/hooks/useBagTags";
 
 function Header({ title, caption, bags }: { title: string; caption?: string; bags?: number }) {
+  const colors = useColors();
   const router = useRouter();
   return (
     <View className="flex-row items-center pt-2 pb-4">
@@ -45,6 +46,7 @@ function Header({ title, caption, bags }: { title: string; caption?: string; bag
 }
 
 export default function Track() {
+  const colors = useColors();
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === "string" ? params.id : "";
@@ -72,6 +74,7 @@ export default function Track() {
 }
 
 function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: DriverLocationPayload | null; refresh: () => Promise<void> }) {
+  const colors = useColors();
   const scrollEnd = useScrollEnd();
   const router = useRouter();
   const bags = useBagTags(order.id);

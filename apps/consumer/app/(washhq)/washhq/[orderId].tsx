@@ -9,10 +9,11 @@ import { BagScanner } from "@/staff/components/BagScanner";
 import { IntakeOrder, intakeStep } from "@/staff/components/IntakeOrder";
 import { failure, success } from "@/staff/lib/haptics";
 import { useOps } from "@/staff/store/manifest";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/staff/theme/tokens";
 import { useGoBack } from "@/hooks/useGoBack";
 
 export default function WashOrder() {
+  const colors = useColors();
   const goBack = useGoBack("/(washhq)/washhq");
   const scrollEnd = useScrollEnd();
   const params = useLocalSearchParams<{ orderId: string }>();

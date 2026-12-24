@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Badge, Card, ConfirmSheet, EmptyState, Screen, Text, useLargeText } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
 import { useActivity } from "@/store/activity";
 import { canReorder, reorderBags, reorderStores } from "@/lib/reorder";
@@ -25,6 +25,7 @@ const TABS: { key: ActivityStatus; label: string; empty: string }[] = [
 ];
 
 function Action({ icon, label, onPress, tone = "plain", testID }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; tone?: "plain" | "primary" | "danger"; testID?: string }) {
+  const colors = useColors();
   const color = tone === "primary" ? colors.primary : tone === "danger" ? colors.danger : colors.ink2;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID} style={{ minHeight: 44 }} className="flex-row items-center rounded-2xl bg-surface-2 px-3 active:opacity-70">
@@ -36,6 +37,7 @@ function Action({ icon, label, onPress, tone = "plain", testID }: { icon: keyof 
 
 /** Every order, with the one on its way at the top. */
 export default function Orders() {
+  const colors = useColors();
   const router = useRouter();
   const large = useLargeText();
   const items = useActivity((s) => s.items);

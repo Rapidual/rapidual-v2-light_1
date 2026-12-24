@@ -1,7 +1,7 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { RETAIL_PARTNERS } from "@/data/retailers";
 import { RetailMark } from "@/components/retail/RetailLinkCard";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
@@ -9,6 +9,7 @@ import { useGoBack } from "@/hooks/useGoBack";
 
 /** Every tile opens the store's own site. No account is linked, so none is shown as linked. */
 export default function LinkAccounts() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/marketplace");
   return (
     <Screen scroll>

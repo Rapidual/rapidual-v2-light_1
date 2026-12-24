@@ -2,8 +2,8 @@ const palette = require("./palette.json");
 
 /** Colors a scheme adds to the locked palette. */
 const EXTRA = {
-  light: { success: "#0E7A4B", warning: "#B45309", navy950: "#E8EDF4", navy400: "#C5CEDA", dangerSoft: "#FDECEC" },
-  dark: { success: "#34D399", warning: "#FDBA74", navy950: "#070C18", navy400: "#3D5278", dangerSoft: "#3A1717" },
+  light: { navy950: "#E8EDF4", navy400: "#C5CEDA" },
+  dark: { navy950: "#070C18", navy400: "#3D5278" },
 };
 
 const kebab = (key) => key.replace(/[A-Z0-9]+/g, (c) => `-${c.toLowerCase()}`);
@@ -33,7 +33,7 @@ function themeExtendColors() {
     "on-accent": c("onAccent"),
     danger: { DEFAULT: c("danger"), soft: c("dangerSoft") },
     info: c("info"),
-    success: c("success"),
+    success: { DEFAULT: c("success"), soft: c("successSoft") },
     warning: c("warning"),
     navy: { 950: c("navy950"), 900: c("bg"), 800: c("surface"), 700: c("surface"), 600: c("surface2"), 500: c("line"), 400: c("navy400") },
     orange: { DEFAULT: c("primary"), 400: c("primary"), 500: c("primary"), 600: c("primaryPressed"), 700: c("primaryPressed") },

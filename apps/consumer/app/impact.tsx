@@ -1,7 +1,7 @@
 import { View, Pressable, Linking } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import type { ImpactSnapshot } from "@/data/repo";
 import { useImpact } from "@/store/impact";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -32,6 +32,7 @@ export function milesCard(s: ImpactSnapshot): { title: string; body: string; mea
 }
 
 export default function Impact() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   const snapshot = useImpact((s) => s.snapshot);
   const status = useImpact((s) => s.status);
@@ -63,6 +64,7 @@ export default function Impact() {
 }
 
 function ImpactNumbers({ snapshot }: { snapshot: ImpactSnapshot }) {
+  const colors = useColors();
   const miles = milesCard(snapshot);
   return (
     <View>

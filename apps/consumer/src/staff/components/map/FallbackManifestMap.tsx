@@ -1,13 +1,14 @@
 import { View } from "react-native";
 import Svg, { Rect, Line, Path, Circle, G } from "react-native-svg";
 import { Badge, Text } from "@rapidual/ui";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/staff/theme/tokens";
 import { hasCoords, makeProjector, mapFramePoints, stopColor, usableFix } from "./projection";
 import type { ManifestMapProps } from "./types";
 
 const W = 360;
 
 export function FallbackManifestMap({ stops, driver, height = 220, fill = false }: ManifestMapProps) {
+  const colors = useColors();
   const located = stops.filter(hasCoords);
   const unlocated = stops.filter((s) => !hasCoords(s));
   const driverPin = usableFix(driver) ? driver : null;

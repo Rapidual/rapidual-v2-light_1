@@ -5,7 +5,7 @@ import { useRouter } from "expo-router";
 import { Card, Text } from "@rapidual/ui";
 import { stageLabel } from "@rapidual/utils";
 import { clockLabel, type OrderStage } from "@rapidual/shared";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import type { ActivityItem } from "@/data/activityTypes";
 import { fetchLiveOrder } from "@/data/repo";
 import { countedChargeTitle } from "@/data/countedCharge";
@@ -27,6 +27,7 @@ function fromItem(item: ActivityItem): LiveOrder {
 }
 
 function Action({ icon, label, onPress, primary }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; primary?: boolean }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={onPress}
@@ -46,6 +47,7 @@ function Action({ icon, label, onPress, primary }: { icon: keyof typeof Ionicons
  * Stage, driver and times come from the order, its address and WashHQ's bag scans.
  */
 export function LiveOrderCard({ item }: { item: ActivityItem }) {
+  const colors = useColors();
   const router = useRouter();
   const [order, setOrder] = useState<LiveOrder>(() => fromItem(item));
 

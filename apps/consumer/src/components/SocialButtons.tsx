@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, View, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { isAppleAuthAvailable, signInWithApple, signInWithGoogle } from "@/lib/auth";
 
 function SocialButton({
@@ -16,6 +16,7 @@ function SocialButton({
   onPress: () => void;
   loading: boolean;
 }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={onPress}

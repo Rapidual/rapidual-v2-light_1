@@ -20,6 +20,7 @@ export function MapboxPinMap({
   locked: boolean;
   onMove: (next: { lat: number; lng: number }) => void;
 }) {
+  const colors = useColors();
   const colors = useThemeColors();
   const camera = useRef<Camera>(null);
 

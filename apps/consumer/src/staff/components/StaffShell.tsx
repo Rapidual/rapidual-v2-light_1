@@ -6,7 +6,7 @@ import { Button, Text, ThemeProvider } from "@rapidual/ui";
 import { gateFor, homeOf, launchMode, type Mode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
 import { useOps } from "@/staff/store/manifest";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/staff/theme/tokens";
 
 /** Leaving takes an instant. The explanation is only for when it doesn't happen. */
 export const STUCK_MS = 2000;
@@ -19,6 +19,7 @@ const WHO: Record<Exclude<Mode, "customer">, string> = {
 
 /** The frame around a staff mode: dark theme, live route data, and the check that this job is theirs. */
 export function StaffShell({ mode, screens }: { mode: Exclude<Mode, "customer">; screens: readonly { name: string; fade?: boolean }[] }) {
+  const colors = useColors();
   const router = useRouter();
   const ready = useOps((s) => s.ready);
   const hydrating = useOps((s) => s.hydrating);

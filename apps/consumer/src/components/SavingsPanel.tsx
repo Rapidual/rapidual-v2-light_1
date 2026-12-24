@@ -3,7 +3,7 @@ import { View, Pressable, Modal } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Card, space, useLargeText } from "@rapidual/ui";
 import { currency, savingsFor, orderValue, SAVINGS_EXPLAINERS } from "@rapidual/utils";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 type MetricKey = "water" | "energy" | "co2" | "time" | "value";
 
@@ -45,6 +45,7 @@ function InfoTip({ label, lines }: { label: string; lines: string[] }) {
  * Used on Home, live with the bag picker.
  */
 export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number; orderTotal: number; footer?: ReactNode }) {
+  const colors = useColors();
   const large = useLargeText();
   const s = savingsFor(bagCount);
   const { savings, realPrice } = orderValue(orderTotal, bagCount);

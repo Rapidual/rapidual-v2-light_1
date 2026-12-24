@@ -4,10 +4,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { LEGAL_LINKS } from "@rapidual/shared";
 import { ListGroup, ListRow, Screen, Text } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useGoBack } from "@/hooks/useGoBack";
 
 export default function Legal() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
   const [failed, setFailed] = useState<string | null>(null);

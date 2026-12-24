@@ -3,7 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card } from "@rapidual/ui";
 import { Redirect } from "expo-router";
 import { FEATURES } from "@/lib/features";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useGoBack } from "@/hooks/useGoBack";
 
 /**
@@ -11,6 +11,7 @@ import { useGoBack } from "@/hooks/useGoBack";
  * code or applies its credit yet, so any value here would be made up.
  */
 export default function Refer() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   // Nothing links here while referrals are closed. An old link goes Home.
   if (!FEATURES.referrals) return <Redirect href="/(tabs)" />;
