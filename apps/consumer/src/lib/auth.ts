@@ -50,6 +50,36 @@ export async function signInWithApple() {
   }
 }
 
+export type AppleConfirm =
+  /** Not an Apple account, or Apple's prompt isn't on this phone. */
+  | { status: "not_needed" }
+  | { status: "confirmed"; code: string }
+  | { status: "canceled" };
+
+/**
+ * Asks an Apple account to confirm before it is deleted. The one-time code
+ * lets the server revoke Sign in with Apple, which Apple requires. A code
+ * lasts five minutes, so ask right before deleting.
+ */
+export async function confirmAppleForDeletion(): Promise<AppleConfirm> {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  const providers: unknown[] = [
+    user?.app_metadata.provider,
+    ...(Array.isArray(user?.app_metadata.providers) ? user.app_metadata.providers : []),
+    ...(user?.identities ?? []).map((identity) => identity.provider),
+  ];
+  if (!providers.includes("apple") || !(await isAppleAuthAvailable())) return { status: "not_needed" };
+  try {
+    const credential = await AppleAuthentication.signInAsync();
+    return credential.authorizationCode ? { status: "confirmed", code: credential.authorizationCode } : { status: "not_needed" };
+  } catch (e) {
+    if ((e as { code?: unknown } | null)?.code === "ERR_REQUEST_CANCELED") return { status: "canceled" };
+    // Apple's prompt broke. That must not trap the account. The server still has the token from sign-in.
+    return { status: "not_needed" };
+  }
+}
+
 export async function signInWithGoogle() {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",

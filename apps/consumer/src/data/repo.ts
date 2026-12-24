@@ -431,9 +431,12 @@ export async function fetchUnpaidCharge(orderId?: string): Promise<UnpaidCharge 
   }
 }
 
-export async function deleteAccount(): Promise<{ ok: boolean; message?: string; code?: string; nothingDeleted?: boolean }> {
+/** `appleCode` is from confirmAppleForDeletion, for an account that signs in with Apple. */
+export async function deleteAccount(appleCode?: string): Promise<{ ok: boolean; message?: string; code?: string; nothingDeleted?: boolean }> {
   try {
-    const { data, error } = await supabase.functions.invoke("delete-account", { body: { confirm: "DELETE" } });
+    const { data, error } = await supabase.functions.invoke("delete-account", {
+      body: { confirm: "DELETE", ...(appleCode ? { authorizationCode: appleCode } : {}) },
+    });
     if (error) {
       const parsed = await readFunctionBody(error);
       if (!parsed.message && !parsed.code) throw new Error(error.message || "No response");
