@@ -8,6 +8,7 @@ import { applyCustomerStop, remainingReturnBags, startLoad, unloadAtDepot } from
 import type {
   OptimizeInput,
   PlannedStop,
+  LateWindow,
   RoutePlan,
   RoutingStop,
   TravelMatrix,
@@ -341,6 +342,119 @@ function reduceLateness(
   return best;
 }
 
+function lateMinutes(walked: Walk): number {
+  return walked.stops.reduce((sum, stop) => sum + stop.lateMin, 0);
+}
+
+function betterLate(next: Walk, best: Walk): boolean {
+  if (next.violations.length !== best.violations.length) return next.violations.length < best.violations.length;
+  if (next.lateStops !== best.lateStops) return next.lateStops < best.lateStops;
+  const nextLate = lateMinutes(next);
+  const bestLate = lateMinutes(best);
+  if (nextLate + 1e-6 < bestLate) return true;
+  if (Math.abs(nextLate - bestLate) <= 1e-6 && next.meters + 1e-6 < best.meters) return true;
+  return false;
+}
+
+/** Relocate and reverse until late stops stop falling. Miles may rise when a window can still be met. */
+function clearLateness(
+  order: RoutingStop[],
+  all: RoutingStop[],
+  matrix: TravelMatrix,
+  vehicle: Vehicle,
+  startMin: number,
+): RoutingStop[] {
+  let best = order.slice();
+  let bestWalk = walk(best, all, matrix, vehicle, startMin);
+  let guard = 0;
+  let improved = true;
+  while (improved && guard < 40 && bestWalk.lateStops > 0) {
+    improved = false;
+    guard += 1;
+    const consider = (next: RoutingStop[]) => {
+      if (!precedenceOk(next)) return false;
+      const nextWalk = walk(next, all, matrix, vehicle, startMin);
+      if (!betterLate(nextWalk, bestWalk)) return false;
+      best = next;
+      bestWalk = nextWalk;
+      improved = true;
+      return true;
+    };
+    for (let i = 0; i < best.length && bestWalk.lateStops > 0; i++) {
+      for (let j = 0; j <= best.length; j++) {
+        if (j === i || j === i + 1) continue;
+        const next = best.slice();
+        const [moved] = next.splice(i, 1);
+        next.splice(j > i ? j - 1 : j, 0, moved!);
+        if (consider(next)) break;
+      }
+    }
+    for (let i = 0; i < best.length - 1 && bestWalk.lateStops > 0; i++) {
+      for (let k = i + 1; k < best.length; k++) {
+        const next = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1));
+        if (consider(next)) break;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * A late laundry return can be feasible and still sit after noon because a single
+ * relocate creates other misses. Rebuild with returns first, then clear lateness.
+ */
+function repairLateReturns(
+  locked: RoutingStop[],
+  order: RoutingStop[],
+  all: RoutingStop[],
+  matrix: TravelMatrix,
+  vehicle: Vehicle,
+  startMin: number,
+): RoutingStop[] {
+  const current = walk(order, all, matrix, vehicle, startMin);
+  if (current.lateStops === 0 || locked.length > 0) return order;
+  const lateReturn = current.stops.some((planned) => {
+    if (planned.lateMin <= 0) return false;
+    return all.some((stop) => stop.id === planned.id && stop.kind === "laundry_return");
+  });
+  if (!lateReturn) return order;
+  const returns = all.filter((stop) => stop.kind === "laundry_return");
+  const rest = all.filter((stop) => stop.kind !== "laundry_return");
+  const morning = cheapestInsertion([], returns, all, matrix, vehicle, startMin);
+  const rebuilt = cheapestInsertion(morning, rest, all, matrix, vehicle, startMin);
+  const improved = improve(0, rebuilt, all, matrix, vehicle, startMin);
+  const cleared = clearLateness(improved, all, matrix, vehicle, startMin);
+  const repaired = walk(cleared, all, matrix, vehicle, startMin);
+  if (repaired.violations.length === 0 && repaired.lateStops < current.lateStops) return cleared;
+  return order;
+}
+
+export function lateWindowsFor(
+  walked: { stops: PlannedStop[] },
+  stops: RoutingStop[],
+  matrix: TravelMatrix,
+  vehicle: Vehicle,
+  startMin: number,
+): LateWindow[] {
+  const byIdStop = new Map(stops.map((stop) => [stop.id, stop]));
+  const windows: LateWindow[] = [];
+  for (const planned of walked.stops) {
+    if (planned.lateMin <= 0 || planned.kind === "depot_unload") continue;
+    const stop = byIdStop.get(planned.id);
+    if (!stop || stop.windowEndMin == null) continue;
+    const earliest = walk([stop], stops, matrix, vehicle, startMin);
+    const first = earliest.stops.find((row) => row.id === stop.id);
+    const serviceStart = first ? first.etaMin + first.waitMin : Number.POSITIVE_INFINITY;
+    windows.push({
+      id: stop.id,
+      lateMin: planned.lateMin,
+      windowEndMin: stop.windowEndMin,
+      infeasible: serviceStart > stop.windowEndMin + 1e-6,
+    });
+  }
+  return windows;
+}
+
 export function optimizeRoute(input: OptimizeInput): RoutePlan {
   const stops = applyServiceModel(input.stops, input.etaModel);
   const matrix = applyDriveModel(matrixFor({ ...input, stops }), stops, input.etaModel);
@@ -350,7 +464,8 @@ export function optimizeRoute(input: OptimizeInput): RoutePlan {
   const constructed = cheapestInsertion(locked, free, stops, matrix, input.vehicle, startMin);
   const improved = improve(locked.length, constructed, stops, matrix, input.vehicle, startMin);
   const tightened = reduceLateness(locked.length, improved, stops, matrix, input.vehicle, startMin);
-  const walked = walk(tightened, stops, matrix, input.vehicle, startMin);
+  const repaired = repairLateReturns(locked, tightened, stops, matrix, input.vehicle, startMin);
+  const walked = walk(repaired, stops, matrix, input.vehicle, startMin);
   const depot = input.depot;
   for (const stop of walked.stops) {
     if (stop.kind === "depot_unload") {
@@ -370,6 +485,7 @@ export function optimizeRoute(input: OptimizeInput): RoutePlan {
     onTimeStops: walked.onTimeStops,
     feasible: walked.violations.length === 0,
     violations: walked.violations,
+    lateWindows: lateWindowsFor(walked, stops, matrix, input.vehicle, startMin),
     matrixSource: matrix.source,
     peakBags: walked.peakBags,
     peakParcels: walked.peakParcels,
@@ -392,6 +508,7 @@ export function naivePlan(input: OptimizeInput): RoutePlan {
     onTimeStops: walked.onTimeStops,
     feasible: walked.violations.length === 0,
     violations: walked.violations,
+    lateWindows: lateWindowsFor(walked, input.stops, matrix, input.vehicle, input.vehicle.shiftStartMin),
     matrixSource: matrix.source,
     peakBags: walked.peakBags,
     peakParcels: walked.peakParcels,

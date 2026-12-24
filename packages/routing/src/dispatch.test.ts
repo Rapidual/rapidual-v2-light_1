@@ -145,5 +145,8 @@ describe("dispatchDay", () => {
     expect(rows[0]?.stopSpread).toBe(0);
     expect(rows[2]?.stopSpread).toBeLessThanOrEqual(2);
     expect(rows.every((row) => row.held === 0)).toBe(true);
+    expect(rows[0]?.lateStops).toBe(0);
+    expect(rows[0]?.miles).toBe(124.86);
+    expect(rows[0]?.onTimePct).toBe(100);
   });
 });

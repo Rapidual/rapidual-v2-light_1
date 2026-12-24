@@ -48,8 +48,12 @@ describe("ETA learning", () => {
     const plan = optimizeRoute({ depot: PILOT_DEPOT, stops: day.stops, vehicle: PILOT_VEHICLE, serviceDate: day.serviceDate });
     const score = scorePlan(plan);
     expect(score.onTimePct).toBeGreaterThan(95);
-    expect(plan.lateStops).toBeLessThanOrEqual(1);
+    expect(plan.lateStops).toBe(0);
+    expect(plan.lateWindows).toEqual([]);
     expect(plan.feasible).toBe(true);
+    const lateReturn = plan.sequence.find((stop) => stop.id === "ret-92602");
+    expect(lateReturn?.lateMin).toBe(0);
+    expect(lateReturn?.etaMin).toBeLessThan(12 * 60);
   });
 
   it("keeps the 2-minute Drive ETA hold", () => {

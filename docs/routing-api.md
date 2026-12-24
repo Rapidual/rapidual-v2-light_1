@@ -77,6 +77,7 @@ Response `200`:
     "onTimeStops": 0,
     "feasible": true,
     "violations": [],
+    "lateWindows": [],
     "matrixSource": "fallback",
     "peakBags": 0,
     "peakParcels": 0
@@ -85,6 +86,10 @@ Response `200`:
 ```
 
 `persist` defaults to true. The plan is written to `route_plans` and `route_plan_stops` (migration 0071). `persisted` is true only when that write succeeded. A second call for the same driver and date replaces the stored plan.
+
+`lateWindows` lists each stop that misses its window: `id`, `lateMin`, `windowEndMin`, and `infeasible`. `infeasible` is true when the stop misses the window even if it is served first from shift start. The admin board can show that list. A late window does not by itself set `feasible` false. Capacity, precedence, and shift end still do.
+
+On the OC fixture day, `ret-92602` is a laundry return with a fixture window ending at 12:00. Serving it on time is feasible. The planner keeps that return in the morning. Fixture replay of that day is 124.86 miles, 3.15 stops/hour, and 100% on time. Those numbers are fixture results, not hosted stops.
 
 `customer_metrics` is `coming_soon` while WashHQ is the Irvine placeholder, and `ready` only after `depots.washhq.is_placeholder` is false. Customer-facing miles and CO2 stay "coming soon" in the first case. The formula is in `docs/metrics.md`.
 
@@ -182,6 +187,8 @@ Response `200`:
 ```
 
 `naive` is the same stops in database `seq` order. `stopsPerHour` is `stops / hours`. `onTimePct` is on-time stops over stops that had a window result.
+
+Fixture replay of `oc-pilot-day` (not hosted): optimized 124.86 miles, 28 stops, 8.895 hours, 3.15 stops/hour, 100% on time, 0 late. Naive fixture: 211.12 miles, 15.688 hours, 1.78 stops/hour, 35.7% on time, 18 late.
 
 ## `learn-eta-corrections`
 
