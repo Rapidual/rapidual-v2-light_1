@@ -30,12 +30,17 @@ function Row({ label, value, strong, testID }: { label: string; value: string; s
 }
 
 function Charged({ receipt, amountCents }: { receipt: ReceiptData; amountCents: number }) {
-  const { lines, bags, state, tipCents } = receipt;
+  const { lines, bags, state, tipCents, fees } = receipt;
+  // With a hold, part of it can be paid already. Only the rest is due.
+  const paid = fees && state === "due" ? fees.takenCents : 0;
   if (state === "not_counted") return null;
   return (
     <>
       {lines ? <Row testID="receipt-bags" label={`${bags} bag${bags === 1 ? "" : "s"} × ${money(lines.tierCents)}`} value={money(lines.subtotalCents)} /> : null}
       {lines?.promoCode ? <Row testID="receipt-promo" label={`Promo ${lines.promoCode}`} value={`−${money(lines.discountCents)}`} /> : null}
+      {fees ? <Row testID="receipt-trip" label="Driver trips" value={money(fees.tripCents)} /> : null}
+      {fees && fees.nightCents > 0 ? <Row testID="receipt-night" label="Night fee" value={money(fees.nightCents)} /> : null}
+      {paid > 0 ? <Row testID="receipt-taken" label="Already paid" value={`−${money(paid)}`} /> : null}
       {tipCents > 0 ? (
         <>
           <Row testID="receipt-laundry" label="Laundry" value={money(amountCents)} />
@@ -43,7 +48,7 @@ function Charged({ receipt, amountCents }: { receipt: ReceiptData; amountCents: 
         </>
       ) : null}
       <View className="h-px bg-navy-600 my-2" />
-      <Row testID="receipt-total" label={TOTAL_LABEL[state]} value={money(amountCents + (state === "paid" ? tipCents : 0))} strong />
+      <Row testID="receipt-total" label={TOTAL_LABEL[state]} value={money(amountCents - paid + (state === "paid" ? tipCents : 0))} strong />
     </>
   );
 }

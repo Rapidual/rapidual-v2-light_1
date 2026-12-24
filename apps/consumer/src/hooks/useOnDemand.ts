@@ -4,13 +4,12 @@ import { fetchActiveJob, fetchJob, fetchJobDriver, fetchOnDemandStatus, WAITING,
 
 export const JOB_POLL_MS = 4000;
 
-/** Whether "Pick up now" is open at this address. Null while asking. */
+/** Whether "Pick up now" is open at this address. Null until the first answer. A new address keeps the last one meanwhile, and the server checks again when they ask. */
 export function useOnDemandStatus(addressId: string | null) {
   const [status, setStatus] = useState<OnDemandStatus | null>(null);
   const refresh = useCallback(async () => { if (addressId) setStatus(await fetchOnDemandStatus(addressId)); }, [addressId]);
   useEffect(() => {
     let live = true;
-    setStatus(null);
     if (addressId) void fetchOnDemandStatus(addressId).then((s) => { if (live) setStatus(s); });
     return () => { live = false; };
   }, [addressId]);

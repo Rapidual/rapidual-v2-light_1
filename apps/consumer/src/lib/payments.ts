@@ -218,7 +218,7 @@ export type PickupHold =
   /** The job exists, but no money is held. It has to be let go before trying again. */
   | { ok: false; jobId: string | null; code: string | null; message: string };
 
-const PICKUP_FAILED = "That didn't go through. Nothing was charged. Try again.";
+const PICKUP_FAILED = "That didn't go through. Try again.";
 
 /** Asks for a pickup and holds the price on a card. The search starts on the server once the money is held. */
 export async function holdForPickup(input: PickupRequest): Promise<PickupHold> {

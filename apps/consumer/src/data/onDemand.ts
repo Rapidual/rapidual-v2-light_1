@@ -25,6 +25,7 @@ export interface Job {
   id: string;
   state: JobState;
   orderId: string | null;
+  addressId: string | null;
   bags: number;
   totalCents: number | null;
   cancelFeeCents: number;
@@ -52,7 +53,7 @@ export function readJob(data: unknown): Job | null {
   if (!r || typeof r.id !== "string" || !state) return null;
   const bag = cents(r.bag_cents);
   return {
-    id: r.id, state, orderId: text(r.order_id), bags: cents(r.bags) ?? 0,
+    id: r.id, state, orderId: text(r.order_id), addressId: text(r.address_id), bags: cents(r.bags) ?? 0,
     totalCents: bag === null ? null : bag + (cents(r.trip_fee_cents) ?? 0) + (cents(r.night_fee_cents) ?? 0),
     cancelFeeCents: cents(r.cancel_fee_cents) ?? 0, returnMode: r.return_mode === "on_demand" ? "on_demand" : "scheduled",
   };
@@ -68,7 +69,7 @@ export async function fetchOnDemandStatus(addressId: string): Promise<OnDemandSt
   }
 }
 
-const JOB = "id, state, order_id, bags, bag_cents, trip_fee_cents, night_fee_cents, cancel_fee_cents, return_mode";
+const JOB = "id, state, order_id, address_id, bags, bag_cents, trip_fee_cents, night_fee_cents, cancel_fee_cents, return_mode";
 
 /** The pickup on its way right now. Null when there isn't one. Undefined when it couldn't be read. */
 export async function fetchActiveJob(): Promise<Job | null | undefined> {
@@ -120,5 +121,27 @@ export async function keepLooking(jobId: string): Promise<boolean> {
     return !error;
   } catch {
     return false;
+  }
+}
+
+/** What a "Pick up now" order costs besides the bags, and how much of the total has been taken. */
+export interface OrderFees { jobId: string; tripCents: number; nightCents: number; takenCents: number; returnOnDemand: boolean }
+
+/** The table isn't there until 0055 is applied. That's the same as having no on-demand orders. */
+const noTable = (code: unknown) => code === "42P01" || code === "PGRST205" || code === "PGRST202";
+
+/** Null for a scheduled order. Undefined when it couldn't be read, so nobody is shown the wrong amount. */
+export async function fetchOrderFees(orderId: string): Promise<OrderFees | null | undefined> {
+  try {
+    const { data, error } = await supabase.from("jobs").select("id, mode, trip_fee_cents, night_fee_cents, return_mode").eq("order_id", orderId).maybeSingle();
+    if (error) return noTable(error.code) ? null : undefined;
+    const r = row(data);
+    if (!r || r.mode !== "on_demand" || typeof r.id !== "string") return null;
+    const receipt = await supabase.rpc("job_receipt", { p_job: r.id });
+    if (receipt.error || !Array.isArray(receipt.data)) return undefined;
+    const taken = receipt.data.reduce((sum: number, c: unknown) => sum + (cents(row(c)?.captured_cents) ?? 0), 0);
+    return { jobId: r.id, tripCents: cents(r.trip_fee_cents) ?? 0, nightCents: cents(r.night_fee_cents) ?? 0, takenCents: taken, returnOnDemand: r.return_mode === "on_demand" };
+  } catch {
+    return undefined;
   }
 }

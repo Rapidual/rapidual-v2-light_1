@@ -135,7 +135,7 @@ sequenceDiagram
     DB-->>C: Matched: name, photo, vehicle
 ```
 
-**How this differs from the first design.** The whole search runs in the database. There is no `dispatch-job` function to call, so a search never waits on another company's server. Drivers are ranked by estimated minutes (straight-line distance, times 1.3 for real streets, at 22 mph). That's good enough to put them in order and to set pay. It is never shown to a customer as an ETA. Mapbox minutes come with the customer screens in Phase 3.
+**How this differs from the first design.** The whole search runs in the database. There is no `dispatch-job` function to call, so a search never waits on another company's server. Drivers are ranked by estimated minutes (straight-line distance, times 1.3 for real streets, at 22 mph). That's good enough to put them in order and to set pay. It is never shown to a customer as an ETA. The customer screens show distance ("0.7 mi away") until there is a real ETA from Mapbox.
 
 **Who can get an offer.** The driver is online, sent a location in the last 90 seconds, has room for the bags, has no other open offer, and hasn't already passed on this job.
 
@@ -407,8 +407,8 @@ For each order I assumed 40 ETA requests, 60 Matrix lookups, about 800 live mess
 | 1a. Jobs and presence | `0055`, `0056`. Scheduled orders get jobs too. | Nothing visible changes |
 | 1b. Dispatch | `0057` | The switch is off |
 | 1c. Payments | `0058`, holds, cancel, webhook | The switch is off |
-| 2. Driver app | Offers, active job, background location, pay | Scheduled jobs use it first |
-| 3. Customer app | Pick up now, matching, tracking, no-driver, return choice | The switch is off |
+| 2. Driver app (built, off) | Offers, active job, background location, pay | Scheduled jobs use it first |
+| 3. Customer app (built, off) | Pick up now, matching, tracking, no-driver, return choice | The switch is off |
 | 4. Operations | Live board, alerts, metrics, rollout | Admin only |
 
 1a and 1b are one PR. Payments are their own.

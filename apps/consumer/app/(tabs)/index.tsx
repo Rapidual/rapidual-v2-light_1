@@ -32,6 +32,7 @@ import { useChargeAttention } from "@/hooks/useChargeAttention";
 import { useCountedCharge } from "@/hooks/useCountedCharge";
 import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useSeenCharges } from "@/store/seenCharges";
+import { PickUpNowCard } from "@/components/onDemand/PickUpNowCard";
 import { HomeMap } from "@/components/home/HomeMap";
 
 /** Service categories — the DoorDash-style icon row. */
@@ -236,6 +237,8 @@ export default function Home() {
             />
           </View>
         ) : null}
+
+        <PickUpNowCard addressId={homeAddress.status === "ready" ? homeAddress.id : null} bags={bags} style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
 
         <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
           <QuickOrderCard

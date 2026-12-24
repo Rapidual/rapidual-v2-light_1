@@ -3,6 +3,7 @@
  * or the user isn't signed in. Null means "unknown": callers show a loading or
  * error state for it. Nothing falls back to sample data.
  */
+import { fetchOrderFees } from "@/data/onDemand";
 import { supabase } from "@/lib/supabase";
 import { isLive, currentUserId, ownerId } from "@/lib/live";
 import { bagSubtotalCents, parseLaundryPaymentConfig, unpaidChargeBlocksBooking } from "@rapidual/utils";
@@ -343,6 +344,13 @@ async function bookingBlocked(): Promise<boolean> {
   }
 }
 
+/** A "Pick up now" order has already paid its hold. Null when we can't tell how much. */
+async function onlyWhatsDue(charge: UnpaidCharge): Promise<UnpaidCharge | null> {
+  const fees = await fetchOrderFees(charge.orderId);
+  if (fees === undefined) return null;
+  return fees ? { ...charge, amountCents: Math.max(0, charge.amountCents - fees.takenCents) } : charge;
+}
+
 /** Counted charge that still needs a card update or bank verification. */
 export async function loadUnpaidCharge(orderId?: string): Promise<UnpaidChargeLoad> {
   const uid = await ownerId();
@@ -361,7 +369,9 @@ export async function loadUnpaidCharge(orderId?: string): Promise<UnpaidChargeLo
       card ? { brand: card.brand, last4: card.last4 } : null,
       await bookingBlocked(),
     );
-    return charge ? { status: "charge", charge } : { status: "empty" };
+    if (!charge) return { status: "empty" };
+    const due = await onlyWhatsDue(charge);
+    return due ? { status: "charge", charge: due } : { status: "error" };
   } catch {
     return { status: "error" };
   }
@@ -408,7 +418,7 @@ export async function readHeldOrder(orderId: string): Promise<HeldOrderRead> {
         card ? { brand: card.brand, last4: card.last4 } : null,
         false,
       );
-      return { status: "needs_card", charge };
+      return { status: "needs_card", charge: charge && await onlyWhatsDue(charge) };
     }
     return { status: "unknown" };
   } catch {

@@ -149,3 +149,22 @@ export async function setDefaultCard(paymentMethodId: string): Promise<boolean> 
     return !error && (data as { ok: boolean })?.ok === true;
   } catch { return false; }
 }
+
+export type { PickupHold, PickupRequest } from "./payments";
+
+/** Web has no PaymentSheet, so nothing is requested. */
+export async function holdForPickup(): Promise<{ ok: false; jobId: null; code: string; message: string }> {
+  return { ok: false, jobId: null, code: "app", message: "Holding a card needs the Rapidual app. Nothing was requested." };
+}
+
+export async function confirmPickupHold(jobId: string): Promise<boolean> {
+  const { data, error } = await supabase.functions.invoke("request-pickup", { body: { action: "confirm", jobId } });
+  return !error && (data as { ok?: boolean } | null)?.ok === true;
+}
+
+export async function cancelPickup(jobId: string, agreedCents: number): Promise<{ ok: true; feeCents: number } | { ok: false; feeCents: number | null; message: string }> {
+  const { data, error } = await supabase.functions.invoke("cancel-pickup", { body: { jobId, agreedCents } });
+  const body = (await readInvokeJson(data, error)) as { ok?: boolean; feeCents?: number; message?: string } | null;
+  if (body?.ok) return { ok: true, feeCents: body.feeCents ?? 0 };
+  return { ok: false, feeCents: body?.feeCents ?? null, message: body?.message ?? "That didn't cancel. Try again." };
+}
