@@ -1,8 +1,8 @@
 # Launch progress report
 
-Updated December 24, 2026, 1:55 AM Pacific. To resume, say **"Continue from the Launch progress report."**
+Updated December 24, 2026, 2:34 AM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #133 is green. #134 is running.
+**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #134 is green. #135 and #136 are running.
 
 ## Merge order
 
@@ -36,6 +36,8 @@ Say "merge" and take them in this order. Each one builds on the one before.
 | 24 | **#132** Largest text | a62e186 | Every word whole at the largest size, on 37 screens. |
 | 25 | **#133** Shop screens | 500f16f | Store pages, products, search, and one cart. Off. |
 | 26 | **#134** Store checkout | ee80b72 | A hold, each store's answer, a charge for what's coming, and refunds. Off. Migration 0064. |
+| 27 | **#135** The store's side | e7a0c90 | Apply, hours, products, and orders, as a mode in the same app. Off. Migration 0065. |
+| 28 | **#136** Paying stores | 3e8f423 | What each store earned, refunds, and weekly payouts. Off. Migration 0066. |
 
 #109 lists the older PRs it replaces, so you can close those.
 
@@ -114,7 +116,7 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 | W2. Launch fixes | Done | #109, #115 |
 | W3. Design excellence | In progress | #111 to #113, #125, #132. Left: gallery, skeletons, motion, and onboarding. |
 | W4. On-demand | Done, off | #120 to #124. Left out on purpose: live ETA minutes, and offering scheduled pickups automatically. |
-| W5. Marketplace | In progress | #117, #118, #133, #134. Left: partner portal, sending drivers to stores, catalog sync. |
+| W5. Marketplace | In progress | #117, #118, #133 to #136. Left: sending drivers to stores, and catalog sync, which needs developer accounts. |
 | W6. Driver payouts | Done, off | #131. Pay for scheduled routes needs your rate. **Needs a run against Stripe test mode, and a lawyer's answer on ask 6.** |
 | W7. Customer completeness | Done, except referral credit | #129, #130. History, receipts, addresses, and cards were in. Cancel fees are in #121 and #123. |
 | W8. Reliability | Done, except one flow | #126, #127, #128. The Marketplace flow waits for checkout. The flows passed against a web build, not on a phone. |
@@ -190,7 +192,7 @@ The rest are in each PR. They come from the web build at iPhone sizes. **I have 
 | 15 | Upgrade to Expo 57 before or after launch. Expo 56 has a known memory problem, and the upgrade needs a real phone to test. | After, unless TestFlight shows trouble |
 | 16 | Who pays for each background check | Rapidual, and an admin starts each one |
 | 17 | A lawyer's check on how you turn someone down over a report (FCRA) | Decide on Checkr, which sends the notices |
-| 18 | Marketplace terms: commission, delivery fee, smallest order | 15%, $5.99, $25 |
+| 18 | Marketplace terms: commission, free days, delivery fee, smallest order | 15%, the first 60 days free, $5.99, $25 |
 | 19 | An accountant's answer on collecting sales tax for stores | Checkout is built, and no ZIP can order until you enter its rate. Also ask which items aren't taxed. |
 | 20 | Which stores to talk to first | The eight in `docs/marketplace.md` |
 | 21 | Promo codes on "Pick up now" | Off. A solo trip barely breaks even. |
