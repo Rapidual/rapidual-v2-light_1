@@ -10,3 +10,4 @@ export * from "./metrics.ts";
 export * from "./mapbox.ts";
 export * from "./replay.ts";
 export * from "./fixtures/ocPilot.ts";
+export * from "./api.ts";

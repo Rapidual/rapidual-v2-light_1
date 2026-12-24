@@ -41,18 +41,20 @@ days once it is generally available.
 Reads the Release 1.0 tables: `stops`, `orders`, `retail_orders`,
 `driver_shifts`, `depots`. Builds on the 1.1 shape without requiring those
 migrations: laundry is `order_id` + `laundry_pickup` / `laundry_return`; a
-store order is `retail_order_id` + one `retail_store_pickup` per retailer and
-one `retail_dropoff`; a driver-day is `assigned_driver_id` + `service_date` +
-`seq`. After 1.1, on-demand jobs still become those same stop kinds. This
-package does not call `create_offer` and does not send driver offers.
+store order is `retail_order_id` or `shop_order_id` + one `retail_store_pickup`
+per store and one `retail_dropoff`; a driver-day is `assigned_driver_id` +
+`service_date` + `seq`. On-demand jobs still become those same stop kinds.
+This package does not call `create_offer` and does not send driver offers.
 
-One new migration, numbered `0050` against `main` (hosted DB is at 0049).
-Release 1.1 PRs already use 0055–0070. **CTO: renumber this file after 1.1.**
+One new migration, `0071_routing_engine.sql`, on top of Release 1.1 (0070).
+It can run twice and rolls back cleanly.
 
 Adds `route_plans` and `route_plan_stops` (ETA, meters, seconds per stop and
 per route) and `app_settings.routing_insertion` defaulting to off.
 
 ## API
+
+The versioned contract is `docs/routing-api.md` (`routing.v1`).
 
 | Function | Caller | Does |
 | --- | --- | --- |

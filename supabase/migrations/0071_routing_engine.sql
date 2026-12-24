@@ -1,7 +1,7 @@
--- Routing plans: per-stop ETAs and measured miles.
+-- 0070 must be applied first.
 --
--- PLACEHOLDER NUMBER. Hosted main is at 0049, so this file is 0050 here.
--- Release 1.1 already uses 0055-0070. CTO: renumber after 1.1 lands.
+-- Routing plans: per-stop ETAs and measured miles for one driver-day.
+-- Safe to run twice. Rolling back drops only what this file adds.
 --
 -- Does not change customer-facing miles or CO2. Those stay "coming soon"
 -- while depots.washhq.is_placeholder is true (Irvine, CA 92614).
@@ -18,7 +18,7 @@ values (
 )
 on conflict (key) do nothing;
 
-create table public.route_plans (
+create table if not exists public.route_plans (
   id                uuid primary key default gen_random_uuid(),
   driver_id         uuid not null,
   service_date      date not null,
@@ -43,7 +43,7 @@ comment on table public.route_plans is
 comment on column public.route_plans.driver_id is
   'Who drove. No foreign key, so a measured day outlives the driver account.';
 
-create table public.route_plan_stops (
+create table if not exists public.route_plan_stops (
   plan_id       uuid not null references public.route_plans (id) on delete cascade,
   seq           integer not null check (seq > 0),
   stop_id       uuid,
@@ -62,7 +62,7 @@ create table public.route_plan_stops (
 );
 
 comment on table public.route_plan_stops is
-  'ETA and inbound leg for one planned stop. stop_id is null on a WashHQ unload.';
+  'ETA and inbound leg for one planned stop. stop_id is null on a WashHQ unload. eta_min is minutes from midnight, America/Los_Angeles.';
 
 alter table public.route_plans enable row level security;
 alter table public.route_plan_stops enable row level security;
@@ -74,10 +74,12 @@ grant select, insert, update, delete on table public.route_plan_stops to service
 grant select on table public.route_plans to authenticated;
 grant select on table public.route_plan_stops to authenticated;
 
+drop policy if exists "admin reads route plans" on public.route_plans;
 create policy "admin reads route plans" on public.route_plans
   for select to authenticated
   using (public.is_admin());
 
+drop policy if exists "admin reads route plan stops" on public.route_plan_stops;
 create policy "admin reads route plan stops" on public.route_plan_stops
   for select to authenticated
   using (public.is_admin());

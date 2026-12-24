@@ -3,6 +3,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import {
   rankInsertion,
+  ROUTING_API_VERSION,
   type InsertionCandidate,
   type LiveRoute,
 } from "../../../packages/routing/src/index.ts";
@@ -41,6 +42,7 @@ Deno.serve(async (req) => {
     routes: body.routes ?? [],
   });
   return json({
+    contract: ROUTING_API_VERSION,
     ...result,
     offers_created: false,
   });

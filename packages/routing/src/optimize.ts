@@ -1,7 +1,7 @@
 import {
   DEFAULT_SERVICE_MINUTES,
 } from "./constants.ts";
-import { dropWaiting, isLocked, precedenceOk, storeCounts } from "./constraints.ts";
+import { dropWaiting, isLocked, precedenceOk, storeCounts, storeOrderKey } from "./constraints.ts";
 import { fallbackMatrix, leg } from "./geo.ts";
 import { applyCustomerStop, remainingReturnBags, startLoad, unloadAtDepot } from "./load.ts";
 import type {
@@ -212,10 +212,11 @@ function cheapestInsertion(
     }
     const chosen = remaining.splice(best.stopIndex, 1)[0]!;
     order.splice(best.index, 0, chosen);
-    if (chosen.kind === "retail_store_pickup" && chosen.retailOrderId) {
-      const left = (waiting.get(chosen.retailOrderId) ?? 1) - 1;
-      if (left <= 0) waiting.delete(chosen.retailOrderId);
-      else waiting.set(chosen.retailOrderId, left);
+    const storeKey = storeOrderKey(chosen);
+    if (chosen.kind === "retail_store_pickup" && storeKey) {
+      const left = (waiting.get(storeKey) ?? 1) - 1;
+      if (left <= 0) waiting.delete(storeKey);
+      else waiting.set(storeKey, left);
     }
   }
   return order;

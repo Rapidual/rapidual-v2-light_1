@@ -17,6 +17,8 @@ export interface RoutingStop {
   units: number;
   orderId?: string;
   retailOrderId?: string;
+  /** Marketplace store order (stops.shop_order_id). Same precedence as retailOrderId. */
+  shopOrderId?: string;
   retailerId?: string;
   windowStartMin?: number | null;
   windowEndMin?: number | null;

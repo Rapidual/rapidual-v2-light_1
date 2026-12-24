@@ -38,6 +38,16 @@ describe("optimizeRoute", () => {
     stop({ id: "dr-c", kind: "retail_dropoff", lat: 33.66, lng: -117.91, units: 1, retailOrderId: "r1", windowEndMin: 17 * 60 }),
   ];
 
+  it("keeps a marketplace store pickup before its drop", () => {
+    const shop: RoutingStop[] = [
+      stop({ id: "drop", kind: "retail_dropoff", lat: 33.66, lng: -117.91, units: 1, shopOrderId: "shop-1", seq: 1 }),
+      stop({ id: "store", kind: "retail_store_pickup", lat: 33.6905, lng: -117.886, units: 1, shopOrderId: "shop-1", seq: 2 }),
+    ];
+    const plan = optimizeRoute({ depot, stops: shop, vehicle, serviceDate: "2026-12-28" });
+    const ids = plan.sequence.filter((s) => s.kind !== "depot_unload").map((s) => s.id);
+    expect(ids.indexOf("store")).toBeLessThan(ids.indexOf("drop"));
+  });
+
   it("keeps store pickup before the drop and is deterministic", () => {
     const input = { depot, stops: mixed, vehicle, serviceDate: "2026-12-28" };
     const a = optimizeRoute(input);

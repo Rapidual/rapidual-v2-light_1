@@ -5,6 +5,7 @@ import {
   fallbackMatrix,
   matrixOrFallback,
   optimizeRoute,
+  ROUTING_API_VERSION,
   WASHHQ_PLACEHOLDER,
   type RoutingStop,
   type Vehicle,
@@ -59,7 +60,7 @@ Deno.serve(async (req) => {
   if (stops.length === 0) {
     const { data: rows } = await adminClient
       .from("stops")
-      .select("id,kind,lat,lng,seq,status,order_id,retail_order_id,retailer_id,expected_bag_count,parcel_count")
+      .select("id,kind,lat,lng,seq,status,order_id,retail_order_id,shop_order_id,retailer_id,store_id,expected_bag_count,parcel_count")
       .eq("assigned_driver_id", body.driver_id)
       .eq("service_date", body.service_date)
       .order("seq");
@@ -74,7 +75,8 @@ Deno.serve(async (req) => {
         units: (row.expected_bag_count ?? row.parcel_count ?? 1) as number,
         orderId: row.order_id ?? undefined,
         retailOrderId: row.retail_order_id ?? undefined,
-        retailerId: row.retailer_id ?? undefined,
+        shopOrderId: row.shop_order_id ?? undefined,
+        retailerId: row.retailer_id ?? row.store_id ?? undefined,
         status: row.status,
         seq: row.seq,
       }];
@@ -97,6 +99,7 @@ Deno.serve(async (req) => {
     matrix,
   });
 
+  let persisted = false;
   if (body.persist !== false) {
     const { data: saved, error } = await adminClient.from("route_plans").upsert({
       driver_id: body.driver_id,
@@ -118,7 +121,7 @@ Deno.serve(async (req) => {
     if (!error && saved?.id) {
       await adminClient.from("route_plan_stops").delete().eq("plan_id", saved.id);
       const uuid = /^[0-9a-f-]{36}$/i;
-      await adminClient.from("route_plan_stops").insert(plan.sequence.map((stop) => ({
+      const { error: stopError } = await adminClient.from("route_plan_stops").insert(plan.sequence.map((stop) => ({
         plan_id: saved.id,
         seq: stop.seq,
         stop_id: uuid.test(stop.id) ? stop.id : null,
@@ -131,11 +134,14 @@ Deno.serve(async (req) => {
         load_bags: stop.loadBags,
         load_parcels: stop.loadParcels,
       })));
+      persisted = !stopError;
     }
   }
 
   return json({
+    contract: ROUTING_API_VERSION,
     plan,
+    persisted,
     customer_metrics: depot?.is_placeholder === false ? "ready" : "coming_soon",
   });
 });

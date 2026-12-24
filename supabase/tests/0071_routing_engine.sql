@@ -1,7 +1,7 @@
--- pgTAP for migration 0050. Local database only.
+-- pgTAP for migration 0071. Local database only.
 
 begin;
-select plan(8);
+select plan(10);
 
 select is(
   (select (value ->> 'enabled') from public.app_settings where key = 'routing_insertion'),
@@ -31,6 +31,12 @@ insert into public.route_plans (
   1000, 600, 400, 200, 0, 0, 2, true
 );
 select is((select count(*)::int from public.route_plans), 1, 'a plan can be stored');
+
+\ir 0071_rollback_body.sqlinc
+select hasnt_table('public', 'route_plans', 'rolls back');
+\ir 0071_apply_body.sqlinc
+select has_table('public', 'route_plans', 'and applies again');
+select is(public.routing_insertion_enabled(), false, 'insertion stays off after a second apply');
 
 select * from finish();
 rollback;
