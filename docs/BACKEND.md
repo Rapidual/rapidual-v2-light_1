@@ -67,7 +67,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0069 | Best sellers for one store: paid orders, less refunds. |
 | 0070 | Customers rate a store after delivery. The store sees its average and the words, with no name. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0071.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
 ### Apply mode
 
