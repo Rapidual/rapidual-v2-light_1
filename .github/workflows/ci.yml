@@ -366,8 +366,18 @@ jobs:
             echo "apply mode refused the real checkout's gaps"
             cat /tmp/apply-real.err
           fi
-      - name: pgTAP
-        run: supabase test db --local
+      # Timed jobs run on this database too. At a five-minute mark one of them logs
+      # "alert_dispatch is not configured", and tests that expect no open errors fail.
+      - name: pgTAP, with timed jobs paused
+        run: |
+          set -euo pipefail
+          db=$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -1)
+          sql() { docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qAt -c "$1"; }
+          sql "select count(cron.alter_job(jobid, active := false)) || ' timed jobs paused' from cron.job"
+          sleep 3
+          sql "update private.backend_errors set acknowledged_at = now() where acknowledged_at is null"
+          supabase test db --local
+          sql "select count(cron.alter_job(jobid, active := true)) || ' timed jobs running again' from cron.job"
       - name: psql client
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Apply 0015 twice over the short guard
