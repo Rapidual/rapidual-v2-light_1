@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { resolveNotificationUrl } from "./pushRoutes";
+import { resolveNotificationUrl } from "./pushRoutes.ts";
 
 /** Every link the database puts in a notification has to open something, or the tap does nothing. */
 it("every notification link in the migrations opens a screen", () => {

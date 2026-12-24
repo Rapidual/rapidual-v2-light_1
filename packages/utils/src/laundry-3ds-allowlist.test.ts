@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { laundry3dsHoldsForCustomer, parseLaundry3dsAllowlist, sweepPaymentIntent } from "./charges";
+import { laundry3dsHoldsForCustomer, parseLaundry3dsAllowlist, sweepPaymentIntent } from "./charges.ts";
 
 const listed = "a35af001-0000-4000-8000-0000000000af";
 const other = "b35af002-0000-4000-8000-0000000000b2";

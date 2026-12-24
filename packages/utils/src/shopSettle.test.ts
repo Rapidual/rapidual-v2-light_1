@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { settleShopOrders, settleShopStep, type ShopIntent, type ShopLedger, type ShopStep, type ShopStripe } from "./shopSettle";
+import { settleShopOrders, settleShopStep, type ShopIntent, type ShopLedger, type ShopStep, type ShopStripe } from "./shopSettle.ts";
 
 const step = (over: Partial<ShopStep> = {}): ShopStep => ({ action: "capture", id: "p1", order_id: "o1", intent_id: "pi_1", cents: 4100, attempt: 1, ...over });
 const intent = (status: string, amountReceived = 0): ShopIntent => ({ id: "pi_1", status, amountReceived });

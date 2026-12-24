@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { laundryReturnLabel } from "./pushCopy";
-import { isServiceWeekday, nextServiceDate, weekendReturnNote } from "./serviceWeek";
+import { laundryReturnLabel } from "./pushCopy.ts";
+import { isServiceWeekday, nextServiceDate, weekendReturnNote } from "./serviceWeek.ts";
 
 describe("the driving week", () => {
   it("is Monday to Friday", () => {

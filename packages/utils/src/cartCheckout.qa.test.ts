@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { runCartCheckout, type CartCheckoutIo, type CartPaymentIntent, type CheckoutOrder } from "./cartCheckout";
-import type { PricedCartLine } from "./billing";
+import { runCartCheckout, type CartCheckoutIo, type CartPaymentIntent, type CheckoutOrder } from "./cartCheckout.ts";
+import type { PricedCartLine } from "./billing.ts";
 
 const ATTEMPT = "11111111-1111-4111-8111-111111111111";
 const USER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

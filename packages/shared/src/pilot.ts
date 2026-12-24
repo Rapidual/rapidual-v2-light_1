@@ -1,1 +1,1 @@
-export { PILOT_ZIPS, isPilotZip } from "./serviceArea";
+export { PILOT_ZIPS, isPilotZip } from "./serviceArea.ts";

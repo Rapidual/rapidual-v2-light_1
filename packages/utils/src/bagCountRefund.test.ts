@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { bagCountRefundCents, refundChoices, settleBagCount, type CountRefundDeps, type RefundToSend, type StripeAnswer } from "./bagCountRefund";
+import { bagCountRefundCents, refundChoices, settleBagCount, type CountRefundDeps, type RefundToSend, type StripeAnswer } from "./bagCountRefund.ts";
 
 const one: RefundToSend = { refund_id: "r1", intent: "pi_1", cents: 500, attempt: 1 };
 const two: RefundToSend = { refund_id: "r2", intent: "pi_2", cents: 100, attempt: 2 };

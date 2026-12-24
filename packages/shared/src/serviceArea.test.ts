@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isInServiceArea, serviceAreaCity } from "./serviceArea";
-import { normalizeZip } from "./zip";
+import { isInServiceArea, serviceAreaCity } from "./serviceArea.ts";
+import { normalizeZip } from "./zip.ts";
 
 describe("service area", () => {
   it("accepts the pilot ZIPs and rejects the excluded PO-box ZIPs", () => {

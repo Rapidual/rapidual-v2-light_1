@@ -10,7 +10,7 @@ import {
   withinPushLimits,
   type PushEvent,
   type PushFacts,
-} from "./pushCopy";
+} from "./pushCopy.ts";
 
 const SAMPLES: PushFacts[] = [
   {},

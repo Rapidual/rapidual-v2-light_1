@@ -5,7 +5,7 @@
  * not happen, the caller retries and the event is not acknowledged.
  */
 
-import { redactSensitiveText } from "./redact";
+import { redactSensitiveText } from "./redact.ts";
 
 export type ChargeRejectKind = "bags" | "tip" | "cart" | "setup" | "unknown";
 

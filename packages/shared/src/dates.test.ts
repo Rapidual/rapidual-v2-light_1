@@ -3,8 +3,8 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   addDays, clockLabel, dayAndWindow, dayLabel, daySpanLabel, longDayLabel, momentLabel, pacificDate, relativeDayLabel, shortDayLabel, weekdayLabel, whenLabel, yearDayLabel,
-} from "./dates";
-import { pickupWindowAt } from "./serviceWeek";
+} from "./dates.ts";
+import { pickupWindowAt } from "./serviceWeek.ts";
 
 const NOW = new Date("2026-12-08T20:00:00Z"); // Tue, Dec 8, noon in Orange County.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inBatches, priceCents, readCatalog, readCsv } from "./catalogCsv";
+import { inBatches, priceCents, readCatalog, readCsv } from "./catalogCsv.ts";
 
 describe("reading a CSV", () => {
   it("handles commas, quotes, line breaks, Windows endings, and blank lines", () => {

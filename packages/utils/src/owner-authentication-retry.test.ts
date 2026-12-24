@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { LAUNDRY_AUTHENTICATION_FAILURE, laundryConfirmIdempotencyKey } from "./laundryLedger";
+import { LAUNDRY_AUTHENTICATION_FAILURE, laundryConfirmIdempotencyKey } from "./laundryLedger.ts";
 import {
   customerDeclineMessage,
   laundryClientHold,
   runAuthenticationRetry,
   type AuthenticationRetryResult,
   type LaundryStripeClient,
-} from "./charges";
+} from "./charges.ts";
 
 const orderId = "ord_1";
 const paymentId = "pay_1";

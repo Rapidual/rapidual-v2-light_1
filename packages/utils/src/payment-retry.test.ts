@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { laundryChargeIdempotencyKey } from "./billing";
+import { laundryChargeIdempotencyKey } from "./billing.ts";
 import {
   DEFAULT_LAUNDRY_PAYMENT,
   laundryRetryDue,
@@ -20,8 +20,8 @@ import {
   sweepPaymentIntent,
   shouldReconfirmLaundry3ds,
   unpaidChargeBlocksBooking,
-} from "./charges";
-import { createIntentForClaim, decideClaimedExit, laundryConfirmIdempotencyKey } from "./laundryLedger";
+} from "./charges.ts";
+import { createIntentForClaim, decideClaimedExit, laundryConfirmIdempotencyKey } from "./laundryLedger.ts";
 
 const hour = 60 * 60 * 1000;
 

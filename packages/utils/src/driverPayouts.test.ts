@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { accountState, runPayouts, type DuePayout, type PayoutDeps, type TransferAnswer } from "./driverPayouts";
+import { accountState, runPayouts, type DuePayout, type PayoutDeps, type TransferAnswer } from "./driverPayouts.ts";
 
 const due = (n: number): DuePayout => ({ payout_id: `p${n}`, account: `acct_${n}`, cents: 1000 * n, attempt: 1 });
 const send = () => vi.fn(async (p: DuePayout, _key: string): Promise<TransferAnswer> => ({ ok: true, id: `tr_${p.payout_id}` }));

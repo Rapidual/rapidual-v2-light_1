@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardBelongsToCustomer, useOwnedCard } from "./paymentMethodAccess";
+import { cardBelongsToCustomer, useOwnedCard } from "./paymentMethodAccess.ts";
 
 describe("cardBelongsToCustomer", () => {
   it("matches only the caller's Stripe customer", () => {

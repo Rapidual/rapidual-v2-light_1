@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { currency, stageProgress, etaText, milesBetween, daysOfWeek, stageLabel } from "./index";
+import { currency, stageProgress, etaText, milesBetween, daysOfWeek, stageLabel } from "./index.ts";
 
 describe("currency", () => {
   it("formats USD", () => {

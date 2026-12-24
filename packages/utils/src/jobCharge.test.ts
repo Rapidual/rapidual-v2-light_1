@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectForJob, settleEndedHold, type JobIntent, type JobLedger, type JobStripe, type NextCharge } from "./jobCharge";
+import { collectForJob, settleEndedHold, type JobIntent, type JobLedger, type JobStripe, type NextCharge } from "./jobCharge.ts";
 
 /** A small Stripe: it remembers keys, moves money once, and can lose an answer after doing the work. */
 function fakeStripe(opts: { hold?: string; decline?: string | null; dropAfter?: string } = {}) {

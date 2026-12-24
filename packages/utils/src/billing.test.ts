@@ -9,7 +9,7 @@ import {
   type CatalogProduct,
   type StripeChargeView,
   type ExpectedOrderPayment,
-} from "./billing";
+} from "./billing.ts";
 
 const milk: CatalogProduct = {
   id: "wm1",

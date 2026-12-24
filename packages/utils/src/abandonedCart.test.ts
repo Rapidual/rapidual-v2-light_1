@@ -17,7 +17,7 @@ import {
   sweepPassBudgetMs,
   sweepPaymentIntent,
   unknownSweepShouldCancel,
-} from "./abandonedCart";
+} from "./abandonedCart.ts";
 
 const NOW = 1_700_000_000;
 

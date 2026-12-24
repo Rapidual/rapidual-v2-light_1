@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanPhoto } from "./photoBytes";
+import { cleanPhoto } from "./photoBytes.ts";
 
 // Real 24 by 16 photos made with an image library. Each has a location in Newport Beach,
 // a camera called SecretPhone, and a note. The JPEGs are turned (orientation 6).

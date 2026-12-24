@@ -9,7 +9,7 @@ import {
   chargedTipCents,
   isTipPending,
   type TipIntentView,
-} from "./charges";
+} from "./charges.ts";
 
 const saved = "pm_card";
 

@@ -4,7 +4,7 @@
  *
  * Server only, like billing.ts. It prices with the promo codes, which the app must not hold.
  */
-import { quoteLaundryCharge } from "./billing";
+import { quoteLaundryCharge } from "./billing.ts";
 
 /** What comes back when WashHQ counted `counted` and it should have been `right`. The trip and the tip stay. */
 export function bagCountRefundCents(counted: number, right: number, promoCode: string | null): number {

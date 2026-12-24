@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { isPilotZip } from "./index";
+import { isPilotZip } from "./index.ts";
 import { assertLocal, REVIEW_ADDRESS } from "../../../scripts/seed-app-review.mjs";
 
 const script = new URL("../../../scripts/seed-app-review.mjs", import.meta.url).pathname;

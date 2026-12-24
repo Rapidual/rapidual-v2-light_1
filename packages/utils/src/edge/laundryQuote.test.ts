@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { LAUNDRY_PROMOS, MIN_CHARGE_CENTS, quoteLaundryCharge } from "../billing";
-import { planBagCharge } from "../charges";
-import { bagSubtotalCents } from "../ladder";
-import { PROMO_USED, answerPromo, laundryOffers, MAX_QUOTE_BAGS } from "./laundryQuote";
+import { LAUNDRY_PROMOS, MIN_CHARGE_CENTS, quoteLaundryCharge } from "../billing.ts";
+import { planBagCharge } from "../charges.ts";
+import { bagSubtotalCents } from "../ladder.ts";
+import { PROMO_USED, answerPromo, laundryOffers, MAX_QUOTE_BAGS } from "./laundryQuote.ts";
 
 const ROOT = resolve(__dirname, "../../../..");
 const COUNTS = Array.from({ length: MAX_QUOTE_BAGS }, (_, i) => i + 1);

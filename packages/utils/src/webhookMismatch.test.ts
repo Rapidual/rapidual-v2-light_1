@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ExpectedOrderPayment, StripeChargeView } from "./billing";
+import type { ExpectedOrderPayment, StripeChargeView } from "./billing.ts";
 import {
   autoAckNote,
   canceledRetailRefundKey,
@@ -11,7 +11,7 @@ import {
   normalizeRefundStatus,
   refundCanceledRetailCharge,
   shouldRefundCanceledRetail,
-} from "./webhookMismatch";
+} from "./webhookMismatch.ts";
 
 function view(overrides: Partial<StripeChargeView> = {}): StripeChargeView {
   return {

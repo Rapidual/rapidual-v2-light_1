@@ -113,6 +113,11 @@ def tree_at(repo: str, commit: str) -> Tree:
     return tree_from_payload(commit, payload)
 
 
+def is_release(label: str) -> bool:
+    """Labels are "#<number> <branch>"."""
+    return label.partition(" ")[2].startswith("release/")
+
+
 def judge(
     label: str,
     head: Tree,
@@ -140,6 +145,11 @@ def judge(
         for other_label, other in others:
             other_entry = other.get(number)
             if other_entry and other_entry[0] != blob:
+                # A release has first claim on its numbers. The other pull request
+                # still fails its own check, and has to renumber once the release is in.
+                if is_release(label) and not is_release(other_label):
+                    infos.append(f"info: {other_label} has to renumber {number:04d} after {label}")
+                    continue
                 failures.append(
                     f"refuse: version {number:04d} on {label} blob {blob} "
                     f"collides with {other_label} blob {other_entry[0]}"
@@ -227,6 +237,19 @@ def open_pr_check_missing(workflow: str) -> str | None:
 
 
 def self_test() -> int:
+    # A release keeps its numbers. Everyone else, and a second release, still fails.
+    ours = {50: ("release", "100644", "0050_a.sql")}
+    theirs = {50: ("other", "100644", "0050_b.sql")}
+    failures, infos = judge("#2 release/1.1", ours, {}, {}, [("#1 feature", theirs)])
+    if failures or not any("has to renumber 0050" in line for line in infos):
+        fail(f"a release lost its number: {failures!r} {infos!r}")
+    if not judge("#1 feature", theirs, {}, {}, [("#2 release/1.1", ours)])[0]:
+        fail("a pull request that collides with a release was let through")
+    if not judge("#2 release/1.1", ours, {}, {}, [("#3 release/1.2", theirs)])[0]:
+        fail("two releases sharing a number were let through")
+    if not judge("#2 release/1.1", ours, {}, {50: ("main", "100644", "0050_c.sql")}, [])[0]:
+        fail("a release that collides with main was let through")
+
     stale_head = {6: ("inherit", "100644", "0006_impact.sql")}
     stale_base = {6: ("inherit", "100644", "0006_impact.sql")}
     stale_main = {6: ("mainblob", "100644", "0006_impact.sql")}

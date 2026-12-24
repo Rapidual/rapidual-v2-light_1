@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { storeStatus, timeLabel, type StoreDay } from "./storeHours";
+import { storeStatus, timeLabel, type StoreDay } from "./storeHours.ts";
 
 const week: StoreDay[] = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, opens: "10:00:00", closes: "18:30:00" }));
 const at = (iso: string, closed: string[] = [], hours = week) => storeStatus(hours, closed, new Date(iso));

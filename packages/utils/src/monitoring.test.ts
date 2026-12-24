@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { initSentry, scrubSentryEvent, sentryRelease, shouldInitSentry, type SentryEventLike } from "./monitoring";
+import { initSentry, scrubSentryEvent, sentryRelease, shouldInitSentry, type SentryEventLike } from "./monitoring.ts";
 
 const RELEASE = { environment: "preview", release: "com.rapidual.consumer@0.1.0+12", dist: "12" };
 

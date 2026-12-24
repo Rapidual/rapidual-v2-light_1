@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runCartCheckout, type CartCheckoutIo, type CartPaymentIntent, type CheckoutOrder } from "./cartCheckout";
+import { runCartCheckout, type CartCheckoutIo, type CartPaymentIntent, type CheckoutOrder } from "./cartCheckout.ts";
 
 // QA (c0fca91): processing / succeeded orphans, stale attempts and the cap, with a fake IO whose
 // noteCanceledPaymentIntent follows the SQL in 0014 (cleared on PI match, or null PI at the matching attempt; terminal at 3).
