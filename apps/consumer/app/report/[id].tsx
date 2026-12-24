@@ -6,6 +6,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { pickCustodyPhoto, uploadReportPhoto } from "@/lib/photos";
 import { submitClaim } from "@/data/repo";
+import { SupportCall } from "@/components/SupportCall";
 
 const ISSUES = [
   { k: "missing", label: "Missing item", icon: "help-buoy" },
@@ -107,6 +108,7 @@ export default function Report() {
       ) : null}
       {error ? <Text variant="caption" className="mt-3 text-danger" accessibilityRole="alert" testID="report-error">{error}</Text> : null}
       <Button title={busy ? "Sending…" : "Send report"} className="mt-4" testID="report-submit" accessibilityLabel="Send report" disabled={!issue || busy} loading={busy} onPress={() => void submit()} />
+      <SupportCall />
     </Screen>
   );
 }

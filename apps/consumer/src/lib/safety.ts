@@ -8,9 +8,6 @@ export function orderStatusMessage(o: { stage: OrderStage; bags: number; driverN
   return `My Rapidual laundry order (${bags}) is ${stageLabel(o.stage).toLowerCase()}.${driver}`;
 }
 
-/** tel: link with only the characters a dialer uses. */
-export const telUrl = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
-
 export const SAFETY_TIPS = [
   "Check the driver's name in the app before you hand over bags.",
   "Keep your phone charged while a pickup or delivery is on the way.",

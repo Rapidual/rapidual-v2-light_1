@@ -118,6 +118,7 @@ export function DeleteAccountFlow({
   onBackToAccount,
   onDone,
   onContactSupport,
+  supportPhone,
   onPhase,
 }: {
   appearance: Appearance;
@@ -128,6 +129,8 @@ export function DeleteAccountFlow({
   onBackToAccount: () => void;
   onDone: () => void;
   onContactSupport: () => void;
+  /** Shown on the button, so a device that can't call still has the number. */
+  supportPhone: string;
   onPhase?: (phase: DeletePhase) => void;
 }) {
   const ink = PALETTE[appearance];
@@ -376,12 +379,12 @@ export function DeleteAccountFlow({
               accessibilityLabel="Try again"
             />
             <FooterButton
-              title="Contact support"
+              title={`Call support ${supportPhone}`}
               background={ink.navy}
               color={ink.onNavy}
               onPress={onContactSupport}
               testID="delete-account-contact-support"
-              accessibilityLabel="Contact support"
+              accessibilityLabel={`Call support, ${supportPhone}`}
             />
           </>
         ) : null}

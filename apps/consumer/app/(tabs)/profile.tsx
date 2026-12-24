@@ -1,12 +1,14 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
+import { SUPPORT_PHONE } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
 import { useRouter, type Href } from "expo-router";
 import { useSession } from "@/store/session";
 import { useLoyalty } from "@/store/loyalty";
 import { useImpact } from "@/store/impact";
 import { signOut } from "@/lib/auth";
+import { callSupport } from "@/components/SupportCall";
 import { useAddressDraft } from "@/store/addressDraft";
 
 const ROWS: { icon: keyof typeof Ionicons.glyphMap; label: string; href?: Href }[] = [
@@ -87,6 +89,18 @@ export default function Profile() {
             <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
           </Pressable>
         ))}
+        <Pressable
+          testID="account-support"
+          accessibilityRole="link"
+          accessibilityLabel={`Call support, ${SUPPORT_PHONE}`}
+          onPress={callSupport}
+          style={{ minHeight: 44 }}
+          className="flex-row items-center px-4 py-4 border-t border-navy-600/60 active:bg-navy-600/40"
+        >
+          <Ionicons name="call" size={20} color={colors.inkMuted} />
+          <Text variant="body" className="flex-1 ml-3">Call support</Text>
+          <Text variant="body" className="text-primary">{SUPPORT_PHONE}</Text>
+        </Pressable>
       </View>
 
       <Button title="Sign out" variant="secondary" className="mt-6" onPress={() => signOut()} />
