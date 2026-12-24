@@ -307,7 +307,13 @@ begin
     raise notice 'pg_cron is not available. Report emails are tried once.';
     return;
   end if;
-  create extension if not exists pg_cron;
+  begin
+    create extension if not exists pg_cron;
+  exception
+    when others then
+      raise warning 'pg_cron extension was not created: %', sqlerrm;
+      return;
+  end;
   perform cron.unschedule(jobid) from cron.job where jobname = 'retry-report-emails';
   perform cron.schedule('retry-report-emails', '*/5 * * * *', 'select public.retry_report_emails()');
 end;

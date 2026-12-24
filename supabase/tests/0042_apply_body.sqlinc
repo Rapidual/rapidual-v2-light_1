@@ -474,7 +474,13 @@ begin
     raise notice 'pg_cron is not available. Run compute-route-distances by hand.';
     return;
   end if;
-  create extension if not exists pg_cron;
+  begin
+    create extension if not exists pg_cron;
+  exception
+    when others then
+      raise warning 'pg_cron extension was not created: %', sqlerrm;
+      return;
+  end;
   perform cron.unschedule(jobid) from cron.job where jobname = 'compute-route-distances-nightly';
   perform cron.schedule('compute-route-distances-nightly', '30 6,7 * * *', 'select public.route_distances_cron_tick()');
 end;
