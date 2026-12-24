@@ -26,6 +26,7 @@ export type ComputeResult =
 
 function depotReady(depot: DepotRow | null): depot is DepotRow & { lat: number; lng: number } {
   return !!depot
+    && !depot.isPlaceholder
     && typeof depot.lat === "number"
     && typeof depot.lng === "number"
     && Number.isFinite(depot.lat)

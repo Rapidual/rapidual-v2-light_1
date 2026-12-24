@@ -55,6 +55,8 @@ export type DayWrite = {
 export type DepotRow = {
   lat: number | null;
   lng: number | null;
+  /** A temporary stand-in for WashHQ. Nothing is measured from it. */
+  isPlaceholder: boolean;
   updatedAt: string;
 };
 

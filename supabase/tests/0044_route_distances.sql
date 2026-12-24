@@ -2,7 +2,19 @@
 -- SYNTHETIC TEST DATA. Coordinates below are fixtures, not a WashHQ address.
 
 begin;
-select plan(50);
+select plan(56);
+
+-- ── WashHQ is a temporary location until the real one is set ──
+select is(
+  (select address_line || ' ' || is_placeholder from public.depots where id = 'washhq'),
+  'Irvine, CA 92614 true',
+  'WashHQ starts as a temporary location in Irvine'
+);
+select ok(
+  (select lat between 33.60 and 33.75 and lng between -117.95 and -117.75 from public.depots where id = 'washhq'),
+  'with coordinates that driver routes can use'
+);
+select is(public.washhq_confirmed(), false, 'and it does not count as confirmed');
 
 select is(
   public.stops_have_coord_source(),
@@ -236,7 +248,7 @@ select is(
 );
 
 -- SYNTHETIC TEST DATA depot point so mileage can be read. Not a WashHQ address.
-update public.depots set lat = 11.11, lng = 22.22, address_line = 'fixture only' where id = 'washhq';
+update public.depots set lat = 11.11, lng = 22.22, address_line = 'fixture only', is_placeholder = false where id = 'washhq';
 
 select ok(
   public.impact_day_saved_m('44444444-4444-4444-8444-444444444444', '2026-07-02') is null,
@@ -256,6 +268,12 @@ select is(
   -3000,
   'negative savings stay negative'
 );
+update public.depots set is_placeholder = true where id = 'washhq';
+select ok(
+  public.impact_day_saved_m('44444444-4444-4444-8444-444444444444', '2026-07-08') is null,
+  'a measured day shows no miles while WashHQ is a temporary location'
+);
+update public.depots set is_placeholder = false where id = 'washhq';
 
 insert into public.route_day_distances (
   driver_id, service_date, combined_m, laundry_only_m, retail_only_m,
@@ -324,11 +342,11 @@ select ok((select count(*)::int from public.route_day_distances where driver_id 
 
 -- ── Nightly job ────────────────────────────────────────────
 delete from public.route_distance_job_runs;
-update public.depots set lat = null, lng = null, address_line = null where id = 'washhq';
+update public.depots set lat = 33.6846, lng = -117.8510, address_line = 'Irvine, CA 92614', is_placeholder = true where id = 'washhq';
 select is(public.route_distances_cron_tick('2026-07-01 07:30:00+00'), 'skipped', 'not 23:00 in Los Angeles in summer');
-select is(public.route_distances_cron_tick('2026-07-01 06:30:00+00'), 'waiting_for_address', 'no address yet, so nothing runs');
+select is(public.route_distances_cron_tick('2026-07-01 06:30:00+00'), 'waiting_for_address', 'a temporary location is not an address, so nothing runs');
 select is((select count(*)::int from public.route_distance_job_runs), 0, 'and nothing is written to look like a failure');
-update public.depots set lat = 11.11, lng = 22.22, address_line = 'fixture only' where id = 'washhq';
+update public.depots set lat = 11.11, lng = 22.22, address_line = 'fixture only', is_placeholder = false where id = 'washhq';
 delete from vault.secrets where name in ('route_distances_url', 'route_distances_secret');
 select is(public.route_distances_cron_tick('2026-12-24 07:30:00+00'), 'failed', 'an address without the secrets is a failure');
 select is((select reason from public.route_distance_job_runs), 'vault_secret_missing', 'that says why');
@@ -348,7 +366,9 @@ select is(has_function_privilege('authenticated', 'public.route_distances_cron_t
 
 -- ── Rollback ───────────────────────────────────────────────
 delete from public.route_day_distances;
+update public.depots set is_placeholder = true where id = 'washhq';
 \ir 0044_rollback_body.sqlinc
+select ok((select lat is null and lng is null from public.depots where id = 'washhq'), 'the rollback clears a temporary location');
 select ok(
   to_regclass('public.route_day_legs') is null and to_regclass('public.route_distance_job_runs') is null
   and not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'route_day_distances' and column_name = 'status'),
@@ -360,6 +380,7 @@ select is(
 );
 \ir 0044_apply_body.sqlinc
 select ok(to_regclass('public.route_day_legs') is not null, 'and the migration applies again');
+select is(public.washhq_confirmed(), false, 'with WashHQ back on the temporary location');
 
 select * from finish();
 rollback;

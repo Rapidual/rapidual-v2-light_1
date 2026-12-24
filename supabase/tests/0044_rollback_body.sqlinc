@@ -19,6 +19,11 @@ end;
 $$;
 
 drop function if exists public.route_distances_cron_tick(timestamptz);
+
+-- 0006 measures from any coordinates it finds, so the temporary WashHQ point
+-- cannot stay behind. A real address does stay.
+update public.depots set lat = null, lng = null, address_line = null, updated_at = now()
+where id = 'washhq' and is_placeholder;
 drop table if exists public.route_distance_job_runs;
 drop table if exists public.route_day_legs;
 drop function if exists public.stops_have_coord_source();
@@ -233,3 +238,8 @@ begin
   );
 end;
 $$;
+
+drop function if exists public.washhq_confirmed();
+alter table public.depots drop column if exists is_placeholder;
+comment on table public.depots is
+  'Route start and end. washhq.lat and washhq.lng stay null until the real WashHQ address is confirmed. Miles saved stay unmeasured until both are set.';

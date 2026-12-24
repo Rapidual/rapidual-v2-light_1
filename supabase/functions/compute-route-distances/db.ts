@@ -46,7 +46,7 @@ export function createDistanceStore(adminClient: SupabaseClient): DistanceStore 
     async readDepot(id: string): Promise<DepotRow | null> {
       const { data, error } = await adminClient
         .from("depots")
-        .select("lat, lng, updated_at")
+        .select("lat, lng, is_placeholder, updated_at")
         .eq("id", id)
         .maybeSingle();
       if (error) throw new Error("depot_read_failed");
@@ -54,6 +54,7 @@ export function createDistanceStore(adminClient: SupabaseClient): DistanceStore 
       return {
         lat: data.lat as number | null,
         lng: data.lng as number | null,
+        isPlaceholder: data.is_placeholder === true,
         updatedAt: String(data.updated_at),
       };
     },

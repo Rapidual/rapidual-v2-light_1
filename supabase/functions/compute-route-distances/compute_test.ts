@@ -6,7 +6,7 @@ import type { DayWrite, DepotRow, DirectionsResult, DistanceStore, ExistingDista
 /** SYNTHETIC TEST DATA. Coordinates in this file are invented fixtures. */
 const LABEL = "SYNTHETIC TEST DATA";
 const DRIVER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const DEPOT: DepotRow = { lat: 10.25, lng: 20.5, updatedAt: "2026-07-01T00:00:00Z" };
+const DEPOT: DepotRow = { lat: 10.25, lng: 20.5, isPlaceholder: false, updatedAt: "2026-07-01T00:00:00Z" };
 
 function stop(partial: Partial<StopInput> & Pick<StopInput, "id" | "kind">): StopInput {
   return {
@@ -54,9 +54,13 @@ function okDirections(coords: LonLat[]): Promise<DirectionsResult> {
   });
 }
 
-Deno.test("a missing or null depot writes nothing", async () => {
+Deno.test("a missing, empty, or temporary depot writes nothing", async () => {
   assertEquals(LABEL, "SYNTHETIC TEST DATA");
-  for (const depot of [null, { lat: null, lng: null, updatedAt: "2026-07-01T00:00:00Z" }]) {
+  for (const depot of [
+    null,
+    { ...DEPOT, lat: null, lng: null },
+    { ...DEPOT, isPlaceholder: true },
+  ]) {
     const world = memory({ depot, stops: [stop({ id: "a", kind: "laundry_pickup" })] });
     let called = false;
     const result = await computeRouteDistances({

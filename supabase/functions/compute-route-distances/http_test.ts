@@ -9,7 +9,7 @@ function closedStore(lat: number | null, lng: number | null): DistanceStore {
   const unexpected = () => Promise.reject(new Error("should not touch the database"));
   return {
     readDepot: () => Promise.resolve(lat == null && lng == null
-      ? { lat, lng, updatedAt: "2026-07-01T00:00:00Z" }
+      ? { lat, lng, isPlaceholder: false, updatedAt: "2026-07-01T00:00:00Z" }
       : null),
     readRetailers: unexpected,
     readCompletedStops: unexpected,

@@ -8,14 +8,51 @@
 --   profile is gone.
 -- * No drivers table. Account deletion (0011) already clears assignments.
 -- * The nightly job signs its request. No service key is stored in Vault.
--- * Until the WashHQ address is set, the job does nothing and says nothing.
+-- * Until the real WashHQ address is set, the job does nothing and says nothing.
+-- * WashHQ has a temporary location (founder, December 23, 2026) so driver routes
+--   and ETAs work now. It is marked is_placeholder, and nothing is measured from
+--   it: miles saved and CO2 stay "coming soon".
+--
+-- To set the real address, change this one row:
+--   update public.depots
+--   set lat = ..., lng = ..., address_line = '...', is_placeholder = false, updated_at = now()
+--   where id = 'washhq';
 --
 -- Config, all of it set outside this repository:
---   depots.washhq lat and lng            the founder confirms the address
 --   Vault route_distances_url            https://<ref>.supabase.co/functions/v1/compute-route-distances
 --   Vault route_distances_secret         a long random string
 --   function secret ROUTE_DISTANCES_SECRET  the same string
 --   function secret MAPBOX_SERVER_TOKEN  a secret Mapbox token with Directions
+
+-- ── WashHQ location ────────────────────────────────────────
+alter table public.depots add column is_placeholder boolean not null default false;
+comment on column public.depots.is_placeholder is
+  'True while the location is a temporary stand-in. Routing and ETAs may use it. Miles saved and CO2 may not.';
+comment on table public.depots is
+  'Route start and end. Miles saved stay unmeasured until washhq has coordinates and is_placeholder is false.';
+
+-- Irvine Business Complex, beside John Wayne Airport. An address somebody has
+-- already set is left alone.
+update public.depots
+set lat = 33.6846, lng = -117.8510, address_line = 'Irvine, CA 92614', is_placeholder = true, updated_at = now()
+where id = 'washhq' and lat is null and lng is null;
+
+create or replace function public.washhq_confirmed()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.depots
+    where id = 'washhq' and lat is not null and lng is not null and not is_placeholder
+  );
+$$;
+comment on function public.washhq_confirmed() is
+  'True once the real WashHQ address is set. Miles saved and CO2 are measured only then.';
+revoke all on function public.washhq_confirmed() from public, anon, authenticated;
+grant execute on function public.washhq_confirmed() to service_role;
 
 -- A failed Mapbox day must not be stored as 0 meters. Null means unmeasured.
 alter table public.route_day_distances
@@ -183,10 +220,7 @@ security definer
 set search_path = public
 as $$
   select case
-    when not exists (
-      select 1 from public.depots
-      where id = 'washhq' and lat is not null and lng is not null
-    ) then null
+    when not public.washhq_confirmed() then null
     else (
       select d.laundry_only_m + d.retail_only_m - d.combined_m
       from public.route_day_distances d
@@ -225,10 +259,7 @@ declare
   v_co2 numeric;
   v_hide boolean;
 begin
-  select exists (
-    select 1 from public.depots
-    where id = 'washhq' and lat is not null and lng is not null
-  ) into v_depot;
+  v_depot := public.washhq_confirmed();
 
   select value, unit, source, source_url
     into v_factor, v_unit, v_source, v_url
@@ -405,7 +436,7 @@ begin
   if extract(hour from (p_now at time zone 'America/Los_Angeles')) <> 23 then
     return 'skipped';
   end if;
-  if not exists (select 1 from public.depots where id = 'washhq' and lat is not null and lng is not null) then
+  if not public.washhq_confirmed() then
     return 'waiting_for_address';
   end if;
 

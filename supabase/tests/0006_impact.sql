@@ -5,8 +5,8 @@ begin;
 select plan(21);
 
 select ok(
-  (select lat is null and lng is null from public.depots where id = 'washhq'),
-  'WashHQ depot coordinates start null'
+  (select is_placeholder from public.depots where id = 'washhq'),
+  'WashHQ starts on a temporary location, not a confirmed one'
 );
 
 -- Fixed members. Direct SQL, so payment locks that apply to JWTs do not fire.
@@ -96,7 +96,7 @@ update public.stops set
 where retail_order_id = 'e1111111-1111-4111-8111-111111111111' and kind = 'retail_dropoff';
 
 -- Fixture depot point so mileage math can run. Not a WashHQ address.
-update public.depots set lat = 33.70, lng = -117.80, address_line = 'fixture only' where id = 'washhq';
+update public.depots set lat = 33.70, lng = -117.80, address_line = 'fixture only', is_placeholder = false where id = 'washhq';
 
 insert into public.route_day_distances (
   driver_id, service_date, combined_m, laundry_only_m, retail_only_m, stops_with_coords, stops_total
