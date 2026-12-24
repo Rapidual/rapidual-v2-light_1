@@ -1,6 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
+/** The fake one is only ever this machine. Any other value is ignored. */
+const LOCAL_STRIPE = /^http:\/\/127\.0\.0\.1:\d+$/;
+const STRIPE = LOCAL_STRIPE.test(process.env.STRIPE_API_BASE ?? "") ? process.env.STRIPE_API_BASE : "https://api.stripe.com";
+/** "Local" runs on this machine with a fake Stripe. "Hosted" is the real project in Stripe test mode. */
+export const WHERE = process.env.E2E_WHERE === "local" ? "Local" : "Hosted";
+
 const REQUIRED = [
   "SUPABASE_URL",
   "SUPABASE_ANON_KEY",
@@ -118,6 +124,29 @@ export function describeResponse(res) {
   return `${res.status} ${String(res.text ?? "")}`;
 }
 
+/** A real street in a pilot ZIP, saved the way the app saves one. */
+export async function saveAddress(ctx, headers, userId) {
+  const saved = await request(`${ctx.env.url}/rest/v1/addresses`, {
+    method: "POST",
+    headers: { ...headers, Prefer: "return=representation" },
+    body: {
+      user_id: userId, label: "Home", line1: "100 Civic Center Dr", city: "Newport Beach", state: "CA", zip: "92660",
+      lat: 33.6109, lng: -117.8737, geocoded_lat: 33.6109, geocoded_lng: -117.8737, verified_source: "mapbox_search", mapbox_id: "e2e",
+    },
+  });
+  const row = Array.isArray(saved.body) ? saved.body[0] : null;
+  ctx.assert("save address", saved.status === 201 && Boolean(row?.id), describeResponse(saved));
+  return row?.id ?? null;
+}
+
+/** The first day the server will really take a pickup. */
+export async function openSlot(ctx, headers, addressId) {
+  const days = await request(`${ctx.env.url}/rest/v1/rpc/available_pickup_days`, { method: "POST", headers, body: { p_address: addressId, p_count: 6 } });
+  const slot = Array.isArray(days.body) ? days.body[0] : null;
+  ctx.assert("a pickup day is open", days.status === 200 && Boolean(slot?.starts_at), describeResponse(days));
+  return slot;
+}
+
 export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -127,7 +156,7 @@ export function fnUrl(env, name) {
 }
 
 export async function stripeApi(ctx, path, { method = "GET", form } = {}) {
-  return request(`https://api.stripe.com/v1${path}`, {
+  return request(`${STRIPE}/v1${path}`, {
     method,
     headers: { Authorization: `Bearer ${ctx.env.stripe}` },
     form,
@@ -135,6 +164,8 @@ export async function stripeApi(ctx, path, { method = "GET", form } = {}) {
 }
 
 export function summarize(ctx) {
+  // A run that checked nothing proves nothing.
+  if (ctx.checks.length < 10) ctx.assert("the run checked something", false, `only ${ctx.checks.length} checks ran`);
   const passed = ctx.checks.filter((check) => check.ok).length;
   const failed = ctx.checks.length - passed;
   const line = `e2e summary: ${passed} passed, ${failed} failed`;
@@ -142,7 +173,7 @@ export function summarize(ctx) {
   const dir = path.resolve("e2e-results");
   fs.mkdirSync(dir, { recursive: true });
   const markdown = [
-    "### Hosted e2e",
+    `### ${WHERE} e2e`,
     "",
     line,
     "",

@@ -7,7 +7,7 @@ import { colors, MAP_STYLE_URL } from "@/staff/theme/tokens";
 import { hasCoords, stopColor } from "./projection";
 import { NEWPORT_BEACH, type ManifestMapProps } from "./types";
 
-Mapbox.setAccessToken(env.mapboxToken);
+void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
 
 const MAP_TIMEOUT_MS = 12_000;
 

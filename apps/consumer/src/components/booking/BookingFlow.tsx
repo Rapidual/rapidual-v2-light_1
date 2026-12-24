@@ -10,6 +10,7 @@ import { Button, EmptyState, EtaText, PriceText, Text, useTheme, useBarEnd, useL
 import { PROMO_USED, pickupPrice } from "@/lib/promo";
 import { usePromo } from "@/store/promo";
 import { useBooking } from "@/store/booking";
+import { useAbandoned } from "@/store/abandoned";
 import { createLaundryOrder, cancelOrder, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
 import { presentAddCard, presentSavePaymentMethod, saveKnownCard, fixUnpaidCharge } from "@/lib/payments";
 import { SupportCall } from "@/components/SupportCall";
@@ -138,7 +139,21 @@ export function BookingFlow({
   const back = returning ? returnLabel(returning) : null;
   const lateNote = returning ? returnNote(returning) : null;
 
+  const confirming = useRef(false);
   const confirm = async () => {
+    // The button dims a moment after the tap. A second tap in between must not book again.
+    if (confirming.current) return;
+    confirming.current = true;
+    try {
+      await book();
+    } catch {
+      setSubmitting(false);
+      setConfirmError({ title: "We couldn't book that pickup", body: "Something went wrong. Try again. You won't be booked twice." });
+    } finally {
+      confirming.current = false;
+    }
+  };
+  const book = async () => {
     if (!address || !dateISO || !window || !bagCount || !isSavedAddressId(address.id) || !canBookAddress(address) || !chosenSlot) return;
     if (cardLoad === "error") {
       // Ask again before stopping them. Most of the time this is all it takes.
@@ -153,8 +168,10 @@ export function BookingFlow({
         return;
       }
     }
+    setSubmitting(true);
     const held = await fetchUnpaidCharge();
     if (held?.blockBooking) {
+      setSubmitting(false);
       setUnpaid(held);
       setConfirmError({
         title: "Payment needed",
@@ -162,7 +179,6 @@ export function BookingFlow({
       });
       return;
     }
-    setSubmitting(true);
     setConfirmError(null);
     const area = await checkServiceArea(address.zip, address.lat, address.lng);
     if (!area.ok || !area.inServiceArea) {
@@ -177,7 +193,9 @@ export function BookingFlow({
     const when = chosenSlot.startsAt;
     let orderId = pendingOrderId;
     if (!orderId) {
+      const { bookingId, settle } = useBooking.getState();
       const booked = await createLaundryOrder({
+        id: bookingId(JSON.stringify([address.id, when, bagCount, quote.promo?.code ?? null])),
         bagCount,
         perBag: quote.tierCents / 100,
         scheduledForISO: when,
@@ -186,6 +204,7 @@ export function BookingFlow({
         preferences: { ...DEFAULT_PREFERENCES },
         promoCode: quote.promo?.code ?? null,
       });
+      settle(booked.unsure === true);
       if (!booked.id) {
         // Used on another pickup since it was applied here. Take it off, so the price on screen is the one they'd pay.
         const used = booked.message === PROMO_USED;
@@ -227,7 +246,7 @@ export function BookingFlow({
       const title = canceled ? "Card wasn't saved" : "Couldn't save your card";
       const body = canceled
         ? "You canceled card setup. This pickup isn't booked."
-        : `${pay.message} This pickup isn't booked.`;
+        : /isn't booked/i.test(pay.message) ? pay.message : `${pay.message} This pickup isn't booked.`;
       setConfirmError({ title, body });
       setSubmitting(false);
       AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
@@ -450,8 +469,11 @@ export function BookingFlow({
         </View>
         <Pressable
           onPress={() => {
-            if (pendingOrderId && step !== "done") void cancelOrder(pendingOrderId);
-            if (step !== "done") setPendingOrderId(null);
+            if (step !== "done") {
+              if (pendingOrderId) void useAbandoned.getState().drop(pendingOrderId);
+              setPendingOrderId(null);
+              useBooking.getState().dropUnsure();
+            }
             onClose();
           }}
           accessibilityRole="button"

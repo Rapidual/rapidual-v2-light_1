@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { applyChargeFailure, laundryChargeIdempotencyKey, nextRetryAt, settleLaundryRetry } from "./billing.ts";
 
 /**
- * Money-path gaps. Remaining skipped cases are still not built.
+ * Money-path rules. Deleting an account is covered by accountDeletion.test.ts and by the
+ * end-to-end run (e2e/deletion-flow.mjs), against the real function.
  * Placeholders are fake test-mode ids. This file does not call Stripe or Apple.
  */
 
@@ -51,46 +52,5 @@ describe("T-PAY-FAIL", () => {
 
   it("T-PAY-FAIL: the customer sees a Payment needed banner", () => {
     expect(applyChargeFailure("requires_payment_method").paymentStatus).toBe("payment_needed");
-  });
-});
-
-describe("delete-account edge function", () => {
-  it.skip("T-DEL-ACTIVE: delete-account refuses while an order is active", async () => {
-    const deleteAccount = async (_input: { orders: { stage: string }[] }): Promise<{ ok: boolean; message?: string }> => {
-      throw new Error("T-DEL-ACTIVE: active orders are not checked");
-    };
-    const result = await deleteAccount({ orders: [{ stage: "picked_up" }] });
-    expect(result.ok).toBe(false);
-    expect(result.message).toMatch(/active order/i);
-  });
-
-  it.skip("T-DEL-ACTIVE: delete-account allows a delivered order", async () => {
-    const deleteAccount = async (_input: { orders: { stage: string }[] }): Promise<{ ok: boolean }> => {
-      throw new Error("T-DEL-ACTIVE: completed orders are not distinguished from active ones");
-    };
-    const result = await deleteAccount({ orders: [{ stage: "delivered" }] });
-    expect(result.ok).toBe(true);
-  });
-
-  it.skip("T-DEL-ACTIVE: delete-account allows a canceled order", async () => {
-    const deleteAccount = async (_input: { orders: { stage: string }[] }): Promise<{ ok: boolean }> => {
-      throw new Error("T-DEL-ACTIVE: canceled orders are not distinguished from active ones");
-    };
-    const result = await deleteAccount({ orders: [] });
-    expect(result.ok).toBe(true);
-  });
-
-  it.skip("T-DEL-CASCADE: revokes the Sign in with Apple token and deletes the Stripe customer", async () => {
-    const appleRevoke = vi.fn(async (_refreshToken: string) => undefined);
-    const stripeDelete = vi.fn(async (_customerId: string) => ({ id: "cus_test_placeholder", deleted: true }));
-    const deleteAccount = async (_deps: {
-      appleRevoke: (refreshToken: string) => Promise<void>;
-      stripeDelete: (customerId: string) => Promise<unknown>;
-    }) => {
-      throw new Error("T-DEL-CASCADE: Apple revoke and Stripe customer delete are not called");
-    };
-    await deleteAccount({ appleRevoke, stripeDelete });
-    expect(appleRevoke).toHaveBeenCalledWith("apple_refresh_test_placeholder");
-    expect(stripeDelete).toHaveBeenCalledWith("cus_test_placeholder");
   });
 });

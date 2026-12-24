@@ -12,6 +12,7 @@ import { toManifest } from "@/staff/lib/project";
 import { NO_ROLES, type Roles } from "@/lib/modes";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/store/session";
+import { saidWhy } from "@/lib/saidWhy";
 
 const NOT_SAVED = "You're offline. Nothing was saved. Try again.";
 
@@ -161,7 +162,7 @@ export const useOps = create<OpsState>((set, get) => ({
   intakeScan: (tag) =>
     save(get, async () => {
       const { data, error } = await supabase.from("bags").select("id, custody").ilike("tag_id", tag.trim()).maybeSingle();
-      if (error) return error.message;
+      if (error) return saidWhy(error);
       if (!data) return "Unknown bag tag";
       if (data.custody !== "picked_up") return `Bag is already ${String(data.custody).replaceAll("_", " ")}`;
       const updated = await supabase.from("bags").update({ custody: "at_washhq" }).eq("id", data.id);
@@ -180,17 +181,17 @@ export const useOps = create<OpsState>((set, get) => ({
 
     if (count > existing.length) {
       const issued = await supabase.rpc("ensure_bag_count", { p_order: orderId, p_count: count });
-      if (issued.error) return stop(issued.error.message);
+      if (issued.error) return stop(saidWhy(issued.error));
     }
     const charged = await submitBagCount(orderId, count);
     // Bags move on only after the server has the count. Otherwise they are washed and never billed.
     if (charged.status === "not_saved") return stop(charged.message);
     const fresh = await supabase.from("bags").select("id, custody").eq("order_id", orderId);
-    let moved = fresh.error?.message ?? null;
+    let moved = fresh.error ? saidWhy(fresh.error) : null;
     for (const bag of fresh.data ?? []) {
       if (bag.custody !== "at_washhq") continue;
       const updated = await supabase.from("bags").update({ custody: "counted" }).eq("id", bag.id);
-      moved = updated.error?.message ?? moved;
+      moved = updated.error ? saidWhy(updated.error) : moved;
     }
     await get().hydrate();
     return { saved: true, message: moved ?? charged.message };
@@ -199,12 +200,12 @@ export const useOps = create<OpsState>((set, get) => ({
   advanceBags: (orderId, to) =>
     save(get, async () => {
       const { data, error } = await supabase.from("bags").select("id, custody").eq("order_id", orderId);
-      if (error) return error.message;
+      if (error) return saidWhy(error);
       const targets = (data ?? []).filter((bag) => NEXT_BAG_CUSTODY[bag.custody as BagCustody] === to);
       if (targets.length === 0) return "No bags are ready for that stage";
       for (const bag of targets) {
         const updated = await supabase.from("bags").update({ custody: to }).eq("id", bag.id);
-        if (updated.error) return updated.error.message;
+        if (updated.error) return saidWhy(updated.error);
       }
       return null;
     }),

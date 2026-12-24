@@ -2,6 +2,7 @@ import type { Address } from "@rapidual/shared";
 import { normalizeZip } from "@rapidual/shared";
 import { supabase } from "./supabase";
 import { currentUserId, isLive, ownerId } from "./live";
+import { saidWhy } from "@/lib/saidWhy";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -121,7 +122,7 @@ export async function persistAddress(addr: Address): Promise<PersistAddressResul
     return {
       ok: false,
       code: error?.code ?? null,
-      message: error?.message ?? "Couldn't save that address.",
+      message: saidWhy(error, "Couldn't save that address. Try again."),
     };
   }
   return { ok: true, id: String(data.id) };

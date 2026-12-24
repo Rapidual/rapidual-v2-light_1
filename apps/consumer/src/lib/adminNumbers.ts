@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { cancelPickup } from "@/lib/payments";
+import { saidWhy } from "@/lib/saidWhy";
 
 type Row = Record<string, unknown>;
 const row = (v: unknown): Row => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Row) : {});
@@ -60,7 +61,7 @@ const save = async (name: string, args: Row): Promise<string | null> => {
   try {
     const { error } = await supabase.rpc(name, args);
     if (!error) return null;
-    return error.code === "P0001" ? `${error.message}.` : "That didn't save. Try again.";
+    return saidWhy(error);
   } catch {
     return "You're offline. That wasn't saved.";
   }

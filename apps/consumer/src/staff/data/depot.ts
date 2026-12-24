@@ -1,6 +1,7 @@
 import { isInsideServiceArea, isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { supabaseConfigured } from "@/staff/data/ops";
 import { supabase } from "@/lib/supabase";
+import { saidWhy } from "@/lib/saidWhy";
 
 export interface WashHqPoint {
   lat: number;
@@ -41,7 +42,7 @@ export function classifyDepot(lat: number, lng: number): "ready" | "outside" | "
 export async function loadWashHq(): Promise<WashHqLoad> {
   if (!supabaseConfigured()) return { status: "unconfigured" };
   const { data, error } = await supabase.from("depots").select("lat, lng, address_line").eq("id", "washhq").maybeSingle();
-  if (error) return { status: "error", message: error.message };
+  if (error) return { status: "error", message: saidWhy(error, "WashHQ's location didn't load.") };
   if (!data) return { status: "missing" };
   const point = readPoint(data);
   if (!point) return { status: "missing" };

@@ -25,6 +25,12 @@ export async function signUpWithEmail(email: string, password: string, fullName:
   return data;
 }
 
+/** The link to confirm a new account, again. */
+export async function resendSignupEmail(email: string) {
+  const { error } = await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: redirectTo } });
+  if (error) throw error;
+}
+
 export async function signInWithEmail(email: string, password: string) {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;

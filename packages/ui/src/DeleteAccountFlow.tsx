@@ -106,8 +106,9 @@ function FooterButton({
       onPress={onPress}
       style={{
         minHeight: 56,
-        height: 56,
         borderRadius: 28,
+        paddingVertical: 8,
+        paddingHorizontal: 16,
         backgroundColor: background,
         alignItems: "center",
         justifyContent: "center",
@@ -133,7 +134,7 @@ export function DeleteAccountFlow({
 }: {
   appearance: Appearance;
   loadActive: () => Promise<ActiveDeletion | null>;
-  submit: () => Promise<{ ok: boolean; code?: string; nothingDeleted?: boolean }>;
+  submit: () => Promise<{ ok: boolean; code?: string; nothingDeleted?: boolean; appleByHand?: boolean }>;
   clearLocal: () => Promise<void>;
   onTrack: (orderId: string) => void;
   onBackToAccount: () => void;
@@ -150,6 +151,8 @@ export function DeleteAccountFlow({
   const [notice, setNotice] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [phrase, setPhrase] = useState("");
+  /** We couldn't take Rapidual off their Apple account for them. */
+  const [appleStep, setAppleStep] = useState(false);
 
   const go = (next: DeletePhase) => {
     setPhase(next);
@@ -183,7 +186,7 @@ export function DeleteAccountFlow({
   const onDelete = async () => {
     if (phrase !== "DELETE") return;
     go("loading");
-    let result: { ok: boolean; code?: string; nothingDeleted?: boolean };
+    let result: { ok: boolean; code?: string; nothingDeleted?: boolean; appleByHand?: boolean };
     try {
       result = await submit();
     } catch {
@@ -191,6 +194,7 @@ export function DeleteAccountFlow({
       return;
     }
     if (result.ok) {
+      setAppleStep(result.appleByHand === true);
       go("success");
       return;
     }
@@ -257,6 +261,14 @@ export function DeleteAccountFlow({
             <Text style={{ color: ink.muted, fontSize: 16, marginTop: 8, textAlign: "center" }}>
               Thanks for trying Rapidual. You can sign up again anytime.
             </Text>
+            {appleStep ? (
+              <View testID="delete-account-apple-step" style={{ alignSelf: "stretch", marginTop: 24, backgroundColor: ink.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.line }}>
+                <Text accessibilityRole="header" style={{ color: ink.text, fontWeight: "700", fontSize: 17 }}>One last step with Apple</Text>
+                <Text style={{ color: ink.muted, marginTop: 6, lineHeight: 22 }}>
+                  Your Apple account still lists Rapidual. To remove it, open Settings, tap your name, then Sign in with Apple. Choose Rapidual, then stop using it.
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
 

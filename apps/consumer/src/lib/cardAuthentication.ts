@@ -1,4 +1,5 @@
 import { VERIFY_COPY, type NextActionResult } from "@/lib/verifyCardMachine";
+import { noAnswer, OFFLINE } from "@/lib/saidWhy";
 
 interface NextActionError {
   code?: string;
@@ -43,6 +44,6 @@ export async function handleCardNextAction(clientSecret: string): Promise<NextAc
     }
     return { ok: false, reason: "failed", message: "The bank didn't finish verifying this card." };
   } catch (e) {
-    return { ok: false, reason: "failed", message: e instanceof Error ? e.message : VERIFY_COPY.failed };
+    return { ok: false, reason: "failed", message: noAnswer(e) ? OFFLINE : VERIFY_COPY.failed };
   }
 }

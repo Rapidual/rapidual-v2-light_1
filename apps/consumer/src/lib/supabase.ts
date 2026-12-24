@@ -5,6 +5,7 @@ import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AUTH_BOOTSTRAP_TIMEOUT_MS, withTimeout } from "@rapidual/utils";
 import { env } from "./env";
+import { steadyFetch } from "./steadyFetch";
 
 /**
  * Native: store the session in the device keychain/keystore via SecureStore.
@@ -31,6 +32,7 @@ const storage =
     : SecureStoreAdapter;
 
 export const supabase = createClient(env.supabaseUrl, env.supabaseAnonKey, {
+  global: { fetch: steadyFetch },
   auth: {
     storage,
     flowType: "pkce", // mobile OAuth (Google) returns a code we exchange for a session

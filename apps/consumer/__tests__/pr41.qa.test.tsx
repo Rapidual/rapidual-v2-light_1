@@ -256,10 +256,10 @@ describe("5 real retry contract through verifyLaundryCard (supabase.functions.in
       expect(await real({ orderId: ORDER })).toMatchObject({ ok: false, reason: "failed" });
     }
   });
-  it("a thrown native error is a failure with the message, and Stripe's Canceled code is a cancel", async () => {
+  it("a thrown native error is a failure in our own words, and Stripe's Canceled code is a cancel", async () => {
     invoke.mockResolvedValue(http(402, { ok: false, code: "authentication_required", clientSecret: SECRET }));
     sheet().handleNextAction = jest.fn(async () => { throw new Error("native boom"); });
-    expect(await real({ orderId: ORDER })).toMatchObject({ ok: false, reason: "failed", message: "native boom" });
+    expect(await real({ orderId: ORDER })).toMatchObject({ ok: false, reason: "failed", message: expect.not.stringMatching(/native boom/) });
     sheet().handleNextAction = jest.fn(async () => ({ error: { code: "Canceled", message: "x" } }));
     expect(await real({ orderId: ORDER })).toMatchObject({ ok: false, reason: "canceled" });
   });
