@@ -1,7 +1,7 @@
 import type { Address } from "@rapidual/shared";
 import { normalizeZip } from "@rapidual/shared";
 import { supabase } from "./supabase";
-import { currentUserId, isLive } from "./live";
+import { currentUserId, isLive, ownerId } from "./live";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -51,10 +51,12 @@ function fromRow(row: {
 
 /** Saved addresses for the signed-in member. Null when the app is offline. */
 export async function fetchAddresses(): Promise<Address[] | null> {
-  if (!(await isLive())) return null;
+  const uid = await ownerId();
+  if (!uid) return null;
   const { data, error } = await supabase
     .from("addresses")
     .select("id, label, line1, line2, city, state, zip, lat, lng, route_id, verified_source, geocoded_lat, geocoded_lng, mapbox_id")
+    .eq("user_id", uid)
     .order("created_at", { ascending: true });
   if (error || !data) return null;
   return data.map((row) => fromRow(row as Parameters<typeof fromRow>[0]));

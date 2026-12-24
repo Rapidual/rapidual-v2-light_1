@@ -4,7 +4,7 @@
  * error state for it. Nothing falls back to sample data.
  */
 import { supabase } from "@/lib/supabase";
-import { isLive, currentUserId } from "@/lib/live";
+import { isLive, currentUserId, ownerId } from "@/lib/live";
 import { bagSubtotalCents, parseLaundryPaymentConfig, unpaidChargeBlocksBooking } from "@rapidual/utils";
 import { listSavedCards } from "@/lib/payments";
 import {
@@ -44,12 +44,13 @@ const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 export async function fetchActivity(): Promise<ActivityItem[] | null> {
-  if (!(await isLive())) return null;
+  const uid = await ownerId();
+  if (!uid) return null;
   const [laundry, retail] = await Promise.all([
     supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at, counted_at, promo_code, ratings(id)")
-      .order("created_at", { ascending: false }).limit(30),
+      .eq("user_id", uid).order("created_at", { ascending: false }).limit(30),
     supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty, product_id, retailer_id)")
-      .order("created_at", { ascending: false }).limit(30),
+      .eq("user_id", uid).order("created_at", { ascending: false }).limit(30),
   ]);
   // One failed half would silently hide orders, so either failure is a failure.
   if (laundry.error || retail.error) return null;
@@ -105,11 +106,13 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
 // ── Live order card (Activity) ─────────────────────────────
 /** Stage, driver, address and WashHQ scan times for one order. Null when not live. */
 export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
-  if (!(await isLive())) return null;
+  const uid = await ownerId();
+  if (!uid) return null;
   const { data, error } = await supabase
     .from("orders")
     .select("id, stage, bag_count, scheduled_for, created_at, driver, addresses(line1, city), bags(id, bag_events(to_status, created_at))")
     .eq("id", id)
+    .eq("user_id", uid)
     .maybeSingle();
   if (error || !data) return null;
   const addr = (Array.isArray(data.addresses) ? data.addresses[0] : data.addresses) as { line1?: string; city?: string } | null;
@@ -223,9 +226,10 @@ export async function removePushToken(token: string): Promise<void> {
 
 // ── History / impact / capacity ─────────────────────────────
 export async function fetchPickupHistory(): Promise<{ weekday: number; bags: number }[] | null> {
-  if (!(await isLive())) return null;
+  const uid = await ownerId();
+  if (!uid) return null;
   const { data, error } = await supabase.from("orders").select("scheduled_for, bag_count")
-    .order("scheduled_for", { ascending: false }).limit(24);
+    .eq("user_id", uid).order("scheduled_for", { ascending: false }).limit(24);
   if (error || !data) return null;
   // A weekend order from before the Monday to Friday week is not a day we can suggest.
   return data
@@ -282,10 +286,12 @@ export async function fetchImpact(): Promise<ImpactSnapshot | null> {
 
 /** Bag count of the last order WashHQ counted. Null when there isn't one. */
 export async function fetchLastBagCount(): Promise<number | null> {
-  if (!(await isLive())) return null;
+  const uid = await ownerId();
+  if (!uid) return null;
   const { data, error } = await supabase
     .from("orders")
     .select("bag_count")
+    .eq("user_id", uid)
     .not("counted_at", "is", null)
     .order("counted_at", { ascending: false })
     .limit(1)
@@ -315,9 +321,10 @@ interface ChargeQuery {
   limit: (count: number) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
 }
 
-function chargeQuery(orderId?: string): PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }> {
+function chargeQuery(uid: string, orderId?: string): PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }> {
   let query = supabase.from("orders")
     .select(CHARGE_COLUMNS)
+    .eq("user_id", uid)
     .in("payment_status", [...UNPAID_CHARGE_STATUSES])
     .eq("paid", false)
     .not("counted_at", "is", null) as unknown as ChargeQuery;
@@ -343,9 +350,10 @@ async function bookingBlocked(): Promise<boolean> {
 
 /** Counted charge that still needs a card update or bank verification. */
 export async function loadUnpaidCharge(orderId?: string): Promise<UnpaidChargeLoad> {
-  if (!(await isLive())) return { status: "empty" };
+  const uid = await ownerId();
+  if (!uid) return { status: "empty" };
   try {
-    const result = await chargeQuery(orderId);
+    const result = await chargeQuery(uid, orderId);
     if (result.error) return { status: "error" };
     const row = firstRow(result.data);
     if (!row) return { status: "empty" };
@@ -377,11 +385,13 @@ export type HeldOrderRead =
   | { status: "unknown" };
 
 export async function readHeldOrder(orderId: string): Promise<HeldOrderRead> {
-  if (!(await isLive())) return { status: "unknown" };
+  const uid = await ownerId();
+  if (!uid) return { status: "unknown" };
   try {
     const { data, error } = await supabase.from("orders")
       .select("id, paid, payment_status, amount_cents, bag_count, scheduled_for, stripe_payment_method_id, counted_at")
       .eq("id", orderId)
+      .eq("user_id", uid)
       .maybeSingle();
     if (error || !data || typeof data !== "object") return { status: "unknown" };
     const row = data as UnpaidChargeRow;

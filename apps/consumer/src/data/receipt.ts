@@ -1,6 +1,6 @@
 import { bagSubtotalCents, bagTierCents } from "@rapidual/utils";
 import { supabase } from "@/lib/supabase";
-import { isLive } from "@/lib/live";
+import { ownerId } from "@/lib/live";
 
 export type ReceiptState = "not_counted" | "paid" | "due" | "processing";
 
@@ -54,12 +54,14 @@ export function receiptFromRow(row: ReceiptRow): Receipt | null {
 }
 
 export async function fetchReceipt(orderId: string): Promise<ReceiptRead> {
-  if (!(await isLive())) return { status: "error" };
+  const uid = await ownerId();
+  if (!uid) return { status: "error" };
   try {
     const { data, error } = await supabase
       .from("orders")
       .select("id, bag_count, amount_cents, tip_cents, paid, payment_status, counted_at, promo_code")
       .eq("id", orderId)
+      .eq("user_id", uid)
       .maybeSingle();
     if (error) return { status: "error" };
     if (!data) return { status: "missing" };
