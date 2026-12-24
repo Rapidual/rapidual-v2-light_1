@@ -48,6 +48,35 @@ export function tipIdempotencyKey(orderId: string, tipCents: number): string {
   return `tip-${orderId}-${tipCents}`;
 }
 
+/** How many canceled payments one tip amount may step past. */
+const TIP_REPLAY_LIMIT = 5;
+
+/**
+ * Creates the tip payment, or returns the open one for the same key.
+ *
+ * Stripe replays the first answer for an idempotency key for at least a day.
+ * A customer who goes $5, $8, then $5 again would get back the $5 payment that
+ * was canceled for the $8 one, and every try would read as a declined card. A
+ * canceled payment can never charge, so stepping to the next key is safe. The
+ * next key comes from the canceled id, so a retry walks the same steps and
+ * lands on the same payment.
+ */
+export async function createUsableTipIntent<T extends { id: string; status: string }>(
+  key: string,
+  io: { create: (idempotencyKey: string) => Promise<T>; retrieve: (id: string) => Promise<T | null> },
+): Promise<T | null> {
+  let next = key;
+  for (let step = 0; step < TIP_REPLAY_LIMIT; step += 1) {
+    const created = await io.create(next);
+    // The replayed body has the status from the first day, so ask again.
+    const current = await io.retrieve(created.id);
+    if (!current) return null;
+    if (current.status !== "canceled") return current;
+    next = `${key}-after-${current.id}`;
+  }
+  return null;
+}
+
 export interface TipIntentView {
   id: string;
   status: string;
