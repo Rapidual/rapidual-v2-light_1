@@ -43,6 +43,15 @@ export const PUSH_EVENTS: Record<PushEvent, { title: string; icon: string; quiet
   "driver.offer": { title: "New trip", icon: "flash", quietHours: "allow" },
 };
 
+/** The only updates a person can turn off. 0061 keeps the same list. Each still goes in the in-app list. */
+export const MUTABLE_EVENTS = ["laundry.picked_up", "laundry.at_washhq", "laundry.out_for_return", "laundry.delivered"] as const satisfies readonly PushEvent[];
+export type MutableEvent = (typeof MUTABLE_EVENTS)[number];
+
+/** Whether this person turned this update off. Anything not on the list above is never muted, whatever is saved. */
+export function isMuted(event: string, muted: unknown): boolean {
+  return (MUTABLE_EVENTS as readonly string[]).includes(event) && Array.isArray(muted) && muted.includes(event);
+}
+
 export interface PushFacts {
   bagCount?: number | null;
   /** Full name. Only the first word is used, and placeholders are dropped. */

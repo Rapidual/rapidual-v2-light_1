@@ -2,29 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
-import { Button, Card, ConfirmSheet, Input, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";
+import { Button, Card, ConfirmSheet, Input, Screen, Text, SwitchRow, useTheme } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
 import { useGoBack } from "@/hooks/useGoBack";
 import { adminCancel, ago, fetchBoard, LATE, setOnDemand, setTester, STATE, type Board, type BoardJob, type Person } from "@/lib/adminNumbers";
 
 const POLL_MS = 10_000;
 type Ask = { kind: "open" } | { kind: "cancel"; job: BoardJob } | null;
-
-function Switch({ on, label, detail, onPress, busy, testID }: { on: boolean; label: string; detail: string; onPress: () => void; busy: boolean; testID: string }) {
-  const { colors } = useTheme();
-  const large = useLargeText();
-  return (
-    <Pressable testID={testID} onPress={onPress} disabled={busy} accessibilityRole="switch" accessibilityState={{ checked: on, busy }} accessibilityLabel={`${label}. ${detail}`} className={`${large ? "" : "flex-row items-center"} py-3 border-t border-line`} style={{ minHeight: 60, gap: large ? 10 : 0 }}>
-      <View className={large ? "" : "flex-1 mr-3"}>
-        <Text variant="headline">{label}</Text>
-        <Text variant="footnote" className="mt-0.5">{detail}</Text>
-      </View>
-      <View style={{ width: 52, height: 32, borderRadius: 16, padding: 3, backgroundColor: on ? colors.primary : colors.surface2, borderWidth: 1, borderColor: on ? colors.primary : colors.ink3, alignItems: on ? "flex-end" : "flex-start" }}>
-        <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: on ? colors.onPrimary : colors.ink3 }} />
-      </View>
-    </Pressable>
-  );
-}
 
 function Testers({ title, empty, as, people, onChange }: { title: string; empty: string; as: "customer" | "driver"; people: Person[]; onChange: () => Promise<void> }) {
   const { colors } = useTheme();
@@ -103,8 +87,8 @@ export default function OnDemand() {
           {error && !ask ? <Text variant="body" className="mb-3 text-danger" accessibilityRole="alert">{error}</Text> : null}
           <Card className="mb-4">
             <Text variant="headline" className="pb-3">{board.online} {board.online === 1 ? "driver" : "drivers"} online for trips</Text>
-            <Switch testID="switch-enabled" on={board.enabled} busy={busy} label="Open to customers" detail={board.enabled ? "Anyone in the launch ZIPs can ask for a pickup" : "Only the test customers below can see it"} onPress={() => (board.enabled ? void run(() => setOnDemand(false, offers)) : setAsk({ kind: "open" }))} />
-            <Switch testID="switch-offers" on={offers} busy={busy} label="Offer trips to test drivers" detail={board.offers === "live" ? "On for every driver" : offers ? "Only the test drivers below get offers" : "Nobody gets an offer"} onPress={() => void run(() => setOnDemand(board.enabled, !offers))} />
+            <SwitchRow className="border-t border-line" testID="switch-enabled" on={board.enabled} busy={busy} label="Open to customers" detail={board.enabled ? "Anyone in the launch ZIPs can ask for a pickup" : "Only the test customers below can see it"} onPress={() => (board.enabled ? void run(() => setOnDemand(false, offers)) : setAsk({ kind: "open" }))} />
+            <SwitchRow className="border-t border-line" testID="switch-offers" on={offers} busy={busy} label="Offer trips to test drivers" detail={board.offers === "live" ? "On for every driver" : offers ? "Only the test drivers below get offers" : "Nobody gets an offer"} onPress={() => void run(() => setOnDemand(board.enabled, !offers))} />
           </Card>
 
           <Text variant="title2" className="mb-3" accessibilityRole="header">{board.jobs.length === 0 ? "Nothing under way" : `${board.jobs.length} under way`}</Text>

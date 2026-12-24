@@ -56,8 +56,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0058 | On-demand: card holds, the charge after the count, and giving holds back. |
 | 0059 | On-demand: the driver's trip in hand, and "no bags at the door". |
 | 0060 | Admin numbers from real data, the on-demand board, and its switches. |
+| 0061 | Which laundry updates each person wants on their phone. `send-push` reads it. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0061.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0062.
 
 ### Apply mode
 

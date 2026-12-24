@@ -1,6 +1,6 @@
 import { adminClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
-import { renderPush } from "../../../packages/shared/src/pushCopy.ts";
+import { isMuted, renderPush } from "../../../packages/shared/src/pushCopy.ts";
 import {
   countDeliveredTickets,
   credentialsMissing,
@@ -139,6 +139,13 @@ async function loadTokens(userId: string): Promise<{ tokens: string[] } | { erro
     if (token) tokens.push(token);
   }
   return { tokens };
+}
+
+/** Whether this person turned this update off. If that can't be read, they get it. */
+async function mutedFor(userId: string, event: string): Promise<boolean> {
+  const { data, error } = await adminClient.from("notification_choices").select("muted").eq("user_id", userId).maybeSingle();
+  if (error) console.error("notification_choices", error.message);
+  return !error && isMuted(event, isRecord(data) ? data.muted : null);
 }
 
 async function ensureDispatch(req: PushRequest): Promise<DispatchRow | { error: string }> {
@@ -312,6 +319,17 @@ Deno.serve(async (req) => {
 
     if (dispatch && (dispatch.delivered_at != null || attemptIsFresh(dispatch))) {
       return json({ ok: true, deduped: true, delivered: 0 });
+    }
+
+    // Turned off on the phone. It still goes in the in-app list, once, and isn't tried again.
+    if (event && dispatch && (await mutedFor(parsed.userId, event))) {
+      if (dispatch.inbox_at == null) {
+        const written = await insertInbox(parsed);
+        if ("error" in written) return json({ ok: false, message: written.error }, 500);
+      }
+      await adminClient.from("push_dispatches").update({ delivered_at: new Date().toISOString(), not_before: null })
+        .eq("dedupe_key", dispatch.dedupe_key);
+      return json({ ok: true, delivered: 0, inbox: true, note: "Turned off by the person" });
     }
 
     const settled = await settleQuietHours({
