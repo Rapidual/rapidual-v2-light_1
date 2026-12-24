@@ -36,8 +36,8 @@ Names only. Values come from the runbook, sections 2 and "On-demand pickup".
 None of them is needed to ship 1.1 with the switches off.
 
 ```bash
-# Changed since 1.0. Deploy these now.
-supabase functions deploy send-backend-alert send-push stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-record-bag-count stripe-retry-laundry stripe-setup-laundry stripe-webhook
+# Changed since 1.0, some only in how they find their files (#143). Deploy these now.
+supabase functions deploy compute-route-distances email-problem-report quote-laundry send-backend-alert send-push stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-record-bag-count stripe-retry-laundry stripe-setup-laundry stripe-sweep-abandoned-carts stripe-webhook
 supabase functions deploy delete-account     # only with the three APPLE_ secrets set
 
 # New. Each does nothing until its switch is on.
