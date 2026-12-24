@@ -21,4 +21,5 @@ check stripe-record-bag-count
 check stripe-retry-laundry
 check stripe-sweep-abandoned-carts
 check send-backend-alert
+check checkr-webhook
 exit "$fail"

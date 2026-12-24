@@ -2,14 +2,16 @@ import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { pacificDate } from "@rapidual/shared";
 import { Button, Card, EmptyState, Input, ListGroup, ListRow, Screen, Text, useTheme } from "@rapidual/ui";
+import { DriverDocuments } from "@/components/driver/DriverDocuments";
 import { LoadState } from "@/components/LoadState";
 import { SupportCall } from "@/components/SupportCall";
 import { useDriverApplication } from "@/hooks/useDriverApplication";
 import { useGoBack } from "@/hooks/useGoBack";
 import {
-  addDocument, DOCUMENTS, parseDay, phoneDigits, saveApplication, showDay, showPhone, submitApplication, typeDay, VEHICLES,
+  addDocument, checkLink, DOCUMENTS, parseDay, phoneDigits, saveApplication, showDay, showPhone, submitApplication, typeDay, VEHICLES,
   type DocumentKind, type DriverApplication, type VehicleType,
 } from "@/lib/driverApplication";
 import { pickCustodyPhoto } from "@/lib/photos";
@@ -20,7 +22,7 @@ type Step = "you" | "vehicle" | "photos";
 const STEPS: readonly { id: Step; title: string; why: string }[] = [
   { id: "you", title: "About you", why: "Use the name on your driver's license." },
   { id: "vehicle", title: "Your vehicle", why: "The one you'll drive for Rapidual." },
-  { id: "photos", title: "Photos", why: "Only you and Rapidual's team can see these." },
+  { id: "photos", title: "Photos", why: "Only Rapidual's team can see these." },
 ];
 
 /** Apply to drive. Every answer saves as they go, so they can stop and come back. */
@@ -43,7 +45,7 @@ export default function BecomeADriver() {
         {status !== "ready" ? (
           <LoadState status={status} what="your application" testID="apply" onRetry={retry} />
         ) : application && !canEdit ? (
-          <Outcome application={application} />
+          <Outcome application={application} onRefresh={load} />
         ) : !application && !open ? (
           <EmptyState
             testID="apply-closed"
@@ -69,7 +71,7 @@ function Intro({ onStart }: { onStart: () => void }) {
     <View testID="apply-intro">
       <Text variant="body" className="mb-4">Pick up laundry and drop it off on one local route. Here's how it works.</Text>
       <ListGroup>
-        {([["create-outline", "Apply", "About 5 minutes. Have your license, insurance, and registration with you."], ["shield-checkmark-outline", "We review it", "That includes a background check."], ["car-outline", "Start driving", "Drive shows up in Account once you're approved."]] as const).map(([icon, title, detail]) => (
+        {([["create-outline", "Apply", "About 5 minutes. Have your license, insurance, and registration with you."], ["shield-checkmark-outline", "We review it", "Checkr runs a background and driving record check."], ["car-outline", "Start driving", "Drive shows up in Account once you're approved."]] as const).map(([icon, title, detail]) => (
           <ListRow key={title} title={title} detail={detail} icon={<Ionicons name={icon} size={22} color={colors.primary} />} />
         ))}
       </ListGroup>
@@ -78,7 +80,7 @@ function Intro({ onStart }: { onStart: () => void }) {
   );
 }
 
-function Outcome({ application }: { application: DriverApplication }) {
+function Outcome({ application, onRefresh }: { application: DriverApplication; onRefresh: () => Promise<DriverApplication | null> }) {
   const router = useRouter();
   const { colors } = useTheme();
   const refresh = useRoles((s) => s.refresh);
@@ -87,6 +89,7 @@ function Outcome({ application }: { application: DriverApplication }) {
   useEffect(() => { if (approved) void refresh(application.userId); }, [application.userId, approved, refresh]);
   if (approved) {
     return (
+      <>
       <EmptyState
         testID="apply-approved"
         icon={<Ionicons name="checkmark-circle" size={48} color={colors.primary} />}
@@ -94,6 +97,8 @@ function Outcome({ application }: { application: DriverApplication }) {
         body="Go online when you're ready. Dispatch sends your stops there."
         action={{ label: "Open Drive", onPress: () => router.replace("/(drive)/manifest"), testID: "apply-open-drive" }}
       />
+      <DriverDocuments application={application} />
+      </>
     );
   }
   if (application.status === "declined") {
@@ -106,14 +111,60 @@ function Outcome({ application }: { application: DriverApplication }) {
       />
     );
   }
+  if (application.backgroundCheck === "invited") return <StartCheck onRefresh={onRefresh} />;
+  if (application.backgroundCheck === "suspended") {
+    return (
+      <EmptyState
+        testID="apply-check-suspended"
+        icon={<Ionicons name="mail-outline" size={40} color={colors.primary} />}
+        title="Checkr needs something from you"
+        body="Look for an email from Checkr and follow its steps. Your check moves again after that."
+        action={{ label: "Done", onPress: () => router.replace("/(tabs)/profile") }}
+      />
+    );
+  }
+  const checking = application.backgroundCheck !== "not_started";
   return (
     <EmptyState
       testID="apply-submitted"
       icon={<Ionicons name="hourglass-outline" size={40} color={colors.primary} />}
-      title="We have your application"
-      body="We'll send you a notification when it's reviewed. There's nothing else to do."
+      title={checking ? "Your background check is under way" : "We have your application"}
+      body={checking ? "Most take a few days. We'll send you a notification. There's nothing else to do." : "We'll look it over, then send you a link for your background check."}
       action={{ label: "Done", onPress: () => router.replace("/(tabs)/profile") }}
     />
+  );
+}
+
+/** Their form is on Checkr's own page. Rapidual never sees what they type there. */
+function StartCheck({ onRefresh }: { onRefresh: () => Promise<DriverApplication | null> }) {
+  const { colors } = useTheme();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const open = async () => {
+    setBusy(true);
+    setError(null);
+    const answer = await checkLink();
+    if (answer.ok && answer.url) {
+      try {
+        await WebBrowser.openBrowserAsync(answer.url);
+      } catch {
+        setError("Checkr's page didn't open. Use the link in Checkr's email.");
+      }
+    } else {
+      setError(answer.ok ? "Open the email Checkr sent you to continue." : answer.message);
+    }
+    await onRefresh();
+    setBusy(false);
+  };
+  return (
+    <Card testID="apply-check">
+      <Ionicons name="shield-checkmark-outline" size={36} color={colors.primary} />
+      <Text variant="title2" accessibilityRole="header" className="mt-3">One more step</Text>
+      <Text variant="body" className="mt-1">Checkr runs your background and driving record check. It takes about 5 minutes, and you'll need your license and Social Security number.</Text>
+      <Text variant="subhead" className="mt-3">You enter those on Checkr's page. Rapidual only gets the result.</Text>
+      {error ? <Text variant="body" className="text-danger mt-3" accessibilityRole="alert" testID="apply-check-error">{error}</Text> : null}
+      <Button title="Continue to Checkr" className="mt-5" loading={busy} onPress={() => void open()} testID="apply-check-open" />
+    </Card>
   );
 }
 

@@ -51,13 +51,14 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={rest.accessibilityLabel ?? title}
       accessibilityState={{ disabled: off, busy: loading }}
-      className={`flex-row items-center justify-center rounded-full px-5 py-2 ${
+      className={`flex-row items-center justify-center px-5 py-2 ${
         variant === "secondary" ? "border border-line" : ""
       } ${variant === "ghost" ? "bg-transparent" : ""} ${className}`}
       disabled={off}
       {...rest}
       style={[
-        { minHeight, backgroundColor: variant === "ghost" ? "transparent" : asleep ? colors.surface2 : pressed && !off ? pressedFill : fill },
+        // Half the tallest one-line button. A label that wraps at large text sizes keeps corners, not a circle.
+        { minHeight, borderRadius: 32, backgroundColor: variant === "ghost" ? "transparent" : asleep ? colors.surface2 : pressed && !off ? pressedFill : fill },
         typeof rest.style === "function" ? rest.style({ pressed }) : rest.style,
       ]}
       onPressIn={(event) => {

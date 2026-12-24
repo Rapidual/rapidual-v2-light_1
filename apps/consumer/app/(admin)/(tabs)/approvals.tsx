@@ -1,30 +1,40 @@
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { pacificDate, whenLabel, yearDayLabel } from "@rapidual/shared";
-import { Badge, Button, Card, ConfirmSheet, EmptyState, Input, Text, useScrollEnd, useTheme } from "@rapidual/ui";
-import { documentUrl, DOCUMENTS, fetchApplications, reviewApplication, showPhone, VEHICLES, type Decision, type DriverApplication } from "@/lib/driverApplication";
+import { Badge, Button, Card, ConfirmSheet, EmptyState, Input, Text, useLargeText, useScrollEnd, useTheme } from "@rapidual/ui";
+import { DriverPhotos } from "@/components/driver/DriverPhotos";
+import { RenewalReview } from "@/components/driver/RenewalReview";
+import {
+  DOCUMENTS, fetchApplications, fetchChecksMode, fetchRenewals, refreshCheck, reviewApplication, showPhone, startCheck, VEHICLES,
+  type ChecksMode, type Decision, type DriverApplication, type Renewal,
+} from "@/lib/driverApplication";
+import { approvalBlock, checkCopy } from "@/lib/driverCheck";
 
 const STATUS: Record<DriverApplication["status"], string> = { draft: "Draft", submitted: "Waiting", needs_changes: "Sent back", approved: "Approved", declined: "Declined" };
 
-/** Admin: people who applied to drive. */
+interface Board { status: "loading" | "ready" | "error"; list: DriverApplication[]; renewals: Renewal[]; mode: ChecksMode | null }
+const LOADING: Board = { status: "loading", list: [], renewals: [], mode: null };
+
+/** Admin: people who applied to drive, and drivers with a new license or insurance. */
 export default function Approvals() {
   const scrollEnd = useScrollEnd();
+  const stacked = useLargeText();
   const { colors } = useTheme();
   const [waiting, setWaiting] = useState(true);
-  const [state, setState] = useState<{ status: "loading" | "ready" | "error"; list: DriverApplication[] }>({ status: "loading", list: [] });
+  const [state, setState] = useState<Board>(LOADING);
   const [refreshing, setRefreshing] = useState(false);
   const request = useRef(0);
 
   const load = useCallback(async () => {
     const mine = ++request.current;
-    const list = await fetchApplications(waiting);
-    if (mine === request.current) setState(list ? { status: "ready", list } : { status: "error", list: [] });
+    const [list, renewals, mode] = await Promise.all([fetchApplications(waiting), waiting ? fetchRenewals("waiting") : [], fetchChecksMode()]);
+    if (mine === request.current) setState(list && renewals ? { status: "ready", list, renewals, mode } : { ...LOADING, status: "error" });
   }, [waiting]);
   useFocusEffect(useCallback(() => {
-    setState({ status: "loading", list: [] });
+    setState(LOADING);
     void load();
     return () => { request.current += 1; };
   }, [load]));
@@ -38,10 +48,10 @@ export default function Approvals() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
       >
-        <Text variant="title" accessibilityRole="header" className="pt-3 mb-4">Driver applications</Text>
-        <View className="flex-row rounded-2xl bg-surface-2 p-1 mb-5" accessibilityRole="tablist">
+        <Text variant="title" accessibilityRole="header" className="pt-3 mb-4">Drivers</Text>
+        <View className={`${stacked ? "" : "flex-row "}rounded-2xl bg-surface-2 p-1 mb-5`} accessibilityRole="tablist">
           {[true, false].map((value) => (
-            <Pressable key={String(value)} onPress={() => setWaiting(value)} accessibilityRole="tab" accessibilityState={{ selected: waiting === value }} testID={value ? "approvals-waiting" : "approvals-decided"} style={{ minHeight: 44 }} className={`flex-1 items-center justify-center rounded-xl ${waiting === value ? "bg-primary" : ""}`}>
+            <Pressable key={String(value)} onPress={() => setWaiting(value)} accessibilityRole="tab" accessibilityState={{ selected: waiting === value }} testID={value ? "approvals-waiting" : "approvals-decided"} style={{ minHeight: 44 }} className={`${stacked ? "" : "flex-1 "}items-center justify-center rounded-xl ${waiting === value ? "bg-primary" : ""}`}>
               <Text variant="subhead" style={{ color: waiting === value ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>{value ? "To review" : "Decided"}</Text>
             </Pressable>
           ))}
@@ -50,9 +60,15 @@ export default function Approvals() {
           <View className="items-center py-16" accessibilityLabel="Loading applications" testID="approvals-loading"><ActivityIndicator color={colors.primary} /></View>
         ) : state.status === "error" ? (
           <EmptyState testID="approvals-error" tone="problem" title="Applications didn't load" body="Check your connection and try again." action={{ label: "Try again", onPress: () => void refresh(), loading: refreshing }} />
-        ) : state.list.length === 0 ? (
-          <EmptyState testID="approvals-empty" icon={<Ionicons name="people-outline" size={36} color={colors.ink3} />} title={waiting ? "Nobody is waiting" : "Nothing decided yet"} body={waiting ? "New applications show here." : undefined} action={{ label: "Check again", onPress: () => void refresh(), loading: refreshing }} />
-        ) : state.list.map((a) => <Application key={a.userId} application={a} onDone={load} />)}
+        ) : state.list.length + state.renewals.length === 0 ? (
+          <EmptyState testID="approvals-empty" icon={<Ionicons name="people-outline" size={36} color={colors.ink3} />} title={waiting ? "Nobody is waiting" : "Nothing decided yet"} body={waiting ? "New applications, licenses, and insurance show here." : undefined} action={{ label: "Check again", onPress: () => void refresh(), loading: refreshing }} />
+        ) : (
+          <>
+            {state.mode === "test" ? <Text variant="footnote" className="mb-4" testID="checks-test">Background checks are in test mode. Results aren't real.</Text> : null}
+            {state.renewals.map((r) => <RenewalReview key={`${r.userId}-${r.kind}-${r.sentAt}`} renewal={r} onDone={load} />)}
+            {state.list.map((a) => <Application key={a.userId} application={a} mode={state.mode} onDone={load} />)}
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -67,9 +83,8 @@ function Fact({ label, value, bad = false }: { label: string; value: string; bad
   );
 }
 
-function Application({ application: a, onDone }: { application: DriverApplication; onDone: () => Promise<void> }) {
+function Application({ application: a, mode, onDone }: { application: DriverApplication; mode: ChecksMode | null; onDone: () => Promise<void> }) {
   const { colors } = useTheme();
-  const [checked, setChecked] = useState(a.backgroundCheck === "clear");
   const [asking, setAsking] = useState<Decision | null>(null);
   const [writing, setWriting] = useState<Exclude<Decision, "approved"> | null>(null);
   const [note, setNote] = useState("");
@@ -77,13 +92,13 @@ function Application({ application: a, onDone }: { application: DriverApplicatio
   const [error, setError] = useState<string | null>(null);
   const today = pacificDate();
   const expired = (day: string | null) => day === null || day <= today;
-  const blocked = expired(a.licenseExpires) || expired(a.insuranceExpires) || DOCUMENTS.some((d) => !a.documents[d.kind]);
+  const blocked = approvalBlock(a, mode, today);
 
   const decide = async () => {
     if (!asking) return;
     setBusy(true);
     setError(null);
-    const problem = await reviewApplication(a.userId, asking, note.trim(), checked);
+    const problem = await reviewApplication(a.userId, asking, note.trim());
     setBusy(false);
     if (problem) {
       setError(problem);
@@ -110,27 +125,12 @@ function Application({ application: a, onDone }: { application: DriverApplicatio
       <Fact label="License expires" value={`${yearDayLabel(a.licenseExpires ?? "")}${expired(a.licenseExpires) ? " (expired)" : ""}`} bad={expired(a.licenseExpires)} />
       <Fact label="Insurance expires" value={`${yearDayLabel(a.insuranceExpires ?? "")}${expired(a.insuranceExpires) ? " (expired)" : ""}`} bad={expired(a.insuranceExpires)} />
 
-      <Text variant="footnote" className="mt-4 mb-1">Photos</Text>
-      {DOCUMENTS.map((d) => <Photo key={d.kind} title={d.title} path={a.documents[d.kind] ?? null} />)}
+      <Text variant="footnote" className="mt-4 mb-2">Photos</Text>
+      <DriverPhotos photos={DOCUMENTS.map((d) => ({ title: d.adminTitle, path: a.documents[d.kind] ?? null }))} />
+      <Check application={a} mode={mode} onChanged={onDone} />
 
       {a.status === "submitted" ? (
         <>
-          <Pressable
-            onPress={() => setChecked(!checked)}
-            disabled={a.backgroundCheck === "clear"}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked, disabled: a.backgroundCheck === "clear" }}
-            accessibilityLabel="The background check came back clear"
-            testID="background-checked"
-            style={{ minHeight: 56 }}
-            className="flex-row items-center mt-4 rounded-2xl bg-surface-2 px-4 py-3"
-          >
-            <Ionicons name={checked ? "checkbox" : "square-outline"} size={24} color={checked ? colors.primary : colors.ink2} />
-            <View className="flex-1 ml-3">
-              <Text variant="headline">The background check came back clear</Text>
-              <Text variant="footnote" className="mt-0.5">The app doesn't run one yet. Check this only after you've done one yourself.</Text>
-            </View>
-          </Pressable>
           {writing ? (
             <View className="mt-4">
               <Input label={writing === "declined" ? "Why? They'll see this." : "What should they fix? They'll see this."} value={note} onChangeText={setNote} multiline maxLength={500} testID="review-note" />
@@ -139,9 +139,9 @@ function Application({ application: a, onDone }: { application: DriverApplicatio
             </View>
           ) : (
             <View className="mt-4">
-              <Button title={blocked ? "Something is missing or expired" : checked ? "Approve" : "Approve after the background check"} disabled={blocked || !checked} onPress={() => { setError(null); setAsking("approved"); }} testID="review-approve" />
+              <Button title={blocked ?? "Approve"} disabled={blocked !== null} onPress={() => { setError(null); setAsking("approved"); }} testID="review-approve" />
               <Button title="Ask for a change" variant="secondary" className="mt-2" onPress={() => setWriting("needs_changes")} testID="review-change" />
-              <Button title="Decline" variant="ghost" size="md" className="mt-1" onPress={() => setWriting("declined")} testID="review-decline" />
+              {a.backgroundCheck === "review" ? null : <Button title="Decline" variant="ghost" size="md" className="mt-1" onPress={() => setWriting("declined")} testID="review-decline" />}
             </View>
           )}
         </>
@@ -164,27 +164,34 @@ function Application({ application: a, onDone }: { application: DriverApplicatio
   );
 }
 
-/** Opened one at a time. The link works for five minutes. */
-function Photo({ title, path }: { title: string; path: string | null }) {
+/** Where the background check stands, and the one thing to do about it. */
+function Check({ application: a, mode, onChanged }: { application: DriverApplication; mode: ChecksMode | null; onChanged: () => Promise<void> }) {
   const { colors } = useTheme();
-  const [state, setState] = useState<"idle" | "loading" | "failed" | { url: string }>("idle");
-  if (!path) return <Text variant="body" className="py-2 text-danger">{title}: missing</Text>;
-  const toggle = async () => {
-    if (typeof state === "object") {
-      setState("idle");
-      return;
-    }
-    setState("loading");
-    const url = await documentUrl(path);
-    setState(url ? { url } : "failed");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const copy = checkCopy(a.backgroundCheck, mode);
+  const action = a.status === "submitted" ? copy.action : null;
+  const expired = a.licenseExpires === null || a.insuranceExpires === null || a.licenseExpires <= pacificDate() || a.insuranceExpires <= pacificDate();
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    const answer = await (action === "start" ? startCheck : refreshCheck)(a.userId);
+    setBusy(false);
+    if (answer.ok) await onChanged();
+    else setError(answer.message);
   };
   return (
-    <View>
-      <Pressable onPress={() => void toggle()} accessibilityRole="button" accessibilityLabel={`${typeof state === "object" ? "Hide" : "See"} ${title}`} style={{ minHeight: 44 }} className="flex-row items-center">
-        <Ionicons name={typeof state === "object" ? "chevron-down" : "image-outline"} size={18} color={colors.primary} />
-        <Text variant="body" className="ml-2 flex-1 text-primary">{state === "loading" ? "Loading…" : state === "failed" ? `${title} didn't load. Try again` : title}</Text>
-      </Pressable>
-      {typeof state === "object" ? <Image source={{ uri: state.url }} resizeMode="contain" accessibilityLabel={title} onError={() => setState("failed")} className="w-full rounded-xl bg-surface-2 mb-2" style={{ height: 260 }} /> : null}
+    <View className="mt-4 rounded-2xl bg-surface-2 p-4" testID="background-check">
+      <View className="flex-row" accessible accessibilityLabel={`Background check: ${copy.title}. ${copy.body}`}>
+        <Ionicons name={copy.tone === "good" ? "shield-checkmark" : copy.tone === "stop" ? "alert-circle" : "shield-outline"} size={24} color={copy.tone === "good" ? colors.primary : copy.tone === "stop" ? colors.danger : colors.ink2} />
+        <View className="flex-1 ml-3">
+          <Text variant="footnote">{a.testCheck ? "Background check (test)" : "Background check"}</Text>
+          <Text variant="headline">{copy.title}</Text>
+          <Text variant="subhead" className="mt-0.5">{copy.body}</Text>
+        </View>
+      </View>
+      {error ? <Text variant="body" className="text-danger mt-3" accessibilityRole="alert" testID="check-error">{error}</Text> : null}
+      {action ? <Button title={action === "start" ? "Start the check" : "Check again"} variant={action === "start" ? "primary" : "secondary"} size="md" className="mt-4" loading={busy} disabled={action === "start" && expired} onPress={() => void run()} testID={`check-${action}`} /> : null}
     </View>
   );
 }

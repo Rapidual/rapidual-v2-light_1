@@ -2,6 +2,8 @@
 
 begin;
 select no_plan();
+-- 0051 replaces the hand-made background check. This file tests 0050 as it was.
+\ir 0051_rollback_body.sqlinc
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,

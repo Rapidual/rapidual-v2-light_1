@@ -164,7 +164,7 @@ sequenceDiagram
 
 ## 5. Data model and migrations
 
-The next free number is `0050`, on top of release 1.0 (#109).
+The next free number is `0052`, on top of driver checks. The numbers below were written before `0050` and `0051` were used for drivers, so add two to each.
 
 | Migration | Adds | Why |
 | --- | --- | --- |

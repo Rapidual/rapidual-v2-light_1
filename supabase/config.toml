@@ -102,3 +102,11 @@ verify_jwt = false
 # The database signs its body. The function checks the signature.
 [functions.email-problem-report]
 verify_jwt = false
+
+# Checkr signs its events. The function checks the signature.
+[functions.checkr-webhook]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.driver-check]
+import_map = "./functions/deno.json"
