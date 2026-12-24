@@ -182,6 +182,16 @@ update public.bags set custody = 'counted' where order_id = (select id from mord
 update public.bags set custody = 'washing' where order_id = (select id from mord);
 update public.bags set custody = 'ready' where order_id = (select id from mord);
 select is((select state::text from public.jobs where id = (select id from m)), 'ready', 'clean');
+savepoint night;
+update public.jobs set return_mode = 'on_demand', return_search_at = null where id = (select id from m);
+update public.on_demand_areas set opens = ((now() at time zone 'America/Los_Angeles')::time + interval '2 hours')::time, closes = ((now() at time zone 'America/Los_Angeles')::time + interval '3 hours')::time where zip = '92660';
+select public.t_server();
+select public.dispatch_tick();
+select is((select return_search_at from public.jobs where id = (select id from m)), null, 'a trip home waits when we''re closed');
+update public.on_demand_areas set opens = '00:00', closes = '24:00' where zip = '92660';
+select public.dispatch_tick();
+select isnt((select return_search_at from public.jobs where id = (select id from m)), null, 'and starts when we open');
+rollback to savepoint night;
 select public.t_online(5, (select lat from public.depots where id = 'washhq'), (select lng from public.depots where id = 'washhq'));
 select public.dispatch_tick();
 select is((select leg || ' ' || right(driver_id::text, 1) from public.job_offers where job_id = (select id from m) and state = 'open'), 'return 5', 'the driver at WashHQ is offered the ride home');

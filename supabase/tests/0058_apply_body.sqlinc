@@ -7,7 +7,7 @@
 -- One rule decides every charge: due = total - what has already been taken. So a
 -- retry, a second WashHQ count, or a crash halfway through can't charge twice.
 
-create table public.job_charges (
+create table if not exists public.job_charges (
   id uuid primary key default gen_random_uuid(),
   job_id uuid not null references public.jobs (id) on delete restrict,
   kind text not null check (kind in ('hold', 'difference')),
@@ -27,10 +27,10 @@ create table public.job_charges (
   check (kind = 'hold' or status not in ('held', 'released')),
   check (kind = 'difference' or status <> 'failed')
 );
-create unique index job_charges_one_hold on public.job_charges (job_id) where kind = 'hold';
-create unique index job_charges_one_open_difference on public.job_charges (job_id) where kind = 'difference' and status = 'new';
-create index job_charges_job on public.job_charges (job_id, created_at);
-create index job_charges_open_holds on public.job_charges (capture_before) where kind = 'hold' and status in ('new', 'held');
+create unique index if not exists job_charges_one_hold on public.job_charges (job_id) where kind = 'hold';
+create unique index if not exists job_charges_one_open_difference on public.job_charges (job_id) where kind = 'difference' and status = 'new';
+create index if not exists job_charges_job on public.job_charges (job_id, created_at);
+create index if not exists job_charges_open_holds on public.job_charges (capture_before) where kind = 'hold' and status in ('new', 'held');
 alter table public.job_charges enable row level security;
 revoke all on table public.job_charges from public, anon, authenticated;
 grant all on table public.job_charges to service_role;
@@ -162,6 +162,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists jobs_card_to_order on public.jobs;
 create trigger jobs_card_to_order after update of order_id on public.jobs for each row
   when (new.mode = 'on_demand' and new.order_id is not null and old.order_id is distinct from new.order_id) execute function private.job_card_to_order();
 
@@ -344,6 +345,7 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists payments_refuse_on_demand on public.payments;
 create trigger payments_refuse_on_demand before insert on public.payments for each row execute function private.refuse_job_payment();
 
 -- ── Giving holds back ──────────────────────────────────────

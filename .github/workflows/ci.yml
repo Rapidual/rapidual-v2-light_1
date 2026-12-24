@@ -597,6 +597,9 @@ jobs:
             exit 1
           fi
           node -e 'const r=require("/tmp/pr31wt/mutant.json"); const e1=r.find(x=>x.id==="E1"); if(!e1||e1.ok){ console.error("a wrong lease was not caught", r); process.exit(1); } console.log("wrong-lease mutant failed E1:", e1.detail);'
+      # Last, because it resets the database.
+      - name: New migrations run twice, roll back, and apply again
+        run: bash scripts/migrations-twice.sh
 
   # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
   e2e:

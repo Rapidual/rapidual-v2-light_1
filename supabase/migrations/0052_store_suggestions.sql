@@ -4,7 +4,7 @@
 -- ask. The app never shows a suggestion to another customer, and a suggested
 -- store never appears for sale because someone asked for it.
 
-create table public.store_leads (
+create table if not exists public.store_leads (
   -- The name with case, accents, and punctuation removed, so "Joe's" and "joes" are one store.
   key text primary key check (length(key) between 2 and 80),
   name text not null check (length(name) between 2 and 80),
@@ -13,7 +13,7 @@ create table public.store_leads (
   status_at timestamptz,
   created_at timestamptz not null default now()
 );
-create table public.store_suggestions (
+create table if not exists public.store_suggestions (
   id bigint generated always as identity primary key,
   key text not null references public.store_leads (key) on delete cascade,
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -22,7 +22,7 @@ create table public.store_suggestions (
   created_at timestamptz not null default now(),
   unique (key, user_id)
 );
-create index store_suggestions_user on public.store_suggestions (user_id, created_at desc);
+create index if not exists store_suggestions_user on public.store_suggestions (user_id, created_at desc);
 comment on table public.store_suggestions is 'Written only by suggest_store(). Deleted with the account.';
 
 alter table public.store_leads enable row level security;

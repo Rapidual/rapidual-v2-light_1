@@ -19,9 +19,9 @@ insert into public.app_settings (key, value) values ('shop', jsonb_build_object(
   'delivery_cents', 599, 'minimum_cents', 2500, 'confirm_minutes', 30, 'max_miles', 5, 'max_stores', 4,
   -- ZIP to rate, in hundredths of a percent. Empty on purpose.
   'tax_bps', '{}'::jsonb
-));
+)) on conflict (key) do nothing;
 
-create table public.shop_orders (
+create table if not exists public.shop_orders (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users (id) on delete set null,
   client_request_id uuid not null,
@@ -44,10 +44,10 @@ create table public.shop_orders (
   unique (user_id, client_request_id),
   check (coalesce(final_items_cents, 0) <= items_cents and coalesce(final_tax_cents, 0) <= tax_cents)
 );
-create index shop_orders_user on public.shop_orders (user_id, created_at desc);
-create index shop_orders_waiting on public.shop_orders (confirm_by) where state = 'placed';
+create index if not exists shop_orders_user on public.shop_orders (user_id, created_at desc);
+create index if not exists shop_orders_waiting on public.shop_orders (confirm_by) where state = 'placed';
 
-create table public.shop_order_stores (
+create table if not exists public.shop_order_stores (
   order_id uuid not null references public.shop_orders (id) on delete cascade,
   store_id uuid not null references public.stores (id) on delete restrict,
   store_name text not null,
@@ -56,9 +56,9 @@ create table public.shop_order_stores (
   answered_by uuid references auth.users (id) on delete set null,
   primary key (order_id, store_id)
 );
-create index shop_order_stores_store on public.shop_order_stores (store_id, state);
+create index if not exists shop_order_stores_store on public.shop_order_stores (store_id, state);
 
-create table public.shop_order_items (
+create table if not exists public.shop_order_items (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null,
   store_id uuid not null,
@@ -73,11 +73,11 @@ create table public.shop_order_items (
   foreign key (order_id, store_id) references public.shop_order_stores (order_id, store_id) on delete cascade,
   check (refunded_qty between 0 and coalesce(confirmed_qty, 0))
 );
-create index shop_order_items_order on public.shop_order_items (order_id, store_id);
-create index shop_order_items_product on public.shop_order_items (product_id);
+create index if not exists shop_order_items_order on public.shop_order_items (order_id, store_id);
+create index if not exists shop_order_items_product on public.shop_order_items (product_id);
 
 /* One hold for each order, and what became of it. Stripe ids stay out of the shopper's reach. */
-create table private.shop_payments (
+create table if not exists private.shop_payments (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null unique references public.shop_orders (id) on delete restrict,
   status text not null default 'new' check (status in ('new', 'held', 'captured', 'released')),
@@ -89,8 +89,8 @@ create table private.shop_payments (
   updated_at timestamptz not null default now(),
   check ((status = 'captured') = (captured_cents > 0))
 );
-create index shop_payments_open on private.shop_payments (updated_at) where status in ('new', 'held');
-create table private.shop_refunds (
+create index if not exists shop_payments_open on private.shop_payments (updated_at) where status in ('new', 'held');
+create table if not exists private.shop_refunds (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.shop_orders (id) on delete restrict,
   cents integer not null check (cents > 0),
@@ -103,8 +103,8 @@ create table private.shop_refunds (
   leased_until timestamptz,
   created_at timestamptz not null default now()
 );
-create index shop_refunds_order on private.shop_refunds (order_id);
-create index shop_refunds_open on private.shop_refunds (created_at) where status = 'new';
+create index if not exists shop_refunds_order on private.shop_refunds (order_id);
+create index if not exists shop_refunds_open on private.shop_refunds (created_at) where status = 'new';
 
 alter table public.shop_orders enable row level security;
 alter table public.shop_order_stores enable row level security;
@@ -113,9 +113,12 @@ alter table private.shop_payments enable row level security;
 alter table private.shop_refunds enable row level security;
 revoke all on table public.shop_orders, public.shop_order_stores, public.shop_order_items, private.shop_payments, private.shop_refunds from public, anon, authenticated;
 grant select on table public.shop_orders, public.shop_order_stores, public.shop_order_items to authenticated, service_role;
+drop policy if exists "own order or admin" on public.shop_orders;
 create policy "own order or admin" on public.shop_orders for select to authenticated using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "own order stores or admin" on public.shop_order_stores;
 create policy "own order stores or admin" on public.shop_order_stores for select to authenticated
   using (public.is_admin() or exists (select 1 from public.shop_orders o where o.id = order_id and o.user_id = auth.uid()));
+drop policy if exists "own order items or admin" on public.shop_order_items;
 create policy "own order items or admin" on public.shop_order_items for select to authenticated
   using (public.is_admin() or exists (select 1 from public.shop_orders o where o.id = order_id and o.user_id = auth.uid()));
 comment on table public.shop_orders is 'Written only by server functions. A store never sees who ordered or where it goes.';
@@ -730,6 +733,9 @@ declare
 begin
   select pg_get_functiondef('public.account_deletion_block_reason(uuid)'::regprocedure) into v_src;
   v_new := replace(v_src, E'      and status not in (''delivered'', ''canceled'')\n  ) then', E'      and status not in (''delivered'', ''canceled'')\n  ) or private.shop_order_open(p_user) then');
+  if position('private.shop_order_open' in v_src) > 0 then
+    return;
+  end if;
   if v_new = v_src then
     raise exception 'account_deletion_block_reason() is not the version this migration knows';
   end if;
@@ -748,6 +754,7 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists shop_orders_forget on public.shop_orders;
 create trigger shop_orders_forget before update of user_id on public.shop_orders for each row when (new.user_id is null and old.user_id is not null) execute function private.forget_shop_address();
 
 do $$

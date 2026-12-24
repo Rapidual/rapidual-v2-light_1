@@ -31,6 +31,7 @@ revoke all on function public.can_add_product_photo(text) from public, anon;
 grant execute on function public.can_add_product_photo(text) to authenticated, service_role;
 
 -- Adding only. Nobody can list the bucket, and a photo is never written over.
+drop policy if exists "a store adds its product photos" on storage.objects;
 create policy "a store adds its product photos" on storage.objects
   for insert to authenticated with check (bucket_id = 'product-photos' and public.can_add_product_photo(name));
 

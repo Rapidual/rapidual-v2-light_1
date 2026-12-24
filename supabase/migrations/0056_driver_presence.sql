@@ -7,7 +7,7 @@
 
 create extension if not exists postgis with schema extensions;
 
-create table public.driver_locations (
+create table if not exists public.driver_locations (
   driver_id uuid primary key references public.profiles (id) on delete cascade,
   spot extensions.geography(point, 4326) not null,
   lat double precision not null check (lat between -90 and 90),
@@ -16,12 +16,13 @@ create table public.driver_locations (
   accuracy_m real check (accuracy_m >= 0),
   seen_at timestamptz not null default now()
 );
-create index driver_locations_spot on public.driver_locations using gist (spot);
-create index driver_locations_seen on public.driver_locations (seen_at);
+create index if not exists driver_locations_spot on public.driver_locations using gist (spot);
+create index if not exists driver_locations_seen on public.driver_locations (seen_at);
 alter table public.driver_locations enable row level security;
 revoke all on table public.driver_locations from public, anon, authenticated;
 grant select on table public.driver_locations to authenticated;
 grant all on table public.driver_locations to service_role;
+drop policy if exists "admin or self reads locations" on public.driver_locations;
 create policy "admin or self reads locations" on public.driver_locations for select to authenticated using (driver_id = auth.uid() or public.is_admin());
 
 /* Sent every 15 seconds or so while online. False means the shift has ended, and the app should say so. */
@@ -56,6 +57,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists driver_shifts_forget_location on public.driver_shifts;
 create trigger driver_shifts_forget_location after update of ended_at on public.driver_shifts for each row execute function private.forget_offline_driver();
 
 -- Shifts past midnight. A shift left open from an earlier day still ends with that

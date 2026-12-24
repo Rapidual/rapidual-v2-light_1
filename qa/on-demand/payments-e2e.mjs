@@ -315,6 +315,7 @@ await sql(`insert into auth.users (instance_id, id, aud, role, email, encrypted_
   update public.profiles set is_driver = true where id = '${D}'; update public.profiles set stripe_customer_id = 'cus_e2e' where id = '${C}';
   insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values ('${A}', '${C}', 'Home', '1 Pay St', 'Newport Beach', 'CA', '92660', 33.62, -117.87);
   insert into public.driver_shifts (driver_id) values ('${D}');
+  update public.on_demand_areas set opens = '00:00', closes = '24:00';
   update public.app_settings set value = value || jsonb_build_object('enabled', true, 'driver_offers', 'test', 'offer_drivers', jsonb_build_array('${D}')) where key = 'on_demand';`);
 const shim = await startShim(SHIM);
 await new Promise((ok) => stripeServer.listen(STRIPE, "127.0.0.1", ok));

@@ -3,9 +3,9 @@
 -- After a store order is delivered, the customer can rate each store. The store sees
 -- its average and what people wrote, with no name and no order.
 alter table public.shop_order_stores
-  add column rating smallint check (rating between 1 and 5),
-  add column rating_note text check (length(rating_note) <= 300),
-  add column rated_at timestamptz;
+  add column if not exists rating smallint check (rating between 1 and 5),
+  add column if not exists rating_note text check (length(rating_note) <= 300),
+  add column if not exists rated_at timestamptz;
 
 create or replace function public.rate_store(p_order uuid, p_store uuid, p_stars integer, p_note text default null)
 returns void
@@ -58,6 +58,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists shop_orders_forget_notes on public.shop_orders;
 create trigger shop_orders_forget_notes after update of user_id on public.shop_orders for each row
   when (old.user_id is not null and new.user_id is null) execute function private.forget_store_notes();
 

@@ -17,9 +17,9 @@
 -- nothing calls a provider. Until one is connected, an admin confirms that a
 -- check was done some other way, and that is recorded as provider "manual".
 
-insert into public.app_settings (key, value) values ('driver_applications_open', 'false');
+insert into public.app_settings (key, value) values ('driver_applications_open', 'false') on conflict (key) do nothing;
 
-create table public.driver_applications (
+create table if not exists public.driver_applications (
   user_id uuid primary key references auth.users (id) on delete cascade,
   status text not null default 'draft' check (status in ('draft', 'submitted', 'needs_changes', 'approved', 'declined')),
   legal_name text check (length(legal_name) between 2 and 120),
@@ -44,7 +44,7 @@ create table public.driver_applications (
 comment on table public.driver_applications is
   'One per person. Written only by the functions in 0050. The applicant and admins can read it.';
 
-create table public.driver_documents (
+create table if not exists public.driver_documents (
   user_id uuid not null references public.driver_applications (user_id) on delete cascade,
   kind text not null check (kind in ('profile_photo', 'license_front', 'license_back', 'insurance', 'registration')),
   storage_path text not null,
@@ -53,7 +53,7 @@ create table public.driver_documents (
 );
 
 -- Who did what, and when. Rows are only ever added.
-create table public.driver_application_events (
+create table if not exists public.driver_application_events (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.driver_applications (user_id) on delete cascade,
   actor_id uuid references auth.users (id) on delete set null,
@@ -68,10 +68,13 @@ alter table public.driver_application_events enable row level security;
 revoke all on table public.driver_applications, public.driver_documents, public.driver_application_events from public, anon, authenticated;
 grant select on table public.driver_applications, public.driver_documents, public.driver_application_events to authenticated;
 grant all on table public.driver_applications, public.driver_documents, public.driver_application_events to service_role;
+drop policy if exists "applicant or admin reads applications" on public.driver_applications;
 create policy "applicant or admin reads applications" on public.driver_applications
   for select to authenticated using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "applicant or admin reads documents" on public.driver_documents;
 create policy "applicant or admin reads documents" on public.driver_documents
   for select to authenticated using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "admin reads application history" on public.driver_application_events;
 create policy "admin reads application history" on public.driver_application_events
   for select to authenticated using (public.is_admin());
 
@@ -100,9 +103,11 @@ as $$
     where a.user_id = auth.uid() and a.status in ('draft', 'needs_changes')
   );
 $$;
+drop policy if exists "applicant adds driver documents" on storage.objects;
 create policy "applicant adds driver documents" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'driver-documents' and (storage.foldername(name))[1] = auth.uid()::text and public.can_edit_driver_application());
+drop policy if exists "applicant or admin reads driver documents" on storage.objects;
 create policy "applicant or admin reads driver documents" on storage.objects
   for select to authenticated
   using (bucket_id = 'driver-documents' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
@@ -249,7 +254,7 @@ $$;
 -- review_driver_application writes a row here for the person it approved, and the
 -- guard accepts is_driver turning on for that person in that same transaction.
 -- The app can't read or write this table.
-create table private.driver_grants (
+create table if not exists private.driver_grants (
   user_id uuid primary key references auth.users (id) on delete cascade,
   txid bigint not null
 );

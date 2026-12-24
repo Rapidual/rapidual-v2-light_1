@@ -7,7 +7,7 @@
 --   select public.set_pickup_weekdays('oc-newport-coast', '{2,5}');  -- Tuesday and Friday
 -- or Admin, Account, Pickup days in the app.
 
-insert into public.app_settings (key, value) values ('pickup_weekdays', '[]');
+insert into public.app_settings (key, value) values ('pickup_weekdays', '[]') on conflict (key) do nothing;
 
 create or replace function public.is_extra_pickup_day(p_route text, p_date date)
 returns boolean

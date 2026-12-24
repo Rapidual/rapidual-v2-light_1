@@ -9,11 +9,13 @@
 --   asked, so a lost answer is asked again with the same key and never pays twice.
 -- * The order keeps the count and the charge as they were. The refund is beside it.
 
-alter table public.claims add column claimed_bags integer check (claimed_bags between 1 and 40);
+alter table public.claims add column if not exists claimed_bags integer check (claimed_bags between 1 and 40);
+alter table public.claims drop constraint if exists claims_claimed_bags;
 alter table public.claims add constraint claims_claimed_bags check ((issue = 'bag_count') = (claimed_bags is not null));
-create unique index claims_one_bag_count on public.claims (order_id) where issue = 'bag_count';
+create unique index if not exists claims_one_bag_count on public.claims (order_id) where issue = 'bag_count';
 comment on column public.claims.claimed_bags is 'How many bags the customer says they sent. Only on a bag_count report.';
 
+drop policy if exists "member adds own reports" on public.claims;
 drop policy if exists "member adds own reports" on public.claims;
 create policy "member adds own reports" on public.claims
   for insert to authenticated
@@ -28,7 +30,7 @@ create policy "member adds own reports" on public.claims
     ))
   );
 
-create table private.order_refunds (
+create table if not exists private.order_refunds (
   id uuid primary key default gen_random_uuid(),
   claim_id uuid references public.claims (id) on delete set null,
   order_id uuid not null references public.orders (id) on delete cascade,
@@ -45,8 +47,8 @@ create table private.order_refunds (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index order_refunds_order on private.order_refunds (order_id);
-create index order_refunds_claim on private.order_refunds (claim_id);
+create index if not exists order_refunds_order on private.order_refunds (order_id);
+create index if not exists order_refunds_claim on private.order_refunds (claim_id);
 alter table private.order_refunds enable row level security;
 revoke all on table private.order_refunds from public, anon, authenticated;
 

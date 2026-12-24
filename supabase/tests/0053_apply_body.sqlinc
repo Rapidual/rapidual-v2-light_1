@@ -9,10 +9,12 @@
 --
 -- Ordering isn't built yet. Keep it off until checkout ships.
 
-insert into public.app_settings (key, value) values ('marketplace_open', 'false');
+insert into public.app_settings (key, value) values ('marketplace_open', 'false') on conflict (key) do nothing;
 create extension if not exists pg_trgm with schema extensions;
+-- Loads it in this session. When it was already installed, setting its threshold below is refused without this.
+select extensions.similarity('a', 'a');
 
-create table public.partners (
+create table if not exists public.partners (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(name) between 2 and 80),
   contact_name text not null check (length(contact_name) between 2 and 120),
@@ -25,7 +27,7 @@ create table public.partners (
   reviewed_at timestamptz,
   created_at timestamptz not null default now()
 );
-create table public.partner_members (
+create table if not exists public.partner_members (
   partner_id uuid not null references public.partners (id) on delete cascade,
   user_id uuid not null references auth.users (id) on delete cascade,
   role text not null default 'owner' check (role in ('owner', 'staff')),
@@ -33,9 +35,9 @@ create table public.partner_members (
   primary key (partner_id, user_id)
 );
 -- One person runs one partner. A second store goes under the same partner.
-create unique index partner_members_one on public.partner_members (user_id);
+create unique index if not exists partner_members_one on public.partner_members (user_id);
 
-create table public.stores (
+create table if not exists public.stores (
   id uuid primary key default gen_random_uuid(),
   partner_id uuid not null references public.partners (id) on delete cascade,
   name text not null check (length(name) between 2 and 80),
@@ -52,10 +54,10 @@ create table public.stores (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index stores_partner on public.stores (partner_id);
+create index if not exists stores_partner on public.stores (partner_id);
 
 -- 0 is Sunday. A day with no row is closed. A store that closes after midnight isn't supported.
-create table public.store_hours (
+create table if not exists public.store_hours (
   store_id uuid not null references public.stores (id) on delete cascade,
   weekday smallint not null check (weekday between 0 and 6),
   opens time not null,
@@ -63,13 +65,13 @@ create table public.store_hours (
   primary key (store_id, weekday),
   check (closes > opens)
 );
-create table public.store_closed_days (
+create table if not exists public.store_closed_days (
   store_id uuid not null references public.stores (id) on delete cascade,
   day date not null,
   primary key (store_id, day)
 );
 
-create table public.products (
+create table if not exists public.products (
   id uuid primary key default gen_random_uuid(),
   store_id uuid not null references public.stores (id) on delete cascade,
   source text not null default 'manual' check (source in ('manual', 'csv', 'shopify', 'square', 'woocommerce', 'clover')),
@@ -88,8 +90,8 @@ create table public.products (
   created_at timestamptz not null default now(),
   unique (store_id, source, external_id)
 );
-create index products_store on public.products (store_id, status);
-create index products_search on public.products using gin (lower(name) extensions.gin_trgm_ops) where status = 'live';
+create index if not exists products_store on public.products (store_id, status);
+create index if not exists products_search on public.products using gin (lower(name) extensions.gin_trgm_ops) where status = 'live';
 comment on table public.products is 'Written only by save_products(), set_product_status(), and block_product().';
 
 -- ── Who sees what ──────────────────────────────────────────
@@ -137,14 +139,20 @@ alter table public.products enable row level security;
 revoke all on table public.partners, public.partner_members, public.stores, public.store_hours, public.store_closed_days, public.products from public, anon, authenticated;
 grant select on table public.partners, public.partner_members, public.stores, public.store_hours, public.store_closed_days, public.products to authenticated;
 grant all on table public.partners, public.partner_members, public.stores, public.store_hours, public.store_closed_days, public.products to service_role;
+drop policy if exists "partner or admin reads partner" on public.partners;
 create policy "partner or admin reads partner" on public.partners for select to authenticated using (public.is_partner(id) or public.is_admin());
+drop policy if exists "member or admin reads members" on public.partner_members;
 create policy "member or admin reads members" on public.partner_members for select to authenticated using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "live, own, or admin reads stores" on public.stores;
 create policy "live, own, or admin reads stores" on public.stores for select to authenticated
   using (public.store_is_live(id) or public.is_partner(partner_id) or public.is_admin());
+drop policy if exists "live, own, or admin reads hours" on public.store_hours;
 create policy "live, own, or admin reads hours" on public.store_hours for select to authenticated
   using (public.store_is_live(store_id) or public.runs_store(store_id) or public.is_admin());
+drop policy if exists "live, own, or admin reads closed days" on public.store_closed_days;
 create policy "live, own, or admin reads closed days" on public.store_closed_days for select to authenticated
   using (public.store_is_live(store_id) or public.runs_store(store_id) or public.is_admin());
+drop policy if exists "live, own, or admin reads products" on public.products;
 create policy "live, own, or admin reads products" on public.products for select to authenticated
   using ((status = 'live' and blocked_reason is null and public.store_is_live(store_id)) or public.runs_store(store_id) or public.is_admin());
 

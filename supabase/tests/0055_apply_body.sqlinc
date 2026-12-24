@@ -24,31 +24,35 @@ insert into public.app_settings (key, value) values ('on_demand', jsonb_build_ob
   'cancel_free_seconds', 120, 'cancel_fee_cents', 600, 'wait_seconds', 300, 'wait_fee_cents', 1000,
   'hold_seconds', 600, 'offer_seconds', 20, 'search_seconds', 300, 'choose_seconds', 1800,
   'pay_base_cents', 250, 'pay_minute_cents', 35, 'pay_mile_cents', 40, 'pay_minimum_cents', 800, 'pay_night_cents', 300
-));
+)) on conflict (key) do nothing;
 
-create table public.on_demand_areas (
+create table if not exists public.on_demand_areas (
   zip text primary key references public.service_area_zips (zip),
   enabled boolean not null default true,
-  -- Both null means all day. A closing time before the opening time runs past midnight.
-  opens time,
-  closes time,
+  -- 8 AM to 8 PM, every day but closed dates. A closing time before the opening time runs past midnight.
+  opens time not null default '08:00',
+  closes time not null default '20:00',
   -- Miles around the customer to look in, one ring after another.
   search_miles numeric[] not null default '{3,6,10}',
-  check ((opens is null) = (closes is null)),
-  check (opens is distinct from closes or opens is null)
+  check (opens <> closes)
 );
-insert into public.on_demand_areas (zip) select z.zip from public.service_area_zips z where z.zip in ('92660', '92626', '92627', '92612', '92614');
+-- All 21 pilot ZIPs.
+insert into public.on_demand_areas (zip) select z.zip from public.service_area_zips z where z.active on conflict (zip) do nothing;
 alter table public.on_demand_areas enable row level security;
 revoke all on table public.on_demand_areas from public, anon, authenticated;
 grant select, insert, update, delete on table public.on_demand_areas to authenticated;
 grant all on table public.on_demand_areas to service_role;
+drop policy if exists "admin runs areas" on public.on_demand_areas;
 create policy "admin runs areas" on public.on_demand_areas for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
+do $$ begin
 create type public.job_state as enum (
   'requested', 'offering', 'no_driver', 'accepted', 'en_route', 'arrived', 'picked_up', 'at_washhq', 'counted', 'ready', 'out_for_delivery', 'delivered', 'canceled', 'expired'
 );
+exception when duplicate_object then null;
+end $$;
 
-create table public.jobs (
+create table if not exists public.jobs (
   id uuid primary key default gen_random_uuid(),
   mode text not null check (mode in ('on_demand', 'scheduled')),
   state public.job_state not null default 'requested',
@@ -81,14 +85,14 @@ create table public.jobs (
   unique (user_id, client_request_id),
   check (mode = 'scheduled' or (bag_cents is not null and client_request_id is not null))
 );
-create index jobs_active on public.jobs (state, created_at) where state in ('requested', 'offering', 'no_driver', 'accepted', 'en_route', 'arrived');
-create index jobs_driver on public.jobs (driver_id) where driver_id is not null;
+create index if not exists jobs_active on public.jobs (state, created_at) where state in ('requested', 'offering', 'no_driver', 'accepted', 'en_route', 'arrived');
+create index if not exists jobs_driver on public.jobs (driver_id) where driver_id is not null;
 -- One live request at a time for each customer.
-create unique index jobs_one_request on public.jobs (user_id)
+create unique index if not exists jobs_one_request on public.jobs (user_id)
   where mode = 'on_demand' and state in ('requested', 'offering', 'no_driver', 'accepted', 'en_route', 'arrived');
 comment on table public.jobs is 'Written only by server functions. private.move_job() is the only thing that changes state.';
 
-create table public.job_events (
+create table if not exists public.job_events (
   id bigint generated always as identity primary key,
   job_id uuid not null references public.jobs (id) on delete cascade,
   from_state public.job_state,
@@ -99,14 +103,16 @@ create table public.job_events (
   reason text check (length(reason) <= 120),
   at timestamptz not null default clock_timestamp()
 );
-create index job_events_job on public.job_events (job_id, id);
+create index if not exists job_events_job on public.job_events (job_id, id);
 
 alter table public.jobs enable row level security;
 alter table public.job_events enable row level security;
 revoke all on table public.jobs, public.job_events from public, anon, authenticated;
 grant select on table public.jobs, public.job_events to authenticated;
 grant select on table public.jobs, public.job_events to service_role;
+drop policy if exists "own job or admin" on public.jobs;
 create policy "own job or admin" on public.jobs for select to authenticated using (user_id = auth.uid() or public.is_admin());
+drop policy if exists "own job history or admin" on public.job_events;
 create policy "own job history or admin" on public.job_events for select to authenticated
   using (public.is_admin() or exists (select 1 from public.jobs j where j.id = job_id and j.user_id = auth.uid()));
 
@@ -292,6 +298,7 @@ end;
 $$;
 -- After provision_laundry_order, which makes the stops. Triggers run in name order.
 -- Not "update of stage": a trigger works the stage out, so it's never in the statement.
+drop trigger if exists orders_zz_job on public.orders;
 create trigger orders_zz_job after insert or update on public.orders for each row execute function private.jobs_follow_orders();
 
 create or replace function private.jobs_follow_stops()
@@ -307,6 +314,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists stops_zz_job on public.stops;
 create trigger stops_zz_job after update of assigned_driver_id on public.stops for each row execute function private.jobs_follow_stops();
 
 /* Canceling a scheduled order deletes it, as before. Its job stays, marked canceled. */
@@ -330,6 +338,7 @@ begin
   return old;
 end;
 $$;
+drop trigger if exists orders_zz_job_canceled on public.orders;
 create trigger orders_zz_job_canceled before delete on public.orders for each row execute function private.job_order_deleted();
 
 /* When an account is deleted, what's left of its jobs names nobody and no place. */
@@ -349,6 +358,7 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists jobs_forget_person on public.jobs;
 create trigger jobs_forget_person before update of user_id on public.jobs for each row execute function private.forget_job_person();
 
 -- Orders already on the books. Finished ones get no job.
@@ -357,8 +367,9 @@ select 'scheduled', coalesce(private.job_state_for_stage(o.stage), case when s.a
   o.user_id, o.address_id, o.zip, o.id, s.assigned_driver_id, greatest(1, least(40, coalesce(o.estimated_bag_count, o.bag_count, 1))), coalesce(o.preferences, '{}'), o.created_at
 from public.orders o
 left join lateral (select x.assigned_driver_id from public.stops x where x.order_id = o.id and x.kind = 'laundry_pickup' order by x.created_at limit 1) s on true
-where o.stage <> 'delivered';
-insert into public.job_events (job_id, to_state, actor, reason) select j.id, j.state, 'server', 'already booked' from public.jobs j;
+where o.stage <> 'delivered'
+on conflict (order_id) do nothing;
+insert into public.job_events (job_id, to_state, actor, reason) select j.id, j.state, 'server', 'already booked' from public.jobs j where not exists (select 1 from public.job_events e where e.job_id = j.id);
 
 -- ── Is it open, and what does it cost ──────────────────────
 create or replace function private.is_night(p_at timestamptz)
@@ -381,7 +392,6 @@ set search_path = public
 as $$
   select coalesce((
     select a.enabled and case
-        when a.opens is null then true
         when a.opens < a.closes then t.at::time >= a.opens and t.at::time < a.closes
         else t.at::time >= a.opens or t.at::time < a.closes end
     from public.on_demand_areas a, (select p_at at time zone 'America/Los_Angeles' as at) t
@@ -615,7 +625,7 @@ $$;
 -- ── Turning an accepted request into an order ──────────────
 -- Booking hours don't apply to it. Only this row, written inside the same
 -- transaction by a server function, tells the booking check to stand aside.
-create table private.on_demand_orders (order_id uuid primary key, route_id text not null, txid bigint not null);
+create table if not exists private.on_demand_orders (order_id uuid primary key, route_id text not null, txid bigint not null);
 revoke all on table private.on_demand_orders from public, anon, authenticated;
 
 do $wrap$

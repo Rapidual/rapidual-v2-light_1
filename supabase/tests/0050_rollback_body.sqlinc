@@ -41,3 +41,10 @@ end;
 $$;
 
 drop table if exists private.driver_grants;
+
+-- The bucket goes only when it's empty, so no driver's documents are lost.
+do $$
+begin
+  perform set_config('storage.allow_delete_query', 'true', true);
+  delete from storage.buckets b where b.id = 'driver-documents' and not exists (select 1 from storage.objects o where o.bucket_id = b.id);
+end $$;

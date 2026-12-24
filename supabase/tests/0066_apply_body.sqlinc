@@ -16,10 +16,10 @@
 
 insert into public.app_settings (key, value) values ('partner_payouts', '{"mode": "off"}') on conflict (key) do nothing;
 -- A founder default (docs/marketplace.md): no commission for the first 60 days.
-update public.app_settings set value = value || '{"commission_free_days": 60}' where key = 'shop';
+update public.app_settings set value = '{"commission_free_days": 60}' || value where key = 'shop';
 
 -- ── The rate, fixed when they order ────────────────────────
-alter table public.partners add column approved_at timestamptz;
+alter table public.partners add column if not exists approved_at timestamptz;
 comment on column public.partners.approved_at is 'The first approval. The commission-free days count from here, and pausing doesn''t restart them.';
 create or replace function private.first_approval()
 returns trigger
@@ -33,10 +33,11 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists partners_first_approval on public.partners;
 create trigger partners_first_approval before update of status on public.partners for each row execute function private.first_approval();
 update public.partners set approved_at = coalesce(reviewed_at, created_at) where status = 'approved' and approved_at is null;
 
-alter table public.shop_order_stores add column commission_bps integer check (commission_bps between 0 and 5000);
+alter table public.shop_order_stores add column if not exists commission_bps integer check (commission_bps between 0 and 5000);
 create or replace function private.set_commission()
 returns trigger
 language plpgsql
@@ -49,19 +50,20 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists shop_order_stores_commission on public.shop_order_stores;
 create trigger shop_order_stores_commission before insert on public.shop_order_stores for each row execute function private.set_commission();
 update public.shop_order_stores t set commission_bps = p.commission_bps from public.stores s join public.partners p on p.id = s.partner_id where s.id = t.store_id and t.commission_bps is null;
 alter table public.shop_order_stores alter column commission_bps set not null;
 
 -- ── Refunds that say whose fault it was ────────────────────
-create table private.shop_refund_items (
+create table if not exists private.shop_refund_items (
   refund_id uuid not null references private.shop_refunds (id) on delete cascade,
   item_id uuid not null references public.shop_order_items (id) on delete restrict,
   qty integer not null check (qty > 0),
   store_pays boolean not null,
   primary key (refund_id, item_id)
 );
-create index shop_refund_items_item on private.shop_refund_items (item_id);
+create index if not exists shop_refund_items_item on private.shop_refund_items (item_id);
 alter table private.shop_refund_items enable row level security;
 revoke all on table private.shop_refund_items from public, anon, authenticated;
 
@@ -125,7 +127,7 @@ as $$
   from (select (select value from public.app_settings where key = 'partner_payouts') as value) s;
 $$;
 
-create table private.partner_payout_accounts (
+create table if not exists private.partner_payout_accounts (
   partner_id uuid not null,
   live boolean not null,
   stripe_account_id text not null unique,
@@ -135,7 +137,7 @@ create table private.partner_payout_accounts (
   updated_at timestamptz not null default now(),
   primary key (partner_id, live)
 );
-create table private.partner_payouts (
+create table if not exists private.partner_payouts (
   id uuid primary key default gen_random_uuid(),
   partner_id uuid not null,
   live boolean not null,
@@ -149,9 +151,9 @@ create table private.partner_payouts (
   sent_at timestamptz,
   check ((status = 'sent') = (sent_at is not null))
 );
-create index partner_payouts_partner on private.partner_payouts (partner_id, created_at desc);
-create index partner_payouts_open on private.partner_payouts (created_at) where status <> 'sent';
-create table private.partner_ledger (
+create index if not exists partner_payouts_partner on private.partner_payouts (partner_id, created_at desc);
+create index if not exists partner_payouts_open on private.partner_payouts (created_at) where status <> 'sent';
+create table if not exists private.partner_ledger (
   id bigint generated always as identity primary key,
   partner_id uuid not null,
   kind text not null check (kind in ('sale', 'refund')),
@@ -167,9 +169,9 @@ create table private.partner_ledger (
   payout_id uuid references private.partner_payouts (id) on delete restrict,
   created_at timestamptz not null default now()
 );
-create index partner_ledger_owed on private.partner_ledger (partner_id, sold_at) where payout_id is null;
-create index partner_ledger_partner on private.partner_ledger (partner_id, earned_at desc);
-create index partner_ledger_payout on private.partner_ledger (payout_id);
+create index if not exists partner_ledger_owed on private.partner_ledger (partner_id, sold_at) where payout_id is null;
+create index if not exists partner_ledger_partner on private.partner_ledger (partner_id, earned_at desc);
+create index if not exists partner_ledger_payout on private.partner_ledger (payout_id);
 alter table private.partner_payout_accounts enable row level security;
 alter table private.partner_payouts enable row level security;
 alter table private.partner_ledger enable row level security;
@@ -191,6 +193,7 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists partner_ledger_keep on private.partner_ledger;
 create trigger partner_ledger_keep before update or delete on private.partner_ledger for each row execute function private.keep_partner_ledger();
 
 /* Writes any sale or refund that isn't in the ledger yet. Running it twice changes nothing. Null does everyone. */

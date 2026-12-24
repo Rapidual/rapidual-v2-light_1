@@ -9,23 +9,24 @@
 -- offers, so it doesn't wait on Prop 22.
 --
 -- To let the server assign the best fit on its own:
---   update public.app_settings set value = value || '{"auto_assign": true}' where key = 'shop';
+--   update public.app_settings set value = '{"auto_assign": true}' where key = 'shop';
 
-update public.app_settings set value = value || '{"auto_assign": false, "auto_assign_minutes": 40, "order_from": "09:00", "order_until": "17:00"}' where key = 'shop';
+update public.app_settings set value = value || '{"auto_assign": false, "auto_assign_minutes": 40, "order_from": "09:00", "order_until": "17:00"}' || value where key = 'shop';
 
-alter table public.shop_orders add column delivery text check (delivery in ('waiting', 'on_the_way', 'delivered', 'problem', 'closed'));
-alter table public.shop_orders add column delivered_at timestamptz;
+alter table public.shop_orders add column if not exists delivery text check (delivery in ('waiting', 'on_the_way', 'delivered', 'problem', 'closed'));
+alter table public.shop_orders add column if not exists delivered_at timestamptz;
 comment on column public.shop_orders.delivery is 'Where a paid order is. Null until it''s paid. Set only by the stops.';
 
-alter table public.stops add column shop_order_id uuid references public.shop_orders (id) on delete cascade;
-alter table public.stops add column store_id uuid references public.stores (id) on delete set null;
-alter table public.stops drop constraint stops_one_subject;
+alter table public.stops add column if not exists shop_order_id uuid references public.shop_orders (id) on delete cascade;
+alter table public.stops add column if not exists store_id uuid references public.stores (id) on delete set null;
+alter table public.stops drop constraint if exists stops_one_subject;
+alter table public.stops drop constraint if exists stops_one_subject;
 alter table public.stops add constraint stops_one_subject check (
   (kind in ('laundry_pickup', 'laundry_return') and order_id is not null and retail_order_id is null and shop_order_id is null)
   or (kind in ('retail_store_pickup', 'retail_dropoff') and order_id is null and num_nonnulls(retail_order_id, shop_order_id) = 1)
 );
-create unique index stops_shop_dropoff on public.stops (shop_order_id) where kind = 'retail_dropoff' and shop_order_id is not null;
-create unique index stops_shop_pickup on public.stops (shop_order_id, store_id) where kind = 'retail_store_pickup' and shop_order_id is not null;
+create unique index if not exists stops_shop_dropoff on public.stops (shop_order_id) where kind = 'retail_dropoff' and shop_order_id is not null;
+create unique index if not exists stops_shop_pickup on public.stops (shop_order_id, store_id) where kind = 'retail_store_pickup' and shop_order_id is not null;
 
 create or replace function private.shop_code(p_order uuid)
 returns text
@@ -162,6 +163,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists shop_payments_paid on private.shop_payments;
 create trigger shop_payments_paid after update of status on private.shop_payments for each row
   when (new.status = 'captured' and old.status <> 'captured') execute function private.shop_paid();
 
@@ -192,6 +194,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists stops_shop_together on public.stops;
 create trigger stops_shop_together after update of assigned_driver_id, service_date on public.stops for each row
   when (new.shop_order_id is not null and (new.assigned_driver_id is distinct from old.assigned_driver_id or new.service_date <> old.service_date)) execute function private.keep_shop_order_together();
 
@@ -209,6 +212,7 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists stops_shop_before_door on public.stops;
 create trigger stops_shop_before_door before update of status on public.stops for each row
   when (new.shop_order_id is not null and new.kind = 'retail_dropoff' and new.status = 'completed' and old.status <> 'completed') execute function private.shop_before_door();
 
@@ -237,6 +241,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists stops_shop_follow on public.stops;
 create trigger stops_shop_follow after update of status on public.stops for each row
   when (new.shop_order_id is not null and new.status is distinct from old.status and new.status in ('completed', 'exception')) execute function private.shop_follow_stops();
 
@@ -283,6 +288,10 @@ declare
   v_new text;
 begin
   select pg_get_functiondef('private.price_shop_order(uuid, uuid, jsonb)'::regprocedure) into v_src;
+  -- Already done by an earlier run.
+  if position('order_until' in v_src) > 0 then
+    return;
+  end if;
   v_new := replace(v_src, 'when public.closed_date_name((now() at time zone ''America/Los_Angeles'')::date) is not null then ''closed''',
     'when not public.is_service_day((now() at time zone ''America/Los_Angeles'')::date) then ''closed''
     when (now() at time zone ''America/Los_Angeles'')::time < (private.shop_setting(''order_from'') #>> ''{}'')::time or (now() at time zone ''America/Los_Angeles'')::time >= (private.shop_setting(''order_until'') #>> ''{}'')::time then ''hours''');
@@ -299,8 +308,8 @@ end;
 $$;
 
 /* The same as in 0064, and whether the driver has it. */
-drop function public.store_orders(uuid);
-create function public.store_orders(p_store uuid)
+drop function if exists public.store_orders(uuid);
+create or replace function public.store_orders(p_store uuid)
 returns table (order_id uuid, state text, order_state text, confirm_by timestamptz, placed_at timestamptz, items jsonb, picked_up_at timestamptz)
 language plpgsql
 stable
@@ -323,8 +332,8 @@ end;
 $$;
 
 /* The admin's list, with where each one is. */
-drop function public.admin_shop_orders(integer);
-create function public.admin_shop_orders(p_limit integer default 50)
+drop function if exists public.admin_shop_orders(integer);
+create or replace function public.admin_shop_orders(p_limit integer default 50)
 returns table (order_id uuid, state text, placed_at timestamptz, customer text, phone text, line1 text, city text, paid_cents integer, refunded_cents integer, stores jsonb, delivery text, driver text)
 language plpgsql
 stable
@@ -392,4 +401,4 @@ end;
 $$;
 
 -- Anything already paid gets its stops now. Nothing is, until the shop opens.
-select private.make_shop_stops(p.order_id) from private.shop_payments p where p.status = 'captured';
+select private.make_shop_stops(p.order_id) from private.shop_payments p where p.status = 'captured' and not exists (select 1 from public.stops t where t.shop_order_id = p.order_id);

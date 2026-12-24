@@ -35,4 +35,6 @@ create function public.t_scheduled(p_id uuid) returns void language sql as $$
   select p_id, public.t_user(1), public.t_address(), 'scheduled', 2, (min(d::date) + time '10:00') at time zone 'America/Los_Angeles'
   from generate_series((now() at time zone 'America/Los_Angeles')::date + 1, (now() at time zone 'America/Los_Angeles')::date + 8, interval '1 day') d
   where extract(dow from d) = (select r.service_day from public.service_area_zips z join public.routes r on r.id = z.route_id where z.zip = '92660') $$;
+-- These tests run at any hour. 0055's own test checks the real ones.
+update public.on_demand_areas set opens = '00:00', closes = '24:00' where zip = '92660';
 select public.t_server();

@@ -8,7 +8,7 @@
 -- Exactly one driver wins. accept_offer() locks the job, and three unique indexes
 -- stand behind it: one open offer for a job, one for a driver, one accepted per trip.
 
-create table public.job_offers (
+create table if not exists public.job_offers (
   id uuid primary key default gen_random_uuid(),
   job_id uuid not null references public.jobs (id) on delete cascade,
   leg text not null check (leg in ('pickup', 'return')),
@@ -29,19 +29,23 @@ create table public.job_offers (
   away_miles numeric(6, 1) not null,
   created_at timestamptz not null default now()
 );
-create unique index job_offers_one_open_job on public.job_offers (job_id) where state = 'open';
-create unique index job_offers_one_open_driver on public.job_offers (driver_id) where state = 'open';
-create unique index job_offers_one_winner on public.job_offers (job_id, leg) where state = 'accepted';
-create index job_offers_job on public.job_offers (job_id, created_at);
+create unique index if not exists job_offers_one_open_job on public.job_offers (job_id) where state = 'open';
+create unique index if not exists job_offers_one_open_driver on public.job_offers (driver_id) where state = 'open';
+create unique index if not exists job_offers_one_winner on public.job_offers (job_id, leg) where state = 'accepted';
+create index if not exists job_offers_job on public.job_offers (job_id, created_at);
 alter table public.job_offers enable row level security;
 revoke all on table public.job_offers from public, anon, authenticated;
 grant select on table public.job_offers to authenticated;
 grant all on table public.job_offers to service_role;
+drop policy if exists "own offers or admin" on public.job_offers;
 create policy "own offers or admin" on public.job_offers for select to authenticated using (driver_id = auth.uid() or public.is_admin());
-alter publication supabase_realtime add table public.job_offers;
+do $$ begin
+  alter publication supabase_realtime add table public.job_offers;
+exception when duplicate_object then null;
+end $$;
 
 -- Why each search picked who it picked. Ids only.
-create table private.dispatch_log (
+create table if not exists private.dispatch_log (
   id bigint generated always as identity primary key,
   job_id uuid not null references public.jobs (id) on delete cascade,
   leg text not null,
@@ -51,11 +55,11 @@ create table private.dispatch_log (
   added_minutes numeric(6, 1),
   at timestamptz not null default now()
 );
-create index dispatch_log_job on private.dispatch_log (job_id, at);
+create index if not exists dispatch_log_job on private.dispatch_log (job_id, at);
 revoke all on table private.dispatch_log from public, anon, authenticated;
 
 -- When the search for a return driver started. The job itself stays "ready".
-alter table public.jobs add column return_search_at timestamptz;
+alter table public.jobs add column if not exists return_search_at timestamptz;
 
 /* Straight line, times 1.3 for real streets, at 22 miles an hour in town. */
 create or replace function private.drive_miles(p_lat1 double precision, p_lng1 double precision, p_lat2 double precision, p_lng2 double precision)
@@ -279,6 +283,10 @@ begin
         -- Six minutes of silence before pickup. Nobody has the bags yet, so it's safe to ask someone else.
         perform private.release_driver(v.id, 'server', null, 'driver went silent');
       elsif v.state = 'ready' then
+        -- Trips home keep the same hours as pickups. After hours, the search waits for morning.
+        continue when public.closed_date_name((now() at time zone 'America/Los_Angeles')::date) is not null or not coalesce((
+          select case when a.opens < a.closes then t.at >= a.opens and t.at < a.closes else t.at >= a.opens or t.at < a.closes end
+          from public.on_demand_areas a, (select (now() at time zone 'America/Los_Angeles')::time as at) t where a.zip = v.zip), true);
         if not exists (select 1 from public.job_offers o where o.job_id = v.id and o.leg = 'return' and o.state = 'accepted') then
           if v.return_search_at is null then
             update public.jobs set return_search_at = now() where id = v.id;
@@ -510,6 +518,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists jobs_withdraw_offers on public.jobs;
 create trigger jobs_withdraw_offers after update on public.jobs for each row
   when (new.state is distinct from old.state and new.state in ('canceled', 'expired', 'no_driver')) execute function private.withdraw_offers();
 

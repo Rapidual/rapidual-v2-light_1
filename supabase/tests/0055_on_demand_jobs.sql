@@ -27,11 +27,15 @@ select is((public.on_demand_status(public.t_address(), '2027-01-06 06:00-08') ->
 select is(public.on_demand_status(public.t_address(), '2027-01-08 23:00-08') ->> 'ready_by', '2027-01-11', 'Friday night comes back Monday');
 insert into public.app_settings (key, value) values ('closed_dates', '[{"date": "2027-01-01", "name": "New Year''s Day"}]') on conflict (key) do update set value = excluded.value;
 select is(public.on_demand_status(public.t_address(), '2027-01-01 12:00-08') ->> 'closed_for', 'New Year''s Day', 'closed dates apply');
-select is((public.on_demand_status(public.t_address(), '2027-01-01 12:00-08') ->> 'opens_at')::timestamptz, '2027-01-02 00:00-08'::timestamptz, 'and it says when it opens');
+select results_eq($$ select count(*)::int, count(*) filter (where opens = '08:00' and closes = '20:00')::int, count(*) filter (where enabled)::int from public.on_demand_areas $$, $$ values (21, 20, 21) $$, 'all 21 pilot ZIPs, 8 to 8. The fixture opens one all day');
+update public.on_demand_areas set opens = default, closes = default where zip = '92660';
+select is((public.on_demand_status(public.t_address(), '2027-01-01 12:00-08') ->> 'opens_at')::timestamptz, '2027-01-02 08:00-08'::timestamptz, 'and it says when it opens');
+select is((select string_agg(public.on_demand_status(public.t_address(), ('2027-01-05 ' || t || '-08')::timestamptz) ->> 'reason', ' ' order by t) from unnest(array['07:59', '08:00', '19:59', '20:00']) t), 'hours open open hours', '8 AM to 8 PM');
+select is((public.on_demand_status(public.t_address(), '2027-01-05 20:00-08') ->> 'opens_at')::timestamptz, '2027-01-06 08:00-08'::timestamptz, 'after hours, it opens at 8 the next day');
 update public.on_demand_areas set opens = '18:00', closes = '02:00' where zip = '92660';
 select is(public.on_demand_status(public.t_address(), '2027-01-05 01:30-08') ->> 'reason', 'open', 'hours can pass midnight');
 select is(public.on_demand_status(public.t_address(), '2027-01-05 12:00-08') ->> 'reason', 'hours', 'and close');
-update public.on_demand_areas set enabled = false, opens = null, closes = null where zip = '92660';
+update public.on_demand_areas set enabled = false, opens = '00:00', closes = '24:00' where zip = '92660';
 select is(public.on_demand_status(public.t_address()) ->> 'reason', 'area', 'a ZIP can be switched off');
 update public.on_demand_areas set enabled = true where zip = '92660';
 delete from public.app_settings where key = 'closed_dates';

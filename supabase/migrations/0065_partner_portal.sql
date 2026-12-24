@@ -4,7 +4,7 @@
 -- apply, and shoppers still see nothing until "marketplace_open" is on:
 --   update public.app_settings set value = 'true' where key = 'partner_applications_open';
 
-insert into public.app_settings (key, value) values ('partner_applications_open', 'false');
+insert into public.app_settings (key, value) values ('partner_applications_open', 'false') on conflict (key) do nothing;
 
 create or replace function public.partner_applications_open()
 returns boolean
@@ -93,6 +93,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists partners_tell on public.partners;
 create trigger partners_tell after update of status on public.partners for each row
   when (new.status is distinct from old.status and new.status in ('approved', 'paused', 'declined')) execute function private.tell_partner_reviewed();
 create or replace function private.tell_store_reviewed()
@@ -109,6 +110,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists stores_tell on public.stores;
 create trigger stores_tell after update of status on public.stores for each row
   when (new.status is distinct from old.status and new.status in ('live', 'returned', 'paused')) execute function private.tell_store_reviewed();
 
@@ -125,6 +127,7 @@ begin
   return null;
 end;
 $$;
+drop trigger if exists partner_members_left on public.partner_members;
 create trigger partner_members_left after delete on public.partner_members for each row execute function private.pause_empty_partner();
 
 do $$

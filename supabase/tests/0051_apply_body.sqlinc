@@ -14,7 +14,7 @@
 --   update public.app_settings set value = '"live"' where key = 'driver_background_checks';
 -- "test" uses the provider's test server. A test result can't approve anyone in "live".
 
-insert into public.app_settings (key, value) values ('driver_background_checks', '"off"');
+insert into public.app_settings (key, value) values ('driver_background_checks', '"off"') on conflict (key) do nothing;
 
 create or replace function private.pacific_today()
 returns date
@@ -24,7 +24,8 @@ as $$ select (now() at time zone 'America/Los_Angeles')::date $$;
 revoke all on function private.pacific_today() from public, anon, authenticated;
 
 -- ── Status ─────────────────────────────────────────────────
-alter table public.driver_applications drop constraint driver_applications_background_check_check;
+alter table public.driver_applications drop constraint if exists driver_applications_background_check_check;
+alter table public.driver_applications drop constraint if exists driver_applications_background_check_check;
 alter table public.driver_applications add constraint driver_applications_background_check_check check (background_check in (
   'not_started',
   'invited',       -- the applicant has a link and hasn't finished the provider's form
@@ -37,16 +38,17 @@ alter table public.driver_applications add constraint driver_applications_backgr
   'not_cleared',   -- turned down on the provider's site, after the notices the law requires
   'canceled'       -- expired or canceled. It can be started again.
 ));
-alter table public.driver_applications add column background_checked_at timestamptz;
+alter table public.driver_applications add column if not exists background_checked_at timestamptz;
 comment on column public.driver_applications.background_check is
   'Written only by set_driver_check_status, from what the provider''s server says. The report itself is never stored.';
 
-alter table public.driver_application_events drop constraint driver_application_events_event_check;
+alter table public.driver_application_events drop constraint if exists driver_application_events_event_check;
+alter table public.driver_application_events drop constraint if exists driver_application_events_event_check;
 alter table public.driver_application_events add constraint driver_application_events_event_check
   check (event in ('submitted', 'approved', 'needs_changes', 'declined', 'check_started', 'check_result', 'renewal_sent', 'renewal_approved', 'renewal_returned'));
 
 -- The provider's ids, so a result can be matched to a person. The app can't read this.
-create table private.driver_checks (
+create table if not exists private.driver_checks (
   user_id uuid primary key references public.driver_applications (user_id) on delete cascade,
   provider text not null check (provider in ('checkr', 'checkr-test')),
   candidate_id text check (candidate_id ~ '^[A-Za-z0-9_-]{8,64}$'),
@@ -58,7 +60,7 @@ create table private.driver_checks (
   claimed_at timestamptz not null default now(),
   started_by uuid references auth.users (id) on delete set null
 );
-create unique index driver_checks_candidate on private.driver_checks (provider, candidate_id);
+create unique index if not exists driver_checks_candidate on private.driver_checks (provider, candidate_id);
 revoke all on table private.driver_checks from public, anon, authenticated;
 
 create or replace function private.driver_checks_mode()
@@ -267,6 +269,7 @@ begin
 end;
 $$;
 revoke all on function private.recheck_driver_name() from public, anon, authenticated;
+drop trigger if exists driver_applications_recheck_name on public.driver_applications;
 create trigger driver_applications_recheck_name before update of legal_name on public.driver_applications
   for each row execute function private.recheck_driver_name();
 
@@ -307,8 +310,8 @@ as $$
 $$;
 
 -- ── The decision ───────────────────────────────────────────
-drop function public.review_driver_application(uuid, text, text, boolean);
-create function public.review_driver_application(p_user uuid, p_decision text, p_note text default null)
+drop function if exists public.review_driver_application(uuid, text, text, boolean);
+create or replace function public.review_driver_application(p_user uuid, p_decision text, p_note text default null)
 returns public.driver_applications
 language plpgsql
 security definer
@@ -383,7 +386,8 @@ end;
 $$;
 
 -- ── Photos: only admins open them ──────────────────────────
-drop policy "applicant or admin reads driver documents" on storage.objects;
+drop policy if exists "applicant or admin reads driver documents" on storage.objects;
+drop policy if exists "admin reads driver documents" on storage.objects;
 create policy "admin reads driver documents" on storage.objects
   for select to authenticated
   using (bucket_id = 'driver-documents' and public.is_admin());
@@ -401,13 +405,14 @@ as $$
     where a.user_id = auth.uid() and a.status in ('draft', 'needs_changes', 'approved')
   );
 $$;
-drop policy "applicant adds driver documents" on storage.objects;
+drop policy if exists "applicant adds driver documents" on storage.objects;
+drop policy if exists "applicant adds driver documents" on storage.objects;
 create policy "applicant adds driver documents" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'driver-documents' and (storage.foldername(name))[1] = auth.uid()::text and public.can_add_driver_photo());
 
 -- ── A new license or insurance, after approval ─────────────
-create table public.driver_renewals (
+create table if not exists public.driver_renewals (
   user_id uuid not null references public.driver_applications (user_id) on delete cascade,
   kind text not null check (kind in ('license', 'insurance')),
   expires date not null,
@@ -424,6 +429,7 @@ alter table public.driver_renewals enable row level security;
 revoke all on table public.driver_renewals from public, anon, authenticated;
 grant select on table public.driver_renewals to authenticated;
 grant all on table public.driver_renewals to service_role;
+drop policy if exists "driver or admin reads renewals" on public.driver_renewals;
 create policy "driver or admin reads renewals" on public.driver_renewals
   for select to authenticated using (user_id = auth.uid() or public.is_admin());
 
@@ -580,6 +586,7 @@ begin
 end;
 $$;
 revoke all on function private.stop_expired_driver() from public, anon, authenticated;
+drop trigger if exists driver_shifts_current_documents on public.driver_shifts;
 create trigger driver_shifts_current_documents before insert on public.driver_shifts
   for each row execute function private.stop_expired_driver();
 

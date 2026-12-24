@@ -28,7 +28,7 @@ as $$
   from (select (select value from public.app_settings where key = 'driver_payouts') as value) s;
 $$;
 
-create table private.driver_payout_accounts (
+create table if not exists private.driver_payout_accounts (
   driver_id uuid not null,
   live boolean not null,
   stripe_account_id text not null unique,
@@ -41,7 +41,7 @@ create table private.driver_payout_accounts (
   primary key (driver_id, live)
 );
 
-create table private.driver_payouts (
+create table if not exists private.driver_payouts (
   id uuid primary key default gen_random_uuid(),
   driver_id uuid not null,
   live boolean not null,
@@ -55,10 +55,10 @@ create table private.driver_payouts (
   sent_at timestamptz,
   check ((status = 'sent') = (sent_at is not null))
 );
-create index driver_payouts_driver on private.driver_payouts (driver_id, created_at desc);
-create index driver_payouts_open on private.driver_payouts (created_at) where status <> 'sent';
+create index if not exists driver_payouts_driver on private.driver_payouts (driver_id, created_at desc);
+create index if not exists driver_payouts_open on private.driver_payouts (created_at) where status <> 'sent';
 
-create table private.driver_ledger (
+create table if not exists private.driver_ledger (
   id bigint generated always as identity primary key,
   driver_id uuid not null,
   kind text not null check (kind in ('trip', 'tip', 'cancel_fee')),
@@ -69,9 +69,9 @@ create table private.driver_ledger (
   payout_id uuid references private.driver_payouts (id) on delete restrict,
   created_at timestamptz not null default now()
 );
-create index driver_ledger_owed on private.driver_ledger (driver_id, earned_at) where payout_id is null;
-create index driver_ledger_driver on private.driver_ledger (driver_id, earned_at desc);
-create index driver_ledger_payout on private.driver_ledger (payout_id);
+create index if not exists driver_ledger_owed on private.driver_ledger (driver_id, earned_at) where payout_id is null;
+create index if not exists driver_ledger_driver on private.driver_ledger (driver_id, earned_at desc);
+create index if not exists driver_ledger_payout on private.driver_ledger (payout_id);
 
 alter table private.driver_payout_accounts enable row level security;
 alter table private.driver_payouts enable row level security;
@@ -95,6 +95,7 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists driver_ledger_keep on private.driver_ledger;
 create trigger driver_ledger_keep before update or delete on private.driver_ledger
   for each row execute function private.keep_ledger();
 
@@ -153,6 +154,7 @@ begin
   return old;
 end;
 $$;
+drop trigger if exists profiles_post_earnings on public.profiles;
 create trigger profiles_post_earnings before delete on public.profiles
   for each row when (old.is_driver) execute function private.post_before_leaving();
 
