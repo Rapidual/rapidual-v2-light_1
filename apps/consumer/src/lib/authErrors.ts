@@ -15,19 +15,25 @@ const SAYS: Record<string, string> = {
 };
 
 /** Codes that mean our email didn't go out. Trying again won't fix it, so they need a person. */
-const NO_EMAIL = new Set(["email_address_not_authorized", "unexpected_failure", "hook_timeout", "hook_timeout_after_retry"]);
+const NO_EMAIL = new Set(["email_address_not_authorized", "unexpected_failure"]);
 const NOT_SENT = "We can't send email right now. Call us and we'll get you in.";
 
-/** True when the way forward is a phone call: our email is down, not their typing. */
+/**
+ * For a call that sends an email. True when the way forward is a phone call: our email is
+ * down, not their typing. With no email service, Supabase answers 500, and its library
+ * keeps only the number.
+ */
 export function needsACall(e: unknown): boolean {
-  const { code, message } = (typeof e === "object" && e !== null ? e : {}) as { code?: unknown; message?: unknown };
-  return (typeof code === "string" && NO_EMAIL.has(code)) || (typeof message === "string" && /error sending .*email|smtp/i.test(message));
+  const { code, status } = (typeof e === "object" && e !== null ? e : {}) as { code?: unknown; status?: unknown };
+  return (typeof code === "string" && NO_EMAIL.has(code)) || status === 500;
 }
+
+/** The same, for a call that sends an email. */
+export const emailProblem = (e: unknown, fallback: string): string => (needsACall(e) ? NOT_SENT : authProblem(e, fallback));
 
 export function authProblem(e: unknown, fallback = "That didn't work. Try again."): string {
   const { code, name, message, status } = (typeof e === "object" && e !== null ? e : {}) as { code?: unknown; name?: unknown; message?: unknown; status?: unknown };
   if (typeof code === "string" && SAYS[code]) return SAYS[code];
-  if (needsACall(e)) return NOT_SENT;
   // The server answered, but it's struggling. They aren't offline.
   if (name === "AuthRetryableFetchError" && typeof status === "number" && status >= 500) return "We're having trouble on our side. Try again in a minute.";
   if (name === "AuthRetryableFetchError" || (typeof message === "string" && /network|failed to fetch|timed? ?out/i.test(message))) return "You're offline. Try again when you're connected.";

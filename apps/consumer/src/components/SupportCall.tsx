@@ -20,10 +20,13 @@ export function SupportCall({ lead = "Need help now?", testID = "support-call" }
       style={{ minHeight: 44 }}
       className="items-center justify-center mt-3 active:opacity-70"
     >
-      <View className={`${stacked ? "" : "flex-row "}items-center justify-center`}>
-      <Ionicons name="call" size={16} color={colors.primary} />
-      <Text variant="label" className={stacked ? "text-center" : "ml-2"}>{stacked ? lead : `${lead} `}</Text>
-      <Text variant="label" className={stacked ? "text-center" : ""} style={{ color: colors.primary, fontWeight: "700" }}>{`Call ${SUPPORT_PHONE}`}</Text>
+      {/* A long lead drops the number to its own line. The number itself never splits. */}
+      <View className={`${stacked ? "" : "flex-row flex-wrap "}items-center justify-center`}>
+        <Text variant="label" className="text-center">{stacked ? lead : `${lead}  `}</Text>
+        <View className={`${stacked ? "" : "flex-row "}items-center`}>
+          <Ionicons name="call" size={16} color={colors.primary} />
+          <Text variant="label" className={stacked ? "text-center" : "ml-1.5"} style={{ color: colors.primary, fontWeight: "700" }}>{`Call ${SUPPORT_PHONE}`}</Text>
+        </View>
       </View>
       <Text variant="footnote" className="text-center">{SUPPORT_HOURS}</Text>
     </Pressable>

@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, Screen, Text } from "@rapidual/ui";
 import { SupportCall } from "@/components/SupportCall";
 import { resetPassword, sendResetCode, signOut } from "@/lib/auth";
-import { authProblem, isEmail, MIN_PASSWORD } from "@/lib/authErrors";
+import { authProblem, emailProblem, isEmail, MIN_PASSWORD } from "@/lib/authErrors";
 import { useSession } from "@/store/session";
 
 /** A code by email, then a new password. The code works from any phone or computer's inbox. */
@@ -39,7 +39,7 @@ export default function Reset() {
       setTried(false);
       if (again) setNote("We sent a new code. The old one doesn't work anymore.");
     } catch (e) {
-      setError(authProblem(e, "That didn't send. Try again."));
+      setError(emailProblem(e, "That didn't send. Try again."));
     } finally {
       setBusy(null);
     }

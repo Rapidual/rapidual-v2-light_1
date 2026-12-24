@@ -106,8 +106,9 @@ function FooterButton({
       onPress={onPress}
       style={{
         minHeight: 56,
-        height: 56,
         borderRadius: 28,
+        paddingVertical: 8,
+        paddingHorizontal: 16,
         backgroundColor: background,
         alignItems: "center",
         justifyContent: "center",

@@ -4,7 +4,7 @@ import { SUPPORT_PHONE, SUPPORT_TEL_URL } from "@rapidual/shared";
 import Login from "../app/(auth)/login";
 import Reset from "../app/(auth)/reset";
 import Signup from "../app/(auth)/signup";
-import { authProblem, needsACall } from "@/lib/authErrors";
+import { authProblem, emailProblem, needsACall } from "@/lib/authErrors";
 
 const mockAuth = { signUpWithEmail: jest.fn(), resendSignupEmail: jest.fn(), sendResetCode: jest.fn() };
 jest.mock("@/lib/auth", () => ({
@@ -15,17 +15,19 @@ jest.mock("@/lib/auth", () => ({
   isAppleAuthAvailable: async () => false, signInWithApple: jest.fn(), signInWithGoogle: jest.fn(),
 }));
 
-/** What Supabase answers when no email service is connected. */
-const DOWN = { name: "AuthApiError", status: 500, code: "unexpected_failure", message: "Error sending recovery email" };
+/** What supabase-js throws when no email service is connected. Seen against a real server: the reason is gone, the number stays. */
+const DOWN = { name: "AuthRetryableFetchError", status: 500, message: "{}" };
 const NOT_ALLOWED = { name: "AuthApiError", status: 400, code: "email_address_not_authorized", message: "Email address cannot be used as it is not authorized" };
 const WORDS = "We can't send email right now. Call us and we'll get you in.";
 beforeEach(() => Object.values(mockAuth).forEach((f) => f.mockReset()));
 
 it.each([DOWN, NOT_ALLOWED])("knows when our email is the problem", (e) => {
   expect(needsACall(e)).toBe(true);
-  expect(authProblem(e)).toBe(WORDS);
+  expect(emailProblem(e, "x")).toBe(WORDS);
 });
 it("a struggling server isn't called offline", () => {
+  // Logging in sends no email, so it never blames one.
+  expect(authProblem(DOWN)).toMatch(/on our side/);
   expect(authProblem({ name: "AuthRetryableFetchError", status: 503, message: "{}" })).toMatch(/on our side/);
   expect(authProblem({ name: "AuthRetryableFetchError", status: 0, message: "Network request failed" })).toMatch(/offline/);
   expect(needsACall({ code: "invalid_credentials", message: "Invalid login credentials" })).toBe(false);
@@ -44,7 +46,7 @@ it("a reset with no email says so, and the number is right there", async () => {
 });
 
 it("a sign-up with no email says so too", async () => {
-  mockAuth.signUpWithEmail.mockRejectedValue({ ...DOWN, message: "Error sending confirmation email" });
+  mockAuth.signUpWithEmail.mockRejectedValue(DOWN);
   const view = await render(<Signup />);
   await fireEvent.changeText(view.getByTestId("signup-name"), "Casey");
   await fireEvent.changeText(view.getByTestId("signup-email"), "casey@example.com");

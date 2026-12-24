@@ -6,7 +6,7 @@ import { LegalNote } from "@/components/LegalNote";
 import { SocialButtons } from "@/components/SocialButtons";
 import { SupportCall } from "@/components/SupportCall";
 import { resendSignupEmail, signUpWithEmail } from "@/lib/auth";
-import { authProblem, isEmail, MIN_PASSWORD, needsACall } from "@/lib/authErrors";
+import { emailProblem, isEmail, MIN_PASSWORD, needsACall } from "@/lib/authErrors";
 
 export default function Signup() {
   const router = useRouter();
@@ -33,7 +33,7 @@ export default function Signup() {
       // Signed in: the app moves to the first question by itself.
       if (!session) setSentTo(email.trim());
     } catch (e) {
-      setError(authProblem(e, "That didn't make your account. Try again."));
+      setError(emailProblem(e, "That didn't make your account. Try again."));
       setCallUs(needsACall(e));
     } finally {
       setLoading(false);
@@ -47,7 +47,7 @@ export default function Signup() {
       await resendSignupEmail(to);
       setNote("We sent it again. Check your spam folder too.");
     } catch (e) {
-      setError(authProblem(e, "That didn't send. Try again."));
+      setError(emailProblem(e, "That didn't send. Try again."));
     } finally {
       setLoading(false);
     }
