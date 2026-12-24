@@ -23,7 +23,7 @@ import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
 import { SavingsCard } from "@/components/SavingsPanel";
 import { PromoCodeEntry } from "@/components/PromoCodeEntry";
 import { PersonalSuggestions } from "@/components/PersonalSuggestions";
-import { buildSuggestions, suggestionStats, type Suggestion, type SuggestionAction } from "@/lib/suggestions";
+import { buildSuggestions, type SuggestionAction } from "@/lib/suggestions";
 import { RetailLinkCard, RetailMark, retailTileLabel } from "@/components/retail/RetailLinkCard";
 import { SectionHeader } from "@/components/home/SectionHeader";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
@@ -37,8 +37,8 @@ import { HomeMap } from "@/components/home/HomeMap";
 /** Service categories — the DoorDash-style icon row. */
 const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [
   { label: "Laundry", icon: "shirt", href: "/schedule", tint: "#FF6B2C" },
-  { label: "Marketplace", icon: "storefront", href: "/marketplace", tint: "#0E9F6E" },
-  { label: "Standing Pickup", icon: "repeat", href: "/recurring", tint: "#2563EB" },
+  { label: "Shop", icon: "storefront", href: "/marketplace", tint: "#0E9F6E" },
+  { label: "Usual day", icon: "repeat", href: "/recurring", tint: "#2563EB" },
   { label: "Rewards", icon: "gift", href: "/rewards", tint: "#DB2777" },
 ];
 
@@ -46,17 +46,6 @@ const DAYL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 const GUTTER = space[5];
 const SECTION = space[6];
 const CHIP = space[14] + space[8];
-
-function liveSuggestions(items: Suggestion[], historyLive: boolean, activityLive: boolean): Suggestion[] {
-  return items.map((item) => {
-    if (item.match == null) return item;
-    const fromHistory = item.id === "bags" || item.id === "day" || item.id === "recurring";
-    if (fromHistory ? historyLive : activityLive) return item;
-    const next = { ...item };
-    delete next.match;
-    return next;
-  });
-}
 
 function greeting() {
   const h = new Date().getHours();
@@ -73,17 +62,13 @@ export default function Home() {
   const recurringActive = useRecurring((s) => s.active);
   const recurringDay = useRecurring((s) => s.weekday);
   const activity = useActivity((s) => s.items);
-  const activityLive = useActivity((s) => s.live);
   const inFlight = activity.find((a) => a.status === "in_progress");
   const lastLaundry = activity.find((a) => a.kind === "laundry" && a.status === "completed");
 
   const [history, setHistory] = useState<{ weekday: number; bags: number }[]>([]);
-  const [historyLive, setHistoryLive] = useState(false);
   useEffect(() => {
     void fetchPickupHistory().then((h) => {
-      if (!h) return;
-      setHistory(h);
-      setHistoryLive(true);
+      if (h) setHistory(h);
     });
   }, []);
   const pred = predictPickup(history);
@@ -153,10 +138,8 @@ export default function Home() {
     orderNow();
   };
 
-  const pilotPartners = RETAIL_PARTNERS.filter((p) => p.available);
   const { width: screenWidth } = useWindowDimensions();
   const promoWidth = screenWidth - GUTTER * 2 - space[8];
-  const suggestionsForHome = liveSuggestions(suggestions, historyLive, activityLive);
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
@@ -210,7 +193,7 @@ export default function Home() {
 
         {/* ── Service chips ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[5] }}>
-          {SERVICES.map((s) => (
+          {SERVICES.filter((s) => s.label !== "Rewards" || Boolean(points)).map((s) => (
             <Pressable key={s.label} onPress={() => router.push(s.href)} accessibilityRole="button" accessibilityLabel={s.label} className="items-center active:opacity-70" style={{ width: CHIP }}>
               <View className="rounded-full items-center justify-center" style={{ width: space[14], height: space[14], backgroundColor: `${s.tint}14` }}>
                 <Ionicons name={s.icon} size={24} color={s.tint} />
@@ -307,7 +290,7 @@ export default function Home() {
           <Pressable
             onPress={() => router.push(inFlight.kind === "laundry" ? `/track?id=${inFlight.id}` : "/activity")}
             accessibilityRole="button"
-            accessibilityLabel={`${inFlight.title} is on the way`}
+            accessibilityLabel={`${inFlight.kind === "laundry" ? "Your laundry" : inFlight.title} is in progress. Track it`}
             className="active:opacity-90"
             style={{ marginHorizontal: GUTTER, marginTop: SECTION }}
           >
@@ -316,7 +299,7 @@ export default function Home() {
                 <Ionicons name={inFlight.kind === "laundry" ? "shirt" : "cube"} size={20} color="#FFFFFF" />
               </View>
               <View style={{ flex: 1, marginLeft: space[3] }}>
-                <Text variant="headline">{inFlight.title} is on the way</Text>
+                <Text variant="headline">{inFlight.kind === "laundry" ? "Your laundry is in progress" : `${inFlight.title} is on the way`}</Text>
                 <Text variant="caption" style={{ marginTop: space[1] }}>{inFlight.subtitle} · {inFlight.date}</Text>
               </View>
               <View className="flex-row items-center">
@@ -342,10 +325,10 @@ export default function Home() {
               </View>
               <View style={{ flex: 1, marginLeft: space[3] }}>
                 <Text variant="headline">
-                  {recurringActive ? `Standing pickup ${DAYL[recurringDay] ?? ""}` : pred ? `You usually order ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
+                  {recurringActive ? `Your usual day is ${DAYL[recurringDay] ?? ""}` : pred ? `You usually book ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
                 </Text>
                 <Text variant="caption" style={{ marginTop: space[1] }}>
-                  {recurringActive ? "Your usual day · tap to book this week" : pred ? `${pred.typicalBags} bags predicted · one tap to schedule` : "Pay only for the bags that go out"}
+                  {recurringActive ? "Tap to book your next one" : pred ? `Usually ${pred.typicalBags} ${pred.typicalBags === 1 ? "bag" : "bags"} · tap to book` : "Pay only for the bags that go out"}
                 </Text>
               </View>
               <View className="rounded-full bg-orange-500" style={{ paddingHorizontal: space[4], paddingVertical: space[2] }}>
@@ -357,10 +340,8 @@ export default function Home() {
 
         <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
           <PersonalSuggestions
-            suggestions={suggestionsForHome}
-            stats={suggestionStats(activity)}
+            suggestions={suggestions}
             onAction={onSuggestion}
-            showStats={activityLive}
           />
         </View>
 
@@ -385,12 +366,6 @@ export default function Home() {
               </View>
             </Pressable>
           ) : null}
-          <Pressable onPress={() => router.push("/marketplace")} accessibilityRole="button" accessibilityLabel="Same-day, from stores near you" className="active:opacity-90">
-            <View className="rounded-2xl" style={{ width: promoWidth, padding: space[4], backgroundColor: "#0E9F6E" }}>
-              <Text variant="title2" style={{ color: "#FFFFFF" }}>Same-day, from stores near you</Text>
-              <Text variant="caption" style={{ color: "rgba(255,255,255,0.8)", marginTop: space[2] }}>Your order rides the laundry route — 5 to 10 miles, not 50</Text>
-            </View>
-          </Pressable>
         </ScrollView>
 
         {/* ── Order again ── */}
@@ -412,33 +387,8 @@ export default function Home() {
           </View>
         ) : null}
 
-        {/* ── Partner stores ── */}
-        <View style={{ paddingHorizontal: GUTTER, marginTop: SECTION }}>
-          <SectionHeader
-            title="Stores on your route"
-            trailing={
-              <Pressable onPress={() => router.push("/marketplace")} hitSlop={space[2]} accessibilityRole="button" accessibilityLabel="See all stores">
-                <Text variant="label" style={{ color: colors.primary }}>See all</Text>
-              </Pressable>
-            }
-          />
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[3] }}>
-          {pilotPartners.map((p) => (
-            <Pressable key={p.id} onPress={() => void openRetailerSite(p.id)} accessibilityRole="button" accessibilityLabel={retailTileLabel(p)} accessibilityHint={retailerSiteHint(p.id)} className="active:opacity-90">
-              <View className="rounded-2xl bg-navy-700 border border-navy-500" style={{ width: space[14] + space[14] + space[10], padding: space[3] }}>
-                <View className="rounded-full items-center justify-center overflow-hidden" style={{ width: space[8] + space[4], height: space[8] + space[4], backgroundColor: "#FFFFFF" }}>
-                  <RetailMark partner={p} small />
-                </View>
-                <Text variant="headline" numberOfLines={1} style={{ marginTop: space[2] }}>{retailTileLabel(p)}</Text>
-                <Text variant="caption" style={{ marginTop: space[1] }}>{p.category}</Text>
-              </View>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        {/* ── Points strip: the ledger balance, or nothing ── */}
-        {points === null ? null : <Pressable
+        {/* ── Points strip: only for someone who has points ── */}
+        {!points ? null : <Pressable
           onPress={() => router.push("/rewards")}
           accessibilityRole="button"
           accessibilityLabel={`${points.toLocaleString()} Rapid Points`}

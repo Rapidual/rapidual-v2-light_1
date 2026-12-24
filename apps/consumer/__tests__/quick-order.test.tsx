@@ -70,14 +70,16 @@ describe("Sustainability card on Home (original web app)", () => {
     expect(view.getByText("Real Order Price")).toBeOnTheScreen();
   });
 
-  it("shows a negative real order price when the value is more than the order", async () => {
+  it("says how far ahead they come out when the value is more than the order", async () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { orderValue, currency } = require("@rapidual/utils");
     const { realPrice } = orderValue(7, 1);
     expect(realPrice).toBeLessThan(0);
     const view = await render(<SavingsCard bagCount={1} orderTotal={7} />);
-    expect(view.getByText(currency(realPrice))).toBeOnTheScreen();
-    expect(currency(realPrice).startsWith("-$")).toBe(true);
+    expect(view.getByText("Real Order Price")).toBeOnTheScreen();
+    expect(view.getByLabelText(`You come out ${currency(-realPrice)} ahead`)).toBeOnTheScreen();
+    // A bare "-$3.75" read as a bug. The ⓘ still shows the sum.
+    expect(view.queryByText(currency(realPrice))).toBeNull();
   });
 
   it("tapping a tile shows how that figure is calculated", async () => {

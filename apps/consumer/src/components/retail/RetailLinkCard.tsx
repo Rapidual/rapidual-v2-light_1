@@ -71,7 +71,7 @@ export function RetailLogoTile({
 }
 
 /**
- * The original web app's "Link Your Retail Accounts" card, for Home.
+ * The stores on Home. Linking a store account isn't open, so nothing here offers it.
  * A live tile opens that retailer's website. A coming-soon store opens the
  * marketplace tab, where it is listed under Coming soon. No account is linked
  * yet, so no tile shows a linked mark.
@@ -88,16 +88,14 @@ export function RetailLinkCard({
   return (
     <Card>
       <SectionHeader
-        title="Link Your Retail Accounts"
+        title="Shop your stores"
         trailing={
           <Pressable onPress={onSeeAll} hitSlop={8} accessibilityRole="link" accessibilityLabel="See all">
             <Text variant="label" style={{ color: colors.primary }}>See all</Text>
           </Pressable>
         }
       />
-      <Text className="text-success font-semibold mt-1">For Rapid Free Delivery</Text>
-      <View className="h-px bg-navy-500 my-3" />
-      <Text variant="label" className="mb-3">Available in your area now!</Text>
+      <Text variant="footnote" className="mt-1 mb-4">Each store opens on its own site, with its own delivery.</Text>
 
       <View className="flex-row flex-wrap">
         {HOME_PARTNERS.map((p, i) => (
@@ -109,10 +107,6 @@ export function RetailLinkCard({
           />
         ))}
       </View>
-
-      <Text variant="caption" className="text-ink-muted">
-        Tap a store to shop it.
-      </Text>
     </Card>
   );
 }

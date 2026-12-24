@@ -33,9 +33,9 @@ export default function Profile() {
   return (
     <AccountScreen
       mode="customer"
-      rows={ROWS}
+      rows={points ? ROWS : ROWS.filter((row) => row.label !== "Rapid Points")}
       footer={`${currency(bagTierCents(1) / 100).replace(".00", "")} a bag, down to ${currency(bagTierCents(5) / 100).replace(".00", "")} with more bags`}
-      badge={points === null ? null : (
+      badge={!points ? null : (
         <View className="items-end">
           <Text variant="heading" className="text-primary">{points.toLocaleString()}</Text>
           <Text variant="caption">points</Text>

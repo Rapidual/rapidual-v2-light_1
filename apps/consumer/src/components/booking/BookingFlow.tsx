@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
 import { dayLabel, longDayLabel, SERVICE_HOURS, shortDayLabel } from "@rapidual/shared";
-import { Button, EmptyState, EtaText, PriceText, Text, useTheme, useBarEnd } from "@rapidual/ui";
+import { Button, EmptyState, EtaText, PriceText, Text, useTheme, useBarEnd, useLargeText } from "@rapidual/ui";
 import { PROMO_USED, pickupPrice } from "@/lib/promo";
 import { usePromo } from "@/store/promo";
 import { useBooking } from "@/store/booking";
@@ -703,25 +703,27 @@ function PriceCard({ bags }: { bags: number }) {
   const quoted = pickupPrice(bags, promo);
   const hint = nextBagLine(bags);
   const { colors } = useTheme();
+  const large = useLargeText();
   return (
     <View
       accessible
-      accessibilityLabel={`Price. ${bags} bags at ${spokenMoney(price.tierCents)} each. Estimated total ${spokenMoney(quoted.amountCents)}.${hint ? ` ${hint}` : ""}`}
+      accessibilityLabel={`Price. ${bags} ${bags === 1 ? "bag" : "bags"} at ${spokenMoney(price.tierCents)} each. Estimated total ${spokenMoney(quoted.amountCents)}.${hint ? ` ${hint}` : ""}`}
       className="mt-4 p-4 rounded-[20px] bg-bg border border-line"
     >
-      <Text variant="eyebrow">Price</Text>
-      <View accessibilityElementsHidden className="flex-row flex-wrap mt-3" style={{ gap: 8 }}>
-        {price.tiers.map((tier) => (
-          <View key={tier.label} className="items-center" style={{ minWidth: 64 }}>
-            <PriceText variant="caption" className={tier.current ? "text-primary" : "text-ink-3"}>{money(tier.cents)}</PriceText>
-            <View className={`h-8 mt-1 rounded-md ${tier.current ? "bg-primary" : "bg-surface-2"}`} style={{ width: 56 }} />
-            <Text variant="caption" className="text-ink">{tier.label}</Text>
-          </View>
-        ))}
-      </View>
+      <Text variant="eyebrow">Price per bag</Text>
+      {large ? null : (
+        // One bar split five ways, so it reads as a ladder: more bags, lower price.
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="price-ladder" className="flex-row mt-3 rounded-2xl bg-surface-2 p-1">
+          {price.tiers.map((tier) => (
+            <View key={tier.label} className={`flex-1 items-center rounded-xl py-2 ${tier.current ? "bg-primary" : ""}`}>
+              <PriceText variant="subhead" style={{ color: tier.current ? colors.onPrimary : colors.ink, fontWeight: "700" }}>{money(tier.cents).replace(".00", "")}</PriceText>
+              <Text variant="caption" maxFontSizeMultiplier={1.4} style={{ color: tier.current ? colors.onPrimary : colors.ink2 }}>{tier.label === "1" ? "1 bag" : tier.label}</Text>
+            </View>
+          ))}
+        </View>
+      )}
       <View className="flex-row flex-wrap items-baseline justify-between mt-4" style={{ gap: 4 }}>
-        <Text variant="body">{bags} bags × </Text>
-        <PriceText variant="body">{money(price.tierCents)}</PriceText>
+        <Text variant="body">{bags} {bags === 1 ? "bag" : "bags"} × {money(price.tierCents)}</Text>
         <PriceText variant="headline">{money(price.amountCents)}</PriceText>
       </View>
       <View className="flex-row flex-wrap items-baseline justify-between mt-3 pt-3 border-t border-line" style={{ gap: 4 }}>

@@ -16,7 +16,7 @@ export default function LinkAccounts() {
         <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Stores</Text>
       </View>
-      <Text variant="label" className="mt-2 leading-6">Tap a store to shop on its own site. Linking your store accounts isn't open yet.</Text>
+      <Text variant="label" className="mt-2 leading-6">Each store opens on its own site, with its own delivery.</Text>
 
       <View className="flex-row flex-wrap justify-between mt-5">
         {RETAIL_PARTNERS.map((p) => (

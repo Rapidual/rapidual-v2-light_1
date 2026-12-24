@@ -11,6 +11,7 @@ import { trackDriver, trackHeadline, type TrackedOrder } from "@/data/track";
 import { useTrackedOrder } from "@/hooks/useTrackedOrder";
 import { LoadState } from "@/components/LoadState";
 import { TrackMap } from "@/components/map/TrackMap";
+import { OrderHelp } from "@/components/order/OrderHelp";
 import { CustodyTimeline } from "@/components/track/CustodyTimeline";
 import { pickCustodyPhoto, uploadCustodyPhoto } from "@/lib/photos";
 import { ChargeAttention } from "@/components/PaymentNeeded";
@@ -166,14 +167,6 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
             <Ionicons name="qr-code" size={18} color={colors.orange} />
             <Text className="text-ink font-semibold ml-2">Bag tags</Text>
           </Pressable>
-          <Pressable
-            onPress={() => router.push(`/report/${order.id}`)}
-            accessibilityRole="button"
-            className="flex-1 flex-row items-center justify-center rounded-2xl bg-navy-700 border border-navy-600/60 py-3 active:opacity-80"
-          >
-            <Ionicons name="alert-circle" size={18} color={colors.orange} />
-            <Text className="text-ink font-semibold ml-2">Report</Text>
-          </Pressable>
         </View>
 
         <Text variant="heading" className="mt-7 mb-4">Where your bags have been</Text>
@@ -205,6 +198,7 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
           ))}
           {bags.tags.length > 1 ? <Text variant="caption" className="mt-2">The timeline follows the slowest bag.</Text> : null}
         </Card>
+        <OrderHelp order={{ id: order.id, stage: order.stage, bags: order.bagCount, driverName: driver?.assigned ? order.driver?.name : null }} />
       </ScrollView>
     </SafeAreaView>
   );
