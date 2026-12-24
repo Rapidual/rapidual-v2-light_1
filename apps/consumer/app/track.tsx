@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { EtaText, Text, Card, Badge } from "@rapidual/ui";
+import { EtaText, Text, Card, Badge, useScrollEnd, Button, EmptyState } from "@rapidual/ui";
 import type { DriverLocationPayload } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, stageLabel } from "@rapidual/utils";
 import { colors } from "@/theme/tokens";
@@ -11,6 +11,7 @@ import { trackDriver, trackHeadline, type TrackedOrder } from "@/data/track";
 import { useTrackedOrder } from "@/hooks/useTrackedOrder";
 import { LoadState } from "@/components/LoadState";
 import { TrackMap } from "@/components/map/TrackMap";
+import { OrderHelp } from "@/components/order/OrderHelp";
 import { CustodyTimeline } from "@/components/track/CustodyTimeline";
 import { pickCustodyPhoto, uploadCustodyPhoto } from "@/lib/photos";
 import { ChargeAttention } from "@/components/PaymentNeeded";
@@ -44,26 +45,34 @@ function Header({ title, caption, bags }: { title: string; caption?: string; bag
 }
 
 export default function Track() {
+  const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === "string" ? params.id : "";
   const { status, order, live, refresh } = useTrackedOrder(id);
   if (order) return <TrackBody key={order.id} order={order} live={live} refresh={refresh} />;
   return (
-    <SafeAreaView className="flex-1 bg-navy-900 px-5" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
+      <View className="flex-1 px-5">
       <Header title="Track" />
       {status === "missing" ? (
-        <Card testID="track-empty" accessibilityLabel="No order to track. Open an order from Orders to follow it.">
-          <Text variant="heading">No order to track</Text>
-          <Text variant="caption" className="mt-2">Open an order from Orders to follow it.</Text>
-        </Card>
+        <EmptyState
+          testID="track-empty"
+          icon={<Ionicons name="navigate-outline" size={32} color={colors.ink3} />}
+          title="No order to track here"
+          body={id ? "It may have been canceled, or it belongs to a different sign-in." : "Pick an order to follow it on the map."}
+          action={{ label: "See your orders", onPress: () => router.replace("/(tabs)/activity"), testID: "track-orders" }}
+          secondary={{ label: "Book a pickup", onPress: () => router.replace("/schedule"), testID: "track-book" }}
+        />
       ) : (
         <LoadState status={status === "error" ? "error" : "loading"} what="this order" onRetry={() => void refresh()} testID="track" />
       )}
+      </View>
     </SafeAreaView>
   );
 }
 
 function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: DriverLocationPayload | null; refresh: () => Promise<void> }) {
+  const scrollEnd = useScrollEnd();
   const router = useRouter();
   const bags = useBagTags(order.id);
   const [photo, setPhoto] = useState<"idle" | "saving" | "failed">("idle");
@@ -90,7 +99,7 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
+      <ScrollView className="flex-1 px-5" contentContainerStyle={{ paddingBottom: scrollEnd }} showsVerticalScrollIndicator={false}>
         <Header title={stageLabel(order.stage)} caption={`Order #${order.id.slice(-4).toUpperCase()}`} bags={order.bagCount} />
         <ChargeAttention
           className="pb-4"
@@ -158,14 +167,6 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
             <Ionicons name="qr-code" size={18} color={colors.orange} />
             <Text className="text-ink font-semibold ml-2">Bag tags</Text>
           </Pressable>
-          <Pressable
-            onPress={() => router.push(`/report/${order.id}`)}
-            accessibilityRole="button"
-            className="flex-1 flex-row items-center justify-center rounded-2xl bg-navy-700 border border-navy-600/60 py-3 active:opacity-80"
-          >
-            <Ionicons name="alert-circle" size={18} color={colors.orange} />
-            <Text className="text-ink font-semibold ml-2">Report</Text>
-          </Pressable>
         </View>
 
         <Text variant="heading" className="mt-7 mb-4">Where your bags have been</Text>
@@ -187,6 +188,7 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
               {bags.status === "loading" ? "Loading your bags." : bags.status === "error" ? "Couldn't load your bags." : "Bag tags show here once they're issued."}
             </Text>
           ) : null}
+          {bags.status === "error" ? <Button title="Try again" variant="ghost" size="md" onPress={bags.refresh} testID="track-bags-retry" /> : null}
           {bags.tags.map((tag) => (
             <View key={tag.id} className="flex-row items-center py-2">
               <Ionicons name="qr-code" size={16} color={colors.orange} />
@@ -196,6 +198,7 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
           ))}
           {bags.tags.length > 1 ? <Text variant="caption" className="mt-2">The timeline follows the slowest bag.</Text> : null}
         </Card>
+        <OrderHelp order={{ id: order.id, stage: order.stage, bags: order.bagCount, driverName: driver?.assigned ? order.driver?.name : null }} />
       </ScrollView>
     </SafeAreaView>
   );

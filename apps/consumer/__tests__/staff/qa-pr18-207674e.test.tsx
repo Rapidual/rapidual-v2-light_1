@@ -38,7 +38,7 @@ beforeEach(() => { useShift.setState({ status: "online", startedAt: "2099-01-01T
 import { classifyDepot, loadWashHq } from "../../src/staff/data/depot";
 
 function st(id: string, over: Partial<ManifestStop> = {}): ManifestStop {
-  return { id, seq: 1, kind: "laundry_pickup", customerName: "SYNTHETIC", address: id + " St", lat: null, lng: null, status: "upcoming", ...over } as ManifestStop;
+  return { id, seq: 1, kind: "laundry_pickup", customerName: "SYNTHETIC", address: id + " St", acceptedAt: "2099-01-01T16:00:00Z", lat: null, lng: null, status: "upcoming", ...over } as ManifestStop;
 }
 const stops = () => [st("done1", { lat: 33.70, lng: -117.80, status: "done" }), st("act", { seq: 2, lat: 33.80, lng: -117.90, status: "active" }), st("bare", { seq: 3 })];
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -83,6 +83,7 @@ describe("loadWashHq (real)", () => {
 describe("manifest with the real loadWashHq", () => {
   const shown = (v: { queryByText: (q: RegExp) => unknown }) => v.queryByText(/Sequenced ·/) !== null;
   it("inside depot: miles shown, no card", async () => {
+    mockState.stops = [...stops(), st("next", { seq: 4, lat: 33.75, lng: -117.85 }), st("after", { seq: 5, lat: 33.72, lng: -117.83 })];
     mockRow.data = { lat: 33.745, lng: -117.867, address_line: "x" };
     const v = await render(<Manifest />);
     await settle();
@@ -145,6 +146,7 @@ describe("stale or inconsistent depot values", () => {
   it("showMiles follows the plan's depot, so a plan without a depot hides miles", async () => {
     mockRow.data = { lat: 33.745, lng: -117.867, address_line: "x" };
     mockState.live = { lat: 32.72, lng: -117.16 };
+    mockState.stops = [...stops(), st("next", { seq: 4, lat: 33.75, lng: -117.85 }), st("after", { seq: 5, lat: 33.72, lng: -117.83 })];
     const v = await render(<Manifest />);
     await settle();
     expect(v.queryByText(/Sequenced ·/) !== null).toBe(true);

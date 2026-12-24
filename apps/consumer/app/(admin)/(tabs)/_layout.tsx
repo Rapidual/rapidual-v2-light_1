@@ -1,8 +1,8 @@
-import { StaffTabs } from "@/staff/components/StaffTabs";
+import { AppTabs } from "@/components/AppTabs";
 
 export default function AdminTabs() {
   return (
-    <StaffTabs
+    <AppTabs
       tabs={[
         { name: "dispatch", title: "Assign", icon: "people" },
         { name: "reports", title: "Reports", icon: "flag" },

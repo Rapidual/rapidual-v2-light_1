@@ -3,19 +3,21 @@ import { View, ScrollView, Pressable, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Text, Card, Badge, Button } from "@rapidual/ui";
+import { Text, Card, Badge, Button, useScrollEnd } from "@rapidual/ui";
 import { isRoutableCoordinate } from "@rapidual/logistics-engine";
-import { daysOfWeek, isRetailKind, openRouteIdsForDriver, timeOfDay } from "@rapidual/utils";
-import type { ManifestStop } from "@rapidual/shared";
+import { isRetailKind, openRouteIdsForDriver } from "@rapidual/utils";
+import { clockLabel, dayLabel, type ManifestStop } from "@rapidual/shared";
 import { colors } from "@/staff/theme/tokens";
 import { useManifest } from "@/staff/store/manifest";
 import { ManifestMap } from "@/staff/components/map/ManifestMap";
+import { DriverHome, TodayEarnings } from "@/staff/components/DriverHome";
 import { hasCoords } from "@/staff/components/map/projection";
 import { OUTSIDE_SERVICE_AREA, UnverifiedLocation } from "@/staff/components/UnverifiedLocation";
 import { planFullDay, planRemaining } from "@/staff/lib/optimize";
 import { useDriverPosition } from "@/staff/lib/location";
 import { ocToday } from "@/staff/lib/ocDate";
 import { useShift } from "@/staff/store/shift";
+import { isAccepted } from "@/staff/lib/accepted";
 import { classifyDepot, loadWashHq, type WashHqLoad } from "@/staff/data/depot";
 
 const PARCEL_BLUE = "#85B7EB";
@@ -62,7 +64,15 @@ function meta(s: ManifestStop) {
   return { letter: "L" as const, shape: "circle" as const, text: `${verb} · ${bags} bag${bags === 1 ? "" : "s"}` };
 }
 
+/** "3 laundry, 1 retail." The addresses come with accepting. */
+function waitingText(stops: readonly ManifestStop[]): string {
+  const retail = stops.filter((s) => isRetailKind(s.kind)).length;
+  const parts = [stops.length - retail > 0 ? `${stops.length - retail} laundry` : null, retail > 0 ? `${retail} retail` : null];
+  return `${parts.filter(Boolean).join(", ")}.`;
+}
+
 export default function Manifest() {
+  const scrollEnd = useScrollEnd();
   const router = useRouter();
   const manifest = useManifest((s) => s.manifest);
   const world = useManifest((s) => s.world);
@@ -70,7 +80,14 @@ export default function Manifest() {
   const hydrate = useManifest((s) => s.hydrate);
   const loadError = useManifest((s) => s.error);
   useEffect(() => { void hydrate(); }, [hydrate]);
-  const stops = manifest.stops;
+  const shift = useShift();
+  const online = shift.status === "online";
+  // A stop is on the route once the driver is online and has accepted it.
+  const route = useMemo(
+    () => ({ ...manifest, stops: online ? manifest.stops.filter(isAccepted) : [] }),
+    [manifest, online],
+  );
+  const stops = route.stops;
 
   const done = stops.filter((s) => s.status === "done").length;
   const laundry = stops.filter((s) => !isRetailKind(s.kind)).length;
@@ -94,14 +111,15 @@ export default function Manifest() {
     () => openRouteIdsForDriver(world.stops, userId, ocToday()),
     [world.stops, userId],
   );
-  const shift = useShift();
-  const online = shift.status === "online";
   const acceptRoute = useManifest((s) => s.acceptRoute);
   const [accepting, setAccepting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const toAccept = stops.filter((s) => s.status !== "done" && !s.acceptedAt).length;
-  const nextStop = stops.find((s) => s.status === "active") ?? null;
+  const waiting = manifest.stops.filter((s) => !isAccepted(s));
+  const toAccept = waiting.length;
+  // The day's first open stop. When that one is still waiting to be accepted, the first one that isn't.
+  const first = manifest.stops.find((s) => s.status === "active");
+  const nextStop = first && !isAccepted(first) ? stops.find((s) => s.status !== "done") ?? null : stops.find((s) => s.status === "active") ?? null;
 
   const onAccept = async () => {
     setAccepting(true);
@@ -114,7 +132,7 @@ export default function Manifest() {
     setRefreshing(false);
   };
 
-  const day = useMemo(() => planFullDay(manifest, depotPoint, liveFix), [manifest, depotPoint, liveFix]);
+  const day = useMemo(() => planFullDay(route, depotPoint, liveFix), [route, depotPoint, liveFix]);
   const offRoute = useMemo(() => {
     const ids = new Set<string>();
     for (const row of day?.excluded ?? []) ids.add(row.id);
@@ -150,7 +168,7 @@ export default function Manifest() {
     return [...ordered, ...insideHeld, ...external];
   }, [day, offRoute, stops]);
   const onRouteLocated = located.filter((stop) => !offRoute.has(stop.id));
-  const remaining = useMemo(() => planRemaining(manifest, liveFix), [manifest, liveFix]);
+  const remaining = useMemo(() => planRemaining(route, liveFix), [route, liveFix]);
   const measuredMinutes = remaining?.durationMinutes;
   const finishIso = measuredMinutes == null
     ? null
@@ -161,70 +179,102 @@ export default function Manifest() {
     && day.durationMinutes != null
     && !day.depotLegsUnmeasured;
 
+  const errors = (
+    <>
+      {shift.error ? <Text testID="shift-error" accessibilityRole="alert" className="text-danger mb-3">{shift.error}</Text> : null}
+      {message ? <Text testID="ops-message" accessibilityRole="alert" className="text-danger mb-3">{message}</Text> : null}
+      {loadError ? <Text accessibilityRole="alert" className="text-danger mb-3">{loadError}</Text> : null}
+    </>
+  );
+  const goOffline = online ? (
+    <Pressable
+      testID="go-offline"
+      onPress={() => void shift.goOffline()}
+      disabled={shift.busy}
+      accessibilityRole="button"
+      accessibilityLabel="Go offline"
+      accessibilityState={{ busy: shift.busy, disabled: shift.busy }}
+      className="rounded-full bg-surface border border-line px-4 items-center justify-center active:opacity-80"
+      style={{ minHeight: 48, opacity: shift.busy ? 0.5 : 1 }}
+    >
+      <Text variant="headline">Go offline</Text>
+    </Pressable>
+  ) : null;
+
+  if (stops.length === 0) {
+    const status = online ? "You're online" : shift.status === "offline" ? "You're offline" : "Checking your shift";
+    return (
+      <DriverHome
+        driver={liveFix}
+        status={status}
+        detail={online ? "Customers on your route can see you." : null}
+        topRight={goOffline}
+      >
+        {errors}
+        {online && toAccept > 0 ? (
+          <View testID="accept-route">
+            <Text variant="title2">Your route is ready</Text>
+            <Text variant="body" className="mt-1 text-ink-2">{toAccept} {toAccept === 1 ? "stop" : "stops"} today. {waitingText(waiting)}</Text>
+            <Button title="Accept route" className="mt-4" testID="accept-route-button" loading={accepting} onPress={() => void onAccept()} />
+          </View>
+        ) : online ? (
+          <View testID="no-stops">
+            <Text variant="title2">No stops yet</Text>
+            <Text variant="body" className="mt-1 text-ink-2">Stay online. New stops show up here, and we'll send you a notification.</Text>
+            <Button title="Check again" variant="secondary" className="mt-4" testID="check-again" loading={refreshing} onPress={() => void onRefresh()} />
+          </View>
+        ) : (
+          <>
+            <TodayEarnings />
+            {shift.status === "unknown" && shift.error ? (
+              <Button title="Try again" testID="shift-retry" onPress={() => void shift.load(userId, routeIds)} />
+            ) : (
+              <Button title="Go online" testID="go-live" loading={shift.busy} disabled={shift.status === "unknown"} onPress={() => void shift.goOnline(routeIds)} />
+            )}
+          </>
+        )}
+      </DriverHome>
+    );
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <ScrollView
         className="flex-1"
-        contentContainerClassName="px-5 pb-8"
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.ink} />}
       >
-        <View className="flex-row items-center justify-between pt-2 pb-4">
+        <View className="flex-row flex-wrap items-center justify-between pt-2 pb-4" style={{ gap: 12 }}>
           <View className="flex-1">
-            <Text variant="label">Today · {daysOfWeek[manifest.serviceDay]}</Text>
-            <Text variant="title" className="mt-1">{online ? "You're online" : shift.status === "offline" ? "You're offline" : "Checking your shift"}</Text>
-            {online && shift.startedAt ? <Text variant="caption" className="mt-0.5">Since {timeOfDay(shift.startedAt)}. Customers on your route can see you.</Text> : null}
+            <Text variant="label">Today · {dayLabel(ocToday())}</Text>
+            <Text variant="title" className="mt-1">You're online</Text>
+            {shift.startedAt ? <Text variant="footnote" className="mt-0.5">Since {clockLabel(shift.startedAt)}. Customers on your route can see you.</Text> : null}
           </View>
-          {online ? (
-            <Pressable
-              testID="go-offline"
-              onPress={() => void shift.goOffline()}
-              disabled={shift.busy}
-              accessibilityRole="button"
-              accessibilityLabel="Go offline"
-              accessibilityState={{ busy: shift.busy, disabled: shift.busy }}
-              className="rounded-full bg-surface border border-line px-4 items-center justify-center active:opacity-80"
-              style={{ minHeight: 48, opacity: shift.busy ? 0.5 : 1 }}
-            >
-              <Text className="text-ink font-semibold">Go offline</Text>
-            </Pressable>
-          ) : null}
+          {goOffline}
         </View>
-        {shift.error ? <Text testID="shift-error" accessibilityRole="alert" className="text-danger mb-3">{shift.error}</Text> : null}
-        {message ? <Text testID="ops-message" accessibilityRole="alert" className="text-danger mb-3">{message}</Text> : null}
-        {loadError ? <Text className="text-danger mb-3">{loadError}</Text> : null}
-        {/* One thing to do next: go online, accept, or drive. */}
-        {shift.status === "unknown" && shift.error ? (
-          <Button title="Try again" className="mb-4" testID="shift-retry" onPress={() => void shift.load(userId, routeIds)} />
-        ) : shift.status === "offline" ? (
-          <Button title="Go online" className="mb-4" testID="go-live" loading={shift.busy} onPress={() => void shift.goOnline(routeIds)} />
-        ) : online && toAccept > 0 ? (
+        {errors}
+        {/* One thing to do next: accept, or drive. */}
+        {toAccept > 0 ? (
           <Card elevated className="mb-4" testID="accept-route">
-            <Text variant="heading">{toAccept === stops.length ? "Your route is ready" : toAccept === 1 ? "1 new stop" : `${toAccept} new stops`}</Text>
-            <Text variant="caption" className="mt-1">
-              {toAccept === stops.length ? `${stops.length} ${stops.length === 1 ? "stop" : "stops"} today. ${laundry} laundry, ${parcels} retail.` : "Dispatch added to your route."}
-            </Text>
-            <Button title={toAccept === stops.length ? "Accept route" : "Accept"} className="mt-4" testID="accept-route-button" loading={accepting} onPress={() => void onAccept()} />
+            <Text variant="heading">{toAccept === 1 ? "1 new stop" : `${toAccept} new stops`}</Text>
+            <Text variant="footnote" className="mt-1">Dispatch added to your route. {waitingText(waiting)}</Text>
+            <Button title="Accept" className="mt-4" testID="accept-route-button" loading={accepting} onPress={() => void onAccept()} />
           </Card>
-        ) : online && nextStop ? (
+        ) : nextStop ? (
           <Card elevated className="mb-4" testID="next-stop">
             <Text variant="label">{nextStop.stopStatus === "enroute" ? "Now" : "Next"}</Text>
             <Text variant="heading" className="mt-1">{meta(nextStop).text}</Text>
             <Text variant="body" className="mt-1">{nextStop.customerName} · {nextStop.address}</Text>
             <Button title={nextStop.stopStatus === "enroute" ? "Continue stop" : "Start stop"} className="mt-4" testID="open-next-stop" onPress={() => router.push(`/(drive)/stop/${nextStop.id}`)} />
           </Card>
-        ) : online && stops.length > 0 ? (
+        ) : (
           <Card elevated className="mb-4" testID="route-done">
             <Text variant="heading">Route complete</Text>
             <Text variant="caption" className="mt-1">{done} of {stops.length} stops finished. New stops show up here.</Text>
           </Card>
-        ) : null}
-        {stops.length === 0 ? (
-          <Card className="mb-4">
-            <Text variant="heading">No stops assigned today</Text>
-            <Text variant="caption" className="mt-2">Pickups, returns, and deliveries show up here when dispatch assigns them.</Text>
-          </Card>
-        ) : liveFix || onRouteLocated.length > 0 ? (
+        )}
+        {liveFix || onRouteLocated.length > 0 ? (
           <ManifestMap stops={orderedStops.filter((stop) => !offRoute.has(stop.id))} driver={liveFix} height={210} />
         ) : (
           <Card className="mb-4" testID="address-only-route">
@@ -321,7 +371,10 @@ export default function Manifest() {
             </Text>
           </Card>
         ) : null}
-        {showMiles && day && day.distanceMiles != null ? <Card elevated>
+        {showMiles && day && day.distanceMiles != null ? day.distanceMiles <= 0 ? (
+          // Nothing left to drive. "0 mi" would read as a mistake.
+          <Card testID="route-no-miles"><Text variant="footnote">Miles show when there are two or more stops to drive between.</Text></Card>
+        ) : <Card elevated>
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center">
               <Ionicons name="git-branch" size={18} color={colors.orange} />
@@ -343,17 +396,19 @@ export default function Manifest() {
           ) : null}
           <View className="flex-row mt-4">
             <View className="flex-1">
-              <Text variant="caption">REMAINING</Text>
+              <Text variant="caption">Remaining</Text>
               <Text variant="heading" className="mt-0.5">{remaining?.distanceMiles == null ? "—" : `${remaining.distanceMiles} mi`}</Text>
             </View>
             <View className="flex-1">
-              <Text variant="caption">EST. FINISH</Text>
-              <Text variant="heading" className="mt-0.5">{finishIso ? timeOfDay(finishIso) : "—"}</Text>
+              <Text variant="caption">Est. finish</Text>
+              <Text variant="heading" className="mt-0.5">{finishIso ? clockLabel(finishIso) : "—"}</Text>
             </View>
-            <View className="flex-1">
-              <Text variant="caption">PEAK LOAD</Text>
-              <Text variant="heading" className="mt-0.5">{day.peakLoad}/{day.capacity ?? "—"}</Text>
-            </View>
+            {day.capacity == null ? null : (
+              <View className="flex-1">
+                <Text variant="caption">Peak load</Text>
+                <Text variant="heading" className="mt-0.5">{day.peakLoad} of {day.capacity}</Text>
+              </View>
+            )}
           </View>
         </Card> : (
           <Card testID="route-miles-hidden">

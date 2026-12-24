@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Button, Card, Screen, Text } from "@rapidual/ui";
-import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { useWallet, type SavedCard } from "@/store/wallet";
+import { useGoBack } from "@/hooks/useGoBack";
 
 const brandIcon: Record<string, keyof typeof Ionicons.glyphMap> = { Visa: "card", Mastercard: "card", Amex: "card" };
 
 export default function PaymentMethods() {
-  const router = useRouter();
+  const goBack = useGoBack("/(tabs)/profile");
   const cards = useWallet((s) => s.cards);
   const status = useWallet((s) => s.status);
   const busy = useWallet((s) => s.busy);
@@ -31,7 +31,7 @@ export default function PaymentMethods() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Payment methods</Text>
       </View>
 

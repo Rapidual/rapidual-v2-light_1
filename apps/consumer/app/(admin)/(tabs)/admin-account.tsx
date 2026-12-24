@@ -1,5 +1,5 @@
-import { StaffAccount } from "@/staff/components/StaffAccount";
+import { AccountScreen } from "@/components/account/AccountScreen";
 
-export default function AdminAccount() {
-  return <StaffAccount mode="admin" />;
+export default function Account() {
+  return <AccountScreen mode="admin" />;
 }

@@ -16,7 +16,7 @@ import {
 } from "@/data/unpaidCharge";
 import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
 import { retailerName } from "@/data/retailers";
-import { isServiceWeekday, type OrderStage } from "@rapidual/shared";
+import { dayLabel, isServiceWeekday, type OrderStage } from "@rapidual/shared";
 import { stepTimesFromBags, type BagEventRow, type LiveOrder } from "@/lib/liveOrder";
 
 import { retailActivityItem } from "@/lib/retailActivity";
@@ -41,9 +41,6 @@ const STAGE_TO_STATUS: Record<string, ActivityStatus> = {
 
 // A to-one embed comes back as an object, a to-many as an array; both count.
 const hasRating = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v != null);
-
-const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 export async function fetchActivity(): Promise<ActivityItem[] | null> {
   const uid = await ownerId();
@@ -79,7 +76,7 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
         counted,
         paymentStatus: o.payment_status,
       }),
-      date: fmtDate((o.scheduled_for ?? o.created_at) as string),
+      date: dayLabel((o.scheduled_for ?? o.created_at) as string),
       amount, estimated: !counted,
       status, icon: "shirt",
       bags, stage: o.stage as string,

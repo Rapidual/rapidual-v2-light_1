@@ -3,13 +3,14 @@ import { View, ScrollView, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Text, Card } from "@rapidual/ui";
+import { Text, Card, useScrollEnd, EmptyState } from "@rapidual/ui";
 import { colors } from "@/theme/tokens";
 import { RETAIL_PARTNERS, PARTNER_CATEGORIES } from "@/data/retailers";
 import { useCart } from "@/store/cart";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 
 export default function Marketplace() {
+  const scrollEnd = useScrollEnd();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState("All");
@@ -27,9 +28,9 @@ export default function Marketplace() {
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-28" showsVerticalScrollIndicator={false}>
+      <ScrollView className="flex-1 px-5" contentContainerStyle={{ paddingBottom: scrollEnd }} showsVerticalScrollIndicator={false}>
       <View className="flex-row items-center justify-between pt-2">
-        <Text variant="title">Marketplace</Text>
+        <Text variant="title">Shop</Text>
         {cartCount > 0 ? (
         <Pressable onPress={() => router.push("/cart")} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Cart, ${cartCount} items`}>
           <Ionicons name="cart" size={24} color={colors.ink} />
@@ -39,7 +40,7 @@ export default function Marketplace() {
         </Pressable>
         ) : null}
       </View>
-      <Text variant="label" className="mt-1 mb-4">Tap a store to shop on its own site</Text>
+      <Text variant="label" className="mt-1 mb-4">Each store opens on its own site, with its own delivery.</Text>
 
       <View className="flex-row items-center rounded-2xl bg-navy-700 border border-navy-600/60 px-4 py-3">
         <Ionicons name="search" size={18} color={colors.inkFaint} />
@@ -66,7 +67,7 @@ export default function Marketplace() {
 
       <Text variant="heading" className="mt-6 mb-3">Stores</Text>
       {results.length === 0 ? (
-        <Card className="items-center py-8" testID="stores-empty"><Text variant="label">No stores match that search</Text></Card>
+        <EmptyState testID="stores-empty" title="No stores match that" action={{ label: "Show all stores", onPress: () => { setQuery(""); setCat("All"); }, testID: "stores-reset" }} />
       ) : null}
       {results.map((p) => (
         <Pressable key={p.id} onPress={() => void openRetailerSite(p.id)} accessibilityRole="button" accessibilityLabel={p.name} accessibilityHint={retailerSiteHint(p.id)} className="active:opacity-90">

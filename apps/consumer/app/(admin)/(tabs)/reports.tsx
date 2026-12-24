@@ -2,24 +2,23 @@ import { useState } from "react";
 import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { Button, Card, Text } from "@rapidual/ui";
+import { momentLabel } from "@rapidual/shared";
+import { Button, Card, Text, useScrollEnd } from "@rapidual/ui";
 import { reportPhotoUrl, type ProblemReport } from "@/staff/data/reports";
 import { useReports } from "@/staff/data/useReports";
 import { colors } from "@/staff/theme/tokens";
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-
 /** Admin: what customers reported, newest first. */
 export default function Reports() {
+  const scrollEnd = useScrollEnd();
   const [resolved, setResolved] = useState(false);
   const { reports, status, message, refreshing, busyId, load, refresh, move } = useReports(resolved);
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]} testID="reports-screen">
       <ScrollView
-        className="flex-1 px-5"
-        contentContainerClassName="pb-10"
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
       >
@@ -70,7 +69,7 @@ function ReportCard({ report, busy, disabled, onMove }: { report: ProblemReport;
     <Card className="mb-4" testID={`report-${report.id}`}>
       <Text variant="heading">{report.issue}</Text>
       <Text variant="caption" className="mt-1">
-        {[report.customerName, report.orderNumber ? `${report.storeOrder ? "Store order" : "Order"} ${report.orderNumber}` : null, when(report.createdAt)].filter(Boolean).join(" · ")}
+        {[report.customerName, report.orderNumber ? `${report.storeOrder ? "Store order" : "Order"} ${report.orderNumber}` : null, momentLabel(report.createdAt)].filter(Boolean).join(" · ")}
       </Text>
       <Text variant="body" className="mt-3">{report.details ?? "No details added."}</Text>
       {report.photoPath ? <ReportPhoto path={report.photoPath} /> : null}

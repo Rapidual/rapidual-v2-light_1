@@ -1,8 +1,8 @@
-import { StaffTabs } from "@/staff/components/StaffTabs";
+import { AppTabs } from "@/components/AppTabs";
 
 export default function DriveTabs() {
   return (
-    <StaffTabs
+    <AppTabs
       tabs={[
         { name: "manifest", title: "Drive", icon: "navigate" },
         { name: "earnings", title: "Earnings", icon: "wallet" },

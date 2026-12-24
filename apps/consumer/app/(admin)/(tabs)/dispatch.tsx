@@ -1,163 +1,147 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { View, ScrollView, Pressable } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, Card, Badge } from "@rapidual/ui";
-import { stopKindLabel, STOP_EXCEPTION_LABEL } from "@rapidual/utils";
-import { colors } from "@/staff/theme/tokens";
-import { ocToday } from "@/staff/lib/ocDate";
+import { Badge, Button, Card, Text, useLargeText, useScrollEnd } from "@rapidual/ui";
+import { stopKindLabel, STOP_EXCEPTION_LABEL, type RouteStopStatus, type StopRow } from "@rapidual/utils";
 import type { StaffProfile } from "@/staff/data/ops";
+import { dispatchDays, stopTitle } from "@/staff/lib/dispatchBoard";
+import { ocToday } from "@/staff/lib/ocDate";
 import { useOps } from "@/staff/store/manifest";
+import { colors } from "@/staff/theme/tokens";
 
+const STATUS_LABEL: Record<RouteStopStatus, string> = {
+  pending: "Not started", enroute: "On the way", completed: "Done", exception: "Problem",
+};
+
+/** Admin: every stop for the next week, by day, and who is driving it. */
 export default function Dispatch() {
+  const scrollEnd = useScrollEnd();
   const hydrate = useOps((s) => s.hydrate);
   const ready = useOps((s) => s.ready);
   const error = useOps((s) => s.error);
-  const roles = useOps((s) => s.roles);
+  const canAssign = useOps((s) => s.roles.admin);
   const drivers = useOps((s) => s.drivers);
   const stops = useOps((s) => s.world.stops);
   const assignStop = useOps((s) => s.assignStop);
   const [message, setMessage] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   useEffect(() => { if (!ready) void hydrate(); }, [hydrate, ready]);
 
+  const days = useMemo(() => dispatchDays(stops), [stops]);
   const today = ocToday();
-  const canAssign = roles.admin;
-  const todays = stops.filter((s) => s.serviceDate === today);
-  const later = stops.filter((s) => s.serviceDate > today);
-  const unassigned = todays.filter((s) => !s.assignedDriverId);
-  const byDriver = new Map<string, typeof todays>();
-  for (const stop of todays) {
-    if (!stop.assignedDriverId) continue;
-    const list = byDriver.get(stop.assignedDriverId) ?? [];
-    list.push(stop);
-    byDriver.set(stop.assignedDriverId, list);
-  }
-  const exceptions = todays.filter((s) => s.status === "exception").length;
-  const done = todays.filter((s) => s.status === "completed" || s.status === "exception").length;
-  const nameOf = (id: string) => drivers.find((d) => d.id === id)?.name ?? "Assigned driver";
-  const isOnline = (id: string) => drivers.some((d) => d.id === id && d.online);
-
-  const assign = async (stopId: string, driverId: string, serviceDate?: string) => {
-    const err = await assignStop(stopId, driverId, serviceDate);
-    setMessage(err);
+  const refresh = async () => {
+    setRefreshing(true);
+    await hydrate();
+    setRefreshing(false);
   };
+  const assign = async (stop: StopRow, driverId: string) => setMessage(await assignStop(stop.id, driverId, stop.serviceDate));
 
   return (
-    <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-10" showsVerticalScrollIndicator={false}>
-        <Text variant="label" className="pt-3">TODAY</Text>
-        <Text variant="title" className="mt-1 mb-4">Assign stops</Text>
+    <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="dispatch-screen">
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
+      >
+        <Text variant="title" accessibilityRole="header" className="pt-3 mb-4">Assign stops</Text>
+        {message ? <Text variant="body" accessibilityRole="alert" className="text-danger mb-4" testID="dispatch-message">{message}</Text> : null}
 
-        {error ? <Text className="text-danger mb-4">{error}</Text> : null}
-        {!canAssign ? (
-          <Text variant="caption" className="mb-4">You can see today's stops. Only an admin can assign them.</Text>
-        ) : null}
-        {message ? <Text className="text-primary text-sm mb-4">{message}</Text> : null}
-
-        <View className="flex-row gap-3 mb-5">
-          <Card className="flex-1 items-center py-4">
-            <Text variant="title" className="text-primary">{todays.length}</Text>
-            <Text variant="caption" className="mt-1">Stops</Text>
+        {!ready ? (
+          <View className="items-center py-16" accessibilityLabel="Loading stops" testID="dispatch-loading"><ActivityIndicator color={colors.primary} /></View>
+        ) : error && stops.length === 0 ? (
+          <Card testID="dispatch-error">
+            <Text variant="heading">Stops didn't load</Text>
+            <Text variant="body" className="mt-1 text-ink-2">{error}</Text>
+            <Button title="Try again" variant="secondary" className="mt-4" loading={refreshing} onPress={() => void refresh()} testID="dispatch-retry" />
           </Card>
-          <Card className="flex-1 items-center py-4">
-            <Text variant="title">{done}</Text>
-            <Text variant="caption" className="mt-1">Finished</Text>
+        ) : days.length === 0 ? (
+          <Card className="items-center py-10" testID="dispatch-empty">
+            <Ionicons name="calendar-outline" size={36} color={colors.ink3} />
+            <Text variant="heading" className="mt-3 text-center">No stops in the next week</Text>
+            <Text variant="footnote" className="mt-1 text-center">A stop shows here as soon as someone books a pickup.</Text>
+            <Button title="Check again" variant="secondary" className="mt-5 self-stretch" loading={refreshing} onPress={() => void refresh()} />
           </Card>
-          <Card className="flex-1 items-center py-4">
-            <Text variant="title" className={exceptions ? "text-primary" : ""}>{exceptions}</Text>
-            <Text variant="caption" className="mt-1">Exceptions</Text>
-          </Card>
-        </View>
-
-        <Text variant="heading" className="mb-3">Unassigned</Text>
-        {unassigned.length === 0 ? <Text variant="caption" className="mb-4">Every stop today has a driver.</Text> : null}
-        {unassigned.map((stop) => (
-          <StopCard key={stop.id} title={stop.customerName} detail={`${stopKindLabel(stop.kind)} · ${stop.address}`} badge="Open">
-            {canAssign ? <DriverChoices drivers={drivers} onPick={(driverId) => void assign(stop.id, driverId, today)} /> : null}
-          </StopCard>
-        ))}
-
-        <Text variant="heading" className="mt-2 mb-3">Routes</Text>
-        {[...byDriver.entries()].map(([driverId, list]) => (
-          <View key={driverId} className="mb-4">
-            <View className="flex-row items-center mb-2" testID={`driver-row-${driverId}`}>
-              <View className="w-2.5 h-2.5 rounded-full mr-2" style={{ backgroundColor: isOnline(driverId) ? colors.success : colors.ink3 }} />
-              <Text variant="label">
-                {nameOf(driverId)} · {isOnline(driverId) ? "Online" : "Offline"} · {list.every((s) => s.acceptedAt || s.status === "completed" || s.status === "exception") ? "Accepted" : "Not accepted yet"}
-              </Text>
-            </View>
-            {list.sort((a, b) => a.seq - b.seq).map((stop) => (
-              <StopCard
-                key={stop.id}
-                title={`${stop.seq}. ${stop.customerName}`}
-                detail={`${stopKindLabel(stop.kind)} · ${stop.address}`}
-                badge={stop.status === "exception" && stop.exception ? STOP_EXCEPTION_LABEL[stop.exception] : stop.status}
-              >
-                {canAssign ? <DriverChoices drivers={drivers} onPick={(id) => void assign(stop.id, id, today)} /> : null}
-              </StopCard>
-            ))}
-          </View>
-        ))}
-        {byDriver.size === 0 ? <Text variant="caption">No driver has a stop today yet.</Text> : null}
-
-        {later.length > 0 ? (
+        ) : (
           <>
-            <Text variant="heading" className="mt-4 mb-3">Later</Text>
-            {later.map((stop) => (
-              <StopCard key={stop.id} title={stop.customerName} detail={`${stop.serviceDate} · ${stopKindLabel(stop.kind)}`} badge="Upcoming">
-                {canAssign ? <DriverChoices drivers={drivers} onPick={(driverId) => void assign(stop.id, driverId, stop.serviceDate)} /> : null}
-              </StopCard>
+            {error ? <Text variant="footnote" className="text-danger mb-4">{error}</Text> : null}
+            {days.map((day) => (
+              <View key={day.date} className="mb-6" testID={`dispatch-day-${day.date}`}>
+                <Text variant="heading" accessibilityRole="header">{day.title}</Text>
+                <Text variant="footnote" className="mt-0.5 mb-3">{day.summary}</Text>
+                {day.stops.map((stop) => (
+                  <StopCard key={stop.id} stop={stop} drivers={drivers} today={day.date === today} onAssign={canAssign ? (driverId) => void assign(stop, driverId) : null} />
+                ))}
+              </View>
             ))}
           </>
-        ) : null}
+        )}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function StopCard({
-  title,
-  detail,
-  badge,
-  children,
-}: {
-  title: string;
-  detail: string;
-  badge: string;
-  children?: ReactNode;
-}) {
+function StopCard({ stop, drivers, today, onAssign }: { stop: StopRow; drivers: StaffProfile[]; today: boolean; onAssign: ((driverId: string) => void) | null }) {
+  const large = useLargeText();
+  const [choosing, setChoosing] = useState(false);
+  const driver = drivers.find((d) => d.id === stop.assignedDriverId) ?? null;
+  const over = stop.status === "completed" || stop.status === "exception";
+  const status = stop.status === "exception" && stop.exception ? STOP_EXCEPTION_LABEL[stop.exception] : STATUS_LABEL[stop.status];
+  const showChoices = onAssign !== null && !over && (choosing || !stop.assignedDriverId);
+  const driverName = driver?.name ?? "Assigned driver";
+  // Today it matters whether they're on the road and have said yes.
+  const driverState = today && !over ? [driver?.online ? "online" : "offline", stop.acceptedAt ? "accepted" : "not accepted yet"].join(", ") : null;
   return (
-    <Card className="mb-3">
-      <View className="flex-row items-center">
-        <View className="flex-1">
-          <Text variant="heading" className="text-base">{title}</Text>
-          <Text variant="caption" className="mt-0.5">{detail}</Text>
-        </View>
-        <Badge label={badge} tone="navy" />
+    <Card className="mb-3" testID={`dispatch-stop-${stop.id}`}>
+      <View className={large ? "items-start" : "flex-row items-start justify-between"} style={{ gap: 8 }}>
+        <Text variant="heading" className={large ? "" : "flex-1"}>{stopTitle(stop)}</Text>
+        {today || over ? <Badge label={status} tone={stop.status === "exception" ? "danger" : "navy"} /> : null}
       </View>
-      {children}
-    </Card>
-  );
-}
+      <Text variant="footnote" className="mt-0.5">{[stop.windowLabel, stopKindLabel(stop.kind)].filter(Boolean).join(" · ")}</Text>
+      <Text variant="footnote" className="mt-0.5">{stop.address}</Text>
 
-function DriverChoices({
-  drivers,
-  onPick,
-}: {
-  drivers: StaffProfile[];
-  onPick: (id: string) => void;
-}) {
-  if (drivers.length === 0) {
-    return <Text variant="caption" className="mt-3">No drivers yet.</Text>;
-  }
-  return (
-    <View className="flex-row flex-wrap gap-2 mt-3">
-      {drivers.map((driver) => (
-        <Pressable key={driver.id} onPress={() => onPick(driver.id)} className="flex-row items-center rounded-full bg-primary px-3 py-2">
-          <Ionicons name="person" size={14} color={colors.navy900} />
-          <Text className="text-navy-900 text-xs font-bold ml-1">{driver.name}</Text>
-        </Pressable>
-      ))}
-    </View>
+      {stop.assignedDriverId ? (
+        <View className="flex-row flex-wrap items-center mt-3" style={{ gap: 8 }}>
+          <View
+            testID={`dispatch-driver-${stop.id}`}
+            accessible
+            accessibilityLabel={`Driver: ${driverName}${driverState ? `, ${driverState}` : ""}`}
+            className="flex-row items-center rounded-3xl bg-primary-soft px-3 py-2"
+            style={{ maxWidth: "100%" }}
+          >
+            <Ionicons name="car" size={16} color={colors.primary} />
+            <Text variant="subhead" className="ml-2 text-primary" style={{ flexShrink: 1, fontWeight: "600" }}>{driverName}</Text>
+          </View>
+          {driverState ? <Text variant="footnote">{driverState.charAt(0).toUpperCase() + driverState.slice(1)}</Text> : null}
+          {onAssign && !over && drivers.length > 1 ? (
+            <Pressable onPress={() => setChoosing(!choosing)} accessibilityRole="button" accessibilityLabel={choosing ? "Keep this driver" : `Change the driver for ${stopTitle(stop)}`} className="justify-center px-2" style={{ minHeight: 44 }}>
+              <Text variant="subhead" className="text-primary">{choosing ? "Keep" : "Change"}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+      {showChoices ? (
+        <View className="mt-3">
+          <Text variant="footnote" className="mb-2">{stop.assignedDriverId ? "Change to" : drivers.length > 0 ? "Needs a driver" : "No approved drivers yet."}</Text>
+          <View className="flex-row flex-wrap" style={{ gap: 8 }}>
+            {drivers.filter((d) => d.id !== stop.assignedDriverId).map((d) => (
+              <Pressable
+                key={d.id}
+                testID={`assign-${stop.id}-${d.id}`}
+                onPress={() => { setChoosing(false); onAssign?.(d.id); }}
+                accessibilityRole="button"
+                accessibilityLabel={`Assign ${stopTitle(stop)} to ${d.name}`}
+                style={{ minHeight: 44, maxWidth: "100%" }}
+                className="flex-row items-center rounded-3xl bg-primary px-4 py-2 active:opacity-80"
+              >
+                <Ionicons name="add" size={18} color={colors.onPrimary} />
+                <Text variant="subhead" className="ml-1" style={{ color: colors.onPrimary, flexShrink: 1, fontWeight: "600" }}>{d.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
+    </Card>
   );
 }

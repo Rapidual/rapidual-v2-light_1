@@ -5,6 +5,7 @@
  * charge.failed is already allowed through quiet hours.
  */
 
+import { dayLabel, pacificCivil, pacificDate, type CivilTime } from "./dates.ts";
 import { nextServiceDate } from "./serviceWeek.ts";
 
 export const PUSH_TITLE_MAX = 32;
@@ -13,8 +14,6 @@ export const PUSH_BODY_MAX = 90;
 /** 9:00 PM through 6:59 AM Pacific. 7:00 AM is a sending hour. */
 export const QUIET_START_HOUR = 21;
 export const QUIET_END_HOUR = 7;
-
-const PACIFIC = "America/Los_Angeles";
 
 /**
  * Events that send overnight. charge.failed is named here so the payments
@@ -200,41 +199,6 @@ export function defersForQuietHours(event: string): boolean {
   return true;
 }
 
-interface CivilTime {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
-}
-
-export function pacificCivil(now: Date): CivilTime {
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: PACIFIC,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  });
-  const bag: Record<string, string> = {};
-  for (const part of fmt.formatToParts(now)) {
-    if (part.type !== "literal") bag[part.type] = part.value;
-  }
-  let hour = Number(bag.hour);
-  if (hour === 24) hour = 0;
-  return {
-    year: Number(bag.year),
-    month: Number(bag.month),
-    day: Number(bag.day),
-    hour,
-    minute: Number(bag.minute),
-    second: Number(bag.second),
-  };
-}
 
 function civilToUtc(civil: CivilTime): Date {
   const utcGuess = Date.UTC(civil.year, civil.month - 1, civil.day, civil.hour, civil.minute, civil.second);
@@ -308,16 +272,8 @@ export function cardBullets(brand: string, last4: string): string | null {
 
 /** The next driving day after pickup, in Pacific time. `Tue, Jun 2`. A Friday pickup is back Monday. */
 export function laundryReturnLabel(scheduledForIso: string): string {
-  const pickup = new Date(scheduledForIso);
-  if (Number.isNaN(pickup.getTime())) return "";
-  const back = nextServiceDate(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(pickup));
-  if (!back) return "";
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(`${back}T12:00:00Z`));
+  const back = nextServiceDate(pacificDate(scheduledForIso));
+  return back ? dayLabel(back) : "";
 }
 
 /**

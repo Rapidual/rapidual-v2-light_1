@@ -66,7 +66,7 @@ supabase link --project-ref <YOUR_PROJECT_REF>   # ref is in your project URL
 # DATABASE_URL is the direct connection string. The applier never prints it.
 python3 scripts/apply_migs.py --mode apply --check-only   # lists what would run
 python3 scripts/apply_migs.py --fail-on-warning           # one transaction per file, records sha256
-# optional starter data (demo OC route geometry — no plans, no fake utilization):
+# route geometry only. No people, orders, or products:
 psql "$SUPABASE_DB_URL" -f supabase/seed.sql       # or paste seed.sql in the SQL editor
 ```
 

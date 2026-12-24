@@ -4,8 +4,10 @@ import { useThemeColors } from "@rapidual/ui";
 import { WaitlistForm } from "@/components/address/WaitlistForm";
 import { useSession } from "@/store/session";
 import { useAddressDraft } from "@/store/addressDraft";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function WaitlistScreen() {
+  const goBack = useGoBack("/address/search");
   const router = useRouter();
   const colors = useThemeColors();
   const email = useSession((s) => s.user?.email ?? "");
@@ -22,7 +24,7 @@ export default function WaitlistScreen() {
         lat={pin?.lat ?? null}
         lng={pin?.lng ?? null}
         initialEmail={email}
-        onBack={() => router.back()}
+        onBack={goBack}
         onDifferent={() => router.replace("/address/search")}
         onDone={() => router.replace(intent === "book" ? "/schedule" : "/(tabs)")}
       />

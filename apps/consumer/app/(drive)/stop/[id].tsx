@@ -1,15 +1,17 @@
-import { useState } from "react";
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Linking, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text, Card, Button, Badge } from "@rapidual/ui";
+import { Text, Card, Button, Badge, useBarEnd, EmptyState } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, stopKindLabel, type BagRow } from "@rapidual/utils";
-import type { ManifestStop, StopException } from "@rapidual/shared";
+import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
 import { labelOfPrefs } from "@/staff/lib/prefs";
 import { colors } from "@/staff/theme/tokens";
+import { isAccepted } from "@/staff/lib/accepted";
 import { useOps } from "@/staff/store/manifest";
+import { useShift } from "@/staff/store/shift";
 import { capturePhoto, uploadCustody, uploadProof } from "@/staff/lib/photos";
 import { failure, success } from "@/staff/lib/haptics";
 import { navigationUrl } from "@/staff/lib/navigation";
@@ -18,6 +20,7 @@ import { BagScanner } from "@/staff/components/BagScanner";
 import { NavigateButton } from "@/staff/components/NavigateButton";
 import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { UnverifiedLocation } from "@/staff/components/UnverifiedLocation";
+import { useGoBack } from "@/hooks/useGoBack";
 
 const NO_BAGS: BagRow[] = [];
 const bagWord = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
@@ -32,6 +35,7 @@ function headline(stop: ManifestStop, bagCount: number): string {
 }
 
 export default function StopDetail() {
+  const goBack = useGoBack("/(drive)/manifest");
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const stop = useOps((s) => s.manifest.stops.find((x) => x.id === id));
@@ -43,6 +47,10 @@ export default function StopDetail() {
   const completeStop = useOps((s) => s.completeStop);
   const markException = useOps((s) => s.markException);
   const saveProof = useOps((s) => s.saveProof);
+  const shift = useShift((s) => s.status);
+  const barEnd = useBarEnd();
+  const ready = useOps((s) => s.ready);
+  const hydrate = useOps((s) => s.hydrate);
 
   const [photo, setPhoto] = useState<{ uri: string } | null>(null);
   const [problemOpen, setProblemOpen] = useState(false);
@@ -50,17 +58,35 @@ export default function StopDetail() {
   const [busy, setBusy] = useState<"start" | "photo" | "confirm" | null>(null);
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
 
+  // Stops open after going online and accepting. A notification can point here before that.
+  const early = shift !== "unknown" && stop !== undefined && stop.status !== "done" && (shift === "offline" || !isAccepted(stop));
+  useEffect(() => { if (early) router.replace("/(drive)/manifest"); }, [early, router]);
+  if (early) return <View className="flex-1 bg-bg" testID="stop-not-yet" />;
+
   if (!stop) {
     return (
-      <SafeAreaView className="flex-1 bg-navy-900 items-center justify-center px-6" edges={["top"]}>
-        <Text variant="label">This stop isn't on your route.</Text>
-        <Button title="Back to route" variant="secondary" className="mt-4" testID="driver-back-route" accessibilityLabel="Back to route" onPress={() => router.back()} />
+      <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
+        <View className="flex-1 items-center justify-center px-5">
+        {ready ? (
+          <EmptyState
+            className="self-stretch"
+            testID="stop-missing"
+            icon={<Ionicons name="map-outline" size={32} color={colors.ink3} />}
+            title="This stop isn't on your route"
+            body="Dispatch may have moved it to another driver or another day."
+            action={{ label: "Back to route", onPress: () => router.replace("/(drive)/manifest"), testID: "driver-back-route" }}
+            secondary={{ label: "Check again", onPress: () => void hydrate(), testID: "stop-refresh" }}
+          />
+        ) : <ActivityIndicator color={colors.primary} accessibilityLabel="Loading this stop" />}
+        </View>
       </SafeAreaView>
     );
   }
 
   const laundry = isLaundryKind(stop.kind);
   const bags = laundry && stop.orderId ? allBags.filter((b) => b.orderId === stop.orderId) : NO_BAGS;
+  const prefs = labelOfPrefs(stop.preferences ?? {});
+  const note = [stop.preferences?.notes, stop.notes].map((n) => n?.trim()).filter(Boolean).join("\n");
   const left = unscanned(stop, bags);
   const step = stopStep(stop, bags);
   const say = (text: string | null) => {
@@ -77,7 +103,7 @@ export default function StopDetail() {
   };
 
   const onScan = async (code: string) => {
-    const tag = code.trim().toUpperCase();
+    const tag = cleanBagTag(code);
     const err = await scanStop(stop.id, tag);
     if (err) {
       say(err);
@@ -108,13 +134,13 @@ export default function StopDetail() {
     const err = problem ? await markException(stop.id, problem) : await completeStop(stop.id);
     setBusy(null);
     say(err);
-    if (!err) router.back();
+    if (!err) goBack();
   };
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="px-5 pt-2 flex-row items-center justify-between">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}>
           <Ionicons name="chevron-back" size={26} color={colors.ink} />
         </Pressable>
         <Text variant="label">Stop {position} of {total}</Text>
@@ -166,17 +192,22 @@ export default function StopDetail() {
           </Card>
         ) : null}
 
-        {stop.preferences ? (
-          <Card className="mt-4">
+        {laundry ? (
+          <Card className="mt-4" testID="stop-prefs">
+            {note ? (
+              <View className="mb-4">
+                <Text variant="label">Note from the customer</Text>
+                <Text variant="body" className="mt-1" testID="stop-note">{note}</Text>
+              </View>
+            ) : null}
             <Text variant="label">Wash preferences</Text>
-            <View className="flex-row flex-wrap gap-2 mt-3">
-              {labelOfPrefs(stop.preferences).map((l) => (
-                <View key={l} className="rounded-full bg-navy-600 border border-navy-500 px-3 py-1.5">
-                  <Text className="text-ink text-xs">{l}</Text>
-                </View>
-              ))}
-            </View>
-            {stop.preferences.notes ? <Text variant="body" className="mt-3 text-sm">{stop.preferences.notes}</Text> : null}
+            {prefs.length > 0 ? (
+              <View className="flex-row flex-wrap gap-2 mt-3">
+                {prefs.map((l) => (
+                  <View key={l} className="rounded-xl bg-surface-2 border border-line px-3 py-1.5"><Text variant="subhead" className="text-ink">{l}</Text></View>
+                ))}
+              </View>
+            ) : <Text variant="body" className="mt-1">None chosen. Wash as usual.</Text>}
           </Card>
         ) : null}
 
@@ -223,7 +254,7 @@ export default function StopDetail() {
       </ScrollView>
 
       {step === "done" ? null : (
-        <View className="px-5 pb-6 pt-2">
+        <View className="px-5 pt-2" style={{ paddingBottom: barEnd }}>
           {step === "start" ? (
             <>
               <Button title="Start and get directions" testID="stop-start" loading={busy === "start"} onPress={() => void onStart(true)} />

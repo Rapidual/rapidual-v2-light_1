@@ -1,3 +1,4 @@
+import { longDayLabel } from "@rapidual/shared";
 import { orderIsActive } from "@rapidual/utils";
 import type { ActiveDeletion } from "@rapidual/ui";
 import { supabase } from "./supabase";
@@ -39,7 +40,5 @@ export async function loadActiveDeletion(): Promise<ActiveDeletion | null> {
 }
 
 function formatReturn(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "soon";
-  return date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  return longDayLabel(iso) || "soon";
 }

@@ -30,11 +30,11 @@ export function StatusChip({
     <View
       accessibilityRole="text"
       accessibilityLabel={label}
-      className={`self-start flex-row items-center rounded-full px-3 ${TONE[tone]}`}
+      className={`self-start flex-row items-center rounded-2xl px-3 py-0.5 ${TONE[tone]}`}
       style={{ minHeight: 24 }}
     >
       {live ? <View className={`w-1.5 h-1.5 rounded-full mr-1.5 ${tone === "accent" ? "bg-on-accent" : "bg-primary"}`} /> : null}
-      <Text variant="eyebrow" className={LABEL[tone]}>
+      <Text variant="eyebrow" className={LABEL[tone]} maxFontSizeMultiplier={2}>
         {label}
       </Text>
     </View>

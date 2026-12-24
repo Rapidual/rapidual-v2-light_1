@@ -69,6 +69,7 @@ function stop(id: string, over: Partial<ManifestStop> = {}): ManifestStop {
     lat: null,
     lng: null,
     status: "upcoming",
+    acceptedAt: "2099-01-01T16:00:00Z",
     ...over,
   };
 }

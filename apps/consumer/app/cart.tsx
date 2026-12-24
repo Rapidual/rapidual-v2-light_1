@@ -1,10 +1,10 @@
+import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View, ScrollView, Pressable, AccessibilityInfo } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { Text, Card, Button } from "@rapidual/ui";
+import { Text, Card, Button, useBarEnd } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
-import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { retailerName } from "@/data/retailers";
 import { LoadState } from "@/components/LoadState";
@@ -13,9 +13,12 @@ import { useCart } from "@/store/cart";
 import { claimPayTap, releasePayTap } from "@/lib/checkoutAttempt";
 import { presentCartPayment, type CartChargeLine } from "@/lib/payments";
 import { useActivity } from "@/store/activity";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function Cart() {
   const router = useRouter();
+  const goBack = useGoBack("/(tabs)/marketplace");
+  const barEnd = useBarEnd();
   const items = useCart((s) => s.items);
   const add = useCart((s) => s.add);
   const dec = useCart((s) => s.dec);
@@ -83,7 +86,7 @@ export default function Cart() {
           if (mountedRef.current) {
             setPayError(res.message);
             AccessibilityInfo.announceForAccessibility(res.message);
-            if (res.checkoutCode === "route_invalid") router.back();
+            if (res.checkoutCode === "route_invalid") goBack();
           }
           return;
         }
@@ -115,7 +118,7 @@ export default function Cart() {
             className="mt-6"
             onPress={() => {
               useCart.getState().clear();
-              router.back();
+              goBack();
             }}
           />
         </View>
@@ -129,7 +132,7 @@ export default function Cart() {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="flex-row items-center px-5 py-3">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="heading" className="ml-2">Cart</Text>
       </View>
 
@@ -142,11 +145,11 @@ export default function Cart() {
           <Ionicons name="cart-outline" size={40} color={colors.inkFaint} />
           <Text variant="label" className="mt-3">Your cart is empty</Text>
           <Text variant="caption" className="mt-1 text-center">Tap a store to shop on its own site.</Text>
-          <Button title="Browse retailers" variant="secondary" className="mt-5" onPress={() => router.back()} />
+          <Button title="See stores" className="mt-5" onPress={() => router.replace("/(tabs)/marketplace")} />
         </View>
       ) : (
         <>
-          <ScrollView className="flex-1 px-5" contentContainerClassName="pb-40" showsVerticalScrollIndicator={false}>
+          <ScrollView className="flex-1 px-5" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
             {Object.entries(groups).map(([retailerId, lines]) => (
               <View key={retailerId} className="mt-4">
                 <Text variant="label" className="mb-2">{retailerName(retailerId) ?? "Store"}</Text>
@@ -175,7 +178,7 @@ export default function Cart() {
 
           </ScrollView>
 
-          <View className="absolute left-0 right-0 bottom-0 px-5 pb-7 pt-3 bg-navy-900 border-t border-navy-700">
+          <View className="px-5 pt-3 bg-navy-900 border-t border-navy-700" style={{ paddingBottom: barEnd }}>
             <View className="flex-row flex-wrap items-baseline justify-between mb-3" style={{ gap: 4 }}>
               <Text variant="heading">Subtotal</Text>
               <Text variant="heading">{currency(subtotalCents / 100)}</Text>

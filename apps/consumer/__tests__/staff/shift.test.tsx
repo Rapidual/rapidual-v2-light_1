@@ -27,6 +27,7 @@ jest.mock("@/staff/data/shifts", () => ({
 
 import AdminLayout from "../../app/(admin)/_layout";
 import DriveLayout from "../../app/(drive)/_layout";
+import { STUCK_MS } from "@/staff/components/StaffShell";
 import { useRoles } from "@/store/roles";
 import { useOps } from "@/staff/store/manifest";
 
@@ -115,14 +116,22 @@ describe("one app, and each mode opens only for its job", () => {
     expect(launchMode(null, DRIVER)).toBe("customer");
   });
 
-  it("covers a staff screen for someone without the job, and sends them to ordering", async () => {
+  it("sends an old link for a job they don't have straight home, and never shows the refusal", async () => {
     useOps.setState({ ready: true, live: true, hydrating: false, roles: DRIVER });
+    useRoles.setState({ lastMode: "driver" });
     const view = await render(<AdminLayout />);
-    expect(view.getByTestId("gate-no_role")).toBeOnTheScreen();
-    expect(view.getByText("This account isn't an admin")).toBeOnTheScreen();
-    await fireEvent.press(view.getByTestId("gate-customer"));
+    expect(mockReplace).toHaveBeenCalledWith("/(drive)/manifest");
+    expect(view.queryByText("This account isn't an admin")).toBeNull();
+    expect(view.getByLabelText("Loading")).toBeOnTheScreen();
+  });
+
+  it("explains only if they are somehow still there", async () => {
+    useOps.setState({ ready: true, live: true, hydrating: false, roles: NONE });
+    const view = await render(<AdminLayout />);
     expect(mockReplace).toHaveBeenCalledWith("/(tabs)");
-    expect(useRoles.getState().lastMode).toBe("customer");
+    expect(await view.findByText("This account isn't an admin", {}, { timeout: STUCK_MS + 1500 })).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("gate-customer"));
+    expect(mockReplace).toHaveBeenLastCalledWith("/(tabs)");
   });
 
   it("opens for the job, and remembers it for next time", async () => {

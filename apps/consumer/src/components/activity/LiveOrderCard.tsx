@@ -4,14 +4,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Card, Text } from "@rapidual/ui";
 import { stageLabel } from "@rapidual/utils";
-import type { OrderStage } from "@rapidual/shared";
+import { clockLabel, type OrderStage } from "@rapidual/shared";
 import { colors } from "@/theme/tokens";
 import type { ActivityItem } from "@/data/activityTypes";
 import { fetchLiveOrder } from "@/data/repo";
 import { countedChargeTitle } from "@/data/countedCharge";
 import { useCountedCharge } from "@/hooks/useCountedCharge";
 import { watchOrder } from "@/lib/orderChannel";
-import { progressSteps, remainingText, timeOf, type LiveOrder } from "@/lib/liveOrder";
+import { progressSteps, remainingText, type LiveOrder } from "@/lib/liveOrder";
 
 /** Before the record loads (or with no backend), show what the Activity feed already knows. */
 function fromItem(item: ActivityItem): LiveOrder {
@@ -108,7 +108,7 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
           {order.scheduledFor ? (
             <>
               <Ionicons name="time-outline" size={14} color={colors.inkMuted} style={{ marginLeft: 12 }} />
-              <Text variant="caption" className="ml-1.5">Pickup {timeOf(order.scheduledFor)}</Text>
+              <Text variant="caption" className="ml-1.5">Pickup {clockLabel(order.scheduledFor)}</Text>
             </>
           ) : null}
         </View>
@@ -153,7 +153,7 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
             <Text className={`flex-1 ml-2 text-sm ${s.state === "todo" ? "text-ink-faint" : "text-ink"} ${s.state === "current" ? "font-semibold" : ""}`}>
               {s.label}
             </Text>
-            {s.at ? <Text variant="caption">{timeOf(s.at)}</Text> : null}
+            {s.at ? <Text variant="caption">{clockLabel(s.at)}</Text> : null}
           </View>
         ))}
       </View>

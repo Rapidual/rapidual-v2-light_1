@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, Text, Card, Button } from "@rapidual/ui";
+import { Screen, Text, Card, Button, EmptyState } from "@rapidual/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { laundryTrackPath, resolveOrderDestination, type OrderDestination } from "@/lib/orders";
+import { useGoBack } from "@/hooks/useGoBack";
 
 const RETAIL_LABEL: Record<string, string> = {
   pending_payment: "Payment pending",
@@ -21,6 +22,7 @@ type ViewState =
   | { phase: "error"; message: string };
 
 export default function OrderLink() {
+  const goBack = useGoBack("/(tabs)/activity");
   const router = useRouter();
   const { orderId } = useLocalSearchParams<{ orderId: string }>();
   const id = typeof orderId === "string" ? orderId : "";
@@ -48,7 +50,7 @@ export default function OrderLink() {
     <Screen>
       <View className="flex-row items-center pt-2 mb-4">
         <Pressable
-          onPress={() => router.back()}
+          onPress={goBack}
           accessibilityRole="button"
           accessibilityLabel="Go back"
           testID="order-back"
@@ -71,16 +73,18 @@ export default function OrderLink() {
           <Text variant="title" className="mt-2">
             {RETAIL_LABEL[state.status] ?? "Update"}
           </Text>
+          <Button title="Report a problem" variant="secondary" className="mt-5" onPress={() => router.push(`/report/${id}`)} testID="order-report" />
         </Card>
       ) : null}
 
       {state.phase === "missing" ? (
-        <Card testID="order-empty" accessibilityRole="text" accessibilityLabel="This order isn't on your account.">
-          <Text variant="heading">This order isn't on your account.</Text>
-          <Text variant="caption" className="mt-2">
-            It may have been canceled, or it belongs to a different sign-in.
-          </Text>
-        </Card>
+        <EmptyState
+          testID="order-empty"
+          icon={<Ionicons name="receipt-outline" size={32} color={colors.ink3} />}
+          title="This order isn't on your account."
+          body="It may have been canceled, or it belongs to a different sign-in."
+          action={{ label: "See your orders", onPress: () => router.replace("/(tabs)/activity"), testID: "order-all" }}
+        />
       ) : null}
 
       {state.phase === "error" ? (

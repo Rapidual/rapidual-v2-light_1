@@ -54,7 +54,7 @@ describe("Activity: Reorder and Rate on past orders", () => {
 
   it("laundry Reorder opens the schedule flow with the same bag count", async () => {
     const view = await render(<Activity />);
-    await fireEvent.press(view.getByText("Completed"));
+    await fireEvent.press(view.getByText("Done"));
     await fireEvent.press(view.getAllByText("Reorder")[0]!);
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/schedule", params: { bags: "4" } });
   });
@@ -62,7 +62,7 @@ describe("Activity: Reorder and Rate on past orders", () => {
   it("retail Reorder opens the store site and does not fill the cart", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
     const view = await render(<Activity />);
-    await fireEvent.press(view.getByText("Completed"));
+    await fireEvent.press(view.getByText("Done"));
     await fireEvent.press(view.getAllByText("Reorder")[2]!);
     expect(open).toHaveBeenCalledWith("https://www.target.com");
     expect(useCart.getState().items).toEqual({});
@@ -70,11 +70,12 @@ describe("Activity: Reorder and Rate on past orders", () => {
     open.mockRestore();
   });
 
-  it("shows Rate until the order is rated, then Rated", async () => {
+  it("offers Rate only until the order is rated", async () => {
     const view = await render(<Activity />);
-    await fireEvent.press(view.getByText("Completed"));
+    await fireEvent.press(view.getByText("Done"));
     expect(view.getAllByText("Rate")).toHaveLength(1);
-    expect(view.getAllByText("Rated")).toHaveLength(1);
+    // "Rated" was a button that did nothing.
+    expect(view.queryByText("Rated")).toBeNull();
     await fireEvent.press(view.getByText("Rate"));
     expect(mockPush).toHaveBeenCalledWith("/rate/l-unrated");
     await act(async () => useActivity.getState().markRated("l-unrated"));

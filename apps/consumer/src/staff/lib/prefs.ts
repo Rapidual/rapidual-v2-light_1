@@ -8,8 +8,13 @@ const FOLD: Record<LaundryPreferences["fold"], string> = {
 };
 const TEMP: Record<LaundryPreferences["waterTemp"], string> = { cold: "Cold", warm: "Warm", hot: "Hot" };
 
-export function labelOfPrefs(p: LaundryPreferences): string[] {
-  const out = [DET[p.detergent], TEMP[p.waterTemp], FOLD[p.fold]];
+/** Only what the customer chose. An old order can have none, and an empty chip told the driver nothing. */
+export function labelOfPrefs(p: Partial<LaundryPreferences>): string[] {
+  const out = [
+    p.detergent && DET[p.detergent] ? `${DET[p.detergent]} detergent` : "",
+    p.waterTemp && TEMP[p.waterTemp] ? `${TEMP[p.waterTemp]} water` : "",
+    p.fold ? FOLD[p.fold] ?? "" : "",
+  ].filter(Boolean);
   if (p.separateDelicates) out.push("Separate delicates");
   if (p.starchShirts) out.push("Starch shirts");
   return out;

@@ -6,19 +6,21 @@ import { daysOfWeek } from "@rapidual/utils";
 import { useRouter } from "expo-router";
 import { colors } from "@/theme/tokens";
 import { useRecurring } from "@/store/recurring";
+import { useGoBack } from "@/hooks/useGoBack";
 
 /**
  * Saves a preference in standing_pickups. No server job books from it, so this
  * screen never says a driver is coming.
  */
 export default function Recurring() {
+  const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
   const { active, weekday, bags, setActive, setWeekday, setBags } = useRecurring();
 
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title">Usual pickup day</Text>
       </View>
 

@@ -38,4 +38,5 @@ export const colors = {
   border: c.line,
 } as const;
 
-export const MAP_STYLE_URL = "mapbox://styles/mapbox/dark-v11";
+/** Mapbox's night driving style. Its streets stand out from the background, which dark-v11's barely do. */
+export const MAP_STYLE_URL = "mapbox://styles/mapbox/navigation-night-v1";

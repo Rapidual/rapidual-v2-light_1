@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { BAG_TAG_EXAMPLE, cleanBagTag } from "@rapidual/shared";
 import { Button, Input, Text } from "@rapidual/ui";
 
 /** The camera reads the same code many times a second. */
@@ -34,7 +35,7 @@ export function BagScanner({ onScan }: { onScan: (code: string) => void }) {
     onScan(code);
   };
   const submit = () => {
-    const code = manual.trim();
+    const code = cleanBagTag(manual);
     if (!code) return;
     setManual("");
     onScan(code);
@@ -65,7 +66,7 @@ export function BagScanner({ onScan }: { onScan: (code: string) => void }) {
             value={manual}
             onChangeText={setManual}
             onSubmitEditing={submit}
-            placeholder="RPL-XXXXXXXX-B1"
+            placeholder={BAG_TAG_EXAMPLE}
             autoCapitalize="characters"
             autoCorrect={false}
           />
