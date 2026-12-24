@@ -157,16 +157,21 @@ jobs:
           # version than the highest recorded one, so a lone re-apply of 0013
           # is not a deploy. Replay 0013 and every later file, in order, and
           # require the 0027 bodies at the end.
+          # 0038 and later create tables and columns once, so roll them back first,
+          # newest first. The loop then puts them back.
+          for f in $(ls supabase/rollbacks/*.sql | sort -r); do
+            ver=$(basename "$f"); ver=${ver%%_*}
+            if [[ "$ver" < "0038" ]]; then
+              break
+            fi
+            echo "roll back $(basename "$f")"
+            docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$f"
+          done
           for f in supabase/migrations/*.sql; do
             base=$(basename "$f")
             ver=${base%%_*}
             if [[ "$ver" < "0013" ]]; then
               continue
-            fi
-            # 0038 and later create tables and columns once. They define none of the
-            # functions checked below, and each one is applied twice in its own test.
-            if [[ "$ver" > "0037" ]]; then
-              break
             fi
             # 0014 creates note_canceled_retail_payment without dropping it first, so it
             # cannot run twice. It defines none of the functions checked below.
