@@ -30,6 +30,7 @@ import DriveLayout from "../../app/(drive)/_layout";
 import { STUCK_MS } from "@/staff/components/StaffShell";
 import { useRoles } from "@/store/roles";
 import { useOps } from "@/staff/store/manifest";
+import { saveShift } from "@/staff/lib/savedRoute";
 
 const DRIVER: Roles = { driver: true, washhq: false, admin: false };
 const WASH: Roles = { driver: false, washhq: true, admin: false };
@@ -84,9 +85,20 @@ describe("going online", () => {
   });
 
   it("does not guess when the server can't be reached", async () => {
+    await saveShift("", null);
     mockShifts.readShift.mockResolvedValue({ ok: false, message: "You're offline." });
     await useShift.getState().load("d1", []);
     expect(useShift.getState()).toMatchObject({ status: "unknown", error: "You're offline." });
+  });
+
+  it("reopened in a garage, a shift that was open still is, and only for that driver", async () => {
+    await saveShift("d1", "2026-10-06T16:00:00Z");
+    mockShifts.readShift.mockResolvedValue({ ok: false, message: "You're offline." });
+    await useShift.getState().load("d2", []);
+    expect(useShift.getState().status).toBe("unknown");
+    await useShift.getState().load("d1", []);
+    expect(useShift.getState()).toMatchObject({ status: "online", startedAt: "2026-10-06T16:00:00Z", error: null });
+    await saveShift("", null);
   });
 });
 

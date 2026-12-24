@@ -9,6 +9,7 @@ import { isRetailKind, openRouteIdsForDriver } from "@rapidual/utils";
 import { clockLabel, dayLabel, type ManifestStop } from "@rapidual/shared";
 import { colors } from "@/staff/theme/tokens";
 import { useManifest } from "@/staff/store/manifest";
+import { PendingNotice } from "@/staff/components/PendingNotice";
 import { ManifestMap } from "@/staff/components/map/ManifestMap";
 import { DriverHome, TodayEarnings } from "@/staff/components/DriverHome";
 import { hasCoords } from "@/staff/components/map/projection";
@@ -16,6 +17,7 @@ import { OUTSIDE_SERVICE_AREA, UnverifiedLocation } from "@/staff/components/Unv
 import { planFullDay, planRemaining } from "@/staff/lib/optimize";
 import { useDriverPosition } from "@/staff/lib/location";
 import { ocToday } from "@/staff/lib/ocDate";
+import { useOutbox } from "@/staff/store/outbox";
 import { useShift } from "@/staff/store/shift";
 import { isAccepted } from "@/staff/lib/accepted";
 import { classifyDepot, loadWashHq, type WashHqLoad } from "@/staff/data/depot";
@@ -79,6 +81,7 @@ export default function Manifest() {
   const userId = useManifest((s) => s.userId);
   const hydrate = useManifest((s) => s.hydrate);
   const loadError = useManifest((s) => s.error);
+  const pending = useOutbox((s) => s.items.some((i) => i.userId === userId));
   useEffect(() => { void hydrate(); }, [hydrate]);
   const shift = useShift();
   const online = shift.status === "online";
@@ -181,9 +184,11 @@ export default function Manifest() {
 
   const errors = (
     <>
+      <PendingNotice />
       {shift.error ? <Text testID="shift-error" accessibilityRole="alert" className="text-danger mb-3">{shift.error}</Text> : null}
       {message ? <Text testID="ops-message" accessibilityRole="alert" className="text-danger mb-3">{message}</Text> : null}
-      {loadError ? <Text accessibilityRole="alert" className="text-danger mb-3">{loadError}</Text> : null}
+      {/* The notice above already says there's no signal. */}
+      {loadError && !pending ? <Text accessibilityRole="alert" className="text-danger mb-3">{loadError}</Text> : null}
     </>
   );
   const goOffline = online ? (
@@ -246,7 +251,8 @@ export default function Manifest() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.ink} />}
       >
         <View className="flex-row flex-wrap items-center justify-between pt-2 pb-4" style={{ gap: 12 }}>
-          <View className="flex-1">
+          {/* A real width, so with large text the button drops below instead of squeezing this. */}
+          <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200 }}>
             <Text variant="label">Today · {dayLabel(ocToday())}</Text>
             <Text variant="title" className="mt-1">You're online</Text>
             {shift.startedAt ? <Text variant="footnote" className="mt-0.5">Since {clockLabel(shift.startedAt)}. Customers on your route can see you.</Text> : null}

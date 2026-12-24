@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { endShift, readShift, startShift } from "@/staff/data/shifts";
+import { useSession } from "@/store/session";
+import { readSavedShift, saveShift } from "@/staff/lib/savedRoute";
 import { startBackgroundLocation, stopBackgroundLocation } from "@/staff/lib/location";
 
 export const NEED_LOCATION = "Turn on location for Rapidual to go online. Customers see when you're close.";
@@ -25,9 +27,13 @@ export const useShift = create<ShiftState>((set, get) => ({
     const read = await readShift(driverId);
     if (get().busy) return;
     if (!read.ok) {
-      set({ error: read.message });
+      // Reopened with no signal in the middle of a shift. It's still open as far as anyone knows.
+      const open = get().status === "unknown" ? await readSavedShift(driverId) : null;
+      if (open) await startBackgroundLocation(routeIds);
+      set(open ? { status: "online", startedAt: open, error: null } : { error: read.message });
       return;
     }
+    void saveShift(driverId, read.startedAt);
     if (!read.startedAt) {
       await stopBackgroundLocation();
       set({ status: "offline", startedAt: null, error: null });
@@ -52,6 +58,8 @@ export const useShift = create<ShiftState>((set, get) => ({
       set({ busy: false, error: `You're not online yet. ${shift.message}` });
       return;
     }
+    const me = useSession.getState().user?.id;
+    if (me) void saveShift(me, shift.startedAt);
     set({ busy: false, status: "online", startedAt: shift.startedAt });
   },
 
@@ -65,6 +73,7 @@ export const useShift = create<ShiftState>((set, get) => ({
       set({ busy: false, error: `Location is off, but dispatch still shows you online. ${failed}` });
       return false;
     }
+    void saveShift("", null);
     set({ ...start, status: "offline" });
     return true;
   },

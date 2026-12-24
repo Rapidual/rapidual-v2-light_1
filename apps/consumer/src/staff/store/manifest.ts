@@ -1,21 +1,34 @@
 import { create } from "zustand";
-import type { BagCustody, DriverManifest, StopException } from "@rapidual/shared";
-import { NEXT_BAG_CUSTODY, nextSeqForDriver, type DispatchWorld } from "@rapidual/utils";
+import type { BagCustody, DriverManifest, OrderStage, StopException } from "@rapidual/shared";
+import { isLaundryKind, NEXT_BAG_CUSTODY, nextSeqForDriver, type DispatchWorld } from "@rapidual/utils";
 import { dbError, loadLiveOps, submitBagCount, supabaseConfigured, type StaffProfile } from "@/staff/data/ops";
+import { deviceOffline } from "@/staff/data/earnings";
+import { sendAction, type Sent } from "@/staff/data/stopActions";
+import { refuseScan, withPending, type StopAction } from "@/staff/lib/outbox";
+import { forgetRoute, readRoute, saveRoute } from "@/staff/lib/savedRoute";
+import { outboxReady, useOutbox } from "@/staff/store/outbox";
 import { ocToday } from "@/staff/lib/ocDate";
 import { toManifest } from "@/staff/lib/project";
 import { NO_ROLES, type Roles } from "@/lib/modes";
 import { supabase } from "@/lib/supabase";
+import { useSession } from "@/store/session";
 
 const NOT_SAVED = "You're offline. Nothing was saved. Try again.";
 
-/** RLS refuses by matching no row, with no error. That is not a save. */
-const gone = (rows: unknown[] | null) => (rows && rows.length > 0 ? null : "This stop isn't on your route anymore.");
+/** With no signal a moment ago, don't make the driver wait for each bag to find that out again. */
+export const RETRY_MS = 15_000;
+let quietUntil = 0;
 
-/** Each action returns null when the server saved it, or the message to show. */
+/**
+ * Each action returns null when it's saved, or the message to show. What a driver does at
+ * a stop is saved on the phone when there's no signal, and sent later in the same order.
+ */
 type Action = Promise<string | null>;
 
 interface OpsState {
+  /** What the server last said. */
+  base: DispatchWorld;
+  /** The same, with what this phone still has to send. */
   world: DispatchWorld;
   manifest: DriverManifest;
   /** Signed in, and the server has answered at least once. */
@@ -34,17 +47,21 @@ interface OpsState {
   startStop: (stopId: string) => Action;
   completeStop: (stopId: string) => Action;
   markException: (stopId: string, exception: StopException, note?: string) => Action;
-  saveProof: (stopId: string, path: string) => Action;
+  savePhoto: (stopId: string, uri: string) => Action;
+  /** Sends what is waiting on this phone. */
+  sendPending: () => Promise<void>;
   intakeScan: (tag: string) => Action;
   recordCount: (orderId: string, count: number) => Promise<{ saved: boolean; message: string | null }>;
   advanceBags: (orderId: string, to: BagCustody) => Action;
   assignStop: (stopId: string, driverId: string, serviceDate?: string) => Action;
 }
 
-const withWorld = (who: { userId: string; driverName: string }, world: DispatchWorld): Pick<OpsState, "world" | "manifest"> => ({
-  world,
-  manifest: toManifest(world, who.userId, who.driverName),
-});
+const pendingFor = (userId: string) => useOutbox.getState().items.filter((i) => i.userId === userId);
+
+const withWorld = (who: { userId: string; driverName: string }, base: DispatchWorld): Pick<OpsState, "base" | "world" | "manifest"> => {
+  const world = withPending(base, pendingFor(who.userId));
+  return { base, world, manifest: toManifest(world, who.userId, who.driverName) };
+};
 
 const emptyWorld: DispatchWorld = { stops: [], bags: [] };
 
@@ -72,10 +89,19 @@ export const useOps = create<OpsState>((set, get) => ({
       return;
     }
     set({ hydrating: true });
+    await outboxReady();
+    if (!get().live) {
+      // The app was closed mid-route. Show what this phone had while the server answers.
+      const saved = await readRoute(useSession.getState().user?.id ?? null);
+      if (saved && ticket === hydrateTicket) {
+        set({ live: true, ready: true, userId: saved.userId, driverName: saved.driverName, roles: saved.roles, ...withWorld(saved, saved.world) });
+      }
+    }
     const loaded = await loadLiveOps();
     if (ticket !== hydrateTicket) return;
     if (loaded.mode === "offline") {
       set({ ...nobody, ready: true });
+      void forgetRoute();
       return;
     }
     if (loaded.mode === "error") {
@@ -94,6 +120,21 @@ export const useOps = create<OpsState>((set, get) => ({
       drivers: loaded.drivers,
       ...withWorld(loaded, loaded.world),
     });
+    if (loaded.roles.driver) void saveRoute({ userId: loaded.userId, driverName: loaded.driverName, roles: loaded.roles, world: loaded.world });
+    // The server just answered, so there's signal.
+    if (pendingFor(loaded.userId).length > 0) void get().sendPending();
+  },
+
+  sendPending: async () => {
+    const { userId, live } = get();
+    if (!live || pendingFor(userId).length === 0) return;
+    const before = useOutbox.getState().refusals.length;
+    const sent = await useOutbox.getState().flush(userId);
+    if (get().userId !== userId) return;
+    quietUntil = pendingFor(userId).length > 0 ? Date.now() + RETRY_MS : 0;
+    // What went is the server's now, even before the next read says so.
+    set(withWorld(get(), withPending(get().base, sent)));
+    if (sent.length > 0 || useOutbox.getState().refusals.length > before) await get().hydrate();
   },
 
   acceptRoute: () =>
@@ -102,39 +143,20 @@ export const useOps = create<OpsState>((set, get) => ({
       return dbError(error);
     }),
 
-  scanStop: (stopId, tag) =>
-    save(get, async () => {
-      const { error } = await supabase.from("stop_scans").insert({ stop_id: stopId, tag_id: tag.trim() });
-      return dbError(error, true);
-    }),
+  scanStop: (stopId, tag) => perform(get, set, { type: "scan", stopId, tag }),
+  startStop: (stopId) => perform(get, set, { type: "start", stopId }),
+  completeStop: (stopId) => perform(get, set, { type: "complete", stopId }),
+  markException: (stopId, exception, note) => perform(get, set, { type: "problem", stopId, exception, note: note?.trim() || null }),
 
-  startStop: (stopId) =>
-    save(get, async () => {
-      const { data, error } = await supabase.from("stops").update({ status: "enroute" }).eq("id", stopId).select("id");
-      return error ? dbError(error) : gone(data);
-    }),
-
-  completeStop: (stopId) =>
-    save(get, async () => {
-      const { data, error } = await supabase.from("stops").update({ status: "completed" }).eq("id", stopId).select("id");
-      return error ? dbError(error) : gone(data);
-    }),
-
-  markException: (stopId, exception, note) =>
-    save(get, async () => {
-      const { data, error } = await supabase.from("stops").update({
-        status: "exception",
-        exception,
-        exception_note: note?.trim() || null,
-      }).eq("id", stopId).select("id");
-      return error ? dbError(error) : gone(data);
-    }),
-
-  saveProof: (stopId, path) =>
-    save(get, async () => {
-      const { error } = await supabase.from("stops").update({ proof_photo_path: path }).eq("id", stopId);
-      return dbError(error);
-    }),
+  savePhoto: (stopId, uri) => {
+    const { userId, manifest, world } = get();
+    const row = world.stops.find((s) => s.id === stopId);
+    // A laundry photo goes on the order's record. A retail stop has none.
+    const orderId = row && isLaundryKind(row.kind) ? row.orderId ?? null : null;
+    const stage: OrderStage | null = orderId ? manifest.stops.find((s) => s.id === stopId)?.stage ?? (row?.kind === "laundry_pickup" ? "picked_up" : "delivered") : null;
+    const path = `${userId}/${orderId ?? stopId}/${stage ?? "proof"}-${Date.now()}.jpg`;
+    return perform(get, set, { type: "photo", stopId, uri, path, orderId, stage });
+  },
 
   intakeScan: (tag) =>
     save(get, async () => {
@@ -210,6 +232,32 @@ async function save(get: () => OpsState, write: () => Promise<string | null>): P
     return NOT_SAVED;
   }
   await get().hydrate();
+  return null;
+}
+
+/** Sends it now, or keeps it on the phone when there's no signal. A clear no from the server is never kept. */
+async function perform(get: () => OpsState, set: (state: Partial<OpsState>) => void, action: StopAction): Promise<string | null> {
+  if (!get().live) return NOT_SAVED;
+  await outboxReady();
+  const { userId } = get();
+  // Earlier work goes first. The server checks scans before it lets a stop finish.
+  if (Date.now() >= quietUntil) await get().sendPending();
+  if (pendingFor(userId).length === 0) {
+    const answer: Sent = Date.now() < quietUntil || (await deviceOffline()) ? { result: "no_signal" } : await sendAction(userId, action);
+    if (answer.result === "refused") return answer.message;
+    if (answer.result === "sent") {
+      quietUntil = 0;
+      set(withWorld(get(), withPending(get().base, [action])));
+      await get().hydrate();
+      return null;
+    }
+    quietUntil = Date.now() + RETRY_MS;
+  }
+  const no = action.type === "scan" ? refuseScan(get().world, action.stopId, action.tag) : null;
+  if (no) return no;
+  const name = get().world.stops.find((s) => s.id === action.stopId)?.customerName ?? "This stop";
+  useOutbox.getState().add(userId, name, action);
+  set(withWorld(get(), get().base));
   return null;
 }
 

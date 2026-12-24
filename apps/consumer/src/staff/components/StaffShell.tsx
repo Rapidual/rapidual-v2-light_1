@@ -5,7 +5,8 @@ import { Stack, useRouter } from "expo-router";
 import { Button, Text, ThemeProvider } from "@rapidual/ui";
 import { gateFor, homeOf, launchMode, type Mode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
-import { useOps } from "@/staff/store/manifest";
+import { RETRY_MS, useOps } from "@/staff/store/manifest";
+import { useOutbox } from "@/staff/store/outbox";
 import { colors } from "@/staff/theme/tokens";
 
 /** Leaving takes an instant. The explanation is only for when it doesn't happen. */
@@ -34,6 +35,15 @@ export function StaffShell({ mode, screens }: { mode: Exclude<Mode, "customer">;
     const sub = AppState.addEventListener("change", (state) => { if (state === "active") void hydrate(); });
     return () => sub.remove();
   }, [hydrate]);
+
+  // Work saved on this phone goes as soon as there's signal, without the driver thinking about it.
+  const waiting = useOutbox((s) => s.items.length > 0);
+  const sendPending = useOps((s) => s.sendPending);
+  useEffect(() => {
+    if (mode !== "driver" || !waiting) return;
+    const timer = setInterval(() => void sendPending(), RETRY_MS);
+    return () => clearInterval(timer);
+  }, [mode, waiting, sendPending]);
 
   useEffect(() => { if (gate === "open") remember(mode); }, [gate, mode, remember]);
 

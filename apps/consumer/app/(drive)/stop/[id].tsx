@@ -13,12 +13,13 @@ import { isAccepted } from "@/staff/lib/accepted";
 import { useOps } from "@/staff/store/manifest";
 import { useOffers } from "@/staff/store/offers";
 import { useShift } from "@/staff/store/shift";
-import { capturePhoto, uploadCustody, uploadProof } from "@/staff/lib/photos";
+import { capturePhoto } from "@/staff/lib/photos";
 import { failure, success } from "@/staff/lib/haptics";
 import { navigationUrl } from "@/staff/lib/navigation";
 import { confirmLabel, stopStep, unscanned } from "@/staff/lib/stopStep";
 import { BagScanner } from "@/staff/components/BagScanner";
 import { NavigateButton } from "@/staff/components/NavigateButton";
+import { PendingNotice } from "@/staff/components/PendingNotice";
 import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { ArriveButton, needsArrival, TripPanel } from "@/staff/components/TripPanel";
 import { UnverifiedLocation } from "@/staff/components/UnverifiedLocation";
@@ -48,7 +49,7 @@ export default function StopDetail() {
   const startStop = useOps((s) => s.startStop);
   const completeStop = useOps((s) => s.completeStop);
   const markException = useOps((s) => s.markException);
-  const saveProof = useOps((s) => s.saveProof);
+  const savePhoto = useOps((s) => s.savePhoto);
   const shift = useShift((s) => s.status);
   const barEnd = useBarEnd();
   const ready = useOps((s) => s.ready);
@@ -126,10 +127,7 @@ export default function StopDetail() {
     try {
       const uri = await capturePhoto();
       if (!uri) return;
-      const path = stop.orderId && laundry
-        ? await uploadCustody(stop.orderId, stop.stage ?? (returning(stop) ? "delivered" : "picked_up"), uri)
-        : await uploadProof(stop.id, uri);
-      const err = path ? await saveProof(stop.id, path) : "That photo wasn't saved. Try again.";
+      const err = await savePhoto(stop.id, uri);
       say(err);
       setPhoto(err ? null : { uri });
     } finally {
@@ -157,6 +155,7 @@ export default function StopDetail() {
 
       <ScrollView className="flex-1 px-5" contentContainerClassName="pb-4" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View className="pt-3">
+          <PendingNotice stopId={stop.id} />
           <Badge label={stopKindLabel(stop.kind)} tone={laundry ? "orange" : "navy"} />
           <Text variant="title" className="mt-3">{headline(stop, bags.length)}</Text>
           <Text variant="body" className="mt-1">{stop.customerName}</Text>

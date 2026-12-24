@@ -23,7 +23,9 @@ const mockOps = {
   startStop: jest.fn(async () => null),
   completeStop: mockCompleteStop,
   markException: jest.fn(async () => null),
-  saveProof: jest.fn(async () => null),
+  savePhoto: jest.fn(async (): Promise<string | null> => null),
+  userId: "d1",
+  sendPending: jest.fn(async () => undefined),
 };
 
 jest.mock("expo-router", () => ({
@@ -37,8 +39,6 @@ jest.mock("@/staff/store/manifest", () => ({
 
 jest.mock("@/staff/lib/photos", () => ({
   capturePhoto: async () => "file:///bag.jpg",
-  uploadCustody: async () => null,
-  uploadProof: async () => null,
 }));
 
 import StopDetail from "../../app/(drive)/stop/[id]";
@@ -98,10 +98,11 @@ describe("one step at a time", () => {
 
   it("does not call a photo saved when the upload failed", async () => {
     stop.stopStatus = "enroute";
+    mockOps.savePhoto.mockResolvedValueOnce("The photo is gone from this phone. Take another one.");
     const view = await render(<StopDetail />);
     await fireEvent.press(view.getByTestId("stop-photo"));
-    await waitFor(() => expect(view.getByText("That photo wasn't saved. Try again.")).toBeOnTheScreen());
+    await waitFor(() => expect(view.getByText("The photo is gone from this phone. Take another one.")).toBeOnTheScreen());
     expect(view.queryByTestId("photo-saved")).toBeNull();
-    expect(mockOps.saveProof).not.toHaveBeenCalled();
+    expect(mockOps.savePhoto).toHaveBeenCalledWith("stop-priya", "file:///bag.jpg");
   });
 });
