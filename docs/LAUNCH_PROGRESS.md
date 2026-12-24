@@ -1,6 +1,6 @@
 # Launch progress report
 
-Updated December 23, 2026, 9 PM Pacific. To resume, say **"Continue from the Launch progress report."**
+Updated December 23, 2026, 9:10 PM Pacific. To resume, say **"Continue from the Launch progress report."**
 
 **Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. CI is green on every PR below, except `migration-siblings`, which is advisory.
 
@@ -23,26 +23,120 @@ Say "merge" and take them in this order. Each one builds on the one before.
 
 #109 lists the older PRs it replaces, so you can close those.
 
-## Fix-first list (December 23, 7 PM)
+## Audit: every request from December 23
 
-| Item | PR | Status |
+Checked at 9:10 PM Pacific against the code, commits, and CI. Not from memory.
+
+- **Done** means the code is in an open PR with green CI. Nothing is merged, live, or tried on a real iPhone.
+- **In #109** means I confirmed that PR's commits are inside the release branch.
+- **The "extra queue" message (section 7) never reached this session.** I searched the whole transcript. I'm working from the one line in your audit request. If the original had more detail, paste it again.
+
+### 1. Launch backlog (P0 to P4)
+
+| Item | Status | Proof |
 |---|---|---|
-| 1. Closed Dec 25, one-time Dec 31 for Newport Beach | #112 | Done. The server offers Dec 31, then Jan 8. The Dec 25 bug was in my screenshot data. **Hosted needs migrations 0045 and 0049 for this to be true for customers.** |
-| 2. Broken states | #112 | Done for booking, card, Track, orders, receipts, stops, and stores |
-| 3. Driver mode | #111 | Done. The map needs a look on a real phone. |
-| 4. Clarity | #113 | Done |
-| 5. Declutter Activity | #113 | Done |
-| 6. Layout and tab labels | #111 | Done, checked at 6.1" and 6.9". At the largest text size some customer screens still break. |
-| 7. No sample data in production | #112 | Done, with a check that keeps it out |
+| P0a. #54 README and runbook fixes. #40 left alone. | Done | #54, in #109. #40 is still 9534c08. |
+| P0b. No secrets in public views, with a CI guard | Done | #72, in #109 |
+| P0c. Append-only custody photos, service-only points | Done | #73, in #109 |
+| P0d. Rollbacks reviewed, finished, tested | Done | #68, in #109 |
+| P1e. Real data only | Done | #75, #112. Searching the app for the old sample data finds none. |
+| P1f. Server-side promos, price shown is price charged | Done | #76 |
+| P1g. The moment bags are counted and charged | Done | #77, #78, #94 |
+| P1h. Track: ETA, real driver, custody timeline | Done | #79 |
+| P1i. Report a problem | Done | #89, #90 |
+| P2j. Driver app: online, accept, swipe, intake | Done | #80, #81, #111. Earnings count tips only until W6. |
+| P3k. Miles and CO2 from real routes | Done, shows "coming soon" | #82, #83. **Needs the real WashHQ address.** |
+| P4l. Review #31, #32, #34, #39, #43, #45, #61 | Done | Reviews on each. One bug fixed in #84. |
 
-## Driver approval (December 23, 8:15 PM)
+### 2. Founder decisions
 
-| Item | PR | Status |
+| Item | Status | Proof |
 |---|---|---|
-| 1. No hand-made background check | #116 | Done. Approval needs a clear Checkr result, enforced in the database. **Not tested against Checkr itself. That needs your account.** |
-| 2. Show the photos | #116 | Done. Private, admins only, links last 60 seconds. The blank boxes were my test image. |
-| 3. Expired documents and reminders | #116 | Done. Drivers can also send a new one, and can't go online once one has ended. |
-| 4. Marketplace next | #117 | Started. Build order in `docs/marketplace.md`. |
+| Support phone (714) 321-1421 | Done | #88, email in #115 |
+| WashHQ placeholder, Irvine 92614 | Done | #82, #83 |
+| Mon to Fri, 8 to 6. Friday comes back Monday. | Done | #85, #86, #93 |
+| Text names, no logos | Done | #87 |
+| Reports emailed, plus the admin list | Done, **email needs Resend** | #89, #90 |
+
+### 3. On-demand, 24/7
+
+| Item | Status | Proof |
+|---|---|---|
+| Phase 0. Design, approved | Done | #95 |
+| Phase 1. Jobs, dispatch, offers, card hold | Not started | |
+| Phase 2. Driver offers and active job | Not started | |
+| Phase 3. "Pick up now" for customers | Not started | |
+| Phase 4. Live board, metrics, rollout flag | Not started | |
+| No live driver offers | Holds | No offer code exists yet |
+
+### 4. Closed days and Resend
+
+| Item | Status | Proof |
+|---|---|---|
+| Closed December 25 and January 1 | Done | #92, #93, booking bug in #112 |
+| Resend setup steps | Done | "To turn it on" in #89. **Needs your account.** |
+
+### 5. "Continue from #91"
+
+| Item | Status | Proof |
+|---|---|---|
+| Per-bag ladder, $7 to $5 | Done | Unchanged in code. On-demand math redone in #95. |
+| Drivers can't read payment tokens | Done | #97, #98 |
+| Unique bag tags | Done | #105 |
+| Drivers don't see carried orders as their own | Done | #99 |
+| "Not charged" only when the server confirms | Done | #100, #101 |
+| App Store fixes | Done | #102, #103, #104, #115 |
+| Newport Beach, Thursday December 31 | Done | #108. **Apply through 0049 first.** |
+| Promo codes once per customer | Done | #106, #107 |
+
+### 6. W0 to W9
+
+| Item | Status | Proof and what's left |
+|---|---|---|
+| W0. Release branch | Done | #109 |
+| W1. One app | Done | #110, #114 |
+| W2. Launch fixes | Done | #109, #115 |
+| W3. Design excellence | In progress | #111 to #113. Left: dark customer screens, gallery, skeletons, motion, onboarding, largest text everywhere, `design-principles.md`. |
+| W4. On-demand | Not started | Section 3 |
+| W5. Marketplace | In progress | #117, #118. Left: shopping screens, checkout, partner portal, catalog sync, dispatch. |
+| W6. Driver payouts | Not started | |
+| W7. Customer completeness | In progress | History, receipts, addresses, and cards are in. Left: notification choices, bag-count disputes. Cancel fees come with W4. |
+| W8. Reliability | In progress | Booking-date test fixed in #74. Left: Sentry (#5 predates one app), offline queue, six of seven test flows, other fixed dates. |
+| W9. Release engineering | In progress | #115. Left: runbook, store listing files. |
+
+### 7. The extra queue
+
+| Item | Status | Proof and what's left |
+|---|---|---|
+| Launch docs in the repo | In progress | This report, plus docs in #114 to #118. Left: runbook. |
+| `migration-siblings` CI | Not started | It fails because it compares PRs that #109 already contains |
+| App Store screenshots | Not started | |
+| Build 6 launch-screen bug | Done in code | #24, in #109, with a CI launch test. **Needs a check on a phone.** |
+| Push notifications | Done in code | #10, #28, #77, #94. **Needs a check on a phone.** |
+| Card hold, then capture, with idempotency | Not started | Today a card is saved, then charged after the count. Holds come with W4 Phase 1. |
+| Several pickup days per ZIP | Not started | One weekday per route today, plus one-time days (#108) |
+| Mixed-route optimization | In progress | One driver's laundry and retail stops are ordered together (#12). Left: choosing which driver. |
+| `docs/metrics.md` and real-data metrics | Not started | |
+| `docs/design-system.md` | Not started | |
+
+### 8. Screenshot reviews and driver approval
+
+| Item | Status | Proof |
+|---|---|---|
+| Driver offline map, one Go online button | Done | #111 |
+| Human dates everywhere, with a guard test | Done | #111 |
+| Safe areas and tab labels, 6.1" and 6.9" | Done | #111. Checked in a web preview at iPhone sizes. |
+| Closed-day booking bug | Done | #112 |
+| Empty and error states | Done | #112 |
+| Clarity copy | Done | #113 |
+| Calmer Activity | Done | #113 |
+| Sample data out of production, with a guard test | Done | #112 |
+| Assign card titles | Done | #111 |
+| Pricing footer | Done | #111 |
+| Largest text on every customer screen | In progress | Home still breaks |
+| Real background check behind a flag | Done, **needs a Checkr account** | #116 |
+| ID photos, private | Done | #116 |
+| Expiry blocks and 30-day reminder | Done | #116 |
 
 ## Before and after
 
@@ -55,21 +149,6 @@ Say "merge" and take them in this order. Each one builds on the one before.
 ![Orders](https://github.com/Rapidual/rapidual-v2-light_1/blob/claude/pr-screenshots/so-orders.png?raw=true)
 
 The rest are in each PR. They come from the web build at iPhone sizes. **I have no Mac, so nothing has run on a phone or in the simulator.**
-
-## Workstreams
-
-| | Status | What's left |
-|---|---|---|
-| W0. Release branch | Done, #109 | Your "merge" |
-| W1. One app | Done, #110, #114, and #116 | Your Checkr account |
-| W2. Fix before launch | Done, #109 and #115 | A check in Xcode, and your three web pages |
-| W3. Design | Started in #111 to #113. Dark customer screens are half done on `claude/route-design`, which has no PR and does not build yet. | The full design system, dark customer mode, motion, onboarding, the largest text size |
-| W4. On-demand | Design approved, #95 | Phases 1 to 4, behind a flag |
-| W5. Marketplace | #117 and #118 | Shopping screens, checkout, partner portal, catalog sync |
-| W6. Driver payouts | Not started | Until then, "Today's earnings" counts tips only, because pay per stop isn't recorded anywhere |
-| W7. Customer completeness | Not started | |
-| W8. Reliability | Not started | |
-| W9. Release engineering | Started in #115 | Runbook, store listing, screenshots, Expo 57 |
 
 ## What I need from you
 
