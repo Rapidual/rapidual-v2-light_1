@@ -40,7 +40,7 @@ import { laundryCancelIdempotencyKey } from "../../../packages/utils/src/laundry
 import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
-import { chargeView, setupView } from "../_shared/stripeView.ts";
+import { chargeView, setupView, stripeIdOf } from "../_shared/stripeView.ts";
 
 // Built on the webhook idempotency in PR #6. The signature is checked first,
 // then the event id is claimed. A database error releases the claim and
@@ -213,6 +213,9 @@ async function applyEvent(event: { id: string; type: string; created?: number; d
     );
   }
 
+  const onDemand = await applyJobEvent(event);
+  if (onDemand) return onDemand;
+
   if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
     const pi = event.data.object as {
       id: string;
@@ -275,6 +278,46 @@ async function applyEvent(event: { id: string; type: string; created?: number; d
   }
 
   return { ok: false, outcome: "ignored" };
+}
+
+/**
+ * "Pick up now" payments: the hold, and the difference if WashHQ counts more bags.
+ * Our own functions write these down too. The database ignores whichever is second.
+ */
+async function applyJobEvent(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult | null> {
+  if (!event.type.startsWith("payment_intent.")) return null;
+  const pi = event.data.object as {
+    id: string; amount: number; amount_received?: number | null; payment_method?: unknown; metadata?: Record<string, string> | null;
+  };
+  const kind = pi.metadata?.kind;
+  if (kind !== "job_hold" && kind !== "job_difference") return null;
+  const failed = async (message: string): Promise<HandlerResult> => {
+    await recordBackendError("stripe-webhook", message, { stripe_event_id: event.id, event_type: event.type, intentId: pi.id });
+    return { ok: false, retry: true };
+  };
+
+  if (event.type === "payment_intent.amount_capturable_updated" && kind === "job_hold") {
+    const { error } = await adminClient.rpc("job_hold_placed", {
+      p_intent: pi.id, p_amount: pi.amount, p_method: stripeIdOf(pi.payment_method),
+    });
+    return error ? failed(error.message) : { ok: true, outcome: "settled" };
+  }
+  if (event.type === "payment_intent.succeeded") {
+    const { data, error } = await adminClient.rpc("job_charge_captured", { p_intent: pi.id, p_captured: pi.amount_received ?? 0 });
+    if (error) return failed(error.message);
+    const orderId = isRecord(data) && typeof data.order_id === "string" ? data.order_id : null;
+    if (orderId) {
+      const { data: order } = await adminClient.from("orders").select("paid, stripe_payment_intent_id").eq("id", orderId).maybeSingle();
+      // One receipt for the whole order, sent once it's all paid.
+      if (order?.paid === true) {
+        const push = await enqueueCountedCharge(orderId, typeof order.stripe_payment_intent_id === "string" ? order.stripe_payment_intent_id : pi.id);
+        if (push.retry) return { ok: false, retry: true };
+      }
+    }
+    return { ok: true, outcome: "settled" };
+  }
+  // A canceled hold or a declined card is written down by the function that asked for it.
+  return { ok: true, outcome: "ignored" };
 }
 
 /**

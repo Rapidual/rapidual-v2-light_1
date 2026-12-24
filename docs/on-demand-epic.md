@@ -167,7 +167,7 @@ Checking every promised window on the rest of the route is not built yet. The 10
 | `0055_on_demand_jobs` | `jobs`, `job_events`, the state machine, `on_demand_areas`, `on_demand_status()`, fee and pay settings | Yes |
 | `0056_driver_presence` | PostGIS, `driver_locations`, `heartbeat()`, shifts that can cross midnight | Yes |
 | `0057_dispatch` | `job_offers`, `accept_offer()`, `decline_offer()`, `drop_job()`, `arrive_at_job()`, `dispatch_tick()` | Yes |
-| `0058_job_payments` | Hold and difference charges in the existing `payments` ledger | Next |
+| `0058_job_payments` | `job_charges`: the hold, the difference, and giving holds back | Yes |
 | `0059_dispatch_metrics` | Views and alert checks | Phase 4 |
 
 **Jobs follow the bags.** The first design had jobs write the order's stage. The order's stage already comes from bag scans and stops, so a second writer could disagree with it. Jobs follow that evidence instead, and every step is written to `job_events`.
@@ -224,15 +224,17 @@ Accepting and declining are database calls, not functions, so there's no extra s
 | More bags | Charge the hold, then charge only the difference | "WashHQ counted 3 bags, not 2. $5.00 more." Two lines, one receipt. |
 | More bags, and the second charge fails | The hold is still paid. The difference goes to the existing "Payment needed" flow. | Bags still come back |
 
-I chose "hold plus difference" over canceling the hold and charging again. If the new charge fails, the first money is already safe. It needs one change to the payments ledger, which allows one live charge per order today. The ledger will allow one `hold` and one `difference`, and still nothing more.
+I chose "hold plus difference" over canceling the hold and charging again. If the new charge fails, the first money is already safe.
 
-**How long a hold lasts.** Stripe lists 7 days for a card payment the customer confirms online, and gives the exact deadline on each charge as `capture_before` ([Stripe](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method)). Counting should happen within a day. A daily check alerts the admin board when a hold has less than 48 hours left and no count.
+**Holds have their own table, `job_charges`.** The first design put them in the existing `payments` ledger. That ledger belongs to an order, and a hold exists before there is one. So `payments` stays exactly as it was for scheduled orders, and the database refuses to use it for an on-demand one. One rule decides every charge: what's due is the total minus what's already been taken.
 
-**Every Stripe call has a fixed key**, so a retry can't charge twice: `hold:<job>`, `capture:<job>`, `difference:<job>:<count>`, `cancel-fee:<job>`, `release:<job>`. The webhook keeps the claim, lease, and mismatch rules from #31 and #45.
+**How long a hold lasts.** Stripe lists 7 days for a card payment the customer confirms online, and gives the exact deadline on each charge as `capture_before` ([Stripe](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method)). Counting should happen within a day. Every minute, a check raises a backend alert when a hold has less than 48 hours left and its bags aren't counted. If a hold does run out, the saved card is charged instead.
+
+**Every Stripe call has a fixed key**, so a retry can't charge twice: `hold:<job>`, `capture:<job>`, `difference:<charge>`, `confirm:<charge>`, `cancel-fee:<job>`, `release:<job>`. The webhook keeps the claim, lease, and mismatch rules from #31 and #45.
 
 **Scheduled pickups don't change.** They still save a card and charge after the count.
 
-**Needs you.** The Stripe webhook sends us two event types today. Holds need more: `payment_intent.amount_capturable_updated` and `payment_intent.canceled`. Adding them is a Stripe dashboard change, so you'd make it, in test mode first. The old webhooks stay on.
+**Needs you.** The Stripe webhook sends us two event types today. Holds need one more: `payment_intent.amount_capturable_updated`. The app also tells us itself, so a missed event doesn't lose a pickup. Adding it is a Stripe dashboard change, so you'd make it, in test mode first. The old webhooks stay on.
 
 ### Cancellations
 

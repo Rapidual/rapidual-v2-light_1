@@ -2,6 +2,7 @@
 
 begin;
 select no_plan();
+\ir 0058_rollback_body.sqlinc
 \ir 0057_rollback_body.sqlinc
 select hasnt_table('public', 'job_offers', 'rollback removes offers');
 select has_table('public', 'jobs', 'and keeps jobs');

@@ -2,6 +2,7 @@
 
 begin;
 select no_plan();
+\ir 0058_rollback_body.sqlinc
 \ir 0057_rollback_body.sqlinc
 \ir 0056_rollback_body.sqlinc
 \ir 0055_rollback_body.sqlinc

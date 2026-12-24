@@ -16,6 +16,7 @@ check() {
   fi
 }
 check stripe-webhook
+check settle-job-holds
 check send-push
 check stripe-record-bag-count
 check stripe-retry-laundry

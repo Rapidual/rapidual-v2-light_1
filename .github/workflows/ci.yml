@@ -283,6 +283,10 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0057_dispatch.sql supabase/tests/0057_rollback_body.sqlinc
           diff -u supabase/migrations/0057_dispatch.sql supabase/tests/0057_apply_body.sqlinc
+      - name: 0058 copies match
+        run: |
+          diff -u supabase/rollbacks/0058_job_payments.sql supabase/tests/0058_rollback_body.sqlinc
+          diff -u supabase/migrations/0058_job_payments.sql supabase/tests/0058_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
@@ -454,6 +458,10 @@ jobs:
         run: bash supabase/tests/rollback-0025.sh
       - name: 0034 rollback round trip
         run: bash supabase/tests/rollback-0034.sh
+      - name: On-demand card holds, end to end, against a fake Stripe
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: node qa/on-demand/payments-e2e.mjs
       - name: Driver offer races
         run: bash scripts/test-dispatch-race.sh
       - name: Overlapping claim race

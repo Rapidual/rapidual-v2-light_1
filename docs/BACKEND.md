@@ -53,8 +53,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0055 | On-demand: jobs, the state machine, areas, and prices. Off. |
 | 0056 | On-demand: where online drivers are now. Shifts can pass midnight. |
 | 0057 | On-demand: one offer at a time, one winner. No driver gets an offer until it's allowed. |
+| 0058 | On-demand: card holds, the charge after the count, and giving holds back. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0058.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0059.
 
 ### Apply mode
 

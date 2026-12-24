@@ -158,14 +158,23 @@ All off at launch, except pickup days. Run in the SQL editor.
 | Real WashHQ address | The `depots` update in #82 | You have the address. Miles and CO2 start counting. |
 | Marketplace | Leave off | Checkout ships |
 
-## On-demand pickup (0055 to 0057)
+## On-demand pickup (0055 to 0058)
 
 Applying these changes nothing a customer or driver can see. On-demand is off, and driver offers have their own switch, also off.
 
-1. Apply 0055, 0056, and 0057 in order. 0056 turns on the PostGIS extension in the `extensions` schema.
-2. Deploy `send-push`. Driver offers use a new event it has to know about.
-3. Check that the search runs: `select status, count(*) from cron.job_run_details d join cron.job j using (jobid) where j.jobname = 'dispatch-tick' group by 1`. Every row should say `succeeded`.
-4. Leave both switches alone. Turn nothing on until card holds (the next PR) are in, and a lawyer has settled how drivers are classified. `driver_offers` can go to `test` with named drivers for a trial on your own phones.
+1. Apply 0055, 0056, 0057, and 0058 in order. 0056 turns on the PostGIS extension in the `extensions` schema.
+2. Deploy `send-push`, `stripe-webhook`, `stripe-record-bag-count`, and `stripe-retry-laundry` again. Deploy `request-pickup`, `cancel-pickup`, and `settle-job-holds` for the first time.
+3. Set the secret that lets the database release holds, in the same terminal as step 2 of this runbook. Without it, holds on canceled pickups wait, and a backend alert says so.
+
+   ```bash
+   HOLDS=$(openssl rand -hex 32)
+   supabase secrets set JOB_HOLDS_SECRET="$HOLDS"
+   vault job_holds_secret "$HOLDS"; vault job_holds_url "$FN/settle-job-holds"
+   ```
+
+4. In Stripe **test mode**, add the event `payment_intent.amount_capturable_updated` to the webhook. Leave the old webhooks on.
+5. Check that the search runs: `select status, count(*) from cron.job_run_details d join cron.job j using (jobid) where j.jobname = 'dispatch-tick' group by 1`. Every row should say `succeeded`.
+6. Leave both switches alone. Turn nothing on until a lawyer has settled how drivers are classified and the customer and driver screens are in. `driver_offers` can go to `test` with named drivers for a trial on your own phones, in Stripe test mode.
 
 ## If something goes wrong
 
