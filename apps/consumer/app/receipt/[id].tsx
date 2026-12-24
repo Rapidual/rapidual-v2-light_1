@@ -7,6 +7,7 @@ import { currency } from "@rapidual/utils";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/theme/tokens";
 import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
+import { fetchBagCountReport, type BagCountReport } from "@/data/bagCountReport";
 import { fetchReceipt, type Receipt as ReceiptData, type ReceiptRead, type ReceiptState } from "@/data/receipt";
 import { receiptAttentionCopy } from "@/components/PaymentNeeded";
 import { LoadState } from "@/components/LoadState";
@@ -29,7 +30,7 @@ function Row({ label, value, strong, testID }: { label: string; value: string; s
   );
 }
 
-function Charged({ receipt, amountCents }: { receipt: ReceiptData; amountCents: number }) {
+function Charged({ receipt, amountCents, report }: { receipt: ReceiptData; amountCents: number; report: BagCountReport | null | undefined }) {
   const { lines, bags, state, tipCents, fees } = receipt;
   // With a hold, part of it can be paid already. Only the rest is due.
   const paid = fees && state === "due" ? fees.takenCents : 0;
@@ -49,6 +50,7 @@ function Charged({ receipt, amountCents }: { receipt: ReceiptData; amountCents: 
       ) : null}
       <View className="h-px bg-navy-600 my-2" />
       <Row testID="receipt-total" label={TOTAL_LABEL[state]} value={money(amountCents - paid + (state === "paid" ? tipCents : 0))} strong />
+      {report && report.refundCents > 0 ? <Row testID="receipt-refund" label={`Refunded, you sent ${report.toBags ?? report.claimedBags}`} value={`−${money(report.refundCents)}`} /> : null}
     </>
   );
 }
@@ -61,11 +63,13 @@ export default function Receipt() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const orderId = typeof id === "string" ? id : "";
   const [read, setRead] = useState<ReceiptRead | null>(null);
+  const [report, setReport] = useState<BagCountReport | null | undefined>(undefined);
   const [due, setDue] = useState<UnpaidCharge | null>(null);
 
   const load = useCallback(() => {
     setRead(null);
     void fetchReceipt(orderId).then(setRead);
+    void fetchBagCountReport(orderId).then(setReport);
     void fetchUnpaidCharge(orderId).then((charge) => setDue(charge?.orderId === orderId ? charge : null));
   }, [orderId]);
   useEffect(load, [load]);
@@ -106,7 +110,7 @@ export default function Receipt() {
               <Text variant="caption" className="mt-1">You're charged after WashHQ counts your bags.</Text>
             </View>
           ) : (
-            <Charged receipt={receipt} amountCents={receipt.amountCents} />
+            <Charged receipt={receipt} amountCents={receipt.amountCents} report={report} />
           )}
         </Card>
       ) : null}
@@ -123,6 +127,18 @@ export default function Receipt() {
         </Text>
       ) : null}
 
+      {report ? (
+        <Text variant="body" className="mt-4" testID="receipt-count-report">
+          {!report.answered
+            ? `You told us you sent ${report.claimedBags}. We're checking, and we'll let you know.`
+            : report.refundCents > 0
+              ? "Banks usually take 5 to 10 days to show a refund."
+              : "We checked, and this count is right. Call us if it still looks wrong."}
+        </Text>
+      ) : null}
+      {receipt && report === null && receipt.countedAt && receipt.bags > 1 ? (
+        <Button testID="receipt-count-wrong" title="Is the bag count wrong?" variant="secondary" className="mt-4" onPress={() => router.push(`/report/${orderId}?issue=bag_count`)} />
+      ) : null}
       {receipt ? <Button testID="receipt-report" title="Report a problem" variant="ghost" className="mt-4" onPress={() => router.push(`/report/${orderId}`)} /> : null}
     </Screen>
   );

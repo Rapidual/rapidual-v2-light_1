@@ -57,8 +57,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0059 | On-demand: the driver's trip in hand, and "no bags at the door". |
 | 0060 | Admin numbers from real data, the on-demand board, and its switches. |
 | 0061 | Which laundry updates each person wants on their phone. `send-push` reads it. |
+| 0062 | Bag count reports, the admin's decision, and the refund. Written before Stripe is asked. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0062.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0063.
 
 ### Apply mode
 

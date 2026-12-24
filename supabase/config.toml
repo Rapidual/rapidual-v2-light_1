@@ -121,3 +121,6 @@ import_map = "./functions/deno.json"
 [functions.settle-job-holds]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+[functions.resolve-bag-count]
+import_map = "./functions/deno.json"

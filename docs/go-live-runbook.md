@@ -89,7 +89,7 @@ If `vault` says a name exists, it was set before. Leave it unless you're replaci
 
 | Secret | Where it comes from | Without it |
 |---|---|---|
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_ACCOUNT_ID` | Stripe | No charges |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_ACCOUNT_ID` | Stripe. A restricted key also needs write access to Refunds | No charges |
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Apple Developer, Keys, with Sign in with Apple on | Apple accounts can't be deleted. **Set before you deploy `delete-account`.** |
 | `RESEND_API_KEY`, `REPORT_EMAIL_TO`, `REPORT_EMAIL_FROM` | Resend, with a verified domain and a key that can only send | Reports still show in Admin, with no email |
 | `MAPBOX_SERVER_TOKEN` | Mapbox, a secret token | Miles stay "coming soon" |
@@ -103,7 +103,7 @@ Set each with `supabase secrets set NAME=value`.
 ## 3. Functions
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag resolve-bag-count quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook
 supabase functions deploy delete-account     # only after the three Apple secrets
 ```
 
@@ -112,7 +112,7 @@ supabase functions deploy delete-account     # only after the three Apple secret
 **Leave every old endpoint on.** The new code ignores an event it has already handled, so two endpoints are safe.
 
 1. Stripe, Developers, Webhooks, Add endpoint: `https://iqnmpvxgdwoixfxmqhba.supabase.co/functions/v1/stripe-webhook`
-2. Events: `payment_intent.succeeded` and `setup_intent.succeeded`
+2. Events: `payment_intent.succeeded`, `setup_intent.succeeded`, `refund.updated`, and `refund.failed`. The last two say when a bag count refund lands or bounces.
 3. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
 4. Use Stripe's Send test event. Expect 200.
 
@@ -124,6 +124,7 @@ Do this in test mode first, all the way through step 5. Then repeat with live ke
 - [ ] Assign the pickup, drive it, scan it in, and count it. The price on screen is the price charged.
 - [ ] Send a problem report. It's in Admin, and in your email.
 - [ ] Cancel an order. Nothing is charged.
+- [ ] On a charged order, open the receipt and tap **Is the bag count wrong?** Refund it in Admin, Reports. Stripe shows one refund for the difference.
 - [ ] `select count(*) from private.backend_errors where acknowledged_at is null;` returns 0.
 
 ## 6. App build (one app)

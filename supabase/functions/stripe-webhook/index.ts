@@ -12,6 +12,7 @@ import {
   existingCanceledRefund,
   isChargeAlreadyRefunded,
   isRefundPermissionError,
+  normalizeRefundStatus,
   refundCanceledRetailCharge,
   refundKind,
   shouldRefundCanceledRetail,
@@ -631,6 +632,19 @@ async function applyRefundEvent(eventType: string, object: unknown, eventCreated
       console.error("refund retrieve failure was not recorded", refundId, recordError);
     }
     return { ok: false, retry: true };
+  }
+  // A bag count refund an admin sent. It has its own record.
+  const ownRefund = retrieved.metadata?.rapidual_order_refund;
+  if (ownRefund) {
+    const { error } = await adminClient.rpc("finish_order_refund", {
+      p_refund: ownRefund,
+      p_attempt: Number(retrieved.metadata?.rapidual_attempt) || 1,
+      p_status: normalizeRefundStatus(retrieved.status),
+      p_stripe_id: refundId,
+      p_failure: retrieved.failure_reason ?? null,
+    });
+    if (error) console.error("bag count refund was not recorded", refundId, error.message);
+    return error ? { ok: false, retry: true } : { ok: true, outcome: "settled" };
   }
   let captured: number | null = null;
   const metaCaptured = Number(retrieved.metadata?.rapidual_captured_cents);

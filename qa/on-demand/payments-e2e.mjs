@@ -20,14 +20,16 @@ const { startShim, sql, faults } = await import("../pr45-webhook/shim.mjs");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const DENO = process.env.DENO ?? "deno";
 // Below 32768, where Linux doesn't hand out ports on its own.
-const SHIM = 24511, STRIPE = 24512, PORTS = { "request-pickup": 24513, "cancel-pickup": 24514, "settle-job-holds": 24515, "stripe-record-bag-count": 24516, "stripe-webhook": 24517, "stripe-retry-laundry": 24518 };
+const SHIM = 24511, STRIPE = 24512, PORTS = { "request-pickup": 24513, "cancel-pickup": 24514, "settle-job-holds": 24515, "stripe-record-bag-count": 24516, "stripe-webhook": 24517, "stripe-retry-laundry": 24518, "resolve-bag-count": 24519 };
 const WHSEC = "whsec_" + crypto.randomBytes(16).toString("hex"), JOB = crypto.randomBytes(16).toString("hex"), HQ = crypto.randomBytes(16).toString("hex");
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => { ok ? pass++ : fail++; console.log((ok ? "PASS  " : "FAIL  ") + name + (ok ? "" : "  -> " + detail)); };
 
 // ── A fake Stripe ─────────────────────────────────────────
-const intents = new Map(), done = new Map();
-let decline = null, down = false, dropAfter = null, n = 0;
+const intents = new Map(), refunds = new Map(), done = new Map();
+let decline = null, down = false, dropAfter = null, refundWall = null, n = 0;
+const back = (intent) => [...refunds.values()].filter((r) => r.payment_intent === intent && r.status !== "failed").reduce((s, r) => s + r.amount, 0);
+const sentBack = (job) => [...intents.values()].filter((i) => i.metadata.job_id === job).reduce((s, i) => s + back(i.id), 0);
 const taken = (job) => [...intents.values()].filter((i) => i.metadata.job_id === job).reduce((s, i) => s + i.amount_received, 0);
 const out = (i) => ({ ...i, object: "payment_intent" });
 const stripeServer = http.createServer(async (req, res) => {
@@ -39,6 +41,20 @@ const stripeServer = http.createServer(async (req, res) => {
   if (p === "/v1/customers") return send(200, { id: "cus_e2e", object: "customer" });
   if (p === "/v1/customers/search") return send(200, { object: "search_result", data: [] });
   if (p.startsWith("/v1/payment_methods/")) return send(200, { id: p.split("/").at(-1), customer: p.endsWith("other") ? "cus_other" : "cus_e2e", card: { brand: "visa", last4: "4242" } });
+  if (p.startsWith("/v1/refunds/")) return refunds.has(p.split("/").at(-1)) ? send(200, refunds.get(p.split("/").at(-1))) : send(404, { error: { message: "missing" } });
+  if (p === "/v1/refunds") {
+    if (!key) return send(400, { error: { message: "no idempotency key" } });
+    if (!done.has(key)) {
+      const i = intents.get(b.get("payment_intent")), amt = +b.get("amount");
+      if (!i || refundWall || back(i.id) + amt > i.amount_received) done.set(key, [400, { error: { type: "invalid_request_error", message: refundWall ?? "Refund amount is greater than unrefunded amount on charge" } }]);
+      else {
+        const r = { id: "re_e2e_" + ++n, object: "refund", payment_intent: i.id, amount: amt, status: "pending", metadata: { rapidual_order_refund: b.get("metadata[rapidual_order_refund]"), rapidual_attempt: b.get("metadata[rapidual_attempt]") }, failure_reason: null };
+        refunds.set(r.id, r); done.set(key, [200, { ...r }]);
+      }
+    }
+    if (dropAfter === "refund") return req.socket.destroy();
+    return send(...done.get(key));
+  }
   const m = /^\/v1\/payment_intents(?:\/([^/]+))?(?:\/(capture|cancel|confirm))?$/.exec(p);
   if (!m) return send(404, { error: { message: "no such path " + p } });
   const [, id, verb] = m;
@@ -78,7 +94,8 @@ const call = async (fn, body, headers = {}) => {
 };
 const as = (id) => ({ authorization: "Bearer user-" + id });
 const webhook = (type, intent) => {
-  const raw = JSON.stringify({ id: "evt_e2e_" + crypto.randomBytes(8).toString("hex"), object: "event", created: Math.floor(Date.now() / 1000), livemode: false, type, data: { object: out(intents.get(intent)) } });
+  const object = refunds.get(intent) ?? out(intents.get(intent));
+  const raw = JSON.stringify({ id: "evt_e2e_" + crypto.randomBytes(8).toString("hex"), object: "event", created: Math.floor(Date.now() / 1000), livemode: false, type, data: { object } });
   const t = Math.floor(Date.now() / 1000), v1 = crypto.createHmac("sha256", WHSEC).update(t + "." + raw).digest("hex");
   return call("stripe-webhook", raw, { "stripe-signature": `t=${t},v1=${v1}` });
 };
@@ -202,8 +219,36 @@ async function main() {
   check("nobody took it: the hold is given back", (await state(j.job)) === "expired" && intents.get(j.pi).status === "canceled" && taken(j.job) === 0, await state(j.job));
   await clear();
 
+  // The bag count is wrong. C2 is an admin from here on.
+  await sql(`update public.profiles set is_admin = true where id = '${C2}'`);
+  const claim = (order, said) => one(`${claims(C, "service_role")} insert into public.claims (order_id, user_id, issue, claimed_bags) values ('${order}', '${C}', 'bag_count', ${said}); select id from public.claims where order_id = '${order}'`);
+  const decide = (claimId, bags, who = C2) => call("resolve-bag-count", { claimId, bags }, as(who));
+  const told = (claimId) => one(`select count(*) || ' ' || coalesce(max(title), '-') from public.notifications where dedupe_key = 'bag-count-${claimId}'`);
+  j = await atWashhq(); await count(j.order, 3); let c = await claim(j.order, 1);
+  check("only an admin can decide a count", (await decide(c, 2, C)).status === 403 && refunds.size === 0);
+  dropAfter = "refund"; const lost = await decide(c, 1); dropAfter = null;
+  check("Stripe sent it and the answer was lost: we say we don't know, and tell nobody", lost.status === 503 && (await told(c)) === "0 -", JSON.stringify(lost) + await told(c));
+  r = await decide(c, 1);
+  check("3 counted, 1 was right: $11.00 back, once, across both charges", r.status === 200 && r.body.refundedCents === 1100 && sentBack(j.job) === 1100 && refunds.size === 2, JSON.stringify(r) + [...refunds.values()].map((x) => x.amount));
+  check("the customer is told once", (await told(c)) === "1 $11.00 is on its way back", await told(c));
+  r = await decide(c, 1);
+  check("asking again sends nothing more", r.status === 200 && sentBack(j.job) === 1100, JSON.stringify(r));
+  check("and the count can't change now", (await decide(c, 2)).status === 409 && sentBack(j.job) === 1100);
+  const [reId] = refunds.keys(); refunds.get(reId).status = "succeeded";
+  const landed = await webhook("refund.updated", reId);
+  check("Stripe's webhook marks it done", landed.status === 200 && (await one(`select status from private.order_refunds where stripe_refund_id = '${reId}'`)) === "succeeded", JSON.stringify(landed));
+  await clear();
+  j = await atWashhq(); await count(j.order, 2); c = await claim(j.order, 1); refundWall = "This card can't be refunded"; r = await decide(c, 1); refundWall = null;
+  check("Stripe refuses: the report stays open with the reason", r.status === 502 && (await one(`select c.status || ' ' || r.status || ' ' || r.failure from public.claims c join private.order_refunds r on r.claim_id = c.id where c.id = '${c}'`)) === "reviewing failed This card can't be refunded", JSON.stringify(r));
+  r = await decide(c, 1);
+  check("trying again works", r.status === 200 && sentBack(j.job) === 600, JSON.stringify(r) + sentBack(j.job));
+  await clear();
+  j = await atWashhq(); await count(j.order, 2); c = await claim(j.order, 1); r = await decide(c, null);
+  check("the count was right: nothing goes back, and they're told", r.status === 200 && sentBack(j.job) === 0 && (await told(c)) === "1 We checked your bag count", JSON.stringify(r) + await told(c));
+  await clear();
+
   // Scheduled orders don't come near any of this.
-  check("no call to Stripe went out without a fixed key", [...done.keys()].every((k) => /^(hold|capture|difference|confirm|cancel|cancel-fee|release):/.test(k)), [...done.keys()].join(" ").slice(0, 300));
+  check("no call to Stripe went out without a fixed key", [...done.keys()].every((k) => /^(hold|capture|difference|confirm|cancel|cancel-fee|release|order-refund):/.test(k)), [...done.keys()].join(" ").slice(0, 300));
 }
 
 // ── Set up, run, clean up ─────────────────────────────────

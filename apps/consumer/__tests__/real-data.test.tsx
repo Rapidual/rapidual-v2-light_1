@@ -197,6 +197,6 @@ describe("screens", () => {
     mockRepo.submitClaim.mockResolvedValue(true);
     await fireEvent.press(view.getByTestId("report-submit"));
     await waitFor(() => expect(view.getByText("Report sent")).toBeOnTheScreen());
-    expect(mockRepo.submitClaim).toHaveBeenCalledWith("a1111111-1111-4111-8111-111111111111", "damage", "", "u/o/report-1.jpg");
+    expect(mockRepo.submitClaim).toHaveBeenCalledWith("a1111111-1111-4111-8111-111111111111", "damage", "", "u/o/report-1.jpg", undefined);
   });
 });

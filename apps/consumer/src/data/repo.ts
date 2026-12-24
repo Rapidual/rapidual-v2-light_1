@@ -165,10 +165,14 @@ export async function submitRating(orderId: string, r: { driver: number; timelin
 }
 
 /** True only when the report is stored. */
-export async function submitClaim(orderId: string | null, issue: string, details: string, photoPath: string | null): Promise<boolean> {
+export async function submitClaim(orderId: string | null, issue: string, details: string, photoPath: string | null, claimedBags?: number): Promise<boolean> {
   const uid = await currentUserId();
   if (!uid || !(await isLive())) return false;
-  const { error } = await supabase.from("claims").insert({ order_id: orderId, user_id: uid, issue, details: details || null, photo_path: photoPath });
+  const { error } = await supabase.from("claims").insert({
+    order_id: orderId, user_id: uid, issue, details: details || null, photo_path: photoPath,
+    // Left out for every other report, so it still saves before 0062 is applied.
+    ...(claimedBags === undefined ? {} : { claimed_bags: claimedBags }),
+  });
   return !error;
 }
 

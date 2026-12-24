@@ -10,8 +10,12 @@ export interface Metrics { from: string; all: (key: string) => number | null; on
 
 export async function fetchMetrics(days: number): Promise<Metrics | null> {
   try {
-    const { data, error } = await supabase.rpc("business_metrics", { p_days: days });
-    const r = row(data);
+    const [{ data, error }, refunds] = await Promise.all([
+      supabase.rpc("business_metrics", { p_days: days }),
+      supabase.rpc("refunded_cents", { p_days: days }),
+    ]);
+    // A dash, not a zero, when it can't be read.
+    const r: Row = { ...row(data), refunded_cents: refunds?.error ? null : refunds?.data };
     if (error || typeof r.from !== "string") return null;
     const od = row(r.on_demand);
     return { from: r.from, all: (k) => num(r[k]), onDemand: (k) => num(od[k]) };

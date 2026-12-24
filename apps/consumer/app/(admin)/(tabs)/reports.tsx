@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { ActivityIndicator, Image, Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { momentLabel } from "@rapidual/shared";
 import { Button, Card, Text, useScrollEnd } from "@rapidual/ui";
-import { reportPhotoUrl, type ProblemReport } from "@/staff/data/reports";
+import { BagCountPanel } from "@/staff/components/BagCountPanel";
+import { StaffPhoto } from "@/staff/components/StaffPhoto";
+import type { ProblemReport } from "@/staff/data/reports";
 import { useReports } from "@/staff/data/useReports";
 import { colors } from "@/staff/theme/tokens";
 
@@ -55,7 +57,7 @@ export default function Reports() {
           </Card>
         ) : (
           reports.map((report) => (
-            <ReportCard key={report.id} report={report} busy={busyId === report.id} disabled={busyId !== null} onMove={() => void move(report.id)} />
+            <ReportCard key={report.id} report={report} busy={busyId === report.id} disabled={busyId !== null} onMove={() => void move(report.id)} onAnswered={() => void load()} />
           ))
         )}
       </ScrollView>
@@ -63,7 +65,7 @@ export default function Reports() {
   );
 }
 
-function ReportCard({ report, busy, disabled, onMove }: { report: ProblemReport; busy: boolean; disabled: boolean; onMove: () => void }) {
+function ReportCard({ report, busy, disabled, onMove, onAnswered }: { report: ProblemReport; busy: boolean; disabled: boolean; onMove: () => void; onAnswered: () => void }) {
   const phone = report.customerPhone;
   return (
     <Card className="mb-4" testID={`report-${report.id}`}>
@@ -72,7 +74,7 @@ function ReportCard({ report, busy, disabled, onMove }: { report: ProblemReport;
         {[report.customerName, report.orderNumber ? `${report.storeOrder ? "Store order" : "Order"} ${report.orderNumber}` : null, momentLabel(report.createdAt)].filter(Boolean).join(" · ")}
       </Text>
       <Text variant="body" className="mt-3">{report.details ?? "No details added."}</Text>
-      {report.photoPath ? <ReportPhoto path={report.photoPath} /> : null}
+      {report.photoPath ? <StaffPhoto path={report.photoPath} /> : null}
       {report.emailFailed ? <Text variant="caption" className="mt-3 text-danger">The email for this report didn't go out.</Text> : null}
       {phone ? (
         <Pressable
@@ -86,46 +88,19 @@ function ReportCard({ report, busy, disabled, onMove }: { report: ProblemReport;
           <Text variant="body" className="ml-2 text-primary">{phone}</Text>
         </Pressable>
       ) : null}
-      <Button
-        title={report.resolved ? "Reopen" : "Mark resolved"}
-        variant={report.resolved ? "secondary" : "primary"}
-        className="mt-3"
-        loading={busy}
-        disabled={disabled}
-        onPress={onMove}
-        testID={`report-move-${report.id}`}
-      />
+      {report.bagCount ? (
+        <BagCountPanel claimId={report.id} customer={report.customerName} resolved={report.resolved} onDone={onAnswered} />
+      ) : (
+        <Button
+          title={report.resolved ? "Reopen" : "Mark resolved"}
+          variant={report.resolved ? "secondary" : "primary"}
+          className="mt-3"
+          loading={busy}
+          disabled={disabled}
+          onPress={onMove}
+          testID={`report-move-${report.id}`}
+        />
+      )}
     </Card>
-  );
-}
-
-/** Loads only when asked, so a long list doesn't sign a link for every photo. */
-function ReportPhoto({ path }: { path: string }) {
-  const [state, setState] = useState<"idle" | "loading" | "failed" | { url: string }>("idle");
-  const open = async () => {
-    setState("loading");
-    const url = await reportPhotoUrl(path);
-    setState(url ? { url } : "failed");
-  };
-  if (typeof state === "object") {
-    return (
-      <Image
-        source={{ uri: state.url }}
-        resizeMode="contain"
-        accessibilityLabel="Photo the customer sent"
-        testID="report-photo"
-        onError={() => setState("failed")}
-        className="w-full rounded-xl mt-3 bg-navy-600"
-        style={{ height: 260 }}
-      />
-    );
-  }
-  return (
-    <Pressable onPress={() => void open()} disabled={state === "loading"} accessibilityRole="button" testID="report-photo-open" style={{ minHeight: 44 }} className="flex-row items-center mt-2">
-      <Ionicons name="image" size={18} color={colors.primary} />
-      <Text variant="body" className="ml-2 text-primary">
-        {state === "loading" ? "Loading photo…" : state === "failed" ? "Photo didn't load. Try again" : "See photo"}
-      </Text>
-    </Pressable>
   );
 }

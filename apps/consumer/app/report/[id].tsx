@@ -1,16 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { REPORT_ISSUE_LABEL, type ReportIssue } from "@rapidual/shared";
-import { Screen, Text, Card, Button } from "@rapidual/ui";
+import { bagSubtotalCents, currency } from "@rapidual/utils";
+import { Screen, Text, Card, Button, Stepper } from "@rapidual/ui";
 import { useLocalSearchParams } from "expo-router";
 import { useColors } from "@/theme/tokens";
 import { pickCustodyPhoto, uploadReportPhoto } from "@/lib/photos";
+import { fetchBagCountReport } from "@/data/bagCountReport";
+import { fetchReceipt } from "@/data/receipt";
 import { submitClaim } from "@/data/repo";
 import { SupportCall } from "@/components/SupportCall";
 import { useGoBack } from "@/hooks/useGoBack";
 
 const ISSUES = [
+  { k: "bag_count", icon: "calculator" },
   { k: "missing", icon: "help-buoy" },
   { k: "damage", icon: "alert-circle" },
   { k: "redo", icon: "refresh" },
@@ -21,13 +25,30 @@ const ISSUES = [
 export default function Report() {
   const colors = useColors();
   const goBack = useGoBack("/(tabs)/activity");
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, issue: opened } = useLocalSearchParams<{ id: string; issue?: string }>();
   const [issue, setIssue] = useState<ReportIssue | null>(null);
   const [details, setDetails] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Offered only for a laundry order WashHQ has counted, with a count that could be lower, once.
+  const [count, setCount] = useState<{ counted: number; promoCode: string | null; paid: boolean } | null>(null);
+  const [sent, setSent] = useState(1);
+  useEffect(() => {
+    let gone = false;
+    void Promise.all([fetchReceipt(String(id)), fetchBagCountReport(String(id))]).then(([read, already]) => {
+      if (gone || already !== null || read.status !== "ready" || !read.receipt.countedAt || read.receipt.bags < 2) return;
+      const { bags, lines, state } = read.receipt;
+      setCount({ counted: bags, promoCode: lines?.promoCode ?? null, paid: state === "paid" });
+      setSent(bags - 1);
+      if (opened === "bag_count") setIssue("bag_count");
+    });
+    return () => { gone = true; };
+  }, [id, opened]);
+  // Only the server prices a promo, so with one we don't guess the amount.
+  const refund = count && !count.promoCode ? bagSubtotalCents(count.counted) - bagSubtotalCents(sent) : null;
 
   const submit = async () => {
     if (!issue || busy) return;
@@ -42,7 +63,7 @@ export default function Report() {
           return;
         }
       }
-      if (await submitClaim(String(id), issue, details, path)) setDone(true);
+      if (await submitClaim(String(id), issue, details, path, issue === "bag_count" ? sent : undefined)) setDone(true);
       else setError("Your report wasn't sent. Check your connection and try again.");
     } finally {
       setBusy(false);
@@ -60,7 +81,9 @@ export default function Report() {
         <View className="flex-1 items-center justify-center px-8">
           <View className="w-20 h-20 rounded-full bg-success/15 items-center justify-center"><Ionicons name="checkmark-circle" size={56} color={colors.success} /></View>
           <Text variant="title" className="mt-4 text-center">Report sent</Text>
-          <Text variant="label" className="mt-1 text-center">Your report on order #{String(id).slice(-4).toUpperCase()} went to our team.</Text>
+          <Text variant="label" className="mt-1 text-center">
+            {issue === "bag_count" ? "We'll check the photos and scans, then tell you what we found." : `Your report on order #${String(id).slice(-4).toUpperCase()} went to our team.`}
+          </Text>
           <Button title="Done" className="mt-6" onPress={goBack} />
           <SupportCall lead="Can't wait?" testID="report-sent-call" />
         </View>
@@ -80,7 +103,7 @@ export default function Report() {
 
       <Text variant="label" className="mb-2">What went wrong?</Text>
       <View className="gap-2.5">
-        {ISSUES.map((o) => (
+        {ISSUES.filter((o) => o.k !== "bag_count" || count).map((o) => (
           <Pressable key={o.k} onPress={() => setIssue(o.k)} accessibilityRole="radio" accessibilityState={{ selected: issue === o.k }} accessibilityLabel={REPORT_ISSUE_LABEL[o.k]} testID={`report-issue-${o.k}`}>
             <Card className={`flex-row items-center ${issue === o.k ? "border-primary" : ""}`}>
               <Ionicons name={o.icon} size={20} color={issue === o.k ? colors.orange : colors.inkMuted} />
@@ -90,6 +113,16 @@ export default function Report() {
           </Pressable>
         ))}
       </View>
+
+      {issue === "bag_count" && count ? (
+        <Card className="mt-4" testID="report-count">
+          <Text variant="label">WashHQ counted {count.counted}. How many did you send?</Text>
+          <View className="my-4"><Stepper testID="report-bags" value={sent} min={1} max={count.counted - 1} onChange={setSent} label="How many bags did you send?" noun="bag" /></View>
+          <Text variant="footnote" testID="report-refund">
+            {count.paid ? `If that's right, ${refund === null ? "the difference" : currency(refund / 100)} goes back to your card.` : "If that's right, you'll be charged for the lower number."}
+          </Text>
+        </Card>
+      ) : null}
 
       <Card className="mt-4">
         <Text variant="label" className="mb-2">Details (optional)</Text>
