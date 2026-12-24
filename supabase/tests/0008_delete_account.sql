@@ -9,6 +9,8 @@
 
 begin;
 select plan(31);
+-- 0047 closes real dates. This file books near today, so it starts with none.
+delete from public.app_settings where key = 'closed_dates';
 
 -- Hosted storage raises on DELETE from storage.objects. The pgTAP role cannot
 -- install that trigger. This file does not delete those rows; the count below
