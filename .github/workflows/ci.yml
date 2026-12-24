@@ -51,6 +51,10 @@ jobs:
         env:
           DENO_NO_PACKAGE_JSON: "1"
         run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/compute-route-distances
+      - name: Report email tests
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/email-problem-report
       - name: Bundle every edge function
         env:
           DENO_NO_PACKAGE_JSON: "1"
@@ -138,6 +142,10 @@ jobs:
         run: |
           diff -u supabase/rollbacks/0045_service_days.sql supabase/tests/0045_rollback_body.sqlinc
           diff -u supabase/migrations/0045_service_days.sql supabase/tests/0045_apply_body.sqlinc
+      - name: 0046 copies match
+        run: |
+          diff -u supabase/rollbacks/0046_problem_reports.sql supabase/tests/0046_rollback_body.sqlinc
+          diff -u supabase/migrations/0046_problem_reports.sql supabase/tests/0046_apply_body.sqlinc
       - name: Rollback copy matches
         run: |
           diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc

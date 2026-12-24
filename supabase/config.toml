@@ -84,3 +84,7 @@ import_map = "./functions/deno.json"
 # The nightly job signs its body and an admin sends a session. The function checks both.
 [functions.compute-route-distances]
 verify_jwt = false
+
+# The database signs its body. The function checks the signature.
+[functions.email-problem-report]
+verify_jwt = false
