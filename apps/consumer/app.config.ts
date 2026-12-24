@@ -63,7 +63,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: "rapidual",
   version: "1.0.0",
   orientation: "portrait",
-  userInterfaceStyle: "light",
+  userInterfaceStyle: "automatic",
   icon: "./assets/icon.png",
   ios: {
     icon: {

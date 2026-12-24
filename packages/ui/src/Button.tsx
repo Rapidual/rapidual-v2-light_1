@@ -33,11 +33,11 @@ export function Button({
   /** Cap the label at 2×. Use when the title is a price, ETA, or time window. */
   priceOrEta?: boolean;
 }) {
-  const { colors, scheme } = useTheme();
+  const { colors, roomy } = useTheme();
   // A style function next to className is dropped by NativeWind, and the fill with it.
   const [pressed, setPressed] = useState(false);
   const off = disabled || loading;
-  const minHeight = scheme === "dark" ? (size === "md" ? 56 : 64) : size === "md" ? 44 : 56;
+  const minHeight = roomy ? (size === "md" ? 56 : 64) : size === "md" ? 44 : 56;
   const fill =
     variant === "primary" ? colors.primary : variant === "destructive" ? colors.danger : variant === "secondary" ? colors.surface2 : "transparent";
   const pressedFill =

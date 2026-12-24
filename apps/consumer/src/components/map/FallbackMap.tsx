@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import Svg, { Rect, Line, Path, Circle, G } from "react-native-svg";
 import { Badge, Text } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { makeProjector } from "./projection";
 import { routeColor, type RouteMapProps } from "./types";
 
@@ -9,6 +9,7 @@ const W = 360;
 
 /** Pure-SVG route map for Expo Go (no native Mapbox). Still shows real OC geometry. */
 export function FallbackMap({ origin, routes, height = 260 }: RouteMapProps) {
+  const colors = useColors();
   const H = height;
   const allPoints = [origin, ...routes.flatMap((r) => r.path)];
   const project = makeProjector(allPoints, W, H);

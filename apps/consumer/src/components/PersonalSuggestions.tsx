@@ -1,7 +1,7 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Card, Text, space } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { SectionHeader } from "@/components/home/SectionHeader";
 import type { Suggestion, SuggestionAction } from "@/lib/suggestions";
 
@@ -13,6 +13,7 @@ export function PersonalSuggestions({
   suggestions: Suggestion[];
   onAction: (a: SuggestionAction) => void;
 }) {
+  const colors = useColors();
   if (suggestions.length === 0) return null;
   return (
     <View>

@@ -1,14 +1,13 @@
 import "../global.css";
 import { useEffect } from "react";
-import { Text } from "react-native";
+import { Text, useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
-import { ThemeProvider } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { palette, ThemeProvider } from "@rapidual/ui";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
 import { initMonitoring } from "@/lib/monitoring";
 import { useLiveHydration } from "@/lib/hydrate";
@@ -60,6 +59,9 @@ initMonitoring();
 void useRoles.getState().restore();
 
 export default function RootLayout() {
+  // Follows the phone. Staff screens are always dark.
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const colors = palette[scheme];
   const { offline } = useAuthBootstrap();
   useLiveHydration();
   useAccountRoles();
@@ -68,11 +70,11 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ThemeProvider scheme="light">
+      <ThemeProvider scheme={scheme}>
       <SafeAreaProvider>
         <StripeGate>
           <BottomSheetModalProvider>
-          <StatusBar style="dark" />
+          <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           <DriverPresenceHost />
           {offline ? (
             <Text accessibilityLiveRegion="polite" style={{ textAlign: "center", color: colors.ink, paddingTop: 54, paddingHorizontal: 16 }}>

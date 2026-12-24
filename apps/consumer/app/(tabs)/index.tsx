@@ -3,10 +3,10 @@ import { View, Pressable, ScrollView, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
-import { Text, Card, space } from "@rapidual/ui";
+import { Text, Card, space, useTheme } from "@rapidual/ui";
 import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
 import { FEATURES } from "@/lib/features";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { RETAIL_PARTNERS } from "@/data/retailers";
 import { useLoyalty } from "@/store/loyalty";
@@ -36,11 +36,11 @@ import { PickUpNowCard } from "@/components/onDemand/PickUpNowCard";
 import { HomeMap } from "@/components/home/HomeMap";
 
 /** Service categories — the DoorDash-style icon row. */
-const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [
+const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string; night?: string }[] = [
   { label: "Laundry", icon: "shirt", href: "/schedule", tint: "#FF6B2C" },
   { label: "Shop", icon: "storefront", href: "/marketplace", tint: "#0E9F6E" },
-  { label: "Usual day", icon: "repeat", href: "/recurring", tint: "#2563EB" },
-  { label: "Rewards", icon: "gift", href: "/rewards", tint: "#DB2777" },
+  { label: "Usual day", icon: "repeat", href: "/recurring", tint: "#2563EB", night: "#60A5FA" },
+  { label: "Rewards", icon: "gift", href: "/rewards", tint: "#DB2777", night: "#F472B6" },
 ];
 
 const DAYL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -54,6 +54,10 @@ function greeting() {
 }
 
 export default function Home() {
+  const colors = useColors();
+  const { scheme } = useTheme();
+  // The deeper blue and pink disappear against a dark background.
+  const tintOf = (s: { tint: string; night?: string }) => (scheme === "dark" ? s.night ?? s.tint : s.tint);
   const router = useRouter();
   const user = useSession((s) => s.user);
   const firstName = ((user?.user_metadata?.full_name as string | undefined) ?? "").split(" ")[0] || "there";
@@ -174,7 +178,7 @@ export default function Home() {
             <Ionicons name="notifications-outline" size={20} color={colors.ink} />
             {unread > 0 ? (
               <View className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-orange-500 items-center justify-center">
-                <Text variant="caption" style={{ color: "#FFFFFF" }}>{unread}</Text>
+                <Text variant="caption" style={{ color: colors.onPrimary }}>{unread}</Text>
               </View>
             ) : null}
           </Pressable>
@@ -196,8 +200,8 @@ export default function Home() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[5] }}>
           {SERVICES.filter((s) => s.label !== "Rewards" || Boolean(points)).map((s) => (
             <Pressable key={s.label} onPress={() => router.push(s.href)} accessibilityRole="button" accessibilityLabel={s.label} className="items-center active:opacity-70" style={{ width: CHIP }}>
-              <View className="rounded-full items-center justify-center" style={{ width: space[14], height: space[14], backgroundColor: `${s.tint}14` }}>
-                <Ionicons name={s.icon} size={24} color={s.tint} />
+              <View className="rounded-full items-center justify-center" style={{ width: space[14], height: space[14], backgroundColor: `${tintOf(s)}${scheme === "dark" ? "24" : "14"}` }}>
+                <Ionicons name={s.icon} size={24} color={tintOf(s)} />
               </View>
               <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit style={{ marginTop: space[2], textAlign: "center" }}>{s.label}</Text>
             </Pressable>
@@ -299,7 +303,7 @@ export default function Home() {
           >
             <Card className="flex-row items-center border-orange-500/40">
               <View className="rounded-full bg-orange-500 items-center justify-center" style={{ width: space[10] + space[1], height: space[10] + space[1] }}>
-                <Ionicons name={inFlight.kind === "laundry" ? "shirt" : "cube"} size={20} color="#FFFFFF" />
+                <Ionicons name={inFlight.kind === "laundry" ? "shirt" : "cube"} size={20} color={colors.onPrimary} />
               </View>
               <View style={{ flex: 1, marginLeft: space[3] }}>
                 <Text variant="headline">{inFlight.kind === "laundry" ? "Your laundry is in progress" : `${inFlight.title} is on the way`}</Text>
@@ -335,7 +339,7 @@ export default function Home() {
                 </Text>
               </View>
               <View className="rounded-full bg-orange-500" style={{ paddingHorizontal: space[4], paddingVertical: space[2] }}>
-                <Text variant="label" style={{ color: "#FFFFFF" }}>Schedule</Text>
+                <Text variant="label" style={{ color: colors.onPrimary }}>Schedule</Text>
               </View>
             </View>
           </Card>
@@ -356,9 +360,9 @@ export default function Home() {
         >
           <Pressable onPress={() => router.push("/schedule")} accessibilityRole="button" accessibilityLabel="$7 a bag. No subscription." className="active:opacity-90">
             <View className="rounded-2xl bg-orange-500" style={{ width: promoWidth, padding: space[4] }}>
-              <Text variant="title2" style={{ color: "#FFFFFF" }}>$7 a bag.</Text>
-              <Text variant="title2" style={{ color: "#FFFFFF" }}>No subscription.</Text>
-              <Text variant="caption" style={{ color: "rgba(255,255,255,0.8)", marginTop: space[2] }}>Falls to {currency(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
+              <Text variant="title2" style={{ color: colors.onPrimary }}>$7 a bag.</Text>
+              <Text variant="title2" style={{ color: colors.onPrimary }}>No subscription.</Text>
+              <Text variant="caption" style={{ color: colors.onPrimary, marginTop: space[2] }}>Falls to {currency(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
             </View>
           </Pressable>
           {FEATURES.referrals ? (

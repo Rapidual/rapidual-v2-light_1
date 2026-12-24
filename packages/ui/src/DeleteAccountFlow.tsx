@@ -14,11 +14,14 @@ const NOTICE: Record<string, string> = {
   apple_canceled: "Nothing was deleted. Confirm with Apple to delete your account.",
 };
 import { Text } from "./Text";
+import { palette } from "./theme/tokens";
 
 export interface ActiveDeletion {
   bags: number;
-  /** Already formatted, for example "Friday, May 1". */
-  returnOn: string;
+  /** Already formatted, for example "Friday, May 1". The return day, or the pickup day while it's only booked. Null when there isn't one. */
+  returnOn: string | null;
+  /** Where the bags really are. */
+  where?: "washhq" | "booked" | "moving" | "store";
   orderId: string;
   label: string;
 }
@@ -42,15 +45,17 @@ const PALETTE: Record<Appearance, {
   errorText: string;
   banner: string;
   check: string;
+  link: string;
 }> = {
   light: {
-    bg: "#F7F7F5",
-    card: "#FFFFFF",
-    text: "#17181C",
-    muted: "#5E6470",
-    line: "#E6E8EC",
-    navy: "#1B2A4A",
-    onNavy: "#FFFFFF",
+    bg: palette.light.bg,
+    card: palette.light.surface,
+    text: palette.light.ink,
+    muted: palette.light.ink2,
+    line: palette.light.line,
+    navy: palette.light.primary,
+    onNavy: palette.light.onPrimary,
+    link: palette.light.primary,
     danger: "#B3261E",
     onDanger: "#FFFFFF",
     errorText: "#B3261E",
@@ -58,13 +63,14 @@ const PALETTE: Record<Appearance, {
     check: "#0E9F6E",
   },
   dark: {
-    bg: "#0A1124",
-    card: "#131C3A",
-    text: "#EAF0FF",
-    muted: "#9AA7C7",
-    line: "#27365F",
-    navy: "#1B2748",
-    onNavy: "#EAF0FF",
+    bg: palette.dark.bg,
+    card: palette.dark.surface,
+    text: palette.dark.ink,
+    muted: palette.dark.ink2,
+    line: palette.dark.line,
+    navy: palette.dark.surface2,
+    onNavy: palette.dark.ink,
+    link: palette.dark.primary,
     danger: "#B3261E",
     onDanger: "#FFFFFF",
     errorText: "#FFB4AB",
@@ -261,12 +267,12 @@ export function DeleteAccountFlow({
                 {ACTIVE_ORDER_MESSAGE}
               </Text>
               <Text style={{ color: ink.muted, marginTop: 8, lineHeight: 22 }}>
-                {activeDeletionBody(active.bags, active.returnOn)}
+                {activeDeletionBody(active.bags, active.returnOn, active.where)}
               </Text>
             </View>
             <View style={{ marginTop: 12, backgroundColor: ink.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.line }}>
               <Text style={{ color: ink.text, fontWeight: "700" }}>{active.label}</Text>
-              <Text style={{ color: ink.muted, marginTop: 4 }}>{active.bags} bags · back {active.returnOn}</Text>
+              <Text style={{ color: ink.muted, marginTop: 4 }}>{active.where === "store" ? "On its way" : `${active.bags} ${active.bags === 1 ? "bag" : "bags"}`}{active.returnOn && active.where !== "store" ? ` · ${active.where === "booked" ? "pickup" : "back"} ${active.returnOn}` : ""}</Text>
               <Pressable
                 testID="delete-account-track"
                 accessibilityRole="button"
@@ -274,7 +280,7 @@ export function DeleteAccountFlow({
                 onPress={() => onTrack(active.orderId)}
                 style={{ marginTop: 12, minHeight: 44, justifyContent: "center" }}
               >
-                <Text style={{ color: ink.danger, fontWeight: "700", fontSize: 16 }}>Track</Text>
+                <Text style={{ color: ink.link, fontWeight: "700", fontSize: 16 }}>Track</Text>
               </Pressable>
             </View>
           </View>

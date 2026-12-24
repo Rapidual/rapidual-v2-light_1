@@ -3,7 +3,7 @@ import { View, Pressable, Modal } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, Card, space, useLargeText } from "@rapidual/ui";
 import { currency, savingsFor, orderValue, SAVINGS_EXPLAINERS } from "@rapidual/utils";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 type MetricKey = "water" | "energy" | "co2" | "time" | "value";
 
@@ -11,7 +11,7 @@ type MetricKey = "water" | "energy" | "co2" | "time" | "value";
 // so the explanation can never drift from what the card shows.
 const EXPLAIN: Record<MetricKey, string> = SAVINGS_EXPLAINERS;
 
-function InfoTip({ label, lines }: { label: string; lines: string[] }) {
+function InfoTip({ label, lines, color = "#FFFFFF" }: { label: string; lines: string[]; color?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -21,7 +21,7 @@ function InfoTip({ label, lines }: { label: string; lines: string[] }) {
         onPress={() => setOpen(true)}
         hitSlop={space[2]}
       >
-        <Ionicons name="information-circle-outline" size={18} color="#FFFFFF" />
+        <Ionicons name="information-circle-outline" size={18} color={color} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable accessibilityLabel="Dismiss" onPress={() => setOpen(false)} style={{ flex: 1, justifyContent: "center", padding: space[5], backgroundColor: "rgba(0,0,0,0.4)" }}>
@@ -45,6 +45,7 @@ function InfoTip({ label, lines }: { label: string; lines: string[] }) {
  * Used on Home, live with the bag picker.
  */
 export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number; orderTotal: number; footer?: ReactNode }) {
+  const colors = useColors();
   const large = useLargeText();
   const s = savingsFor(bagCount);
   const { savings, realPrice } = orderValue(orderTotal, bagCount);
@@ -103,8 +104,9 @@ export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number
         </View>
         <View className={`${large ? "" : "flex-1"} rounded-2xl items-center`} style={{ backgroundColor: colors.primary, padding: space[4] }}>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Text className="text-white/90 font-semibold text-center" style={{ flex: 1 }}>Real Order Price</Text>
+            <Text className="text-on-primary font-semibold text-center" style={{ flex: 1 }}>Real Order Price</Text>
             <InfoTip
+              color={colors.onPrimary}
               label="How we calculate Real Order Price"
               lines={[
                 "after your utility, environmental & time value",
@@ -115,11 +117,11 @@ export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number
           {realPrice < 0 ? (
             // "-$3.75" alone read as a mistake. The figure is the same, said the way a person would.
             <View className="items-center" accessible accessibilityLabel={`You come out ${currency(-realPrice)} ahead`} testID="real-price">
-              <Text variant="title2" style={{ color: "#FFFFFF", marginTop: space[1] }}>+{currency(-realPrice)}</Text>
-              <Text variant="footnote" style={{ color: "#FFFFFF", textAlign: "center" }}>You come out ahead</Text>
+              <Text variant="title2" style={{ color: colors.onPrimary, marginTop: space[1] }}>+{currency(-realPrice)}</Text>
+              <Text variant="footnote" style={{ color: colors.onPrimary, textAlign: "center" }}>You come out ahead</Text>
             </View>
           ) : (
-            <Text variant="title2" testID="real-price" style={{ color: "#FFFFFF", marginTop: space[1] }}>{currency(realPrice)}</Text>
+            <Text variant="title2" testID="real-price" style={{ color: colors.onPrimary, marginTop: space[1] }}>{currency(realPrice)}</Text>
           )}
         </View>
       </View>

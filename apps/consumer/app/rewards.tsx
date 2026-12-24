@@ -2,13 +2,14 @@ import { useEffect } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { LoadState } from "@/components/LoadState";
 import { useLoyalty } from "@/store/loyalty";
 import { useGoBack } from "@/hooks/useGoBack";
 
 /** The ledger balance and nothing else. Tiers, earning rates, and rewards have no backend. */
 export default function Rewards() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   const points = useLoyalty((s) => s.points);
   const status = useLoyalty((s) => s.status);

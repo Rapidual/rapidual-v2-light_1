@@ -24,12 +24,12 @@ export function ConfirmSheet({
 }) {
   const bottom = useBarEnd();
   const { height } = useWindowDimensions();
-  const { scheme } = useTheme();
+  const { scheme, roomy } = useTheme();
   const close = () => { if (!busy) onCancel(); };
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
       {/* A modal is drawn outside the screen, so it needs the theme again. */}
-      <ThemeProvider scheme={scheme}>
+      <ThemeProvider scheme={scheme} roomy={roomy}>
       <View style={styles.fill}>
         <Pressable style={styles.shade} onPress={close} accessibilityRole="button" accessibilityLabel={cancelLabel} testID={`${testID}-outside`} />
         <Sheet testID={`${testID}-sheet`} style={styles.sheet}>

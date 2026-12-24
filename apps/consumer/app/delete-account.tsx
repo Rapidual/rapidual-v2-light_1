@@ -1,7 +1,7 @@
 import { useNavigation, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { SUPPORT_PHONE } from "@rapidual/shared";
-import { DeleteAccountFlow } from "@rapidual/ui";
+import { DeleteAccountFlow, useTheme } from "@rapidual/ui";
 import { callSupport } from "@/components/SupportCall";
 import { deleteAccount } from "@/data/repo";
 import { confirmAppleForDeletion } from "@/lib/auth";
@@ -30,7 +30,7 @@ export default function DeleteAccount() {
 
   return (
     <DeleteAccountFlow
-      appearance="dark"
+      appearance={useTheme().scheme}
       loadActive={loadActiveDeletion}
       submit={submit}
       clearLocal={clearLocalAccountData}

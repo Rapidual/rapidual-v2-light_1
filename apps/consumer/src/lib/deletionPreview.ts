@@ -20,11 +20,16 @@ export async function loadActiveDeletion(): Promise<ActiveDeletion | null> {
 
   if (laundry.length > 0) {
     const bags = laundry.reduce((sum, row) => sum + Number(row.bag_count ?? 0), 0);
-    const latest = laundry.reduce((best, row) => (String(row.scheduled_for) > best ? String(row.scheduled_for) : best), String(laundry[0]?.scheduled_for ?? ""));
-    const orderId = String(laundry[0]?.id ?? "");
+    // The order that finishes last decides what we say.
+    const last = laundry.reduce((best, row) => (String(row.scheduled_for) > String(best.scheduled_for) ? row : best), laundry[0]!);
+    const orderId = String(last.id ?? "");
+    const booked = last.stage === "scheduled" || last.stage === "driver_enroute_pickup";
+    const moving = last.stage === "picked_up" || last.stage === "driver_enroute_delivery";
+    const { data: back } = booked ? { data: null } : await supabase.from("stops").select("service_date").eq("order_id", orderId).eq("kind", "laundry_return").maybeSingle();
     return {
       bags: Math.max(bags, 1),
-      returnOn: formatReturn(latest),
+      returnOn: booked ? label(last.scheduled_for) : label(back?.service_date),
+      where: booked ? "booked" : moving ? "moving" : "washhq",
       orderId,
       label: "Laundry order",
     };
@@ -33,12 +38,11 @@ export async function loadActiveDeletion(): Promise<ActiveDeletion | null> {
   const first = stores[0];
   return {
     bags: stores.length,
-    returnOn: formatReturn(String(first?.created_at ?? new Date().toISOString())),
+    returnOn: null,
+    where: "store",
     orderId: String(first?.id ?? ""),
     label: "Store order",
   };
 }
 
-function formatReturn(iso: string): string {
-  return longDayLabel(iso) || "soon";
-}
+const label = (when: unknown): string | null => (typeof when === "string" && when ? longDayLabel(when) || null : null);

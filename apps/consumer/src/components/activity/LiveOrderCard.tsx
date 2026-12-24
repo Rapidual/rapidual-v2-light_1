@@ -5,7 +5,7 @@ import { useRouter } from "expo-router";
 import { Card, Text } from "@rapidual/ui";
 import { stageLabel } from "@rapidual/utils";
 import { clockLabel, type OrderStage } from "@rapidual/shared";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import type { ActivityItem } from "@/data/activityTypes";
 import { fetchLiveOrder } from "@/data/repo";
 import { countedChargeTitle } from "@/data/countedCharge";
@@ -27,14 +27,15 @@ function fromItem(item: ActivityItem): LiveOrder {
 }
 
 function Action({ icon, label, onPress, primary }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; primary?: boolean }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       className={`flex-1 flex-row items-center justify-center rounded-xl py-2.5 active:opacity-80 ${primary ? "bg-orange-500" : "bg-navy-600 border border-navy-500"}`}
     >
-      <Ionicons name={icon} size={15} color={primary ? "#FFFFFF" : colors.ink} />
-      <Text className={`text-sm font-semibold ml-1.5 ${primary ? "text-white" : "text-ink"}`}>{label}</Text>
+      <Ionicons name={icon} size={15} color={primary ? colors.onPrimary : colors.ink} />
+      <Text className={`text-sm font-semibold ml-1.5 ${primary ? "text-on-primary" : "text-ink"}`}>{label}</Text>
     </Pressable>
   );
 }
@@ -46,6 +47,7 @@ function Action({ icon, label, onPress, primary }: { icon: keyof typeof Ionicons
  * Stage, driver and times come from the order, its address and WashHQ's bag scans.
  */
 export function LiveOrderCard({ item }: { item: ActivityItem }) {
+  const colors = useColors();
   const router = useRouter();
   const [order, setOrder] = useState<LiveOrder>(() => fromItem(item));
 

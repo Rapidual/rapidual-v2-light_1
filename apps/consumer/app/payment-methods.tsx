@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Button, Card, Screen, Text } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useWallet, type SavedCard } from "@/store/wallet";
 import { useGoBack } from "@/hooks/useGoBack";
 
 const brandIcon: Record<string, keyof typeof Ionicons.glyphMap> = { Visa: "card", Mastercard: "card", Amex: "card" };
 
 export default function PaymentMethods() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   const cards = useWallet((s) => s.cards);
   const status = useWallet((s) => s.status);
@@ -134,6 +135,7 @@ function SavedCardRow({
   onMakeDefault: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
+  const colors = useColors();
   return (
     <Card className="mb-3 flex-row items-center">
       <View className="w-11 h-11 rounded-xl bg-navy-600 items-center justify-center"><Ionicons name={brandIcon[card.brand] ?? "card"} size={22} color={colors.ink} /></View>

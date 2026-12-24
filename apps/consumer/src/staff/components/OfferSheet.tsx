@@ -113,7 +113,7 @@ export function OfferSheet({ onAccept }: { onAccept: () => void }) {
   }, [dismiss, gone]);
   return (
     <Modal visible={offer !== null || gone} animationType="slide" onRequestClose={() => { if (gone) dismiss(); }} statusBarTranslucent>
-      <ThemeProvider scheme="dark">
+      <ThemeProvider scheme="dark" roomy>
         <SafeAreaProvider>
           {offer ? <OfferBody key={offer.id} offer={offer} onAccept={onAccept} /> : (
             <View className="flex-1 bg-bg items-center justify-center px-6" testID="offer-gone" accessibilityLiveRegion="polite">

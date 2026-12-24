@@ -4,7 +4,7 @@ import { Button, Screen, Text, Card } from "@rapidual/ui";
 import { SERVICE_HOURS, SERVICE_WEEKDAYS } from "@rapidual/shared";
 import { daysOfWeek } from "@rapidual/utils";
 import { useRouter } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useRecurring } from "@/store/recurring";
 import { useGoBack } from "@/hooks/useGoBack";
 
@@ -13,6 +13,7 @@ import { useGoBack } from "@/hooks/useGoBack";
  * screen never says a driver is coming.
  */
 export default function Recurring() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
   const { active, weekday, bags, setActive, setWeekday, setBags } = useRecurring();
@@ -46,7 +47,7 @@ export default function Recurring() {
               onPress={() => setWeekday(i)}
               className={`px-4 py-2.5 rounded-xl ${i === weekday ? "bg-primary" : "bg-navy-700 border border-navy-600/60"}`}
             >
-              <Text className={i === weekday ? "text-white font-semibold" : "text-ink-muted"}>{daysOfWeek[i]}</Text>
+              <Text className={i === weekday ? "text-on-primary font-semibold" : "text-ink-muted"}>{daysOfWeek[i]}</Text>
             </Pressable>
           ))}
         </View>
@@ -57,7 +58,7 @@ export default function Recurring() {
         <Card className="flex-row items-center justify-between">
           <Pressable onPress={() => setBags(bags - 1)} className="w-11 h-11 rounded-full bg-navy-600 border border-navy-500 items-center justify-center"><Ionicons name="remove" size={22} color={colors.ink} /></Pressable>
           <Text variant="display">{bags}</Text>
-          <Pressable onPress={() => setBags(bags + 1)} className="w-11 h-11 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={22} color="#FFFFFF" /></Pressable>
+          <Pressable onPress={() => setBags(bags + 1)} className="w-11 h-11 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={22} color={colors.onPrimary} /></Pressable>
         </Card>
 
         <Button

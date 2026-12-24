@@ -2,7 +2,7 @@ import { Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Card, Text } from "@rapidual/ui";
 import { countedChargeDetail, countedChargeTitle, type CountedCharge } from "@/data/countedCharge";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 /** "WashHQ counted 3 bags · $15.30 charged", with one action: the receipt. */
 export function CountedChargeCard({
@@ -14,6 +14,7 @@ export function CountedChargeCard({
   onReceipt: () => void;
   onDismiss?: () => void;
 }) {
+  const colors = useColors();
   const title = countedChargeTitle(charge);
   const detail = countedChargeDetail(charge);
   return (

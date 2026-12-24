@@ -4,13 +4,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
 import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
 import { useLocalSearchParams } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useActivity } from "@/store/activity";
 import { submitRating } from "@/data/repo";
 import { presentTipPayment } from "@/lib/payments";
 import { useGoBack } from "@/hooks/useGoBack";
 
 function Stars({ value, onChange, testID }: { value: number; onChange: (n: number) => void; testID: string }) {
+  const colors = useColors();
   return (
     <View className="flex-row gap-2 mt-3">
       {[1, 2, 3, 4, 5].map((n) => (
@@ -23,6 +24,7 @@ function Stars({ value, onChange, testID }: { value: number; onChange: (n: numbe
 }
 
 export default function RateOrder() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/activity");
   const { id } = useLocalSearchParams<{ id: string }>();
   const markRated = useActivity((s) => s.markRated);
@@ -102,7 +104,7 @@ export default function RateOrder() {
         <Text variant="title">Rate Your Experience</Text>
         <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Close" testID="rating-close"><Ionicons name="close" size={26} color={colors.ink2} /></Pressable>
       </View>
-      {id ? <Text variant="caption" className="-mt-2 mb-4">Order {String(id)}</Text> : null}
+      {id ? <Text variant="caption" className="-mt-2 mb-4">Order #{String(id).slice(-4).toUpperCase()}</Text> : null}
 
       <Card>
         <Text variant="heading" className="text-base">How was your driver's service?</Text>

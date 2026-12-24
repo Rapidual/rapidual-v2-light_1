@@ -1,9 +1,7 @@
-import { palette } from "@rapidual/ui";
+import { palette, useTheme, type ColorScheme } from "@rapidual/ui";
 
-/** Light customer theme. Legacy keys point at the locked navy tokens. */
-const c = palette.light;
-
-export const colors = {
+/** Customer colors, light and dark. Legacy keys point at the locked navy tokens. */
+const from = (c: (typeof palette)[ColorScheme], own: { navy950: string; navy400: string; success: string; warning: string; successSoft: string; owed: string; owedSoft: string }) => ({
   bg: c.bg,
   surface: c.surface,
   surface2: c.surface2,
@@ -19,23 +17,34 @@ export const colors = {
   onAccent: c.onAccent,
   danger: c.danger,
   info: c.info,
-  navy950: "#E8EDF4",
   navy900: c.bg,
   navy800: c.surface,
   navy700: c.surface,
   navy600: c.surface2,
   navy500: c.line,
-  navy400: "#C5CEDA",
   orange: c.primary,
   orange400: c.primary,
   orange600: c.primaryPressed,
   inkMuted: c.ink2,
   inkFaint: c.ink3,
-  success: "#0E7A4B",
-  warning: "#B45309",
   background: c.bg,
   chip: c.surface2,
   border: c.line,
-} as const;
+  ...own,
+});
+export type AppColors = ReturnType<typeof from>;
 
-export const MAP_STYLE_URL = "mapbox://styles/mapbox/light-v11";
+const THEMES: Record<ColorScheme, AppColors> = {
+  light: from(palette.light, { navy950: "#E8EDF4", navy400: "#C5CEDA", success: "#0E7A4B", warning: "#B45309", successSoft: "#E5F6ED", owed: "#B3261E", owedSoft: "#FBE9E7" }),
+  dark: from(palette.dark, { navy950: "#070C18", navy400: "#3D5278", success: "#34D399", warning: "#FDBA74", successSoft: "#0F2E25", owed: palette.dark.danger, owedSoft: palette.dark.dangerSoft }),
+};
+
+/** The colors for where this is drawn. A screen read outside a component would be stuck in one theme. */
+export const useColors = (): AppColors => THEMES[useTheme().scheme];
+
+const MAP_STYLES: Record<ColorScheme, string> = {
+  light: "mapbox://styles/mapbox/light-v11",
+  // Its streets stand out from the background, which dark-v11's barely do.
+  dark: "mapbox://styles/mapbox/navigation-night-v1",
+};
+export const useMapStyle = (): string => MAP_STYLES[useTheme().scheme];

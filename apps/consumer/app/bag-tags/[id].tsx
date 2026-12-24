@@ -3,13 +3,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, EmptyState } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL } from "@rapidual/utils";
 import { useLocalSearchParams } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { BagQR } from "@/components/BagQR";
 import { LoadState } from "@/components/LoadState";
 import { useBagTags } from "@/hooks/useBagTags";
 import { useGoBack } from "@/hooks/useGoBack";
 
 export default function BagTags() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/activity");
   const { id } = useLocalSearchParams<{ id: string }>();
   const { status, tags, refresh } = useBagTags(typeof id === "string" ? id : "");

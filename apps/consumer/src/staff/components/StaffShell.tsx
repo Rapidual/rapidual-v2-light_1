@@ -59,7 +59,7 @@ export function StaffShell({ mode, screens }: { mode: Exclude<Mode, "customer">;
   };
 
   return (
-    <ThemeProvider scheme="dark">
+    <ThemeProvider scheme="dark" roomy>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <StatusBar style="light" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>

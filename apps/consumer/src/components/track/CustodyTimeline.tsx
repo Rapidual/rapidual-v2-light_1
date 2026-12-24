@@ -6,11 +6,12 @@ import type { CustodyPhoto } from "@rapidual/shared";
 import type { TrackedOrder } from "@/data/track";
 import { whenLabel } from "@rapidual/shared";
 import { progressSteps } from "@/lib/liveOrder";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 const BY: Record<CustodyPhoto["capturedBy"], string> = { customer: "You", driver: "Driver", washhq: "WashHQ" };
 
 function PhotoTile({ url, by }: { url: string; by: string }) {
+  const colors = useColors();
   return (
     <View className="mr-2">
       <Image
@@ -36,6 +37,7 @@ export function CustodyTimeline({
   onCapture: () => void;
   paymentNeeded?: { bagCount: number; statusLine: string; onReceipt: () => void } | null;
 }) {
+  const colors = useColors();
   const steps = progressSteps(order.stage, order.stepTimes);
 
   return (
@@ -57,9 +59,9 @@ export function CustodyTimeline({
                 }`}
               >
                 {done ? (
-                  <Ionicons name="checkmark" size={12} color="#FFFFFF" />
+                  <Ionicons name="checkmark" size={12} color={colors.onPrimary} />
                 ) : isCurrent ? (
-                  <View className="w-2 h-2 rounded-full bg-white" />
+                  <View className="w-2 h-2 rounded-full bg-on-primary" />
                 ) : null}
               </View>
               {!isLast ? (
@@ -78,7 +80,7 @@ export function CustodyTimeline({
                   accessibilityRole="link"
                   accessibilityLabel={paymentNeeded.statusLine}
                 >
-                  <Text variant="body" className="mt-1" style={{ color: "#17181C" }}>
+                  <Text variant="body" className="mt-1" style={{ color: colors.ink }}>
                     {paymentNeeded.statusLine}
                   </Text>
                 </Pressable>

@@ -3,13 +3,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { Text, Button } from "@rapidual/ui";
 import { dayLabel } from "@rapidual/shared";
 import { currency } from "@rapidual/utils";
+import { useColors } from "@/theme/tokens";
 import type { UnpaidCharge } from "@/data/unpaidCharge";
 import { receiptAttentionCopy } from "@/data/unpaidCharge";
 
 export type { UnpaidCharge };
-
-export const DANGER = "#B3261E";
-export const DANGER_SOFT = "#FBE9E7";
 
 export function cardMark(brand: string, last4: string): string {
   return `${brand} •• ${last4}`;
@@ -51,6 +49,7 @@ export function PaymentNeededBanner({
   onUpdateCard: () => void;
   busy?: boolean;
 }) {
+  const colors = useColors();
   return (
     <View>
       <View
@@ -58,14 +57,14 @@ export function PaymentNeededBanner({
         accessible
         accessibilityRole="text"
         accessibilityLabel={paymentNeededAccessibilityLabel(charge)}
-        style={{ backgroundColor: DANGER_SOFT, borderColor: DANGER, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+        style={{ backgroundColor: colors.owedSoft, borderColor: colors.owed, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
       >
         <View accessible={false} importantForAccessibility="no-hide-descendants">
           <View className="flex-row items-center">
-            <Ionicons name="card" size={22} color={DANGER} />
-            <Text variant="heading" className="ml-2" style={{ color: DANGER }}>Payment needed</Text>
+            <Ionicons name="card" size={22} color={colors.owed} />
+            <Text variant="heading" className="ml-2" style={{ color: colors.owed }}>Payment needed</Text>
           </View>
-          <Text variant="body" className="mt-2" style={{ color: "#17181C" }}>{paymentNeededBody(charge)}</Text>
+          <Text variant="body" className="mt-2" style={{ color: colors.ink }}>{paymentNeededBody(charge)}</Text>
         </View>
       </View>
       <Button
@@ -94,6 +93,7 @@ export function VerifyCardBanner({
   busy?: boolean;
   message?: string | null;
 }) {
+  const colors = useColors();
   return (
     <View>
       <View
@@ -101,14 +101,14 @@ export function VerifyCardBanner({
         accessible
         accessibilityRole="text"
         accessibilityLabel={verifyCardAccessibilityLabel(charge)}
-        style={{ backgroundColor: DANGER_SOFT, borderColor: DANGER, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+        style={{ backgroundColor: colors.owedSoft, borderColor: colors.owed, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
       >
         <View accessible={false} importantForAccessibility="no-hide-descendants">
           <View className="flex-row items-center">
-            <Ionicons name="card" size={22} color={DANGER} />
-            <Text variant="heading" className="ml-2" style={{ color: DANGER }}>Verify your card</Text>
+            <Ionicons name="card" size={22} color={colors.owed} />
+            <Text variant="heading" className="ml-2" style={{ color: colors.owed }}>Verify your card</Text>
           </View>
-          <Text variant="body" className="mt-2" style={{ color: "#17181C" }}>{verifyCardBody(charge)}</Text>
+          <Text variant="body" className="mt-2" style={{ color: colors.ink }}>{verifyCardBody(charge)}</Text>
         </View>
       </View>
       <Button
@@ -129,7 +129,7 @@ export function VerifyCardBanner({
           className="mt-3"
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
-          style={{ color: DANGER }}
+          style={{ color: colors.owed }}
         >
           {message}
         </Text>
@@ -139,46 +139,49 @@ export function VerifyCardBanner({
 }
 
 export function ChargeStatusToast({ message }: { message: string }) {
+  const colors = useColors();
   return (
     <View
       testID="verify-card-toast"
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
       accessibilityLabel={message}
-      style={{ backgroundColor: "#E5F6ED", borderColor: "#0E7A4B", borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+      style={{ backgroundColor: colors.successSoft, borderColor: colors.success, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
     >
       <View className="flex-row items-center">
-        <Ionicons name="checkmark-circle" size={22} color="#0E7A4B" />
-        <Text variant="heading" className="ml-2 flex-1" style={{ color: "#0E7A4B" }}>{message}</Text>
+        <Ionicons name="checkmark-circle" size={22} color={colors.success} />
+        <Text variant="heading" className="ml-2 flex-1" style={{ color: colors.success }}>{message}</Text>
       </View>
     </View>
   );
 }
 
 export function ChargeAttentionLoading() {
+  const colors = useColors();
   return (
     <View
       testID="charge-attention-loading"
       accessible
       accessibilityRole="text"
       accessibilityLabel="Checking your payment"
-      style={{ backgroundColor: "#F4F6F8", borderColor: "#E6E8EC", borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+      style={{ backgroundColor: colors.surface2, borderColor: colors.line, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
     >
-      <Text variant="heading" style={{ color: "#17181C" }}>Checking your payment…</Text>
+      <Text variant="heading" style={{ color: colors.ink }}>Checking your payment…</Text>
     </View>
   );
 }
 
 export function ChargeAttentionError({ onRetry }: { onRetry: () => void }) {
+  const colors = useColors();
   return (
     <View
       testID="charge-attention-error"
       accessibilityRole="alert"
       accessibilityLabel="Couldn't check your payment. Check your connection and try again."
-      style={{ backgroundColor: DANGER_SOFT, borderColor: DANGER, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+      style={{ backgroundColor: colors.owedSoft, borderColor: colors.owed, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
     >
-      <Text variant="heading" style={{ color: DANGER }}>Couldn't check your payment</Text>
-      <Text variant="body" className="mt-2" style={{ color: "#17181C" }}>
+      <Text variant="heading" style={{ color: colors.owed }}>Couldn't check your payment</Text>
+      <Text variant="body" className="mt-2" style={{ color: colors.ink }}>
         Check your connection and try again.
       </Text>
       <Button
@@ -194,6 +197,7 @@ export function ChargeAttentionError({ onRetry }: { onRetry: () => void }) {
 }
 
 export function VerifyingNotice({ message }: { message: string }) {
+  const colors = useColors();
   return (
     <View
       testID="verify-card-pending"
@@ -201,11 +205,11 @@ export function VerifyingNotice({ message }: { message: string }) {
       accessibilityRole="text"
       accessibilityLiveRegion="polite"
       accessibilityLabel={message}
-      style={{ backgroundColor: "#E8EEF6", borderColor: "#1B365D", borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+      style={{ backgroundColor: colors.primarySoft, borderColor: colors.primary, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
     >
       <View accessible={false} importantForAccessibility="no-hide-descendants" className="flex-row items-center">
-        <Ionicons name="time" size={22} color="#1B365D" />
-        <Text variant="heading" className="ml-2 flex-1" style={{ color: "#1B365D" }}>{message}</Text>
+        <Ionicons name="time" size={22} color={colors.primary} />
+        <Text variant="heading" className="ml-2 flex-1" style={{ color: colors.primary }}>{message}</Text>
       </View>
     </View>
   );
@@ -276,6 +280,7 @@ export function BlockedBooking({
   onFix: () => void;
   busy?: boolean;
 }) {
+  const colors = useColors();
   const amount = currency(charge.amountCents / 100);
   const bags = `${charge.bagCount} bag${charge.bagCount === 1 ? "" : "s"}`;
   return (
@@ -283,19 +288,19 @@ export function BlockedBooking({
       <View className="flex-1 px-5 items-center justify-center">
         <View
           className="items-center justify-center"
-          style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: DANGER_SOFT }}
+          style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: colors.owedSoft }}
         >
-          <Ionicons name="card" size={32} color={DANGER} />
+          <Ionicons name="card" size={32} color={colors.owed} />
         </View>
-        <Text variant="title" className="mt-5 text-center" style={{ color: DANGER }}>Payment needed</Text>
-        <Text variant="body" className="mt-3 text-center" style={{ color: "#17181C" }}>
+        <Text variant="title" className="mt-5 text-center" style={{ color: colors.owed }}>Payment needed</Text>
+        <Text variant="body" className="mt-3 text-center" style={{ color: colors.ink }}>
           {`Your last order has an unpaid ${amount} charge on ${cardMark(charge.brand, charge.last4)}. Fix the payment to book again.`}
         </Text>
         <View
           className="mt-6 w-full"
-          style={{ backgroundColor: "#FFFFFF", borderRadius: 18, borderWidth: 1, borderColor: "#E6E8EC", padding: 16 }}
+          style={{ backgroundColor: colors.surface, borderRadius: 18, borderWidth: 1, borderColor: colors.line, padding: 16 }}
         >
-          <Text variant="body" style={{ color: "#17181C" }}>
+          <Text variant="body" style={{ color: colors.ink }}>
             {`Unpaid order · ${dayLabel(charge.scheduledFor)} — ${bags} · ${amount}`}
           </Text>
         </View>
@@ -322,6 +327,7 @@ export function BookPickup({
   amount: string;
   onPress: () => void;
 }) {
+  const colors = useColors();
   return (
     <Pressable
       testID="payment-book-pickup"
@@ -331,9 +337,9 @@ export function BookPickup({
       className="mx-5 mt-4"
     >
       <View className="rounded-full bg-orange-500/40 py-4 items-center" style={{ minHeight: 56 }}>
-        <Text className="text-white font-bold text-base">Book pickup</Text>
+        <Text className="text-on-primary font-bold text-base">Book pickup</Text>
       </View>
-      <Text variant="caption" className="text-center mt-2" style={{ color: "#17181C" }}>
+      <Text variant="caption" className="text-center mt-2" style={{ color: colors.ink }}>
         {`New bookings open once the ${amount} payment is fixed.`}
       </Text>
     </Pressable>

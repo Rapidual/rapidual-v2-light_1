@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { REPORT_ISSUE_LABEL, type ReportIssue } from "@rapidual/shared";
 import { Screen, Text, Card, Button } from "@rapidual/ui";
 import { useLocalSearchParams } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { pickCustodyPhoto, uploadReportPhoto } from "@/lib/photos";
 import { submitClaim } from "@/data/repo";
 import { SupportCall } from "@/components/SupportCall";
@@ -19,6 +19,7 @@ const ISSUES = [
 ] as const satisfies readonly { k: ReportIssue; icon: keyof typeof Ionicons.glyphMap }[];
 
 export default function Report() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/activity");
   const { id } = useLocalSearchParams<{ id: string }>();
   const [issue, setIssue] = useState<ReportIssue | null>(null);

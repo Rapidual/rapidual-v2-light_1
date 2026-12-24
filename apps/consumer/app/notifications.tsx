@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, EmptyState } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useNotifications } from "@/store/notifications";
 import { LoadState } from "@/components/LoadState";
 import { disablePushFromUser, enablePushFromUser, readPushStatus, type PushStatus } from "@/lib/push";
 import { useGoBack } from "@/hooks/useGoBack";
 
 export default function Notifications() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)");
   const { items, markAllRead, status: inbox, live, hydrate } = useNotifications();
   useEffect(() => { void hydrate(); }, [hydrate]);

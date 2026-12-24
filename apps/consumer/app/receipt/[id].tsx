@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen, Text, Card, Button, EmptyState } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
 import { fetchReceipt, type Receipt as ReceiptData, type ReceiptRead, type ReceiptState } from "@/data/receipt";
 import { receiptAttentionCopy } from "@/components/PaymentNeeded";
@@ -55,6 +55,7 @@ function Charged({ receipt, amountCents }: { receipt: ReceiptData; amountCents: 
 
 /** Every number is read from the order. Nothing is priced on the phone. */
 export default function Receipt() {
+  const colors = useColors();
   const goBack = useGoBack("/(tabs)/activity");
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -116,7 +117,7 @@ export default function Receipt() {
           className="mt-4"
           testID="receipt-payment-status"
           accessibilityLabel={due.kind === "authentication_required" ? "Verify your card" : "Payment needed"}
-          style={{ color: "#17181C" }}
+          style={{ color: colors.ink }}
         >
           {receiptAttentionCopy(due)}
         </Text>

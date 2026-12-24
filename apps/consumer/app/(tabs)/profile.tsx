@@ -9,7 +9,7 @@ import { useDriverApplication } from "@/hooks/useDriverApplication";
 import { useImpact } from "@/store/impact";
 import { useLoyalty } from "@/store/loyalty";
 import { useRoles } from "@/store/roles";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 const ROWS: readonly AccountRow[] = [
   { icon: "star", label: "Rapid Points", href: "/rewards" },
@@ -20,6 +20,7 @@ const ROWS: readonly AccountRow[] = [
 ];
 
 export default function Profile() {
+  const colors = useColors();
   const router = useRouter();
   const drives = useRoles((s) => s.roles.driver);
   const { application: mine, open } = useDriverApplication();

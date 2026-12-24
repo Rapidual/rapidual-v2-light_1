@@ -1,6 +1,6 @@
 import { View, Pressable, type StyleProp, type ViewStyle } from "react-native";
 import { Card, Text, space } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { RETAIL_PARTNERS, type RetailPartner } from "@/data/retailers";
 import { HOME_LINK_ORDER, retailerWordmark } from "@/data/retailerMarks";
 import { SectionHeader } from "@/components/home/SectionHeader";
@@ -85,6 +85,7 @@ export function RetailLinkCard({
   onOpenStore: (id: string) => void;
   onOpenMarketplace: () => void;
 }) {
+  const colors = useColors();
   return (
     <Card>
       <SectionHeader

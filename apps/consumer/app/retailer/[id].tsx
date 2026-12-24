@@ -4,13 +4,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, EmptyState } from "@rapidual/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { RETAIL_PARTNERS } from "@/data/retailers";
 import { openRetailerSite, retailerSite, retailerSiteHint } from "@/lib/retailerSites";
 import { useGoBack } from "@/hooks/useGoBack";
 
 /** Deep links leave the app for the store's own site. */
 export default function Retailer() {
+  const colors = useColors();
   const router = useRouter();
   const goBack = useGoBack("/(tabs)/marketplace");
   const { id } = useLocalSearchParams<{ id: string }>();

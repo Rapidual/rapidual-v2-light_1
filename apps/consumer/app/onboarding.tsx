@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Screen, Text, Button, Input, Card } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/store/session";
 
@@ -14,6 +14,7 @@ const STEPS: { icon: keyof typeof Ionicons.glyphMap; title: string; body: string
 ];
 
 export default function Onboarding() {
+  const colors = useColors();
   const router = useRouter();
   const user = useSession((s) => s.user);
   const [fullName, setFullName] = useState(
