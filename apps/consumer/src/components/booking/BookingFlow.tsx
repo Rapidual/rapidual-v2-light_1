@@ -7,7 +7,7 @@ import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
 import { SERVICE_HOURS } from "@rapidual/shared";
 import { Button, EtaText, PriceText, Text, useTheme } from "@rapidual/ui";
-import { pickupPrice } from "@/lib/promo";
+import { PROMO_USED, pickupPrice } from "@/lib/promo";
 import { usePromo } from "@/store/promo";
 import { useBooking } from "@/store/booking";
 import { createLaundryOrder, cancelOrder, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
@@ -179,9 +179,12 @@ export function BookingFlow({
         promoCode: quote.promo?.code ?? null,
       });
       if (!booked.id) {
+        // Used on another pickup since it was applied here. Take it off, so the price on screen is the one they'd pay.
+        const used = booked.message === PROMO_USED;
+        if (used) usePromo.getState().clear();
         setConfirmError({
           title: "We couldn't book that pickup",
-          body: booked.message ?? "Nothing was booked. Try again.",
+          body: used ? `${PROMO_USED} We took it off. Check the new price and try again.` : booked.message ?? "Nothing was booked. Try again.",
         });
         setSubmitting(false);
         AccessibilityInfo.announceForAccessibility("We couldn't book that pickup");

@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { LAUNDRY_PROMOS, MIN_CHARGE_CENTS, quoteLaundryCharge } from "../billing";
 import { planBagCharge } from "../charges";
 import { bagSubtotalCents } from "../ladder";
-import { answerPromo, laundryOffers, MAX_QUOTE_BAGS } from "./laundryQuote";
+import { PROMO_USED, answerPromo, laundryOffers, MAX_QUOTE_BAGS } from "./laundryQuote";
 
 const ROOT = resolve(__dirname, "../../../..");
 const COUNTS = Array.from({ length: MAX_QUOTE_BAGS }, (_, i) => i + 1);
@@ -45,6 +45,14 @@ describe("promo answers", () => {
     for (const bad of ["", "HALF_OFF", "toString", "__proto__", "constructor", null, 15, { code: "WELCOME15" }]) {
       expect(answerPromo(bad)).toEqual({ ok: false, code: "promo_invalid", message: "That code isn't valid." });
     }
+  });
+
+  it("the function and the database say the same thing about a used code", () => {
+    const quote = readFileSync(resolve(ROOT, "supabase/functions/quote-laundry/index.ts"), "utf8");
+    expect(quote).toMatch(/\.eq\("user_id", user\.id\)\.ilike\("promo_code", answer\.code\)/);
+    expect(PROMO_USED).toEqual({ ok: false, code: "promo_used", message: "You already used that code." });
+    // answer.code goes into ilike, so a code must never hold a wildcard.
+    for (const code of Object.keys(LAUNDRY_PROMOS)) expect(code).toMatch(/^[A-Z0-9]+$/);
   });
 
   it("offers the welcome code only before the first order", () => {

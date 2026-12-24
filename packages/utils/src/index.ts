@@ -261,7 +261,6 @@ export {
   applyEnroute,
   applyException,
   applyScan,
-  bagTagId,
   bagsBehind,
   canAssignStop,
   canChangeRoleFlags,

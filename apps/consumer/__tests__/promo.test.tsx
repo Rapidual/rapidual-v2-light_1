@@ -1,5 +1,6 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { bagSubtotalCents } from "@rapidual/utils";
+import { PROMO_USED } from "../../../packages/utils/src/edge/laundryQuote";
 import { PromoCodeEntry } from "@/components/PromoCodeEntry";
 import { checkPromo, fetchOffers, pickupPrice, type AppliedPromo } from "@/lib/promo";
 import { usePromo } from "@/store/promo";
@@ -42,6 +43,13 @@ describe("promo codes come from the server", () => {
     invoke.mockResolvedValue({ data: null, error: { name: "FunctionsHttpError", context: { status: 404 } } });
     expect(await checkPromo("WELCOME15")).toMatchObject({ status: "unavailable" });
     expect(await fetchOffers()).toEqual([]);
+  });
+
+  it("says when this customer already used the code", async () => {
+    invoke.mockResolvedValue({ data: PROMO_USED, error: null });
+    expect(await checkPromo("WELCOME15")).toEqual({ status: "used", message: "You already used that code." });
+    expect(await usePromo.getState().apply("WELCOME15")).toBe(false);
+    expect(usePromo.getState()).toMatchObject({ promo: null, error: "You already used that code." });
   });
 
   it("lets only the newest check change the price", async () => {
