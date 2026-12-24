@@ -1,8 +1,8 @@
 # Launch progress report
 
-Updated December 24, 2026, 3:03 AM Pacific. To resume, say **"Continue from the Launch progress report."**
+Updated December 24, 2026, 3:39 AM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #136 is green. #137 is running.
+**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #138 is green. #139 is running.
 
 ## Merge order
 
@@ -39,6 +39,8 @@ Say "merge" and take them in this order. Each one builds on the one before.
 | 27 | **#135** The store's side | e7a0c90 | Apply, hours, products, and orders, as a mode in the same app. Off. Migration 0065. |
 | 28 | **#136** Paying stores | 3e8f423 | What each store earned, refunds, and weekly payouts. Off. Migration 0066. |
 | 29 | **#137** Store deliveries | f2290a6 | A paid store order goes on a driver's route, and Assign shows who it adds the least time for. Off. Migration 0067. |
+| 30 | **#138** Product photos | 98497ff | Stores add photos from the app, with the location taken out first. An admin can take a product down. Migration 0068. |
+| 31 | **#139** Filters and partners page | 68ffb78 | Filter stores by kind, best sellers, a shopping phone flow, and copy for rapidual.com/partners. Migration 0069. |
 
 #109 lists the older PRs it replaces, so you can close those.
 
@@ -117,10 +119,10 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 | W2. Launch fixes | Done | #109, #115 |
 | W3. Design excellence | In progress | #111 to #113, #125, #132. Left: gallery, skeletons, motion, and onboarding. |
 | W4. On-demand | Done, off | #120 to #124. Left out on purpose: live ETA minutes, and offering scheduled pickups automatically. |
-| W5. Marketplace | In progress | #117, #118, #133 to #137. Left: product photos, filters, a sign-up page for stores, and catalog sync, which needs developer accounts. |
+| W5. Marketplace | In progress | #117, #118, #133 to #139. Left: customer ratings, a referral link for stores, and catalog sync, which needs developer accounts. |
 | W6. Driver payouts | Done, off | #131. Pay for scheduled routes needs your rate. **Needs a run against Stripe test mode, and a lawyer's answer on ask 6.** |
 | W7. Customer completeness | Done, except referral credit | #129, #130. History, receipts, addresses, and cards were in. Cancel fees are in #121 and #123. |
-| W8. Reliability | Done, except one flow | #126, #127, #128. The Marketplace flow waits for checkout. The flows passed against a web build, not on a phone. |
+| W8. Reliability | Done | #126, #127, #128. The Marketplace flow is in #139, checked up to the order button. The flows passed against a web build, not on a phone. |
 | W9. Release engineering | Done, except store screenshots | #115, #119 |
 
 ### 7. The extra queue
@@ -201,3 +203,5 @@ The rest are in each PR. They come from the web build at iPhone sizes. **I have 
 | 23 | How long someone can dispute a bag count | No limit |
 | 24 | How long a store has to confirm an order, and how far apart stores on one trip can be | 30 minutes, 5 miles |
 | 25 | What a driver earns for store stops, and whether the app may pick the driver by itself | Nothing is recorded until you set a rate. You pick the driver by hand. |
+| 26 | A seller agreement from a lawyer. Stores don't accept any terms in the app today. | No store goes live without one |
+| 27 | Publish rapidual.com/partners. The copy is in `docs/partners-page.md`. | Wait until you've agreed the terms in ask 18 |
