@@ -619,7 +619,9 @@ begin
     return;
   end if;
   begin
-    create extension if not exists pg_cron;
+    if not exists (select 1 from pg_extension where extname = 'pg_cron') then
+      create extension pg_cron;
+    end if;
   exception
     when others then
       raise warning 'pg_cron extension was not created: %', sqlerrm;

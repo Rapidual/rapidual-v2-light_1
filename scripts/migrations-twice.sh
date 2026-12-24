@@ -14,7 +14,7 @@ run() { docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "$DB" psql 
 # Tables, functions, policies, grants, and triggers, then the settings and rows a migration seeds.
 snap() {
   docker exec "$DB" pg_dump -U postgres -d postgres --schema-only --no-comments -n public -n private | grep -vE '^(--|\\(un)?restrict|SELECT pg_catalog.set_config)' | sed '/^$/d' > "$OUT/$1"
-  docker exec -i "$DB" psql -U postgres -d postgres -qAt >> "$OUT/$1" <<'SQL'
+  docker exec -i "$DB" psql -U postgres -d postgres -qAt -v ON_ERROR_STOP=1 >> "$OUT/$1" <<'SQL'
 select 'setting ' || key || ' ' || value from public.app_settings order by key;
 select 'bucket ' || id || ' ' || public || ' ' || coalesce(file_size_limit::text, '-') from storage.buckets order by id;
 select 'storage policy ' || policyname || ' ' || cmd || ' ' || coalesce(qual, '-') || ' ' || coalesce(with_check, '-') from pg_policies where schemaname = 'storage' order by policyname;
@@ -47,4 +47,5 @@ echo "ok: rolled back to 0049, and the database matches one that never had them"
 for f in "${files[@]}"; do run "$f"; done
 snap again
 same newest again "applying again ended somewhere else"
+for job in dispatch-tick settle-job-holds shop-orders; do grep -q "^cron $job " "$OUT/again" || { echo "FAIL: the $job timer is missing"; exit 1; }; done
 echo "ok: applied again, and it matches"
