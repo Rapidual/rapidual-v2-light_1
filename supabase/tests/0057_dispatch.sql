@@ -96,6 +96,13 @@ select isnt((select accepted_at from public.stops where order_id = (select id fr
 select is((select assigned_driver_id from public.stops where order_id = (select id from o) and kind = 'laundry_return'), null, 'the return is not');
 select ok((select legacy.n from (select count(*)::int as n from public.job_offers where state = 'open') legacy) = 0, 'and nobody else is still being asked');
 
+-- The Orders tab can delete a scheduled order. This one has a driver, who may be owed a fee.
+select public.t_as(1);
+set local role authenticated;
+select throws_ok($$ delete from public.orders $$, 'P0001', 'Cancel this from Pick up now', 'deleting the order can''t skip the cancel fee');
+reset role;
+select public.t_server();
+
 -- What the customer sees.
 select public.t_as(1);
 set local role authenticated;
