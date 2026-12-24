@@ -332,7 +332,8 @@ export function laundryReturnLabel(scheduledForIso: string): string {
  * Counted-charge push.
  * Matching count: "{amount} charged to {brand} ••{last4}. Back {date}."
  * A different count: "You booked {m}. {amount} charged to {brand} ••{last4}. See photos."
- * Returns null when the card or the date is not known, so the caller does not invent them.
+ * An unknown card reads "your card" and an unknown date is left out. The charge is
+ * real either way, so the customer is always told. Null only without a count or an amount.
  */
 export function countedBagsPush(input: {
   bagCount: number;
@@ -343,8 +344,8 @@ export function countedBagsPush(input: {
   returnDate: string;
 }): PushCopy | null {
   if (!Number.isInteger(input.bagCount) || input.bagCount < 1) return null;
-  const card = cardBullets(input.brand, input.last4);
-  if (!card || !input.amount.startsWith("$")) return null;
+  if (!input.amount.startsWith("$")) return null;
+  const card = cardBullets(input.brand, input.last4) ?? "your card";
   const noun = input.bagCount === 1 ? "bag" : "bags";
   const title = `WashHQ counted ${input.bagCount} ${noun}`;
   const booked = input.bookedBagCount;
@@ -355,21 +356,18 @@ export function countedBagsPush(input: {
     };
   }
   const when = input.returnDate.trim();
-  if (!when) return null;
-  return {
-    title,
-    body: `${input.amount} charged to ${card}. Back ${when}.`,
-  };
+  const charged = `${input.amount} charged to ${card}.`;
+  return { title, body: when ? `${charged} Back ${when}.` : charged };
 }
 
-/** Charge-failed push. Null when the card is not known. */
+/** Charge-failed push. An unknown card reads "your card". */
 export function paymentNeededPush(input: {
   brand: string;
   last4: string;
   amount: string;
 }): PushCopy | null {
-  const card = cardBullets(input.brand, input.last4);
-  if (!card || !input.amount.startsWith("$")) return null;
+  if (!input.amount.startsWith("$")) return null;
+  const card = cardBullets(input.brand, input.last4) ?? "your card";
   return {
     title: "Payment needed",
     body: `We couldn't charge ${card} for ${input.amount}. Update your card.`,
