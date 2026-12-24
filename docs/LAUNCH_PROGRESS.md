@@ -1,8 +1,8 @@
 # Launch progress report
 
-Updated December 24, 2026, 12:31 AM Pacific. To resume, say **"Continue from the Launch progress report."**
+Updated December 24, 2026, 1:05 AM Pacific. To resume, say **"Continue from the Launch progress report."**
 
-**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #130 is green. #131 is running.
+**Nothing is merged, applied to hosted Supabase, deployed, built, or submitted.** Stripe settings are untouched. `migration-siblings` still flags #109, which is advisory. Everything through #131 is green. #132 is running.
 
 ## Merge order
 
@@ -33,6 +33,7 @@ Say "merge" and take them in this order. Each one builds on the one before.
 | 21 | **#129** Notification choices | 2d57203 | Pick which laundry updates reach your phone. Migration 0061. |
 | 22 | **#130** Wrong bag counts | 05494b9 | The customer says how many they sent, you refund the difference. Migration 0062. |
 | 23 | **#131** Driver pay | 4d7cd27 | What drivers earned, and weekly payouts through Stripe. Off. Migration 0063. |
+| 24 | **#132** Largest text | a62e186 | Every word whole at the largest size, on 37 screens. |
 
 #109 lists the older PRs it replaces, so you can close those.
 
@@ -109,7 +110,7 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 | W0. Release branch | Done | #109 |
 | W1. One app | Done | #110, #114 |
 | W2. Launch fixes | Done | #109, #115 |
-| W3. Design excellence | In progress | #111 to #113, #125. Left: gallery, skeletons, motion, onboarding, and the largest text on Home. |
+| W3. Design excellence | In progress | #111 to #113, #125, #132. Left: gallery, skeletons, motion, and onboarding. |
 | W4. On-demand | Done, off | #120 to #124. Left out on purpose: live ETA minutes, and offering scheduled pickups automatically. |
 | W5. Marketplace | In progress | #117, #118. Left: shopping screens, checkout, partner portal, catalog sync, dispatch. |
 | W6. Driver payouts | Done, off | #131. Pay for scheduled routes needs your rate. **Needs a run against Stripe test mode, and a lawyer's answer on ask 6.** |
@@ -146,7 +147,7 @@ Checked at 9:10 PM Pacific against the code, commits, and CI, not from memory. I
 | Sample data out of production, with a guard test | Done | #112 |
 | Assign card titles | Done | #111 |
 | Pricing footer | Done | #111 |
-| Largest text on every customer screen | In progress | Home still breaks |
+| Largest text on every customer screen | Done | #132. Measured word by word. **Needs a check on a phone.** |
 | Real background check behind a flag | Done, **needs a Checkr account** | #116 |
 | ID photos, private | Done | #116 |
 | Expiry blocks and 30-day reminder | Done | #116 |
