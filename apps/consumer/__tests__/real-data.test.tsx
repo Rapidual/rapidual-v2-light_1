@@ -17,7 +17,9 @@ jest.mock("@/lib/photos", () => ({
   pickCustodyPhoto: jest.fn(async () => "file:///a.jpg"),
   uploadReportPhoto: (...args: unknown[]) => mockUpload(...args),
 }));
+const mockRedirect = jest.fn((_props: { href: string }) => null);
 jest.mock("expo-router", () => ({
+  Redirect: (props: { href: string }) => mockRedirect(props),
   useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
   useLocalSearchParams: () => ({ id: "a1111111-1111-4111-8111-111111111111" }),
 }));
@@ -28,6 +30,7 @@ import { useNotifications } from "@/store/notifications";
 import { useBooking } from "@/store/booking";
 import { resetAll } from "@/lib/hydrate";
 import { cartSubtotalCents } from "@/store/retailCatalog";
+import { FEATURES } from "@/lib/features";
 import { suggestionStats } from "@/lib/suggestions";
 import type { ActivityItem } from "@/data/activityTypes";
 import Activity from "../app/(tabs)/activity";
@@ -164,8 +167,13 @@ describe("screens", () => {
 
   it("Referrals and the usual pickup day promise nothing the server does not do", async () => {
     const refer = await render(<Refer />);
-    expect(refer.getByTestId("refer-empty")).toBeOnTheScreen();
-    expect(refer.queryByText(/\$/)).toBeNull();
+    expect(refer.toJSON()).toBeNull();
+    expect(mockRedirect).toHaveBeenCalledWith({ href: "/(tabs)" });
+    FEATURES.referrals = true;
+    const open = await render(<Refer />);
+    FEATURES.referrals = false;
+    expect(open.getByTestId("refer-empty")).toBeOnTheScreen();
+    expect(open.queryByText(/\$/)).toBeNull();
     const day = await render(<Recurring />);
     expect(day.getByText("We don't book this for you yet. You still book each pickup.")).toBeOnTheScreen();
     expect(day.queryByText("Next pickup")).toBeNull();
