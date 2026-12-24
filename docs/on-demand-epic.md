@@ -169,7 +169,7 @@ Checking every promised window on the rest of the route is not built yet. The 10
 | `0057_dispatch` | `job_offers`, `accept_offer()`, `decline_offer()`, `drop_job()`, `arrive_at_job()`, `dispatch_tick()` | Yes |
 | `0058_job_payments` | `job_charges`: the hold, the difference, and giving holds back | Yes |
 | `0059_driver_trips` | `my_trips()`, `can_take_offers()`, `no_bags_at_door()` | Yes |
-| `0060_dispatch_metrics` | Views and alert checks | Phase 4 |
+| `0060_admin_metrics` | `business_metrics()`, `on_demand_board()`, and the switches | Yes |
 
 **Jobs follow the bags.** The first design had jobs write the order's stage. The order's stage already comes from bag scans and stops, so a second writer could disagree with it. Jobs follow that evidence instead, and every step is written to `job_events`.
 
@@ -409,7 +409,7 @@ For each order I assumed 40 ETA requests, 60 Matrix lookups, about 800 live mess
 | 1c. Payments | `0058`, holds, cancel, webhook | The switch is off |
 | 2. Driver app (built, off) | Offers, active job, background location, pay | Scheduled jobs use it first |
 | 3. Customer app (built, off) | Pick up now, matching, tracking, no-driver, return choice | The switch is off |
-| 4. Operations | Live board, alerts, metrics, rollout | Admin only |
+| 4. Operations (built, off) | Live board, alerts, metrics, rollout | Admin only |
 
 1a and 1b are one PR. Payments are their own.
 

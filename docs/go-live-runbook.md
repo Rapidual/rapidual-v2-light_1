@@ -158,11 +158,11 @@ All off at launch, except pickup days. Run in the SQL editor.
 | Real WashHQ address | The `depots` update in #82 | You have the address. Miles and CO2 start counting. |
 | Marketplace | Leave off | Checkout ships |
 
-## On-demand pickup (0055 to 0059)
+## On-demand pickup (0055 to 0060)
 
 Applying these changes nothing a customer or driver can see. On-demand is off, and driver offers have their own switch, also off.
 
-1. Apply 0055 to 0059 in order. 0056 turns on the PostGIS extension in the `extensions` schema.
+1. Apply 0055 to 0060 in order. 0056 turns on the PostGIS extension in the `extensions` schema.
 2. Deploy `send-push`, `stripe-webhook`, `stripe-record-bag-count`, and `stripe-retry-laundry` again. Deploy `request-pickup`, `cancel-pickup`, and `settle-job-holds` for the first time.
 3. Set the secret that lets the database release holds, in the same terminal as step 2 of this runbook. Without it, holds on canceled pickups wait, and a backend alert says so.
 
@@ -174,7 +174,7 @@ Applying these changes nothing a customer or driver can see. On-demand is off, a
 
 4. In Stripe **test mode**, add the event `payment_intent.amount_capturable_updated` to the webhook. Leave the old webhooks on.
 5. Check that the search runs: `select status, count(*) from cron.job_run_details d join cron.job j using (jobid) where j.jobname = 'dispatch-tick' group by 1`. Every row should say `succeeded`.
-6. Leave both switches alone. Turn nothing on until a lawyer has settled how drivers are classified and the customer and driver screens are in. `driver_offers` can go to `test` with named drivers for a trial on your own phones, in Stripe test mode.
+6. Leave both switches alone. Turn nothing on until a lawyer has settled how drivers are classified and the customer and driver screens are in. To try it on your own phones first, open Admin, Account, **Pick up now**. Add yourself as a test customer and one approved driver as a test driver, then turn on "Offer trips to test drivers." Nobody else sees anything.
 
 ## If something goes wrong
 

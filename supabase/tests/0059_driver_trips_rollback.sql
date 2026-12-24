@@ -2,6 +2,7 @@
 
 begin;
 select no_plan();
+\ir 0060_rollback_body.sqlinc
 \ir 0059_rollback_body.sqlinc
 select hasnt_function('public', 'my_trips', 'rollback removes it');
 \ir 0059_apply_body.sqlinc
