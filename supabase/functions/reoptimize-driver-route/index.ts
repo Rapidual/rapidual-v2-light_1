@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
-import { authorizeAdmin } from "../_shared/routingAuth.ts";
+import { authorizeReoptimize, DEFAULT_REOPT_VEHICLE } from "../_shared/routingAuth.ts";
 import {
   fallbackMatrix,
   matrixOrFallback,
@@ -28,23 +28,7 @@ Deno.serve(async (req) => {
   const adminClient = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false },
   });
-  const allowed = await authorizeAdmin(
-    req.headers.get("Authorization"),
-    async (authorization) => {
-      const caller = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!, {
-        global: { headers: { Authorization: authorization } },
-        auth: { persistSession: false },
-      });
-      const { data: { user } } = await caller.auth.getUser();
-      return user ? { id: user.id } : null;
-    },
-    async (userId) => {
-      const { data } = await adminClient.from("profiles").select("is_admin").eq("id", userId).maybeSingle();
-      return data?.is_admin === true;
-    },
-  );
-  if (!allowed) return json({ error: "admin only" }, 401);
-
+  if (!req.headers.get("Authorization")) return json({ error: "admin or own driver only" }, 401);
   const body = await req.json() as {
     driver_id?: string;
     service_date?: string;
@@ -58,16 +42,37 @@ Deno.serve(async (req) => {
     stops?: RoutingStop[];
     vehicle?: Vehicle;
   };
+  const caller = await authorizeReoptimize(
+    req.headers.get("Authorization"),
+    body.driver_id,
+    async (authorization) => {
+      const userClient = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!, {
+        global: { headers: { Authorization: authorization } },
+        auth: { persistSession: false },
+      });
+      const { data: { user } } = await userClient.auth.getUser();
+      return user ? { id: user.id } : null;
+    },
+    async (userId) => {
+      const { data } = await adminClient.from("profiles").select("is_admin,is_driver").eq("id", userId).maybeSingle();
+      if (!data) return null;
+      return { isAdmin: data.is_admin === true, isDriver: data.is_driver === true };
+    },
+  );
+  if (!caller.ok) return json({ error: "admin or own driver only" }, 401);
+
   if (!body.driver_id || !body.service_date) return json({ error: "driver_id and service_date required" }, 400);
   if (!body.trigger || !TRIGGERS.has(body.trigger)) return json({ error: "trigger must be added, skipped, late, or completed" }, 400);
   if (typeof body.now_min !== "number") return json({ error: "now_min required" }, 400);
+
+  const driverCaller = caller.role === "driver";
 
   const { data: depot } = await adminClient.from("depots").select("lat,lng,is_placeholder").eq("id", "washhq").maybeSingle();
   const depotPoint = depot?.lat != null && depot?.lng != null
     ? { lat: depot.lat as number, lng: depot.lng as number }
     : WASHHQ_PLACEHOLDER;
 
-  let stops = body.stops ?? [];
+  let stops = driverCaller ? [] : (body.stops ?? []);
   if (stops.length === 0) {
     const { data: rows } = await adminClient
       .from("stops")
@@ -93,12 +98,9 @@ Deno.serve(async (req) => {
     });
   }
 
-  const vehicle: Vehicle = body.vehicle ?? {
-    bags: 40,
-    parcels: 16,
-    shiftStartMin: 8 * 60,
-    shiftEndMin: 18 * 60,
-  };
+  const vehicle: Vehicle = driverCaller
+    ? { ...DEFAULT_REOPT_VEHICLE }
+    : (body.vehicle ?? { ...DEFAULT_REOPT_VEHICLE });
 
   const offline = body.offline === true;
   const points = [
@@ -125,7 +127,7 @@ Deno.serve(async (req) => {
   });
 
   let persisted = false;
-  if (body.persist !== false && result.plan.sequence.length > 0) {
+  if ((driverCaller || body.persist !== false) && result.plan.sequence.length > 0) {
     const plan = result.plan;
     const { data: saved, error } = await adminClient.from("route_plans").upsert({
       driver_id: body.driver_id,

@@ -72,7 +72,9 @@ export interface ReoptimizeDriverRouteRequest {
   cached_plan?: RoutePlan | null;
   offline?: boolean;
   persist?: boolean;
+  /** Admin only. A driver caller ignores this and the function loads stops from the database. */
   stops?: RoutingStop[];
+  /** Admin only. A driver caller ignores this. */
   vehicle?: Vehicle;
 }
 

@@ -6,13 +6,13 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 
 ### Additions
 
-- `reoptimize-driver-route` (Drive mode live reorder). Existing `routing.v1` fields stay.
+- `reoptimize-driver-route` (Drive mode live reorder). Existing `routing.v1` fields stay. A signed-in driver may call it for their own `driver_id`.
 - `learn-eta-corrections` (service time and drive factor by stop kind, ZIP, and time of day).
 - `dispatch-driver-day` (assign one service date across drivers).
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
-Every routing function is `POST`. The caller sends a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. Any other method returns `405`.
+Every routing function is `POST`. Most callers send a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. `reoptimize-driver-route` also accepts a signed-in driver when `driver_id` is their own id. Any other method returns `405`.
 
 Secret names only: `MAPBOX_SERVER_TOKEN`. When it is unset, travel times use the fallback (haversine miles × 1.3 at 18 mph) and `plan.matrixSource` is `fallback`.
 
@@ -93,6 +93,8 @@ Drive mode may show `sequence[].etaMin` for the signed-in driver's own day only 
 
 Drive mode calls this when a stop is added, skipped, late, or completed. The current stop stays the first open stop. A remaining ETA moves only when the remaining order changes or the new arrival differs by 2 minutes or more (`stable_etas` counts ETAs held to the cached plan).
 
+An admin JWT keeps the current path: body `stops`, `vehicle`, and `persist: false` are honored. A signed-in driver may call this only when `driver_id` is their own id. For that caller the function loads `stops` from the database and ignores body `stops`, `vehicle`, and `persist: false`. A driver calling another driver's id returns `401` `{ "error": "admin or own driver only" }`.
+
 When the network is down, the same function runs on the device from `cached_plan` with `offline: true`. That path uses the fallback matrix and does not call Mapbox. The edge function accepts the same body so an admin replay can reproduce the offline result.
 
 Request:
@@ -111,7 +113,7 @@ Request:
 }
 ```
 
-`trigger` is `added`, `skipped`, `late`, or `completed`. `now_min` is minutes from midnight, America/Los_Angeles. `skipped` means the stop status is `exception`. `cached_plan` is the last `plan` the caller stored. If `stops` is omitted, the function loads that driver's stops for the date.
+`trigger` is `added`, `skipped`, `late`, or `completed`. `now_min` is minutes from midnight, America/Los_Angeles. `skipped` means the stop status is `exception`. `cached_plan` is the last `plan` the caller stored. If `stops` is omitted, or the caller is the driver, the function loads that driver's stops for the date.
 
 Response `200` adds, beside the optimize fields:
 
