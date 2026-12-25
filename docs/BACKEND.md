@@ -70,8 +70,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0072 | ETA learning: arrival time, samples, and the learned service and drive model. |
 | 0073 | Multi-driver dispatch results. Intake default 80 bags. Stops are not rewritten. |
 | 0074 | Arrival and departure recording. One write path. Arrival stays nullable. |
+| 0075 | Per-route miles saved and CO2 versus separate laundry and store trips. Customer miles stay unpublished while WashHQ is a placeholder. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0075.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0076.
 
 ### Apply mode
 
