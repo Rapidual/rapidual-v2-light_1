@@ -671,9 +671,9 @@ def self_check() -> None:
     commented = "-- old 0029_backend_info_rows\ncreate   table\nbackend_info (id int);\n"
     dup_apply = _run_apply(
         {
-            "0081_m.sql": "select 81;\n",
-            "0082_backend_info_rows.sql": commented,
-            "0083_backend_info_rows.sql": same_body,
+            "0091_m.sql": "select 91;\n",
+            "0092_backend_info_rows.sql": commented,
+            "0093_backend_info_rows.sql": same_body,
         },
         "",
         "",
