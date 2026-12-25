@@ -100,6 +100,7 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `schedule-washhq-intake` | admin | Plans WashHQ intake at 80 bags and next-driving-day turnaround. Surfaces due-back order on the driver plan. Does not write hosted data or create offers. |
 | `simulate-capacity` | admin | Order volume by ZIP and hour in; drivers needed, hours needed, and on-time rate out. Fixture ZIP points now. Hosted stops later. Writes nothing. |
 | `plan-coroute` | admin | Batches same-day retail store pickups with laundry and WashHQ hub runs. Honors store hours, pack-ready lead time, and the 5 PM cutoff. Off until `routing_coroute.enabled` is true. The fixture benchmark still answers while the switch is off. |
+| `plan-capacity-route` | admin | Trunk volume/weight, store prep windows, perishable time-in-car, split multi-store carts, head-home matching, and idle positioning across 21 OC ZIPs. Off until `routing_capacity.enabled` is true. The fixture benchmark still answers while the switch is off. |
 | `recover-route-disruptions` | admin | Re-dispatches remaining stops and refreshes ETAs after a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay. The `routing_recovery` switch stays off. Creates no offer. |
 | `score-unit-economics` | admin | Scores per-order margin, Prop 22 engaged time and miles, and Orange County shift schedules from route outputs. Analytics only. The switch defaults off. Creates no offer. |
 | `routing-preflight` | admin | Checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. Does not write hosted data. The live timeout switch stays off. |
@@ -121,6 +122,8 @@ Local capacity fixture: `pnpm --filter @rapidual/routing capacity`
 Co-route benchmark, Monday 2026-12-28: `pnpm --filter @rapidual/routing replay -- --fixture coroute-day`. Combined fixture miles 38.89 versus 54.11 on separate laundry and store trips, 15.22 fixture miles saved, 7794 fixture cents saved. The live switch stays off.
 
 Density nudge benchmark, Monday 2026-12-28: `pnpm --filter @rapidual/routing density`. Fixture windows are 20 minutes. Baseline: 91.67 fixture miles, 6.548 fixture miles/order, −351.14 fixture cents contribution margin per stop. Nudged onto green windows: 62.56 fixture miles, 4.469 fixture miles/order, −106.57 fixture cents per stop, after 750 fixture cents of Prop 22-bounded discounts. Those numbers are fixture results. The live switches `app_settings.routing_density.enabled` and `ROUTING_DENSITY` stay off. A missing settings row is off.
+
+Capacity benchmark, Monday 2026-12-28: `pnpm --filter @rapidual/routing replay -- --fixture capacity-day`. Fixture miles 41.44, split cart keeps the ready store on the same-day SLA, 1 head-home match, 10.03 fixture deadhead miles saved by idle positioning. The live switch stays off.
 
 ## Mapbox cost (list price, after the free tier)
 

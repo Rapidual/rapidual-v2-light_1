@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { loadCapacityRouteSettings } from "../_shared/capacityHosted.ts";
 import { loadCoRouteSettings, prepareHostedCoRoute } from "../_shared/coRouteHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
@@ -59,6 +60,7 @@ Deno.serve(async (req) => {
   };
 
   const settings = await loadCoRouteSettings(adminClient);
+  const capacity = await loadCapacityRouteSettings(adminClient);
   const fixtureBenchmark = body.fixture === "coroute-day" || body.benchmark === true;
 
   if (fixtureBenchmark) {
@@ -142,6 +144,14 @@ Deno.serve(async (req) => {
     stores: body.stores,
     settings,
     matrix,
+    capacity: capacity.enabled
+      ? {
+        physical: capacity.physical,
+        storePrep: capacity.storePrep,
+        perishable: capacity.perishable,
+        splitOrder: capacity.splitOrder,
+      }
+      : null,
   });
 
   return json({

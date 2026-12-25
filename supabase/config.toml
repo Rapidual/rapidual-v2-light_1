@@ -222,6 +222,12 @@ import_map = "./functions/deno.json"
 [functions.plan-coroute]
 import_map = "./functions/deno.json"
 
+# Admin JWT. Physical trunk capacity, store prep, split carts, head-home matching,
+# and idle positioning. Off unless routing_capacity.enabled is true. The fixture
+# benchmark still answers while the switch is off. Does not persist or create offers.
+[functions.plan-capacity-route]
+import_map = "./functions/deno.json"
+
 # Admin JWT. Re-dispatches remaining stops and refreshes ETAs after a live
 # disruption. The routing_recovery switch stays off. Creates no offer.
 [functions.recover-route-disruptions]

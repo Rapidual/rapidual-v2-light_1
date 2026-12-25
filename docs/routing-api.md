@@ -29,6 +29,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `compare-solver-replay` plans candidate solver configs on OC demand days and diffs on-time %, miles/order, Prop 22 net margin, and CO₂ saved. Shadow mode. Writes nothing. `routing_solver_replay.enabled` defaults off. CI fails when the production optimize solver misses a recorded gate.
 - `watch-dispatch` detects stuck dispatches, silent driver GPS dropouts, and orphaned or stale payment holds. Structured alerts. Recovery stays off until `routing_dispatch_watchdog.enabled` and `auto_recover` are true. Hold recovery calls the existing `settle-job-holds` ops path. Stripe webhook handlers are not changed. Creates no offer.
 - `record-carbon-telemetry` stores co-routed multi-stop miles versus solo-trip miles per order, then rolls those meters up per customer and platform-wide. `app_settings.routing_carbon_telemetry.enabled` defaults off. Customer reads are `carbon_home()`, `carbon_for_user()`, `carbon_for_order()`, and `carbon_network()`. Those RPCs return null miles and CO2 while the switch is off or `depots.washhq.is_placeholder` is true.
+- `plan-capacity-route` upgrades co-routing with trunk volume and weight, per-store prep windows, fragile/perishable time-in-car ceilings, multi-store split carts, last-30-minute head-home matching, and idle-driver positioning across the 21 OC pilot ZIPs. `app_settings.routing_capacity.enabled` defaults off. The fixture benchmark still answers while the switch is off.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -644,6 +645,30 @@ The fixture day on 2026-12-28 is 38.89 fixture combined miles, 34.77 fixture lau
 
 Local path: `pnpm --filter @rapidual/routing replay -- --fixture coroute-day`.
 
+When `routing_capacity.enabled` is true, `plan-coroute` also honors trunk volume and weight, per-store prep, perishable ceilings, and split carts. While that switch is off, co-route plans stay on bag and parcel counts.
+
+## `plan-capacity-route`
+
+Admin only. Plans one driver-day with physical trunk capacity (laundry bag volume/weight plus retail parcel volume/weight), store prep-time readiness windows, and fragile/perishable max time-in-car ceilings. A multi-retailer cart splits when one long-prep store would miss the same-day SLA: ready stores still drop the same day, and the slow store is held. In the last 30 minutes of a shift, remaining stops match a driver whose home is on the way. Idle drivers can be positioned on the 21 OC pilot ZIP centroids so predicted pickup deadhead falls.
+
+While `routing_capacity` is missing or `enabled` is not true, live planning returns `enabled: false` and `reason: "routing_capacity is off"`. Sub-switches `physical`, `store_prep`, `perishable`, `split_order`, `head_home`, and `idle_position` default on only after the master switch is true, and any one of them can be set false. No migration is required: a missing settings row is off. `optimize-driver-route`, `dispatch-driver-day`, and replay keep today's bag and parcel path. This function does not persist a plan and does not create offers.
+
+`{ "fixture": "capacity-day" }` or `{ "benchmark": true }` runs the fixture benchmark even while the switch is off. Fixture numbers use the fallback matrix and are not hosted miles.
+
+Request:
+
+```json
+{ "fixture": "capacity-day" }
+```
+
+```json
+{ "service_date": "2026-12-28", "driver_id": "uuid" }
+```
+
+The fixture day on 2026-12-28 is 41.44 fixture miles, a split that keeps the ready Westcliff store on the same-day SLA while the long-prep store is held, 1 fixture head-home match, and 10.03 fixture deadhead miles saved by positioning 3 idle drivers across the 21 pilot ZIPs. Those figures are fixture results, not hosted route miles. Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder.
+
+Local path: `pnpm --filter @rapidual/routing replay -- --fixture capacity-day`.
+
 ## `recover-route-disruptions`
 
 Admin only. Recovers a live day after a disruption: re-dispatch remaining stops and refresh ETAs. The switch is `app_settings.routing_recovery.enabled`. A missing setting is off. While the switch is off, the function returns `enabled: false` and does not move stops. Turning the switch on is a separate decision. Prop 22 is unresolved, so this contract does not send offers.
@@ -911,3 +936,4 @@ The OC fixture day on 2026-12-28 is 124.86 fixture combined miles, 312.24 fixtur
 - `compare-solver-replay` stays off until `routing_solver_replay.enabled` is true. Fixture comparison still answers. It does not write hosted routes.
 - `watch-dispatch` stays off until `routing_dispatch_watchdog.enabled` is true. Automatic recovery stays off until `auto_recover` is true. It does not mutate Stripe webhook handlers.
 - Customer carbon RPCs stay unpublished until `routing_carbon_telemetry.enabled` is true and the real WashHQ address is set.
+- `plan-capacity-route` stays off until `routing_capacity.enabled` is true. It does not write stop assignments.

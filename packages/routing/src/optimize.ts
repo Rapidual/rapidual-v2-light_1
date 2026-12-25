@@ -6,6 +6,16 @@ import { applyDriveModel, applyServiceModel } from "./eta.ts";
 import { fallbackMatrix, leg } from "./geo.ts";
 import { withDueBack } from "./intake.ts";
 import { applyCustomerStop, remainingReturnBags, startLoad, unloadAtDepot } from "./load.ts";
+import {
+  applyPhysicalStop,
+  physicalLimitsOn,
+  remainingReturnStops,
+  startPhysicalLoad,
+  stopVolumeLiters,
+  stopWeightKg,
+  unloadPhysicalAtDepot,
+  type PhysicalLoad,
+} from "./physical.ts";
 import type {
   OptimizeInput,
   PlannedStop,
@@ -90,10 +100,29 @@ function walk(
   const planned: PlannedStop[] = [];
   const violations: string[] = [];
   let load = start ? { bags: start.load.bags, parcels: start.load.parcels } : startLoad(all);
+  const physicalOn = physicalLimitsOn(vehicle);
+  let physical: PhysicalLoad = startPhysicalLoad(all);
+  if (start) {
+    physical = { ...physical, bags: load.bags, parcels: load.parcels };
+  }
   let peakBags = load.bags;
   let peakParcels = load.parcels;
+  const pickedAt = new Map<string, number>();
+  const ceilingOf = (stop: RoutingStop): number | null => {
+    if (stop.maxInCarMin != null && Number.isFinite(stop.maxInCarMin)) return stop.maxInCarMin;
+    return null;
+  };
+  const ceilingKey = (stop: RoutingStop): string => storeOrderKey(stop) ?? stop.orderId ?? stop.id;
   if (!start?.skipDepotCapacityCheck && load.bags > vehicle.bags) {
     violations.push("returns exceed bag capacity at the depot");
+  }
+  if (physicalOn && !start?.skipDepotCapacityCheck) {
+    if (vehicle.volumeLiters != null && physical.volumeLiters > vehicle.volumeLiters) {
+      violations.push("returns exceed volume capacity at the depot");
+    }
+    if (vehicle.weightKg != null && physical.weightKg > vehicle.weightKg) {
+      violations.push("returns exceed weight capacity at the depot");
+    }
   }
   if (start && load.bags > vehicle.bags) violations.push("bag capacity at reoptimization");
   if (start && load.parcels > vehicle.parcels) violations.push("parcel capacity at reoptimization");
@@ -110,12 +139,22 @@ function walk(
 
   const visitDepotIfNeeded = (next: RoutingStop | null) => {
     const nextPickup = next?.kind === "laundry_pickup" ? next.units : 0;
-    if (load.bags + nextPickup <= vehicle.bags) return;
+    const nextVolume = physicalOn && next && (next.kind === "laundry_pickup" || next.kind === "retail_store_pickup")
+      ? stopVolumeLiters(next)
+      : 0;
+    const nextWeight = physicalOn && next && (next.kind === "laundry_pickup" || next.kind === "retail_store_pickup")
+      ? stopWeightKg(next)
+      : 0;
+    const bagsOk = load.bags + nextPickup <= vehicle.bags;
+    const volumeOk = !physicalOn || vehicle.volumeLiters == null || physical.volumeLiters + nextVolume <= vehicle.volumeLiters + 1e-6;
+    const weightOk = !physicalOn || vehicle.weightKg == null || physical.weightKg + nextWeight <= vehicle.weightKg + 1e-6;
+    if (bagsOk && volumeOk && weightOk) return;
     const travel = leg(matrix, prev, DEPOT_ID);
     meters += travel.meters;
     driveSec += travel.seconds;
     timeMin += travel.seconds / 60;
     load = unloadAtDepot(load, remainingReturnBags(all, visited));
+    if (physicalOn) physical = unloadPhysicalAtDepot(physical, remainingReturnStops(all, visited));
     planned.push({
       id: `depot-unload-${seq}`,
       kind: "depot_unload",
@@ -150,13 +189,30 @@ function walk(
     const svc = serviceMin(stop);
     serviceSec += svc * 60;
     load = applyCustomerStop(load, stop);
+    if (physicalOn) physical = applyPhysicalStop({ ...physical, bags: load.bags, parcels: load.parcels }, stop);
     if (load.bags < -1e-9) violations.push(`negative bags after ${stop.id}`);
     if (load.parcels < -1e-9) violations.push(`negative parcels after ${stop.id}`);
     if (load.bags > vehicle.bags) violations.push(`bag capacity after ${stop.id}`);
     if (load.parcels > vehicle.parcels) violations.push(`parcel capacity after ${stop.id}`);
+    if (physicalOn && vehicle.volumeLiters != null && physical.volumeLiters > vehicle.volumeLiters + 1e-6) {
+      violations.push(`volume capacity after ${stop.id}`);
+    }
+    if (physicalOn && vehicle.weightKg != null && physical.weightKg > vehicle.weightKg + 1e-6) {
+      violations.push(`weight capacity after ${stop.id}`);
+    }
     peakBags = Math.max(peakBags, load.bags);
     peakParcels = Math.max(peakParcels, load.parcels);
     timeMin = serviceStart + svc;
+    if (stop.kind === "retail_store_pickup" || stop.kind === "laundry_pickup") {
+      pickedAt.set(ceilingKey(stop), timeMin);
+    }
+    if (stop.kind === "retail_dropoff" || stop.kind === "laundry_return") {
+      const ceiling = ceilingOf(stop);
+      const started = pickedAt.get(ceilingKey(stop));
+      if (ceiling != null && started != null && serviceStart - started - 1e-6 > ceiling) {
+        violations.push(`time in car after ${stop.id}`);
+      }
+    }
     visited.add(stop.id);
     planned.push({
       id: stop.id,
@@ -180,6 +236,7 @@ function walk(
   driveSec += home.seconds;
   timeMin += home.seconds / 60;
   load = unloadAtDepot(load, remainingReturnBags(all, visited));
+  if (physicalOn) physical = unloadPhysicalAtDepot(physical, remainingReturnStops(all, visited));
   // The return leg is already in meters and drive time. The sequence needs the WashHQ arrival.
   if (order.length > 0 || planned.length > 0 || (start != null && visited.size > 0)) {
     planned.push({
