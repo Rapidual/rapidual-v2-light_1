@@ -214,6 +214,7 @@ as $$
 declare
   v_driver text;
 begin
+  if new.delivery is not distinct from old.delivery or new.delivery not in ('on_the_way', 'delivered') then return new; end if;
   if new.user_id is null or not private.delight('stages') then return new; end if;
   select p.full_name into v_driver from public.stops s join public.profiles p on p.id = s.assigned_driver_id where s.shop_order_id = new.id and s.kind = 'retail_dropoff' limit 1;
   perform set_config('push.source', 'tell_shop_step', true);
@@ -227,8 +228,7 @@ begin
 end;
 $$;
 drop trigger if exists tell_shop_step on public.shop_orders;
-create trigger tell_shop_step after update of delivery on public.shop_orders for each row
-  when (new.delivery is distinct from old.delivery and new.delivery in ('on_the_way', 'delivered')) execute function private.tell_shop_step();
+create trigger tell_shop_step after update on public.shop_orders for each row execute function private.tell_shop_step();
 
 -- Someone who rated Rapidual and skipped the driver was saved as giving the driver one star.
 -- Skipping it now saves nothing about the driver.
