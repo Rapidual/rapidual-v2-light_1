@@ -6,7 +6,11 @@
 import { gotThrough, KEEP, ownerOf, recall, remember, useLastSeen } from "@/lib/lastSeen";
 import { useOnline } from "@/store/online";
 
-const READ_MS = 20_000;
+/** One try at a read, and every try together. A read is small, so ten seconds of silence is a dead connection. */
+const READ_MS = 10_000;
+const READ_ALL_MS = 20_000;
+/** The front door answered, but nobody was home. A read can safely knock again. */
+const NOBODY = new Set([502, 503, 504, 520]);
 /** With an answer from last time to show, don't keep someone waiting this long for a new one. */
 const SOON_MS = 8_000;
 /** Payments wait on Stripe, and the server gives up first. */
@@ -44,15 +48,18 @@ async function ask(input: RequestInfo | URL, init?: RequestInit, most = Number.P
   const ms = Math.min(most, limitFor(request ? request.url : String(input)));
   const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
   const tries = method === "GET" || method === "HEAD" ? WAITS : [];
+  const start = Date.now();
+  const left = () => (tries.length ? Math.min(ms, Math.max(1, READ_ALL_MS - (Date.now() - start))) : ms);
   for (const pause of tries) {
     try {
-      return await once(input, init, ms);
+      const res = await once(input, init, left());
+      if (!NOBODY.has(res.status)) return res;
     } catch (error) {
-      if (init?.signal?.aborted) throw error;
-      await wait(pause);
+      if (init?.signal?.aborted || Date.now() - start + pause >= READ_ALL_MS) throw error;
     }
+    await wait(pause);
   }
-  return once(input, init, ms);
+  return once(input, init, left());
 }
 
 export async function steadyFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

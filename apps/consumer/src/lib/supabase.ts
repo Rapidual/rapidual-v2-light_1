@@ -42,6 +42,10 @@ export const supabase = createClient(env.supabaseUrl, env.supabaseAnonKey, {
   },
 });
 
+// The library asks again for a dropped read three more times, waiting up to 7 seconds. steadyFetch already does that, so
+// together it was 12 tries and 14 seconds before a screen could say anything. It has no setting for it.
+(supabase as unknown as { rest: { retry?: boolean } }).rest.retry = false;
+
 supabase.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION") {
     void supabase.realtime.setAuth(session?.access_token ?? null).catch(() => undefined);

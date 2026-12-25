@@ -1,3 +1,5 @@
+import { useLastSeen } from "@/lib/lastSeen";
+import { useOnline } from "@/store/online";
 import { View, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, Button } from "@rapidual/ui";
@@ -239,6 +241,9 @@ export function ChargeAttention({
   onRetry: () => void;
   className?: string;
 }) {
+  // With no signal there's nothing to check and no way to pay. The Offline note already says so.
+  const offline = useOnline((s) => !s.online), stale = useLastSeen((s) => s.at !== null);
+  if ((offline || stale) && load !== "ready") return null;
   if (load === "loading") {
     return (
       <View className={className}>
