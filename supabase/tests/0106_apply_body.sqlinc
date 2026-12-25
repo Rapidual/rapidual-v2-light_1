@@ -343,13 +343,13 @@ begin
       from public.job_charges c
       join public.jobs j on j.id = c.job_id
       where c.kind = 'hold' and c.status in ('new', 'held') and c.stripe_payment_intent_id is not null
-        and private.stale_hold_due('job', j.created_at, j.state, j.hold_confirmed_at)
+        and private.stale_hold_due('job', j.created_at, j.state::text, j.hold_confirmed_at)
     union all
     select 'shop', p.id, p.stripe_payment_intent_id
       from private.shop_payments p
       join public.shop_orders o on o.id = p.order_id
       where p.status in ('new', 'held') and p.stripe_payment_intent_id is not null
-        and private.stale_hold_due('shop', o.created_at, o.state, null)
+        and private.stale_hold_due('shop', o.created_at, o.state, null::timestamptz)
   ), leased as (
     insert into private.stale_hold_claims (stripe_payment_intent_id, kind, row_id, leased_until)
     select p.intent, p.kind, p.row_id, now() + interval '2 minutes'
@@ -428,12 +428,12 @@ begin
     select 1 from public.job_charges c
     join public.jobs j on j.id = c.job_id
     where c.kind = 'hold' and c.status in ('new', 'held') and c.stripe_payment_intent_id is not null
-      and private.stale_hold_due('job', j.created_at, j.state, j.hold_confirmed_at)
+      and private.stale_hold_due('job', j.created_at, j.state::text, j.hold_confirmed_at)
   ) and not exists (
     select 1 from private.shop_payments p
     join public.shop_orders o on o.id = p.order_id
     where p.status in ('new', 'held') and p.stripe_payment_intent_id is not null
-      and private.stale_hold_due('shop', o.created_at, o.state, null)
+      and private.stale_hold_due('shop', o.created_at, o.state, null::timestamptz)
   ) then
     return 'nothing';
   end if;
