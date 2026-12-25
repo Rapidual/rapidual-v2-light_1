@@ -57,7 +57,7 @@ update public.stops set service_date = public.pt() where order_id = public.o(1) 
 do $$ begin
   if to_regclass('public.route_plans') is null then
     create table public.route_plans (id uuid primary key default gen_random_uuid(), driver_id uuid, service_date date, depot_lat float8, depot_lng float8, matrix_source text, distance_m int, duration_s int, drive_s int, service_s int, wait_s int, late_stops int, on_time_stops int, feasible boolean, computed_at timestamptz default now());
-    create table public.route_plan_stops (plan_id uuid, stop_id uuid, seq integer, kind text, eta_min numeric, leg_meters int, leg_seconds int, load_bags int, load_parcels int);
+    create table public.route_plan_stops (plan_id uuid, stop_id uuid, seq integer, kind text, eta_min numeric, wait_min numeric not null default 0, leg_meters int, leg_seconds int, load_bags int, load_parcels int);
   end if;
 end $$;
 create function public.plan(p_eta numeric) returns void language plpgsql as $$
@@ -70,6 +70,8 @@ begin
 end $$;
 select public.plan(1439);
 select is(private.stop_eta_words((select id from public.stops where order_id = public.o(1) and kind = 'laundry_pickup')), 'around 12:00 AM', 'rounded to five minutes');
+update public.route_plan_stops set eta_min = 1000, wait_min = 439;
+select is(private.stop_eta_words((select id from public.stops where order_id = public.o(1) and kind = 'laundry_pickup')), 'around 12:00 AM', 'an early driver waits for the window, and the customer hears the window');
 update public.route_plans set computed_at = now() - interval '46 minutes';
 select is(private.stop_eta_words((select id from public.stops where order_id = public.o(1) and kind = 'laundry_pickup')), null, 'an old plan has no time to give');
 
