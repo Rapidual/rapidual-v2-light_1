@@ -1,5 +1,5 @@
--- Rollback for 0094. Drops carbon telemetry tables, reads, and the off-by-default switch.
--- Safe to run when 0094 was never applied.
+-- Rollback for 0099. Drops carbon telemetry tables, reads, and the off-by-default switch.
+-- Safe to run when 0099 was never applied.
 
 drop function if exists public.carbon_network(date, date);
 drop function if exists public.carbon_for_order(uuid);

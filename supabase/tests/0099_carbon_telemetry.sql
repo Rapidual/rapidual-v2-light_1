@@ -1,4 +1,4 @@
--- pgTAP for migration 0094. Local database only.
+-- pgTAP for migration 0099. Local database only.
 -- Placeholder WashHQ numbers must never appear on a customer read.
 
 begin;
@@ -125,9 +125,9 @@ select is(
   'turning the gate back on hides the published miles again'
 );
 
-\ir 0094_rollback_body.sqlinc
+\ir 0099_rollback_body.sqlinc
 select hasnt_table('public', 'carbon_order_telemetry', 'rolls back');
-\ir 0094_apply_body.sqlinc
+\ir 0099_apply_body.sqlinc
 select has_table('public', 'carbon_order_telemetry', 'and applies again');
 select is(public.carbon_telemetry_enabled(), false, 'reapply leaves the switch off');
 
