@@ -67,8 +67,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0069 | Best sellers for one store: paid orders, less refunds. |
 | 0070 | Customers rate a store after delivery. The store sees its average and the words, with no name. |
 | 0071 | Routing plans: per-stop ETAs and miles. Insertion ranking stays off. |
+| 0072 | ETA learning: arrival time, samples, and the learned service and drive model. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0072.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0073.
 
 ### Apply mode
 

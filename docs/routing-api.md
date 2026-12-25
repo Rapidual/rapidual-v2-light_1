@@ -7,6 +7,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 ### Additions
 
 - `reoptimize-driver-route` (Drive mode live reorder). Existing `routing.v1` fields stay.
+- `learn-eta-corrections` (service time and drive factor by stop kind, ZIP, and time of day).
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -177,6 +178,36 @@ Response `200`:
 ```
 
 `naive` is the same stops in database `seq` order. `stopsPerHour` is `stops / hours`. `onTimePct` is on-time stops over stops that had a window result.
+
+## `learn-eta-corrections`
+
+Admin reads completed stops that have `arrived_at`, `completed_at`, a ZIP, and a planned ETA. It learns median service minutes (`completed_at - arrived_at`) and a drive-time factor by stop kind, ZIP, and time of day (`morning` before 11:00, `midday` before 14:00, `afternoon` before 18:00, otherwise `evening`). `optimize-driver-route` applies the stored model when one exists.
+
+Request: `{ "persist": true, "use_fixture": false }`.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "model": { "source": "default", "sampleCount": 0, "cells": [] },
+  "report": {
+    "source": "default",
+    "samples": 0,
+    "meanAbsErrorMin": null,
+    "medianAbsErrorMin": null,
+    "byDay": [],
+    "gap": "No hosted completed stop has arrived_at, completed_at, a ZIP, and a planned ETA."
+  },
+  "hosted_samples": 0,
+  "persisted": false,
+  "customer_metrics": "coming_soon"
+}
+```
+
+`use_fixture: true` is allowed only when hosted samples are empty. The response then says the observations are fixtures. Fixture rows are not written as hosted history. ETA error is absolute minutes between planned ETA and arrival. A null error means there is nothing to measure.
+
+Historical stops have `completed_at` and no `arrived_at`, so they cannot teach service time until arrival is recorded. This function does not invent those arrivals.
 
 ## What v1 does not promise
 

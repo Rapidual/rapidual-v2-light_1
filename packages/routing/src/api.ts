@@ -14,6 +14,7 @@ import type {
   Vehicle,
 } from "./types.ts";
 import type { ReoptTrigger } from "./reoptimize.ts";
+import type { EtaErrorReport, EtaModel } from "./eta.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -85,6 +86,21 @@ export interface ReoptimizeDriverRouteResponse {
   offline: boolean;
   stable_etas: number;
   remaining_ids: string[];
+}
+
+export interface LearnEtaCorrectionsRequest {
+  persist?: boolean;
+  /** Use labeled fixture observations only when no hosted completed stop can be learned. */
+  use_fixture?: boolean;
+}
+
+export interface LearnEtaCorrectionsResponse {
+  contract: typeof ROUTING_API_VERSION;
+  model: EtaModel;
+  report: EtaErrorReport;
+  hosted_samples: number;
+  persisted: boolean;
+  customer_metrics: CustomerMetrics;
 }
 
 export interface RoutingApiError {

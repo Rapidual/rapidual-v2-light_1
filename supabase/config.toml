@@ -173,3 +173,7 @@ import_map = "./functions/deno.json"
 # Admin JWT. Reorders the rest of a driver-day for Drive mode.
 [functions.reoptimize-driver-route]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Learns service times and drive corrections from completed stops.
+[functions.learn-eta-corrections]
+import_map = "./functions/deno.json"

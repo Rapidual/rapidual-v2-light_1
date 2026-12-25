@@ -2,6 +2,7 @@ import {
   DEFAULT_SERVICE_MINUTES,
 } from "./constants.ts";
 import { dropWaiting, isLocked, precedenceOk, storeCounts, storeOrderKey } from "./constraints.ts";
+import { applyDriveModel, applyServiceModel } from "./eta.ts";
 import { fallbackMatrix, leg } from "./geo.ts";
 import { applyCustomerStop, remainingReturnBags, startLoad, unloadAtDepot } from "./load.ts";
 import type {
@@ -283,14 +284,73 @@ function improve(
   return best;
 }
 
+/**
+ * When a plan still misses a window, keep searching moves that cut late stops.
+ * A move that leaves the late count unchanged is kept only when total late minutes fall,
+ * so a later reverse can clear the remaining miss. Miles stay the tie-break.
+ */
+function reduceLateness(
+  lockedCount: number,
+  order: RoutingStop[],
+  all: RoutingStop[],
+  matrix: TravelMatrix,
+  vehicle: Vehicle,
+  startMin: number,
+): RoutingStop[] {
+  const rank = (candidate: RoutingStop[]) => {
+    const walked = walk(candidate, all, matrix, vehicle, startMin);
+    const lateMin = walked.stops.reduce((sum, stop) => sum + stop.lateMin, 0);
+    return { lateStops: walked.lateStops, lateMin, meters: walked.meters, score: score(walked) };
+  };
+  let best = order.slice();
+  let bestRank = rank(best);
+  if (bestRank.lateStops === 0) return best;
+  let guard = 0;
+  let improved = true;
+  while (improved && guard < 40 && bestRank.lateStops > 0) {
+    improved = false;
+    guard += 1;
+    const consider = (next: RoutingStop[]) => {
+      if (!precedenceOk(next)) return false;
+      const nextRank = rank(next);
+      const better = nextRank.lateStops < bestRank.lateStops
+        || (nextRank.lateStops === bestRank.lateStops && nextRank.lateMin + 1e-6 < bestRank.lateMin && nextRank.meters <= bestRank.meters * 1.02)
+        || (nextRank.lateStops === bestRank.lateStops && Math.abs(nextRank.lateMin - bestRank.lateMin) <= 1e-6 && nextRank.score + 1e-6 < bestRank.score);
+      if (!better) return false;
+      best = next;
+      bestRank = nextRank;
+      improved = true;
+      return true;
+    };
+    for (let i = lockedCount; i < best.length && bestRank.lateStops > 0; i++) {
+      for (let j = lockedCount; j <= best.length; j++) {
+        if (j === i || j === i + 1) continue;
+        const next = best.slice();
+        const [moved] = next.splice(i, 1);
+        next.splice(j > i ? j - 1 : j, 0, moved!);
+        if (consider(next)) break;
+      }
+    }
+    for (let i = lockedCount; i < best.length - 1 && bestRank.lateStops > 0; i++) {
+      for (let k = i + 1; k < best.length; k++) {
+        const next = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1));
+        if (consider(next)) break;
+      }
+    }
+  }
+  return best;
+}
+
 export function optimizeRoute(input: OptimizeInput): RoutePlan {
-  const matrix = matrixFor(input);
-  const locked = input.stops.filter((stop) => isLocked(stop.status)).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || byId(a, b));
-  const free = input.stops.filter((stop) => !isLocked(stop.status));
+  const stops = applyServiceModel(input.stops, input.etaModel);
+  const matrix = applyDriveModel(matrixFor({ ...input, stops }), stops, input.etaModel);
+  const locked = stops.filter((stop) => isLocked(stop.status)).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || byId(a, b));
+  const free = stops.filter((stop) => !isLocked(stop.status));
   const startMin = input.vehicle.shiftStartMin;
-  const constructed = cheapestInsertion(locked, free, input.stops, matrix, input.vehicle, startMin);
-  const improved = improve(locked.length, constructed, input.stops, matrix, input.vehicle, startMin);
-  const walked = walk(improved, input.stops, matrix, input.vehicle, startMin);
+  const constructed = cheapestInsertion(locked, free, stops, matrix, input.vehicle, startMin);
+  const improved = improve(locked.length, constructed, stops, matrix, input.vehicle, startMin);
+  const tightened = reduceLateness(locked.length, improved, stops, matrix, input.vehicle, startMin);
+  const walked = walk(tightened, stops, matrix, input.vehicle, startMin);
   const depot = input.depot;
   for (const stop of walked.stops) {
     if (stop.kind === "depot_unload") {
