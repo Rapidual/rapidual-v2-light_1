@@ -40,7 +40,7 @@ export function screenList(w, db) {
       "/washhq": "/washhq", "/washhq/[orderId]": `/washhq/${order}`, "/washhq-account": "/washhq-account", "/dispatch": "/dispatch", "/approvals": "/approvals", "/stores": "/stores", "/reports": "/reports", "/numbers": "/numbers",
       "/pickup-days": "/pickup-days", "/on-demand": "/on-demand", "/shop-orders": "/shop-orders", "/laundry-orders": "/laundry-orders", "/laundry-order/[id]": `/laundry-order/${order}`, "/live": "/live", "/replay": "/replay", "/admin-account": "/admin-account",
     } },
-    { who: w.owner, routes: { "/store-orders": "/store-orders", "/store-products": "/store-products", "/my-store": "/my-store", "/store-account": "/store-account", "/product-edit": `/product-edit?id=${w.mug}`, "/store-edit": "/store-edit", "/store-pay": "/store-pay", "/store-upload": "/store-upload" } },
+    { who: w.owner, routes: { "/store-orders": "/store-orders", "/store-products": "/store-products", "/my-store": "/my-store", "/store-account": "/store-account", "/product-edit": `/product-edit?id=${w.mug}`, "/store-edit": "/store-edit", "/store-pay": "/store-pay", "/store-upload": "/store-upload", "/stock-scan": "/stock-scan" } },
   ];
 }
 /** The component gallery is for designers. A release build never links to it. */
@@ -73,9 +73,11 @@ const problems = () => {
 const loading = () => [...document.querySelectorAll('[aria-label^="Loading"],[data-testid$="-loading"]')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
 
 export async function checkScreens(browser, { url, world, db, app, out, pictures }) {
-  const groups = screenList(world, db);
+  const real = new Set(screensIn(app));
+  // One that's on its way in another pull request can be listed early.
+  const groups = screenList(world, db).map((g) => ({ ...g, routes: Object.fromEntries(Object.entries(g.routes).filter(([s]) => real.has(s))) }));
   const listed = new Set(groups.flatMap((g) => Object.keys(g.routes)));
-  const missing = [...new Set(screensIn(app))].filter((s) => !listed.has(s) && !NOT_FOR_PEOPLE.includes(s));
+  const missing = [...real].filter((s) => !listed.has(s) && !NOT_FOR_PEOPLE.includes(s));
   const failures = missing.map((s) => ({ screen: s, look: "", said: "isn't in the list in e2e/ui/web/screens.mjs" }));
   let count = 0;
   for (const look of [{ name: "light", dark: false, scale: 1 }, { name: "dark, largest text", dark: true, scale: LARGEST }]) {
