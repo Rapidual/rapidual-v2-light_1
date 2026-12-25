@@ -14,6 +14,7 @@ jest.mock("expo-secure-store", () => ({
   setItemAsync: async (k: string, v: string) => { (globalThis as any).__b211Store.set(k, v); },
   deleteItemAsync: async (k: string) => { (globalThis as any).__b211Store.delete(k); },
 }));
+jest.mock("@/feedback/FeedbackHost", () => ({ FeedbackHost: () => null }));
 jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: jest.fn(), hideAsync: jest.fn().mockResolvedValue(undefined) }));
 jest.mock("@/lib/env", () => ({ env: { supabaseUrl: "https://probe.supabase.co", supabaseAnonKey: "anon", mapboxToken: "", stripeKey: "" } }));
 

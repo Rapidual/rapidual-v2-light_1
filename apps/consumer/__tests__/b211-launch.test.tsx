@@ -16,6 +16,7 @@ jest.mock("expo-router", () => ({
   useSegments: () => mockSegments,
   Stack: Object.assign(() => null, { Screen: () => null }),
 }));
+jest.mock("@/feedback/FeedbackHost", () => ({ FeedbackHost: () => null }));
 jest.mock("expo-splash-screen", () => ({
   preventAutoHideAsync: jest.fn().mockResolvedValue(undefined),
   hideAsync: (...a: unknown[]) => mockHide(...a),

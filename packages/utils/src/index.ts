@@ -375,3 +375,4 @@ export {
   type SentryEventLike,
   type SentryRelease,
 } from "./monitoring.ts";
+export { redactSensitiveText } from "./redact.ts";
