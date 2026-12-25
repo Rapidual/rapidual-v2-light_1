@@ -23,6 +23,7 @@ import type { PickupEtaReason } from "./quote.ts";
 import type { OpsAlertKind } from "./opsAlerts.ts";
 import type { NewportDec31Plan } from "./newport.ts";
 import type { DueBackGroup, IntakeAdmission, IntakeDay, IntakeHeld, IntakePickup } from "./intake.ts";
+import type { CapacityReport, CapacityVolumeInput } from "./capacity.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -328,6 +329,26 @@ export interface ScheduleWashhqIntakeResponse {
   persisted: false;
   offers_created: false;
   customer_metrics: CustomerMetrics;
+}
+
+export interface SimulateCapacityRequest {
+  fixture?: "oc-pilot-volume";
+  service_date?: string;
+  volume?: CapacityVolumeInput[];
+  vehicle?: Vehicle;
+  intake_bags?: number;
+  min_on_time_pct?: number;
+  max_drivers?: number;
+}
+
+export interface SimulateCapacityResponse extends CapacityReport {
+  contract: typeof ROUTING_API_VERSION;
+  persisted: false;
+  assignments_written: false;
+  offers_created: false;
+  customer_metrics: CustomerMetrics;
+  /** Present on a hosted service date. Every number inside is a fixture result. */
+  fixtureReport?: CapacityReport;
 }
 
 export interface RoutingApiError {

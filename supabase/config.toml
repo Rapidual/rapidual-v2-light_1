@@ -207,3 +207,7 @@ import_map = "./functions/deno.json"
 # Does not write hosted data, assign stops, or create offers.
 [functions.schedule-washhq-intake]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Sizes drivers and hours from order volume. Writes nothing.
+[functions.simulate-capacity]
+import_map = "./functions/deno.json"

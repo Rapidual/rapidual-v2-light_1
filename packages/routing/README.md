@@ -83,10 +83,13 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `quote-pickup-eta` | signed-in customer | Pre-checkout coverage for the 21 pilot ZIPs, Mon–Fri scheduled windows, and a Mapbox pickup ETA. Fallback minutes are not returned. The quote switch stays off. |
 | `scan-ops-alerts` | admin | Detects late stops, a stuck driver, failed payments, and refund mismatches. Writes them to the admin Reports feed (`problem_reports`). Automatic scanning stays off. Creates no offer. |
 | `schedule-washhq-intake` | admin | Plans WashHQ intake at 80 bags and next-driving-day turnaround. Surfaces due-back order on the driver plan. Does not write hosted data or create offers. |
+| `simulate-capacity` | admin | Order volume by ZIP and hour in; drivers needed, hours needed, and on-time rate out. Fixture ZIP points now. Hosted stops later. Writes nothing. |
 
 Local replay: `pnpm --filter @rapidual/routing replay -- --fixture oc-pilot-day`
 
 Newport Beach one-time pickup, Thursday 2026-12-31: `pnpm --filter @rapidual/routing replay -- --fixture newport-dec-31`. The same plan is `planNewportDec31()`. Fixture ZIP centroids, not booked orders. That laundry returns Monday 2027-01-04. Closed dates stay 2026-12-25 and 2027-01-01.
+
+Local capacity fixture: `pnpm --filter @rapidual/routing capacity`
 
 ## Mapbox cost (list price, after the free tier)
 

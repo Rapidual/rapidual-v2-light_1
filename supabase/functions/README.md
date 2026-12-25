@@ -15,6 +15,7 @@
 | `quote-pickup-eta` | signed-in customer | Before checkout: coverage for the 21 pilot ZIPs, on-demand 8 AM–8 PM, closed dates, Mon–Fri scheduled windows, and a Mapbox pickup ETA. Minutes stay null unless Mapbox returned them. Creates no offer. The quote switch stays off. |
 | `scan-ops-alerts` | admin | Detects late stops, a stuck driver, failed payments, and refund mismatches. Writes them to the admin Reports feed that `problem_reports()` returns. Automatic scanning stays off. Creates no offer. |
 | `schedule-washhq-intake` | admin | Plans WashHQ intake against the 80-bag default and next-driving-day turnaround. A Friday pickup returns Monday. Returns due-back order for a driver plan. Does not write hosted data or create offers. |
+| `simulate-capacity` | admin | Given order volume by ZIP and hour, or a hosted service date, returns drivers needed, hours needed, and the on-time rate. Fixture volume is labeled fixture. A date with no hosted orders is a gap. Writes nothing and creates no offer. |
 
 Routing Matrix calls reuse a cached result for the same coordinates, stop after 25 calls in one request, and stop for the month at 100,000 elements. A missing `MAPBOX_SERVER_TOKEN`, a Mapbox failure, or either cap uses the fallback matrix. The token is not stored or logged.
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
