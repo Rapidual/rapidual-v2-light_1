@@ -87,6 +87,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0089 | Status pushes skip an order whose customer deleted their account, instead of recording an error in Ops. |
 | 0090 | Stripe refunds on laundry, cart, and store orders. Cumulative cents and refund status come from the charge. |
 | 0091 | Customers see an arrival time only when it came from Mapbox drive times, never from the engine's straight-line fallback. |
+| 0093 | Marketplace: "comes today" from real hours, things in stock nearby, what shoppers couldn't find, a store's week, stock by barcode, and gift notes. Part of `shop_plus`, off. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
