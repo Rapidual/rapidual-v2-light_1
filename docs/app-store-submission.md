@@ -52,7 +52,7 @@ That fills in the name, subtitle, description, keywords, links, categories, copy
 
 ## 4. App Privacy
 
-App Store Connect, App Privacy, Get Started. **Yes, we collect data.** Tick exactly these. For each one: used for **App Functionality** only, **linked** to the person, and **not** used for tracking.
+App Store Connect, App Privacy, Get Started. **Yes, we collect data.** Tick exactly these. For each one but Search History: used for **App Functionality** only. All of them: **linked** to the person, and **not** used for tracking.
 
 | Apple's name | What it is here |
 |---|---|
@@ -68,11 +68,12 @@ App Store Connect, App Privacy, Get Started. **Yes, we collect data.** Tick exac
 | User ID | The account's ID |
 | Device ID | The code that lets us send that phone a notification |
 | Purchase History | Orders and receipts |
+| Search History | Words typed in Shop. **Tick Analytics for this one, not App Functionality.** Kept 60 days. A store sees a word once three people nearby have looked for it, and never who |
 | Other Data Types | A driver's car, plate, and license and insurance dates |
 
 If the build has crash reporting on (`EXPO_PUBLIC_SENTRY_DSN`), add **Crash Data**: App Functionality, **not** linked, not tracking.
 
-Leave everything else off: no contacts, health, browsing or search history, audio, advertising data, or usage data. The list comes from `privacyManifest` in `app.config.ts`, which ships inside the app. A test fails if this table and that file ever disagree.
+Leave everything else off: no contacts, health, browsing history, audio, advertising data, or usage data. The list comes from `privacyManifest` in `app.config.ts`, which ships inside the app. A test fails if this table and that file ever disagree.
 
 ## 5. Review accounts
 

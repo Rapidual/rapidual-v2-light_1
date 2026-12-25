@@ -12,11 +12,11 @@ import type { ExpoConfig, ConfigContext } from "expo/config";
  */
 const FUNCTIONALITY = "NSPrivacyCollectedDataTypePurposeAppFunctionality";
 /** Tied to the account, used to run the service, and never used to track anyone. */
-const collected = (type: string) => ({
+const collected = (type: string, purpose = FUNCTIONALITY) => ({
   NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
   NSPrivacyCollectedDataTypeLinked: true,
   NSPrivacyCollectedDataTypeTracking: false,
-  NSPrivacyCollectedDataTypePurposes: [FUNCTIONALITY],
+  NSPrivacyCollectedDataTypePurposes: [purpose],
 });
 
 /** Only a build with crash reporting on collects this. It isn't tied to anyone. */
@@ -43,6 +43,8 @@ const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManife
     // Stripe collects the card. Rapidual keeps the brand, the last four digits, and Stripe's reference.
     collected("PaymentInfo"),
     collected("PurchaseHistory"),
+    // Words typed in Shop. Stores learn what nobody has, never who asked.
+    collected("SearchHistory", "NSPrivacyCollectedDataTypePurposeAnalytics"),
     collected("CustomerSupport"),
     collected("UserID"),
     // The push token.
@@ -105,7 +107,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       NSLocationAlwaysAndWhenInUseUsageDescription:
         "While you're online as a Rapidual driver, your location puts your stops in order and shows customers when you're close. Sharing stops when you go offline. Ordering never asks for it.",
       NSCameraUsageDescription:
-        "Rapidual uses the camera for photos of your bags, a problem you report, products you sell, or a driver application. Drivers and WashHQ staff also scan bag tags.",
+        "Rapidual uses the camera for photos of your bags, a problem you report, products you sell, or a driver application. Drivers and WashHQ staff also scan bag tags, and stores scan barcodes.",
       UIBackgroundModes: ["location"],
       ITSAppUsesNonExemptEncryption: false,
     },
@@ -155,7 +157,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       microphonePermission: false,
     }],
     ["expo-camera", {
-      cameraPermission: "Rapidual uses the camera for photos of your bags, a problem you report, products you sell, or a driver application. Drivers and WashHQ staff also scan bag tags.",
+      cameraPermission: "Rapidual uses the camera for photos of your bags, a problem you report, products you sell, or a driver application. Drivers and WashHQ staff also scan bag tags, and stores scan barcodes.",
       microphonePermission: false,
       recordAudioAndroid: false,
     }],

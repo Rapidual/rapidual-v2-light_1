@@ -1,6 +1,6 @@
 # Marketplace: local stores, delivered today
 
-Updated December 23, 2026. Nothing here has been offered to a store. No store below has been contacted.
+Updated December 25, 2026. Nothing here has been offered to a store. No store below has been contacted.
 
 ## What a shopper sees
 
@@ -16,9 +16,26 @@ A local store shows in Shop only when it's an approved partner with its own cata
 | 4. Checkout | A hold when they order, a charge after the store confirms, refunds for what's missing. Off, and no ZIP can order until its tax rate is set. | #134 |
 | 5a. The store's side | Apply, hours, days off, products by file or by hand, answering orders, and an admin review. It's a mode in the same app, on phones and the web. | #135 |
 | 5b. Paying stores | What each store earned after commission, refunds that say whose fault it was, and weekly payouts through Stripe Connect. Off. | #136 |
+| 5c. Beating Amazon on the same day | See the next section. Part of the `shop_plus` switch, off | This PR |
 | 6. Catalog sync | Shopify and Square first, then WooCommerce and Clover. The store signs in and allows it. | Needs developer accounts |
 
 Slices 2 to 5 stay behind a flag until a real partner is approved.
+
+## Why shop here and not Amazon
+
+| What a shopper wants | What they see |
+|---|---|
+| It today | "Order by 5:00 PM and it comes today" on every store, product, and cart that can make it. It comes from the store's real hours and our cutoff, and it's gone the minute it stops being true |
+| To know it's there | "At your door today," a page of things in stock right now at stores that are open. One from each store before a second from any, so a small shop isn't buried |
+| A gift, done | A note the store writes on a card, until they pack |
+
+| What a store wants | What they get |
+|---|---|
+| Stock that's right, without a computer | Count stock: scan the barcode, set how many, scan the next. A scanner gun works too. A new code is remembered the first time |
+| To know what to buy | "Nobody has these yet": what three or more shoppers searched for and couldn't find. Never who |
+| To know if it's working | This week next to last week: orders, sales, how fast they answer, and how often they had it |
+
+**Not built, and why.** A link or QR code a store can put on its door needs rapidual.com to open the app, which needs a file on that site. It's worth doing before the first store goes live.
 
 ## How a store goes live
 

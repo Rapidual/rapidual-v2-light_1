@@ -42,6 +42,10 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Orders | Amounts, counts | Real. "After count" until WashHQ counts |
 | Shop | Miles to a store | Real. `live_stores`, in a straight line from the saved address |
 | Shop | Price, stock, hours | Real. The store's own catalog |
+| Shop, store, product, cart | "Order by 5:00 PM and it comes today" | Real. `shop_today`: that store's hours, days off, the evening cutoff, and the tax rate for their ZIP, the same rules checkout uses. Hidden once it passes |
+| Shop | "At your door today" tiles | Real. `shop_finds`: on sale, in stock, at a store open right now |
+| My store, This week | Orders, sales, minutes to answer, had it in stock | Real. `store_pulse`: that store's own orders, this week and the one before |
+| My store, Nobody has these yet | How many people | Real. `store_demand`: different people who searched in 30 days and found nothing. Three or more |
 | Store checkout | Items, tax, delivery, total | Setting and real. `quote_shop_order`, checked again before the card |
 | Rate | Tip buttons, and the most you can tip | Choices, and a setting. `TIP_MAX_CENTS`, the server's own limit |
 | Report a problem, Make it right | Hours left, refund, damage cover | Setting and real. `laundry_care`, and what's left on that order's charge. `care_options()` answers for that order |
