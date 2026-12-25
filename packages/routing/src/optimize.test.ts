@@ -85,7 +85,7 @@ describe("golden OC fixtures", () => {
     expect(report.optimized.stops).toBeGreaterThan(20);
     expect(report.optimized.miles).toBeGreaterThan(0);
     expect(report.optimized.miles).toBeLessThanOrEqual(report.naive.miles + 0.05);
-    expect(report.optimized.onTimePct).toBeGreaterThanOrEqual(report.naive.onTimePct - 0.1);
+    expect(report.optimized.onTimePct).toBeGreaterThanOrEqual((report.naive.onTimePct ?? 0) - 0.1);
     expect(report.optimized.lateStops).toBe(0);
   });
 

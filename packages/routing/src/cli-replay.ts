@@ -1,4 +1,4 @@
-import { replayOcPilot } from "./replay.ts";
+import { dailyReplayReport } from "./replay.ts";
 
-const report = replayOcPilot();
+const report = dailyReplayReport({ serviceDate: "2026-12-28", hostedStops: [] });
 console.log(JSON.stringify(report, null, 2));
