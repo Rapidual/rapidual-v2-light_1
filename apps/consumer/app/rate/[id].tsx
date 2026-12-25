@@ -99,7 +99,7 @@ export default function RateOrder() {
   return (
     <Screen scroll>
       <View testID="rating-screen" className="flex-row items-center justify-between pt-2 mb-4">
-        <Text variant="title">Rate Your Experience</Text>
+        <Text variant="title">How did we do?</Text>
         <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Close" testID="rating-close" hitSlop={12}><Ionicons name="close" size={26} color={colors.ink2} /></Pressable>
       </View>
       {id ? <Text variant="caption" className="-mt-2 mb-4">Order #{String(id).slice(-4).toUpperCase()}</Text> : null}

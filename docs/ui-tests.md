@@ -5,7 +5,7 @@ The app, driven one tap at a time, against a real local Supabase, our real Edge 
 | | Where it runs | When | How long |
 |---|---|---|---|
 | `ui` in `ci.yml` | The web build, in Chrome | Every pull request | About 8 minutes |
-| `iphone.yml` | The iPhone app, on Apple's simulator, with Maestro | Every night, by hand, or when a pull request has the `iphone` label | Over an hour the first time, less after |
+| `iphone.yml` | The iPhone app, on Apple's simulator, with Maestro | Every night, by hand, or when a pull request has the `iphone` label. A pull request checks only that the app builds and opens | Over an hour the first time, less after |
 
 Both play the same files in `maestro/`. A flow that passes in one says the same thing in the other.
 
@@ -13,6 +13,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 
 | Flow | What it proves |
 |---|---|
+| `app-opens` | The app starts, and Log in and Reset your password open. It needs no server |
 | `customer-sign-up` | Someone new makes an account and can look around |
 | `customer-scheduled` | Books a pickup and saves a card. It shows under Upcoming |
 | `driver-pickup` | The driver goes online, takes the route, scans both bags, and finishes |

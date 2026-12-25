@@ -89,7 +89,7 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
           <Ionicons name="shirt" size={22} color={colors.orange} />
         </View>
         <View className="flex-1 ml-3">
-          <Text variant="heading" className="text-base">Laundry Pickup</Text>
+          <Text variant="heading" className="text-base">Your laundry</Text>
           <View className="flex-row flex-wrap items-center mt-1">
             <View className="rounded-2xl bg-orange-500/15 px-2.5 py-0.5" style={{ maxWidth: "100%" }}>
               <Text className="text-orange-400 text-xs font-bold">{stageLabel(order.stage)}</Text>
@@ -145,7 +145,7 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
       </View>
 
       <View className="mt-4 pt-3 border-t border-navy-600/60">
-        <Text variant="label" className="mb-2">Order Progress</Text>
+        <Text variant="label" className="mb-2">Progress</Text>
         {steps.map((s) => (
           <View key={s.stage} className="flex-row items-center py-1" accessibilityLabel={`${s.label}, ${s.state}`}>
             <Ionicons
