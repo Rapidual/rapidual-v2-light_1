@@ -31,9 +31,10 @@ export function localSupabase() {
 
 /**
  * `out` holds each function's log. `site` is a folder to serve at the same address, for the web build.
+ * `delay` holds each request that many milliseconds, the way a phone's signal does. `asked` lists them all.
  * The key "local" works in place of the real one, so an app can be built before Supabase starts.
  */
-export async function startStack({ out, needed, site = null }) {
+export async function startStack({ out, needed, site = null, delay = 0 }) {
   const { api, anon, service, db } = localSupabase();
   const functions = fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((f) => fs.existsSync(path.join(ROOT, "supabase/functions", f, "index.ts")));
   for (const name of needed) if (!functions.includes(name)) { console.error(`No function called ${name}.`); process.exit(1); }
@@ -79,13 +80,16 @@ export async function startStack({ out, needed, site = null }) {
     const at = path.join(site, path.normalize(decodeURIComponent(url.split("?")[0])).replace(/^(\.\.[/\\])+/, ""));
     return fs.existsSync(at) && fs.statSync(at).isFile() ? at : path.join(site, "index.html");
   };
-  const gate = http.createServer((req, res) => {
+  const asked = [];
+  const gate = http.createServer(async (req, res) => {
     if (site && !/^\/(functions|rest|auth|storage|realtime|fake-stripe)\//.test(req.url)) {
       const at = file(req.url);
       res.writeHead(200, { "content-type": TYPES[path.extname(at)] ?? "application/octet-stream" });
       return fs.createReadStream(at).pipe(res);
     }
     const to = route(req.url);
+    if (req.method !== "OPTIONS") asked.push(`${req.method} ${req.url.split("?")[0]}`);
+    if (delay) await new Promise((r) => setTimeout(r, delay));
     if (!to) { res.writeHead(404, { "content-type": "application/json" }); return res.end('{"code":"NOT_FOUND","message":"Requested function was not found"}'); }
     const up = http.request(to, { method: req.method, headers: { ...keyed(req.headers), host: to.host } }, (back) => { res.writeHead(back.statusCode, back.headers); back.pipe(res); });
     up.on("error", (e) => { res.writeHead(502, { "content-type": "application/json" }); res.end(JSON.stringify({ message: e.code })); });
@@ -116,5 +120,5 @@ export async function startStack({ out, needed, site = null }) {
       }
     }
   } catch (e) { stop(); throw e; }
-  return { url: `http://127.0.0.1:${GATE}`, stripeUrl: `http://127.0.0.1:${STRIPE}`, env, stripe, db, api, service, functions, stop };
+  return { url: `http://127.0.0.1:${GATE}`, stripeUrl: `http://127.0.0.1:${STRIPE}`, env, stripe, db, api, service, functions, asked, stop };
 }
