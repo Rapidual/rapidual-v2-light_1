@@ -4,7 +4,6 @@
 # until each one below the newest file is here, so the numbers always go on in order.
 # When a holder ends up not needing its number, move the line to
 # retired-migration-versions.txt.
-0078  # PR 170, ops alerts
 0080  # PR 150, ship-ready hardening
 0081  # real-data audit
 0082  # Drive mode
