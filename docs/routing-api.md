@@ -4,9 +4,13 @@ Contract id: `routing.v1`.
 
 This is the promise for Drive mode, on-demand offer cards, the Admin route board and replay, and customer ETAs. App screens are not changed by the routing PR. A client may depend on every field named here. Adding a field is allowed. Removing or renaming a field, or changing a unit, is `routing.v2`.
 
+### Additions
+
+- `reoptimize-driver-route` (Drive mode live reorder). Existing `routing.v1` fields stay.
+
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
-All three functions are `POST`. The caller sends a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. Any other method returns `405`.
+Every routing function is `POST`. The caller sends a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. Any other method returns `405`.
 
 Secret names only: `MAPBOX_SERVER_TOKEN`. When it is unset, travel times use the fallback (haversine miles × 1.3 at 18 mph) and `plan.matrixSource` is `fallback`.
 
@@ -82,6 +86,47 @@ Response `200`:
 `customer_metrics` is `coming_soon` while WashHQ is the Irvine placeholder, and `ready` only after `depots.washhq.is_placeholder` is false. Customer-facing miles and CO2 stay "coming soon" in the first case. The formula is in `docs/metrics.md`.
 
 Drive mode may show `sequence[].etaMin` for the signed-in driver's own day only after a later read path exists. v1 stores those ETAs for admins (`route_plan_stops`, admin select). It does not add a customer or driver read policy.
+
+## `reoptimize-driver-route`
+
+Drive mode calls this when a stop is added, skipped, late, or completed. The current stop stays the first open stop. A remaining ETA moves only when the remaining order changes or the new arrival differs by 2 minutes or more (`stable_etas` counts ETAs held to the cached plan).
+
+When the network is down, the same function runs on the device from `cached_plan` with `offline: true`. That path uses the fallback matrix and does not call Mapbox. The edge function accepts the same body so an admin replay can reproduce the offline result.
+
+Request:
+
+```json
+{
+  "driver_id": "uuid",
+  "service_date": "2026-12-28",
+  "trigger": "completed",
+  "now_min": 545,
+  "current_stop_id": "uuid",
+  "origin": { "lat": 33.68, "lng": -117.83 },
+  "cached_plan": {},
+  "offline": false,
+  "persist": true
+}
+```
+
+`trigger` is `added`, `skipped`, `late`, or `completed`. `now_min` is minutes from midnight, America/Los_Angeles. `skipped` means the stop status is `exception`. `cached_plan` is the last `plan` the caller stored. If `stops` is omitted, the function loads that driver's stops for the date.
+
+Response `200` adds, beside the optimize fields:
+
+```json
+{
+  "trigger": "completed",
+  "kept_current": true,
+  "reordered": false,
+  "offline": false,
+  "stable_etas": 0,
+  "remaining_ids": []
+}
+```
+
+`durationSeconds` on this plan is the remaining work from `now_min`, not the whole morning. `distanceMeters` still includes the completed prefix legs when `cached_plan` is sent. A closed date (`2026-12-25`, `2027-01-01`) returns `feasible: false` and violation `closed date`.
+
+Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder. This function does not create offers.
 
 ## `rank-route-insertion`
 
