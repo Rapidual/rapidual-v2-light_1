@@ -52,7 +52,7 @@ jest.mock("@/staff/store/manifest", () => ({
   useOps: (select: (state: typeof mockOps) => unknown) => select(mockOps),
 }));
 
-jest.mock("@/staff/lib/ocDate", () => ({ ocToday: () => "2099-01-01" }));
+jest.mock("@/staff/lib/ocDate", () => ({ ...jest.requireActual("@/staff/lib/ocDate"), ocToday: () => "2099-01-01" }));
 
 jest.mock("@/staff/lib/location", () => ({
   useDriverPosition: () => null,
