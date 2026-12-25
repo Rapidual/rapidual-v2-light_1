@@ -8,8 +8,6 @@
 0081  # real-data audit
 0082  # Drive mode
 0083  # Admin
-0084  # PR 166, refunds sent from Stripe's dashboard
-0085  # PR 158, the cart retry fix
 0086  # Marketplace
 0087  # customer delight
 0088  # laundry and WashHQ

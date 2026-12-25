@@ -738,7 +738,7 @@ def self_check() -> None:
     print("G19 ok")
 
     retired_now = load_retired()
-    required_retired = {19, 21, 22, 23, 29, 33, 79}
+    required_retired = {19, 21, 22, 23, 29, 33, 79, 84, 85}
     if retired_now != required_retired:
         raise SystemExit(f"retired list is {sorted(retired_now)} not {sorted(required_retired)}")
     for number in (21, 22, 29, 33):
