@@ -39,7 +39,8 @@ export function RetailMark({ partner, small }: { partner: RetailPartner; small?:
 }
 
 const HOME_PARTNERS: RetailPartner[] = HOME_LINK_ORDER.map((id) => RETAIL_PARTNERS.find((p) => p.id === id)).filter(
-  (p): p is RetailPartner => !!p,
+  // A store we can't open isn't shown. We don't promise one.
+  (p): p is RetailPartner => !!p?.available,
 );
 
 /** One retailer tile: the store's name on white with a brand-tinted border. */
@@ -48,7 +49,6 @@ export function RetailLogoTile({
   onPress,
   style,
 }: { partner: RetailPartner; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
-  const soon = !partner.available;
   const large = useLargeText();
   // Four to a row leaves a large name a few letters. One to a row fits all of it.
   if (large) {
@@ -57,13 +57,12 @@ export function RetailLogoTile({
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole="button"
-        accessibilityLabel={soon ? `${partner.name}, coming soon` : partner.name}
-        accessibilityHint={soon ? "Opens the marketplace" : retailerSiteHint(partner.id)}
+        accessibilityLabel={partner.name}
+        accessibilityHint={retailerSiteHint(partner.id)}
         className="w-full py-3 border-t border-line active:opacity-80"
         style={{ minHeight: 56, justifyContent: "center" }}
       >
         <Text variant="headline">{partner.name}</Text>
-        {soon ? <Text variant="footnote">Coming soon</Text> : null}
       </Pressable>
     );
   }
@@ -72,19 +71,19 @@ export function RetailLogoTile({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="button"
-      accessibilityLabel={soon ? `${partner.name}, coming soon` : partner.name}
-      accessibilityHint={soon ? "Opens the marketplace" : retailerSiteHint(partner.id)}
+      accessibilityLabel={partner.name}
+      accessibilityHint={retailerSiteHint(partner.id)}
       className="w-[23%] items-center mb-3 active:opacity-80"
       style={style}
     >
       <View
         className="w-full aspect-square rounded-2xl bg-white items-center justify-center p-1"
-        style={{ borderWidth: 1, borderColor: `${partner.accent}55`, opacity: soon ? 0.55 : 1 }}
+        style={{ borderWidth: 1, borderColor: `${partner.accent}55` }}
       >
         <RetailMark partner={partner} />
       </View>
       <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit style={{ marginTop: space[1], textAlign: "center" }}>
-        {soon ? "Soon" : retailTileLabel(partner)}
+        {retailTileLabel(partner)}
       </Text>
     </Pressable>
   );
@@ -99,11 +98,9 @@ export function RetailLogoTile({
 export function RetailLinkCard({
   onSeeAll,
   onOpenStore,
-  onOpenMarketplace,
 }: {
   onSeeAll: () => void;
   onOpenStore: (id: string) => void;
-  onOpenMarketplace: () => void;
 }) {
   const colors = useColors();
   return (
@@ -123,7 +120,7 @@ export function RetailLinkCard({
           <RetailLogoTile
             key={p.id}
             partner={p}
-            onPress={() => (p.available ? onOpenStore(p.id) : onOpenMarketplace())}
+            onPress={() => onOpenStore(p.id)}
             style={{ marginRight: i % 4 === 3 ? 0 : "2.66%" }}
           />
         ))}

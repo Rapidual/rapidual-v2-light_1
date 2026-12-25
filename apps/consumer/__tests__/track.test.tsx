@@ -36,18 +36,14 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const order = (over: Record<string, unknown> = {}) => trackedOrderFromRow(row(over), []) as TrackedOrder;
-const fix = (over: Partial<DriverLocationPayload> = {}): DriverLocationPayload => ({ lat: 33.61, lng: -117.81, gps: true, nextOrderId: ID, etaMinutes: 9, ...over });
+const fix = (over: Partial<DriverLocationPayload> = {}): DriverLocationPayload => ({ lat: 33.61, lng: -117.81, gps: true, nextOrderId: ID, ...over });
 
 describe("the big line", () => {
-  it("shows minutes only when the driver is headed to this order", () => {
+  it("says who the driver is headed to, and never minutes from a straight line", () => {
     const going = order({ stage: "driver_enroute_pickup" });
-    expect(trackHeadline(going, fix(), NOW)).toEqual({ label: "Arriving in about", value: "9 min", detail: "Around 10:09 AM", live: true });
-    expect(trackHeadline(going, fix({ nextOrderId: "someone-else", etaMinutes: 4 }), NOW)).toEqual({
-      label: "Driver on the way", value: "11 AM–2 PM", detail: "Your driver has another stop first.", live: true,
-    });
-    expect(trackHeadline(going, fix({ etaMinutes: null }), NOW)).toMatchObject({ value: "11 AM–2 PM", detail: "Your driver is headed to you now." });
-    expect(trackHeadline(going, null, NOW)).toMatchObject({ value: "11 AM–2 PM", live: false });
-    expect(trackHeadline(going, fix({ etaMinutes: 1 }), NOW)).toMatchObject({ label: "Your driver is", value: "Arriving now", detail: null });
+    expect(trackHeadline(going, fix(), NOW)).toEqual({ label: "Driver on the way", value: "11 AM–2 PM", detail: "Your driver is headed to you now.", live: true });
+    expect(trackHeadline(going, fix({ nextOrderId: "someone-else" }), NOW)).toMatchObject({ value: "11 AM–2 PM", detail: "Your driver has another stop first." });
+    expect(trackHeadline(going, null, NOW)).toMatchObject({ value: "11 AM–2 PM", detail: null, live: false });
   });
 
   it("shows the booked window before pickup, and says so when it has passed", () => {
@@ -99,12 +95,13 @@ describe("Track screen", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("puts the driver on the map only with a live fix", async () => {
+  it("keeps the map in place, and puts the driver on it only with a live fix", async () => {
+    expect((await show({ status: "ready", order: order({ stage: "washing" }) })).queryByTestId("track-map")).toBeNull();
     const going = order({ stage: "driver_enroute_pickup" });
-    expect((await show({ status: "ready", order: going })).queryByTestId("track-map")).toBeNull();
+    expect((await show({ status: "ready", order: going })).getByLabelText("Map. You'll see Maya here when you're next.")).toBeOnTheScreen();
     const view = await show({ status: "ready", order: going, live: fix() });
-    expect(view.getByTestId("track-map")).toBeOnTheScreen();
-    expect(view.getByText("9 min")).toBeOnTheScreen();
+    expect(view.getByLabelText("Map. Maya is on the map now.")).toBeOnTheScreen();
+    expect(view.queryByText(/\d+ min/)).toBeNull();
     expect(view.getByText("Maya")).toBeOnTheScreen();
     expect(view.queryByText("Route car")).toBeNull();
   });

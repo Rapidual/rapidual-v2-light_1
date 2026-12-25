@@ -1,5 +1,5 @@
 import { render, fireEvent, waitFor } from "@testing-library/react-native";
-import { progressSteps, remainingText, stepTimesFromBags, type LiveOrder } from "@/lib/liveOrder";
+import { progressSteps, stepTimesFromBags, type LiveOrder } from "@/lib/liveOrder";
 import type { ActivityItem } from "@/data/activityTypes";
 
 const mockPush = jest.fn();
@@ -42,11 +42,6 @@ describe("Live order helpers", () => {
     expect(steps.find((s) => s.stage === "delivered")).toMatchObject({ state: "todo", at: null });
   });
 
-  it("shows time left only while a driver with an ETA is on the way", () => {
-    expect(remainingText("driver_enroute_delivery", { name: "A", etaMinutes: 15 })).toBe("15 min away");
-    expect(remainingText("washing", { name: "A", etaMinutes: 15 })).toBeNull();
-    expect(remainingText("driver_enroute_pickup", null)).toBeNull();
-  });
 });
 
 describe("Live order card on Activity", () => {
@@ -64,17 +59,16 @@ describe("Live order card on Activity", () => {
     expect(view.queryByText(/Driver:/)).toBeNull();
   });
 
-  it("fills in driver, address and ETA from the order", async () => {
+  it("fills in the driver and address from the order", async () => {
     const live: LiveOrder = {
       id: ID, stage: "driver_enroute_delivery", bags: 2, scheduledFor: null,
-      address: "12 Elm St, Irvine", driver: { name: "Marisol R.", vehicle: "Van 7C", etaMinutes: 12 },
+      address: "12 Elm St, Irvine", driver: { name: "Marisol R.", vehicle: "Van 7C" },
       stepTimes: {},
     };
     mockFetchLiveOrder.mockResolvedValue(live);
     const view = await render(<LiveOrderCard item={item} />);
     await waitFor(() => expect(view.getByText("Driver: Marisol R. · Van 7C")).toBeOnTheScreen());
     expect(view.getByText("12 Elm St, Irvine")).toBeOnTheScreen();
-    expect(view.getByText("12 min away")).toBeOnTheScreen();
   });
 
   it("Track, Report and Bag tags open their screens", async () => {

@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
-import { Button, Screen, Text } from "@rapidual/ui";
+import { Button, EmptyState, Screen, Text } from "@rapidual/ui";
 import type { Address } from "@rapidual/shared";
 import { useColors } from "@/theme/tokens";
+import { LoadState } from "@/components/LoadState";
 import { fetchAddresses } from "@/lib/addresses";
 import { addressInArea } from "@/components/booking/model";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -49,12 +50,8 @@ export default function Addresses() {
         <Text variant="title">Pickup address</Text>
       </View>
       {failed ? (
-        <View accessibilityRole="alert">
-          <Text variant="headline" className="text-danger">Couldn't load your addresses</Text>
-          <Text variant="footnote" className="mt-1">Check your connection and try again.</Text>
-          <Button title="Try again" className="mt-4" testID="addresses-retry" accessibilityLabel="Try again" onPress={() => void load()} />
-        </View>
-      ) : null}
+        <LoadState status="error" what="your addresses" testID="addresses" onRetry={() => void load()} />
+      ) : rows === null ? <LoadState status="loading" what="your addresses" testID="addresses" onRetry={() => void load()} /> : null}
       {(rows ?? []).map((item) => (
         <View key={item.id} className="mb-3 p-4 rounded-2xl border border-line bg-surface">
           <Text variant="headline">{item.label} · {item.line1}</Text>
@@ -63,14 +60,15 @@ export default function Addresses() {
         </View>
       ))}
       {rows && rows.length === 0 ? (
-        <Text variant="body" className="mb-4">No saved addresses yet.</Text>
+        <EmptyState
+          testID="addresses-empty"
+          title="No address yet"
+          body="Add one, and booking takes a tap."
+          action={{ label: "Add an address", onPress: () => router.push("/address/search"), testID: "address-add" }}
+        />
+      ) : rows ? (
+        <Button title="Add another address" variant="secondary" testID="address-add" onPress={() => router.push("/address/search")} />
       ) : null}
-      <Button
-        title="Add a new address"
-        testID="address-add"
-        accessibilityLabel="Add a new address"
-        onPress={() => router.push("/address/search")}
-      />
     </Screen>
   );
 }

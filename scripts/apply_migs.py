@@ -180,13 +180,13 @@ def _pr(base: str | None, base_ref: str | None) -> None:
 
 def main() -> None:
     try:
-        mode, base, base_ref, _check_only, _to_version, _fail_on_warning = command_options(sys.argv[1:])
+        mode, base, base_ref, _check_only, to_version, _fail_on_warning = command_options(sys.argv[1:])
         os.chdir(ROOT)
         if mode == "pr":
             _pr(base, base_ref)
             return
         if mode == "verify":
-            _verify()
+            _verify(to_version)
             return
         _apply()
     except CatalogError as exc:
@@ -458,8 +458,8 @@ def _audit_ledger(files: list[tuple[int, str, Path]], applied: set[str], columns
         _psql(_ledger_sql(version, path, path.read_bytes(), columns))
 
 
-def _verify() -> None:
-    """Read hosted checksums and compare them to the repo files. No writes."""
+def _verify(to_version: int | None = None) -> None:
+    """Read hosted checksums and compare them to the repo files, up to --to. No writes."""
     if not _checksum_ready():
         raise CatalogError("refuse: private.migration_checksums is not installed")
     text = _psql(
@@ -474,7 +474,7 @@ def _verify() -> None:
         stored[version] = digest
     problems: list[str] = []
     for num, version, path in list_migrations(ROOT):
-        if num < LEDGER_FROM:
+        if num < LEDGER_FROM or (to_version is not None and num > to_version):
             continue
         digest = file_sha256(path.read_bytes())
         have = stored.get(version)

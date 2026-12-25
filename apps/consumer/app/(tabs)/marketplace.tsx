@@ -93,6 +93,8 @@ export default function Marketplace() {
             <ListGroup>{found.data.map((p) => <ProductRow key={p.id} id={p.id} name={p.name} note={p.storeName} priceCents={p.priceCents} imageUrl={p.imageUrl} soldOut={!p.inStock} onPress={() => router.push(`/shop/product/${p.id}`)} />)}</ListGroup>
           </View>
         ) : null}
+        {/* The same height as what replaces it, so the big stores don't drop when it arrives. */}
+        {!typed && stores.status === "loading" ? <View className="mt-5" style={{ minHeight: 228 }}><LoadState status="loading" what="local stores" onRetry={reload} testID="shop-local" /></View> : null}
         {!typed && stores.status === "error" ? <View className="mt-5"><LoadState status="error" what="local stores" onRetry={reload} testID="shop-local" /></View> : null}
         {typed || stores.status !== "ready" || local.length > 0 ? null : (
           <Card className="mt-5" testID="shop-local">

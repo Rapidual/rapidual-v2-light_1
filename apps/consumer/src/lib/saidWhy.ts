@@ -19,7 +19,9 @@ const MACHINE = /relation|violates|constraint|column|permission denied|jwt|synta
 /** Our own sentence from the server when there is one. Otherwise the fallback. */
 export function saidWhy(error: unknown, fallback = "That didn't save. Try again."): string {
   if (noAnswer(error)) return OFFLINE;
-  const { message } = read(error);
+  const { message, code } = read(error);
+  // Our sentences are raised in the database, so they come with a code. A crash or an outage page doesn't.
+  if (typeof code !== "string" || code === "") return fallback;
   if (typeof message !== "string" || message.trim() === "" || MACHINE.test(message)) return fallback;
   const words = message.trim();
   return /[.!?]$/.test(words) ? words : `${words}.`;

@@ -102,6 +102,7 @@ describe("address gate", () => {
           check={async () => ({ ok: true, inServiceArea: true, zip: "92618", city: "Irvine", reason: "in_area" })}
           onSave={() => {
             saved.push(pin);
+            return null;
           }}
         />
       );

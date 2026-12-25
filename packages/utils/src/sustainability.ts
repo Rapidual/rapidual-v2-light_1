@@ -6,6 +6,8 @@
  * CITED inputs have a public source. ASSUMPTIONS are ours and should be
  * replaced with measured WashHQ data before public marketing claims.
  * SOURCES.md mirrors this file for humans.
+ *
+ * There's no CO2 here on purpose. That comes only from measured route miles (src/lib/impact.ts in the app).
  */
 
 export interface SustainabilityInput {
@@ -42,10 +44,6 @@ export const SUSTAINABILITY_INPUTS = {
     value: 1.5, unit: "kWh per home-load equivalent at WashHQ", kind: "assumption",
     source: "Business Plan sec. 10 range for commercial processing is 1.0 to 1.5 kWh per load; upper end used. Replace with metered data.",
   },
-  gridLbCo2PerKwh: {
-    value: 0.81, unit: "lb CO2 per kWh", kind: "cited",
-    source: "US EIA FAQ: US average 0.81 lb CO2 per kWh (2023). eia.gov/tools/faqs/faq.php?id=74",
-  },
   activeMinPerHomeLoad: {
     value: 25, unit: "active minutes per home load", kind: "assumption",
     source: "Business Plan sec. 07: loading, moving to the dryer, unloading and folding. No public per-load study found.",
@@ -57,10 +55,6 @@ export const SUSTAINABILITY_INPUTS = {
   waterUsdPerGal: {
     value: 0.015, unit: "USD per gal", kind: "assumption",
     source: "Approximate combined US water and sewer retail rate; varies widely by utility.",
-  },
-  co2UsdPerLb: {
-    value: 0.05, unit: "USD per lb CO2", kind: "assumption",
-    source: "Nominal internal carbon value, about 110 USD per ton. Not money the customer keeps.",
   },
   timeUsdPerMin: {
     value: 0.176, unit: "USD per minute", kind: "assumption",
@@ -83,14 +77,12 @@ const netKwh = round2(Math.max(0, homeKwhPerBag - facilityKwhPerBag));
 export const SAVINGS_PER_BAG_DERIVED = {
   gallons: Math.round(Math.max(0, homeWaterPerBag - facilityWaterPerBag)), // about 13
   kwh: netKwh, // about 4.93
-  co2: round2(netKwh * I.gridLbCo2PerKwh.value), // about 3.99
   minutes: Math.round(HOME_LOADS_PER_BAG * I.activeMinPerHomeLoad.value), // about 54
 };
 
 export const VALUE_RATES_DERIVED = {
   water: I.waterUsdPerGal.value,
   energy: I.electricityUsdPerKwh.value,
-  co2: I.co2UsdPerLb.value,
   time: I.timeUsdPerMin.value,
 };
 
@@ -109,13 +101,13 @@ export const SAVINGS_EXPLAINERS = {
     "We assume WashHQ uses " + I.facilityKwhPerHomeLoad.value + " kWh for the same laundry until we have metered data. " +
     "Net: about " + SAVINGS_PER_BAG_DERIVED.kwh.toFixed(1) + " kWh per bag.",
   co2:
-    "Saved electricity times the US grid average of " + I.gridLbCo2PerKwh.value +
-    " lb CO2 per kWh (EIA, 2023). California's grid is cleaner, so local savings are lower.",
+    "We count only the miles your real routes save by carrying laundry and store orders in one trip, not an estimate. " +
+    "Measuring starts once our WashHQ address is final.",
   time:
     "About " + I.activeMinPerHomeLoad.value + " hands-on minutes per home load (loading, switching, folding), times " +
     loads + " loads per bag. This is our estimate.",
   value:
     "Dollar value: electricity at " + usd(I.electricityUsdPerKwh.value) + "/kWh (EIA 2025), water at " +
-    usd(I.waterUsdPerGal.value) + "/gal, CO2 at " + usd(I.co2UsdPerLb.value) + "/lb and time at " +
-    usd(I.timeUsdPerMin.value) + "/min. Only the water and electricity are money you keep; CO2 and time are values we assign.",
+    usd(I.waterUsdPerGal.value) + "/gal and time at " +
+    usd(I.timeUsdPerMin.value) + "/min. Only the water and electricity are money you keep. Time is a value we assign.",
 } as const;

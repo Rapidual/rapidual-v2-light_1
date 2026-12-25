@@ -1,3 +1,4 @@
+import { PushAsk } from "@/components/PushAsk";
 import { useEffect, useMemo, useState } from "react";
 import { View, ScrollView, Pressable, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -238,7 +239,8 @@ export default function Manifest() {
         ) : online ? (
           <View testID="no-stops">
             <Text variant="title2">No stops yet</Text>
-            <Text variant="body" className="mt-1 text-ink-2">Stay online. New stops show up here, and we'll send you a notification.</Text>
+            <Text variant="body" className="mt-1 text-ink-2">Stay online. New stops show up here.</Text>
+            <PushAsk title="Get a notification for each new stop." style={{ marginTop: 12 }} />
             <Button title="Check again" variant="secondary" className="mt-4" testID="check-again" loading={refreshing} onPress={() => void onRefresh()} />
           </View>
         ) : (
@@ -247,7 +249,10 @@ export default function Manifest() {
             {shift.status === "unknown" && shift.error ? (
               <Button title="Try again" testID="shift-retry" onPress={() => void shift.load(userId, routeIds)} />
             ) : (
+              <>
+              <Text variant="footnote" className="mb-3 text-center" testID="go-live-why">Going online shares your location with customers on your route, also while you're in Maps. It stops when you go offline.</Text>
               <Button title="Go online" testID="go-live" loading={shift.busy} disabled={shift.status === "unknown"} onPress={() => void shift.goOnline(routeIds)} />
+              </>
             )}
           </>
         )}

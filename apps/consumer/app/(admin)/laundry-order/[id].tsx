@@ -13,6 +13,7 @@ import { KINDS, kindOf } from "@/staff/route/kinds";
 import { fetchOrder, newRefundId, orderNumber, refundOrder, type OrderDetail, type OrderRefund, type RefundReason } from "@/admin/data";
 import { cents, issueOf, money, most, payment, REASONS, reasonOf, REFUND_STATUS, stageOf } from "@/admin/orderWords";
 import { BackTitle, Call } from "@/admin/parts";
+import { outcome } from "@/lib/haptics";
 
 const STOP: Record<string, string> = { pending: "Not started", enroute: "Driver on the way", completed: "Done", exception: "Problem" };
 
@@ -146,7 +147,7 @@ function Refund({ order: o, onCancel, onDone }: { order: OrderDetail; onCancel: 
   const send = async () => {
     if (!ready || value === null || !reason) return;
     setBusy(true);
-    const problem = await refundOrder({ orderId: o.id, cents: value, reason, note: note.trim(), requestId: request.current });
+    const problem = outcome(await refundOrder({ orderId: o.id, cents: value, reason, note: note.trim(), requestId: request.current }));
     setBusy(false);
     // Stays open on a problem. The same button sends the same refund again.
     setError(problem);

@@ -7,7 +7,7 @@ import { TrackMap } from "@/components/map/TrackMap";
 import type { Job, JobDriver, OnDemandTerms } from "@/data/onDemand";
 import { fetchPickupEta } from "@/data/pickupQuote";
 import { useDelight } from "@/lib/delight";
-import { liveCopy, milesAway, onDemandPrice, usd } from "./copy";
+import { liveCopy, onDemandPrice, usd } from "./copy";
 
 /** The top of Home where a driver can come right now: one big button. Scheduling is the quieter bar at the bottom. */
 export function NowHero({ addressId, bags, terms, style }: { addressId: string; bags: number; terms: OnDemandTerms; style?: StyleProp<ViewStyle> }) {
@@ -39,11 +39,11 @@ export function ActiveHero({ job, driver, door, style }: { job: Job; driver: Job
   const { colors } = useTheme();
   const { title, body } = liveCopy(job, driver);
   const at = driver?.at && door ? { driver: driver.at, door } : null;
-  const detail = job.state !== "arrived" && at ? milesAway(at.driver, at.door) : body;
+  const detail = body;
   return (
     <Pressable testID="home-active-pickup" accessibilityRole="button" accessibilityLabel={`${title}. ${detail}`} onPress={() => router.push("/pickup-now")} className="active:opacity-90" style={style}>
       <Card elevated>
-        {at ? <View className="mb-3" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><TrackMap path={[]} driver={at.driver} destination={at.door} height={150} /></View> : null}
+        {at ? <View className="mb-3" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><TrackMap driver={at.driver} destination={at.door} height={150} /></View> : null}
         <View className="flex-row items-center">
           <View className="flex-1 mr-3">
             <Text variant="heading">{title}</Text>

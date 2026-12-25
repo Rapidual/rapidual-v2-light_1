@@ -14,6 +14,7 @@ import {
   type ChecksMode, type Decision, type DriverApplication, type Renewal,
 } from "@/lib/driverApplication";
 import { approvalBlock, checkCopy } from "@/lib/driverCheck";
+import { outcome } from "@/lib/haptics";
 
 const STATUS: Record<DriverApplication["status"], string> = { draft: "Draft", submitted: "Waiting", needs_changes: "Sent back", approved: "Approved", declined: "Declined" };
 
@@ -104,7 +105,7 @@ function Application({ application: a, mode, onDone }: { application: DriverAppl
     if (!asking) return;
     setBusy(true);
     setError(null);
-    const problem = await reviewApplication(a.userId, asking, note.trim());
+    const problem = outcome(await reviewApplication(a.userId, asking, note.trim()));
     setBusy(false);
     if (problem) {
       setError(problem);

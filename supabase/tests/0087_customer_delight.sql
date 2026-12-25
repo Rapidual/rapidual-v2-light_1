@@ -65,7 +65,7 @@ declare v uuid;
 begin
   delete from public.route_plan_stops; delete from public.route_plans;
   insert into public.route_plans (driver_id, service_date, depot_lat, depot_lng, matrix_source, distance_m, duration_s, drive_s, service_s, wait_s, late_stops, on_time_stops, feasible)
-    values (public.t_user(5), public.pt(), 33.68, -117.83, 'fallback', 1000, 600, 300, 300, 0, 0, 1, true) returning id into v;
+    values (public.t_user(5), public.pt(), 33.68, -117.83, 'mapbox', 1000, 600, 300, 300, 0, 0, 1, true) returning id into v;
   execute 'insert into public.route_plan_stops (plan_id, stop_id, seq, kind, eta_min, leg_meters, leg_seconds, load_bags, load_parcels) select $1, id, 1, kind::text, $2, 1000, 300, 1, 0 from public.stops where order_id = $3 and kind = ''laundry_pickup''' using v, p_eta, public.o(1);
 end $$;
 select public.plan(1439);

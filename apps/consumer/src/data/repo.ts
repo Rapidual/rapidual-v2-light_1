@@ -116,7 +116,7 @@ export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
     .maybeSingle();
   if (error || !data) return null;
   const addr = (Array.isArray(data.addresses) ? data.addresses[0] : data.addresses) as { line1?: string; city?: string } | null;
-  const d = data.driver as { name?: unknown; vehicle?: unknown; etaMinutes?: unknown } | null;
+  const d = data.driver as { name?: unknown; vehicle?: unknown } | null;
   return {
     id: data.id as string,
     stage: data.stage as OrderStage,
@@ -124,7 +124,7 @@ export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
     scheduledFor: (data.scheduled_for as string | null) ?? null,
     address: addr?.line1 ? [addr.line1, addr.city].filter(Boolean).join(", ") : null,
     driver: d && typeof d.name === "string"
-      ? { name: d.name, vehicle: typeof d.vehicle === "string" ? d.vehicle : undefined, etaMinutes: typeof d.etaMinutes === "number" ? d.etaMinutes : undefined }
+      ? { name: d.name, vehicle: typeof d.vehicle === "string" ? d.vehicle : undefined }
       : null,
     stepTimes: stepTimesFromBags(data.created_at as string, (data.bags ?? []) as { bag_events?: BagEventRow[] | null }[]),
   };

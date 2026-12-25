@@ -19,9 +19,9 @@ export default function LinkAccounts() {
       </View>
       <Text variant="label" className="mt-2 leading-6">Each store opens on its own site, with its own delivery.</Text>
 
-      <View className="flex-row flex-wrap justify-between mt-5">
-        {RETAIL_PARTNERS.map((p) => (
-          <RetailLogoTile key={p.id} partner={p} onPress={p.available ? () => void openRetailerSite(p.id) : undefined} />
+      <View className="flex-row flex-wrap mt-5">
+        {RETAIL_PARTNERS.filter((p) => p.available).map((p, i) => (
+          <RetailLogoTile key={p.id} partner={p} onPress={() => void openRetailerSite(p.id)} style={{ marginRight: i % 4 === 3 ? 0 : "2.66%" }} />
         ))}
       </View>
     </Screen>

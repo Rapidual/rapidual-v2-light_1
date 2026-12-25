@@ -53,3 +53,11 @@ it("asks for nothing it doesn't use, and says why in Rapidual's own words", () =
   expect(JSON.stringify(app)).not.toMatch(/Allow \$\(PRODUCT_NAME\)/);
   expect(app.ios?.supportsTablet).toBe(false);
 });
+
+it("matches the App Privacy answers in the submission guide", () => {
+  const guide = readFileSync(join(__dirname, "../../../docs/app-store-submission.md"), "utf8");
+  const table = guide.slice(guide.indexOf("## 4. App Privacy"), guide.indexOf("If the build has crash reporting on"));
+  const words = [...table.matchAll(/^\| ([A-Z][A-Za-z ]+) \| /gm)].map((m) => m[1]!.replace(/ /g, "").toLowerCase()).filter((w) => w !== "apple'sname");
+  const types = (privacyManifest.NSPrivacyCollectedDataTypes ?? []).map((t) => t.NSPrivacyCollectedDataType.replace("NSPrivacyCollectedDataType", "").toLowerCase()).filter((t) => t !== "crashdata");
+  expect(words.sort()).toEqual(types.sort());
+});

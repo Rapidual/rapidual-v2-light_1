@@ -8,6 +8,7 @@ import { Badge, Button, Card, EmptyState, Text, useLargeText, useScrollEnd, useT
 import { fetchPartners, needsReview } from "@/partner/admin";
 import { PartnerReviews } from "@/partner/PartnerReviews";
 import { fetchStoreRequests, setStoreRequest, type LeadStatus, type StoreRequest } from "@/lib/storeRequests";
+import { outcome } from "@/lib/haptics";
 
 const STATUS: Record<LeadStatus, string> = { new: "New", contacted: "Contacted", signed: "Signed up", passed: "Not a fit" };
 const NEXT: Record<LeadStatus, readonly { to: LeadStatus; label: string }[]> = {
@@ -50,7 +51,7 @@ export default function Stores() {
   const move = async (r: StoreRequest, to: LeadStatus) => {
     setBusy(r.key);
     setError(null);
-    const problem = await setStoreRequest(r.key, to);
+    const problem = outcome(await setStoreRequest(r.key, to));
     if (problem) setError({ key: r.key, message: problem });
     else await load();
     setBusy(null);

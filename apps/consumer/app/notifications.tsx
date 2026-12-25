@@ -94,19 +94,16 @@ export default function Notifications() {
           className="-my-3"
           on={registered}
           label="Push notifications"
-          detail="Pickup, delivery, and order updates"
+          detail={status.kind === "loading" ? "Checking this phone" : "Pickup, delivery, and order updates"}
           busy={busy}
           disabled={status.kind !== "permission"}
           onPress={() => void toggle()}
         />
       </Card>
 
-      {status.kind === "loading" ? (
-        <Text variant="caption" className="mt-3" testID="notifications-push-status">Checking notification permission…</Text>
-      ) : null}
       {status.kind === "unavailable" ? (
         <Text variant="caption" className="mt-3" testID="notifications-push-unavailable">
-          Push alerts are available on the installed iPhone and Android app.
+          Push notifications work in the iPhone app.
         </Text>
       ) : null}
       {denied ? (

@@ -12,6 +12,7 @@ import { dispatchDays, stopTitle } from "@/staff/lib/dispatchBoard";
 import { ocToday } from "@/staff/lib/ocDate";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
+import { outcome } from "@/lib/haptics";
 
 const STATUS_LABEL: Record<RouteStopStatus, string> = {
   pending: "Not started", enroute: "On the way", completed: "Done", exception: "Problem",
@@ -40,7 +41,7 @@ export default function Dispatch() {
     await hydrate();
     setRefreshing(false);
   };
-  const assign = async (stop: StopRow, driverId: string) => setMessage(await assignStop(stop.id, driverId, stop.serviceDate));
+  const assign = async (stop: StopRow, driverId: string) => setMessage(outcome(await assignStop(stop.id, driverId, stop.serviceDate)));
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="dispatch-screen">

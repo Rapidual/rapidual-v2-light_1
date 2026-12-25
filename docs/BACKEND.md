@@ -79,11 +79,14 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0081 | `on_demand_rules()`: the waits and limits a customer reads come from the settings that enforce them. Two notifications stop promising times we don't control. |
 | 0082 | Drive mode: a driver reads their own planned order and arrival times, and can be offered several stops as one card. `drive_routing` has both switches, off. |
 | 0083 | The admin console: today on a map, each day's numbers, laundry orders with refunds for any reason, and pausing a driver. `admin_console`, off. |
+| 0084 | Retired 2026-12-25. #166 moved Stripe refunds to 0090. |
+| 0085 | Retired 2026-12-25. #158 closed; the cart retry fix landed as 0080. |
 | 0086 | Local stores: favorites, swaps the customer opts into, and where the driver is once their door is next. `shop_plus`, off. |
 | 0087 | Arrival times on laundry orders, a message at each step, and credit for bringing a friend. `delight` and `referrals`, off. |
 | 0088 | When laundry isn't right: a free rewash, a full refund, or up to $100 for damage, plus what WashHQ needs for them. `laundry_care`, off. |
 | 0089 | Status pushes skip an order whose customer deleted their account, instead of recording an error in Ops. |
 | 0090 | Stripe refunds on laundry, cart, and store orders. Cumulative cents and refund status come from the charge. |
+| 0091 | Customers see an arrival time only when it came from Mapbox drive times, never from the engine's straight-line fallback. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 

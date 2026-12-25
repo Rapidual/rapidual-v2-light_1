@@ -33,18 +33,18 @@ Need a hand? Call us 8 AM to 8 PM, every day.`;
 
 const notes = `Rapidual picks up, washes, and returns laundry in Newport Beach, Costa Mesa, Irvine, and Huntington Beach, California. The customer account has an address in the service area, so you can book from anywhere.
 
-The driver account shows background location. Its sign-in is in the attachment. Open Account, switch to Drive, and tap Go online. Rapidual shares the driver's position with customers on their route while the driver is online. Tap Go offline to stop. Customers are never asked for background location.
+The driver account shows background location. Its sign-in is in the attachment. Open Account, switch to Drive, and tap Go online. Location is asked for there, "While Using" only. The driver's position is shared with customers on their route, also while the driver is in a maps app, until they tap Go offline. Customers are never asked for their location.
 
 Payments use Stripe because Rapidual sells a physical service, not digital content.
 
-To delete an account, open Account, Legal, Delete account.`;
+To delete an account, open Account and tap Delete account at the bottom.`;
 
 const env = process.env;
 /** @type {import("eas-cli/build/metadata/config/schema").ConfigSchema} */
 module.exports = {
   configVersion: 0,
   apple: {
-    version: "1.1.0",
+    version: "1.2.0",
     copyright: "2026 Rapidual, Inc.",
     categories: ["LIFESTYLE", "SHOPPING"],
     // You press the button on release day, and it reaches people over seven days.
@@ -56,7 +56,7 @@ module.exports = {
         promoText: "Book a pickup in Newport Beach, Costa Mesa, Irvine, or Huntington Beach. $7 a bag, down to $5 with more bags. No subscription.",
         description,
         keywords: ["laundry", "wash", "fold", "pickup", "delivery", "laundromat", "Orange County", "Newport Beach", "Irvine", "Costa Mesa"],
-        releaseNotes: "See every bag scan as it happens. Book again in a tap. Reset your password with a code. And if you lose your connection, nothing gets booked twice.",
+        releaseNotes: "See every bag scan as it happens. Watch your driver on the map, and know when their signal drops. Book again in a tap. And if you lose your connection, nothing gets booked twice.",
         supportUrl: "https://rapidual.com/support",
         privacyPolicyUrl: "https://rapidual.com/privacy",
       },

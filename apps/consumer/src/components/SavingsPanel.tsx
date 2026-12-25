@@ -3,8 +3,12 @@ import { View, Pressable, Modal } from "react-native";
 import { tick } from "@/lib/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, Card, space, useLargeText } from "@rapidual/ui";
+import { measuredMiles } from "@/lib/impact";
+import { useImpact } from "@/store/impact";
 import { currency, savingsFor, orderValue, SAVINGS_EXPLAINERS } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
+
+const LB_PER_KG = 2.20462;
 
 type MetricKey = "water" | "energy" | "co2" | "time" | "value";
 
@@ -50,14 +54,20 @@ export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number
   const large = useLargeText();
   const s = savingsFor(bagCount);
   const { savings, realPrice } = orderValue(orderTotal, bagCount);
-  // Out-of-pocket part only: water and electricity. CO2 and time are assigned values.
+  // Out-of-pocket part only: water and electricity. Time is an assigned value.
   const cash = Math.round((s.value.water + s.value.energy) * 100) / 100;
   const [open, setOpen] = useState<MetricKey | null>(null);
 
-  const metrics: { key: MetricKey; value: string; unit: string; icon: keyof typeof Ionicons.glyphMap; tint: string }[] = [
+  // Only from a route that was really measured. This isn't a bag count times a guess.
+  const measured = useImpact((i) => (i.snapshot ? measuredMiles(i.snapshot) : null)?.co2Kg ?? null);
+  const routeCo2 = measured === null ? null : (measured * LB_PER_KG).toFixed(1);
+
+  const metrics: { key: MetricKey; value: string; unit: string; said?: string; icon: keyof typeof Ionicons.glyphMap; tint: string }[] = [
     { key: "water", value: String(s.gallons), unit: "Gallons of water", icon: "water", tint: "#60A5FA" },
     { key: "energy", value: s.kwh.toFixed(1), unit: "kWh of electricity", icon: "flash", tint: "#F59E0B" },
-    { key: "co2", value: s.co2.toFixed(1), unit: "Pounds CO₂", icon: "leaf", tint: "#34D399" },
+    routeCo2
+      ? { key: "co2", value: routeCo2, unit: "Pounds CO₂, your routes", icon: "leaf", tint: "#34D399" }
+      : { key: "co2", value: "Soon", unit: "CO₂ from your routes", said: "CO₂ from your routes, coming soon", icon: "leaf", tint: "#34D399" },
     { key: "time", value: String(s.minutes), unit: "Minutes of your time", icon: "timer", tint: "#A78BFA" },
   ];
 
@@ -70,7 +80,7 @@ export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number
 
       <View className="flex-row flex-wrap justify-between mt-3">
         {metrics.map((m) => (
-          <Pressable key={m.key} onPress={() => { tick(); setOpen((o) => (o === m.key ? null : m.key)); }} accessibilityRole="button" accessibilityState={{ expanded: open === m.key }} className={`${large ? "w-full" : "w-[48.5%]"} mb-3`}>
+          <Pressable key={m.key} onPress={() => { tick(); setOpen((o) => (o === m.key ? null : m.key)); }} accessibilityRole="button" accessibilityLabel={m.said ?? `${m.value} ${m.unit}`} accessibilityState={{ expanded: open === m.key }} className={`${large ? "w-full" : "w-[48.5%]"} mb-3`}>
             <Card className={`items-center py-4 ${open === m.key ? "border-orange-500" : ""}`}>
               <View className="w-11 h-11 rounded-full items-center justify-center" style={{ backgroundColor: m.tint + "22" }}>
                 <Ionicons name={m.icon} size={20} color={m.tint} />
@@ -95,7 +105,7 @@ export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number
             <InfoTip
               label="How we calculate Total Cost Savings"
               lines={[
-                "your utility, environmental & time value",
+                "your utility and time value",
                 `${currency(cash)} is water and power you don't pay for`,
               ]}
             />
@@ -110,13 +120,13 @@ export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number
               color={colors.onPrimary}
               label="How we calculate Real Order Price"
               lines={[
-                "after your utility, environmental & time value",
+                "after your utility and time value",
                 ...(realPrice < 0 ? [`${currency(orderTotal)} for the bags, less ${currency(savings)} you save, is ${currency(realPrice)}`] : []),
               ]}
             />
           </View>
           {realPrice < 0 ? (
-            // "-$3.75" alone read as a mistake. The figure is the same, said the way a person would.
+            // "-$3.55" alone read as a mistake. The figure is the same, said the way a person would.
             <View className="items-center" accessible accessibilityLabel={`You come out ${currency(-realPrice)} ahead`} testID="real-price">
               <Text variant="title2" style={{ color: colors.onPrimary, marginTop: space[1] }}>+{currency(-realPrice)}</Text>
               <Text variant="footnote" style={{ color: colors.onPrimary, textAlign: "center" }}>You come out ahead</Text>

@@ -12,6 +12,7 @@ import { phoneDigits } from "@/lib/driverApplication";
 import { saveStore } from "@/partner/data";
 import { Pills, Problem } from "@/partner/parts";
 import { usePartner } from "@/partner/store";
+import { outcome } from "@/lib/haptics";
 
 const DAYS = [1, 2, 3, 4, 5, 6, 0];
 const clock = (minutes: number): string => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -72,7 +73,7 @@ export default function StoreEdit() {
     setError(null);
     if (badName || badPhone || !place || hours.length === 0) return;
     setBusy(true);
-    const problem = await saveStore(id ?? null, { name: name.trim(), category, about: about.trim(), phone: digits ?? "", ...place, hours });
+    const problem = outcome(await saveStore(id ?? null, { name: name.trim(), category, about: about.trim(), phone: digits ?? "", ...place, hours }));
     if (!problem) await load();
     setBusy(false);
     if (problem) setError(problem);

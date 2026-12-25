@@ -17,6 +17,7 @@ import {
 import { pickCustodyPhoto } from "@/lib/photos";
 import { useRoles } from "@/store/roles";
 import { useSession } from "@/store/session";
+import { outcome } from "@/lib/haptics";
 
 type Step = "you" | "vehicle" | "photos";
 const STEPS: readonly { id: Step; title: string; why: string }[] = [
@@ -220,6 +221,7 @@ function Form({ application, onSaved }: { application: DriverApplication | null;
       : step === "vehicle"
         ? await saveApplication({ vehicleType: vehicle ?? undefined, make: make.trim(), model: model.trim(), year: Number(year), color: color.trim(), plate, insuranceExpires: parseDay(insurance) ?? undefined })
         : await submitApplication();
+    outcome(problem);
     if (!problem) await onSaved();
     setBusy(null);
     setError(problem);
@@ -234,7 +236,7 @@ function Form({ application, onSaved }: { application: DriverApplication | null;
     const uri = await pickCustodyPhoto();
     if (!uri) return;
     setBusy(kind);
-    const problem = await addDocument(kind, uri);
+    const problem = outcome(await addDocument(kind, uri));
     if (!problem) await onSaved();
     setBusy(null);
     setError(problem);

@@ -12,6 +12,7 @@ import type { OnDemandTerms, ReturnMode } from "@/data/onDemand";
 import { cancelPickup, holdForPickup } from "@/lib/payments";
 import { useOnDemandRules } from "@/hooks/useOnDemand";
 import { bagWord, cancelTerms, onDemandPrice, usd } from "./copy";
+import { success, failure } from "@/lib/haptics";
 
 /** Everything the customer agrees to, on one screen, with the whole price on the button. */
 export function OrderForm({ addresses, address, onAddress, terms, initialBags, onHeld, onRefused }: {
@@ -45,6 +46,7 @@ export function OrderForm({ addresses, address, onAddress, terms, initialBags, o
     setError(null);
     const held = await holdForPickup({ requestId, addressId: address.id, bags, seenCents: price.totalCents, handoff, instructions: note.trim(), returnMode: back });
     if (held.ok) {
+      success();
       onHeld();
       return;
     }
@@ -53,6 +55,7 @@ export function OrderForm({ addresses, address, onAddress, terms, initialBags, o
     setRequestId(randomUUID());
     setBusy(false);
     setError(held.message);
+    failure();
     if (held.code && !["canceled", "app"].includes(held.code)) onRefused();
   };
 

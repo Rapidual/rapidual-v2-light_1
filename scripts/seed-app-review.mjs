@@ -58,7 +58,10 @@ async function main() {
     await call(`/rest/v1/profiles?id=eq.${id}`, "PATCH", { full_name: account.full_name, is_driver: account.driver });
     if (!account.driver) {
       const saved = await call(`/rest/v1/addresses?user_id=eq.${id}&select=id`);
-      if (saved.length === 0) await call("/rest/v1/addresses", "POST", { user_id: id, ...REVIEW_ADDRESS });
+      // Picked from the address search, like a customer's. Without that the app asks them to verify it, and nobody can book.
+      const address = { ...REVIEW_ADDRESS, geocoded_lat: REVIEW_ADDRESS.lat, geocoded_lng: REVIEW_ADDRESS.lng, verified_source: "mapbox_search", mapbox_id: "app-review" };
+      if (saved.length === 0) await call("/rest/v1/addresses", "POST", { user_id: id, ...address });
+      else await call(`/rest/v1/addresses?id=eq.${saved[0].id}`, "PATCH", address);
     }
     console.log(`Ready: ${account.email} (${account.driver ? "driver" : "customer"})`);
   }

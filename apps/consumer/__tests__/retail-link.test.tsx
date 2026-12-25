@@ -10,11 +10,10 @@ import { retailerSite } from "@/lib/retailerSites";
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({ __esModule: true, default: () => ({ width: 393, height: 852, scale: 3, fontScale: 1 }) }));
 
 describe("Stores on Home", () => {
-  it("keeps the original's companies and order, each named in text", async () => {
+  it("keeps the original's order, each named in text", async () => {
     expect([...HOME_LINK_ORDER]).toEqual(["walmart", "target", "ulta", "costco", "homedepot", "bestbuy", "kohls", "bedbathbeyond"]);
-    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} onOpenMarketplace={() => {}} />);
-    for (const id of HOME_LINK_ORDER) {
-      expect(RETAIL_PARTNERS.some((p) => p.id === id)).toBe(true);
+    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} />);
+    for (const id of HOME_LINK_ORDER.filter((x) => RETAIL_PARTNERS.find((p) => p.id === x)!.available)) {
       expect(view.getByTestId(`wordmark-${id}`, { includeHiddenElements: true })).toBeOnTheScreen();
     }
     expect(view.getByTestId("wordmark-walmart")).toHaveTextContent("Walmart");
@@ -30,7 +29,7 @@ describe("Stores on Home", () => {
   });
 
   it("says one true thing: each store opens on its own site", async () => {
-    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} onOpenMarketplace={() => {}} />);
+    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} />);
     expect(view.getByText("Shop your stores")).toBeOnTheScreen();
     expect(view.getByText("Each store opens on its own site, with its own delivery.")).toBeOnTheScreen();
     // Linking isn't open, and Rapidual doesn't deliver for these stores.
@@ -42,15 +41,13 @@ describe("Stores on Home", () => {
 
   it("each available store's tile opens that store's marketplace page", async () => {
     const onOpenStore = jest.fn();
-    const onOpenMarketplace = jest.fn();
-    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={onOpenStore} onOpenMarketplace={onOpenMarketplace} />);
+    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={onOpenStore} />);
     await fireEvent.press(view.getByLabelText("Target"));
     await fireEvent.press(view.getByLabelText("The Home Depot"));
     await fireEvent.press(view.getByLabelText("Kohl's"));
     await fireEvent.press(view.getByLabelText("Walmart"));
     await fireEvent.press(view.getByLabelText("Ulta Beauty"));
     expect(onOpenStore.mock.calls.map((c) => c[0])).toEqual(["target", "homedepot", "kohls", "walmart", "ulta"]);
-    expect(onOpenMarketplace).not.toHaveBeenCalled();
   });
 
   it("every tile it opens has a real store site", () => {
@@ -60,20 +57,14 @@ describe("Stores on Home", () => {
     }
   });
 
-  it("coming-soon stores open the marketplace tab", async () => {
-    const onOpenStore = jest.fn();
-    const onOpenMarketplace = jest.fn();
-    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={onOpenStore} onOpenMarketplace={onOpenMarketplace} />);
-    for (const label of ["Costco", "Best Buy", "Bed Bath & Beyond"]) {
-      await fireEvent.press(view.getByLabelText(`${label}, coming soon`));
-    }
-    expect(onOpenMarketplace).toHaveBeenCalledTimes(3);
-    expect(onOpenStore).not.toHaveBeenCalled();
+  it("doesn't show a store it can't open, or say one is coming", async () => {
+    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} />);
+    for (const name of [/Costco/, /Best Buy/, /Bed Bath/, /soon/i]) expect(view.queryByLabelText(name)).toBeNull();
   });
 
   it("See all opens the full link-accounts screen", async () => {
     const onSeeAll = jest.fn();
-    const view = await render(<RetailLinkCard onSeeAll={onSeeAll} onOpenStore={() => {}} onOpenMarketplace={() => {}} />);
+    const view = await render(<RetailLinkCard onSeeAll={onSeeAll} onOpenStore={() => {}} />);
     await fireEvent.press(view.getByText("See all"));
     expect(onSeeAll).toHaveBeenCalled();
   });

@@ -10,6 +10,7 @@ import { useActivity } from "@/store/activity";
 import { submitRating } from "@/data/repo";
 import { presentTipPayment } from "@/lib/payments";
 import { useGoBack } from "@/hooks/useGoBack";
+import { success } from "@/lib/haptics";
 
 /** The server's limit, in dollars. */
 const TIP_MOST = TIP_MAX_CENTS / 100;
@@ -69,6 +70,7 @@ export default function RateOrder() {
         return;
       }
       markRated(String(id));
+      success();
       setDone(true);
       setTimeout(goBack, 1100);
     } finally {

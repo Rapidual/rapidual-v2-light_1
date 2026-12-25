@@ -14,6 +14,7 @@ import { OrderTracking } from "@/shop/OrderTracking";
 import { useShopPlus } from "@/shop/plus";
 import { useGoBack } from "@/hooks/useGoBack";
 import { confirmShopHold } from "@/lib/payments";
+import { outcome } from "@/lib/haptics";
 
 const ENDED: Record<string, string> = {
   customer: "You canceled this.",
@@ -82,7 +83,7 @@ export default function ShopOrderPage() {
   const cancelable = order.state === "placing" || (order.state === "placed" && !order.stores.some((s) => s.state === "confirmed"));
   const cancel = async () => {
     setAsking({ busy: true, error: null });
-    const problem = await cancelShopOrder(order.id);
+    const problem = outcome(await cancelShopOrder(order.id));
     setAsking(problem ? { busy: false, error: problem } : null);
     void load();
   };

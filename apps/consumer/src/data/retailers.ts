@@ -8,7 +8,7 @@ export interface RetailPartner {
   /** Initials for the small round-cornered tile beside the store's name. */
   short: string;
   accent: string;
-  /** False shows the store as coming soon. */
+  /** False hides the store. */
   available: boolean;
   category: string;
 }

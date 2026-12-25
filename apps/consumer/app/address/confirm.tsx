@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Alert, Pressable } from "react-native";
+import { Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Text, useThemeColors } from "@rapidual/ui";
@@ -55,13 +55,11 @@ export default function AddressConfirmScreen() {
       mapboxId: candidate.mapboxId ?? undefined,
     };
     const saved = await persistAddress(addr);
-    if (!saved.ok) {
-      Alert.alert("Couldn't save that address", saved.message);
-      return;
-    }
+    if (!saved.ok) return saved.message;
     setPendingAddressId(saved.id);
     if (intent === "book") router.replace("/schedule");
     else router.replace("/(tabs)");
+    return null;
   };
 
   return (

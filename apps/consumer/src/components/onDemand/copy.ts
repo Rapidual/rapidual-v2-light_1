@@ -25,14 +25,6 @@ export function closedText(status: Extract<OnDemandStatus, { open: false }>, now
   }
 }
 
-/** Straight-line miles. The app says "away", never minutes, until there's a real ETA. */
-export function milesAway(a: { lat: number; lng: number }, b: { lat: number; lng: number }): string {
-  const rad = Math.PI / 180;
-  const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lng - a.lng) * rad) / 2) ** 2;
-  const miles = 3959 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
-  return miles < 0.1 ? "Almost there" : `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi away`;
-}
-
 const minuteWord = (n: number) => `${n} ${n === 1 ? "minute" : "minutes"}`;
 /** Without the rules, no number is guessed. */
 export const cancelTerms = (rules: OnDemandRules | null) => (rules ? `Canceling is free until ${minuteWord(rules.cancelFreeMinutes)} after you get a driver.` : "If canceling ever costs something, you'll see how much first.");
