@@ -1,0 +1,112 @@
+name: iPhone
+
+# The iPhone app on Apple's simulator, driven by Maestro through the same flows as the `ui` job in ci.yml.
+# It takes over an hour the first time, so it runs every night, by hand, and when the "iphone" label is on a pull request.
+# Nothing here signs the app, sends it to Apple or Expo, or leaves this machine.
+on:
+  schedule:
+    - cron: "15 8 * * *"
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize]
+  push:
+    branches: [claude/ui-tests]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iphone:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'iphone')
+    # Intel, because only these can run the Docker virtual machine Supabase needs.
+    runs-on: macos-26-intel
+    timeout-minutes: 200
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # e2e/stack.mjs answers here. The key "local" works in place of the real local one, so the build doesn't wait for Supabase.
+      EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:24600
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: local
+      EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_local
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      CI: "1"
+      APP: apps/consumer/ios/build/Build/Products/Release-iphonesimulator/Rapidual.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      # Only the JavaScript changes most days. The native half is the slow half.
+      - name: Native app from an earlier run
+        id: native
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.APP }}
+          key: rapidual-simulator-${{ hashFiles('pnpm-lock.yaml', 'apps/consumer/app.config.ts', 'apps/consumer/package.json', 'apps/consumer/plugins/**', 'apps/consumer/modules/**', 'apps/consumer/assets/**', '.github/workflows/iphone.yml') }}
+      - name: Build the app
+        if: steps.native.outputs.cache-hit != 'true'
+        working-directory: apps/consumer
+        run: |
+          npx expo prebuild -p ios --no-install
+          cd ios && pod install
+          xcodebuild -workspace Rapidual.xcworkspace -scheme Rapidual -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS=x86_64 \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > ../xcodebuild.log 2>&1 || { grep -nE "error:" ../xcodebuild.log | head -40; tail -40 ../xcodebuild.log; exit 1; }
+      - name: This commit's JavaScript, in the saved app
+        if: steps.native.outputs.cache-hit == 'true'
+        working-directory: apps/consumer
+        run: |
+          npx expo export:embed --platform ios --dev false --reset-cache --entry-file "$(node -p 'require.resolve("expo-router/entry")')" --bundle-output /tmp/main.js --assets-dest "$GITHUB_WORKSPACE/$APP"
+          HERMESC=$(find "$GITHUB_WORKSPACE/node_modules" -path "*osx-bin/hermesc" | head -1)
+          "$HERMESC" -emit-binary -O -out "$GITHUB_WORKSPACE/$APP/main.jsbundle" /tmp/main.js
+      - name: Docker on a Mac
+        run: |
+          mkdir -p "$HOME/vm/bin" && cd "$HOME/vm"
+          gh release download -R lima-vm/lima -p 'lima-[0-9]*-Darwin-x86_64.tar.gz' -O lima.tgz && sudo tar xzf lima.tgz -C /usr/local
+          gh release download -R abiosoft/colima -p 'colima-Darwin-x86_64' -O bin/colima && chmod +x bin/colima
+          curl -fsSL https://download.docker.com/mac/static/stable/x86_64/docker-28.5.1.tgz | tar xz && cp docker/docker bin/
+          echo "$HOME/vm/bin" >> "$GITHUB_PATH"
+          echo "DOCKER_HOST=unix://$HOME/.colima/default/docker.sock" >> "$GITHUB_ENV"
+          "$HOME/vm/bin/colima" start --vm-type vz --cpu 3 --memory 5 --disk 30 --mount-type virtiofs
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.72.7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - name: Start Supabase
+        # Live updates start slowly in a virtual machine, and the check gives up first. The flows find out if they never do.
+        run: supabase start --ignore-health-check -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
+      - name: Maestro and a simulator
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          command -v psql || brew install libpq && echo "$(brew --prefix libpq)/bin" >> "$GITHUB_PATH"
+          PHONE=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;const all=Object.entries(d).filter(([k])=>/iOS/.test(k)).sort(([a],[b])=>b.localeCompare(a,"en",{numeric:true})).flatMap(([,v])=>v).filter((x)=>/^iPhone/.test(x.name));console.log((all.find((x)=>/Pro$/.test(x.name))??all[0]).udid)')
+          xcrun simctl boot "$PHONE" && xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl install "$PHONE" "$APP"
+          xcrun simctl location "$PHONE" set 33.6162,-117.8906
+      - name: Drive the app
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: "1"
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"
+        run: node e2e/ui/run.mjs --ios
+      - name: Job summary
+        if: always()
+        run: cat ui-results/summary.md >> "$GITHUB_STEP_SUMMARY" || echo "The run left no summary." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-results
+          path: ui-results/
+          if-no-files-found: warn

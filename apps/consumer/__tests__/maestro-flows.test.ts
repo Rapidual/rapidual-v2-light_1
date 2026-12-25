@@ -10,7 +10,7 @@ const source = ["apps/consumer/app", "apps/consumer/src", "packages/ui/src"].fla
 const patterns = [...source.matchAll(/`([\w-]*\$\{[^`]*)`/g)].map((m) => m[1]!.split(/\$\{[^}]*\}/).map((s) => s.replace(/[^\w-]/g, "\\$&")))
   .filter((parts) => parts.join("").length > 2).map((parts) => new RegExp(`^${parts.join("[\\w-]+")}$`));
 
-/** The flows need a phone, so CI can't run them. This stops them from going stale without anyone seeing. */
+/** The `ui` job plays most of these. This catches a wrong id in the rest, and in seconds. */
 it("every id in the Maestro flows is still in the app", () => {
   const flows = read(join(root, "maestro"), /\.yaml$/);
   expect(flows.length).toBeGreaterThan(6);

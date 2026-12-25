@@ -32,7 +32,7 @@ export function EarningsHeader({ title = "Earnings", onBack }: { title?: string;
             <Ionicons name="chevron-back" size={26} color={earn.ink} />
           </Pressable>
         ) : null}
-        <Text variant="title" accessibilityRole="header" style={styles.title}>{title}</Text>
+        <Text variant="title" accessibilityRole="header" style={[styles.title, { flexShrink: 1 }]}>{title}</Text>
       </View>
       {onBack ? null : online == null ? <View style={styles.pill} /> : (
         <View testID="earnings-online" accessibilityLabel={online ? "Online" : "Offline"} style={styles.pill}>
@@ -252,7 +252,7 @@ export function tipsPerStopLabel(chargedCents: number, stops: number): string | 
 
 const styles = StyleSheet.create({
   header: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8 },
-  headerSide: { flexDirection: "row", alignItems: "center", flexGrow: 1 },
+  headerSide: { flexDirection: "row", alignItems: "center", flexGrow: 1, flexShrink: 1 },
   back: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: 4 },
   title: { color: earn.ink, ...typeScale.title1, fontWeight: "700" },
   pill: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: earn.surface, flexDirection: "row", alignItems: "center" },

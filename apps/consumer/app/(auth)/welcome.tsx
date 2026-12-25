@@ -45,7 +45,7 @@ export default function Welcome() {
       </View>
 
       <View className="mt-10">
-        <Button title="Create account" onPress={() => router.push("/(auth)/signup")} />
+        <Button title="Create account" testID="welcome-signup" onPress={() => router.push("/(auth)/signup")} />
         <Button
           title="I already have an account"
           variant="ghost"

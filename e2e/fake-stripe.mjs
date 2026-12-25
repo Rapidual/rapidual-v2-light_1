@@ -36,7 +36,11 @@ export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
   const missing = (what) => [404, { error: { type: "invalid_request_error", code: "resource_missing", message: `No such ${what}` } }];
   const metadata = (form) => Object.fromEntries([...form].flatMap(([k, v]) => { const m = /^metadata\[(.+)\]$/.exec(k); return m ? [[m[1], v]] : []; }));
   const later = [];
-  const pay = (intent) => { intent.status = "succeeded"; intent.amount_received = intent.amount; intent.latest_charge = id("ch"); later.push(() => deliver("payment_intent.succeeded", intent)); };
+  const pay = (intent) => {
+    // A hold only sets the money aside. A capture takes it.
+    if (intent.capture_method === "manual") { intent.status = "requires_capture"; intent.amount_capturable = intent.amount; intent.latest_charge = id("ch"); later.push(() => deliver("payment_intent.amount_capturable_updated", intent)); return; }
+    intent.status = "succeeded"; intent.amount_received = intent.amount; intent.latest_charge = id("ch"); later.push(() => deliver("payment_intent.succeeded", intent));
+  };
 
   function answer(method, path, form, query) {
     const parts = path.split("/").slice(2);
@@ -86,7 +90,13 @@ export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
       const i = made.intents.get(key);
       if (!i) return missing("payment_intent");
       if (verb === "cancel") { if (i.status === "succeeded" || i.status === "canceled") return refuse("This PaymentIntent can't be canceled.", "payment_intent_unexpected_state"); i.status = "canceled"; }
-      if (verb === "confirm") { if (i.status === "succeeded") return refuse("Already succeeded.", "payment_intent_unexpected_state"); if (form.get("payment_method")) i.payment_method = form.get("payment_method"); pay(i); }
+      if (verb === "capture") {
+        const taking = Number(form.get("amount_to_capture") ?? i.amount);
+        if (i.status !== "requires_capture") return refuse("This PaymentIntent could not be captured.", "payment_intent_unexpected_state");
+        if (taking > i.amount) return refuse("You can't capture more than was held.", "amount_too_large");
+        i.status = "succeeded"; i.amount_received = taking; i.amount_capturable = 0; later.push(() => deliver("payment_intent.succeeded", i));
+      }
+      if (verb === "confirm") { if (i.status === "succeeded" || i.status === "requires_capture") return refuse("Already succeeded.", "payment_intent_unexpected_state"); if (form.get("payment_method")) i.payment_method = form.get("payment_method"); pay(i); }
       return [200, i];
     }
     if (kind === "refunds") {

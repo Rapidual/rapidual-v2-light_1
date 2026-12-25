@@ -18,6 +18,7 @@ import { BlockedBooking } from "@/components/PaymentNeeded";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
 import { checkServiceArea } from "@/lib/serviceAreaCheck";
 import { useAddressDraft } from "@/store/addressDraft";
+import { useActivity } from "@/store/activity";
 import { useImpact } from "@/store/impact";
 import {
   addressInArea,
@@ -256,6 +257,9 @@ export function BookingFlow({
     // The order carries the code now. The next booking starts without it.
     usePromo.getState().clear();
     void useImpact.getState().hydrate();
+    // The new pickup is in Orders, and the offer they used is gone, before they look.
+    void useActivity.getState().hydrate();
+    void usePromo.getState().hydrateOffers();
   };
 
   const addToCalendar = async () => {

@@ -24,8 +24,8 @@ const TOTAL_LABEL: Record<Exclude<ReceiptState, "not_counted">, string> = {
 
 function Row({ label, value, strong, testID }: { label: string; value: string; strong?: boolean; testID?: string }) {
   return (
-    <View testID={testID} className="flex-row justify-between py-1.5">
-      <Text variant={strong ? "heading" : "label"}>{label}</Text>
+    <View testID={testID} className="flex-row flex-wrap justify-between py-1.5" style={{ columnGap: 12 }}>
+      <Text variant={strong ? "heading" : "label"} style={{ flexShrink: 1 }}>{label}</Text>
       <Text variant={strong ? "heading" : "body"} className={strong ? "text-primary" : ""}>{value}</Text>
     </View>
   );

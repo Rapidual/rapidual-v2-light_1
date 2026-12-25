@@ -1,0 +1,92 @@
+/**
+ * Runs a Maestro flow against the web build. It knows only the commands our flows use, and stops on
+ * any other, so a flow that passes here says the same thing to Maestro on an iPhone.
+ */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { loadAll } from "js-yaml";
+
+/** `shot(name)` is called with a page after the flow ends, pass or fail. */
+export async function runFlow(browser, { url, file, given, log = () => undefined, shot = async () => undefined, scale = 1, dark = false }) {
+  const context = await browser.newContext({
+    viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, colorScheme: dark ? "dark" : "light", timezoneId: "America/Los_Angeles",
+    geolocation: { latitude: 33.6162, longitude: -117.8906 }, permissions: ["geolocation"],
+  });
+  const page = await context.newPage();
+  const crashes = [];
+  page.on("pageerror", (e) => { if (!/is not available on web/.test(e.message)) crashes.push(e.message.split("\n")[0]); });
+
+  // What the server refused goes in the log, next to the step that asked.
+  page.on("response", async (r) => { if (r.status() >= 400) log(`  ${r.status()} ${new URL(r.url()).pathname} ${(await r.text().catch(() => "")).slice(0, 300)}`); });
+
+  /** ${NAME}, and ${NAME == "value"}, which is all our flows use. */
+  const fill = (value, env) => String(value).replace(/\$\{\s*(\w+)\s*(?:==\s*"([^"]*)")?\s*\}/g, (_, name, equals) => (equals === undefined ? env[name] ?? "" : String(env[name] === equals)));
+  const find = (target, env) => {
+    const all = typeof target === "string" || target.text ? page.getByText(new RegExp(`^${fill(target.text ?? target, env)}$`)) : page.getByTestId(fill(target.id, env));
+    // A screen underneath stays in the page. The one in front is last.
+    return all.locator("visible=true").last();
+  };
+  const known = (name, step, keys) => {
+    const extra = Object.keys(step ?? {}).filter((k) => !keys.includes(k));
+    if (extra.length) throw new Error(`${name}: this runner doesn't know ${extra.join(", ")}`);
+  };
+
+  const COMMANDS = {
+    launchApp: async () => { await page.goto(`${url}/?fs=${scale}`); },
+    extendedWaitUntil: async (step, env) => {
+      known("extendedWaitUntil", step, ["visible", "notVisible", "timeout"]);
+      if (step.notVisible) await find(step.notVisible, env).waitFor({ state: "hidden", timeout: step.timeout });
+      else await find(step.visible, env).waitFor({ timeout: step.timeout });
+    },
+    assertVisible: async (step, env) => find(step, env).waitFor({ timeout: 7000 }),
+    assertNotVisible: async (step, env) => { if (await find(step, env).isVisible()) throw new Error("it's on the screen"); },
+    tapOn: async (step, env) => { await find(step, env).click({ timeout: 17000 }); await page.waitForTimeout(400); },
+    inputText: async (step, env) => page.keyboard.type(fill(step, env)),
+    hideKeyboard: async () => undefined,
+    scrollUntilVisible: async (step, env) => { known("scrollUntilVisible", step, ["element", "timeout"]); const it = find(step.element, env); await it.waitFor({ timeout: step.timeout ?? 20000 }); await it.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); },
+    swipe: async (step, env) => {
+      known("swipe", step, ["from", "direction", "duration"]);
+      const from = find(step.from, env);
+      await from.scrollIntoViewIfNeeded();
+      const box = await from.boundingBox();
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + 30, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width - 5, y, { steps: 20 });
+      await page.mouse.up();
+    },
+    takeScreenshot: async (step) => shot(page, step),
+    runFlow: async (step, env, dir) => {
+      if (typeof step === "string") return run(join(dir, step), env);
+      known("runFlow", step, ["when", "file", "env", "commands"]);
+      if (step.when?.true !== undefined && fill(step.when.true, env) !== "true") return undefined;
+      if (step.when?.visible && !(await find(step.when.visible, env).isVisible())) return undefined;
+      const inner = { ...env, ...Object.fromEntries(Object.entries(step.env ?? {}).map(([k, v]) => [k, fill(v, env)])) };
+      return step.file ? run(join(dir, step.file), inner) : steps(step.commands, inner, dir);
+    },
+  };
+  async function steps(list, env, dir) {
+    for (const step of list) {
+      const [name, body] = typeof step === "string" ? [step, null] : Object.entries(step)[0];
+      if (!COMMANDS[name]) throw new Error(`this runner doesn't know ${name}`);
+      const what = typeof body === "string" ? (name === "inputText" ? "text" : body) : body?.id ?? body?.visible?.id ?? body?.visible ?? body?.element?.id ?? body?.from?.id ?? "";
+      log(`${name} ${typeof what === "string" ? what : ""}`);
+      try { await COMMANDS[name](body, env, dir); } catch (e) { if (e.step) throw e; throw Object.assign(new Error(`${name} ${what}: ${e.message.split("\n")[0]}`), { step: true }); }
+    }
+  }
+  async function run(path, outer) {
+    const docs = loadAll(readFileSync(path, "utf8"));
+    const env = { ...Object.fromEntries(Object.entries(docs[0].env ?? {}).map(([k, v]) => [k, fill(v, outer)])), ...outer };
+    await steps(docs[1], env, dirname(path));
+  }
+
+  const started = Date.now();
+  let error = null;
+  try {
+    await run(file, given);
+    if (crashes.length) throw new Error(`The app threw: ${crashes[0]}`);
+  } catch (e) { error = e.message; }
+  await shot(page, error ? "failed" : "end").catch(() => undefined);
+  await context.close();
+  return { error, ms: Date.now() - started };
+}

@@ -34,3 +34,16 @@ env:
           visible:
             id: "schedule-success"
           timeout: 60000
+      - tapOn:
+          id: "book-done"
+      - tapOn:
+          id: "tab-orders"
+      - extendedWaitUntil:
+          visible:
+            id: "orders-tab-upcoming"
+          timeout: 20000
+      - tapOn:
+          id: "orders-tab-upcoming"
+      - extendedWaitUntil:
+          visible: "Wash · Dry · Fold.*"
+          timeout: 20000

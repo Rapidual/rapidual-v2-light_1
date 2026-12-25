@@ -1,0 +1,24 @@
+appId: com.rapidual.consumer
+name: A store says what it has
+# The account runs a store with an order waiting on an answer.
+env:
+  EMAIL: ${MAESTRO_STORE_EMAIL}
+  PASSWORD: ${MAESTRO_STORE_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-partner"
+- extendedWaitUntil:
+    visible:
+      id: "answer-send"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "answer-send"
+- tapOn:
+    id: "answer-send"
+- extendedWaitUntil:
+    visible: "Ready for the driver"
+    timeout: 30000
