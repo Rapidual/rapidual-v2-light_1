@@ -26,4 +26,5 @@ export { OC_PILOT_VOLUME_DATE, ocPilotVolume } from "./fixtures/ocVolume.ts";
 export * from "./coRoute.ts";
 export * from "./fixtures/coRouteDay.ts";
 export * from "./recovery.ts";
+export * from "./economics.ts";
 export * from "./api.ts";

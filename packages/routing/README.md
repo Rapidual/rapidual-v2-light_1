@@ -86,6 +86,7 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `simulate-capacity` | admin | Order volume by ZIP and hour in; drivers needed, hours needed, and on-time rate out. Fixture ZIP points now. Hosted stops later. Writes nothing. |
 | `plan-coroute` | admin | Batches same-day retail store pickups with laundry and WashHQ hub runs. Honors store hours, pack-ready lead time, and the 5 PM cutoff. Off until `routing_coroute.enabled` is true. The fixture benchmark still answers while the switch is off. |
 | `recover-route-disruptions` | admin | Re-dispatches remaining stops and refreshes ETAs after a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay. The `routing_recovery` switch stays off. Creates no offer. |
+| `score-unit-economics` | admin | Scores per-order margin, Prop 22 engaged time and miles, and Orange County shift schedules from route outputs. Analytics only. The switch defaults off. Creates no offer. |
 
 10x Orange County stress day: `ocPilot10xDay()` is 525 fixture stops and 21 fixture drivers. `pnpm exec vitest run packages/routing/src/recovery.stress.test.ts` requires the solver to finish within 45 seconds and stay at or above 95% on time, including a mid-route chaos recovery. Fixture numbers, not hosted stops.
 
