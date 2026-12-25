@@ -171,20 +171,26 @@ export function realOrderPrice(orderTotal: number, bagCount: number): number {
 }
 
 // ── Predicted pickup (from order history) ─────────────────────
+/** Nobody has a "usual" after one pickup. */
+export const USUAL_AFTER = 3;
+
 export interface PickupPrediction {
-  weekday: number; // 0 = Sun … 6 = Sat
+  /** Null when no day stands out. */
+  weekday: number | null; // 0 = Sun … 6 = Sat
   typicalBags: number;
   confidence: number; // 0..1
 }
 
 export function predictPickup(history: { weekday: number; bags: number }[]): PickupPrediction | null {
-  if (history.length === 0) return null;
+  if (history.length < USUAL_AFTER) return null;
   const counts: Record<number, number> = {};
   for (const h of history) counts[h.weekday] = (counts[h.weekday] ?? 0) + 1;
-  const weekday = Number(Object.entries(counts).sort((a, b) => b[1] - a[1])[0]![0]);
-  const onDay = history.filter((h) => h.weekday === weekday).map((h) => h.bags).sort((a, b) => a - b);
-  const typicalBags = onDay[Math.floor(onDay.length / 2)] ?? 1;
-  const confidence = Math.min(1, round2(counts[weekday]! / history.length + (history.length >= 4 ? 0.1 : 0)));
+  const [day, times] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]!;
+  // Half of their pickups, or it isn't their usual day.
+  const weekday = times >= 2 && times * 2 >= history.length ? Number(day) : null;
+  const bags = (weekday === null ? history : history.filter((h) => h.weekday === weekday)).map((h) => h.bags).sort((a, b) => a - b);
+  const typicalBags = bags[Math.floor(bags.length / 2)] ?? 1;
+  const confidence = Math.min(1, round2(times / history.length + (history.length >= 4 ? 0.1 : 0)));
   return { weekday, typicalBags, confidence };
 }
 

@@ -7,6 +7,8 @@ export interface ProblemReport {
   issue: string;
   /** Settled with a refund or an answer, not with "Mark resolved". */
   bagCount: boolean;
+  /** Could be asking for a rewash, a refund, or damage. The case itself says. */
+  care: boolean;
   details: string | null;
   photoPath: string | null;
   /** The short number the customer sees. Null when they named no order. */
@@ -36,6 +38,7 @@ export function readReportRow(value: unknown): ProblemReport | null {
     createdAt,
     issue: isReportIssue(row.issue) ? REPORT_ISSUE_LABEL[row.issue] : REPORT_ISSUE_LABEL.other,
     bagCount: row.issue === "bag_count",
+    care: row.issue === "redo" || row.issue === "damage",
     details: text(row.details),
     photoPath: text(row.photo_path),
     orderNumber: order ? `#${order.slice(-4).toUpperCase()}` : null,

@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { felt } from "./feel";
 import { Text } from "./Text";
 import { useLargeText } from "./ListRow";
 import { useTheme } from "./theme/ThemeProvider";
@@ -13,7 +14,7 @@ export function SwitchRow({ on, label, detail, onPress, busy = false, disabled =
   return (
     <Pressable
       testID={testID}
-      onPress={onPress}
+      onPress={() => { felt(); onPress(); }}
       disabled={off}
       accessibilityRole="switch"
       accessibilityState={{ checked: on, busy, disabled: off }}

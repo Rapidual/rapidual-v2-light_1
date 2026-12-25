@@ -10,7 +10,7 @@ const ROOT = resolve(__dirname, "../../../..");
 const COUNTS = Array.from({ length: MAX_QUOTE_BAGS }, (_, i) => i + 1);
 
 describe("the amount shown is the amount charged", () => {
-  it.each([null, ...Object.keys(LAUNDRY_PROMOS)])("promo %s, every bag count", (code) => {
+  it.each([null, ...Object.keys(LAUNDRY_PROMOS), "CR500-ABC234", "CR2500-ABC234"])("promo %s, every bag count", (code) => {
     const answer = code ? answerPromo(code) : null;
     for (const bags of COUNTS) {
       // What the app shows: the server's row, or the plain ladder with no code.
@@ -74,5 +74,19 @@ describe("promo codes stay on the server", () => {
     walk(resolve(__dirname, "../index.ts"));
     expect([...seen].some((f) => f.endsWith("/billing.ts"))).toBe(false);
     for (const file of seen) expect(readFileSync(file, "utf8")).not.toMatch(/WELCOME15|RAPID15|FREEDEL/);
+  });
+});
+
+describe("credit from bringing a friend", () => {
+  it("takes off what the code says, and never leaves less than a card can be charged", () => {
+    expect(quoteLaundryCharge(2, " cr500-abc234 ")).toMatchObject({ discountCents: 500, amountCents: 800, promoCode: "CR500-ABC234" });
+    expect(quoteLaundryCharge(1, "CR2500-ABC234")).toMatchObject({ discountCents: 700 - MIN_CHARGE_CENTS, amountCents: MIN_CHARGE_CENTS });
+    expect(quoteLaundryCharge(0, "CR500-ABC234").amountCents).toBe(0);
+    for (const code of ["CR99-ABC234", "CR9999-ABC234", "CR500-ABC", "XCR500-ABC234", "CR500ABC234"]) expect(quoteLaundryCharge(2, code), code).toMatchObject({ discountCents: 0, promoCode: null });
+  });
+  it("is offered first, and only when there is one", () => {
+    expect(laundryOffers(3, ["CR500-ABC234", "nonsense"])).toEqual([{ code: "CR500-ABC234", title: "Your credit", reason: "$5.00 off your bags" }]);
+    expect(laundryOffers(0, ["CR500-ABC234"]).map((o) => o.code)).toEqual(["CR500-ABC234", "WELCOME15"]);
+    expect(laundryOffers(3)).toEqual([]);
   });
 });

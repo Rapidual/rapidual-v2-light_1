@@ -1,12 +1,7 @@
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { ThemeProvider } from "@rapidual/ui";
 import { BookingFlow } from "../src/components/booking/BookingFlow";
 import { usePromo } from "../src/store/promo";
-
-jest.mock("@gorhom/bottom-sheet", () => {
-  const { ScrollView } = require("react-native");
-  return { BottomSheetScrollView: ScrollView };
-});
 
 jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(),
@@ -27,6 +22,7 @@ jest.mock("@/lib/payments", () => ({
   fixUnpaidCharge: jest.fn(),
 }));
 
+const mockSettle = jest.fn();
 jest.mock("@/data/repo", () => ({
   createLaundryOrder: jest.fn(),
   cancelOrder: jest.fn().mockResolvedValue(true),
@@ -82,6 +78,9 @@ jest.mock("@/store/booking", () => {
     setWhen: (dateISO: string, windowId: string) => set({ dateISO, windowId }),
     setBags: (bagCount: number) => set({ bagCount }),
     setPendingOrderId: (pendingOrderId: string | null) => set({ pendingOrderId }),
+    bookingId: (key: string) => `id-for-${key}`,
+    settle: (unsure: boolean) => mockSettle(unsure),
+    dropUnsure: () => undefined,
     refresh: async () => {},
   }));
   return { useBooking };
@@ -158,6 +157,42 @@ describe("card save before the booked screen", () => {
     expect(view.getByText("Nothing was booked. Try again.")).toBeTruthy();
     expect(payments.presentSavePaymentMethod).not.toHaveBeenCalled();
     expect(repo.cancelOrder).not.toHaveBeenCalled();
+  });
+
+  it("two quick taps are one booking", async () => {
+    payments.presentSavePaymentMethod.mockResolvedValue({ ok: true, message: "Card saved." });
+    const view = await renderSheet();
+    const button = view.getByTestId("wizard-confirm");
+    // Both land before React can dim the button.
+    await act(async () => {
+      button.props.onClick({ nativeEvent: {}, stopPropagation: () => undefined });
+      button.props.onClick({ nativeEvent: {}, stopPropagation: () => undefined });
+    });
+    await waitFor(() => expect(repo.createLaundryOrder).toHaveBeenCalled());
+    await waitFor(() => expect(payments.presentSavePaymentMethod).toHaveBeenCalled());
+    expect(repo.createLaundryOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("a lost answer says it's safe to try again, and the next try sends the same id", async () => {
+    const lost = "We lost the connection. Try again. You won't be booked twice.";
+    repo.createLaundryOrder.mockResolvedValueOnce({ id: null, unsure: true, message: lost });
+    payments.presentSavePaymentMethod.mockResolvedValue({ ok: true, message: "Card saved." });
+    const view = await renderSheet();
+    await fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => expect(view.getByText(lost)).toBeTruthy());
+    expect(mockSettle).toHaveBeenLastCalledWith(true);
+    await fireEvent.press(view.getByTestId("book-retry"));
+    await waitFor(() => expect(repo.createLaundryOrder).toHaveBeenCalledTimes(2));
+    const [first, second] = repo.createLaundryOrder.mock.calls.map(([input]) => input.id);
+    expect(first).toBe(second);
+  });
+
+  it("a crash mid-booking gives the button back", async () => {
+    repo.createLaundryOrder.mockRejectedValueOnce(new Error("boom"));
+    const view = await renderSheet();
+    await fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => expect(view.getByText("Something went wrong. Try again. You won't be booked twice.")).toBeTruthy());
+    expect(view.getByTestId("book-retry")).toBeEnabled();
   });
 
   it("takes a used code off, so the price on screen is the one they'd pay", async () => {

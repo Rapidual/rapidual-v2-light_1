@@ -20,7 +20,7 @@ const { startShim, sql, faults } = await import("../pr45-webhook/shim.mjs");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const DENO = process.env.DENO ?? "deno";
 // Below 32768, where Linux doesn't hand out ports on its own.
-const SHIM = 24511, STRIPE = 24512, PORTS = { "request-pickup": 24513, "cancel-pickup": 24514, "settle-job-holds": 24515, "stripe-record-bag-count": 24516, "stripe-webhook": 24517, "stripe-retry-laundry": 24518, "resolve-bag-count": 24519, "driver-payouts": 24521, "run-driver-payouts": 24522 };
+const SHIM = 24511, STRIPE = 24512, PORTS = { "request-pickup": 24513, "cancel-pickup": 24514, "settle-job-holds": 24515, "stripe-record-bag-count": 24516, "stripe-webhook": 24517, "stripe-retry-laundry": 24518, "resolve-bag-count": 24519, "driver-payouts": 24521, "run-driver-payouts": 24522, "refund-order": 24523 };
 const WHSEC = "whsec_" + crypto.randomBytes(16).toString("hex"), JOB = crypto.randomBytes(16).toString("hex"), HQ = crypto.randomBytes(16).toString("hex"), PAY = crypto.randomBytes(16).toString("hex");
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => { ok ? pass++ : fail++; console.log((ok ? "PASS  " : "FAIL  ") + name + (ok ? "" : "  -> " + detail)); };
@@ -269,6 +269,28 @@ async function main() {
   check("the count was right: nothing goes back, and they're told", r.status === 200 && sentBack(j.job) === 0 && (await told(c)) === "1 We checked your bag count", JSON.stringify(r) + await told(c));
   await clear();
 
+  // An admin sends money back for another reason
+  const refund = (order, cents, requestId, extra = {}, who = C2) => call("refund-order", { orderId: order, cents, reason: "quality", note: "Still dirty", requestId, ...extra }, as(who));
+  const heard = (id) => one(`select count(*) || ' ' || coalesce(max(title), '-') from public.notifications where dedupe_key = 'order-refund-${id}'`);
+  j = await atWashhq(); await count(j.order, 3); const all = taken(j.job); let rid = crypto.randomUUID();
+  check("refunds are off until the console is on", (await refund(j.order, 500, rid)).status === 409 && sentBack(j.job) === 0);
+  await sql(`update public.app_settings set value = '{"enabled": true}' where key = 'admin_console'`);
+  check("a customer can't refund themselves", (await refund(j.order, 500, rid, {}, C)).status === 403 && sentBack(j.job) === 0);
+  check("not more than was paid", (await refund(j.order, all + 1, rid)).status === 409 && sentBack(j.job) === 0);
+  dropAfter = "refund"; const gone = await refund(j.order, 500, rid); dropAfter = null;
+  for (const k of done.keys()) if (k.startsWith("order-refund:")) done.delete(k);
+  check("the answer was lost: we say so, and tell nobody", gone.status === 503 && (await heard(rid)) === "0 -", JSON.stringify(gone));
+  r = await refund(j.order, 500, rid);
+  check("the same refund again: found, sent once, and the customer hears once", r.status === 200 && sentBack(j.job) === 500 && (await heard(rid)) === "1 $5.00 is on its way back", JSON.stringify(r) + sentBack(j.job) + await heard(rid));
+  await refund(j.order, 500, rid);
+  check("a third tap sends nothing", sentBack(j.job) === 500);
+  rid = crypto.randomUUID(); refundWall = "This card can't be refunded"; r = await refund(j.order, all - 500, rid, { reason: "late", note: "A day late" }); refundWall = null;
+  check("Stripe refuses: the admin sees why", r.status === 502 && r.body.message.includes("can't be refunded") && (await heard(rid)) === "0 -", JSON.stringify(r));
+  r = await refund(j.order, all - 500, rid, { reason: "late", note: "A day late" });
+  check("the rest goes back across every charge, and no more", r.status === 200 && sentBack(j.job) === all && (await refund(j.order, 1, crypto.randomUUID())).status === 409, `${sentBack(j.job)} of ${all} ${JSON.stringify(r)}`);
+  await sql(`update public.app_settings set value = '{"enabled": false}' where key = 'admin_console'`);
+  await clear();
+
   // Paying drivers
   const setup = (action, who = D) => call("driver-payouts", { action }, as(who));
   const sent = () => [...transfers.values()].reduce((s, t) => s + t.amount, 0);
@@ -307,6 +329,7 @@ async function main() {
 // ── Set up, run, clean up ─────────────────────────────────
 const before = await one("select value from public.app_settings where key = 'on_demand'");
 const beforePay = await one("select value from public.app_settings where key = 'driver_payouts'");
+const beforeClosed = (await one("select value from public.app_settings where key = 'closed_dates'")).replaceAll("'", "''");
 await sql("select cron.alter_job(jobid, active := false) from cron.job");
 const wipe = `${claims(C, "service_role")} delete from public.job_charges where job_id in (select id from public.jobs where user_id = '${C}'); delete from public.jobs where user_id = '${C}'; delete from public.orders where user_id = '${C}'; delete from auth.users where id in ('${C}', '${C2}', '${D}'); delete from public.stripe_events where id like 'evt_e2e_%'; alter table private.driver_ledger disable trigger driver_ledger_keep; delete from private.driver_ledger where driver_id = '${D}'; delete from private.driver_payouts where driver_id = '${D}'; delete from private.driver_payout_accounts where driver_id = '${D}'; alter table private.driver_ledger enable trigger driver_ledger_keep;`;
 await sql(wipe).catch(() => {});
@@ -315,7 +338,8 @@ await sql(`insert into auth.users (instance_id, id, aud, role, email, encrypted_
   update public.profiles set is_driver = true where id = '${D}'; update public.profiles set stripe_customer_id = 'cus_e2e' where id = '${C}';
   insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values ('${A}', '${C}', 'Home', '1 Pay St', 'Newport Beach', 'CA', '92660', 33.62, -117.87);
   insert into public.driver_shifts (driver_id) values ('${D}');
-  update public.on_demand_areas set opens = '00:00', closes = '24:00';
+  -- These run at night and on Christmas too.
+  update public.on_demand_areas set opens = '00:00', closes = '24:00'; update public.app_settings set value = '[]' where key = 'closed_dates';
   update public.app_settings set value = value || jsonb_build_object('enabled', true, 'driver_offers', 'test', 'offer_drivers', jsonb_build_array('${D}')) where key = 'on_demand';`);
 const shim = await startShim(SHIM);
 await new Promise((ok) => stripeServer.listen(STRIPE, "127.0.0.1", ok));
@@ -337,7 +361,7 @@ try {
 } finally {
   children.forEach((c) => c.kill()); shim.close(); stripeServer.close();
   await sql(wipe).catch((e) => { fail++; console.log("FAIL  clean up:", String(e.stderr ?? e).slice(0, 400)); });
-  await sql(`update public.app_settings set value = '${before}' where key = 'on_demand'; update public.app_settings set value = '${beforePay}' where key = 'driver_payouts'; update private.backend_errors set acknowledged_at = now() where acknowledged_at is null; select cron.alter_job(jobid, active := true) from cron.job;`);
+  await sql(`update public.app_settings set value = '${before}' where key = 'on_demand'; update public.app_settings set value = '${beforePay}' where key = 'driver_payouts'; update public.app_settings set value = '${beforeClosed}' where key = 'closed_dates'; update public.on_demand_areas set opens = '08:00', closes = '20:00'; update private.backend_errors set acknowledged_at = now() where acknowledged_at is null; select cron.alter_job(jobid, active := true) from cron.job;`);
 }
 console.log(`\n${pass} passed, ${fail} failed. Logs: ${logs}`);
 process.exit(fail ? 1 : 0);

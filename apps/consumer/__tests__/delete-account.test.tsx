@@ -3,7 +3,7 @@ import { DeleteAccountFlow, type ActiveDeletion } from "@rapidual/ui";
 
 const mockCall = jest.fn();
 
-function screen(loadActive: () => Promise<ActiveDeletion | null>, submit = jest.fn(async () => ({ ok: true }))) {
+function screen(loadActive: () => Promise<ActiveDeletion | null>, submit: () => Promise<{ ok: boolean; appleByHand?: boolean }> = jest.fn(async () => ({ ok: true }))) {
   return render(
     <DeleteAccountFlow
       appearance="light"
@@ -48,6 +48,14 @@ describe("Delete account", () => {
     const view = await screen(async () => null, submit);
     await fireEvent.press(await view.findByTestId("delete-account-delete"));
     expect(submit).not.toHaveBeenCalled();
+  });
+
+  it.each([[true, 1], [false, 0]])("an Apple account sees the last step only when we couldn't do it (%s)", async (appleByHand, shown) => {
+    const view = await screen(async () => null, jest.fn(async () => ({ ok: true, appleByHand })));
+    await fireEvent.changeText(await view.findByTestId("delete-account-confirm-input"), "DELETE");
+    await fireEvent.press(view.getByTestId("delete-account-delete"));
+    expect(await view.findByText("Your account is deleted")).toBeOnTheScreen();
+    expect(view.queryAllByText(/Choose Rapidual, then stop using it/)).toHaveLength(shown);
   });
 
   it("shows the nothing-deleted error", async () => {

@@ -2,7 +2,7 @@
  * What a promo code takes off a pickup, priced by the function that charges the
  * card. Pure, so Vitest covers it. supabase/functions/quote-laundry is the shell.
  */
-import { LAUNDRY_PROMOS, MIN_CHARGE_CENTS, quoteLaundryCharge } from "../billing.ts";
+import { creditCents, LAUNDRY_PROMOS, MIN_CHARGE_CENTS, quoteLaundryCharge } from "../billing.ts";
 
 /** The largest count stripe-record-bag-count accepts. */
 export const MAX_QUOTE_BAGS = 40;
@@ -27,6 +27,8 @@ export interface LaundryOffer {
 }
 
 function promoLabel(code: string): string {
+  const credit = creditCents(code);
+  if (credit !== null) return `$${(credit / 100).toFixed(2)} off your bags`;
   const promo = LAUNDRY_PROMOS[code];
   if (!promo) return "";
   return promo.kind === "percent" ? `${promo.percent}% off your bags` : `$${(promo.cents / 100).toFixed(2)} off your bags`;
@@ -50,8 +52,9 @@ export function answerPromo(raw: unknown): PromoAnswer {
   return { ok: true, code, label: promoLabel(code), rows };
 }
 
-/** Offers to show this customer. `laundryOrders` is counted on the server. */
-export function laundryOffers(laundryOrders: number): LaundryOffer[] {
-  if (laundryOrders > 0 || !LAUNDRY_PROMOS.WELCOME15) return [];
-  return [{ code: "WELCOME15", title: "Welcome offer", reason: promoLabel("WELCOME15") }];
+/** Offers to show this customer. `laundryOrders` and their unused credits are read on the server. */
+export function laundryOffers(laundryOrders: number, credits: readonly string[] = []): LaundryOffer[] {
+  const theirs = credits.filter((code) => creditCents(code) !== null).map((code) => ({ code, title: "Your credit", reason: promoLabel(code) }));
+  if (laundryOrders > 0 || !LAUNDRY_PROMOS.WELCOME15) return theirs;
+  return [...theirs, { code: "WELCOME15", title: "Welcome offer", reason: promoLabel("WELCOME15") }];
 }

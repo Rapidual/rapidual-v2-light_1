@@ -23,6 +23,16 @@ module.exports = defineConfig([
     },
   },
   {
+    // A promise nobody waits for can fail with no message on screen. Handle it, or mark it `void`
+    // where the function it calls already handles its own errors.
+    files: ["app/**/*.{ts,tsx}", "src/**/*.{ts,tsx}"],
+    languageOptions: { parserOptions: { projectService: true } },
+    rules: {
+      "@typescript-eslint/no-floating-promises": ["error", { ignoreVoid: true }],
+      "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { attributes: false } }],
+    },
+  },
+  {
     settings: {
       "import/resolver": {
         typescript: { project: "./tsconfig.json" },

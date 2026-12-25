@@ -12,7 +12,7 @@ jest.mock("@/data/track", () => ({ ...jest.requireActual("@/data/track"), fetchT
 const order = (over: Partial<TrackedOrder> = {}): TrackedOrder => ({
   id: ID, routeId: "oc-santaana-central", stage: "driver_enroute_pickup", bagCount: 2, scheduledFor: "2026-12-23T19:00:00Z",
   address: { line1: "100 Test Street", lat: 33.6, lng: -117.8 }, driver: { id: "d1", name: "Maya" },
-  pickup: null, back: null, photos: [], stepTimes: {}, ...over,
+  pickup: null, back: null, photos: [], stepTimes: {}, bagScans: {}, ...over,
 });
 
 function Probe() {

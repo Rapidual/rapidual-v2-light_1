@@ -7,6 +7,7 @@ import { beat, HEARTBEAT_MS, setActiveRoutes, setNextStop, useDriverPosition } f
 import { ocToday } from "@/staff/lib/ocDate";
 import { useOps } from "@/staff/store/manifest";
 import { useOffers } from "@/staff/store/offers";
+import { useRoutePlan } from "@/staff/store/routePlan";
 import { useShift } from "@/staff/store/shift";
 
 /**
@@ -23,7 +24,9 @@ export function DriverPresence() {
   const position = useDriverPosition();
   const fix = position && isRoutableCoordinate(position.lat, position.lng) ? position : null;
   const trips = useOffers((s) => s.trips);
-  const allowed = useOffers((s) => s.allowed);
+  const offers = useOffers((s) => s.allowed);
+  const planned = useRoutePlan((s) => s.enabled);
+  const allowed = offers || planned;
   // An on-demand customer follows their own driver by their own job. Their trip
   // never puts the driver on the map of everyone else on that route.
   const routeIds = useMemo(

@@ -30,3 +30,13 @@ export async function fetchBagCountReport(orderId: string): Promise<BagCountRepo
     return undefined;
   }
 }
+
+/** Everything sent back on this order, for any reason. Zero when it can't be read, or on an older server. */
+export async function fetchRefundedCents(orderId: string): Promise<number> {
+  try {
+    const { data, error } = await supabase.rpc("my_order_refund_cents", { p_order: orderId });
+    return !error && typeof data === "number" && data > 0 ? data : 0;
+  } catch {
+    return 0;
+  }
+}

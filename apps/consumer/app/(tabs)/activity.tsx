@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { fetchActiveJob } from "@/data/onDemand";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { tick } from "@/lib/haptics";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { Badge, Card, ConfirmSheet, EmptyState, Screen, Text, useLargeText } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
@@ -104,9 +105,9 @@ export default function Orders() {
               accessibilityRole="tab"
               accessibilityLabel={t.label}
               accessibilityState={{ selected }}
-              onPress={() => setStatus(t.key)}
+              onPress={() => { tick(); setStatus(t.key); }}
               testID={`orders-tab-${t.key}`}
-              style={{ minHeight: 40 }}
+              style={{ minHeight: 44 }}
               className={`${large ? "" : "flex-1"} rounded-xl items-center justify-center py-1 ${selected ? "bg-surface" : ""}`}
             >
               <Text variant="subhead" style={{ color: selected ? colors.ink : colors.ink2, fontWeight: selected ? "700" : "500" }}>{t.label}</Text>

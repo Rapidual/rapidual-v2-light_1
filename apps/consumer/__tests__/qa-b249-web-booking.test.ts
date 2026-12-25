@@ -57,7 +57,7 @@ describe("web payment path (payments.web.ts)", () => {
   it("web add card never pretends success", async () => {
     const res = await web.presentAddCard();
     expect(res.ok).toBe(false);
-    expect(res.message).toMatch(/dev build/);
+    expect(res.message).toBe("Adding a card needs the Rapidual app.");
   });
   it("web and native export the same API surface for cards (no drift)", () => {
     for (const k of ["listSavedCards", "detachCard", "setDefaultCard", "presentAddCard"]) {

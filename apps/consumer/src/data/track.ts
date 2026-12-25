@@ -1,7 +1,10 @@
+import { keep } from "@/lib/lastSeen";
 import type { BagCustody, CustodyPhoto, DriverLocationPayload, OrderStage } from "@rapidual/shared";
 import { clockLabel, dayLabel, ORDER_STAGE_ORDER, pacificDate, pickupWindowAt, relativeDayLabel } from "@rapidual/shared";
-import { etaText, stageLabel } from "@rapidual/utils";
+import { BAG_CUSTODY_LABEL, etaText, stageLabel } from "@rapidual/utils";
 import { PICKUP_WINDOWS } from "@/components/booking/model";
+import { aboutLabel } from "@/staff/route/plan";
+import type { LaundryTracking } from "@/data/laundryTracking";
 import { ownerId } from "@/lib/live";
 import { stepTimesFromBags } from "@/lib/liveOrder";
 import { supabase } from "@/lib/supabase";
@@ -15,6 +18,8 @@ export interface TrackLeg {
   completedAt: string | null;
 }
 
+export interface BagScan { to: BagCustody; at: string }
+
 export interface TrackedOrder {
   id: string;
   routeId: string;
@@ -27,6 +32,8 @@ export interface TrackedOrder {
   pickup: TrackLeg | null;
   back: TrackLeg | null;
   photos: CustodyPhoto[];
+  /** Every scan of each bag, oldest first, by the bag's own id. */
+  bagScans: Record<string, BagScan[]>;
   /** When the last bag reached each stage, from the scans. */
   stepTimes: Partial<Record<OrderStage, string>>;
 }
@@ -72,6 +79,11 @@ export function trackedOrderFromRow(row: Record<string, unknown>, photos: Custod
       return at && to ? [{ to_status: to as BagCustody, created_at: at }] : [];
     }),
   }));
+  const bagScans: TrackedOrder["bagScans"] = {};
+  for (const [i, bag] of many(row.bags).entries()) {
+    const bagId = text(bag.id);
+    if (bagId) bagScans[bagId] = bags[i]!.bag_events.filter((e) => e.to_status in BAG_CUSTODY_LABEL).map((e) => ({ to: e.to_status, at: e.created_at })).sort((a, b) => a.at.localeCompare(b.at));
+  }
   const pickup = legFrom(stops, "laundry_pickup");
   const back = legFrom(stops, "laundry_return");
   const stepTimes = stepTimesFromBags(createdAt, bags);
@@ -81,7 +93,7 @@ export function trackedOrderFromRow(row: Record<string, unknown>, photos: Custod
     routeId: text(row.route_id) ?? "",
     address: line1 && typeof address?.lat === "number" && typeof address.lng === "number" ? { line1, lat: address.lat, lng: address.lng } : null,
     driver: driver ? { id: text(driver.id), name: driverFirstName(driver.name) } : null,
-    pickup, back, photos, stepTimes,
+    pickup, back, photos, stepTimes, bagScans,
   };
 }
 
@@ -119,6 +131,7 @@ export async function fetchTrack(id: string): Promise<TrackRead> {
       .select("id, route_id, stage, bag_count, scheduled_for, created_at, driver, addresses(line1, lat, lng), stops(kind, status, service_date, assigned_driver_id, completed_at), bags(id, bag_events(to_status, created_at)), custody_photos(id, stage, storage_path, captured_by, captured_at)")
       .eq("id", id)
       .eq("user_id", uid)
+      .setHeader(...keep)
       .maybeSingle();
     if (error) return { status: "error" };
     if (!data) return { status: "missing" };
@@ -138,6 +151,22 @@ export interface TrackHeadline { label: string; value: string; detail: string | 
 
 const AT_WASHHQ: readonly OrderStage[] = ["picked_up", "at_washhq", "washing", "folding", "quality_check"];
 export const isEnRoute = (stage: OrderStage) => stage === "driver_enroute_pickup" || stage === "driver_enroute_delivery";
+
+/** The day this order's driver comes: for pickup, or to bring it back. */
+export function legDate(order: TrackedOrder): string | null {
+  if (order.stage === "delivered") return null;
+  return order.stage === "scheduled" || order.stage === "driver_enroute_pickup" ? order.pickup?.serviceDate ?? null : order.back?.serviceDate ?? null;
+}
+
+/** From the driver's real route. A time only when the routing engine gave one. */
+export function trackingHeadline(order: TrackedOrder, t: LaundryTracking): TrackHeadline {
+  const moving = isEnRoute(order.stage);
+  const detail = t.ahead > 0
+    ? `${t.driver} has ${t.ahead} ${t.ahead === 1 ? "stop" : "stops"} before yours.`
+    : moving ? `${t.driver} is on the way to you.` : `You're ${t.driver}'s next stop.`;
+  const value = t.etaMin !== null ? aboutLabel(t.etaMin) : t.ahead === 0 ? "You're next" : "Today";
+  return { label: t.leg === "pickup" ? "Your driver arrives" : "Your laundry arrives", value, detail, live: t.at !== null };
+}
 
 /**
  * The one big line on Track. A minute count shows only when this order is the

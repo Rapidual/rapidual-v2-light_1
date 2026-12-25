@@ -29,7 +29,7 @@ jest.mock("@/lib/supabase", () => ({
         eq: (column: string, value: unknown) => { rows = rows.filter((r) => r[column] === value); return chain; },
         in: (column: string, values: unknown[]) => { rows = rows.filter((r) => values.includes(r[column])); return chain; },
         not: (column: string) => { rows = rows.filter((r) => r[column] != null); return chain; },
-        gte: () => chain, order: () => chain, limit: () => chain,
+        gte: () => chain, order: () => chain, limit: () => chain, setHeader: () => chain,
         maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
         then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok),
       };

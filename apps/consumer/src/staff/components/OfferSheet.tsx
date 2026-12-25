@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Modal, ScrollView, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Button, Text, ThemeProvider, useBarEnd, useLargeText } from "@rapidual/ui";
 import { formatUsd } from "@/staff/lib/money";

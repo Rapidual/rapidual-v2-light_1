@@ -25,14 +25,23 @@
       "distribution": "store",
       "environment": "production",
       "pnpm": "9.12.0"
+    },
+    "testflight": {
+      "extends": "production",
+      "channel": "testflight",
+      "environment": "preview"
     }
   },
   "submit": {
     "production": {
       "ios": {
         "appleTeamId": "T498D72B32",
-        "ascAppId": "6845322679"
+        "ascAppId": "6845322679",
+        "metadataPath": "./store.config.js"
       }
+    },
+    "testflight": {
+      "extends": "production"
     }
   }
 }

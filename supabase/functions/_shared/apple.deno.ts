@@ -73,7 +73,7 @@ Deno.test("without a code, or with a used one, the token from sign-in is revoked
 Deno.test("another person's Apple account is never revoked", async () => {
   const { calls, fetcher } = apple({ token: () => reply(200, { refresh_token: "theirs", id_token: idToken("someone-else") }), revoke: () => reply(200) });
   const input = deletion({ code: "code-from-app", fetcher });
-  assertEquals(await revokeAppleForDeletion(input), "nothing_to_revoke");
+  assertEquals(await revokeAppleForDeletion(input), "by_hand");
   assertEquals(calls.map((c) => c.path), ["token"]);
   assertEquals(input.saved, []);
   assertEquals(input.warnings.length > 0, true);
@@ -86,7 +86,6 @@ Deno.test("the deletion stops when Apple can't be reached or refuses us", async 
     { stored: STORED, fetcher: apple({ revoke: () => reply(400, { error: "invalid_client" }) }).fetcher },
     { code: "code-from-app", fetcher: apple({ token: () => reply(400, { error: "invalid_client" }) }).fetcher },
     { code: "code-from-app", fetcher: apple({ token: () => reply(503) }).fetcher },
-    { stored: STORED, key: null },
   ];
   for (const over of cases) await assertRejects(() => revokeAppleForDeletion(deletion(over)), Error, "Apple");
 });
@@ -101,7 +100,18 @@ Deno.test("a failed revoke has already kept the new token for the retry", async 
 Deno.test("nothing to revoke still lets the deletion finish", async () => {
   const none = apple({});
   assertEquals(await revokeAppleForDeletion(deletion({ usesApple: false, key: null, fetcher: none.fetcher })), "nothing_to_revoke");
-  assertEquals(await revokeAppleForDeletion(deletion({ fetcher: none.fetcher })), "nothing_to_revoke");
+  assertEquals(await revokeAppleForDeletion(deletion({ fetcher: none.fetcher })), "by_hand");
+  assertEquals(none.calls.length, 0);
+});
+
+Deno.test("without our key the deletion finishes, and the customer is shown the last step", async () => {
+  const none = apple({});
+  for (const over of [{ stored: STORED }, { code: "code-from-app" }, {}] as Partial<AppleDeletion>[]) {
+    const input = deletion({ ...over, key: null, fetcher: none.fetcher });
+    assertEquals(await revokeAppleForDeletion(input), "by_hand");
+    // The log names what to set, and never a value.
+    assertEquals(input.warnings.some((w) => w.includes("APPLE_KEY_ID")), true);
+  }
   assertEquals(none.calls.length, 0);
 });
 

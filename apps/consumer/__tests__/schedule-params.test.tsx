@@ -13,11 +13,6 @@ jest.mock("expo-router", () => ({
   },
 }));
 
-jest.mock("@gorhom/bottom-sheet", () => {
-  const { ScrollView } = require("react-native");
-  return { BottomSheetScrollView: ScrollView };
-});
-
 jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(),
   NotificationFeedbackType: { Success: "success" },
@@ -92,6 +87,9 @@ jest.mock("@/store/booking", () => {
     setWhen: () => undefined,
     setBags: (count: number) => set({ bagCount: count, bagsMatchLast: false }),
     setPendingOrderId: () => undefined,
+    bookingId: (key: string) => `id-for-${key}`,
+    settle: () => undefined,
+    dropUnsure: () => undefined,
     refresh: async () => {
       set({ load: "loading" });
       await Promise.resolve();

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Screen, Text, Card, Button, EmptyState } from "@rapidual/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useColors } from "@/theme/tokens";
@@ -55,6 +55,7 @@ export default function OrderLink() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
           testID="order-back"
+          hitSlop={12}
           className="mr-3"
         >
           <Ionicons name="chevron-back" size={26} color={colors.ink} />

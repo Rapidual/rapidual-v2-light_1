@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "expo-router";
 import { SERVICE_WEEKDAYS, weekdayName } from "@rapidual/shared";
 import { Button, Card, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";

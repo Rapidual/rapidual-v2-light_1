@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Input, Text } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL, type BagRow } from "@rapidual/utils";
 import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { failure } from "@/staff/lib/haptics";
+import { useCare } from "@/lib/care";
+import { RewashNote } from "@/staff/components/RewashNote";
+import { useRewashes } from "@/staff/store/rewashes";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 
@@ -30,7 +33,10 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
   const name = useOps((s) => s.world.stops.find((stop) => stop.orderId === orderId)?.customerName ?? "Laundry order");
   const recordCount = useOps((s) => s.recordCount);
   const advanceBags = useOps((s) => s.advanceBags);
+  const scanOut = useCare("outtake");
+  const rewash = useRewashes((s) => s.notes.some((n) => n.orderId === orderId));
   const step = intakeStep(bags);
+  const packed = bags.filter((b) => b.custody === "ready").length;
   const inHouse = bags.filter((b) => b.custody !== "tagged" && b.custody !== "picked_up").length;
   const missing = bags.filter((b) => b.custody === "picked_up");
   const [count, setCount] = useState(String(Math.max(1, inHouse)));
@@ -64,10 +70,12 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
 
   return (
     <Card elevated testID={`intake-order-${orderId}`}>
-      <View className="flex-row items-center justify-between">
-        <Text variant="heading" className="flex-1">{name} · {orderTag(orderId)}</Text>
+      <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 12 }}>
+        <Text variant="heading" style={{ flexShrink: 1 }}>{name} · {orderTag(orderId)}</Text>
         <Text variant="label" testID="intake-progress">{step === "scan" ? `${inHouse} of ${bags.length} in` : bagWord(bags.length)}</Text>
       </View>
+
+      <RewashNote orderId={orderId} />
 
       {step === "scan" ? (
         <View className="mt-3">
@@ -95,11 +103,12 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
               <Ionicons name="add" size={24} color={colors.ink} />
             </Pressable>
           </View>
-          <SwipeToConfirm testID="bag-count-submit" label={valid ? `Swipe to charge ${bagWord(typed)}` : "Enter 1 to 40 bags"} disabled={!valid} busy={busy} onConfirm={() => void charge()} />
+          <SwipeToConfirm testID="bag-count-submit" label={valid ? (rewash ? `Swipe to count ${bagWord(typed)}` : `Swipe to charge ${bagWord(typed)}`) : "Enter 1 to 40 bags"} disabled={!valid} busy={busy} onConfirm={() => void charge()} />
         </View>
       ) : null}
       {step === "wash" ? <Button title="Start washing" testID="start-wash" className="mt-4" loading={busy} onPress={() => void advance("washing")} /> : null}
-      {step === "ready" ? <Button title="Clean and ready to go back" testID="mark-ready" className="mt-4" loading={busy} onPress={() => void advance("ready")} /> : null}
+      {step === "ready" && scanOut ? <Text variant="body" className="mt-3" testID="pack-progress">{packed} of {bagWord(bags.length)} packed. Scan each clean bag in Scan out.</Text> : null}
+      {step === "ready" ? <Button title={scanOut ? "Tags won't scan? Mark them all clean" : "Clean and ready to go back"} variant={scanOut ? "ghost" : "primary"} testID="mark-ready" className="mt-4" loading={busy} onPress={() => void advance("ready")} /> : null}
       {step === "waiting" ? <Text variant="caption" className="mt-3">{bags[0] ? BAG_CUSTODY_LABEL[bags[0].custody] : "No bags on this order."}</Text> : null}
 
       {message ? (

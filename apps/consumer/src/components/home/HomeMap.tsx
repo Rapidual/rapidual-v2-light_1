@@ -39,7 +39,7 @@ export function HomeMap() {
   }, []);
 
   if (env.mapboxToken && typeof Mapbox?.setAccessToken === "function") {
-    Mapbox.setAccessToken(env.mapboxToken);
+    void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
   }
   if (!env.mapboxToken || typeof MapView !== "function" || typeof Camera !== "function") {
     return <View style={{ height: MAP_HEIGHT }} />;

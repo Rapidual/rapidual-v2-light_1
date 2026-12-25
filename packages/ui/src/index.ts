@@ -4,6 +4,7 @@ export { EmptyState } from "./EmptyState";
 export { ListGroup, ListRow, useLargeText } from "./ListRow";
 export { SwitchRow } from "./SwitchRow";
 export { Stepper } from "./Stepper";
+export { setFeel } from "./feel";
 export { Text } from "./Text";
 export { PriceText, EtaText } from "./PriceText";
 export { PRICE_ETA_MAX_FONT_SIZE, TAB_LABEL_MAX_FONT_SIZE } from "./theme/tokens";

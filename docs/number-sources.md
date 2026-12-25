@@ -1,0 +1,92 @@
+# Where every number comes from
+
+Every number a customer or a driver applicant can see, and what's behind it. A number has to be one of these:
+
+- **Real**: read from our database or Stripe for that person, that order, or that place.
+- **Setting**: a rule the server enforces. Change it there and the app follows.
+- **Approved estimate**: worked out from published figures, and approved by Thomas.
+- **Estimate**: our own math, shown with "about". Listed under "Still an estimate" below.
+
+If a number isn't known yet, the app says so or leaves it out. It never fills in a guess or a zero.
+
+## Numbers the app works out
+
+| Where | Number | Source |
+|---|---|---|
+| Home | Bag price, estimated cost, "Falls to" | Setting. The price ladder, `packages/utils/src/ladder.ts`. The server charges from the same file |
+| Home | "You usually send 3", "You usually book Tuesdays" | Real. The customer's own pickups. Needs 3 pickups, and a day needs half of them |
+| Home | Water, power, pounds of CO₂, minutes, Total Cost Savings, Real Order Price | Approved estimate. `packages/utils/src/sustainability.ts`, explained in `SOURCES.md` and behind each ⓘ |
+| Home | Last order amount and date | Real. `orders` |
+| Home | Points | Real. The points ledger. Hidden at zero |
+| Home | Unread count | Real. `notifications` |
+| Home, For you | "Save $1.00 per bag" | Setting. The ladder |
+| Home, For you | Store you use most | Real. Needs 2 orders from it |
+| Home, For you | Offers | Setting. `quote-laundry` sends only offers this person can use |
+| Impact | Bags washed | Real. WashHQ's counts |
+| Impact | Store stops, dual route days | Real. Finished stops |
+| Impact | Miles saved, kg of CO₂ | Real, and only after a measured route with the real WashHQ address. **Until then: "coming soon"** |
+| Impact | 400 g per vehicle mile | Published. US EPA, EPA-420-F-23-014 |
+| Booking | Days, windows, return day, closed days | Real. `available_pickup_days`, `closed_dates` |
+| Booking, Account | "Monday to Friday, 8 AM to 6 PM" and the window names | Setting. `pickup_windows`. The words are in `serviceWeek.ts`, and a test keeps them the same as the windows |
+| Booking | Total, promo discount | Setting. The ladder and the server's promo quote |
+| Pick up now | Trip fee, night fee, bag limits | Setting. `on_demand` |
+| Pick up now | How long we look, how long a driver waits, free cancel time | Setting. `on_demand_rules()`. **Were typed into the app** |
+| Pick up now | Cancel fee | Real. `cancel_quote` for that pickup, asked at that moment |
+| Pick up now | "2.4 mi away" | Real. The driver's GPS, in a straight line, so it says "away" and never minutes |
+| Pick up now, Home | "in about 12 min", before asking | Real. Live drive time for the soonest online driver, from `quote-pickup-eta`. Nothing shows without it |
+| Track, Pick up now, store order | "About 4:20 PM", "3 stops before yours" | Real, to the nearest five minutes. The routing engine's plan for that driver, under 45 minutes old. Without a plan, only the stops show |
+| Bring a friend | What each gets, friends joined, earned | Setting and real. `referrals`, set by Thomas, and `customer_credits` |
+| Home | Bags washed, store stops, miles | The same as Impact |
+| Track | "Arriving in about 12 min" | **Estimate.** See below |
+| Track | Step times, bag tags, bag count | Real. Bag scans |
+| Receipt | Every line, card, refund | Real. `orders`, `payments`, Stripe |
+| Orders | Amounts, counts | Real. "After count" until WashHQ counts |
+| Shop | Miles to a store | Real. `live_stores`, in a straight line from the saved address |
+| Shop | Price, stock, hours | Real. The store's own catalog |
+| Store checkout | Items, tax, delivery, total | Setting and real. `quote_shop_order`, checked again before the card |
+| Rate | Tip buttons, and the most you can tip | Choices, and a setting. `TIP_MAX_CENTS`, the server's own limit |
+| Report a problem, Make it right | Hours left, refund, damage cover | Setting and real. `laundry_care`, and what's left on that order's charge. `care_options()` answers for that order |
+| Track, Bags | Each bag's times | Real. That bag's own scans |
+| Pay (drivers) | Every amount | Real. The earnings ledger and Stripe |
+
+## Numbers written into the words
+
+`apps/consumer/__tests__/number-sources.test.ts` reads this table. A new number in customer text fails until it's here with a source.
+
+| Words | Source |
+|---|---|
+| `8 AM to 8 PM, every day` | Setting. Support hours, Thomas, December 24, 2026. One constant, `SUPPORT_HOURS` |
+| `Done in 7 days` | Range. `admin_drivers()` counts the last 7 days, admin only |
+| `within 48 hours of delivery` | Policy. Free rewash or full refund, Thomas, December 24, 2026 |
+| `Up to $100 an order` | Policy. Damage claims, Thomas, December 24, 2026. The database enforces it |
+| `10-digit phone number` | A US phone number |
+| `Enter all 10 digits` | A US phone number |
+| `5-digit ZIP` | A US ZIP |
+| `5 to 10 business days` | Published. Stripe, "Where is my customer's refund?" |
+| `100% goes to your driver` | Setting. The ledger credits the whole tip. We pay Stripe's fee |
+| `1 bag is headed to WashHQ` | Real. The count for that order |
+| `Your 1 bag is at your front door` | Real. The count for that order |
+| `1 bag` | Setting. The first step of the price ladder |
+| `Order minimum is $0.50` | Setting. Stripe's smallest charge |
+| `price from $0.01 to $10,000` | Setting. What a store may upload |
+| `You usually book` | Real. See Home above |
+| `Usually {}` | Real. See Home above |
+| `You usually send` | Real. See Home above |
+| `Your most used store` | Real. See Home above |
+| `You order most on` | Real. See Home above |
+
+## What this audit changed
+
+| It said | Now |
+|---|---|
+| "You usually send 3" after one pickup | Needs 3 pickups |
+| "Your most used store" after one order | Needs 2 |
+| "From $7/bag" on the first screen, when bags go down to $5 | "$5 to $7", from the ladder |
+| "Apply in about 5 minutes", "Most take a few days", Checkr and Stripe "take about 5 minutes" | Gone. Nobody measured them. The Checkr notification too |
+| Refunds take "5 to 10 days" | "5 to 10 **business** days", in the app and the notification |
+| Pick up now: 5 minutes, 5 minutes, and 2 minutes, typed into the app | Read from the settings that enforce them |
+| The Impact card could show 0 miles as a result | Miles only from a measured route |
+
+## Still an estimate
+
+**"Arriving in about 12 min."** It's the driver's real GPS and the real address, then our own math: straight-line miles × 1.3 for streets, at 18 mph. It shows only while a driver is on the way to that customer, and says "about". The routing engine's drive times replace it in the Drive mode PR when they're there.

@@ -1,7 +1,16 @@
-import { AccountScreen } from "@/components/account/AccountScreen";
+import { useConsole } from "@/admin/useConsole";
+import { AccountScreen, type AccountRow } from "@/components/account/AccountScreen";
+
+const CONSOLE: readonly AccountRow[] = [
+  { icon: "map", label: "Today on a map", href: "/live", testID: "admin-live" },
+  { icon: "receipt", label: "Laundry orders", href: "/laundry-orders", testID: "admin-laundry-orders" },
+  { icon: "play-back", label: "Replay a day", href: "/replay", testID: "admin-replay" },
+];
 
 export default function Account() {
+  const on = useConsole();
   return <AccountScreen mode="admin" rows={[
+    ...(on ? CONSOLE : []),
     { icon: "stats-chart", label: "Numbers", href: "/numbers", testID: "admin-numbers" },
     { icon: "flash", label: "Pick up now", href: "/on-demand", testID: "admin-on-demand" },
     { icon: "bag-handle", label: "Store orders", href: "/shop-orders", testID: "admin-shop-orders" },

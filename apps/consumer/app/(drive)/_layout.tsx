@@ -2,6 +2,7 @@ import { StaffShell } from "@/staff/components/StaffShell";
 
 const SCREENS = [
   { name: "stop/[id]" },
+  { name: "route-map" },
   { name: "stops/[stopId]", fade: true },
   { name: "earnings/pay" },
   { name: "earnings/day/[serviceDate]" },

@@ -151,10 +151,8 @@ export function nextBagLine(bags: number): string | null {
   return `Add a ${ordinal(bags + 1)} bag and every bag drops to ${money(bagTierCents(bags + 1))}. Your total would be ${money(nextCents)} (${sign}${money(Math.abs(delta))}).`;
 }
 
+/** "8 AM", from the window itself. */
 export function windowStartLabel(id: WindowId): string {
-  switch (id) {
-    case "am-8": return "8 AM";
-    case "mid": return "11 AM";
-    case "aft": return "2 PM";
-  }
+  const hour = PICKUP_WINDOWS.find((w) => w.id === id)!.startHour;
+  return `${hour > 12 ? hour - 12 : hour} ${hour >= 12 ? "PM" : "AM"}`;
 }

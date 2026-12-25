@@ -14,9 +14,10 @@ recorded version must have a file in the checkout.
 base sha (a push that is not a pull request uses origin/main). New files
 must be numbered above every file on that commit. The version is the
 integer in the leading digits, and the name must be exactly four digits.
-A gap above the base is a refusal. Retired numbers are not gaps. Numbers listed in
-scripts/reserved-migration-versions.txt are held by other open PRs and are not
-gaps. A migration that already exists on
+A gap above the base is a refusal. Retired numbers are not gaps, and neither is a
+number in scripts/reserved-migration-versions.txt: another open pull request holds it.
+Only this mode allows that. A deploy refuses until the reserved file is here, unless
+ALLOW_RESERVED_GAP=1, which CI sets for its throwaway databases. A migration that already exists on
 that base sha or on origin/main is frozen: a modify, rename, or delete is
 refused by comparing git blob ids.
 
@@ -43,6 +44,8 @@ from pathlib import Path
 PREFIX = re.compile(r"^(\d+)_.+\.sql$")
 ROOT = Path(__file__).resolve().parent.parent
 RETIRED_PATH = Path(__file__).resolve().parent / "retired-migration-versions.txt"
+
+
 RESERVED_PATH = Path(__file__).resolve().parent / "reserved-migration-versions.txt"
 
 
@@ -95,18 +98,16 @@ def load_retired() -> set[int]:
     return parse_retired(path.read_text())
 
 
-def reserved_file() -> Path:
-    override = os.environ.get("RESERVED_VERSIONS_FILE", "").strip()
-    if override:
-        return Path(override)
-    return RESERVED_PATH
-
-
 def load_reserved() -> set[int]:
-    path = reserved_file()
-    if not path.is_file():
+    """Numbers another open pull request holds. The same format as the retired list."""
+    if os.environ.get("RETIRED_VERSIONS_FILE", "").strip() or not RESERVED_PATH.is_file():
         return set()
-    return parse_retired(path.read_text())
+    return parse_retired(RESERVED_PATH.read_text())
+
+
+def reserved_gap_allowed() -> bool:
+    """For a throwaway database only. A deploy never sets this."""
+    return os.environ.get("ALLOW_RESERVED_GAP", "").strip() == "1"
 
 
 def migration_name_error(names: list[str]) -> str | None:
@@ -198,15 +199,13 @@ def duplicate_prefix_line(files: list[tuple[int, str, Path]]) -> str | None:
     return "refuse: duplicate migration prefix " + "; ".join(parts)
 
 
-def file_gaps(files: list[tuple[int, str, Path]], retired: set[int], reserved: set[int] | None = None) -> list[int]:
-    """Holes from 0001 through the highest file. Retired and reserved numbers are ignored."""
+def file_gaps(files: list[tuple[int, str, Path]], retired: set[int]) -> list[int]:
+    """Holes from 0001 through the highest file. Retired numbers above that file are ignored."""
     numbers = {num for num, _, _ in files}
     if not numbers:
         return []
     top = max(numbers)
-    held = set(retired)
-    held.update(load_reserved() if reserved is None else reserved)
-    return [num for num in range(1, top + 1) if num not in numbers and num not in held]
+    return [num for num in range(1, top + 1) if num not in numbers and num not in retired]
 
 
 def _git_migrations(ref: str, blobs: bool) -> list[str]:
@@ -317,9 +316,7 @@ def pr_mode(
     retired: set[int],
     reserved: set[int] | None = None,
 ) -> tuple[str | None, str | None]:
-    """Return (refusal, warning). A gap above the base is a refusal. Retired and reserved numbers are not gaps."""
-    held = set(retired)
-    held.update(load_reserved() if reserved is None else reserved)
+    """Return (refusal, warning). A gap above the base is a refusal, except a retired or reserved number."""
     dupes = duplicate_prefix_line(head)
     if dupes:
         return dupes, None
@@ -342,8 +339,12 @@ def pr_mode(
         expected = [
             num
             for num in range(top + 1, max(new_nums))
-            if num not in new_nums and num not in held
+            if num not in new_nums and num not in retired
         ]
+        held = [num for num in expected if num in (reserved or set())]
+        expected = [num for num in expected if num not in held]
+        if held and not expected:
+            return None, "held by other open pull requests, and needed before a deploy: " + ", ".join(f"{num:04d}" for num in held)
         if expected:
             return (
                 "refuse: migration numbers have a gap above the base: "
@@ -365,8 +366,12 @@ def checkout_block(files: list[tuple[int, str, Path]], retired: set[int], applie
     if same:
         return same
     gaps = file_gaps(files, retired)
-    if gaps:
-        return "refuse: migration files have a gap: " + ", ".join(f"{num:04d}" for num in gaps)
+    reserved = load_reserved()
+    unknown = [num for num in gaps if num not in reserved]
+    if unknown:
+        return "refuse: migration files have a gap: " + ", ".join(f"{num:04d}" for num in unknown)
+    if gaps and not reserved_gap_allowed():
+        return "refuse: merge the pull requests that hold these numbers first (scripts/reserved-migration-versions.txt): " + ", ".join(f"{num:04d}" for num in gaps)
     numbers = {num for num, _, _ in files}
     missing = sorted(version for version in applied if not (version.isdigit() and int(version) in numbers))
     if missing:
@@ -421,6 +426,7 @@ def _run_apply(
         else:
             env["RETIRED_VERSIONS_FILE"] = str(retired_path)
         env["APPLIED_VERSIONS"] = applied
+        env.pop("ALLOW_RESERVED_GAP", None)
         env.pop("DATABASE_URL", None)
         return subprocess.run(
             [sys.executable, str(Path(__file__).resolve().parent / "apply_migs.py"), "--check-only", *(extra or [])],
@@ -527,6 +533,15 @@ def self_check() -> None:
     reason, warning = pr_mode(head_34, base_32, {33})
     if reason is not None or warning is not None:
         raise SystemExit(f"retired 0033 was treated as a gap: {reason!r} {warning!r}")
+    reason, warning = pr_mode(head_34, base_32, set(), {33})
+    if reason is not None or warning is None or "0033" not in warning:
+        raise SystemExit(f"a reserved 0033 was not allowed: {reason!r} {warning!r}")
+    head_36 = head_34 + [(36, "0036", Path("0036_m.sql"))]
+    reason, warning = pr_mode(head_36, base_32, set(), {33})
+    if reason is None or "0035" not in reason or "0033" in reason:
+        raise SystemExit(f"a reserved number hid a real gap: {reason!r} {warning!r}")
+    if load_reserved() & load_retired():
+        raise SystemExit("a number is both reserved and retired")
     low_base = [(1, "0001", Path("0001_m.sql")), (10, "0010", Path("0010_m.sql"))]
     low = low_base + [(5, "0005", Path("0005_m.sql"))]
     reason, _warning = pr_mode(low, low_base, set())
@@ -672,9 +687,9 @@ def self_check() -> None:
     commented = "-- old 0029_backend_info_rows\ncreate   table\nbackend_info (id int);\n"
     dup_apply = _run_apply(
         {
-            "0081_m.sql": "select 81;\n",
-            "0082_backend_info_rows.sql": commented,
-            "0083_backend_info_rows.sql": same_body,
+            "9081_m.sql": "select 9081;\n",
+            "9082_backend_info_rows.sql": commented,
+            "9083_backend_info_rows.sql": same_body,
         },
         "",
         "",
@@ -726,7 +741,7 @@ def self_check() -> None:
         raise SystemExit(f"full set was refused: {accepted.returncode} {accepted.stderr!r} {accepted.stdout[:200]!r}")
     print("full set ok")
     copied = _run_apply(
-        {"0086_a.sql": "select 86;\n", "0087_b.sql": "select 86;\n"},
+        {"9086_a.sql": "select 9086;\n", "9087_b.sql": "select 9086;\n"},
         "",
         "",
     )
@@ -746,7 +761,9 @@ def self_check() -> None:
     print("to 0018 ok")
     # A stack that skips two numbers is refused, and closing the gap is accepted.
     # Existing versions keep their real bytes so the version freeze still passes.
-    top = max(int(p.name[:4]) for p in (ROOT / "supabase" / "migrations").glob("[0-9]*_*.sql"))
+    # A number another pull request holds isn't a gap, so start past those too.
+    held = [int(line[:4]) for line in (ROOT / "scripts" / "reserved-migration-versions.txt").read_text().splitlines() if line[:4].isdigit()]
+    top = max([int(p.name[:4]) for p in (ROOT / "supabase" / "migrations").glob("[0-9]*_*.sql")] + held)
     stacked: dict[str, str] = {}
     for number in range(1, top + 1):
         if number in required_retired:

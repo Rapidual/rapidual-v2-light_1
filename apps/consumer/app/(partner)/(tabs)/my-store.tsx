@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { pacificDate, storeStatus, timeLabel, weekdayName } from "@rapidual/shared";
 import { Button, Card, ListGroup, ListRow, SwitchRow, Text, useTheme } from "@rapidual/ui";

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { Button, Card, EmptyState, ListGroup, ListRow, Text, useLargeText, useScrollEnd, useTheme } from "@rapidual/ui";
 import { PARTNER_CATEGORIES, RETAIL_PARTNERS } from "@/data/retailers";
@@ -11,6 +11,8 @@ import { CART_BAR_SPACE, CartBar, ProductRow, StoreRow } from "@/components/shop
 import { CATEGORY } from "@/data/shop";
 import { Pills } from "@/partner/parts";
 import { useProductSearch, useStores } from "@/hooks/useShop";
+import { useShopPlus } from "@/shop/plus";
+import { ShopRails } from "@/shop/Rails";
 import { useCart } from "@/store/cart";
 import { shopCartCount, useShopCart } from "@/store/shopCart";
 
@@ -30,6 +32,7 @@ export default function Marketplace() {
   const cartCount = useCart((s) => s.count)();
   const shopCount = useShopCart(shopCartCount);
   const typed = query.trim();
+  const plus = useShopPlus();
   const { stores, reload } = useStores();
   const [openOnly, setOpenOnly] = useState(false);
   const local = stores.status === "ready" ? stores.data : [];
@@ -70,6 +73,7 @@ export default function Marketplace() {
           />
         </View>
 
+        {plus && !typed && local.length > 0 ? <ShopRails stores={local} /> : null}
         {localShown.length > 0 || (!typed && local.length > 0) ? (
           <View testID="shop-local-stores">
             <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">{local.some((s) => s.miles !== null) ? "Near you" : "Local stores"}</Text>

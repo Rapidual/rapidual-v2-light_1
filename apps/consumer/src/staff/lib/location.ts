@@ -7,6 +7,7 @@ import { driverLocationPayload, type NextStop } from "@rapidual/utils";
 import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { heartbeat } from "@/staff/data/offers";
+import { noticeArrival } from "@/staff/store/arrivals";
 
 export const LOCATION_TASK = "rapidual-driver-location";
 
@@ -68,7 +69,11 @@ function subscribeWithTimeout(channel: ReturnType<typeof supabase.channel>): Pro
 // even when the app is backgrounded. A denied or timed-out join must not hang
 // the task. Requires a dev build (background location + task manager).
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
-  if (error || (activeRouteIds.length === 0 && !heartbeats)) return;
+  if (error) return;
+  const newest = (data as { locations?: Location.LocationObject[] })?.locations?.at(-1);
+  // Maps is usually in front on the way to a stop, so this is where most arrivals are noticed.
+  if (newest) noticeArrival({ lat: newest.coords.latitude, lng: newest.coords.longitude });
+  if (activeRouteIds.length === 0 && !heartbeats) return;
   // On screen, useDriverBroadcast owns these channels. Joining the same topic
   // here would return its channel, and removing it below would cut it off.
   if (AppState.currentState === "active") return;
@@ -130,23 +135,32 @@ export async function stopBackgroundLocation(): Promise<void> {
   if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
 }
 
+/** The last fix any screen had, so opening a second map doesn't start from nothing. */
+let latest: { lat: number; lng: number; at: number } | null = null;
+const FRESH_MS = 60_000;
+
 /** Foreground live position for the map marker (null until the first fix). */
 export function useDriverPosition() {
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(() => (latest && Date.now() - latest.at < FRESH_MS ? { lat: latest.lat, lng: latest.lng } : null));
   const sub = useRef<Location.LocationSubscription | null>(null);
 
   useEffect(() => {
     let active = true;
-    (async () => {
+    const watch = async () => {
       const { granted } = await Location.requestForegroundPermissionsAsync();
       if (!granted || !active) return;
       sub.current = await Location.watchPositionAsync(
         { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 25 },
         (loc) => {
-          if (active) setCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude });
+          const at = { lat: loc.coords.latitude, lng: loc.coords.longitude };
+          latest = { ...at, at: Date.now() };
+          noticeArrival(at);
+          if (active) setCoords(at);
         },
       );
-    })();
+    };
+    // Location off or unavailable: the map just has no dot for them.
+    watch().catch(() => undefined);
     return () => {
       active = false;
       sub.current?.remove();

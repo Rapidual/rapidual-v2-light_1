@@ -1,6 +1,7 @@
 import { refundChoices, settleBagCount, type CountCase, type RefundToSend } from "../../../packages/utils/src/bagCountRefund.ts";
-import { adminClient, stripe, stripeConfigured, userClient } from "../_shared/clients.ts";
+import { adminClient, stripeConfigured, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { refundSender } from "../_shared/orderRefunds.ts";
 
 // An admin's answer to "the bag count is wrong": keep the count, or say how many
 // bags there really were and send the difference back. packages/utils has the rules.
@@ -30,6 +31,7 @@ Deno.serve(async (req) => {
     if (!claimId || bags === undefined) return json({ ok: false, message: "A report and a bag count are required" }, 400);
     if (bags !== null && !stripeConfigured()) return json({ ok: false, message: "Payments aren't set up, so nothing was refunded" }, 503);
 
+    const sender = refundSender("bag count refund");
     const outcome = await settleBagCount(claimId, bags, {
       read,
       decide: async (claim, count, cents) => {
@@ -39,39 +41,7 @@ Deno.serve(async (req) => {
         if (error) throw new Error(error.message);
         return { ok: true, refunds: (data ?? []) as RefundToSend[] };
       },
-      find: async (refund) => {
-        try {
-          const made = await stripe.refunds.list({ payment_intent: refund.intent, limit: 100 });
-          const mine = made.data.find((r) => r.metadata?.rapidual_order_refund === refund.refund_id && r.metadata?.rapidual_attempt === String(refund.attempt));
-          return mine ? { ok: true, id: mine.id, status: mine.status } : null;
-        } catch {
-          return { ok: false, refused: false };
-        }
-      },
-      refund: async (refund, idempotencyKey) => {
-        try {
-          const made = await stripe.refunds.create({
-            payment_intent: refund.intent,
-            amount: refund.cents,
-            reason: "requested_by_customer",
-            metadata: { rapidual_order_refund: refund.refund_id, rapidual_attempt: String(refund.attempt) },
-          }, { idempotencyKey });
-          return { ok: true, id: made.id, status: made.status };
-        } catch (error) {
-          const failed = error as { type?: string; message?: string; statusCode?: number };
-          // Only an answer about this request is a no. A timeout, a rate limit, or a 500 isn't.
-          const refused = failed.type === "StripeInvalidRequestError" || failed.type === "StripePermissionError" || failed.type === "StripeCardError";
-          console.error("bag count refund", refund.refund_id, failed.type ?? "unknown");
-          return refused ? { ok: false, refused: true, message: (failed.message ?? "Stripe refused it").slice(0, 200) } : { ok: false, refused: false };
-        }
-      },
-      finish: async (refund, status, stripeId, failure) => {
-        const { error } = await adminClient.rpc("finish_order_refund", {
-          p_refund: refund.refund_id, p_attempt: refund.attempt, p_status: status, p_stripe_id: stripeId, p_failure: failure,
-        });
-        // Stripe has it. The webhook will record it too.
-        if (error) console.error("bag count refund was not recorded", refund.refund_id, error.message);
-      },
+      ...sender,
     });
 
     switch (outcome.status) {

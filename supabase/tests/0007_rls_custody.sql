@@ -294,7 +294,7 @@ select is((select custody::text from public.bags where order_id = (select a_orde
 update public.bags set custody = 'delivered' where order_id = (select a_order from public.rls_ids) and seq = 1;
 select is((select custody::text from public.bags where order_id = (select a_order from public.rls_ids) and seq = 1), 'delivered', 'assigned return driver delivers the bag');
 
--- Retail assignment currently leaks every address of the customer.
+-- A store drop-off shows its driver that address, and none of the customer's others.
 reset role;
 select set_config('request.jwt.claim.sub', '', true);
 select set_config('request.jwt.claim.role', '', true);
@@ -311,7 +311,6 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', json_build_object('sub', (select e from public.rls_ids), 'role', 'authenticated')::text, true);
 set local role authenticated;
 
-select todo('retail assignment exposes every address of the customer, not only the stop', 1);
 select is(
   (select count(*)::int from public.addresses where id = (select a_office from public.rls_ids)),
   0,

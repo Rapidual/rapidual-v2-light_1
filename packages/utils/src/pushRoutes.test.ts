@@ -40,6 +40,10 @@ describe("notification response", () => {
     expect(readNotificationUrl(tap)).toBe(`/orders/${ORDER}`);
     expect(notificationResponseId(tap)).toBe("tap-1");
     expect(readNotificationUrl({})).toBeNull();
+    const button = (actionIdentifier: string) => ({ actionIdentifier, notification: { request: { content: { data: { url: `/orders/${ORDER}`, actions: { rate: `/rate/${ORDER}` } } } } } });
+    expect(readNotificationUrl(button("rate"))).toBe(`/rate/${ORDER}`);
+    expect(readNotificationUrl(button("expo.modules.notifications.actions.DEFAULT"))).toBe(`/orders/${ORDER}`);
+    expect(readNotificationUrl(button("toString"))).toBe(`/orders/${ORDER}`);
     expect(notificationResponseId({ notification: { request: {} } })).toBeNull();
   });
 });

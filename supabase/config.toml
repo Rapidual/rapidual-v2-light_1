@@ -131,6 +131,9 @@ import_map = "./functions/deno.json"
 [functions.resolve-bag-count]
 import_map = "./functions/deno.json"
 
+[functions.refund-order]
+import_map = "./functions/deno.json"
+
 # POST checks the driver's session. GET is the page Stripe sends them back to, with nothing on it.
 [functions.driver-payouts]
 verify_jwt = false
@@ -157,4 +160,36 @@ import_map = "./functions/deno.json"
 # The database signs its body. The function checks the signature.
 [functions.run-partner-payouts]
 verify_jwt = false
+
+# Admin JWT. Sequences a driver-day and stores ETAs and miles.
+[functions.optimize-driver-route]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Ranks insertion; creates no offer. Flag stays off.
+[functions.rank-route-insertion]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Replays a fixture or a stored day.
+[functions.replay-route-day]
+import_map = "./functions/deno.json"
+
+# Admin JWT, or a signed-in driver for their own driver_id. Reorders the rest of a driver-day.
+[functions.reoptimize-driver-route]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Learns service times and drive corrections from completed stops.
+[functions.learn-eta-corrections]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Assigns a day across drivers. Does not rewrite stops or create offers.
+[functions.dispatch-driver-day]
+import_map = "./functions/deno.json"
+
+# Admin JWT, or a signed-in driver for their own stops. One write path for arrival and departure.
+[functions.record-stop-event]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Stores per-route miles saved and CO2 versus separate trips.
+# Customer miles stay coming soon while WashHQ is a placeholder.
+[functions.route-sustainability]
 import_map = "./functions/deno.json"

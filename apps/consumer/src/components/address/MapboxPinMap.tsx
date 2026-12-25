@@ -6,7 +6,7 @@ import { useMapStyle } from "@/theme/tokens";
 import { env } from "@/lib/env";
 
 if (typeof Mapbox.setAccessToken === "function") {
-  Mapbox.setAccessToken(env.mapboxToken);
+  void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
 }
 
 export function MapboxPinMap({

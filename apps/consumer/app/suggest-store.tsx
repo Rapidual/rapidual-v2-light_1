@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams } from "expo-router";
 import { Button, EmptyState, Input, Screen, Text, useTheme } from "@rapidual/ui";
 import { useGoBack } from "@/hooks/useGoBack";

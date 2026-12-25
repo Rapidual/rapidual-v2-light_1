@@ -66,9 +66,22 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0068 | Product photos: a public bucket each store can only add to, and a file upload that keeps photos added by hand. |
 | 0069 | Best sellers for one store: paid orders, less refunds. |
 | 0070 | Customers rate a store after delivery. The store sees its average and the words, with no name. |
-| 0084 | Stripe refunds on laundry, cart, and store orders. Provisional number: Routing 1.0 starts at 0071 and merges first, then #158, and this file is renumbered to follow them. |
+| 0071 | Routing plans: per-stop ETAs and miles. Insertion ranking stays off. |
+| 0072 | ETA learning: arrival time, samples, and the learned service and drive model. |
+| 0073 | Multi-driver dispatch results. Intake default 80 bags. Stops are not rewritten. |
+| 0074 | Arrival and departure recording. One write path. Arrival stays nullable. |
+| 0075 | Per-route miles saved and CO2 versus separate laundry and store trips. Customer miles stay unpublished while WashHQ is a placeholder. |
+| 0076 | Mapbox Matrix cache and monthly element cap. Routing falls back when the cap is reached. |
+| 0080 | A cart retry finds its first order. It compared the route the app didn't send with the one the server filled in. |
+| 0081 | `on_demand_rules()`: the waits and limits a customer reads come from the settings that enforce them. Two notifications stop promising times we don't control. |
+| 0082 | Drive mode: a driver reads their own planned order and arrival times, and can be offered several stops as one card. `drive_routing` has both switches, off. |
+| 0083 | The admin console: today on a map, each day's numbers, laundry orders with refunds for any reason, and pausing a driver. `admin_console`, off. |
+| 0086 | Local stores: favorites, swaps the customer opts into, and where the driver is once their door is next. `shop_plus`, off. |
+| 0087 | Arrival times on laundry orders, a message at each step, and credit for bringing a friend. `delight` and `referrals`, off. |
+| 0088 | When laundry isn't right: a free rewash, a full refund, or up to $100 for damage, plus what WashHQ needs for them. `laundry_care`, off. |
+| 0089 | Status pushes skip an order whose customer deleted their account, instead of recording an error in Ops. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0071.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
 ### Apply mode
 
@@ -90,7 +103,7 @@ A new migration is the next file at the end of the sequence, `supabase/migration
 
 ### Sibling pull requests
 
-`scripts/migration-siblings.py` lists open pull requests and `main` through the GitHub API. It does not check those heads out. It fails a pull request only when a migration that pull request introduces or changes (its blob differs from its base branch head) uses a version whose blob is different on another open pull request or on `main`, and it names those pull requests. A copy inherited unchanged from the base is info, not a failure. `README.md` and `.gitkeep` are ignored. A mode-only change (same blob, different file mode) is info. An API error fails the job. The workflow runs on pull requests and can be started by hand. It is not a required check, because a conflict can still fail the job on a pull request that did not author it, which would block unrelated merges. There is no hourly schedule: GitHub runs a schedule only from the default branch, so it would not run until this workflow is on `main`.
+`scripts/migration-siblings.py` asks GitHub once for the open pull requests, downloads their commits with git, and compares them with `main`. It does not check those heads out. It fails a pull request only when a migration that pull request introduces or changes (its blob differs from its base branch head) uses a version whose blob is different on another open pull request or on `main`, and it names those pull requests. A copy inherited unchanged from the base is info, not a failure. `README.md` and `.gitkeep` are ignored. A mode-only change (same blob, different file mode) is info. An API error fails the job. The workflow runs on pull requests and can be started by hand. It is not a required check, because a conflict can still fail the job on a pull request that did not author it, which would block unrelated merges. There is no hourly schedule: GitHub runs a schedule only from the default branch, so it would not run until this workflow is on `main`.
 
 Before each deploy, run:
 

@@ -1,3 +1,4 @@
+import { keep } from "@/lib/lastSeen";
 import type { BagCustody } from "@rapidual/shared";
 import { supabase } from "./supabase";
 
@@ -20,7 +21,8 @@ export async function fetchBagTags(orderId: string): Promise<BagTag[] | null> {
       .from("bags")
       .select("id, tag_id, seq, custody")
       .eq("order_id", orderId)
-      .order("seq");
+      .order("seq")
+      .setHeader(...keep);
     if (error || !data) return null;
     return data.map((row) => ({
       id: row.id as string,

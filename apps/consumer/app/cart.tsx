@@ -2,7 +2,8 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View, ScrollView, Pressable, AccessibilityInfo } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { tick } from "@/lib/haptics";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, Card, Button, useBarEnd } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
@@ -165,9 +166,9 @@ export default function Cart() {
                           <Text variant="caption" className="mt-0.5">{currency(p.unitPriceCents / 100)} each</Text>
                         </View>
                         <View className="flex-row items-center mr-3">
-                          <Pressable onPress={() => dec(l.id)} className="w-7 h-7 rounded-full bg-navy-600 border border-navy-500 items-center justify-center"><Ionicons name="remove" size={16} color={colors.ink} /></Pressable>
+                          <Pressable onPress={() => { tick(); dec(l.id); }} accessibilityRole="button" accessibilityLabel={l.qty === 1 ? `Take ${p.name} out` : `One fewer ${p.name}, ${l.qty} now`} className="w-11 h-11 rounded-full bg-navy-600 border border-navy-500 items-center justify-center"><Ionicons name="remove" size={16} color={colors.ink} /></Pressable>
                           <Text variant="body" className="w-7 text-center text-sm">{l.qty}</Text>
-                          <Pressable onPress={() => add(l.id)} className="w-7 h-7 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={16} color={colors.onPrimary} /></Pressable>
+                          <Pressable onPress={() => { tick(); add(l.id); }} accessibilityRole="button" accessibilityLabel={`One more ${p.name}, ${l.qty} now`} className="w-11 h-11 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={16} color={colors.onPrimary} /></Pressable>
                         </View>
                         <Text variant="body" className="w-16 text-right text-sm">{currency((p.unitPriceCents * l.qty) / 100)}</Text>
                       </View>
@@ -185,7 +186,7 @@ export default function Cart() {
               <Text variant="heading">{currency(subtotalCents / 100)}</Text>
             </View>
             {payError ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={payError} onPress={checkout} className="flex-row items-center mb-2">
+              <Pressable accessibilityRole="button" accessibilityLabel={payError} onPress={checkout} style={{ minHeight: 44 }} className="flex-row items-center mb-2">
                 <Ionicons name="alert-circle" size={16} color={colors.danger} />
                 <Text variant="caption" className="text-danger ml-1 flex-1">{payError}</Text>
               </Pressable>

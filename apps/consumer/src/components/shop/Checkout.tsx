@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { randomUUID } from "expo-crypto";
 import { useFocusEffect, useRouter } from "expo-router";
 import { timeLabel, type Address } from "@rapidual/shared";
 import { Button, Card, Input, Text, useTheme } from "@rapidual/ui";
-import { canBookAddress } from "@/components/booking/model";
+import { addressInArea, canBookAddress } from "@/components/booking/model";
 import { LoadState } from "@/components/LoadState";
 import { Choice, PriceLine } from "@/components/OrderRows";
 import { cancelShopOrder, quoteShopOrder, type ShopQuote } from "@/data/shopOrder";
@@ -30,7 +30,7 @@ const REASONS: Partial<Record<NonNullable<ShopQuote["problem"]>, (q: ShopQuote) 
 };
 
 /** Where it goes, what it costs, and the button. The price is always the server's. */
-export function Checkout({ items, blocked }: { items: readonly { productId: string; qty: number }[]; /** Something above has to be settled first. */ blocked: boolean }) {
+export function Checkout({ items, blocked }: { items: readonly { productId: string; qty: number; ifOut?: "refund" | "swap" }[]; /** Something above has to be settled first. */ blocked: boolean }) {
   const router = useRouter();
   const { colors } = useTheme();
   const [addresses, setAddresses] = useState<Address[] | null | undefined>(undefined);
@@ -86,6 +86,7 @@ export function Checkout({ items, blocked }: { items: readonly { productId: stri
     return (
       <Card testID="checkout-no-address">
         <Text variant="headline">Where should it go?</Text>
+        {address ? <Text variant="body" className="mt-1">{addressInArea(address) ? `We couldn't check ${address.line1}. Add it again, and pick it from the list.` : `We don't deliver to ${address.line1} yet.`}</Text> : null}
         <Button title="Add an address" className="mt-3" onPress={() => router.push("/address/search")} testID="checkout-add-address" />
       </Card>
     );

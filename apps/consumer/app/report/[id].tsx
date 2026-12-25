@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { View, Pressable, TextInput } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { REPORT_ISSUE_LABEL, type ReportIssue } from "@rapidual/shared";
 import { bagSubtotalCents, currency } from "@rapidual/utils";
 import { Screen, Text, Card, Button, Stepper } from "@rapidual/ui";
@@ -11,6 +11,7 @@ import { fetchBagCountReport } from "@/data/bagCountReport";
 import { fetchReceipt } from "@/data/receipt";
 import { submitClaim } from "@/data/repo";
 import { SupportCall } from "@/components/SupportCall";
+import { CareCard, useOrderCare } from "@/components/care/CareCard";
 import { useGoBack } from "@/hooks/useGoBack";
 
 const ISSUES = [
@@ -49,6 +50,9 @@ export default function Report() {
   }, [id, opened]);
   // Only the server prices a promo, so with one we don't guess the amount.
   const refund = count && !count.promoCode ? bagSubtotalCents(count.counted) - bagSubtotalCents(sent) : null;
+
+  const care = useOrderCare(String(id));
+  const offers = care ? { redo: care.canRewash || care.canRefund, damage: care.canClaimDamage } : { redo: false, damage: false };
 
   const submit = async () => {
     if (!issue || busy) return;
@@ -101,9 +105,11 @@ export default function Report() {
         </View>
       </View>
 
-      <Text variant="label" className="mb-2">What went wrong?</Text>
+      <CareCard orderId={String(id)} care={care} />
+
+      <Text variant="label" className="mb-2">{offers.redo || offers.damage ? "Something else?" : "What went wrong?"}</Text>
       <View className="gap-2.5">
-        {ISSUES.filter((o) => o.k !== "bag_count" || count).map((o) => (
+        {ISSUES.filter((o) => (o.k === "bag_count" ? count : o.k === "redo" ? !offers.redo : o.k === "damage" ? !offers.damage : true)).map((o) => (
           <Pressable key={o.k} onPress={() => setIssue(o.k)} accessibilityRole="radio" accessibilityState={{ selected: issue === o.k }} accessibilityLabel={REPORT_ISSUE_LABEL[o.k]} testID={`report-issue-${o.k}`}>
             <Card className={`flex-row items-center ${issue === o.k ? "border-primary" : ""}`}>
               <Ionicons name={o.icon} size={20} color={issue === o.k ? colors.orange : colors.inkMuted} />
@@ -139,13 +145,13 @@ export default function Report() {
         />
       </Card>
 
-      <Pressable onPress={attach} className="flex-row items-center justify-center rounded-2xl bg-navy-700 border border-navy-600/60 py-3 mt-3 active:opacity-80">
+      <Pressable onPress={() => void attach()} accessibilityRole="button" style={{ minHeight: 48 }} className="flex-row items-center justify-center rounded-2xl bg-navy-700 border border-navy-600/60 py-3 mt-3 active:opacity-80">
         <Ionicons name={photo ? "checkmark-circle" : "camera"} size={18} color={photo ? colors.success : colors.orange} />
         <Text className="text-ink font-semibold ml-2">{photo ? "Photo added" : "Add a photo"}</Text>
       </Pressable>
 
       {photo ? (
-        <Pressable onPress={() => setPhoto(null)} accessibilityRole="button" accessibilityLabel="Remove photo" className="items-center py-2">
+        <Pressable onPress={() => setPhoto(null)} accessibilityRole="button" accessibilityLabel="Remove photo" style={{ minHeight: 44 }} className="items-center justify-center py-2">
           <Text variant="caption" className="underline">Remove photo</Text>
         </Pressable>
       ) : null}

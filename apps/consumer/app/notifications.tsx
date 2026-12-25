@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Linking, View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { MUTABLE_EVENTS, type MutableEvent } from "@rapidual/shared";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import type { MutableEvent } from "@rapidual/shared";
 import { Button, Screen, Text, Card, EmptyState, ListGroup, SwitchRow } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
 import { useNotifications } from "@/store/notifications";
@@ -9,13 +9,17 @@ import { LoadState } from "@/components/LoadState";
 import { disablePushFromUser, enablePushFromUser, readPushStatus, type PushStatus } from "@/lib/push";
 import { useNotificationChoices } from "@/hooks/useNotificationChoices";
 import { useGoBack } from "@/hooks/useGoBack";
+import { useDelight } from "@/lib/delight";
 
-const CHOICE_LABEL: Record<MutableEvent, string> = {
-  "laundry.picked_up": "My bags are picked up",
-  "laundry.at_washhq": "My bags reach WashHQ",
-  "laundry.out_for_return": "My laundry is on its way back",
-  "laundry.delivered": "My laundry is delivered",
-};
+/** In the order they happen. `stage` ones show once the server sends them. */
+export const CHOICES: readonly { label: string; events: readonly MutableEvent[]; stage?: true }[] = [
+  { label: "A driver is coming to me", events: ["laundry.driver_on_way", "job.accepted", "job.on_way"], stage: true },
+  { label: "My bags are picked up", events: ["laundry.picked_up"] },
+  { label: "My bags reach WashHQ", events: ["laundry.at_washhq"] },
+  { label: "My laundry is on its way back", events: ["laundry.out_for_return"] },
+  { label: "My laundry is delivered", events: ["laundry.delivered"] },
+  { label: "A store order is coming, or here", events: ["shop.on_way", "shop.delivered"], stage: true },
+];
 
 export default function Notifications() {
   const colors = useColors();
@@ -23,6 +27,7 @@ export default function Notifications() {
   const { items, markAllRead, status: inbox, live, hydrate } = useNotifications();
   useEffect(() => { void hydrate(); }, [hydrate]);
   const { choices, error: choiceError, toggle: choose, reload } = useNotificationChoices();
+  const stages = useDelight("stages");
   const [status, setStatus] = useState<PushStatus>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
 
@@ -80,7 +85,7 @@ export default function Notifications() {
           <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="notifications-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
           <Text variant="title">Notifications</Text>
         </View>
-        <Pressable onPress={markAllRead} accessibilityRole="button" accessibilityLabel="Mark all read" testID="notifications-mark-read"><Text variant="caption" className="text-primary">Mark all read</Text></Pressable>
+        <Pressable onPress={markAllRead} accessibilityRole="button" accessibilityLabel="Mark all read" testID="notifications-mark-read" hitSlop={14}><Text variant="caption" className="text-primary">Mark all read</Text></Pressable>
       </View>
 
       <Card>
@@ -120,15 +125,15 @@ export default function Notifications() {
       <Text variant="heading" accessibilityRole="header" className="mt-6">Tell me when</Text>
       {choices.status === "ready" ? (
         <ListGroup className="mt-3" testID="notification-choices">
-          {MUTABLE_EVENTS.map((event) => (
-            <SwitchRow key={event} testID={`choice-${event}`} className="px-4" on={!choices.muted.includes(event)} label={CHOICE_LABEL[event]} onPress={() => void choose(event)} />
+          {CHOICES.filter((c) => stages || !c.stage).map((c) => (
+            <SwitchRow key={c.label} testID={`choice-${c.events[0]}`} className="px-4" on={!c.events.every((e) => choices.muted.includes(e))} label={c.label} onPress={() => void choose(c.events)} />
           ))}
         </ListGroup>
       ) : (
         <LoadState status={choices.status} what="your choices" testID="notification-choices" onRetry={() => void reload()} />
       )}
       {choiceError ? <Text className="text-danger mt-3" accessibilityRole="alert" testID="notification-choices-error">{choiceError}</Text> : null}
-      <Text variant="footnote" className="mt-3">Charges and anything that needs you always come through.</Text>
+      <Text variant="footnote" className="mt-3">{stages ? "Charges, a driver at your door, and anything that needs you always come through." : "Charges and anything that needs you always come through."}</Text>
 
       <Text variant="heading" accessibilityRole="header" className="mt-6">Recent</Text>
       <View className="mt-3">

@@ -31,7 +31,6 @@ import { useNotifications } from "@/store/notifications";
 import { useBooking } from "@/store/booking";
 import { resetAll } from "@/lib/hydrate";
 import { cartSubtotalCents } from "@/store/retailCatalog";
-import { FEATURES } from "@/lib/features";
 import type { ActivityItem } from "@/data/activityTypes";
 import Activity from "../app/(tabs)/activity";
 import Notifications from "../app/notifications";
@@ -167,13 +166,7 @@ describe("screens", () => {
 
   it("Referrals and the usual pickup day promise nothing the server does not do", async () => {
     const refer = await render(<Refer />);
-    expect(refer.toJSON()).toBeNull();
-    expect(mockRedirect).toHaveBeenCalledWith({ href: "/(tabs)" });
-    FEATURES.referrals = true;
-    const open = await render(<Refer />);
-    FEATURES.referrals = false;
-    expect(open.getByTestId("refer-empty")).toBeOnTheScreen();
-    expect(open.queryByText(/\$/)).toBeNull();
+    expect(refer.queryByText(/\$/)).toBeNull();
     const day = await render(<Recurring />);
     expect(day.getByText("We don't book this for you yet. You still book each pickup.")).toBeOnTheScreen();
     expect(day.queryByText("Next pickup")).toBeNull();

@@ -1,5 +1,5 @@
--- B-277 behavior checks for 0038. MAINTAIN stays granted until a later migration (B-298).
--- Those assertions are TODO. The file runs in one transaction and rolls back.
+-- B-277 behavior checks for 0038, and B-298, which took MAINTAIN away later.
+-- The file runs in one transaction and rolls back.
 
 begin;
 select plan(75);
@@ -17,9 +17,7 @@ from (values ('anon','DELETE',false),('anon','TRUNCATE',false),('anon','REFERENC
 select is((select count(*)::int from pg_attribute a, unnest(array['anon','authenticated']) r where a.attrelid='public.profiles'::regclass and a.attnum>0 and not a.attisdropped and has_column_privilege(r,'public.profiles',a.attname,'REFERENCES')), 0, 'no column-level REFERENCES for anon or authenticated');
 select is((select count(*)::int from pg_class c, unnest(array['anon','authenticated']) r where c.oid='public.profiles'::regclass and has_table_privilege(r,c.oid,'DELETE') ), 0, 'neither client role has DELETE');
 select is(has_table_privilege('public','public.profiles','DELETE') or has_table_privilege('public','public.profiles','TRUNCATE'), false, 'PUBLIC has no DELETE or TRUNCATE');
-select todo_start('B-298 deferred');
 select is(has_table_privilege('authenticated','public.profiles','MAINTAIN'), false, 'FINDING: authenticated has no MAINTAIN (PG17 LOCK TABLE/VACUUM/REINDEX)');
-select todo_end();
 
 -- B. authenticated member
 select set_config('request.jwt.claim.sub','a6200000-0000-4000-8000-000000000001',true), set_config('request.jwt.claim.role','authenticated',true), set_config('request.jwt.claims','{"sub":"a6200000-0000-4000-8000-000000000001","role":"authenticated"}',true);
@@ -44,9 +42,7 @@ select is((select count(*)::int from public.profiles),1,'B18 member sees only th
 select throws_ok($$update public.profiles set is_admin=true where id=auth.uid()$$,'42501',null,'B19 still cannot self-promote (0037 intact)');
 select throws_ok($$update public.profiles set deletion_pending_at=null where id=auth.uid()$$,'42501',null,'B20 still cannot clear deletion_pending_at');
 select throws_ok($$insert into public.profiles(id,full_name) values (auth.uid(),'x')$$,'42501',null,'B21 still cannot insert');
-select todo_start('B-298 deferred');
 select throws_ok($$lock table public.profiles in access exclusive mode$$,'42501',null,'B22 FINDING-CHECK: LOCK TABLE ACCESS EXCLUSIVE (needs MAINTAIN on PG17)');
-select todo_end();
 reset role;
 select is((select count(*)::int from public.profiles where id::text like 'a6200000%'),5,'B24 all 5 rows still present after every attempt');
 
@@ -59,9 +55,7 @@ select throws_ok($$truncate public.profiles$$,'42501',null,'C3 anon truncate');
 select throws_ok($$truncate public.profiles cascade$$,'42501',null,'C4 anon truncate cascade');
 select throws_ok($$merge into public.profiles t using (select 1) s on true when matched then delete$$,'42501',null,'C5 anon MERGE delete');
 select throws_ok($$update public.profiles set full_name='x'$$,'42501',null,'C6 anon cannot update');
-select todo_start('B-298 deferred');
 select throws_ok($$lock table public.profiles in access exclusive mode$$,'42501',null,'C7 FINDING-CHECK: anon LOCK TABLE');
-select todo_end();
 select is((select count(*)::int from public.profiles),0,'C8 anon sees no rows (RLS)');
 reset role;
 

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { shortDayLabel } from "@rapidual/shared";
 import { Card, Screen, Text, useTheme } from "@rapidual/ui";
+import { DailyNumbers } from "@/admin/DailyNumbers";
+import { useConsole } from "@/admin/useConsole";
 import { LoadState } from "@/components/LoadState";
 import { useGoBack } from "@/hooks/useGoBack";
 import { fetchMetrics, seconds, share, type Metrics } from "@/lib/adminNumbers";
@@ -28,6 +30,7 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 export default function Numbers() {
   const goBack = useGoBack("/(admin)/admin-account");
   const { colors } = useTheme();
+  const on = useConsole();
   const [days, setDays] = useState<number>(30);
   const [m, setM] = useState<Metrics | null | undefined>(undefined);
   const load = useCallback(async (range: number) => { setM(undefined); setM(await fetchMetrics(range)); }, []);
@@ -43,6 +46,7 @@ export default function Numbers() {
         </Pressable>
         <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>Numbers</Text>
       </View>
+      {on ? <DailyNumbers /> : null}
       <View className="flex-row flex-wrap mb-4" style={{ gap: 8 }} accessibilityRole="radiogroup">
         {RANGES.map((r) => (
           <Pressable key={r} testID={`range-${r}`} onPress={() => setDays(r)} accessibilityRole="radio" accessibilityState={{ checked: days === r }} style={{ minHeight: 44, flexGrow: 1 }} className={`rounded-2xl px-4 items-center justify-center border ${days === r ? "bg-primary border-primary" : "bg-surface-2 border-line"}`}>
@@ -55,7 +59,7 @@ export default function Numbers() {
           <Text variant="footnote" className="mb-3">{shortDayLabel(m.from)} to today</Text>
           <Group title="Money">
             <Stat label="Charged" value={usd(n("charged_cents"))} note="Counted orders that are fully paid" />
-            <Stat label="Refunded" value={usd(n("refunded_cents"))} note="For a bag count that was too high. Not taken off Charged." />
+            <Stat label="Refunded" value={usd(n("refunded_cents"))} note="Sent back for any reason. Not taken off Charged." />
             <Stat label="Tips" value={usd(n("tips_cents"))} note="All of it belongs to drivers" />
             <Stat label="Owed to drivers now" value={usd(n("driver_owed_cents"))} note="Trips, tips, and cancel fees not paid out yet, however old" />
             <Stat label="Owed to us now" value={usd(n("owed_cents"))} note="Counted and not paid yet, however old" />

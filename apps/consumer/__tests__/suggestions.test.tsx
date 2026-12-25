@@ -32,6 +32,14 @@ describe("Personal suggestions from real history", () => {
     expect(s.find((x) => x.id === "recurring")).toBeUndefined();
   });
 
+  it("doesn't call one order a habit", () => {
+    const s = buildSuggestions({ history: history.slice(0, 2), items: [laundry(3), retail("a", "target")], recurringActive: false, offers: [] });
+    expect(s).toEqual([]);
+    // Three pickups on three different days: a usual count, but no usual day.
+    const spread = buildSuggestions({ history: [{ weekday: 1, bags: 2 }, { weekday: 3, bags: 2 }, { weekday: 5, bags: 4 }], items: [], recurringActive: false, offers: [] });
+    expect(spread.map((x) => x.id)).toEqual(["bags"]);
+  });
+
   it("offers weekly pickup when not set up", () => {
     const s = buildSuggestions({ history, items: [laundry(3)], recurringActive: false, offers: [] });
     expect(s.find((x) => x.id === "recurring")).toMatchObject({ reason: "You order most on Tuesdays" });
@@ -47,7 +55,7 @@ describe("Personal suggestions from real history", () => {
 
   it("says why each is here, never a score, and a tap runs the action", async () => {
     const onAction = jest.fn();
-    const items = [laundry(3), retail("a", "target")];
+    const items = [laundry(3), retail("a", "target"), retail("b", "target")];
     const view = await render(
       <PersonalSuggestions suggestions={buildSuggestions({ history, items, recurringActive: false, offers: [] })} onAction={onAction} />,
     );

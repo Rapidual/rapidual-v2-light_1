@@ -6,7 +6,7 @@ const mockRpc = jest.fn();
 jest.mock("@/lib/supabase", () => ({ supabase: { rpc: (...args: unknown[]) => mockRpc(...args) } }));
 jest.mock("expo-router", () => {
   const { useEffect } = require("react");
-  return { useFocusEffect: (effect: () => void) => useEffect(effect, [effect]) };
+  return { useRouter: () => ({ push: jest.fn() }), useFocusEffect: (effect: () => void) => useEffect(effect, [effect]) };
 });
 
 const row = {
@@ -18,7 +18,7 @@ const calls = (name: string) => mockRpc.mock.calls.filter((c) => c[0] === name).
 function server(lists: { open: unknown; resolved?: unknown }, save: unknown = { data: null, error: null }) {
   mockRpc.mockReset();
   mockRpc.mockImplementation(async (name: string, args: { p_resolved: boolean }) =>
-    name === "set_report_status" ? save : args.p_resolved ? lists.resolved ?? { data: [], error: null } : lists.open);
+    name === "care_case" ? { data: null, error: null, status: 200 } : name === "set_report_status" ? save : args.p_resolved ? lists.resolved ?? { data: [], error: null } : lists.open);
 }
 
 describe("admin reports", () => {

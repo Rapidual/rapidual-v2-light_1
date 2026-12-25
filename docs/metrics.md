@@ -11,7 +11,7 @@ Admin → Account → **Numbers**. The server works them out from real orders, s
 | Number | Means | Doesn't include |
 | --- | --- | --- |
 | Charged | The full price of orders counted in the range that are fully paid, trip and night fees included | Tips, cancel fees, store orders, or an order that's only partly paid |
-| Refunded | What went back to cards in the range for a bag count that was too high | Refunds made by hand in Stripe |
+| Refunded | What went back to cards in the range, for any reason | Refunds made by hand in Stripe |
 | Tips | Tips charged in the range. All of it belongs to drivers. | Tips that failed or are waiting |
 | Owed to drivers now | Trips, tips, and cancel fees a driver has earned that no payout has sent. **It ignores the range.** | Pay for scheduled routes |
 | Owed to us now | Every counted order that isn't paid, less what a card hold already covered. **It ignores the range,** because an old debt is still owed. | Orders not counted yet |
@@ -69,3 +69,26 @@ Admin → Account → **Pick up now** refreshes every 10 seconds. Pickups that n
 - **Miles and CO2.** They need the real WashHQ address.
 - **What a bag costs to wash,** so there's no profit number. I need that cost from you.
 - **Store orders,** until checkout is built.
+
+## Each day, and the live board
+
+From `admin_daily()` and `admin_live_board()` (0083). Days are Pacific.
+
+| Number | What it counts |
+|---|---|
+| On time | A scheduled pickup is on time when the driver arrived inside the window the customer picked. With no recorded arrival, the time it was finished counts, which is later and so never flatters us. A return is on time on the day it was due. Store orders and on-demand trips aren't in it |
+| Stops an hour | Finished stops divided by time on shift. Blank for the first 15 minutes of a shift |
+| Miles left | The routing engine's distance for the stops a driver hasn't finished, and the drive back to WashHQ. Blank until it has planned one, and once the stops are done. It uses the stand-in WashHQ address until the real one is set, and the screen says so |
+| Replay | The routing engine's `replay-route-day`, from the day's real stops. Its practice day is never shown |
+
+## Route miles and CO2
+
+These formulas are what a planned driver-day stores. They do not change the Admin Numbers screen.
+
+- Miles for a route: `miles = distance_m / 1609.344`.
+- Miles saved on a dual day: `saved_m = laundry_only_m + retail_only_m - combined_m`, then `saved_miles = saved_m / 1609.344`. A negative figure is kept.
+- CO2: `co2_kg = saved_miles * co2_g_per_vehicle_mile / 1000`. The factor is **400 g CO2 per vehicle mile** (US EPA EPA-420-F-23-014, June 2023).
+
+`route-sustainability` measures those figures from the planned combined route and the same stops planned as a laundry-only trip and a store-only trip. Admin measurements are stored per route. A service date with no hosted stops is a gap, not zero miles.
+
+WashHQ is still the Irvine, CA 92614 placeholder (`depots.washhq.is_placeholder = true`). Routing and ETAs may use that point. **Customer-facing miles saved and CO2 stay "coming soon"** until the real address is set and `washhq_confirmed()` is true. The API contract is `docs/routing-api.md`.

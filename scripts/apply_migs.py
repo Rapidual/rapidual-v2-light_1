@@ -35,8 +35,8 @@ from migration_order import (
     duplicate_prefix_line,
     frozen_offenses,
     list_migrations,
-    load_retired,
     load_reserved,
+    load_retired,
     migration_blob_lines,
     migration_blobs,
     working_tree_blobs,
@@ -151,7 +151,6 @@ def _pr(base: str | None, base_ref: str | None) -> None:
     print(f"pr base sha: {sha}")
     print(f"origin/main sha: {main_sha}")
     retired = load_retired()
-    reserved = load_reserved()
     head = list_migrations(ROOT)
     head_blobs = working_tree_blobs(ROOT)
     base_blobs = migration_blobs(sha)
@@ -164,7 +163,7 @@ def _pr(base: str | None, base_ref: str | None) -> None:
         print("\n".join(offenses), file=sys.stderr)
         sys.exit(1)
     base_files = migrations_at_ref(sha)
-    reason, warning = pr_mode(head, base_files, retired, reserved)
+    reason, warning = pr_mode(head, base_files, retired, load_reserved())
     if reason:
         print(reason, file=sys.stderr)
         sys.exit(1)
