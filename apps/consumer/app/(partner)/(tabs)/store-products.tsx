@@ -59,7 +59,7 @@ function Products({ store }: { store: MyStore }) {
   };
   const add = (
     <>
-      <Button title="Upload a file" onPress={() => router.push("/store-upload")} testID="products-upload" />
+      <Button title="Upload a file" variant={counts.live + counts.draft + counts.hidden === 0 ? "primary" : "secondary"} onPress={() => router.push("/store-upload")} testID="products-upload" />
       <Button title="Add one by hand" variant="secondary" className="mt-3" onPress={() => router.push("/product-edit")} testID="products-add" />
     </>
   );
@@ -74,6 +74,7 @@ function Products({ store }: { store: MyStore }) {
   }
   return (
     <View testID="products-screen">
+      <Button title="Scan to count stock" className="mb-4" onPress={() => router.push("/stock-scan")} testID="products-scan" />
       <Pills label="Show" options={(["live", "draft", "hidden"] as const).map((s) => ({ key: s, label: `${LABEL[s]}, ${counts[s].toLocaleString()}` }))} selected={state.tab} onSelect={(k) => setTab(k as ProductStatus)} testID="products-tab" className="mb-4" />
       {state.tab === "draft" && counts.draft > 0 ? (
         <Card className="mb-4" testID="products-check">

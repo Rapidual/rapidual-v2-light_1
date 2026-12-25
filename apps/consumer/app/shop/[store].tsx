@@ -8,7 +8,9 @@ import { storeStatus } from "@rapidual/shared";
 import { LoadState } from "@/components/LoadState";
 import { CART_BAR_SPACE, CartBar, ProductRow, ShopHeader } from "@/components/shop/ShopParts";
 import { PAGE, type Found } from "@/data/shop";
+import { ComesToday } from "@/shop/ComesToday";
 import { Heart } from "@/shop/Heart";
+import { useToday } from "@/shop/today";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useProductSearch, useStorePage } from "@/hooks/useShop";
 import { shopCartCount, useShopCart } from "@/store/shopCart";
@@ -26,6 +28,7 @@ export default function Store() {
   const { state, reload, loadMore } = useStorePage(id);
   const { found, retry } = useProductSearch(query, id, state.status === "ready");
   const hasCart = useShopCart(shopCartCount) > 0;
+  const today = useToday();
 
   if (state.status !== "ready") {
     return (
@@ -56,6 +59,7 @@ export default function Store() {
             {problem ? <Text variant="footnote" className="text-danger mb-2" accessibilityRole="alert" testID="heart-problem">{problem}</Text> : null}
             <Text variant="headline" style={{ color: status.open ? colors.primary : colors.ink2 }} testID="store-status">{status.label}</Text>
             <Text variant="body" className="mt-1">{`${store.line1}, ${store.city}`}</Text>
+            <ComesToday by={today[store.id]} className="mt-3" />
             {store.about ? <Text variant="body" className="mt-3">{store.about}</Text> : null}
             {products.length > 5 ? (
               <View className="flex-row items-center rounded-2xl bg-surface border border-line px-4 mt-4" style={{ minHeight: 52 }}>

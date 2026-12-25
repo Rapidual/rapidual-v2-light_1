@@ -7,6 +7,7 @@ import { LoadState } from "@/components/LoadState";
 import { money } from "@/components/shop/ShopParts";
 import { answerOrder, fetchStoreOrders, orderCode, waiting, type MyStore, type OrderItem, type StoreOrder } from "@/partner/data";
 import { failure, success } from "@/lib/haptics";
+import { fetchGiftNotes } from "@/partner/plus";
 import { SwapPicker } from "@/partner/SwapPicker";
 import { Problem, WithStore } from "@/partner/parts";
 
@@ -20,10 +21,12 @@ export default function StoreOrders() {
 function Orders({ store }: { store: MyStore }) {
   const [state, setState] = useState<{ status: "loading" | "error" } | { status: "ready"; list: StoreOrder[] }>({ status: "loading" });
   const asked = useRef(0);
+  const [notes, setNotes] = useState<Record<string, string>>({});
   const load = useCallback(async () => {
     const mine = (asked.current += 1);
-    const list = await fetchStoreOrders(store.id);
+    const [list, gifts] = await Promise.all([fetchStoreOrders(store.id), fetchGiftNotes(store.id)]);
     if (mine !== asked.current) return;
+    setNotes(gifts);
     setState((was) => (list ? { status: "ready", list } : was.status === "ready" ? was : { status: "error" }));
   }, [store.id]);
   // A push says so right away. This covers a phone with pushes off.
@@ -40,7 +43,7 @@ function Orders({ store }: { store: MyStore }) {
   }
   return (
     <View testID="store-orders-screen">
-      {now.map((o) => <Answer key={o.id} order={o} storeId={store.id} onDone={load} />)}
+      {now.map((o) => <Answer key={o.id} order={o} gift={notes[o.id] ?? null} storeId={store.id} onDone={load} />)}
       {past.length > 0 ? <Text variant="title2" accessibilityRole="header" className="mt-2 mb-3">Earlier</Text> : null}
       {past.map((o) => (
         <Card key={o.id} className="mb-3" testID={`past-${o.id}`}>
@@ -57,7 +60,7 @@ function Orders({ store }: { store: MyStore }) {
 }
 
 /** One order to pack. It starts at "we have everything", so the usual answer is one tap. */
-function Answer({ order, storeId, onDone }: { order: StoreOrder; storeId: string; onDone: () => Promise<void> }) {
+function Answer({ order, gift, storeId, onDone }: { order: StoreOrder; gift: string | null; storeId: string; onDone: () => Promise<void> }) {
   const [have, setHave] = useState<Record<string, number>>(() => Object.fromEntries(order.items.map((i) => [i.id, i.qty])));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +104,12 @@ function Answer({ order, storeId, onDone }: { order: StoreOrder; storeId: string
           ) : null}
         </View>
       ))}
+      {gift ? (
+        <View className="mt-4 rounded-xl bg-primary-soft p-4" testID="answer-gift">
+          <Text variant="headline" className="text-primary">It's a gift. Write this on a card</Text>
+          <Text variant="body" className="mt-1" selectable>{gift}</Text>
+        </View>
+      ) : null}
       <Text variant="body" className="mt-4">{`Pack them in one bag and write ${orderCode(order.id)} on it. A driver will come for it.`}</Text>
       <View className="mt-4"><Problem message={error} testID="answer-error" /></View>
       {count > 0

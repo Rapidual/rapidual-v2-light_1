@@ -23,6 +23,7 @@ export default function PartnerLayout() {
       <Stack.Screen name="store-edit" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="store-upload" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="store-pay" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="stock-scan" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="product-edit" options={{ animation: "slide_from_right" }} />
     </Stack>
   );

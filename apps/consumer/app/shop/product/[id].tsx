@@ -7,7 +7,9 @@ import { storeStatus } from "@rapidual/shared";
 import { LoadState } from "@/components/LoadState";
 import { ProductPhoto, ShopHeader, money } from "@/components/shop/ShopParts";
 import type { Product } from "@/data/shop";
+import { ComesToday } from "@/shop/ComesToday";
 import { Heart } from "@/shop/Heart";
+import { useToday } from "@/shop/today";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useProduct } from "@/hooks/useShop";
 import { tick } from "@/lib/haptics";
@@ -22,6 +24,7 @@ export default function ProductPage() {
   const { colors } = useTheme();
   const { state, reload } = useProduct(id);
   const [problem, setProblem] = useState<string | null>(null);
+  const today = useToday();
 
   if (state.status !== "ready") {
     return (
@@ -47,6 +50,7 @@ export default function ProductPage() {
           <Text variant="headline" className="text-primary">{store.name}</Text>
           <Text variant="footnote" className="mt-0.5">{status.label}</Text>
         </Pressable>
+        {product.stock === 0 ? null : <ComesToday by={today[store.id]} className="mt-3" />}
         <AddToCart product={product} />
         {product.description ? <Text variant="body" className="mt-6" testID="product-about">{product.description}</Text> : null}
         <View className="flex-row mt-6">

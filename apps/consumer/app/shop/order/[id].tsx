@@ -11,6 +11,7 @@ import { RateStore } from "@/components/shop/RateStore";
 import { cancelShopOrder, fetchShopOrder, orderTotalCents, type ShopOrder, type ShopReceiptLine } from "@/data/shopOrder";
 import { orderAgain } from "@/shop/again";
 import { OrderTracking } from "@/shop/OrderTracking";
+import { GiftNote } from "@/shop/GiftNote";
 import { useShopPlus } from "@/shop/plus";
 import { useGoBack } from "@/hooks/useGoBack";
 import { confirmShopHold } from "@/lib/payments";
@@ -119,6 +120,7 @@ export default function ShopOrderPage() {
             {canRate && s.state === "confirmed" ? <RateStore orderId={order.id} storeId={s.id} storeName={s.name} rated={s.rating} /> : null}
           </Card>
         ))}
+        {ended || order.state === "placing" ? null : <GiftNote orderId={order.id} open={order.state === "placed" && !order.stores.some((s) => s.state === "confirmed")} />}
         {ended ? null : (
           <Card className="mt-4" testID="shop-order-price">
             <PriceLine label="Items" value={money(order.finalItemsCents ?? order.itemsCents)} />

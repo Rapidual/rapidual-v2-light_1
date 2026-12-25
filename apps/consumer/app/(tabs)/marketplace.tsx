@@ -12,7 +12,9 @@ import { CATEGORY } from "@/data/shop";
 import { Pills } from "@/partner/parts";
 import { useProductSearch, useStores } from "@/hooks/useShop";
 import { useShopPlus } from "@/shop/plus";
+import { Finds } from "@/shop/Finds";
 import { ShopRails } from "@/shop/Rails";
+import { useNoteSearch, useToday } from "@/shop/today";
 import { useCart } from "@/store/cart";
 import { shopCartCount, useShopCart } from "@/store/shopCart";
 
@@ -33,6 +35,7 @@ export default function Marketplace() {
   const shopCount = useShopCart(shopCartCount);
   const typed = query.trim();
   const plus = useShopPlus();
+  const today = useToday();
   const { stores, reload } = useStores();
   const [openOnly, setOpenOnly] = useState(false);
   const local = stores.status === "ready" ? stores.data : [];
@@ -47,6 +50,7 @@ export default function Marketplace() {
     : (!openOnly || !someClosed || s.openNow) && (only === "all" || (s.category in CATEGORY ? s.category : "other") === only));
 
   const results = RETAIL_PARTNERS.filter((p) => p.available && (cat === "All" || p.category === cat) && `${p.name} ${p.category}`.toLowerCase().includes(typed.toLowerCase()));
+  useNoteSearch(typed, found?.status === "ready" ? found.data.length + localShown.length : null);
   const suggest = (name = "") => router.push({ pathname: "/suggest-store", params: name ? { name } : {} });
   const visit = async (id: string, name: string) => {
     setBlocked(null);
@@ -73,7 +77,7 @@ export default function Marketplace() {
           />
         </View>
 
-        {plus && !typed && local.length > 0 ? <ShopRails stores={local} /> : null}
+        {plus && !typed && local.length > 0 ? <><Finds stores={local} today={today} /><ShopRails stores={local} /></> : null}
         {localShown.length > 0 || (!typed && local.length > 0) ? (
           <View testID="shop-local-stores">
             <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">{local.some((s) => s.miles !== null) ? "Near you" : "Local stores"}</Text>
@@ -83,7 +87,7 @@ export default function Marketplace() {
                 <Text variant="subhead" style={{ color: openOnly ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>Open now</Text>
               </Pressable>
             ) : null}
-            {localShown.length === 0 ? <EmptyState testID="shop-kind-empty" title="None of these are open now" action={{ label: "Show closed stores", onPress: () => setOpenOnly(false) }} /> : <ListGroup>{localShown.map((s) => <StoreRow key={s.id} store={s} onPress={() => router.push(`/shop/${s.id}`)} />)}</ListGroup>}
+            {localShown.length === 0 ? <EmptyState testID="shop-kind-empty" title="None of these are open now" action={{ label: "Show closed stores", onPress: () => setOpenOnly(false) }} /> : <ListGroup>{localShown.map((s) => <StoreRow key={s.id} store={s} today={today[s.id]} onPress={() => router.push(`/shop/${s.id}`)} />)}</ListGroup>}
           </View>
         ) : null}
         {found && found.status !== "ready" ? <LoadState status={found.status} what="products" onRetry={retry} testID="shop-find" /> : null}
