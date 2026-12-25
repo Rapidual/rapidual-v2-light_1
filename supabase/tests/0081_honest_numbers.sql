@@ -4,9 +4,10 @@ begin;
 select no_plan();
 \ir on_demand_fixture.sqlinc
 
+-- Later migrations write the same words in functions of their own (0083's refund_told).
 create function public.says(p text) returns int language sql as $$
   select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname in ('public', 'private') and p.prosrc like '%' || $1 || '%' and p.proname <> 'says' $$;
+  where n.nspname in ('public', 'private') and p.prosrc like '%' || $1 || '%' and p.proname not in ('says', 'refund_told') $$;
 
 select is(public.says('It takes about 5 minutes'), 0, 'nothing promises how long Checkr takes');
 select is(public.says('Finish your background check with Checkr.'''), 1, 'the notification still goes out');
