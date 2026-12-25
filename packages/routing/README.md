@@ -84,12 +84,15 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `scan-ops-alerts` | admin | Detects late stops, a stuck driver, failed payments, and refund mismatches. Writes them to the admin Reports feed (`problem_reports`). Automatic scanning stays off. Creates no offer. |
 | `schedule-washhq-intake` | admin | Plans WashHQ intake at 80 bags and next-driving-day turnaround. Surfaces due-back order on the driver plan. Does not write hosted data or create offers. |
 | `simulate-capacity` | admin | Order volume by ZIP and hour in; drivers needed, hours needed, and on-time rate out. Fixture ZIP points now. Hosted stops later. Writes nothing. |
+| `plan-coroute` | admin | Batches same-day retail store pickups with laundry and WashHQ hub runs. Honors store hours, pack-ready lead time, and the 5 PM cutoff. Off until `routing_coroute.enabled` is true. The fixture benchmark still answers while the switch is off. |
 
 Local replay: `pnpm --filter @rapidual/routing replay -- --fixture oc-pilot-day`
 
 Newport Beach one-time pickup, Thursday 2026-12-31: `pnpm --filter @rapidual/routing replay -- --fixture newport-dec-31`. The same plan is `planNewportDec31()`. Fixture ZIP centroids, not booked orders. That laundry returns Monday 2027-01-04. Closed dates stay 2026-12-25 and 2027-01-01.
 
 Local capacity fixture: `pnpm --filter @rapidual/routing capacity`
+
+Co-route benchmark, Monday 2026-12-28: `pnpm --filter @rapidual/routing replay -- --fixture coroute-day`. Combined fixture miles 38.89 versus 54.11 on separate laundry and store trips, 15.22 fixture miles saved, 7794 fixture cents saved. The live switch stays off.
 
 ## Mapbox cost (list price, after the free tier)
 
