@@ -43,6 +43,7 @@ const suite = (w, db) => {
   const order = () => job().order;
   const bags = () => ({ MAESTRO_BAG_TAG_1: job().tags[0], MAESTRO_BAG_TAG_2: job().tags[1] });
   return [
+    { flow: "app-opens", says: "The app opens, and its first screens work", env: () => ({}) },
     { flow: "customer-sign-up", says: "Someone new makes an account", env: () => fresh },
     { flow: "customer-scheduled", says: "Books a pickup and saves a card", env: () => ({ ...customer, ...yes("CONFIRM") }), after: () => { if (IOS) bookedByHand(db, w); } },
     { flow: "customer-address", says: "Removes a saved address, but not one a pickup needs", needs: ["customer-scheduled"], env: () => customer },

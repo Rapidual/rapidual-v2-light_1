@@ -13,6 +13,7 @@ Point the build at a test database. These flows sign in, book, and move real row
 
 | Flow | What it does | Needs |
 |---|---|---|
+| `app-opens.yaml` | Opens the app and its first screens | Nothing |
 | `customer-scheduled.yaml` | Opens booking, picks bags, gets to the confirm button. `-e CONFIRM=yes` books it | A saved address in the service area |
 | `customer-pickup-now.yaml` | Opens "Pick up now" and checks the price. `-e REQUEST=yes` asks for a driver, then cancels | The account on the testers list, and an address in a launch ZIP |
 | `customer-shop.yaml` | Opens a local store, adds a product, and checks the total. `-e ORDER=yes` places the order, then cancels it | The marketplace on, a store open, and `MAESTRO_STORE` and `MAESTRO_PRODUCT` set to its name and a product's |
