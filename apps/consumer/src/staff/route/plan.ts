@@ -30,13 +30,15 @@ const num = (v: unknown): number => (typeof v === "number" ? v : typeof v === "s
 const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i;
 
 /** Null when any stop can't be read. Half a route in the wrong order is worse than none. */
-function readStops(value: unknown, eta: string, late: string): PlannedStop[] | null {
+function readStops(value: unknown, eta: string, late: string, wait?: string): PlannedStop[] | null {
   if (!Array.isArray(value)) return null;
   const out: (PlannedStop & { seq: number })[] = [];
   for (const row of value) {
     if (!isRow(row)) return null;
     const kind = PLANNED_KINDS.find((k) => k === row.kind);
-    const etaMin = num(row[eta]);
+    // Getting there early means waiting for the window the customer picked. The stop starts after that.
+    const waited = wait ? num(row[wait]) : 0;
+    const etaMin = num(row[eta]) + (Number.isFinite(waited) ? Math.max(0, waited) : 0);
     const seq = num(row.seq);
     if (!kind || !Number.isFinite(etaMin) || !Number.isFinite(seq)) return null;
     const id = kind !== "depot_unload" && typeof row.id === "string" && UUID.test(row.id) ? row.id : null;
@@ -62,7 +64,7 @@ export function readSaved(data: unknown, date: string): SavedAnswer {
 /** From reoptimize-driver-route. */
 export function readAnswer(data: unknown, date: string, now = new Date()): DrivePlan | null {
   if (!isRow(data) || !isRow(data.plan)) return null;
-  const stops = readStops(data.plan.sequence, "etaMin", "lateMin");
+  const stops = readStops(data.plan.sequence, "etaMin", "lateMin", "waitMin");
   return stops && stops.length > 0 ? { date, at: now.toISOString(), stops } : null;
 }
 
