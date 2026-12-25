@@ -72,6 +72,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0083 | The admin console: today on a map, each day's numbers, laundry orders with refunds for any reason, and pausing a driver. `admin_console`, off. |
 | 0086 | Local stores: favorites, swaps the customer opts into, and where the driver is once their door is next. `shop_plus`, off. |
 | 0087 | Arrival times on laundry orders, a message at each step, and credit for bringing a friend. `delight` and `referrals`, off. |
+| 0088 | When laundry isn't right: a free rewash, a full refund, or up to $100 for damage, plus what WashHQ needs for them. `laundry_care`, off. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
