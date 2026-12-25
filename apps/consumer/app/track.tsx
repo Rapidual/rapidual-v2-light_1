@@ -8,10 +8,12 @@ import type { DriverLocationPayload } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, stageLabel } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
 import type { LaundryTracking } from "@/data/laundryTracking";
-import { trackDriver, trackHeadline, trackingHeadline, type TrackedOrder } from "@/data/track";
+import { isEnRoute, trackDriver, trackHeadline, trackingHeadline, type TrackedOrder } from "@/data/track";
 import { useTrackedOrder } from "@/hooks/useTrackedOrder";
 import { LoadState } from "@/components/LoadState";
-import { TrackMap } from "@/components/map/TrackMap";
+import { LiveMap } from "@/components/map/LiveMap";
+import { QUIET_MS, useLiveSpot, useNow } from "@/hooks/useLiveSpot";
+import { useOnline } from "@/store/online";
 import { OrderHelp } from "@/components/order/OrderHelp";
 import { CustodyTimeline } from "@/components/track/CustodyTimeline";
 import { pickCustodyPhoto, uploadCustodyPhoto } from "@/lib/photos";
@@ -57,8 +59,8 @@ export default function Track() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === "string" ? params.id : "";
-  const { status, order, live, tracking, refresh } = useTrackedOrder(id);
-  if (order) return <TrackBody key={order.id} order={order} live={live} tracking={tracking} refresh={refresh} />;
+  const { status, order, live, tracking, heardAt, refresh } = useTrackedOrder(id);
+  if (order) return <TrackBody key={order.id} order={order} live={live} tracking={tracking} heardAt={heardAt} refresh={refresh} />;
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
       <View className="flex-1 px-5">
@@ -80,7 +82,7 @@ export default function Track() {
   );
 }
 
-function TrackBody({ order, live, tracking, refresh }: { order: TrackedOrder; live: DriverLocationPayload | null; tracking: LaundryTracking | null; refresh: () => Promise<void> }) {
+function TrackBody({ order, live, tracking, heardAt, refresh }: { order: TrackedOrder; live: DriverLocationPayload | null; tracking: LaundryTracking | null; heardAt: number | null; refresh: () => Promise<void> }) {
   const colors = useColors();
   const scrollEnd = useScrollEnd();
   const router = useRouter();
@@ -89,8 +91,15 @@ function TrackBody({ order, live, tracking, refresh }: { order: TrackedOrder; li
   const [photo, setPhoto] = useState<"idle" | "saving" | "failed">("idle");
   const attention = useChargeAttention(order.id);
   const counted = useCountedCharge(order.id);
-  const headline = tracking ? trackingHeadline(order, tracking) : trackHeadline(order, live);
+  const onTheWay = isEnRoute(order.stage);
+  const now = useNow(onTheWay || tracking !== null);
+  const connected = useOnline((s) => s.online);
+  const reachable = connected && (heardAt == null || now - heardAt < QUIET_MS);
+  // The leg too: the drive back is a new trip.
+  const spot = useLiveSpot(onTheWay || tracking ? `${order.id} ${order.stage}` : null, live, reachable);
+  const headline = tracking ? trackingHeadline(order, tracking, new Date(now), reachable) : trackHeadline(order, reachable ? live : null, new Date(now));
   const driver = trackDriver(order);
+  const next = tracking ? tracking.ahead === 0 : live?.nextOrderId === order.id;
 
   const onCapture = async () => {
     setPhoto("saving");
@@ -145,9 +154,9 @@ function TrackBody({ order, live, tracking, refresh }: { order: TrackedOrder; li
           {headline.detail ? <Text variant="body" className="mt-1">{headline.detail}</Text> : null}
         </Card>
 
-        {live && order.address ? (
-          <View className="mt-4" testID="track-map">
-            <TrackMap path={[]} driver={live} destination={order.address} height={220} />
+        {(onTheWay || tracking) && order.address ? (
+          <View className="mt-4">
+            <LiveMap testID="track-map" live={spot} door={order.address} who={tracking?.driver ?? (driver?.assigned && driver.title !== "Your driver" ? driver.title : "your driver")} next={next} />
           </View>
         ) : null}
 

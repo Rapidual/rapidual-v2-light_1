@@ -1,49 +1,51 @@
+import { useMemo } from "react";
 import { View } from "react-native";
-import Mapbox, { MapView, Camera, ShapeSource, LineLayer, CircleLayer } from "@rnmapbox/maps";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import Mapbox, { Camera, CircleLayer, MapView, MarkerView, ShapeSource } from "@rnmapbox/maps";
 import { env } from "@/lib/env";
 import { useColors, useMapStyle } from "@/theme/tokens";
 import type { TrackMapProps } from "./trackTypes";
+import { useGlide } from "./useGlide";
 
 void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
 
-const point = (p: { lat: number; lng: number }) => ({
-  type: "FeatureCollection" as const,
-  features: [
-    { type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] } },
-  ],
-});
+const PADDING = { paddingTop: 44, paddingBottom: 44, paddingLeft: 48, paddingRight: 48 };
+/** Closer than this, both are on one doorstep. */
+const SAME = 6e-4;
 
-export function MapboxTrackMap({ path, driver, destination, height = 220 }: TrackMapProps) {
+/** The driver and the door, both always in view. The camera follows the newest position, and the dot glides to it. */
+export function MapboxTrackMap({ driver, destination, stale = false, height = 220 }: TrackMapProps) {
   const mapStyle = useMapStyle();
   const colors = useColors();
-  const line = {
-    type: "FeatureCollection" as const,
-    features: [
-      {
-        type: "Feature" as const,
-        properties: {},
-        geometry: { type: "LineString" as const, coordinates: path.map((p) => [p.lng, p.lat]) },
-      },
-    ],
-  };
+  const at = useGlide(driver, stale);
+  const shape = useMemo(() => (at ? { type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: [at.lng, at.lat] } } : null), [at]);
+  const near = driver && (Math.abs(driver.lat - destination.lat) > SAME || Math.abs(driver.lng - destination.lng) > SAME) ? driver : null;
 
   return (
     <View className="rounded-2xl overflow-hidden border border-navy-600/60" style={{ height }}>
-      <MapView style={{ flex: 1 }} styleURL={mapStyle} scaleBarEnabled={false} logoEnabled={false} attributionEnabled={false}>
-        <Camera centerCoordinate={[driver.lng, driver.lat]} zoomLevel={12.5} animationMode="easeTo" animationDuration={800} />
+      <MapView style={{ flex: 1 }} styleURL={mapStyle} scaleBarEnabled={false} logoPosition={{ bottom: 6, left: 8 }} attributionPosition={{ bottom: 6, right: 8 }}>
+        {near ? (
+          <Camera
+            bounds={{ ne: [Math.max(near.lng, destination.lng), Math.max(near.lat, destination.lat)], sw: [Math.min(near.lng, destination.lng), Math.min(near.lat, destination.lat)] }}
+            padding={PADDING}
+            maxZoomLevel={15.5}
+            animationMode="easeTo"
+            animationDuration={900}
+          />
+        ) : <Camera centerCoordinate={[destination.lng, destination.lat]} zoomLevel={14.5} animationMode="easeTo" animationDuration={900} />}
 
-        <ShapeSource id="track-line" shape={line}>
-          <LineLayer id="track-line-layer" style={{ lineColor: colors.primary, lineWidth: 4, lineCap: "round", lineJoin: "round", lineOpacity: 0.85 }} />
-        </ShapeSource>
+        <MarkerView coordinate={[destination.lng, destination.lat]} allowOverlap>
+          <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.ink, borderWidth: 2, borderColor: colors.surface, alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name="home" size={15} color={colors.surface} />
+          </View>
+        </MarkerView>
 
-        <ShapeSource id="dest" shape={point(destination)}>
-          <CircleLayer id="dest-dot" style={{ circleRadius: 7, circleColor: colors.ink, circleStrokeColor: colors.surface, circleStrokeWidth: 2 }} />
-        </ShapeSource>
-
-        <ShapeSource id="driver" shape={point(driver)}>
-          <CircleLayer id="driver-halo" style={{ circleRadius: 18, circleColor: colors.primary, circleOpacity: 0.2 }} />
-          <CircleLayer id="driver-dot" style={{ circleRadius: 7, circleColor: colors.primary, circleStrokeColor: colors.surface, circleStrokeWidth: 2 }} />
-        </ShapeSource>
+        {shape ? (
+          <ShapeSource id="driver" shape={shape}>
+            <CircleLayer id="driver-halo" style={{ circleRadius: 20, circleColor: colors.primary, circleOpacity: stale ? 0 : 0.2 }} />
+            <CircleLayer id="driver-dot" style={{ circleRadius: 9, circleColor: stale ? colors.ink3 : colors.primary, circleStrokeColor: colors.surface, circleStrokeWidth: 3 }} />
+          </ShapeSource>
+        ) : null}
       </MapView>
     </View>
   );

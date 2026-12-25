@@ -1,10 +1,9 @@
 import { ORDER_STAGE_ORDER, type BagCustody, type OrderStage } from "@rapidual/shared";
-import { STAGE_FOR_CUSTODY, stageLabel, etaText } from "@rapidual/utils";
+import { STAGE_FOR_CUSTODY, stageLabel } from "@rapidual/utils";
 
 export interface LiveOrderDriver {
   name: string;
   vehicle?: string;
-  etaMinutes?: number;
 }
 
 /** What the Activity live card shows for one in-progress laundry order. */
@@ -65,12 +64,4 @@ export function progressSteps(stage: OrderStage, stepTimes: Partial<Record<Order
     // A time only shows for a step the order has actually reached.
     at: i <= at ? stepTimes[s] ?? null : null,
   }));
-}
-
-/** The original's "15 min remaining", only when a driver is on the way and has an ETA. */
-export function remainingText(stage: OrderStage, driver: LiveOrderDriver | null): string | null {
-  const enRoute = stage === "driver_enroute_pickup" || stage === "driver_enroute_delivery";
-  if (!enRoute || !driver || typeof driver.etaMinutes !== "number") return null;
-  const eta = etaText(driver.etaMinutes);
-  return eta === "Arriving now" ? eta : `${eta} away`;
 }

@@ -166,8 +166,6 @@ export interface DriverSnapshot {
   vehicle: string;
   lat: number;
   lng: number;
-  /** ETA in minutes to the relevant stop */
-  etaMinutes: number;
 }
 
 // ── Routes (the "dual" core) ───────────────────────────────
@@ -302,7 +300,5 @@ export interface DriverLocationPayload {
   gps: true;
   /** The laundry order the driver is heading to now. Null between stops. */
   nextOrderId: string | null;
-  /** Minutes to that order's door. It says nothing about any other order. */
-  etaMinutes: number | null;
 }
 export { storeStatus, timeLabel, type StoreDay } from "./storeHours.ts";

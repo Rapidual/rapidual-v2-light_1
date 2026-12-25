@@ -32,9 +32,6 @@ export const stageProgress = (s: OrderStage): number => {
   return i < 0 ? 0 : i / (ORDER_STAGE_ORDER.length - 1);
 };
 
-export const etaText = (minutes: number): string =>
-  minutes <= 1 ? "Arriving now" : minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} hr`;
-
 export const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 /** Haversine distance in miles — used by the home map "nearby routes". */
@@ -378,7 +375,7 @@ export interface LifetimeImpact {
 }
 
 export { openRouteIdsForDriver, type RouteBroadcastStop } from "./routeBroadcast.ts";
-export { driveMinutes, driverLocationPayload, headingTo, readDriverLocation, LOCATION_FRESH_MS, type NextStop } from "./liveLocation.ts";
+export { driverLocationPayload, headingTo, readDriverLocation, LOCATION_FRESH_MS, type NextStop } from "./liveLocation.ts";
 
 export function lifetimeSavings(bagCounts: number[]): LifetimeImpact {
   return bagCounts.reduce<LifetimeImpact>(

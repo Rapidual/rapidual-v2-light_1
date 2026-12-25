@@ -96,7 +96,8 @@ describe("the top of Home", () => {
     expect(view.getByText("Dana is on the way")).toBeOnTheScreen();
     expect(view.queryByTestId("track-map")).toBeNull();
     await view.rerender(<ActiveHero job={job} driver={{ ...who, at: { lat: 33.62, lng: -117.9 } }} door={{ lat: 33.6, lng: -117.9 }} />);
-    expect(view.getByText("1.4 mi away")).toBeOnTheScreen();
+    expect(view.getByTestId("track-map", { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(view.queryByText(/mi away/)).toBeNull();
   });
   it("counts only what was counted, and has no miles until a route was measured", async () => {
     const snap = { ordersCounted: 3, bagsWashed: 7, storeStopsShared: 1, dualDays: 1, milesSaved: 4, co2Kg: 1.6, depotConfigured: false };

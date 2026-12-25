@@ -1,6 +1,6 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { quoteLaundryCharge } from "../../../packages/utils/src/billing";
-import { cancelTerms, closedText, liveCopy, milesAway, onDemandPrice } from "@/components/onDemand/copy";
+import { cancelTerms, closedText, liveCopy, onDemandPrice } from "@/components/onDemand/copy";
 import { fetchOrderFees, readJob, readRules, readStatus, WAITING, type JobState } from "@/data/onDemand";
 import { receiptFromRow } from "@/data/receipt";
 
@@ -131,23 +131,23 @@ describe("asking for a pickup", () => {
 });
 
 describe("while it's on its way", () => {
-  it("shows a real driver, and distance instead of made-up minutes", async () => {
+  it("shows a real driver, and no made-up minutes or miles", async () => {
     mockJob = job("en_route");
     mockDriver = [ALEX];
     const view = await render(<PickupNow />);
     expect(await view.findByText("Alex is on the way")).toBeTruthy();
     expect(view.getByText("White Toyota Prius · 8ABC123")).toBeTruthy();
-    expect(view.getByTestId("now-distance")).toHaveTextContent("0.7 mi away");
-    expect(view.queryByText(/\bmin\b/)).toBeNull();
-    expect(milesAway(HOME, HOME)).toBe("Almost there");
+    expect(view.getByLabelText("Map. Alex is on the map now.")).toBeTruthy();
+    expect(view.getByTestId("now-where")).toHaveTextContent("On the way to you");
+    expect(view.queryByText(/\b(min|mi)\b/)).toBeNull();
   });
 
-  it("says so when the driver's phone hasn't reported in, and draws no map", async () => {
+  it("says so when the driver's phone hasn't reported in, and the map waits for them", async () => {
     mockJob = job("accepted");
     mockDriver = [{ ...ALEX, lat: null, lng: null }];
     const view = await render(<PickupNow />);
-    expect(await view.findByText("We'll show where they are when their phone reports in.")).toBeTruthy();
-    expect(view.queryByTestId("now-map")).toBeNull();
+    expect(await view.findByText("You'll see Alex here once their phone reports in.")).toBeTruthy();
+    expect(view.getByTestId("now-map")).toBeTruthy();
   });
 
   it("offers a choice when nobody is nearby", async () => {

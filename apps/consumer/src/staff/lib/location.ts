@@ -14,7 +14,7 @@ export const LOCATION_TASK = "rapidual-driver-location";
 // The background task runs outside React, so these are module-level.
 let activeRouteIds: string[] = [];
 let activeNext: NextStop | null = null;
-/** The stop being driven to, so the background task can send a real arrival time. */
+/** The stop being driven to, so a customer sees only the driver who is on the way to them. */
 export const setNextStop = (next: NextStop | null) => {
   activeNext = next;
 };

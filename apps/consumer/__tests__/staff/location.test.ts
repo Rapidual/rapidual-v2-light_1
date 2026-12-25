@@ -44,7 +44,7 @@ describe("background location", () => {
     AppState.currentState = before;
   };
 
-  it("sends the real fix with the time to the stop being driven to, and stays out of the way on screen", async () => {
+  it("sends the real fix and the stop being driven to, and stays out of the way on screen", async () => {
     const send = jest.fn(async () => "ok");
     (supabase.channel as jest.Mock).mockImplementation(() => ({
       subscribe: (run_: (s: string) => void) => { run_("SUBSCRIBED"); },
@@ -56,10 +56,10 @@ describe("background location", () => {
     expect(send).not.toHaveBeenCalled();
     await run("background");
     expect(send).toHaveBeenCalledWith(expect.objectContaining({
-      payload: { lat: 33.6189, lng: -117.8735, gps: true, nextOrderId: "ord-1", etaMinutes: 9 },
+      payload: { lat: 33.6189, lng: -117.8735, gps: true, nextOrderId: "ord-1" },
     }));
     setNextStop(null);
     await run("background");
-    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ payload: expect.objectContaining({ nextOrderId: null, etaMinutes: null }) }));
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ payload: expect.objectContaining({ nextOrderId: null }) }));
   });
 });

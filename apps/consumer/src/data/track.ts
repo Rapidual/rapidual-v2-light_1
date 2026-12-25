@@ -1,9 +1,10 @@
 import { keep } from "@/lib/lastSeen";
 import type { BagCustody, CustodyPhoto, DriverLocationPayload, OrderStage } from "@rapidual/shared";
 import { clockLabel, dayLabel, ORDER_STAGE_ORDER, pacificDate, pickupWindowAt, relativeDayLabel } from "@rapidual/shared";
-import { BAG_CUSTODY_LABEL, etaText, stageLabel } from "@rapidual/utils";
+import { BAG_CUSTODY_LABEL, stageLabel } from "@rapidual/utils";
 import { PICKUP_WINDOWS } from "@/components/booking/model";
-import { aboutLabel } from "@/staff/route/plan";
+import { arrivalWords } from "@/data/arrival";
+import { ocClockMinutes } from "@/staff/lib/ocDate";
 import type { LaundryTracking } from "@/data/laundryTracking";
 import { ownerId } from "@/lib/live";
 import { stepTimesFromBags } from "@/lib/liveOrder";
@@ -158,19 +159,28 @@ export function legDate(order: TrackedOrder): string | null {
   return order.stage === "scheduled" || order.stage === "driver_enroute_pickup" ? order.pickup?.serviceDate ?? null : order.back?.serviceDate ?? null;
 }
 
-/** From the driver's real route. A time only when the routing engine gave one. */
-export function trackingHeadline(order: TrackedOrder, t: LaundryTracking): TrackHeadline {
+/**
+ * From the driver's real route. A time only when the routing engine gave one.
+ * `reachable` is false when this phone hasn't heard from us lately, and then nothing counts down.
+ */
+export function trackingHeadline(order: TrackedOrder, t: LaundryTracking, now = new Date(), reachable = true): TrackHeadline {
   const moving = isEnRoute(order.stage);
   const detail = t.ahead > 0
     ? `${t.driver} has ${t.ahead} ${t.ahead === 1 ? "stop" : "stops"} before yours.`
     : moving ? `${t.driver} is on the way to you.` : `You're ${t.driver}'s next stop.`;
-  const value = t.etaMin !== null ? aboutLabel(t.etaMin) : t.ahead === 0 ? "You're next" : "Today";
-  return { label: t.leg === "pickup" ? "Your driver arrives" : "Your laundry arrives", value, detail, live: t.at !== null };
+  const when = arrivalWords(t.etaMin, ocClockMinutes(now), moving && t.ahead === 0 && reachable);
+  const who = t.leg === "pickup" ? "Your driver" : "Your laundry";
+  return {
+    label: when?.counting && when.detail ? `${who} is about` : `${who} arrives`,
+    value: when ? (when.counting && when.detail ? `${when.value} away` : when.value) : t.ahead === 0 ? "You're next" : "Today",
+    detail: when?.detail ? `${when.detail}. ${detail}` : detail,
+    live: reachable && t.at !== null,
+  };
 }
 
 /**
- * The one big line on Track. A minute count shows only when this order is the
- * stop the driver is heading to. Everything else is a date the server holds.
+ * The one big line on Track, before arrival times are switched on. A date or a window the server
+ * holds, and who the driver is headed to. No minutes: a straight line isn't a drive.
  */
 export function trackHeadline(order: TrackedOrder, live: DriverLocationPayload | null, now = new Date()): TrackHeadline {
   const window = pickupWindowAt(order.scheduledFor);
@@ -181,22 +191,12 @@ export function trackHeadline(order: TrackedOrder, live: DriverLocationPayload |
     return { label: "Delivered", value: at ? `${relativeDayLabel(pacificDate(new Date(at)), now)}, ${clockLabel(new Date(at))}` : "Your bags are home", detail: null, live: false };
   }
   if (isEnRoute(order.stage)) {
-    if (live?.nextOrderId === order.id && live.etaMinutes !== null) {
-      const eta = etaText(live.etaMinutes);
-      const arriving = live.etaMinutes <= 1;
-      return {
-        label: arriving ? "Your driver is" : "Arriving in about",
-        value: eta,
-        detail: arriving ? null : `Around ${clockLabel(new Date(now.getTime() + live.etaMinutes * 60_000))}`,
-        live: true,
-      };
-    }
     const goingHome = order.stage === "driver_enroute_delivery";
     const detail = live
       ? live.nextOrderId && live.nextOrderId !== order.id
         ? "Your driver has another stop first."
-        : live.nextOrderId ? "Your driver is headed to you now." : "Minutes show once your driver is headed to you."
-      : "Minutes show once your driver shares a live location.";
+        : live.nextOrderId ? "Your driver is headed to you now." : "Your driver is out on your route."
+      : null;
     return { label: goingHome ? "Out for delivery" : "Driver on the way", value: goingHome ? "Today" : window ? window.label : relativeDayLabel(pickupDay, now), detail, live: live !== null };
   }
   if (AT_WASHHQ.includes(order.stage)) {

@@ -64,5 +64,5 @@ export function useDriverBroadcast(routeIds: readonly string[], payload: DriverL
       if (!subscribedRef.current.has(ch)) continue;
       void ch.send({ type: "broadcast", event: DRIVER_LOCATION_EVENT, payload: latest });
     }
-  }, [payload?.lat, payload?.lng, payload?.etaMinutes, payload?.nextOrderId]);
+  }, [payload?.lat, payload?.lng, payload?.nextOrderId]);
 }

@@ -23,16 +23,17 @@ export async function fetchLaundryTracking(orderId: string): Promise<LaundryTrac
 }
 
 /** Who's coming and when, asked again every ten seconds while the app is open. Null while it's off or there's nothing to say. */
-export function useLaundryTracking(orderId: string | null): { on: boolean; tracking: LaundryTracking | null } {
+export function useLaundryTracking(orderId: string | null): { on: boolean; tracking: LaundryTracking | null; /** When the server last answered. */ heardAt: number | null } {
   const on = useDelight("eta");
-  const [found, setFound] = useState<{ id: string; tracking: LaundryTracking | null } | null>(null);
+  const [found, setFound] = useState<{ id: string; tracking: LaundryTracking | null; at: number } | null>(null);
   useEffect(() => {
     if (!on || !orderId) return;
     let current = true;
-    const look = () => void fetchLaundryTracking(orderId).then((t) => { if (current && t !== undefined) setFound({ id: orderId, tracking: t }); });
+    const look = () => void fetchLaundryTracking(orderId).then((t) => { if (current && t !== undefined) setFound({ id: orderId, tracking: t, at: Date.now() }); });
     look();
     const timer = setInterval(() => { if (AppState.currentState === "active") look(); }, TRACK_MS);
     return () => { current = false; clearInterval(timer); };
   }, [on, orderId]);
-  return { on, tracking: on && orderId && found?.id === orderId ? found.tracking : null };
+  const mine = on && orderId && found?.id === orderId ? found : null;
+  return { on, tracking: mine?.tracking ?? null, heardAt: mine?.at ?? null };
 }
