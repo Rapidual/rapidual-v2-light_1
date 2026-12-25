@@ -68,6 +68,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0070 | Customers rate a store after delivery. The store sees its average and the words, with no name. |
 | 0080 | A cart retry finds its first order. It compared the route the app didn't send with the one the server filled in. |
 | 0081 | `on_demand_rules()`: the waits and limits a customer reads come from the settings that enforce them. Two notifications stop promising times we don't control. |
+| 0082 | Drive mode: a driver reads their own planned order and arrival times, and can be offered several stops as one card. `drive_routing` has both switches, off. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
