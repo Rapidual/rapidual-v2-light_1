@@ -135,9 +135,13 @@ export async function stopBackgroundLocation(): Promise<void> {
   if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK).catch(() => undefined);
 }
 
+/** The last fix any screen had, so opening a second map doesn't start from nothing. */
+let latest: { lat: number; lng: number; at: number } | null = null;
+const FRESH_MS = 60_000;
+
 /** Foreground live position for the map marker (null until the first fix). */
 export function useDriverPosition() {
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(() => (latest && Date.now() - latest.at < FRESH_MS ? { lat: latest.lat, lng: latest.lng } : null));
   const sub = useRef<Location.LocationSubscription | null>(null);
 
   useEffect(() => {
@@ -149,6 +153,7 @@ export function useDriverPosition() {
         { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 25 },
         (loc) => {
           const at = { lat: loc.coords.latitude, lng: loc.coords.longitude };
+          latest = { ...at, at: Date.now() };
           noticeArrival(at);
           if (active) setCoords(at);
         },
