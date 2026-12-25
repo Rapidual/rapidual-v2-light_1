@@ -11,7 +11,7 @@ import { failure, tick } from "@/staff/lib/haptics";
 import { useOps } from "@/staff/store/manifest";
 import { useOnline } from "@/store/online";
 import { colors } from "@/staff/theme/tokens";
-import { KindMark, KINDS, kindOf, stopTitle } from "@/staff/route/kinds";
+import { KindMark, KINDS, kindOf, stopLoad, stopTitle } from "@/staff/route/kinds";
 import { MapsButtons } from "@/staff/route/maps";
 import { etaLabel, type RouteRow } from "@/staff/route/plan";
 import { pinsOf, RouteMap } from "@/staff/route/RouteMap";
@@ -24,9 +24,10 @@ const MOVE = LinearTransition.springify().damping(20).stiffness(160).reduceMotio
 const bags = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
 export const rowTitle = (row: RouteRow, aboard: number) =>
   row.type === "stop" ? stopTitle(row.stop) : aboard > 0 ? `${KINDS.depot_unload.name} · ${bags(aboard)}` : KINDS.depot_unload.name;
+const rowLoad = (row: RouteRow, aboard: number) => (row.type === "stop" ? stopLoad(row.stop) : aboard > 0 ? bags(aboard) : null);
 const rowKind = (row: RouteRow) => (row.type === "stop" ? kindOf(row.stop.kind) : "depot_unload");
 const rowWhere = (row: RouteRow, washHq: WashHqPoint | null) =>
-  row.type === "stop" ? `${row.stop.customerName} · ${row.stop.address}` : washHq && !washHq.placeholder && washHq.addressLine ? washHq.addressLine : "Ask dispatch where. The address isn't set yet.";
+  row.type === "stop" ? row.stop.address : washHq && !washHq.placeholder && washHq.addressLine ? washHq.addressLine : "Ask dispatch where. The address isn't set yet.";
 export const rowEta = (row: RouteRow, times: boolean) => (times && row.planned ? etaLabel(row.planned.etaMin) : null);
 
 function NextCard({ row, day, washHq, onError }: { row: RouteRow; day: Day; washHq: WashHqPoint | null; onError: (message: string | null) => void }) {
@@ -36,6 +37,7 @@ function NextCard({ row, day, washHq, onError }: { row: RouteRow; day: Day; wash
   const under = row.type === "stop" && row.stop.stopStatus === "enroute";
   // Once they've set off, the time was for getting there. It stays until they arrive.
   const eta = rowEta(row, day.times);
+  const load = rowLoad(row, day.aboard);
   const late = eta && row.planned && row.planned.lateMin >= 1 ? Math.round(row.planned.lateMin) : 0;
   const start = async () => {
     if (row.type !== "stop" || under) return;
@@ -49,17 +51,18 @@ function NextCard({ row, day, washHq, onError }: { row: RouteRow; day: Day; wash
         <KindMark kind={rowKind(row)} size={56} />
         <View className={large ? "" : "flex-1"}>
           <Text variant="label">{under ? "On the way" : "Next stop"}</Text>
-          <Text variant="heading" className="mt-0.5" testID="next-stop-title">{rowTitle(row, day.aboard)}</Text>
+          <Text variant="heading" className="mt-0.5" testID="next-stop-title">{KINDS[rowKind(row)].name}</Text>
+          {load ? <Text variant="body">{load}</Text> : null}
         </View>
         {eta ? (
           <View className={large ? "" : "items-end"} accessible accessibilityLabel={`Arrive about ${eta}`} testID="next-stop-eta">
-            <Text variant="title2">{eta}</Text>
-            <Text variant="footnote">Arrive about</Text>
+            <Text variant="label">Arrive about</Text>
+            <Text variant="title2" className="mt-0.5">{eta}</Text>
           </View>
         ) : null}
       </View>
       <Text variant="body" className="mt-3 text-ink">{row.type === "stop" ? row.stop.customerName : "WashHQ"}</Text>
-      <Text variant="body" className="mt-0.5">{row.type === "stop" ? row.stop.address : rowWhere(row, washHq)}</Text>
+      <Text variant="body" className="mt-0.5">{rowWhere(row, washHq)}</Text>
       {late ? <Text variant="footnote" className="mt-1 text-danger" testID="next-stop-late">About {late} min past its window</Text> : null}
       {row.type === "stop" ? (
         <>
@@ -80,21 +83,24 @@ function Row({ row, n, day, washHq }: { row: RouteRow; n: number; day: Day; wash
   const large = useLargeText();
   const eta = rowEta(row, day.times);
   const title = rowTitle(row, day.aboard);
+  const load = rowLoad(row, day.aboard);
+  const who = row.type === "stop" ? row.stop.customerName : null;
   const where = rowWhere(row, washHq);
   const body = (
     <Card>
       <View className={large ? "" : "flex-row items-center"} style={{ gap: 14 }}>
         <KindMark kind={rowKind(row)} n={n} />
         <View className={large ? "" : "flex-1"}>
-          <Text variant="headline">{title}</Text>
-          <Text variant="footnote" className="mt-0.5">{where}</Text>
+          <Text variant="headline">{KINDS[rowKind(row)].name}</Text>
+          <Text variant="footnote" className="mt-0.5">{[load, who].filter(Boolean).join(" · ")}</Text>
+          <Text variant="footnote">{where}</Text>
           {row.type === "stop" ? <View className="mt-1"><UnverifiedLocation stop={row.stop} /></View> : null}
         </View>
         {eta ? <Text variant="headline" testID={`eta-${row.key}`}>{eta}</Text> : null}
       </View>
     </Card>
   );
-  const label = [`Stop ${n}`, title, where, eta ? `about ${eta}` : null].filter(Boolean).join(". ");
+  const label = [`Stop ${n}`, title, who, where, eta ? `about ${eta}` : null].filter(Boolean).join(". ");
   return (
     <Animated.View layout={MOVE} entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(160).reduceMotion(ReduceMotion.System)} testID={`route-row-${row.key}`}>
       {row.type === "stop" ? (

@@ -29,15 +29,14 @@ export const kindOf = (kind: StopKind): PlannedKind =>
     ? kind
     : kind === "redeliver" ? "laundry_return" : "retail_dropoff";
 
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** "3 bags", or null when nobody has said. */
+export function stopLoad(stop: ManifestStop): string | null {
+  const n = KINDS[kindOf(stop.kind)].round ? stop.bagCount : stop.parcelCount ?? 1;
+  return n ? `${n} ${n === 1 ? "bag" : "bags"}` : null;
+}
 
 /** "Laundry pickup · 3 bags" */
-export function stopTitle(stop: ManifestStop): string {
-  const look = KINDS[kindOf(stop.kind)];
-  if (stop.kind === "retail_store_pickup") return `${look.name}${stop.partner ? ` · ${stop.partner}` : ""} · ${count(stop.parcelCount ?? 1, "bag")}`;
-  const bags = look.round ? stop.bagCount : stop.parcelCount ?? 1;
-  return bags ? `${look.name} · ${count(bags, "bag")}` : look.name;
-}
+export const stopTitle = (stop: ManifestStop): string => [KINDS[kindOf(stop.kind)].name, stopLoad(stop)].filter(Boolean).join(" · ");
 
 /** The mark for a kind, with its place in the day on the corner. */
 export function KindMark({ kind, n, size = 44 }: { kind: PlannedKind; n?: number; size?: number }) {
