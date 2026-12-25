@@ -12,6 +12,8 @@ export const DEFAULT_SHIFT_START_MIN = 8 * 60;
 export const SCHEDULED_SHIFT_END_MIN = 18 * 60;
 export const ON_DEMAND_SHIFT_END_MIN = 20 * 60;
 export const INSERTION_MAX_ADDED_MINUTES = 10;
+/** Default WashHQ intake until Thomas sets the real daily bag limit. Two vans of 40. */
+export const DEFAULT_INTAKE_BAGS = 80;
 export const CO2_G_PER_VEHICLE_MILE = 400;
 
 export const CLOSED_DATES = new Set(["2026-12-25", "2027-01-01"]);

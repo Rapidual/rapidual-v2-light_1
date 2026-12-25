@@ -15,6 +15,7 @@ import type {
 } from "./types.ts";
 import type { ReoptTrigger } from "./reoptimize.ts";
 import type { EtaErrorReport, EtaModel } from "./eta.ts";
+import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -100,6 +101,22 @@ export interface LearnEtaCorrectionsResponse {
   report: EtaErrorReport;
   hosted_samples: number;
   persisted: boolean;
+  customer_metrics: CustomerMetrics;
+}
+
+export interface DispatchDriverDayRequest {
+  service_date: string;
+  drivers: DispatchDriver[];
+  stops?: RoutingStop[];
+  intake_bags?: number;
+  persist?: boolean;
+}
+
+export interface DispatchDriverDayResponse extends DispatchResult {
+  contract: typeof ROUTING_API_VERSION;
+  persisted: boolean;
+  assignments_written: false;
+  offers_created: false;
   customer_metrics: CustomerMetrics;
 }
 
