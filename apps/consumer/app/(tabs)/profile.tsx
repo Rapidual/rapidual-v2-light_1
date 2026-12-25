@@ -5,7 +5,6 @@ import { Card, ListGroup, ListRow, Text } from "@rapidual/ui";
 import { bagTierCents, currency } from "@rapidual/utils";
 import { useFocusEffect, useRouter } from "expo-router";
 import { AccountScreen, type AccountRow } from "@/components/account/AccountScreen";
-import { useAddressDraft } from "@/store/addressDraft";
 import { useDriverApplication } from "@/hooks/useDriverApplication";
 import { useDelight } from "@/lib/delight";
 import { useImpact } from "@/store/impact";
@@ -20,7 +19,7 @@ const ROWS: readonly AccountRow[] = [
   { icon: "repeat", label: "Usual pickup day", href: "/recurring" },
   { icon: "time", label: "Order history", href: "/(tabs)/activity" },
   { icon: "card", label: "Payment methods", href: "/payment-methods" },
-  { icon: "location", label: "Addresses", href: "/address/search", before: () => useAddressDraft.getState().begin("home") },
+  { icon: "location", label: "Addresses", href: "/addresses" },
 ];
 
 const REFER: AccountRow = { icon: "gift", label: "Bring a friend", href: "/refer", testID: "account-refer" };

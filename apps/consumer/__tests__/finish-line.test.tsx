@@ -6,8 +6,10 @@ const mockRpc = jest.fn(); const mockInvoke = jest.fn();
 jest.mock("@/lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...a), functions: { invoke: (...a: unknown[]) => mockInvoke(...a) } } }));
 let mockStores: unknown[] | undefined = [];
 jest.mock("@/data/shop", () => ({ ...jest.requireActual("@/data/shop"), fetchStores: async () => mockStores }));
-jest.mock("@/lib/addresses", () => ({ fetchAddresses: async () => [] }));
+let mockAddresses: unknown[] = [];
+jest.mock("@/lib/addresses", () => ({ ...jest.requireActual("@/lib/addresses"), fetchAddresses: async () => mockAddresses }));
 
+import Addresses from "../app/addresses";
 import { LocalStores } from "@/components/home/LocalStores";
 import { forgetBigStores, refreshBigStores, useBigStores } from "@/data/bigStores";
 import { listSavedCards } from "@/lib/savedCards";
@@ -86,3 +88,19 @@ it("pulls down to ask again, and stops when it has an answer", async () => {
 });
 
 it("counts one stop as one", () => { expect([stopsDone(1), stopsDone(2)]).toEqual(["1 stop completed", "2 stops completed"]); });
+
+describe("saved addresses", () => {
+  const home = { id: "a1", label: "Home", line1: "1 Test Way", city: "Irvine", state: "CA", zip: "92614", lat: 33.68, lng: -117.83 };
+  it("lists them, and removes one only when the server says it's free", async () => {
+    mockAddresses = [home, { ...home, id: "a2", label: "Work", line1: "2 Test Way" }];
+    await render(<Addresses />);
+    await fireEvent.press(await screen.findByTestId("address-remove-a2"));
+    mockRpc.mockResolvedValueOnce({ data: null, error: { hint: "said", message: "An order is still using this address. You can remove it once that's done." } });
+    await fireEvent.press(screen.getByTestId("address-remove-yes"));
+    expect(await screen.findByText(/An order is still using this address/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("address-remove-yes"));
+    await waitFor(() => expect(screen.queryByText("Work · 2 Test Way")).toBeNull());
+    expect(mockRpc).toHaveBeenLastCalledWith("remove_address", { p_address: "a2" });
+    expect(screen.getByText("Home · 1 Test Way")).toBeOnTheScreen();
+  });
+});

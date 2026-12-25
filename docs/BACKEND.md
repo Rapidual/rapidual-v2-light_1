@@ -90,6 +90,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0092 | Feedback from testers, from any screen, signed in or not. On the admin's Reports tab, in their notifications, and by email. Off. |
 | 0093 | Marketplace: "comes today" from real hours, things in stock nearby, what shoppers couldn't find, a store's week, stock by barcode, and gift notes. Part of `shop_plus`, off. |
 | 0094 | Which big stores' names may show in the app. Nobody, until an admin approves one in Admin, Stores. |
+| 0095 | Removing a saved address, unless an order is still using it. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 

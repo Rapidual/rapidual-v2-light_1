@@ -4,7 +4,7 @@ Database, then functions, then the app. The app already on phones keeps working 
 
 ## The short version, for the Newport Beach pickup on Thursday, December 31
 
-1. Database: apply every file from 0071 through 0094. 0079, 0084, and 0085 are retired, so they have no files.
+1. Database: apply every file from 0071 through 0095. 0079, 0084, and 0085 are retired, so they have no files.
 2. Functions: deploy all of them.
 3. App: one TestFlight build, with Stripe's test key. Nobody's card is really charged.
 4. Switches: none. Leave everything off.
@@ -29,10 +29,11 @@ Hosted is at **0070**.
 | 0092 | Feedback from testers (#180) | Once #180 is merged |
 | 0093 | "Get it today," stock by barcode, a store's week, gift notes (#181) | Once #181 is merged |
 | 0094 | Which big stores' names may show | In this pull request |
+| 0095 | Removing a saved address | In this pull request |
 
-**Numbers go on in order, and a number can't be filled in later.** Merge #180, #181, and this one before you deploy, in that order, and one run covers 0071 through 0094. Deploying sooner is fine too: it stops at the last number on `main`, and the rest go on later.
+**Numbers go on in order, and a number can't be filled in later.** Merge #180, #181, and this one before you deploy, in that order, and one run covers 0071 through 0095. Deploying sooner is fine too: it stops at the last number on `main`, and the rest go on later.
 
-### 0071 through 0094
+### 0071 through 0095
 
 ```bash
 git checkout <the merged commit>
@@ -41,12 +42,12 @@ export DATABASE_URL=<in your own terminal, never in chat>
 supabase db dump --db-url "$DATABASE_URL" -f backup-schema.sql
 supabase db dump --db-url "$DATABASE_URL" --data-only -f backup-data.sql
 
-python3 scripts/apply_migs.py --mode apply --check-only     # expect every file from 0071 through 0094
+python3 scripts/apply_migs.py --mode apply --check-only     # expect every file from 0071 through 0095
 python3 scripts/apply_migs.py --fail-on-warning
 python3 scripts/apply_migs.py --mode verify                 # expect "verify: checksums match"
 ```
 
-- The first command should list 0071, 0072, 0073, 0074, 0075, 0076, 0077, 0078, 0080, 0081, 0082, 0083, 0086, 0087, 0088, 0089, 0090, 0091, 0092, 0093, and 0094. Anything else means hosted isn't at 0070. Stop, and ask.
+- The first command should list 0071, 0072, 0073, 0074, 0075, 0076, 0077, 0078, 0080, 0081, 0082, 0083, 0086, 0087, 0088, 0089, 0090, 0091, 0092, 0093, 0094, and 0095. Anything else means hosted isn't at 0070. Stop, and ask.
 - `verify` says "has no sha256" for a number at or below 0070? That file was applied without this script, so nobody recorded it. It isn't a failure of what you just did. Send me the list.
 - Don't set `ALLOW_RESERVED_GAP` to get past a missing number. Merge or retire that number first.
 

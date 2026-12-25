@@ -41,6 +41,7 @@ export async function makeWorld({ db, api, service }) {
     update profiles set is_washhq = true, is_admin = true where id = '${staff.id}';
     insert into addresses (user_id, label, line1, city, state, zip, lat, lng, verified_source, geocoded_lat, geocoded_lng, mapbox_id)
       select id, 'Home', '412 Test St', 'Newport Beach', 'CA', '92660', 33.6155, -117.875, 'mapbox_search', 33.6155, -117.875, 'local-test' from unnest(array['${customer.id}', '${shopper.id}']::uuid[]) id;
+    insert into addresses (user_id, label, line1, city, state, zip, lat, lng, created_at) values ('${customer.id}', 'Old', '9 Old Rd', 'Newport Beach', 'CA', '92660', 33.6155, -117.875, now() + interval '1 second');
     insert into partners (id, name, contact_name, phone, status) values ('${owner.id}', '${store_name}', 'Olive', '9495550100', 'approved');
     insert into partner_members (partner_id, user_id) values ('${owner.id}', '${owner.id}');
     insert into stores (id, partner_id, name, category, line1, city, zip, lat, lng, status) values ('${store}', '${owner.id}', '${store_name}', 'gifts', '200 Test Ave', 'Newport Beach', '92660', 33.6165, -117.8785, 'live');
