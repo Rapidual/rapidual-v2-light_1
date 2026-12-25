@@ -22,7 +22,7 @@ const LINE: PricedCartLine = {
 };
 
 /**
- * In-memory claim that matches 0082: the trigger fills route_id, and a retry
+ * In-memory claim that matches 0071: the trigger fills route_id, and a retry
  * that omits route_id is the same checkout. Stripe create is idempotent on
  * the checkout-derived key. confirm is counted separately and stays unused
  * because cart checkout returns a client secret for the app to confirm.

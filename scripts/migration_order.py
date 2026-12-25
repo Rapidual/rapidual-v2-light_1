@@ -14,9 +14,7 @@ recorded version must have a file in the checkout.
 base sha (a push that is not a pull request uses origin/main). New files
 must be numbered above every file on that commit. The version is the
 integer in the leading digits, and the name must be exactly four digits.
-A gap above the base is a refusal. Retired numbers are not gaps. Numbers listed in
-scripts/reserved-migration-versions.txt are held by other open PRs and are not
-gaps in PR mode. A migration that already exists on
+A gap above the base is a refusal. Retired numbers are not gaps. A migration that already exists on
 that base sha or on origin/main is frozen: a modify, rename, or delete is
 refused by comparing git blob ids.
 
@@ -43,7 +41,6 @@ from pathlib import Path
 PREFIX = re.compile(r"^(\d+)_.+\.sql$")
 ROOT = Path(__file__).resolve().parent.parent
 RETIRED_PATH = Path(__file__).resolve().parent / "retired-migration-versions.txt"
-RESERVED_PATH = Path(__file__).resolve().parent / "reserved-migration-versions.txt"
 
 
 class CatalogError(Exception):
@@ -92,20 +89,6 @@ def load_retired() -> set[int]:
     path = retired_file()
     if not path.is_file():
         raise CatalogError(f"refuse: missing retired migration list: {path.name}")
-    return parse_retired(path.read_text())
-
-
-def reserved_file() -> Path:
-    override = os.environ.get("RESERVED_VERSIONS_FILE", "").strip()
-    if override:
-        return Path(override)
-    return RESERVED_PATH
-
-
-def load_reserved() -> set[int]:
-    path = reserved_file()
-    if not path.is_file():
-        raise CatalogError(f"refuse: missing reserved migration list: {path.name}")
     return parse_retired(path.read_text())
 
 
@@ -313,12 +296,8 @@ def pr_mode(
     head: list[tuple[int, str, Path]],
     base: list[tuple[int, str, Path]],
     retired: set[int],
-    reserved: set[int] | None = None,
 ) -> tuple[str | None, str | None]:
-    """Return (refusal, warning). A gap above the base is a refusal. Retired and reserved numbers are not gaps."""
-    held = set(retired)
-    if reserved:
-        held.update(reserved)
+    """Return (refusal, warning). A gap above the base is a refusal. Retired numbers are not gaps."""
     dupes = duplicate_prefix_line(head)
     if dupes:
         return dupes, None
@@ -341,7 +320,7 @@ def pr_mode(
         expected = [
             num
             for num in range(top + 1, max(new_nums))
-            if num not in new_nums and num not in held
+            if num not in new_nums and num not in retired
         ]
         if expected:
             return (
@@ -671,9 +650,9 @@ def self_check() -> None:
     commented = "-- old 0029_backend_info_rows\ncreate   table\nbackend_info (id int);\n"
     dup_apply = _run_apply(
         {
-            "0091_m.sql": "select 91;\n",
-            "0092_backend_info_rows.sql": commented,
-            "0093_backend_info_rows.sql": same_body,
+            "0081_m.sql": "select 81;\n",
+            "0082_backend_info_rows.sql": commented,
+            "0083_backend_info_rows.sql": same_body,
         },
         "",
         "",
