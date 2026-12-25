@@ -87,20 +87,22 @@ def main() -> None:
             _die(setup, "could not prepare scratch database")
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            (folder / "retired.txt").write_text(_retired_through(900))
-            (folder / "0900_early.sql").write_text("select 90;\n")
+            # 0100 stays above the checkout. The frozen-byte check keys by version,
+            # so a fixture numbered like a real migration is refused.
+            (folder / "retired.txt").write_text(_retired_through(100))
+            (folder / "0100_early.sql").write_text("select 100;\n")
             first = _apply(url, folder)
-            if first.returncode != 0 or "applied 0900_early.sql" not in first.stdout:
+            if first.returncode != 0 or "applied 0100_early.sql" not in first.stdout:
                 err = [line for line in (first.stderr or first.stdout).splitlines() if line.strip()]
-                print(err[-1] if err else "0900 was not applied", file=sys.stderr)
+                print(err[-1] if err else "0100 was not applied", file=sys.stderr)
                 sys.exit(first.returncode or 1)
             recorded = _psql(
                 url,
-                "select version is not null from private.migration_checksums where version = '0900'",
+                "select version is not null from private.migration_checksums where version = '0100'",
                 tuples_only=True,
             )
             if recorded.returncode != 0 or recorded.stdout.strip() != "t":
-                print("B-252 failed: 0900 has no checksum before 0036 is recorded", file=sys.stderr)
+                print("B-252 failed: 0100 has no checksum before 0036 is recorded", file=sys.stderr)
                 sys.exit(1)
             history = _psql(
                 url,
@@ -114,7 +116,7 @@ def main() -> None:
 
             stamp = _psql(
                 url,
-                "select applied_at::text from private.migration_checksums where version = '0900'",
+                "select applied_at::text from private.migration_checksums where version = '0100'",
                 tuples_only=True,
             ).stdout.strip()
             time.sleep(1.1)
@@ -125,13 +127,13 @@ def main() -> None:
                 sys.exit(again.returncode or 1)
             stamp2 = _psql(
                 url,
-                "select applied_at::text from private.migration_checksums where version = '0900'",
+                "select applied_at::text from private.migration_checksums where version = '0100'",
                 tuples_only=True,
             ).stdout.strip()
             if stamp != stamp2:
                 print("B-253 failed: applied_at changed on a second run", file=sys.stderr)
                 sys.exit(1)
-            (folder / "0900_early.sql").write_text("select 90;\n\n")
+            (folder / "0100_early.sql").write_text("select 100;\n\n")
             tamper = _apply(url, folder)
             if tamper.returncode == 0 or "ledger sha256 mismatch" not in tamper.stderr:
                 lines = [
@@ -143,7 +145,7 @@ def main() -> None:
                 sys.exit(1)
             stamp3 = _psql(
                 url,
-                "select applied_at::text from private.migration_checksums where version = '0900'",
+                "select applied_at::text from private.migration_checksums where version = '0100'",
                 tuples_only=True,
             ).stdout.strip()
             if stamp3 != stamp:
@@ -151,7 +153,7 @@ def main() -> None:
                 sys.exit(1)
             print("B-253: insert-only ledger refused a mismatch and kept applied_at")
 
-            (folder / "0901_partial.sql").write_text("create table qa_partial_marker(i int);\nselect 1/0;\n")
+            (folder / "0101_partial.sql").write_text("create table qa_partial_marker(i int);\nselect 1/0;\n")
             partial = _apply(url, folder)
             if partial.returncode == 0:
                 print("B-255 failed: the broken file was applied", file=sys.stderr)
@@ -159,15 +161,15 @@ def main() -> None:
             left = _psql(url, "select to_regclass('public.qa_partial_marker')", tuples_only=True)
             counted = _psql(
                 url,
-                "select count(*) from supabase_migrations.schema_migrations where version = '0901'",
+                "select count(*) from supabase_migrations.schema_migrations where version = '0101'",
                 tuples_only=True,
             )
             if left.stdout.strip() not in ("", "null") or counted.stdout.strip() != "0":
                 print("B-255 failed: a failed file left a table or a ledger row", file=sys.stderr)
                 sys.exit(1)
-            (folder / "0901_partial.sql").write_text("select 91;\n")
+            (folder / "0101_partial.sql").write_text("select 101;\n")
             healed = _apply(url, folder)
-            if healed.returncode != 0 or "applied 0901_partial.sql" not in healed.stdout:
+            if healed.returncode != 0 or "applied 0101_partial.sql" not in healed.stdout:
                 lines = [
                     line
                     for line in (healed.stderr or healed.stdout).splitlines()
@@ -177,18 +179,18 @@ def main() -> None:
                 sys.exit(healed.returncode or 1)
             print("B-255: a failed file rolled back and the fixed file applied")
 
-            (folder / "0902_large.sql").write_text("select 92;\n-- " + ("x" * 220_000) + "\n")
-            if (folder / "0902_large.sql").stat().st_size < 200_000:
+            (folder / "0102_large.sql").write_text("select 102;\n-- " + ("x" * 220_000) + "\n")
+            if (folder / "0102_large.sql").stat().st_size < 200_000:
                 print("B-259 failed: fixture is under 200 KB", file=sys.stderr)
                 sys.exit(1)
             large = _apply(url, folder)
-            if large.returncode != 0 or "applied 0902_large.sql" not in large.stdout:
+            if large.returncode != 0 or "applied 0102_large.sql" not in large.stdout:
                 err = [line for line in large.stderr.splitlines() if line.strip()]
                 print(err[-1] if err else "B-259 failed", file=sys.stderr)
                 sys.exit(large.returncode or 1)
             print("B-259: a migration over 200 KB applied through stdin")
 
-            (folder / "0903_warn.sql").write_text(
+            (folder / "0103_warn.sql").write_text(
                 "do $$\nbegin\n  raise warning 'qa warning marker';\nend $$;\n"
             )
             warned = _apply(url, folder, ["--fail-on-warning"])
@@ -197,7 +199,7 @@ def main() -> None:
                 sys.exit(1)
             warn_row = _psql(
                 url,
-                "select count(*) from supabase_migrations.schema_migrations where version = '0903'",
+                "select count(*) from supabase_migrations.schema_migrations where version = '0103'",
                 tuples_only=True,
             )
             if warn_row.stdout.strip() != "0":
@@ -210,7 +212,7 @@ def main() -> None:
                 sys.exit(visible.returncode or 1)
             kept = _psql(
                 url,
-                "select count(*) from supabase_migrations.schema_migrations where version = '0903'",
+                "select count(*) from supabase_migrations.schema_migrations where version = '0103'",
                 tuples_only=True,
             )
             if kept.stdout.strip() != "1":

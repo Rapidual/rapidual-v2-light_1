@@ -12,7 +12,8 @@ recorded version must have a file in the checkout.
 
 --mode pr is for CI. It compares this checkout with the pull request's
 base sha (a push that is not a pull request uses origin/main). New files
-must be numbered above every file on that commit. The version is the
+must be numbered above every file on that commit, unless the number is a
+reserved gap the base left open. The version is the
 integer in the leading digits, and the name must be exactly four digits.
 A gap above the base is a refusal. Retired numbers are not gaps, and neither is a
 number in scripts/reserved-migration-versions.txt: another open pull request holds it.
@@ -103,6 +104,19 @@ def load_reserved() -> set[int]:
     if os.environ.get("RETIRED_VERSIONS_FILE", "").strip() or not RESERVED_PATH.is_file():
         return set()
     return parse_retired(RESERVED_PATH.read_text())
+
+
+def reserved_at_ref(ref: str) -> set[int]:
+    """Reserved numbers on a commit. An older base without the list holds none."""
+    proc = subprocess.run(
+        ["git", "show", f"{ref}:scripts/reserved-migration-versions.txt"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return set()
+    return parse_retired(proc.stdout)
 
 
 def reserved_gap_allowed() -> bool:
@@ -315,6 +329,7 @@ def pr_mode(
     base: list[tuple[int, str, Path]],
     retired: set[int],
     reserved: set[int] | None = None,
+    base_reserved: set[int] | None = None,
 ) -> tuple[str | None, str | None]:
     """Return (refusal, warning). A gap above the base is a refusal, except a retired or reserved number."""
     dupes = duplicate_prefix_line(head)
@@ -329,11 +344,14 @@ def pr_mode(
     base_nums = {num for num, _, _ in base}
     new_files = [item for item in head if item[0] not in base_nums]
     top = max(base_nums) if base_nums else 0
+    held_slots = (reserved or set()) | (base_reserved or set())
     for num, _, path in new_files:
         if num in retired:
             return f"refuse {path.name}: {num:04d} is retired", None
         if top and num <= top:
-            return f"refuse {path.name}: {num:04d} is not above every migration on the base", None
+            # A reserved hole below the base top can land later. Any other low number stays refused.
+            if num not in held_slots:
+                return f"refuse {path.name}: {num:04d} is not above every migration on the base", None
     if new_files and top:
         new_nums = {num for num, _, _ in new_files}
         expected = [
@@ -547,6 +565,12 @@ def self_check() -> None:
     reason, _warning = pr_mode(low, low_base, set())
     if reason is None or "not above every migration on the base" not in reason:
         raise SystemExit(f"pr-mode allowed a low number: {reason!r}")
+    reason, _warning = pr_mode(low, low_base, set(), {5})
+    if reason is not None:
+        raise SystemExit(f"pr-mode refused a reserved hole below the top: {reason!r}")
+    reason, _warning = pr_mode(low, low_base, set(), set(), {5})
+    if reason is not None:
+        raise SystemExit(f"pr-mode refused a base-reserved hole below the top: {reason!r}")
     print("G12 ok")
 
     _one_line_failure(
@@ -714,7 +738,7 @@ def self_check() -> None:
     print("G19 ok")
 
     retired_now = load_retired()
-    required_retired = {19, 21, 22, 23, 29, 33}
+    required_retired = {19, 21, 22, 23, 29, 33, 79, 84, 85}
     if retired_now != required_retired:
         raise SystemExit(f"retired list is {sorted(retired_now)} not {sorted(required_retired)}")
     for number in (21, 22, 29, 33):

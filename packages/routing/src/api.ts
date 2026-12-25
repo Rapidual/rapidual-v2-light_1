@@ -18,6 +18,8 @@ import type { ReoptTrigger } from "./reoptimize.ts";
 import type { EtaErrorReport, EtaModel } from "./eta.ts";
 import type { RouteSustainability } from "./sustainability.ts";
 import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
+import type { PickupEtaReason } from "./quote.ts";
+import type { OpsAlertKind } from "./opsAlerts.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -197,6 +199,96 @@ export interface RouteSustainabilityResponse {
   routes: RouteSustainability[];
   fixtureReport: RouteSustainability;
   gap?: string;
+}
+
+export interface QuotePickupEtaRequest {
+  /** Signed-in customer's own address. Required unless an admin sends zip, lat, and lng. */
+  address_id?: string;
+  zip?: string;
+  lat?: number;
+  lng?: number;
+}
+
+export interface QuoteScheduledWindow {
+  serviceDate: string;
+  label: string;
+  startsAt: string;
+  endsAt: string;
+  routeId: string;
+  routeName: string;
+  returnDate: string;
+  returnClosed: string | null;
+}
+
+export interface QuotePickupEtaResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  offers_created: false;
+  zip: string | null;
+  inPilotArea: boolean;
+  city: string | null;
+  closedFor: string | null;
+  onDemand: {
+    open: boolean;
+    reason: string;
+    opensAt: string | null;
+    closedFor: string | null;
+    opens: string;
+    closes: string;
+  };
+  scheduled: {
+    days: number[];
+    start: string;
+    end: string;
+    windows: QuoteScheduledWindow[];
+  };
+  /** Whole minutes, rounded up from Mapbox seconds. Null unless pickupEtaSource is mapbox. */
+  pickupEtaMin: number | null;
+  pickupEtaSeconds: number | null;
+  pickupEtaMeters: number | null;
+  pickupEtaSource: "mapbox" | null;
+  pickupEtaReason: PickupEtaReason;
+  pickupEtaBasis: "nearest_online_driver" | null;
+  matrixSource: "mapbox" | "fallback" | "none";
+  cached: boolean;
+  driversConsidered: number;
+}
+
+export type { OpsAlertKind };
+
+export interface ScanOpsAlertsRequest {
+  persist?: boolean;
+  resolved?: boolean;
+}
+
+export interface OpsAlertRow {
+  id: string;
+  fingerprint: string;
+  kind: OpsAlertKind;
+  issue: "late" | "other";
+  details: string;
+  status: "open" | "resolved";
+  resolved_at: string | null;
+  order_id: string | null;
+  retail_order_id: string | null;
+  shop_order_id: string | null;
+  stop_id: string | null;
+  driver_id: string | null;
+  customer_name: string;
+  created_at: string;
+}
+
+export interface ScanOpsAlertsResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  auto_scan: false;
+  persisted: boolean;
+  offers_created: false;
+  open: number;
+  written: number;
+  reports_rpc: "problem_reports";
+  structured_rpc: "admin_reports";
+  alerts: OpsAlertRow[];
 }
 
 export interface RoutingApiError {

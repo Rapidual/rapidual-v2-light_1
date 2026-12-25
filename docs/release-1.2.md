@@ -4,13 +4,13 @@ Database, then functions, then the app. The app already on phones keeps working 
 
 ## The short version, for the Newport Beach pickup on Thursday, December 31
 
-1. Database: apply 0071 to 0076, and stop there.
+1. Database: apply every file from 0071 through 0091. 0079, 0084, and 0085 are retired, so they have no files.
 2. Functions: deploy all of them.
 3. App: one TestFlight build, with Stripe's test key. Nobody's card is really charged.
 4. Switches: none. Leave everything off.
 5. Do the 10-minute check on Wednesday, December 30. Book its pickup by Tuesday night.
 
-Not one thing in 0080 or later is needed for December 31. The app has been run against 0070: every screen opens, and what isn't there yet stays hidden. The server test was run at 0076: booking, scanning, counting, charging, tips, and refunds all pass.
+The app stays on TestFlight. These steps do not submit it to the App Store.
 
 ## 1. Database
 
@@ -19,17 +19,17 @@ Hosted is at **0070**.
 | Numbers | What | On `main`? |
 |---|---|---|
 | 0071 to 0076 | Routing 1.0 | Yes |
-| 0077, 0078 | Live ETA quote (#168), ops alerts (#170) | No |
-| 0079 | Held for routing | No |
+| 0077, 0078 | Live ETA quote (#168), ops alerts (#170) | Yes |
+| 0079 | Retired. Routing held this slot and no file uses it | Retired |
 | 0080 to 0083 | Hardening, on-demand rules, Drive mode, admin console | Yes |
-| 0084, 0085 | Not used. #177 retires them | No |
+| 0084, 0085 | Retired. #166 uses 0090, and #158 closed | Retired here and in #177 |
 | 0086 to 0089 | Marketplace extras, customer extras, laundry care, quality | Yes |
-| 0090 | Refunds sent from Stripe's dashboard (#166) | No |
+| 0090 | Refunds sent from Stripe's dashboard (#166) | Yes |
 | 0091 | Arrival times only from Mapbox | In this release |
 
-**Numbers go on in order, and a number can't be filled in later.** So the deploy stops at 0076 until the missing ones are merged or retired. That's on purpose.
+**Numbers go on in order, and a number can't be filled in later.** This checkout retires 0084 and 0085, the same as #177, so apply can run 0071 through 0091 once this release is merged.
 
-### Now: 0071 to 0076
+### 0071 through 0091
 
 ```bash
 git checkout <the merged commit>
@@ -38,32 +38,20 @@ export DATABASE_URL=<in your own terminal, never in chat>
 supabase db dump --db-url "$DATABASE_URL" -f backup-schema.sql
 supabase db dump --db-url "$DATABASE_URL" --data-only -f backup-data.sql
 
-python3 scripts/apply_migs.py --mode apply --check-only --to 0076   # expect exactly six files, 0071 to 0076
-python3 scripts/apply_migs.py --fail-on-warning --to 0076
-python3 scripts/apply_migs.py --mode verify --to 0076               # expect "verify: checksums match"
+python3 scripts/apply_migs.py --mode apply --check-only     # expect every file from 0071 through 0091
+python3 scripts/apply_migs.py --fail-on-warning
+python3 scripts/apply_migs.py --mode verify                 # expect "verify: checksums match"
 ```
 
-- Six files in the first command? Go on. Anything else means hosted isn't at 0070. Stop, and ask.
+- The first command should list 0071, 0072, 0073, 0074, 0075, 0076, 0077, 0078, 0080, 0081, 0082, 0083, 0086, 0087, 0088, 0089, 0090, and 0091. Anything else means hosted isn't at 0070. Stop, and ask.
 - `verify` says "has no sha256" for a number at or below 0070? That file was applied without this script, so nobody recorded it. It isn't a failure of what you just did. Send me the list.
-- Without `--to 0076`, the script refuses and names the missing numbers. Nothing is changed.
+- Don't set `ALLOW_RESERVED_GAP` to get past a missing number. Merge or retire that number first.
 
 Then check Newport. Expect `Christmas Day`, `New Year's Day`, and `true`:
 
 ```sql
 select closed_date_name('2026-12-25'), closed_date_name('2027-01-01'), is_extra_pickup_day('oc-newport-coast', '2026-12-31');
 ```
-
-### Later: 0077 to 0091
-
-When #166, #168, #170, and #177 are merged, and 0079 is either merged or moved to `scripts/retired-migration-versions.txt`:
-
-```bash
-python3 scripts/apply_migs.py --mode apply --check-only     # expect every file from 0077 on
-python3 scripts/apply_migs.py --fail-on-warning
-python3 scripts/apply_migs.py --mode verify
-```
-
-Take fresh backups first. Don't set `ALLOW_RESERVED_GAP` to get past it: those four pull requests would then need new numbers before they could ever be deployed.
 
 To go back, run `python3 scripts/rollback-migration.py <number>`, newest first. It deletes what the new features stored, and stops if there's money on record.
 
@@ -77,7 +65,7 @@ supabase functions deploy     # all of them. Deploying one that hasn't changed d
 
 The other secrets are in [go-live-runbook.md](go-live-runbook.md), section 2. If release 1.1's functions were never deployed, do section 2 of [release-1.1.md](release-1.1.md) first.
 
-One limit until 0080 is on: a store cart that's paid twice from two phones is refused instead of matched. Stores are closed, so nobody can meet it.
+0080 is on `main`. After it is applied, a store cart paid twice from two phones is matched to the first order. Stores stay closed until you open them.
 
 ## 3. App
 
