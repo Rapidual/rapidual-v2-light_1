@@ -1,10 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
+import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
   attachStoredPickupWindows,
-  fallbackMatrix,
-  matrixOrFallback,
   MIN_ETA_SAMPLES,
   optimizeRoute,
   pickupWindowsFromSettings,
@@ -124,7 +123,7 @@ Deno.serve(async (req) => {
     shiftEndMin: 18 * 60,
   };
   const points = [{ id: "__depot__", ...depotPoint }, ...stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng }))];
-  const matrix = await matrixOrFallback(points, blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN")), fallbackMatrix);
+  const matrix = await createMatrixGate(adminClient).matrixFor(points, blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN")));
   const { data: modelRows } = await adminClient.from("routing_eta_model").select("kind,zip,tod,service_min,drive_factor,samples,source");
   const sampleCount = modelRows?.reduce((sum, row) => sum + Number(row.samples), 0) ?? 0;
   const etaModel: EtaModel | null = modelRows && modelRows.length > 0 && sampleCount >= MIN_ETA_SAMPLES

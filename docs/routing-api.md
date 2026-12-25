@@ -15,12 +15,13 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - Replay `onTimePct` uses only stops that had a window. `untimedStops` counts the rest. A null `onTimePct` means no stop had a window.
 - `reoptimize-driver-route` loads the pickup window stored on `orders.scheduled_for`. A day ends with a `depot_unload` at WashHQ. Finished stops stay in completion order.
 - `route-sustainability` stores per-route miles saved and CO2 versus separate laundry and store trips. Customer miles and CO2 stay `coming_soon` while `depots.washhq.is_placeholder` is true.
+- Mapbox Matrix calls are cached, capped, and fall back when `MAPBOX_SERVER_TOKEN` is missing, Mapbox fails, the request call cap is reached, or the monthly element cap is reached.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
 Every routing function is `POST`. Most callers send a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. `reoptimize-driver-route` and `record-stop-event` also accept a signed-in driver when `driver_id` is their own id. Any other method returns `405`.
 
-Secret names only: `MAPBOX_SERVER_TOKEN`. When it is unset, travel times use the fallback (haversine miles × 1.3 at 18 mph) and `plan.matrixSource` is `fallback`.
+Secret names only: `MAPBOX_SERVER_TOKEN`. When it is unset, travel times use the fallback (haversine miles × 1.3 at 18 mph) and `plan.matrixSource` is `fallback`. The same fallback is used when Mapbox fails, a request has already made 25 Matrix calls, or the month has claimed 100,000 Matrix elements. Repeated coordinate lists reuse a cached matrix for 6 hours. The cache key is coordinates. The token is not stored or logged.
 
 ## Units
 

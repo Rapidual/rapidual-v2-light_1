@@ -1,10 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
+import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
   attachStoredPickupWindows,
-  fallbackMatrix,
-  matrixOrFallback,
   MIN_ETA_SAMPLES,
   ocPilotDay,
   PILOT_DEPOT,
@@ -143,10 +142,11 @@ Deno.serve(async (req) => {
     }
     : null;
   const token = blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN"));
+  const gate = createMatrixGate(adminClient);
 
   async function matrixFor(stops: RoutingStop[]): Promise<TravelMatrix> {
     const points = [{ id: "__depot__", ...depotPoint }, ...stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng }))];
-    return matrixOrFallback(points, token, fallbackMatrix);
+    return gate.matrixFor(points, token);
   }
 
   const { data: rows } = await adminClient

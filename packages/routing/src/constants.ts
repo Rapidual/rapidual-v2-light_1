@@ -19,6 +19,12 @@ export const GEOFENCE_METERS = 75;
 /** Hosted completed stops with arrival times required before the learner leaves the default clock. */
 export const MIN_ETA_SAMPLES = 8;
 export const CO2_G_PER_VEHICLE_MILE = 400;
+/** Documented Mapbox Matrix free tier. Routing stops calling Mapbox at this monthly element count. */
+export const MAPBOX_MATRIX_MONTHLY_ELEMENT_CAP = 100_000;
+/** Mapbox Matrix calls allowed in one edge request. Later calls use the fallback matrix. */
+export const MAPBOX_MATRIX_CALLS_PER_REQUEST = 25;
+/** Repeated Matrix results stay reusable for this many hours. */
+export const MAPBOX_MATRIX_CACHE_HOURS = 6;
 
 export const CLOSED_DATES = new Set(["2026-12-25", "2027-01-01"]);
 export const EXTRA_PICKUP_DATES = new Set(["2026-12-31"]);

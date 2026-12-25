@@ -1,6 +1,21 @@
+import {
+  MAPBOX_MATRIX_CALLS_PER_REQUEST,
+  MAPBOX_MATRIX_MONTHLY_ELEMENT_CAP,
+} from "./constants.ts";
 import type { LatLng, TravelMatrix } from "./types.ts";
 
 const TOKEN_QUERY = /access_token=[^&\s]+/gi;
+
+export interface MatrixGuard {
+  cache?: Map<string, TravelMatrix>;
+  calls: { count: number };
+  maxCalls: number;
+  usedElements: number;
+  monthlyElementCap: number;
+  onMapboxCall?: (elements: number) => void | Promise<void>;
+  onMapboxFailure?: (message: string) => void | Promise<void>;
+  onCap?: (reason: "calls" | "monthly") => void | Promise<void>;
+}
 
 export function redactSecrets(text: string, token: string | null): string {
   let out = text.replace(TOKEN_QUERY, "access_token=[redacted]");
@@ -10,6 +25,39 @@ export function redactSecrets(text: string, token: string | null): string {
 
 function coord(point: LatLng): string {
   return `${point.lng.toFixed(6)},${point.lat.toFixed(6)}`;
+}
+
+/** Cache key from coordinates only. The token is never part of the key. */
+export function matrixCacheKey(points: { lat: number; lng: number }[]): string {
+  return points.map(coord).join(";");
+}
+
+export function matrixElements(pointCount: number): number {
+  return pointCount * pointCount;
+}
+
+export function defaultMatrixGuard(): MatrixGuard {
+  return {
+    cache: new Map(),
+    calls: { count: 0 },
+    maxCalls: MAPBOX_MATRIX_CALLS_PER_REQUEST,
+    usedElements: 0,
+    monthlyElementCap: MAPBOX_MATRIX_MONTHLY_ELEMENT_CAP,
+  };
+}
+
+function cachedFor(
+  cache: Map<string, TravelMatrix> | undefined,
+  points: { id: string; lat: number; lng: number }[],
+): TravelMatrix | null {
+  const hit = cache?.get(matrixCacheKey(points));
+  if (!hit || hit.durationSec.length !== points.length || hit.distanceM.length !== points.length) return null;
+  return {
+    ids: points.map((point) => point.id),
+    durationSec: hit.durationSec,
+    distanceM: hit.distanceM,
+    source: hit.source,
+  };
 }
 
 /** Mapbox Matrix, driving. Token is a query param and is never returned. */
@@ -45,11 +93,32 @@ export async function matrixOrFallback(
   token: string | null,
   fallback: (points: { id: string; lat: number; lng: number }[]) => TravelMatrix,
   fetchFn: typeof fetch = fetch,
+  guard?: MatrixGuard,
 ): Promise<TravelMatrix> {
   if (!token || points.length < 2 || points.length > 25) return fallback(points);
+  const cached = cachedFor(guard?.cache, points);
+  if (cached) return cached;
+  const elements = matrixElements(points.length);
+  if (guard && guard.calls.count >= guard.maxCalls) {
+    await guard.onCap?.("calls");
+    return fallback(points);
+  }
+  if (guard && guard.usedElements + elements > guard.monthlyElementCap) {
+    await guard.onCap?.("monthly");
+    return fallback(points);
+  }
   try {
-    return await fetchMatrix(points, token, fetchFn);
-  } catch {
+    const matrix = await fetchMatrix(points, token, fetchFn);
+    if (guard) {
+      guard.calls.count += 1;
+      guard.usedElements += elements;
+      guard.cache?.set(matrixCacheKey(points), matrix);
+      await guard.onMapboxCall?.(elements);
+    }
+    return matrix;
+  } catch (error) {
+    const message = redactSecrets(error instanceof Error ? error.message : "Matrix request failed", token);
+    await guard?.onMapboxFailure?.(message);
     return fallback(points);
   }
 }
