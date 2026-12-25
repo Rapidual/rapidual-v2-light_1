@@ -358,7 +358,7 @@ begin
       where s.stripe_payment_intent_id is null or (s.finished_at is null and s.leased_until <= now())
       order by p.intent
       limit greatest(coalesce(p_limit, 20), 1)
-    on conflict (stripe_payment_intent_id) do update
+    on conflict on constraint stale_hold_claims_pkey do update
       set leased_until = excluded.leased_until
       where private.stale_hold_claims.finished_at is null
     returning private.stale_hold_claims.kind, private.stale_hold_claims.row_id, private.stale_hold_claims.stripe_payment_intent_id
