@@ -364,7 +364,8 @@ $$;
 drop trigger if exists earn_referral on public.orders;
 -- No column list: another trigger works the stage out from the scans, and "update of" would miss that.
 create trigger earn_referral after update on public.orders for each row
-  when (new.stage = 'delivered' and new.payment_status = 'paid' and (old.stage is distinct from new.stage or old.payment_status is distinct from new.payment_status)) execute function private.earn_referral();
+  -- The paid flag, not the status: "Pick up now" finishes as charged, and a small refund doesn't undo a first order.
+  when (new.stage = 'delivered' and new.paid and new.payment_status <> 'refunded' and (old.stage is distinct from new.stage or old.paid is distinct from new.paid)) execute function private.earn_referral();
 
 create or replace function public.enforce_promo_once()
 returns trigger
