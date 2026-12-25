@@ -35,6 +35,7 @@ export function replayDay(input: {
     input.serviceDate,
     optimizeRoute(payload),
     naivePlan(payload),
+    input.stops,
     input.source ?? "supplied",
   );
 }

@@ -164,7 +164,10 @@ export interface DayScore {
   stops: number;
   hours: number;
   stopsPerHour: number;
-  onTimePct: number;
+  /** Null when no stop in the score had a window. */
+  onTimePct: number | null;
   onTimeStops: number;
   lateStops: number;
+  /** Customer stops with no stored window. Left out of onTimePct. */
+  untimedStops: number;
 }

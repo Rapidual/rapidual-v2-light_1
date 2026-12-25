@@ -12,6 +12,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `record-stop-event` (one write path for arrival and departure).
 - `rank-route-insertion` (on-demand offer ranking by added minutes, on-time risk, and route efficiency). The flag stays off.
 - `replay-route-day` loads a `service_date` when `stops` is omitted, and returns a daily report beside the OC fixture.
+- Replay `onTimePct` uses only stops that had a window. `untimedStops` counts the rest. A null `onTimePct` means no stop had a window.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -185,7 +186,9 @@ Request: `{ "fixture": "oc-pilot-day" }`, `{ "service_date" }`, or `{ "service_d
 
 A `service_date` response includes `daily`: the OC fixture report beside the hosted day. Hosted stops are replayed per `assigned_driver_id`. Stops with no driver stay in their own group. `milesSaved` is naive miles minus optimized miles.
 
-Hosted stops have no stored time window. The planner counts a stop with no window as on time. This function does not invent a window.
+Hosted replay loads each stop's real window from data that already stores it. A scheduled laundry pickup uses `orders.scheduled_for` and the window in `app_settings.pickup_windows` that contains that time. A laundry return, store stop, on-demand pickup, or any stop whose order has no matching window stays untimed. This function does not invent a window. Admin-supplied stops keep the windows sent on those stops.
+
+`onTimePct` is on-time stops over stops that had a window. A stop with no window is left out of that percent and counted in `untimedStops`. When no stop had a window, `onTimePct` is null.
 
 Response `200`:
 
@@ -197,8 +200,8 @@ Response `200`:
   "fixture": false,
   "persisted": false,
   "milesSaved": 0,
-  "optimized": { "distanceMeters": 0, "miles": 0, "stops": 0, "hours": 0, "stopsPerHour": 0, "onTimePct": 100, "onTimeStops": 0, "lateStops": 0 },
-  "naive": { "distanceMeters": 0, "miles": 0, "stops": 0, "hours": 0, "stopsPerHour": 0, "onTimePct": 100, "onTimeStops": 0, "lateStops": 0 },
+  "optimized": { "distanceMeters": 0, "miles": 0, "stops": 0, "hours": 0, "stopsPerHour": 0, "onTimePct": null, "onTimeStops": 0, "lateStops": 0, "untimedStops": 0 },
+  "naive": { "distanceMeters": 0, "miles": 0, "stops": 0, "hours": 0, "stopsPerHour": 0, "onTimePct": null, "onTimeStops": 0, "lateStops": 0, "untimedStops": 0 },
   "daily": {
     "serviceDate": "2026-12-28",
     "source": "daily",
@@ -212,14 +215,14 @@ Response `200`:
       "source": "fixture",
       "fixture": true,
       "milesSaved": 86.26,
-      "optimized": { "miles": 124.86, "stops": 28, "hours": 8.895, "stopsPerHour": 3.15, "onTimePct": 100, "lateStops": 0 },
-      "naive": { "miles": 211.12, "stops": 28, "hours": 15.688, "stopsPerHour": 1.78, "onTimePct": 35.7, "lateStops": 18 }
+      "optimized": { "miles": 124.86, "stops": 28, "hours": 8.895, "stopsPerHour": 3.15, "onTimePct": 100, "lateStops": 0, "untimedStops": 0 },
+      "naive": { "miles": 211.12, "stops": 28, "hours": 15.688, "stopsPerHour": 1.78, "onTimePct": 35.7, "lateStops": 18, "untimedStops": 0 }
     }
   }
 }
 ```
 
-`naive` is the same stops in database `seq` order. `stopsPerHour` is `stops / hours`. `onTimePct` is on-time stops over stops that had a window result.
+`naive` is the same stops in database `seq` order. `stopsPerHour` is `stops / hours`. `onTimePct` is on-time stops over stops that had a window. `untimedStops` is how many stops had no window.
 
 Fixture replay of `oc-pilot-day` (not hosted): optimized 124.86 fixture miles, 28 fixture stops, 8.895 fixture hours, 3.15 fixture stops/hour, 100% fixture on time, 0 fixture late, 86.26 fixture miles saved versus naive fixture order. Naive fixture: 211.12 fixture miles, 15.688 fixture hours, 1.78 fixture stops/hour, 35.7% fixture on time, 18 fixture late. Those numbers are fixture results, not hosted orders.
 

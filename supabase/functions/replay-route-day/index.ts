@@ -2,10 +2,12 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import {
+  attachStoredPickupWindows,
   dailyReplayReport,
   fallbackMatrix,
   matrixOrFallback,
   MIN_ETA_SAMPLES,
+  pickupWindowsFromSettings,
   replayDay,
   replayMode,
   replayOcPilot,
@@ -53,9 +55,10 @@ function emptyHosted(serviceDate: string): ReplayReport {
     stops: 0,
     hours: 0,
     stopsPerHour: 0,
-    onTimePct: 100,
+    onTimePct: null,
     onTimeStops: 0,
     lateStops: 0,
+    untimedStops: 0,
   };
   return {
     serviceDate,
@@ -161,10 +164,34 @@ Deno.serve(async (req) => {
     .select("id,kind,lat,lng,seq,status,order_id,retail_order_id,shop_order_id,retailer_id,store_id,expected_bag_count,parcel_count,assigned_driver_id,zip")
     .eq("service_date", mode.serviceDate)
     .order("seq");
-  const hostedStops = (rows ?? []).flatMap((row) => {
+  const loaded = (rows ?? []).flatMap((row) => {
     const stop = stopFromRow(row as Record<string, unknown>);
     return stop ? [stop] : [];
   });
+  const pickupOrderIds = [...new Set(loaded.flatMap((stop) => stop.kind === "laundry_pickup" && stop.orderId ? [stop.orderId] : []))];
+  const scheduledForByOrder = new Map<string, string>();
+  const onDemandOrderIds = new Set<string>();
+  let windows = pickupWindowsFromSettings(null);
+  if (pickupOrderIds.length > 0) {
+    const [ordersRes, jobsRes, settingsRes] = await Promise.all([
+      adminClient.from("orders").select("id,scheduled_for").in("id", pickupOrderIds),
+      adminClient.from("jobs").select("order_id,mode").in("order_id", pickupOrderIds).eq("mode", "on_demand"),
+      adminClient.from("app_settings").select("value").eq("key", "pickup_windows").maybeSingle(),
+    ]);
+    // A failed read leaves those pickups untimed. Do not guess a window.
+    if (!ordersRes.error && !jobsRes.error && !settingsRes.error) {
+      for (const order of ordersRes.data ?? []) {
+        if (typeof order.id === "string" && typeof order.scheduled_for === "string") {
+          scheduledForByOrder.set(order.id, order.scheduled_for);
+        }
+      }
+      for (const job of jobsRes.data ?? []) {
+        if (typeof job.order_id === "string") onDemandOrderIds.add(job.order_id);
+      }
+      windows = pickupWindowsFromSettings(settingsRes.data?.value);
+    }
+  }
+  const hostedStops = attachStoredPickupWindows(loaded, { scheduledForByOrder, onDemandOrderIds, windows });
 
   const matrices: Record<string, TravelMatrix> = {};
   const byDriver = new Map<string, RoutingStop[]>();

@@ -46,8 +46,9 @@ describe("ETA learning", () => {
   it("clears the 95% on-time target on the golden OC fixture", () => {
     const day = ocPilotDay();
     const plan = optimizeRoute({ depot: PILOT_DEPOT, stops: day.stops, vehicle: PILOT_VEHICLE, serviceDate: day.serviceDate });
-    const score = scorePlan(plan);
+    const score = scorePlan(plan, day.stops);
     expect(score.onTimePct).toBeGreaterThan(95);
+    expect(score.untimedStops).toBe(0);
     expect(plan.lateStops).toBe(0);
     expect(plan.lateWindows).toEqual([]);
     expect(plan.feasible).toBe(true);

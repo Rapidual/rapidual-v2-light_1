@@ -36,6 +36,8 @@ describe("daily replay report", () => {
     expect(report.milesSaved).toBe(86.26);
     expect(report.optimized.stopsPerHour).toBe(3.15);
     expect(report.optimized.onTimePct).toBe(100);
+    expect(report.optimized.untimedStops).toBe(0);
+    expect(report.naive.untimedStops).toBe(0);
   });
 
   it("keeps the fixture beside a service date with no hosted stops", () => {
@@ -63,8 +65,38 @@ describe("daily replay report", () => {
     expect(daily.drivers.map((row) => row.driverId).sort()).toEqual(["drv-a", "drv-b"]);
     expect(daily.hosted?.optimized.stops).toBe(3);
     expect(daily.hosted?.milesSaved).toBeGreaterThanOrEqual(0);
+    expect(daily.hosted?.optimized.untimedStops).toBe(1);
+    expect(daily.hosted?.optimized.onTimePct).not.toBeNull();
     expect(daily.fixtureReport.fixture).toBe(true);
     expect(daily.gap).toBeNull();
+  });
+
+  it("leaves stops with no window out of on-time percent", () => {
+    const here = ZIP_POINTS["92614"]!;
+    const report = replayDay({
+      serviceDate: "2026-12-29",
+      stops: [
+        hosted({ id: "timed", kind: "laundry_pickup", lat: here.lat, lng: here.lng, seq: 1, windowEndMin: 1 }),
+        hosted({ id: "untimed", kind: "laundry_return", lat: here.lat + 0.01, lng: here.lng, seq: 2 }),
+      ],
+      source: "hosted",
+    });
+    expect(report.optimized.untimedStops).toBe(1);
+    expect(report.optimized.lateStops).toBe(1);
+    expect(report.optimized.onTimeStops).toBe(0);
+    expect(report.optimized.onTimePct).toBe(0);
+  });
+
+  it("does not report 100% on time when every stop is untimed", () => {
+    const here = ZIP_POINTS["92614"]!;
+    const report = replayDay({
+      serviceDate: "2026-12-29",
+      stops: [hosted({ id: "only", kind: "laundry_return", lat: here.lat, lng: here.lng, seq: 1 })],
+      source: "hosted",
+    });
+    expect(report.optimized.untimedStops).toBe(1);
+    expect(report.optimized.onTimePct).toBeNull();
+    expect(report.naive.onTimePct).toBeNull();
   });
 
   it("replays admin-supplied stops without calling them hosted", () => {
@@ -77,6 +109,8 @@ describe("daily replay report", () => {
     expect(report.source).toBe("supplied");
     expect(report.fixture).toBe(false);
     expect(report.optimized.stops).toBe(1);
+    expect(report.optimized.untimedStops).toBe(1);
+    expect(report.optimized.onTimePct).toBeNull();
     expect(report.milesSaved).toBe(0);
   });
 });
