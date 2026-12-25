@@ -7,7 +7,7 @@ import { currency } from "@rapidual/utils";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/theme/tokens";
 import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
-import { fetchBagCountReport, type BagCountReport } from "@/data/bagCountReport";
+import { fetchBagCountReport, fetchRefundedCents, type BagCountReport } from "@/data/bagCountReport";
 import { fetchReceipt, type Receipt as ReceiptData, type ReceiptRead, type ReceiptState } from "@/data/receipt";
 import { receiptAttentionCopy } from "@/components/PaymentNeeded";
 import { LoadState } from "@/components/LoadState";
@@ -30,7 +30,7 @@ function Row({ label, value, strong, testID }: { label: string; value: string; s
   );
 }
 
-function Charged({ receipt, amountCents, report }: { receipt: ReceiptData; amountCents: number; report: BagCountReport | null | undefined }) {
+function Charged({ receipt, amountCents, report, refundedCents }: { receipt: ReceiptData; amountCents: number; report: BagCountReport | null | undefined; refundedCents: number }) {
   const { lines, bags, state, tipCents, fees } = receipt;
   // With a hold, part of it can be paid already. Only the rest is due.
   const paid = fees && state === "due" ? fees.takenCents : 0;
@@ -51,6 +51,7 @@ function Charged({ receipt, amountCents, report }: { receipt: ReceiptData; amoun
       <View className="h-px bg-navy-600 my-2" />
       <Row testID="receipt-total" label={TOTAL_LABEL[state]} value={money(amountCents - paid + (state === "paid" ? tipCents : 0))} strong />
       {report && report.refundCents > 0 ? <Row testID="receipt-refund" label={`Refunded, you sent ${report.toBags ?? report.claimedBags}`} value={`−${money(report.refundCents)}`} /> : null}
+      {refundedCents > 0 ? <Row testID="receipt-refunded" label="Refunded" value={`−${money(refundedCents)}`} /> : null}
     </>
   );
 }
@@ -64,17 +65,21 @@ export default function Receipt() {
   const orderId = typeof id === "string" ? id : "";
   const [read, setRead] = useState<ReceiptRead | null>(null);
   const [report, setReport] = useState<BagCountReport | null | undefined>(undefined);
+  const [refunded, setRefunded] = useState(0);
   const [due, setDue] = useState<UnpaidCharge | null>(null);
 
   const load = useCallback(() => {
     setRead(null);
     void fetchReceipt(orderId).then(setRead);
     void fetchBagCountReport(orderId).then(setReport);
+    void fetchRefundedCents(orderId).then(setRefunded);
     void fetchUnpaidCharge(orderId).then((charge) => setDue(charge?.orderId === orderId ? charge : null));
   }, [orderId]);
   useEffect(load, [load]);
 
   const receipt = read?.status === "ready" ? read.receipt : null;
+  // The bag count refund has its own line, with why. This is anything else.
+  const otherRefund = Math.max(0, refunded - (report?.refundCents ?? 0));
 
   return (
     <Screen scroll>
@@ -110,7 +115,7 @@ export default function Receipt() {
               <Text variant="caption" className="mt-1">You're charged after WashHQ counts your bags.</Text>
             </View>
           ) : (
-            <Charged receipt={receipt} amountCents={receipt.amountCents} report={report} />
+            <Charged receipt={receipt} amountCents={receipt.amountCents} report={report} refundedCents={otherRefund} />
           )}
         </Card>
       ) : null}
@@ -127,6 +132,7 @@ export default function Receipt() {
         </Text>
       ) : null}
 
+      {otherRefund > 0 && !(report && report.refundCents > 0) ? <Text variant="body" className="mt-4" testID="receipt-refund-when">Banks usually take 5 to 10 business days to show a refund.</Text> : null}
       {report ? (
         <Text variant="body" className="mt-4" testID="receipt-count-report">
           {!report.answered

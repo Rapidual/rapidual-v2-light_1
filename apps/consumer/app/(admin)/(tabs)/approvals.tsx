@@ -5,6 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import { pacificDate, whenLabel, yearDayLabel } from "@rapidual/shared";
 import { Badge, Button, Card, ConfirmSheet, EmptyState, Input, Text, useLargeText, useScrollEnd, useTheme, Skeleton } from "@rapidual/ui";
+import { ActiveDrivers } from "@/admin/ActiveDrivers";
+import { useConsole } from "@/admin/useConsole";
 import { DriverPhotos } from "@/components/driver/DriverPhotos";
 import { RenewalReview } from "@/components/driver/RenewalReview";
 import {
@@ -15,6 +17,8 @@ import { approvalBlock, checkCopy } from "@/lib/driverCheck";
 
 const STATUS: Record<DriverApplication["status"], string> = { draft: "Draft", submitted: "Waiting", needs_changes: "Sent back", approved: "Approved", declined: "Declined" };
 
+const TABS = [{ id: "waiting", label: "To review" }, { id: "decided", label: "Decided" }, { id: "active", label: "Driving" }] as const;
+
 interface Board { status: "loading" | "ready" | "error"; list: DriverApplication[]; renewals: Renewal[]; mode: ChecksMode | null }
 const LOADING: Board = { status: "loading", list: [], renewals: [], mode: null };
 
@@ -23,7 +27,9 @@ export default function Approvals() {
   const scrollEnd = useScrollEnd();
   const stacked = useLargeText();
   const { colors } = useTheme();
-  const [waiting, setWaiting] = useState(true);
+  const on = useConsole();
+  const [tab, setTab] = useState<"active" | "waiting" | "decided">("waiting");
+  const waiting = tab !== "decided";
   const [state, setState] = useState<Board>(LOADING);
   const [refreshing, setRefreshing] = useState(false);
   const request = useRef(0);
@@ -50,13 +56,13 @@ export default function Approvals() {
       >
         <Text variant="title" accessibilityRole="header" className="pt-3 mb-4">Drivers</Text>
         <View className={`${stacked ? "" : "flex-row "}rounded-2xl bg-surface-2 p-1 mb-5`} accessibilityRole="tablist">
-          {[true, false].map((value) => (
-            <Pressable key={String(value)} onPress={() => setWaiting(value)} accessibilityRole="tab" accessibilityState={{ selected: waiting === value }} testID={value ? "approvals-waiting" : "approvals-decided"} style={{ minHeight: 44 }} className={`${stacked ? "" : "flex-1 "}items-center justify-center rounded-xl ${waiting === value ? "bg-primary" : ""}`}>
-              <Text variant="subhead" style={{ color: waiting === value ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>{value ? "To review" : "Decided"}</Text>
+          {TABS.filter((t) => on || t.id !== "active").map((t) => (
+            <Pressable key={t.id} onPress={() => setTab(t.id)} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }} testID={`approvals-${t.id}`} style={{ minHeight: 44 }} className={`${stacked ? "" : "flex-1 "}items-center justify-center rounded-xl ${tab === t.id ? "bg-primary" : ""}`}>
+              <Text variant="subhead" style={{ color: tab === t.id ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>{t.label}</Text>
             </Pressable>
           ))}
         </View>
-        {state.status === "loading" ? (
+        {tab === "active" ? <ActiveDrivers /> : state.status === "loading" ? (
           <Skeleton label="Loading applications" testID="approvals-loading" />
         ) : state.status === "error" ? (
           <EmptyState testID="approvals-error" tone="problem" title="Applications didn't load" body="Check your connection and try again." action={{ label: "Try again", onPress: () => void refresh(), loading: refreshing }} />

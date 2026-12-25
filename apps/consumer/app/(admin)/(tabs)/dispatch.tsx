@@ -4,6 +4,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Badge, Button, Card, Text, useLargeText, useScrollEnd, Skeleton } from "@rapidual/ui";
 import { stopKindLabel, STOP_EXCEPTION_LABEL, type RouteStopStatus, type StopRow } from "@rapidual/utils";
+import { useRouter } from "expo-router";
+import { useConsole } from "@/admin/useConsole";
 import { fetchFits, type Fit } from "@/partner/admin";
 import type { StaffProfile } from "@/staff/data/ops";
 import { dispatchDays, stopTitle } from "@/staff/lib/dispatchBoard";
@@ -18,6 +20,8 @@ const STATUS_LABEL: Record<RouteStopStatus, string> = {
 /** Admin: every stop for the next week, by day, and who is driving it. */
 export default function Dispatch() {
   const scrollEnd = useScrollEnd();
+  const router = useRouter();
+  const on = useConsole();
   const hydrate = useOps((s) => s.hydrate);
   const ready = useOps((s) => s.ready);
   const error = useOps((s) => s.error);
@@ -46,7 +50,15 @@ export default function Dispatch() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
       >
-        <Text variant="title" accessibilityRole="header" className="pt-3 mb-4">Assign stops</Text>
+        <View className="flex-row flex-wrap items-center justify-between pt-3 mb-4" style={{ gap: 8 }}>
+          <Text variant="title" accessibilityRole="header">Assign stops</Text>
+          {on ? (
+            <Pressable onPress={() => router.push("/live")} accessibilityRole="button" accessibilityLabel="Today on a map" testID="dispatch-map" className="flex-row items-center rounded-full bg-surface border border-line px-4 active:opacity-80" style={{ minHeight: 44 }}>
+              <Ionicons name="map" size={18} color={colors.primary} />
+              <Text variant="headline" className="ml-2">Map</Text>
+            </Pressable>
+          ) : null}
+        </View>
         {message ? <Text variant="body" accessibilityRole="alert" className="text-danger mb-4" testID="dispatch-message">{message}</Text> : null}
 
         {!ready ? (

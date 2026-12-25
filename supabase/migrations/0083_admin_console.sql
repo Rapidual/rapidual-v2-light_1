@@ -201,7 +201,7 @@ declare
   v_cents integer;
   v_key text := 'order-refund-' || p_request;
   v_title text;
-  v_body constant text := 'It goes to the card you paid with. Banks usually take 5 to 10 days to show it.';
+  v_body constant text := 'It goes to the card you paid with. Banks usually take 5 to 10 business days to show it.';
 begin
   select r.order_id, sum(r.amount_cents)::int into v_order, v_cents from private.order_refunds r where r.request_id = p_request group by r.order_id;
   select user_id into v_user from public.orders where id = v_order;

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import * as Location from "expo-location";
 import { hasCoords } from "@/staff/components/map/projection";
+import { setHeartbeats } from "@/staff/lib/location";
 import { ocClockMinutes, ocToday } from "@/staff/lib/ocDate";
 import type { Trigger } from "@/staff/data/routePlan";
 import { useArrivals, setArrivalTarget } from "@/staff/store/arrivals";
@@ -52,6 +53,9 @@ export function RoutePlanHost() {
     const sub = AppState.addEventListener("change", (state) => { if (state === "active") void load(userId); });
     return () => sub.remove();
   }, [load, online, userId]);
+
+  // The plan can load after the shift does. Dispatch's map starts then.
+  useEffect(() => { if (enabled && online) setHeartbeats(true); }, [enabled, online]);
 
   useEffect(() => {
     if (!enabled || !online) { seen.current = null; return; }
