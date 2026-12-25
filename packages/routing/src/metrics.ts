@@ -1,6 +1,7 @@
 import { CO2_G_PER_VEHICLE_MILE, METERS_PER_MILE } from "./constants.ts";
 import type { DayScore, ReplayReport, RoutePlan } from "./types.ts";
 
+
 export function metersToMiles(meters: number): number {
   return meters / METERS_PER_MILE;
 }
@@ -30,12 +31,47 @@ export function scorePlan(plan: RoutePlan): DayScore {
     hours: Number(hours.toFixed(3)),
     stopsPerHour: hours > 0 ? Number((stops / hours).toFixed(2)) : 0,
     onTimePct: timed > 0 ? Number(((plan.onTimeStops / timed) * 100).toFixed(1)) : 100,
+    onTimeStops: plan.onTimeStops,
     lateStops: plan.lateStops,
   };
 }
 
-export function compareReplay(serviceDate: string, optimized: RoutePlan, naive: RoutePlan): ReplayReport {
-  return { serviceDate, optimized: scorePlan(optimized), naive: scorePlan(naive) };
+export function compareReplay(
+  serviceDate: string,
+  optimized: RoutePlan,
+  naive: RoutePlan,
+  source: ReplayReport["source"] = "supplied",
+): ReplayReport {
+  const optimizedScore = scorePlan(optimized);
+  const naiveScore = scorePlan(naive);
+  return {
+    serviceDate,
+    optimized: optimizedScore,
+    naive: naiveScore,
+    milesSaved: Number((naiveScore.miles - optimizedScore.miles).toFixed(2)),
+    source,
+    fixture: source === "fixture",
+  };
+}
+
+/** Sum driver-day scores into one service-date score. Hours add across drivers. */
+export function combineDayScores(scores: DayScore[]): DayScore {
+  const distanceMeters = scores.reduce((sum, row) => sum + row.distanceMeters, 0);
+  const stops = scores.reduce((sum, row) => sum + row.stops, 0);
+  const hours = scores.reduce((sum, row) => sum + row.hours, 0);
+  const lateStops = scores.reduce((sum, row) => sum + row.lateStops, 0);
+  const onTimeStops = scores.reduce((sum, row) => sum + row.onTimeStops, 0);
+  const timed = onTimeStops + lateStops;
+  return {
+    distanceMeters,
+    miles: Number(metersToMiles(distanceMeters).toFixed(2)),
+    stops,
+    hours: Number(hours.toFixed(3)),
+    stopsPerHour: hours > 0 ? Number((stops / hours).toFixed(2)) : 0,
+    onTimePct: timed > 0 ? Number(((onTimeStops / timed) * 100).toFixed(1)) : 100,
+    onTimeStops,
+    lateStops,
+  };
 }
 
 export function customerImpactReady(isPlaceholder: boolean): boolean {

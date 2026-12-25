@@ -127,10 +127,35 @@ export interface RankedOffer {
   sequenceIds: string[];
 }
 
+export type ReplaySource = "fixture" | "hosted" | "supplied";
+
 export interface ReplayReport {
   serviceDate: string;
   optimized: DayScore;
   naive: DayScore;
+  /** Naive miles minus optimized miles. Negative when the optimized route is longer. */
+  milesSaved: number;
+  source: ReplaySource;
+  /** True only for the OC pilot fixture. Hosted and supplied days are false. */
+  fixture: boolean;
+}
+
+export interface DailyReplayDriver {
+  driverId: string | null;
+  report: ReplayReport;
+}
+
+export interface DailyReplayReport {
+  serviceDate: string;
+  source: "daily";
+  persisted: false;
+  hostedStops: number;
+  /** OC pilot day. Every number in this object is a fixture result. */
+  fixtureReport: ReplayReport;
+  /** Hosted day when stops exist. Null when that service date has no stops. */
+  hosted: ReplayReport | null;
+  drivers: DailyReplayDriver[];
+  gap: string | null;
 }
 
 export interface DayScore {
@@ -140,5 +165,6 @@ export interface DayScore {
   hours: number;
   stopsPerHour: number;
   onTimePct: number;
+  onTimeStops: number;
   lateStops: number;
 }

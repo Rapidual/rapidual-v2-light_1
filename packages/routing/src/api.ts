@@ -3,6 +3,7 @@
  * Additive fields are allowed. Removing or renaming a field is a new version.
  */
 import type {
+  DailyReplayReport,
   DayScore,
   InsertionCandidate,
   LatLng,
@@ -55,12 +56,16 @@ export interface RankRouteInsertionResponse {
 export interface ReplayRouteDayRequest {
   fixture?: "oc-pilot-day";
   service_date?: string;
+  /** Omit or leave empty with service_date to load that day's hosted stops. */
   stops?: RoutingStop[];
   vehicle?: Vehicle;
 }
 
 export interface ReplayRouteDayResponse extends ReplayReport {
   contract: typeof ROUTING_API_VERSION;
+  persisted: false;
+  /** Present when service_date is sent. Fixture numbers inside are labeled fixture. */
+  daily?: DailyReplayReport;
 }
 
 /** Drive mode. Added in routing.v1; existing optimize fields are unchanged. */

@@ -60,7 +60,7 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | --- | --- | --- |
 | `optimize-driver-route` | admin | Sequence one driver-day, persist ETAs and miles |
 | `rank-route-insertion` | future on-demand dispatch | Rank live routes by added minutes, on-time risk, and route efficiency. Returns disabled while the flag is off. Never creates an offer. |
-| `replay-route-day` | admin | Replay a fixture or stored day; report miles, stops/hour, on-time % vs naive `seq` order |
+| `replay-route-day` | admin | Replay the OC fixture, a service date, or stops an admin sends. Daily report: miles, stops/hour, on-time %, miles saved vs naive `seq`. Does not write hosted data. |
 
 Local replay: `pnpm --filter @rapidual/routing replay -- --fixture oc-pilot-day`
 
