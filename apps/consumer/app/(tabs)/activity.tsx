@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchActiveJob } from "@/data/onDemand";
 import { Pressable, View } from "react-native";
 import { tick } from "@/lib/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Badge, Card, ConfirmSheet, EmptyState, Screen, Text, useLargeText } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
@@ -48,7 +48,9 @@ export default function Orders() {
   const live = useActivity((s) => s.live);
   const hydrate = useActivity((s) => s.hydrate);
   const cancel = useActivity((s) => s.cancel);
-  const [status, setStatus] = useState<ActivityStatus>("in_progress");
+  // Every visit asks again. What's already here stays on screen while it does.
+  useFocusEffect(useCallback(() => { void hydrate(); }, [hydrate]));
+  const [picked, setStatus] = useState<ActivityStatus | null>(null);
   const [canceling, setCanceling] = useState<{ item: ActivityItem; busy: boolean; failed: boolean } | null>(null);
 
   const askToCancel = async (item: ActivityItem) => {
@@ -87,9 +89,12 @@ export default function Orders() {
 
   // The laundry order on its way gets the live card, so the list below doesn't repeat it.
   const liveItem = useMemo(() => items.find((a) => a.kind === "laundry" && a.status === "in_progress") ?? null, [items]);
+  // Until they pick a tab, it opens on what's happening now, or what's next.
+  const shopOrdersOn = useShopOrders();
+  const status: ActivityStatus = picked ?? (items.some((a) => a.status === "in_progress") || shopOrdersOn("in_progress").length > 0 || !items.some((a) => a.status === "upcoming") ? "in_progress" : "upcoming");
   const list = useMemo(() => items.filter((a) => a.status === status && a.id !== liveItem?.id), [items, status, liveItem]);
   const tab = TABS.find((t) => t.key === status) ?? TABS[0]!;
-  const shopOrders = useShopOrders(status);
+  const shopOrders = shopOrdersOn(status);
   const nothing = list.length === 0 && shopOrders.length === 0 && !(status === "in_progress" && liveItem);
 
   return (

@@ -29,4 +29,7 @@ config.transformer.getTransformOptions = async (...args) => {
   return { ...options, transform: { ...options.transform, inlineRequires: true } };
 };
 
+// Only the UI tests set this. It gives a web build stand-ins for the map and the card sheet.
+if (process.env.RAPIDUAL_UI_TEST === "1") require("../../e2e/ui/web/metro.js")(config);
+
 module.exports = withNativeWind(config, { input: "./global.css" });

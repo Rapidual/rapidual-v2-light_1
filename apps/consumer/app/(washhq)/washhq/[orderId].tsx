@@ -52,9 +52,9 @@ export default function WashOrder() {
         <Text variant="heading" className="mt-6 mb-3">Bags</Text>
         <Card>
           {bags.map((bag) => (
-            <View key={bag.id} className="flex-row items-center py-2">
+            <View key={bag.id} className="flex-row flex-wrap items-center py-2" style={{ columnGap: 12 }}>
               <Ionicons name="qr-code" size={16} color={colors.orange} />
-              <Text variant="body" className="ml-3 flex-1 text-sm">{bag.tagId}</Text>
+              <Text variant="body" className="flex-1 text-sm" style={{ minWidth: 180 }}>{bag.tagId}</Text>
               <Text variant="caption">{BAG_CUSTODY_LABEL[bag.custody]}</Text>
             </View>
           ))}

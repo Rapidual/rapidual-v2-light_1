@@ -31,4 +31,17 @@ env:
     visible:
       id: "bag-count-submit"
     timeout: 10000
-# Swiping bag-count-submit charges the card, so this stops here.
+# Swiping it charges the card, so it's a choice: -e COUNT=yes
+- runFlow:
+    when:
+      true: ${COUNT == "yes"}
+    commands:
+      - swipe:
+          from:
+            id: "bag-count-submit"
+          direction: RIGHT
+          duration: 900
+      - extendedWaitUntil:
+          visible:
+            id: "start-wash"
+          timeout: 30000

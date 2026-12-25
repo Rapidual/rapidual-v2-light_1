@@ -1,0 +1,142 @@
+/**
+ * Drives the real app through its core flows, one tap at a time, against the local Supabase, our real
+ * Edge Functions, and a fake Stripe. The same Maestro files run two ways:
+ *
+ *   node e2e/ui/run.mjs            the web build, in Chrome. Every pull request.
+ *   node e2e/ui/run.mjs --ios      the iPhone app, on the booted simulator, with Maestro.
+ *
+ *   --only NAME     one flow, and whatever has to come before it
+ *   --screens       only the screen check
+ *   --build DIR     use a web build that's already there
+ *   --pictures      also saves a picture of the end of each flow that passed
+ *
+ * Results, pictures, and logs go in ui-results/. docs/ui-tests.md explains it.
+ */
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { startStack } from "../stack.mjs";
+import { PASSWORD, giveToDriver, makeWorld, placedShopOrder, sql } from "./people.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const OUT = path.resolve("ui-results");
+const flag = (name) => process.argv.includes(name);
+const option = (name) => (flag(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
+const IOS = flag("--ios");
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.mkdirSync(OUT, { recursive: true });
+
+const FUNCTIONS = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-webhook", "stripe-payment-methods", "stripe-retry-laundry", "resolve-bag-count", "shop-checkout", "settle-shop-orders", "request-pickup", "cancel-pickup", "quote-laundry", "delete-account", "send-push"];
+
+/** Each one starts signed out. `needs` names the flows it can't run without. `pay` marks steps Stripe's own sheet covers on a phone. */
+const suite = (w, db) => {
+  const customer = { MAESTRO_CUSTOMER_EMAIL: w.customer.email, MAESTRO_CUSTOMER_PASSWORD: PASSWORD };
+  const shopper = { MAESTRO_CUSTOMER_EMAIL: w.shopper.email, MAESTRO_CUSTOMER_PASSWORD: PASSWORD };
+  const fresh = { MAESTRO_NEW_EMAIL: `nora.${w.run}@local.test`, MAESTRO_NEW_PASSWORD: PASSWORD };
+  const yes = (name) => ({ [name]: IOS ? "no" : "yes" });
+  let tags = null;
+  const bags = () => { tags ??= giveToDriver(db, w).tags; return { MAESTRO_BAG_TAG_1: tags[0], MAESTRO_BAG_TAG_2: tags[1] }; };
+  return [
+    { flow: "customer-sign-up", says: "Someone new makes an account", env: () => fresh },
+    { flow: "customer-scheduled", says: "Books a pickup and saves a card", env: () => ({ ...customer, ...yes("CONFIRM") }), after: () => { if (IOS) bookedByHand(db, w); } },
+    { flow: "driver-pickup", says: "A driver does the pickup, bag by bag", needs: ["customer-scheduled"], env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
+    { flow: "washhq-intake", says: "WashHQ counts the bags and the card is charged", needs: ["driver-pickup"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, ...bags(), ...yes("COUNT") }), after: () => { if (IOS) paidByHand(db, w); } },
+    { flow: "customer-receipt", says: "Reads the receipt and reports a problem", needs: ["washhq-intake"], env: () => customer },
+    { flow: "customer-pickup-now", says: "Asks for a pickup now, then cancels it", env: () => ({ ...customer, ...yes("REQUEST") }) },
+    { flow: "customer-shop", says: "Orders from a local store, then cancels it", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT: `Blue mug ${w.run}`, ...yes("ORDER") }) },
+    { flow: "store-answers", says: "A store packs an order", before: () => placedShopOrder(db, w), env: () => ({ MAESTRO_STORE_EMAIL: w.owner.email, MAESTRO_STORE_PASSWORD: PASSWORD }) },
+    { flow: "admin-review", says: "An admin opens every list", env: () => ({ MAESTRO_ADMIN_EMAIL: w.staff.email, MAESTRO_ADMIN_PASSWORD: PASSWORD }) },
+    { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => fresh },
+  ];
+};
+
+/** On a phone Stripe's real sheet opens, and it can't reach the fake Stripe. These stand in for what it would have done. */
+const bookedByHand = (db, w) => sql(db, `
+  insert into orders (user_id, address_id, route_id, stage, bag_count, scheduled_for, preferences, payment_status, stripe_payment_method_id)
+  select '${w.customer.id}', a.id, d.route_id, 'scheduled', 2, d.starts_at, '{}', 'method_saved', 'pm_local_ui' from addresses a, lateral available_pickup_days(a.id, 1) d where a.user_id = '${w.customer.id}' limit 1`);
+const paidByHand = (db, w) => sql(db, `
+  begin; set local session_replication_role = replica;
+  update orders set paid = true, payment_status = 'paid', amount_cents = 1300, counted_at = now(), stripe_payment_intent_id = 'pi_local_ui' where user_id = '${w.customer.id}'; commit`);
+
+function webBuild() {
+  if (option("--build")) return path.resolve(option("--build"));
+  const dir = path.join(OUT, "app");
+  console.log("Building the web app");
+  execFileSync("npx", ["expo", "export", "-p", "web", "--output-dir", dir], {
+    cwd: path.join(ROOT, "apps/consumer"), stdio: ["ignore", "ignore", "inherit"],
+    env: { ...process.env, CI: "1", RAPIDUAL_UI_TEST: "1", EXPO_PUBLIC_MAPBOX_TOKEN: "local", EXPO_PUBLIC_SUPABASE_URL: "http://127.0.0.1:24600", EXPO_PUBLIC_SUPABASE_ANON_KEY: "local", EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_test_local" },
+  });
+  return dir;
+}
+
+let code = 1, stack = null, browser = null;
+try {
+  const site = IOS ? null : webBuild();
+  stack = await startStack({ out: OUT, needed: FUNCTIONS, site });
+  const world = await makeWorld(stack);
+  const all = suite(world, stack.db);
+  const wanted = new Set();
+  const want = (name) => { const one = all.find((f) => f.flow === name); if (!one) throw new Error(`No flow called ${name}`); one.needs?.forEach(want); wanted.add(name); };
+  if (option("--only")) want(option("--only")); else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
+
+  let play;
+  if (IOS) {
+    play = ({ flow }, given) => {
+      const started = Date.now();
+      const said = spawnSync("maestro", ["test", ...Object.entries(given).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "--debug-output", path.join(OUT, `${flow}-maestro`), path.join(ROOT, "maestro", `${flow}.yaml`)], { encoding: "utf8", timeout: 900_000 });
+      fs.writeFileSync(path.join(OUT, `${flow}.txt`), `${said.stdout}\n${said.stderr}`);
+      spawnSync("xcrun", ["simctl", "io", "booted", "screenshot", path.join(OUT, `${flow}-${said.status === 0 ? "end" : "failed"}.png`)]);
+      return { error: said.status === 0 ? null : (/^.*(?:FAILED|Error|not visible|not found).*$/m.exec(said.stdout)?.[0]?.trim() ?? "Maestro stopped it"), ms: Date.now() - started };
+    };
+  } else {
+    const { chromium } = await import("playwright-core");
+    const { runFlow } = await import("./web/run-flow.mjs");
+    browser = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }), args: ["--no-sandbox", "--no-proxy-server"] });
+    play = ({ flow }, given) => {
+      const steps = [];
+      return runFlow(browser, {
+        url: stack.url, file: path.join(ROOT, "maestro", `${flow}.yaml`), given, log: (line) => steps.push(line),
+        shot: async (page, name) => { if (name !== "end" || flag("--pictures")) await page.screenshot({ path: path.join(OUT, `${flow}-${name}.png`) }); fs.writeFileSync(path.join(OUT, `${flow}.txt`), steps.join("\n")); },
+      });
+    };
+  }
+
+  const results = [];
+  const failed = new Set();
+  for (const one of all.filter((f) => wanted.has(f.flow))) {
+    const blocked = one.needs?.find((n) => failed.has(n));
+    let result;
+    if (blocked) result = { error: `Didn't run, because ${blocked} failed`, ms: 0 };
+    else {
+      try { one.before?.(); result = await play(one, one.env()); if (!result.error) one.after?.(); } catch (e) { result = { error: e.message.split("\n")[0], ms: 0 }; }
+    }
+    if (result.error) failed.add(one.flow);
+    results.push({ ...one, ...result });
+    console.log(`${result.error ? "FAIL" : "PASS"}  ${one.says} (${one.flow}, ${(result.ms / 1000).toFixed(1)} s)${result.error ? `\n      ${result.error}` : ""}`);
+  }
+  let screens = null;
+  if (browser && !option("--only")) {
+    const { checkScreens } = await import("./web/screens.mjs");
+    const started = Date.now();
+    screens = await checkScreens(browser, { url: stack.url, world, db: stack.db, app: path.join(ROOT, "apps/consumer/app"), out: OUT, pictures: flag("--pictures") });
+    if (screens.failures.length) failed.add("screens");
+    console.log(`${screens.failures.length ? "FAIL" : "PASS"}  ${screens.count} looks at every screen (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+    for (const f of screens.failures) console.log(`      ${f.screen}${f.look ? ` (${f.look})` : ""} ${f.said}`);
+  }
+  if (!IOS && stack.stripe.unknown.length) { failed.add("stripe"); console.error(`The fake Stripe was asked for something it doesn't know: ${stack.stripe.unknown.join(", ")}`); }
+  const seconds = results.reduce((n, r) => n + r.ms, 0) / 1000;
+  fs.writeFileSync(path.join(OUT, "summary.md"), [
+    `### ${IOS ? "iPhone simulator" : "Web build"}: ${results.filter((r) => !r.error).length} of ${results.length} flows passed in ${seconds.toFixed(0)} seconds`, "",
+    "| Flow | Result | Seconds |", "|---|---|---|",
+    ...results.map((r) => `| ${r.says} | ${r.error ? `**Failed.** ${r.error.replaceAll("|", "\\|")}` : "Passed"} | ${(r.ms / 1000).toFixed(1)} |`), "",
+    ...(screens ? [`Every screen was opened in light, and again in dark at the largest text: ${screens.count} looks, ${screens.failures.length === 0 ? "nothing wrong" : `${screens.failures.length} problems`}.`, "", ...screens.failures.map((f) => `- \`${f.screen}\`${f.look ? ` (${f.look})` : ""}: ${f.said}`), ""] : []),
+  ].join("\n"));
+  code = failed.size ? 1 : 0;
+} catch (e) {
+  console.error(e instanceof Error ? e.message : e);
+} finally {
+  await browser?.close();
+  stack?.stop();
+}
+process.exit(code);

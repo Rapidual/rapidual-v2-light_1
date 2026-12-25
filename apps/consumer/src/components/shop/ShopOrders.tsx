@@ -14,8 +14,8 @@ const tabOf = (o: ShopOrder): Tab => (o.state === "canceled" ? "canceled" : o.de
 
 type Tab = "in_progress" | "upcoming" | "completed" | "canceled";
 
-/** Their orders from local stores that belong on one tab. */
-export function useShopOrders(tab: Tab): ShopOrder[] {
+/** Their orders from local stores, by the tab they belong on. */
+export function useShopOrders(): (tab: Tab) => ShopOrder[] {
   const [orders, setOrders] = useState<ShopOrder[]>([]);
   useFocusEffect(useCallback(() => {
     let current = true;
@@ -27,7 +27,7 @@ export function useShopOrders(tab: Tab): ShopOrder[] {
     })();
     return () => { current = false; };
   }, []));
-  return orders.filter((o) => tabOf(o) === tab);
+  return (tab) => orders.filter((o) => tabOf(o) === tab);
 }
 
 /** Orders from local stores, above the laundry. Nothing shows until there's one. */
