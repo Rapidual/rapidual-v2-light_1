@@ -6,6 +6,10 @@
 
 The two flows share one in-memory session. They do not read or write a user file under a secrets directory.
 
+## A driver's day
+
+`drive-flow.mjs` runs a driver's whole day on this machine only: stops, going online, accepting, a store order, laundry, WashHQ, the return, an offer for a group of stops, and earnings. It turns on `drive_routing` and turns it off again, so it never runs on the hosted project. With the routing engine's functions in the branch, the day runs on its order and arrival times. Without them, it checks that the route still works.
+
 ## Environment
 
 All of these are required. The script exits before any network call when one is missing, and it refuses to run unless `STRIPE_SECRET_KEY` starts with `sk_test_`.

@@ -32,55 +32,63 @@ export async function runDriveFlow(ctx) {
   if (!customer || !driver || !other || !wash || !admin) return;
   const addressId = await saveAddress(ctx, customer.h, customer.id);
   if (!addressId) return;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
+  const pacific = (at) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(at);
+  const slot = one(await rpc("available_pickup_days", { p_address: addressId, p_count: 6 }, customer.h));
+  // The next day the server really works. This can run on a Sunday, or on Christmas.
+  const day = pacific(new Date(slot?.starts_at ?? Date.now()));
 
   try {
     // ── The stops ──
-    const slot = one(await rpc("available_pickup_days", { p_address: addressId, p_count: 6 }, customer.h));
     const booked = await rest("orders", { method: "POST", headers: back, body: { user_id: customer.id, address_id: addressId, bag_count: 2, scheduled_for: slot?.starts_at, route_id: slot?.route_id, preferences: {} } });
     const orderId = one(booked)?.id;
     ctx.assert("drive: a booking makes a pickup and a return", Boolean(orderId) && (await rest(`stops?order_id=eq.${orderId}&select=kind`)).body.length === 2, describeResponse(booked));
     if (!orderId) return;
+    // Paid is what makes the stops, the way checkout does it.
     const store = async (name, lat, lng) => {
-      const shop = one(await rest("retail_orders", { method: "POST", headers: back, body: { user_id: customer.id, address_id: addressId, status: "paid", subtotal_cents: 4200 } }));
-      const stop = (kind, seq, who, line, at) => ({ service_date: today, seq, kind, retail_order_id: shop?.id, customer_name: who, partner: name, address_line: line, lat: at[0], lng: at[1], coord_source: "geocoder", zip: "92660", parcel_count: 1 });
-      return rest("stops", { method: "POST", headers: back, body: [stop("retail_store_pickup", 90, name, "401 Newport Center Dr", [lat, lng]), stop("retail_dropoff", 91, "E2E customer", "100 Civic Center Dr", [33.6109, -117.8737])] });
+      const cart = await rest("retail_orders", { method: "POST", headers: back, body: { user_id: customer.id, address_id: addressId, status: "pending_payment", subtotal_cents: 4200 } });
+      const id = one(cart)?.id;
+      await rest("retail_order_items", { method: "POST", body: { retail_order_id: id, retailer_id: name, product_id: "e2e", name: "E2E item", qty: 1, unit_price_cents: 4200 } });
+      const paid = await rest(`retail_orders?id=eq.${id}`, { method: "PATCH", headers: back, body: { status: "paid" } });
+      // Somewhere real to drive to. The test store has no address of its own.
+      await rest(`stops?retail_order_id=eq.${id}&kind=eq.retail_store_pickup`, { method: "PATCH", body: { lat, lng, coord_source: "admin" } }, admin.h);
+      const made = await rest(`stops?retail_order_id=eq.${id}&select=id,kind`);
+      ctx.assert(`drive: paying for ${name} makes a store pickup and a door`, made.body?.length === 2, `${paid.status} ${describeResponse(made)}`);
+      return Array.isArray(made.body) ? made.body : [];
     };
-    const shopStops = (await store("Store one", 33.6154, -117.876)).body;
+    const shopStops = await store("Store one", 33.6154, -117.876);
     const of = (rows, kind) => rows.find((s) => s.kind === kind)?.id;
     const pickup = of((await rest(`stops?order_id=eq.${orderId}&select=id,kind`)).body, "laundry_pickup");
     const storePickup = of(shopStops, "retail_store_pickup"), storeDrop = of(shopStops, "retail_dropoff");
     // Dispatch hands them out drop first, which is the wrong order on purpose.
     let seq = 1;
-    for (const id of [storeDrop, pickup, storePickup]) await rest(`stops?id=eq.${id}`, { method: "PATCH", body: { assigned_driver_id: driver.id, service_date: today, seq: seq++ } }, admin.h);
-    const mine = await rest(`stops?assigned_driver_id=eq.${driver.id}&service_date=eq.${today}&select=id`, {}, driver.h);
+    for (const id of [storeDrop, pickup, storePickup]) await rest(`stops?id=eq.${id}`, { method: "PATCH", body: { assigned_driver_id: driver.id, service_date: day, seq: seq++ } }, admin.h);
+    const mine = await rest(`stops?assigned_driver_id=eq.${driver.id}&service_date=eq.${day}&select=id`, {}, driver.h);
     ctx.assert("drive: the driver sees their own three stops", mine.body?.length === 3, describeResponse(mine));
     ctx.assert("drive: another driver sees none of them", (await rest(`stops?id=in.(${[pickup, storePickup, storeDrop]})&select=id`, {}, other.h)).body?.length === 0);
 
     // ── Online, and accept ──
-    ctx.assert("drive: the plan is off until it's switched on", (await rpc("my_route_plan", {}, driver.h)).body?.enabled === false);
+    ctx.assert("drive: the plan is off until it's switched on", (await rpc("my_route_plan", { p_date: day }, driver.h)).body?.enabled === false);
     await setting({ enabled: true });
     ctx.assert("drive: go online", (await rpc("go_online", {}, driver.h)).status === 200);
-    const accepted = await rpc("accept_route", { p_date: today }, driver.h);
+    const accepted = await rpc("accept_route", { p_date: day }, driver.h);
     ctx.assert("drive: accept all three at once", accepted.body === 3, describeResponse(accepted));
 
     // ── The order ──
-    const minute = () => { const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit" }).format(new Date()).split(":").map(Number); return h * 60 + m; };
     const call = (name, body, who = driver) => request(fnUrl(env, name), { method: "POST", headers: who.h, body });
-    const again = (trigger) => call("reoptimize-driver-route", { driver_id: driver.id, service_date: today, trigger, now_min: Math.min(minute(), 900), current_stop_id: null });
+    const again = (trigger) => call("reoptimize-driver-route", { driver_id: driver.id, service_date: day, trigger, now_min: 540, current_stop_id: null });
     const planned = await again("added");
     const engine = planned.status !== 404;
     if (engine) {
       const sequence = (planned.body?.plan?.sequence ?? []).map((s) => s.id);
       ctx.assert("drive: the engine plans all three, the store before the door", planned.status === 200 && [pickup, storePickup, storeDrop].every((id) => sequence.includes(id)) && sequence.indexOf(storePickup) < sequence.indexOf(storeDrop), describeResponse(planned));
-      const saved = await rpc("my_route_plan", {}, driver.h);
+      const saved = await rpc("my_route_plan", { p_date: day }, driver.h);
       ctx.assert("drive: the driver reads that same order back, with times", JSON.stringify(saved.body?.plan?.stops.map((s) => s.id).filter(Boolean)) === JSON.stringify(sequence.filter((id) => !id.startsWith("__"))) && saved.body.plan.stops.every((s) => Number.isFinite(Number(s.eta_min))), describeResponse(saved));
-      ctx.assert("drive: another driver can't plan or read it", (await call("reoptimize-driver-route", { driver_id: driver.id, service_date: today, trigger: "added", now_min: 600 }, other)).status === 401 && (await rpc("my_route_plan", {}, other.h)).body?.plan === null);
+      ctx.assert("drive: another driver can't plan or read it", (await call("reoptimize-driver-route", { driver_id: driver.id, service_date: day, trigger: "added", now_min: 600 }, other)).status === 401 && (await rpc("my_route_plan", { p_date: day }, other.h)).body?.plan === null);
       const event = { driver_id: driver.id, events: [{ stop_id: storePickup, kind: "arrive", source: "tap", client_event_id: crypto.randomUUID(), observed_at: new Date().toISOString() }] };
       const [first, second] = [await call("record-stop-event", event), await call("record-stop-event", event)];
       ctx.assert("drive: arriving is recorded once", first.body?.results?.[0]?.ok === true && second.body?.results?.[0]?.arrived_at === first.body.results[0].arrived_at, describeResponse(second));
     } else {
-      ctx.assert("drive: without the engine there's no plan, and nothing breaks", (await rpc("my_route_plan", {}, driver.h)).body?.plan === null);
+      ctx.assert("drive: without the engine there's no plan, and nothing breaks", (await rpc("my_route_plan", { p_date: day }, driver.h)).body?.plan === null);
     }
 
     // ── The work ──
@@ -110,8 +118,8 @@ export async function runDriveFlow(ctx) {
       if (moved.body?.length !== 2) ctx.assert(`drive: WashHQ moves the bags to ${custody}`, false, describeResponse(moved));
     }
     const ret = of((await rest(`stops?order_id=eq.${orderId}&select=id,kind`)).body, "laundry_return");
-    await rest(`stops?id=eq.${ret}`, { method: "PATCH", body: { assigned_driver_id: driver.id, service_date: today, seq: 4 } }, admin.h);
-    await rpc("accept_route", { p_date: today }, driver.h);
+    await rest(`stops?id=eq.${ret}`, { method: "PATCH", body: { assigned_driver_id: driver.id, service_date: day, seq: 4 } }, admin.h);
+    await rpc("accept_route", { p_date: day }, driver.h);
     await move(ret, { status: "enroute" });
     for (const bag of bags) await scan(ret, bag.tag_id);
     const returned = await move(ret, { status: "completed" });
@@ -119,21 +127,21 @@ export async function runDriveFlow(ctx) {
     ctx.assert("drive: the return closes the order", returned.status === 200 && order?.stage === "delivered", `${describeResponse(returned)} stage ${order?.stage}`);
 
     // ── An offer for a group of stops ──
-    const more = (await store("Store two", 33.617, -117.929)).body.map((s) => s.id);
+    const more = (await store("Store two", 33.617, -117.929)).map((s) => s.id);
     ctx.assert("drive: offers are off", (await rpc("offer_stops", { p_driver: driver.id, p_stops: more }, admin.h)).status === 400);
     await setting({ offers: true });
-    // Only the pickup is named. Its door comes with it.
+    // Only one is named. The other half of the order comes with it.
     const offered = await rpc("offer_stops", { p_driver: driver.id, p_stops: [more[0]], p_added_minutes: 14 }, admin.h);
     const card = (await rpc("my_route_offer", {}, driver.h)).body;
-    ctx.assert("drive: the offer has both stops, no address, and no made-up pay", card?.id === offered.body && card.store_pickups === 1 && card.store_drops === 1 && card.pay_cents === null && !JSON.stringify(card).includes("Newport Center"), describeResponse(offered));
+    ctx.assert("drive: the offer has both stops, no address, and no made-up pay", card?.id === offered.body && card.store_pickups === 1 && card.store_drops === 1 && card.pay_cents === null && !JSON.stringify(card).includes("Civic Center"), describeResponse(offered));
     ctx.assert("drive: another driver can't take it", (await rpc("answer_route_offer", { p_offer: card?.id, p_accept: true }, other.h)).status === 403);
     const took = await rpc("answer_route_offer", { p_offer: card?.id, p_accept: true }, driver.h);
     const theirs = (await rest(`stops?id=in.(${more})&select=assigned_driver_id,accepted_at`)).body;
     ctx.assert("drive: accept puts both on the route", took.body?.ok === true && theirs.every((s) => s.assigned_driver_id === driver.id && s.accepted_at), describeResponse(took));
 
     // ── The end of the day ──
-    const earned = await rpc("driver_earnings", { p_from: today, p_to: today }, driver.h);
-    ctx.assert("drive: the day's work shows in earnings", earned.status === 200 && JSON.stringify(earned.body).includes("4"), describeResponse(earned));
+    const earned = await rpc("driver_earnings", { p_from: pacific(new Date()), p_to: day }, driver.h);
+    ctx.assert("drive: the day's work shows in earnings", earned.status === 200 && earned.body?.days?.flatMap((d) => d.stops).filter((s) => s.stop_status === "completed").length === 4, describeResponse(earned));
     await rpc("go_offline", {}, driver.h);
     ctx.assert("drive: off shift", (await rest(`driver_shifts?driver_id=eq.${driver.id}&ended_at=is.null&select=id`)).body?.length === 0);
   } finally {
