@@ -1,4 +1,4 @@
--- pgTAP for migration 0104. Local database only.
+-- pgTAP for migration 0105. Local database only.
 
 begin;
 select no_plan();
@@ -10,6 +10,7 @@ select is(public.damage_within_cap(9000, 1000), true, '$100 exactly is covered')
 select is(public.damage_within_cap(9000, 1001), false, 'a cent over $100 is refused');
 select is(public.capture_within_hold(2500, 1800), true, 'a partial capture stays inside the hold');
 select is(public.capture_within_hold(2500, 2501), false, 'a capture cannot pass the hold');
+select is(public.record_order_refund('pi_life_missing', 0, 100)->>'outcome', 'unknown', 'with the switch off, a difference charge stays unknown');
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
