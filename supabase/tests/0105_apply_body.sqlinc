@@ -186,7 +186,7 @@ begin
     perform private.note_lifecycle('damage', new.order_id, null, null, new.decided_cents, null, 'allowed', '{}'::jsonb);
   end if;
   if new.wants = 'damage' and new.by_hand_cents is not null and (tg_op = 'INSERT' or new.by_hand_cents is distinct from old.by_hand_cents) then
-    if private.damage_paid(new.order_id) - case when tg_op = 'UPDATE' then coalesce(old.by_hand_cents, 0) else 0 end + new.by_hand_cents > 10000 then
+    if private.damage_paid(new.order_id) - (case when tg_op = 'UPDATE' then coalesce(old.by_hand_cents, 0) else 0 end) + new.by_hand_cents > 10000 then
       perform private.note_lifecycle('damage', new.order_id, null, null, new.by_hand_cents, null, 'refused', jsonb_build_object('by_hand', true));
       raise exception 'Damage is covered up to $100 an order' using errcode = 'P0001';
     end if;
