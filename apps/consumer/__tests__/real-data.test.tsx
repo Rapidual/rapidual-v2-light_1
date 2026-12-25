@@ -168,7 +168,7 @@ describe("screens", () => {
     const refer = await render(<Refer />);
     expect(refer.queryByText(/\$/)).toBeNull();
     const day = await render(<Recurring />);
-    expect(day.getByText("We don't book this for you yet. You still book each pickup.")).toBeOnTheScreen();
+    expect(day.getByText("We remember it, so booking is quick. You still book each pickup.")).toBeOnTheScreen();
     expect(day.queryByText("Next pickup")).toBeNull();
   });
 

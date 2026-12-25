@@ -38,9 +38,8 @@ it("changes nothing at ordinary sizes", async () => {
 
 it("shows whole store names, one to a row", async () => {
   at(3.5);
-  const view = await render(<ThemeProvider scheme="light"><RetailLinkCard onSeeAll={jest.fn()} onOpenStore={jest.fn()} onOpenMarketplace={jest.fn()} /></ThemeProvider>);
+  const view = await render(<ThemeProvider scheme="light"><RetailLinkCard onSeeAll={jest.fn()} onOpenStore={jest.fn()} /></ThemeProvider>);
   expect(view.getByText("The Home Depot")).toBeOnTheScreen();
-  expect(view.getAllByText("Coming soon").length).toBeGreaterThan(0);
   expect(view.queryByTestId("wordmark-walmart")).toBeNull();
 });
 

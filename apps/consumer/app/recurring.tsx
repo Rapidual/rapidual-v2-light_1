@@ -29,7 +29,7 @@ export default function Recurring() {
       <Card elevated className="flex-row items-center">
         <View className="flex-1">
           <Text variant="heading" className="text-base">Save my usual day</Text>
-          <Text variant="caption" className="mt-0.5">We don't book this for you yet. You still book each pickup.</Text>
+          <Text variant="caption" className="mt-0.5">We remember it, so booking is quick. You still book each pickup.</Text>
         </View>
         <Pressable onPress={() => { tick(); setActive(!active); }} accessibilityRole="switch" accessibilityLabel="Save my usual day" accessibilityState={{ checked: active }} hitSlop={8}>
           <Ionicons name={active ? "toggle" : "toggle-outline"} size={40} color={active ? colors.orange : colors.inkFaint} />
@@ -63,14 +63,14 @@ export default function Recurring() {
           <Pressable onPress={() => { tick(); setBags(bags + 1); }} accessibilityRole="button" accessibilityLabel={`One bag more, ${bags} now`} className="w-11 h-11 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={22} color={colors.onPrimary} /></Pressable>
         </Card>
 
-        <Button
-          title="Book a pickup"
-          className="mt-6"
-          testID="recurring-book"
-          accessibilityLabel="Book a pickup"
-          onPress={() => router.push({ pathname: "/schedule", params: { bags: String(bags) } })}
-        />
       </View>
+
+      <Button
+        title="Book a pickup"
+        className="mt-6"
+        testID="recurring-book"
+        onPress={() => router.push({ pathname: "/schedule", params: active ? { bags: String(bags) } : {} })}
+      />
 
     </Screen>
   );

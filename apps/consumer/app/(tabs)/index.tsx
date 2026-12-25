@@ -303,7 +303,6 @@ export default function Home() {
           <RetailLinkCard
             onSeeAll={() => router.push("/link-accounts")}
             onOpenStore={(id) => void openRetailerSite(id)}
-            onOpenMarketplace={() => router.push("/marketplace")}
           />
         </View>
 
