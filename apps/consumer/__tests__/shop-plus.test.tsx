@@ -120,7 +120,7 @@ describe("a swap", () => {
   it("shows under what it replaced", async () => {
     mockTables.shop_orders = [order([item(1, { confirmed_qty: 0 }), item(2, { id: "x", replaces: "i1", price_cents: 1000, qty: 2 })])];
     await render(<ShopOrderPage />);
-    expect(await screen.findByTestId("swap-i1")).toHaveTextContent(/Swapped for 2 × Mug 2.*\$20\.00/);
+    expect(await screen.findByTestId("swap-i1")).toHaveTextContent(/Swap: 2 × Mug 2.*\$20\.00/);
     expect(screen.getAllByText(/Mug 2/)).toHaveLength(1);
   });
   it("keeps the choice when more are added", () => {

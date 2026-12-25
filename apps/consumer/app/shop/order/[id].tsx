@@ -107,7 +107,7 @@ export default function ShopOrderPage() {
                   {i.refunded > 0 ? <Text variant="footnote">{i.refunded === coming ? "Refunded" : `${i.refunded} refunded`}</Text> : null}
                   {swap ? (
                     <View className="mt-1 pl-3 border-l-2 border-line" testID={`swap-${i.id}`}>
-                      <PriceLine label={`Swapped for ${swap.confirmed ?? swap.qty} × ${swap.name}`} value={money(swap.priceCents * (swap.confirmed ?? swap.qty))} />
+                      <PriceLine label={`Swap: ${swap.confirmed ?? swap.qty} × ${swap.name}`} value={money(swap.priceCents * (swap.confirmed ?? swap.qty))} />
                       {swap.refunded > 0 ? <Text variant="footnote">{swap.refunded === swap.confirmed ? "Refunded" : `${swap.refunded} refunded`}</Text> : null}
                     </View>
                   ) : null}
