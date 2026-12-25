@@ -72,7 +72,11 @@ declare
 begin
   perform private.need_admin();
   if to_regclass('public.route_plans') is not null and to_regclass('public.route_plan_stops') is not null then
-    execute 'select coalesce(jsonb_object_agg(driver_id, jsonb_build_object(''meters'', distance_m, ''at'', computed_at)), ''{}'') from public.route_plans where service_date = $1' into v_plans using v_day;
+    -- Only what's left. The engine plans again as the day goes, and its own total then leaves out the miles already driven.
+    execute $q$ select coalesce(jsonb_object_agg(x.driver_id, x.meters), '{}') from (
+        select p.driver_id, sum(r.leg_meters) filter (where r.kind = 'depot_unload' or s.status in ('pending', 'enroute')) as meters
+        from public.route_plans p join public.route_plan_stops r on r.plan_id = p.id left join public.stops s on s.id = r.stop_id
+        where p.service_date = $1 group by p.driver_id having bool_or(s.status in ('pending', 'enroute'))) x $q$ into v_plans using v_day;
     execute 'select coalesce(jsonb_object_agg(s.stop_id, jsonb_build_object(''eta'', s.eta_min, ''seq'', s.seq)), ''{}'') from public.route_plan_stops s join public.route_plans p on p.id = s.plan_id where p.service_date = $1 and s.stop_id is not null' into v_etas using v_day;
   end if;
   return (
@@ -96,7 +100,7 @@ begin
         'online', coalesce(h.online, false), 'since', h.since, 'minutes', coalesce(h.minutes, 0),
         -- A position from ten minutes ago isn't where they are.
         'at', (select jsonb_build_object('lat', l.lat, 'lng', l.lng, 'seen_at', l.seen_at) from public.driver_locations l where l.driver_id = p.id and l.seen_at > now() - interval '10 minutes' and coalesce(h.online, false)),
-        'planned_meters', (v_plans -> p.id::text ->> 'meters')::int,
+        'meters_left', (v_plans ->> p.id::text)::int,
         'done', (select count(*) from mine m where m.assigned_driver_id = p.id and m.status = 'completed'),
         'problems', (select count(*) from mine m where m.assigned_driver_id = p.id and m.status = 'exception'),
         'timed', (select count(*) from mine m where m.assigned_driver_id = p.id and m.ok is not null),

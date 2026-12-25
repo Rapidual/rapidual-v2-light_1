@@ -35,22 +35,22 @@ const calls = (name: string) => mockRpc.mock.calls.filter((c) => c[0] === name);
 
 const stop = (n: number, over = {}) => ({ id: `s${n}`, kind: "laundry_pickup", status: "pending", name: `Person ${n}`, address: `${n} Main St`, lat: 33.6 + n / 100, lng: -117.9, eta_min: null, done_at: null, on_time: null, ...over });
 const driver = (over = {}) => ({
-  id: "d1", name: "Dana Driver", phone: "9495550142", online: true, since: "2026-12-28T16:00:00Z", minutes: 120, at: { lat: 33.6, lng: -117.9, seen_at: "2026-12-28T18:00:00Z" }, planned_meters: 32186.88,
+  id: "d1", name: "Dana Driver", phone: "9495550142", online: true, since: "2026-12-28T16:00:00Z", minutes: 120, at: { lat: 33.6, lng: -117.9, seen_at: "2026-12-28T18:00:00Z" }, meters_left: 32186.88,
   done: 2, problems: 0, timed: 2, on_time: 1, stops: [stop(1, { status: "completed", done_at: "2026-12-28T17:00:00Z", on_time: true }), stop(2, { status: "completed", done_at: "2026-12-28T20:00:00Z", on_time: false }), stop(3, { eta_min: 640 })], ...over,
 });
 const board = (drivers: unknown[], unassigned = 0) => ({ date: "2026-12-28", washhq: { lat: 1, lng: 1, placeholder: true }, unassigned, drivers });
 
 describe("today on a map", () => {
   it("adds up every route, and opens one", async () => {
-    answers.admin_live_board = board([driver(), driver({ id: "d2", name: "Sam Lee", online: false, at: null, since: null, minutes: 0, planned_meters: null, done: 0, timed: 0, on_time: 0, stops: [stop(4)] })], 3);
+    answers.admin_live_board = board([driver(), driver({ id: "d2", name: "Sam Lee", online: false, at: null, since: null, minutes: 0, meters_left: null, done: 0, timed: 0, on_time: 0, stops: [stop(4)] })], 3);
     await render(<Live />);
     expect(await screen.findByTestId("live-done")).toHaveTextContent(/2 of 4/);
     expect(screen.getByTestId("live-ontime")).toHaveTextContent(/50%.*1 of 2 promised/);
     expect(screen.getByTestId("live-rate")).toHaveTextContent(/1\.0/);
     expect(screen.getByText("3 stops need a driver")).toBeOnTheScreen();
-    expect(screen.getByLabelText("Planned miles, 20.0")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Miles left, 20.0")).toBeOnTheScreen();
     expect(screen.getByTestId("live-placeholder")).toBeOnTheScreen();
-    expect(within(screen.getByTestId("live-driver-d2")).getByLabelText("Planned miles, no data yet")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("live-driver-d2")).getByLabelText("Miles left, no data yet")).toBeOnTheScreen();
     expect(within(screen.getByTestId("live-driver-d2")).getByLabelText("An hour, no data yet")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("live-open-d1"));
     expect(screen.getByLabelText("Laundry pickup, Person 2, Done, 12:00 PM, late")).toBeOnTheScreen();
