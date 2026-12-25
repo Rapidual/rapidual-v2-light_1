@@ -19,6 +19,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `quote-pickup-eta` (pre-checkout coverage, scheduled windows, and a live pickup ETA). Customer minutes are Mapbox only.
 - `scan-ops-alerts` detects late stops, a stuck driver, failed payments, and refund mismatches, and writes them to the admin Reports feed. Automatic scanning stays off.
 - `replay-route-day` accepts fixture `newport-dec-31` for the one-time Newport Beach pickup on Thursday, December 31. Laundry from that day returns Monday, January 4. Fixture numbers are not hosted bookings.
+- `schedule-washhq-intake` plans laundry against WashHQ intake (default 80 bags) and next-driving-day turnaround. A Friday pickup returns Monday. Driver plans add `dueBackOrder`.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -47,7 +48,9 @@ Each stop has `id`, `kind`, `lat`, `lng`, `units`.
 
 `shopOrderId` is `stops.shop_order_id` from migration 0067. `retailOrderId` is `stops.retail_order_id`.
 
-A planned stop adds `seq`, `etaMin`, `waitMin`, `lateMin`, `legMeters`, `legSeconds`, `loadBags`, `loadParcels`. `kind` may also be `depot_unload` (WashHQ). Those rows have no customer stop id.
+A planned stop adds `seq`, `etaMin`, `waitMin`, `lateMin`, `legMeters`, `legSeconds`, `loadBags`, `loadParcels`. A laundry return also carries `dueBackDate` and `dueBackRank` when the pickup date is known. `kind` may also be `depot_unload` (WashHQ). Those rows have no customer stop id.
+
+`plan.dueBackOrder` lists laundry returns earliest due-back first: `id`, `orderId`, `dueBackDate`, `rank`, `seq`, `overdue`. Rank 1 is due first. `overdue` is true when `dueBackDate` is before the plan's `serviceDate`. The driven sequence still follows windows, capacity, and miles. Due-back order is the return priority the driver plan shows.
 
 ## `optimize-driver-route`
 
@@ -91,7 +94,8 @@ Response `200`:
     "lateWindows": [],
     "matrixSource": "fallback",
     "peakBags": 0,
-    "peakParcels": 0
+    "peakParcels": 0,
+    "dueBackOrder": []
   }
 }
 ```
@@ -100,7 +104,7 @@ Response `200`:
 
 `lateWindows` lists each stop that misses its window: `id`, `lateMin`, `windowEndMin`, and `infeasible`. `infeasible` is true when the stop misses the window even if it is served first from shift start. The admin board can show that list. A late window does not by itself set `feasible` false. Capacity, precedence, and shift end still do.
 
-When stops are loaded from the database, a scheduled laundry pickup takes the window that contains `orders.scheduled_for` in `app_settings.pickup_windows`. No window is invented. Finished stops already on the day stay in `completed_at` order.
+When stops are loaded from the database, a scheduled laundry pickup takes the window that contains `orders.scheduled_for` in `app_settings.pickup_windows`. No window is invented. A laundry return takes `pickupDate` from the matching `laundry_pickup` stop's `service_date` when that stop exists. Finished stops already on the day stay in `completed_at` order.
 
 On the OC fixture day, `ret-92602` is a laundry return with a fixture window ending at 12:00. Serving it on time is feasible. The planner keeps that return in the morning. Fixture replay of that day is 124.86 miles, 3.15 stops/hour, and 100% on time. Those numbers are fixture results, not hosted stops.
 
@@ -485,6 +489,51 @@ Response `200`:
 
 Each alert has `id`, `fingerprint`, `kind`, `issue`, `details`, `status`, `resolved_at`, `order_id`, `retail_order_id`, `shop_order_id`, `stop_id`, `driver_id`, `customer_name`, `created_at`. Fingerprints stay stable so a second scan updates the same row. A condition that clears is resolved by the scan. An admin resolve stays resolved while the condition is still true. No card number, PaymentIntent id, or secret is stored on the alert.
 
+## `schedule-washhq-intake`
+
+Admin only. Plans which laundry orders WashHQ admits each driving day. Default intake is `routing_dispatch.intake_bags` (80). Whole orders stay together. An order that does not fit waits for the next driving day, and that wait moves its due-back date. Wash turnaround is the next driving day after intake. A Friday intake returns Monday. Christmas (`2026-12-25`) and New Year (`2027-01-01`) are not intake days. Dec 31 is.
+
+The function does not write hosted data, does not rewrite `stops.assigned_driver_id`, and does not create offers. `persisted` is false. `offers_created` is false. Insertion ranking stays off.
+
+Request:
+
+```json
+{
+  "from_date": "2026-12-14",
+  "to_date": "2026-12-28",
+  "service_date": "2026-12-28",
+  "intake_bags": 80,
+  "pickups": [],
+  "driver_id": "uuid",
+  "persist": false
+}
+```
+
+If `pickups` is omitted, the function loads `laundry_pickup` stops from `from_date` through `to_date`. `service_date` alone loads the 14 days before that date. Bags come from `stops.expected_bag_count`. A missing count is treated as 1 bag. No customer metric is invented.
+
+When `service_date` is set, `dueBackOrder` lists that day's laundry returns, earliest due-back first. Overflow admissions use the intake date, not the original pickup date. When `driver_id` or `stops` is also sent, `plan` is that driver-day with the same due-back fields.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "intakeBags": 80,
+  "days": [{ "intakeDate": "2026-12-18", "capacityBags": 80, "usedBags": 80, "remainingBags": 0, "admittedIds": [] }],
+  "admissions": [{ "id": "stop", "orderId": "order", "pickupDate": "2026-12-18", "intakeDate": "2026-12-18", "dueBackDate": "2026-12-21", "bags": 2, "overflowDays": 0 }],
+  "held": [],
+  "waiting": [],
+  "dueBack": [{ "dueBackDate": "2026-12-21", "ids": ["stop"], "bags": 2 }],
+  "dueBackOrder": [],
+  "plan": null,
+  "persisted": false,
+  "offers_created": false,
+  "customer_metrics": "coming_soon"
+}
+```
+
+`held` is an order with no bag count, or an order larger than the daily intake. `waiting` is an order that did not fit before the horizon ended. Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder.
+
 ## What v1 does not promise
 
 - No app screen reads these functions yet.
@@ -492,3 +541,4 @@ Each alert has `id`, `fingerprint`, `kind`, `issue`, `details`, `status`, `resol
 - Customer miles and CO2 stay "coming soon" while WashHQ is Irvine, CA 92614.
 - Pricing is unchanged.
 - A live pickup ETA is not shown when Mapbox did not return one.
+- `schedule-washhq-intake` computes the intake plan and does not persist it.

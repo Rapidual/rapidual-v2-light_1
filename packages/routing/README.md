@@ -82,6 +82,7 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `route-sustainability` | admin | Per-route miles saved and CO2 versus separate laundry and store trips. Customer figures stay coming soon while WashHQ is a placeholder. |
 | `quote-pickup-eta` | signed-in customer | Pre-checkout coverage for the 21 pilot ZIPs, Mon–Fri scheduled windows, and a Mapbox pickup ETA. Fallback minutes are not returned. The quote switch stays off. |
 | `scan-ops-alerts` | admin | Detects late stops, a stuck driver, failed payments, and refund mismatches. Writes them to the admin Reports feed (`problem_reports`). Automatic scanning stays off. Creates no offer. |
+| `schedule-washhq-intake` | admin | Plans WashHQ intake at 80 bags and next-driving-day turnaround. Surfaces due-back order on the driver plan. Does not write hosted data or create offers. |
 
 Local replay: `pnpm --filter @rapidual/routing replay -- --fixture oc-pilot-day`
 

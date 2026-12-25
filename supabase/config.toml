@@ -202,3 +202,8 @@ import_map = "./functions/deno.json"
 # mismatches, and writes them to the admin Reports feed. Auto scan stays off.
 [functions.scan-ops-alerts]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Plans WashHQ intake against the 80-bag default and next-driving-day turnaround.
+# Does not write hosted data, assign stops, or create offers.
+[functions.schedule-washhq-intake]
+import_map = "./functions/deno.json"

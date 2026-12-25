@@ -4,6 +4,7 @@ import {
 import { dropWaiting, isLocked, precedenceOk, storeCounts, storeOrderKey } from "./constraints.ts";
 import { applyDriveModel, applyServiceModel } from "./eta.ts";
 import { fallbackMatrix, leg } from "./geo.ts";
+import { withDueBack } from "./intake.ts";
 import { applyCustomerStop, remainingReturnBags, startLoad, unloadAtDepot } from "./load.ts";
 import type {
   OptimizeInput,
@@ -508,7 +509,7 @@ export function optimizeRoute(input: OptimizeInput): RoutePlan {
       stop.lng = depot.lng;
     }
   }
-  return {
+  return withDueBack({
     serviceDate: input.serviceDate,
     sequence: walked.stops,
     distanceMeters: walked.meters,
@@ -524,7 +525,8 @@ export function optimizeRoute(input: OptimizeInput): RoutePlan {
     matrixSource: matrix.source,
     peakBags: walked.peakBags,
     peakParcels: walked.peakParcels,
-  };
+    dueBackOrder: [],
+  }, stops);
 }
 
 export function naivePlan(input: OptimizeInput): RoutePlan {
@@ -537,7 +539,7 @@ export function naivePlan(input: OptimizeInput): RoutePlan {
       stop.lng = input.depot.lng;
     }
   }
-  return {
+  return withDueBack({
     serviceDate: input.serviceDate,
     sequence: walked.stops,
     distanceMeters: walked.meters,
@@ -553,7 +555,8 @@ export function naivePlan(input: OptimizeInput): RoutePlan {
     matrixSource: matrix.source,
     peakBags: walked.peakBags,
     peakParcels: walked.peakParcels,
-  };
+    dueBackOrder: [],
+  }, input.stops);
 }
 
 export interface EvaluatedOrder {
