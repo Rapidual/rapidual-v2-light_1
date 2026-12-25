@@ -1,4 +1,4 @@
--- pgTAP for migration 0094. Local database only.
+-- pgTAP for migration 0101. Local database only.
 
 begin;
 select no_plan();
@@ -82,6 +82,11 @@ select is(
   'created',
   'flag on accepts the catalog cart'
 );
+
+-- The counted laundry order is still unpaid. A later booking needs it settled.
+update public.orders
+  set paid = true, payment_status = 'paid'
+  where id = 'b94b94b1-94b9-4494-8494-949494949494';
 
 insert into public.orders (id, user_id, stage, bag_count, scheduled_for, promo_code)
 values (

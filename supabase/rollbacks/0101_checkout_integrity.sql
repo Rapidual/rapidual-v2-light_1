@@ -1,4 +1,4 @@
--- Undoes 0094. Restores the 0016 laundry claim and the 0080 cart claim.
+-- Undoes 0101. Restores the 0016 laundry claim and the 0080 cart claim.
 -- Promo redemption rows go with the table.
 
 drop trigger if exists orders_promo_redemption on public.orders;
