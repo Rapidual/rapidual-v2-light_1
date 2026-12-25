@@ -16,6 +16,7 @@ server="select set_config('request.jwt.claims', '{\"role\":\"service_role\"}', f
 one() { "${DB[@]}" -c "$1" | tail -1; }
 
 BEFORE=$(one "select value from public.app_settings where key = 'on_demand'")
+CLOSED=$(one "select replace(value::text, '''', '''''') from public.app_settings where key = 'closed_dates'")
 HAD_CRON=$(one "select count(*) from cron.job where jobname = 'dispatch-tick'" 2>/dev/null || echo 0)
 cleanup() {
   "${DB[@]}" >/dev/null <<SQL || true
@@ -24,6 +25,8 @@ delete from public.jobs where user_id = '$C';
 delete from public.orders where user_id = '$C';
 delete from auth.users where id in ('$C', '$D1', '$D2');
 update public.app_settings set value = '$BEFORE' where key = 'on_demand';
+update public.app_settings set value = '$CLOSED' where key = 'closed_dates';
+update public.on_demand_areas set opens = '08:00', closes = '20:00';
 SQL
   [ "$HAD_CRON" = 1 ] && "${DB[@]}" -c "select cron.schedule('dispatch-tick', '5 seconds', 'select public.dispatch_tick()')" >/dev/null || true
 }
@@ -37,6 +40,9 @@ update public.profiles set is_driver = true where id in ('$D1', '$D2');
 insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values ('$A', '$C', 'Home', '1 Race St', 'Newport Beach', 'CA', '92660', 33.62, -117.87);
 insert into public.driver_shifts (driver_id) values ('$D1'), ('$D2');
 update public.app_settings set value = value || jsonb_build_object('enabled', true, 'driver_offers', 'test', 'offer_drivers', jsonb_build_array('$D1', '$D2')) where key = 'on_demand';
+-- This runs at night and on Christmas too.
+update public.on_demand_areas set opens = '00:00', closes = '24:00';
+update public.app_settings set value = '[]' where key = 'closed_dates';
 SQL
 
 new_job() { # a job in "offering", with both drivers online and free
