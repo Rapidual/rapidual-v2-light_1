@@ -2,6 +2,7 @@ import { isDrivingDay } from "./calendar.ts";
 import { isLocked, precedenceOk } from "./constraints.ts";
 import { fallbackMatrix } from "./geo.ts";
 import { applyCustomerStop, startLoad, unloadAtDepot } from "./load.ts";
+import { withDueBack } from "./intake.ts";
 import { compareFinishedStops, DEPOT_ID, evaluateOrder, lateWindowsFor } from "./optimize.ts";
 import type {
   LatLng,
@@ -152,6 +153,7 @@ function planFromWalk(
     matrixSource: matrix.source,
     peakBags: walked.peakBags,
     peakParcels: walked.peakParcels,
+    dueBackOrder: [],
   };
 }
 
@@ -310,6 +312,7 @@ export function reoptimizeRoute(input: ReoptimizeInput): ReoptimizeResult {
       matrixSource: "fallback",
       peakBags: 0,
       peakParcels: 0,
+      dueBackOrder: [],
     };
     return {
       plan: empty,
@@ -405,7 +408,7 @@ export function reoptimizeRoute(input: ReoptimizeInput): ReoptimizeResult {
   let plan = planFromWalk(input.serviceDate, input.depot, walked, matrix, prefix, input.stops, input.vehicle, input.vehicle.shiftStartMin);
   const remainingIds = order.map((stop) => stop.id);
   const held = holdStableEtas(plan, input.cachedPlan, remainingIds, previousRemainingIds.length ? previousRemainingIds : remainingIds);
-  plan = held.plan;
+  plan = withDueBack(held.plan, input.stops);
 
   const openSequence = plan.sequence.filter((stop) => stop.kind !== "depot_unload" && !done.has(stop.id)).map((stop) => stop.id);
   const keptCurrent = !current || openSequence[0] === current.id;

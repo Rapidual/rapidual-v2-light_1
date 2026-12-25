@@ -71,6 +71,10 @@ export interface PlannedStop {
   legSeconds: number;
   loadBags: number;
   loadParcels: number;
+  /** Laundry return due-back date. Null on every other stop, and when no pickup date is known. */
+  dueBackDate?: string | null;
+  /** 1 is the earliest due-back among returns on this plan. Null when the stop is not a laundry return. */
+  dueBackRank?: number | null;
 }
 
 export interface LateWindow {
@@ -98,6 +102,18 @@ export interface RoutePlan {
   matrixSource: "mapbox" | "fallback";
   peakBags: number;
   peakParcels: number;
+  /** Laundry returns on this plan, earliest due-back first. Empty when the day has no returns. */
+  dueBackOrder: DueBackItem[];
+}
+
+export interface DueBackItem {
+  id: string;
+  orderId: string | null;
+  dueBackDate: string | null;
+  rank: number;
+  /** Position of this return on the driven sequence. */
+  seq: number;
+  overdue: boolean;
 }
 
 export interface LiveRoute {

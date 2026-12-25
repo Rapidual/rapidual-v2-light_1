@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { returnOrderIds, withHostedPickupDates } from "../_shared/pickupDates.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
@@ -85,6 +86,16 @@ Deno.serve(async (req) => {
         completedAt: (row.completed_at as string | null) ?? null,
       }];
     });
+  }
+
+  const returnIds = returnOrderIds(stops);
+  if (returnIds.length > 0) {
+    const { data: pickupRows, error } = await adminClient
+      .from("stops")
+      .select("order_id,service_date")
+      .in("order_id", returnIds)
+      .eq("kind", "laundry_pickup");
+    if (!error) stops = withHostedPickupDates(stops, pickupRows);
   }
 
   const pickupOrderIds = [...new Set(stops.flatMap((stop) => (

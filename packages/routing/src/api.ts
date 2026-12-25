@@ -5,6 +5,7 @@
 import type {
   DailyReplayReport,
   DayScore,
+  DueBackItem,
   InsertionCandidate,
   LatLng,
   LiveRoute,
@@ -21,6 +22,7 @@ import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
 import type { PickupEtaReason } from "./quote.ts";
 import type { OpsAlertKind } from "./opsAlerts.ts";
 import type { NewportDec31Plan } from "./newport.ts";
+import type { DueBackGroup, IntakeAdmission, IntakeDay, IntakeHeld, IntakePickup } from "./intake.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -296,8 +298,40 @@ export interface ScanOpsAlertsResponse {
   alerts: OpsAlertRow[];
 }
 
+export interface ScheduleWashhqIntakeRequest {
+  /** Inclusive pickup-date range used when pickups are omitted. */
+  from_date?: string;
+  to_date?: string;
+  /** When set, the response includes due-back order for laundry returns on this date. */
+  service_date?: string;
+  intake_bags?: number;
+  pickups?: IntakePickup[];
+  returns?: RoutingStop[];
+  /** When set with service_date, the response includes that driver's plan with due-back order. */
+  driver_id?: string;
+  stops?: RoutingStop[];
+  vehicle?: Vehicle;
+  persist?: boolean;
+}
+
+export interface ScheduleWashhqIntakeResponse {
+  contract: typeof ROUTING_API_VERSION;
+  intakeBags: number;
+  days: IntakeDay[];
+  admissions: IntakeAdmission[];
+  held: IntakeHeld[];
+  waiting: IntakeHeld[];
+  dueBack: DueBackGroup[];
+  /** Returns due on service_date, earliest due-back first. Empty when service_date is omitted. */
+  dueBackOrder: DueBackItem[];
+  plan: RoutePlan | null;
+  persisted: false;
+  offers_created: false;
+  customer_metrics: CustomerMetrics;
+}
+
 export interface RoutingApiError {
   error: string;
 }
 
-export type { DayScore };
+export type { DayScore, DueBackItem };
