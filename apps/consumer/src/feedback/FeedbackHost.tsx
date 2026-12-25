@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, AppState, Image, Keyboard, KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useColorScheme, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
@@ -62,10 +62,7 @@ function Feedback({ scheme, screen, about }: { scheme: ColorScheme; screen: stri
   const [open, setOpen] = useState<{ photo: string | null; screen: string } | null>(null);
   // It's out of the way while the picture is taken.
   const [hidden, setHidden] = useState(false);
-  const y = useRef(new Animated.Value(height * 0.42)).current;
-  const at = useRef(height * 0.42);
-  const bounds = useRef({ min: 0, max: 0 });
-  bounds.current = { min: top + 60, max: height - bottom - 160 };
+  const [y] = useState(() => new Animated.Value(height * 0.42));
 
   const begin = useCallback(() => {
     Keyboard.dismiss();
@@ -84,11 +81,14 @@ function Feedback({ scheme, screen, about }: { scheme: ColorScheme; screen: stri
     return () => { show.remove(); hide.remove(); };
   }, []);
 
-  const pan = useRef(PanResponder.create({
+  const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dy) > 6,
-    onPanResponderMove: (_e, g) => y.setValue(Math.min(bounds.current.max, Math.max(bounds.current.min, at.current + g.dy))),
-    onPanResponderRelease: (_e, g) => { at.current = Math.min(bounds.current.max, Math.max(bounds.current.min, at.current + g.dy)); },
-  })).current;
+    onPanResponderGrant: () => y.extractOffset(),
+    onPanResponderMove: (_e, g) => y.setValue(g.dy),
+    onPanResponderRelease: () => y.flattenOffset(),
+  }), [y]);
+  // It slides up and down, clear of the status bar and the tabs.
+  const range = [top + 60, Math.max(top + 61, height - bottom - 160)];
 
   if (open) {
     return (
@@ -103,7 +103,7 @@ function Feedback({ scheme, screen, about }: { scheme: ColorScheme; screen: stri
   // Only as big as the tab. A full-size layer, even an empty one, would swallow every tap in the app.
   return (
     <Above modal={false}>
-      <Animated.View {...pan.panHandlers} style={{ position: "absolute", right: 0, top: 0, width: 26, height: TAB, transform: [{ translateY: y }] }}>
+      <Animated.View {...pan.panHandlers} style={{ position: "absolute", right: 0, top: 0, width: 26, height: TAB, transform: [{ translateY: y.interpolate({ inputRange: range, outputRange: range, extrapolate: "clamp" }) }] }}>
         <Pressable
           testID="feedback-tab"
           onPress={begin}
@@ -131,7 +131,7 @@ function FeedbackSheet({ photo, screen, about, onClose }: { photo: string | null
   const [state, setState] = useState<"writing" | "sending" | "sent" | "saved">("writing");
   const [problem, setProblem] = useState<string | null>(null);
   // One note, however many times Send is pressed.
-  const id = useRef(Crypto.randomUUID()).current;
+  const [id] = useState(() => Crypto.randomUUID());
   const chosen = KINDS.find((k) => k.kind === kind)!;
   const signedIn = useSession((s) => s.session !== null);
   const picture = signedIn ? photo : null;
