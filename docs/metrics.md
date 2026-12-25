@@ -78,4 +78,6 @@ These formulas are what a planned driver-day stores. They do not change the Admi
 - Miles saved on a dual day: `saved_m = laundry_only_m + retail_only_m - combined_m`, then `saved_miles = saved_m / 1609.344`. A negative figure is kept.
 - CO2: `co2_kg = saved_miles * co2_g_per_vehicle_mile / 1000`. The factor is **400 g CO2 per vehicle mile** (US EPA EPA-420-F-23-014, June 2023).
 
+`route-sustainability` measures those figures from the planned combined route and the same stops planned as a laundry-only trip and a store-only trip. Admin measurements are stored per route. A service date with no hosted stops is a gap, not zero miles.
+
 WashHQ is still the Irvine, CA 92614 placeholder (`depots.washhq.is_placeholder = true`). Routing and ETAs may use that point. **Customer-facing miles saved and CO2 stay "coming soon"** until the real address is set and `washhq_confirmed()` is true. The API contract is `docs/routing-api.md`.

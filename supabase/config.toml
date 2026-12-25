@@ -185,3 +185,8 @@ import_map = "./functions/deno.json"
 # Admin JWT, or a signed-in driver for their own stops. One write path for arrival and departure.
 [functions.record-stop-event]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Stores per-route miles saved and CO2 versus separate trips.
+# Customer miles stay coming soon while WashHQ is a placeholder.
+[functions.route-sustainability]
+import_map = "./functions/deno.json"

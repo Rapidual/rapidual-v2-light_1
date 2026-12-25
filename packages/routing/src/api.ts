@@ -16,6 +16,7 @@ import type {
 } from "./types.ts";
 import type { ReoptTrigger } from "./reoptimize.ts";
 import type { EtaErrorReport, EtaModel } from "./eta.ts";
+import type { RouteSustainability } from "./sustainability.ts";
 import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
@@ -172,6 +173,30 @@ export interface DispatchDriverDayResponse extends DispatchResult {
   assignments_written: false;
   offers_created: false;
   customer_metrics: CustomerMetrics;
+}
+
+export interface RouteSustainabilityRequest {
+  service_date?: string;
+  fixture?: string;
+  persist?: boolean;
+  vehicle?: Vehicle;
+}
+
+export interface RouteSustainabilityResponse {
+  contract: typeof ROUTING_API_VERSION;
+  serviceDate?: string;
+  source: "hosted" | "fixture";
+  fixture: boolean;
+  persisted: boolean;
+  customer_metrics: CustomerMetrics;
+  customerMilesSaved: number | null;
+  customerCo2Kg: number | null;
+  combinedMiles?: number | null;
+  milesSaved?: number | null;
+  co2Kg?: number | null;
+  routes: RouteSustainability[];
+  fixtureReport: RouteSustainability;
+  gap?: string;
 }
 
 export interface RoutingApiError {

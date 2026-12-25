@@ -52,6 +52,10 @@ It can run twice and rolls back cleanly.
 Adds `route_plans` and `route_plan_stops` (ETA, meters, seconds per stop and
 per route) and `app_settings.routing_insertion` defaulting to off.
 
+`0075_route_sustainability.sql` stores per-route combined, laundry-only, and
+store-only meters, miles saved, and CO2. Customer miles stay unpublished
+while WashHQ is a placeholder. Fixture measurements are not stored.
+
 ## API
 
 The versioned contract is `docs/routing-api.md` (`routing.v1`).
@@ -61,6 +65,7 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `optimize-driver-route` | admin | Sequence one driver-day, persist ETAs and miles |
 | `rank-route-insertion` | future on-demand dispatch | Rank live routes by added minutes, on-time risk, and route efficiency. Returns disabled while the flag is off. Never creates an offer. |
 | `replay-route-day` | admin | Replay the OC fixture, a service date, or stops an admin sends. Daily report: miles, stops/hour, on-time %, miles saved vs naive `seq`. Hosted pickups load the window stored on the order. Untimed stops stay out of on-time %. Does not write hosted data. |
+| `route-sustainability` | admin | Per-route miles saved and CO2 versus separate laundry and store trips. Customer figures stay coming soon while WashHQ is a placeholder. |
 
 Local replay: `pnpm --filter @rapidual/routing replay -- --fixture oc-pilot-day`
 

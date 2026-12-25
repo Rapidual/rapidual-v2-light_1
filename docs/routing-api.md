@@ -14,6 +14,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `replay-route-day` loads a `service_date` when `stops` is omitted, and returns a daily report beside the OC fixture.
 - Replay `onTimePct` uses only stops that had a window. `untimedStops` counts the rest. A null `onTimePct` means no stop had a window.
 - `reoptimize-driver-route` loads the pickup window stored on `orders.scheduled_for`. A day ends with a `depot_unload` at WashHQ. Finished stops stay in completion order.
+- `route-sustainability` stores per-route miles saved and CO2 versus separate laundry and store trips. Customer miles and CO2 stay `coming_soon` while `depots.washhq.is_placeholder` is true.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -352,6 +353,26 @@ Response `200`:
   "geofence_m": 75
 }
 ```
+
+## `route-sustainability`
+
+Admin only. Plans the combined route, the laundry stops alone, and the store stops alone with the same optimizer. Miles and CO2 follow `docs/metrics.md`:
+
+- `miles = distance_m / 1609.344`
+- `saved_m = laundry_only_m + retail_only_m - combined_m` (a negative figure is kept)
+- `co2_kg = saved_miles * 400 / 1000`
+
+An empty subset is 0 meters and is not routed. A service date with no hosted stops that have coordinates returns a gap and does not store miles. Fixture numbers are labeled `fixture` and are never stored. Hosted admin measurements are stored in `route_sustainability` (migration 0075) unless `persist` is false. `customer_metrics` is `coming_soon` while `depots.washhq.is_placeholder` is true, and `customerMilesSaved` and `customerCo2Kg` stay null in that case. This function does not change app screens.
+
+Request:
+
+```json
+{ "service_date": "2026-12-28", "persist": true }
+```
+
+`{ "fixture": "oc-pilot-day" }` returns the OC fixture beside no hosted write. When `service_date` is set, the fixture report is returned beside the hosted routes.
+
+The OC fixture day on 2026-12-28 is 124.86 fixture combined miles, 96.8 fixture laundry-only miles, 41.91 fixture retail-only miles, 13.85 fixture miles saved, and 5.54 fixture kg CO2. Those figures use the fallback matrix and are fixture results, not hosted route miles.
 
 ## What v1 does not promise
 
