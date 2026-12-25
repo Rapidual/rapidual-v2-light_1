@@ -230,6 +230,10 @@ drop trigger if exists tell_shop_step on public.shop_orders;
 create trigger tell_shop_step after update of delivery on public.shop_orders for each row
   when (new.delivery is distinct from old.delivery and new.delivery in ('on_the_way', 'delivered')) execute function private.tell_shop_step();
 
+-- Someone who rated Rapidual and skipped the driver was saved as giving the driver one star.
+-- Skipping it now saves nothing about the driver.
+alter table public.ratings alter column driver drop not null;
+
 -- ── Bring a friend ──
 
 /* Money off a later pickup. The code goes on an order like a promo code, so the charge, the receipt, and

@@ -121,4 +121,6 @@ alter table public.notification_choices add constraint notification_choices_mute
   muted <@ array['laundry.picked_up', 'laundry.at_washhq', 'laundry.out_for_return', 'laundry.delivered']
   and array_position(muted, null) is null
 );
+update public.ratings set driver = quality where driver is null;
+alter table public.ratings alter column driver set not null;
 delete from public.app_settings where key in ('delight', 'referrals');
