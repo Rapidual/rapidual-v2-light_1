@@ -264,12 +264,13 @@ export async function runLifecycleFlow(ctx) {
 
   if (intentId) {
     const listed = await stripeApi(ctx, `/refunds?payment_intent=${encodeURIComponent(intentId)}&limit=10`);
-    const refunds = (listed.body?.data ?? []).filter((row) => row?.livemode === false);
+    const rows = listed.body?.data ?? [];
+    const refunds = rows.filter((row) => row?.livemode === false);
     const matching = refunds.filter((row) => row.amount === REFUND_CENTS);
     ctx.assert(
       "refund retry leaves one Stripe refund",
       listed.status === 200 && matching.length === 1 && matching[0].status !== "failed",
-      `refunds ${refunds.length} matching ${matching.length} status ${matching[0]?.status ?? "none"}`,
+      `listed ${rows.length} refunds ${refunds.length} matching ${matching.length} status ${matching[0]?.status ?? "none"} livemode ${rows[0]?.livemode ?? "none"}`,
     );
   }
 

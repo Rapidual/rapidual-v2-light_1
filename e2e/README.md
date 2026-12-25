@@ -38,7 +38,7 @@ A client PATCH of `paid`, `amount_cents`, `payment_status`, or `stripe_payment_i
 
 ## Order lifecycle
 
-The lifecycle books the next open pickup window for an Irvine pilot address (`available_pickup_days`), so closed days and route weekdays stay in force. The driver scans and completes the pickup stop. WashHQ moves bags through the plant, counts them, and the saved card is charged. Retrying the count and `stripe-retry-laundry` returns `alreadyCharged` and does not create a second PaymentIntent. After wash and return, the customer reports two bags instead of three. An admin `resolve-bag-count` refunds 500 cents. Calling it again returns the same amount and Stripe still has one refund of that amount.
+The lifecycle books the next open pickup window for an Irvine pilot address (`available_pickup_days`), so closed days and route weekdays stay in force. The driver scans and completes the pickup stop. WashHQ moves bags through the plant, counts them, and the saved card is charged. Retrying the count and `stripe-retry-laundry` returns `alreadyCharged` and does not create a second PaymentIntent. After wash and return, the customer reports two bags instead of three. An admin `resolve-bag-count` refunds 500 cents. Calling it again returns the same amount and Stripe still has one refund of that amount. Recording `charge.refunded` on the order is a separate webhook change and is not part of this check.
 
 ## Abandoned cart and canceled-order refunds
 
