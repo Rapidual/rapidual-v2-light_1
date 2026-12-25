@@ -15,8 +15,13 @@
 | `quote-pickup-eta` | signed-in customer | Before checkout: coverage for the 21 pilot ZIPs, on-demand 8 AM–8 PM, closed dates, Mon–Fri scheduled windows, and a Mapbox pickup ETA. Minutes stay null unless Mapbox returned them. Creates no offer. The quote switch stays off. |
 | `scan-ops-alerts` | admin | Detects late stops, a stuck driver, failed payments, and refund mismatches. Writes them to the admin Reports feed that `problem_reports()` returns. Automatic scanning stays off. Creates no offer. |
 | `schedule-washhq-intake` | admin | Plans WashHQ intake against the 80-bag default and next-driving-day turnaround. A Friday pickup returns Monday. Returns due-back order for a driver plan. Does not write hosted data or create offers. |
+| `simulate-capacity` | admin | Given order volume by ZIP and hour, or a hosted service date, returns drivers needed, hours needed, and the on-time rate. Fixture volume is labeled fixture. A date with no hosted orders is a gap. Writes nothing and creates no offer. |
+| `plan-coroute` | admin | Batches same-day retail store pickups with laundry pickups, returns, and WashHQ hub runs. Store hours, pack-ready lead time, and the 5 PM cutoff apply. Off until `routing_coroute.enabled` is true. The fixture benchmark still answers while the switch is off. Does not persist or create offers. |
+| `recover-route-disruptions` | admin | Re-dispatches remaining stops and refreshes ETAs after a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay. Returns disabled while `routing_recovery.enabled` is not true. Creates no offer. |
+| `score-unit-economics` | admin | Scores per-order margin, California Prop 22 engaged time and miles, and Orange County driver shift schedules from route outputs. Analytics only. `routing_unit_economics.enabled` defaults off. Creates no offer and writes nothing. |
+| `routing-preflight` | admin | Checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. Does not write hosted data. The live timeout switch `ROUTING_MAPBOX_FALLBACK` stays off. |
 
-Routing Matrix calls reuse a cached result for the same coordinates, stop after 25 calls in one request, and stop for the month at 100,000 elements. A missing `MAPBOX_SERVER_TOKEN`, a Mapbox failure, or either cap uses the fallback matrix. The token is not stored or logged.
+Routing Matrix calls reuse a cached result for the same coordinates, stop after 25 calls in one request, and stop for the month at 100,000 elements. A missing `MAPBOX_SERVER_TOKEN`, a Mapbox failure, or either cap uses the fallback matrix. The token is not stored or logged. When `ROUTING_MAPBOX_FALLBACK` is `1` or `true`, a Mapbox call slower than 2500 ms, HTTP 429, or two consecutive failures also uses the fallback matrix.
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
 | `request-pickup` | consumer Pick up now | Makes the job and a card hold for exactly the price shown. The search for a driver starts only when Stripe says the money is held. |
 | `cancel-pickup` | consumer Pick up now, and admin | Cancels before pickup. Keeps only the fee the customer agreed to. |
@@ -54,6 +59,8 @@ supabase secrets set CHECKR_API_KEY=... CHECKR_PACKAGE=...   # Checkr. Test serv
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
 # Routing Matrix/Directions. Name only; the value is never committed.
 # supabase secrets set MAPBOX_SERVER_TOKEN=...
+# Leave unset. Live Mapbox timeout and circuit stay off until this is 1 or true.
+# supabase secrets set ROUTING_MAPBOX_FALLBACK=true
 ```
 
 Schema changes are not applied by `functions deploy`. Hosted schema changes go through `scripts/apply_migs.py`, which records a sha256 for each file from 0013 on. `supabase db push`, the SQL editor, and the Management API SQL endpoint skip that record. See the hosted apply runbook in `docs/BACKEND.md`.

@@ -20,6 +20,8 @@ export interface RoutingStop {
   /** Marketplace store order (stops.shop_order_id). Same precedence as retailOrderId. */
   shopOrderId?: string;
   retailerId?: string;
+  /** Marketplace store (`stops.store_id`). Used to load store hours for co-routing. */
+  storeId?: string;
   windowStartMin?: number | null;
   windowEndMin?: number | null;
   serviceMinutes?: number;
@@ -30,6 +32,16 @@ export interface RoutingStop {
   pickupDate?: string;
   /** When the stop was completed. Null until completion records it. */
   completedAt?: string | null;
+  /** Store open, minutes from midnight Pacific. Set only when co-routing loaded hours. */
+  storeOpenMin?: number | null;
+  /** Store close, minutes from midnight Pacific. */
+  storeCloseMin?: number | null;
+  /** Earliest store pickup after pack-ready lead time. */
+  packReadyMin?: number | null;
+  /** When the store confirmed the order. Used to compute pack-ready. */
+  confirmedAt?: string | null;
+  /** True when the store is closed on the service date. */
+  storeClosed?: boolean;
 }
 
 export interface Vehicle {

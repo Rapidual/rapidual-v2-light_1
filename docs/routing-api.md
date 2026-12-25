@@ -20,12 +20,19 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `scan-ops-alerts` detects late stops, a stuck driver, failed payments, and refund mismatches, and writes them to the admin Reports feed. Automatic scanning stays off.
 - `replay-route-day` accepts fixture `newport-dec-31` for the one-time Newport Beach pickup on Thursday, December 31. Laundry from that day returns Monday, January 4. Fixture numbers are not hosted bookings.
 - `schedule-washhq-intake` plans laundry against WashHQ intake (default 80 bags) and next-driving-day turnaround. A Friday pickup returns Monday. Driver plans add `dueBackOrder`.
+- `simulate-capacity` sizes drivers and hours from order volume by ZIP and hour. Fixture volume is labeled fixture. A hosted date with no orders is a gap. The function writes nothing and creates no offer.
+- `plan-coroute` batches same-day retail store pickups with laundry pickups, returns, and WashHQ hub runs. Store open/close hours, pack-ready lead time (default 30 minutes), and the 5 PM evening cutoff are hard constraints. `app_settings.routing_coroute.enabled` defaults off. The fixture benchmark still answers while the switch is off.
+- `recover-route-disruptions` re-dispatches remaining stops and refreshes ETAs when a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay put. The recovery switch stays off. Creates no offer.
+- `score-unit-economics` scores per-order margin, California Prop 22 engaged time and miles, and Orange County driver shift schedules from route outputs. Analytics only. The switch stays off. Creates no offer.
+- `routing-preflight` checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. The live timeout and circuit stay off until `ROUTING_MAPBOX_FALLBACK` is `1` or `true`.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
 Every routing function is `POST`. Most callers send a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. `reoptimize-driver-route` and `record-stop-event` also accept a signed-in driver when `driver_id` is their own id. `quote-pickup-eta` accepts a signed-in customer for their own `address_id`. Any other method returns `405`.
 
 Secret names only: `MAPBOX_SERVER_TOKEN`. When it is unset, travel times use the fallback (haversine miles × 1.3 at 18 mph) and `plan.matrixSource` is `fallback`. The same fallback is used when Mapbox fails, a request has already made 25 Matrix calls, or the month has claimed 100,000 Matrix elements. Repeated coordinate lists reuse a cached matrix for 6 hours. The cache key is coordinates. The token is not stored or logged.
+
+The live timeout, HTTP 429 handling, and in-request circuit are behind `ROUTING_MAPBOX_FALLBACK`. The value is off unless it is `1` or `true`. While that switch is off, Matrix calls keep the previous path. While it is on, a Mapbox call slower than 2500 ms, a 429, or two consecutive failures uses the fallback matrix for the rest of that request. Customer pickup minutes stay null unless Mapbox returned them.
 
 ## Units
 
@@ -534,7 +541,243 @@ Response `200`:
 
 `held` is an order with no bag count, or an order larger than the daily intake. `waiting` is an order that did not fit before the horizon ended. Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder.
 
+## `simulate-capacity`
+
+Admin only. Given order volume by ZIP and hour, returns the drivers needed, the hours needed, and the on-time rate. App screens do not call this in v1. Claude's admin UI can read it later. This function does not write hosted data, does not rewrite stop assignments, and does not create offers.
+
+Request, one of:
+
+```json
+{ "fixture": "oc-pilot-volume" }
+```
+
+```json
+{
+  "service_date": "2026-12-28",
+  "volume": [
+    { "zip": "92612", "hour": 9, "laundry_pickups": 2, "laundry_bags": 2 }
+  ]
+}
+```
+
+```json
+{ "service_date": "2026-12-28" }
+```
+
+`volume` rows use a pilot ZIP and an hour from 0 to 23. Counts are `laundry_pickups`, `laundry_returns`, and `retail_orders`. `laundry_bags` and `retail_parcels` are optional totals for that ZIP-hour. When bags are omitted, each laundry order is 1 bag. When parcels are omitted, each retail order is 1 parcel. A bag total smaller than the laundry-order count is refused. A ZIP with no fixture point is refused.
+
+A laundry pickup takes the stored window in `app_settings.pickup_windows` that contains that hour. A return, a store stop, or an hour outside those windows stays untimed. Fixture simulation uses the windows stored by migration 0043 when the live setting is empty: 08:00–11:00, 11:00–14:00, 14:00–18:00.
+
+Volume is placed on the ZIP fixture points in `packages/routing/src/fixtures/ocPilot.ts`. Those points are fixture ZIP centroids. A retail order also uses the fixture store point from the OC pilot day. A hosted `service_date` with no `volume` loads that day's stops and uses their stored coordinates. A hosted stop with no coordinates is left out.
+
+Drivers needed is the smallest fleet of scheduled vans (40 bags, 16 parcels, 08:00–18:00 unless `vehicle` is sent) whose dispatch is feasible. Hours needed is the sum of those route durations. Scheduled hours is that fleet times the shift length. On-time percent uses the same rule as replay: on-time stops over stops that had a window. Untimed stops stay out of that percent. A null `onTimePct` means no stop had a window.
+
+WashHQ intake still caps pickup bags (`routing_dispatch.intake_bags`, default 80). A closed date or an intake overflow returns null drivers and hours. `min_on_time_pct` is optional. When it is sent, the search keeps adding drivers until that rate is met. If no fleet meets it, drivers and hours stay null.
+
+Travel times use the fallback matrix so the same volume always yields the same size. This function does not call Mapbox.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "serviceDate": "2026-12-28",
+  "source": "fixture",
+  "fixture": true,
+  "placement": "fixture_zip",
+  "driversNeeded": 1,
+  "hoursNeeded": 6.455,
+  "scheduledHours": 10,
+  "onTimePct": 100,
+  "onTimeStops": 5,
+  "lateStops": 0,
+  "untimedStops": 5,
+  "orders": 9,
+  "stops": 10,
+  "intakeBags": 80,
+  "intakeUsed": 8,
+  "held": [],
+  "feasible": true,
+  "matrixSource": "fallback",
+  "volume": [
+    { "zip": "92612", "hour": 9, "laundryPickups": 2, "laundryReturns": 0, "retailOrders": 0, "laundryBags": 2 },
+    { "zip": "92604", "hour": 12, "laundryPickups": 2, "laundryReturns": 1, "retailOrders": 0, "laundryBags": 6 },
+    { "zip": "92660", "hour": 15, "laundryPickups": 1, "laundryReturns": 0, "retailOrders": 0, "laundryBags": 2 },
+    { "zip": "92646", "hour": 10, "laundryPickups": 0, "laundryReturns": 0, "retailOrders": 1, "retailParcels": 1 },
+    { "zip": "92614", "hour": 8, "laundryPickups": 0, "laundryReturns": 2, "retailOrders": 0, "laundryBags": 4 }
+  ],
+  "gap": null,
+  "persisted": false,
+  "assignments_written": false,
+  "offers_created": false,
+  "customer_metrics": "coming_soon"
+}
+```
+
+The OC volume fixture on 2026-12-28 is 1 fixture driver, 6.455 fixture hours, 10 fixture scheduled hours, and 100% fixture on time across the 5 timed pickups. 5 fixture stops had no window. Those numbers are fixture results. A hosted date also returns `fixtureReport`, and every number in that object is a fixture result.
+
+`customer_metrics` stays `coming_soon` while WashHQ is the Irvine placeholder. This function publishes no customer miles or CO2.
+
+## `plan-coroute`
+
+Admin only. Plans one driver-day that carries laundry and same-day retail together. A store pickup may start only after the store opens and the order is pack-ready, and only before the earlier of store close and the evening cutoff (default 17:00). A store that is closed, or an order that cannot be packed before the cutoff, is held with its drop-off. Laundry on that day still routes. The plan includes WashHQ `depot_unload` hub runs when the van fills.
+
+While `routing_coroute` is missing or `enabled` is not true, live planning returns `enabled: false` and `reason: "routing_coroute is off"`. `optimize-driver-route`, `reoptimize-driver-route`, `dispatch-driver-day`, and hosted `route-sustainability` keep today's path until that switch is on. No migration is required: a missing settings row is off. This function does not persist a plan and does not create offers.
+
+`{ "fixture": "coroute-day" }` or `{ "benchmark": true }` runs the fixture benchmark even while the switch is off. Fixture numbers use the fallback matrix and are not hosted miles.
+
+Request:
+
+```json
+{ "fixture": "coroute-day" }
+```
+
+```json
+{ "service_date": "2026-12-28", "driver_id": "uuid" }
+```
+
+The fixture day on 2026-12-28 is 38.89 fixture combined miles, 34.77 fixture laundry-only miles, 19.34 fixture retail-only miles, 15.22 fixture miles saved, and 7794 fixture cents of driver cost saved versus separate trips. Driver cost uses $2.50 + $0.35/min + $0.40/mile with an $8 trip minimum. Those figures are fixture results, not hosted route miles. Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder.
+
+Local path: `pnpm --filter @rapidual/routing replay -- --fixture coroute-day`.
+
+## `recover-route-disruptions`
+
+Admin only. Recovers a live day after a disruption: re-dispatch remaining stops and refresh ETAs. The switch is `app_settings.routing_recovery.enabled`. A missing setting is off. While the switch is off, the function returns `enabled: false` and does not move stops. Turning the switch on is a separate decision. Prop 22 is unresolved, so this contract does not send offers.
+
+Disruptions:
+
+| kind | What recovery does |
+| --- | --- |
+| `driver_offline` | Remaining open stops leave that driver. Completed stops stay. |
+| `driver_late` | Starts only when the driver is more than 15 minutes behind. The current stop stays. Other open stops may move. |
+| `store_unavailable` | Cancels the open store pickup and drop. A drop stays when its pickup is already completed. |
+| `customer_reschedule` | Applies the new window the same day, or holds the stop when the customer moves to another date. |
+
+Completed stops keep their driver, status, and `completed_at`. The function does not write `stops.assigned_driver_id`. `assignments_written` is false. `offers_created` is false. `persisted` is false.
+
+Request:
+
+```json
+{
+  "service_date": "2026-12-28",
+  "now_min": 620,
+  "drivers": [{ "driverId": "drv-a", "vehicle": { "bags": 40, "parcels": 16, "shiftStartMin": 480, "shiftEndMin": 1080 }, "online": true }],
+  "stops": [],
+  "disruptions": [{ "kind": "driver_offline", "driverId": "drv-a" }]
+}
+```
+
+If `stops` is omitted, the function loads that date's stops, including completed ones. If `drivers` is omitted, it uses the assigned driver ids on those stops.
+
+Response `200` while the switch is off:
+
+```json
+{
+  "contract": "routing.v1",
+  "enabled": false,
+  "recovered": false,
+  "reason": "routing_recovery is off",
+  "offers_created": false,
+  "assignments_written": false,
+  "persisted": false
+}
+```
+
+When the switch is on, the response adds `assignments` (`driverId`, `stopIds`, `completedStopIds`, `remainingStopIds`, `plan`, `online`), `held`, `cancelledStopIds`, `rescheduledStopIds`, `movedStopIds`, `completedStopsUnchanged`, `onTimePct`, and `lateStops`.
+
+The 10x Orange County fixture `ocPilot10xDay()` is 525 fixture stops and 21 fixture drivers. Local proof: `pnpm exec vitest run packages/routing/src/recovery.stress.test.ts`. That suite requires solver time within 45 seconds and at least 95% on time. Those numbers are fixture results, not hosted stops.
+
+## `score-unit-economics`
+
+Admin only. Pure analytics over route outputs. It does not write hosted data, does not rewrite `driver_shifts`, and does not create offers. `persisted` is false. `offers_created` is false. `app_settings.routing_unit_economics.enabled` defaults false when the row is missing. The function still answers while that switch is off, so a client can integrate against the contract.
+
+Request:
+
+```json
+{
+  "fixture": "oc-pilot-day",
+  "service_date": "2026-12-28",
+  "stops": [],
+  "vehicle": { "bags": 40, "parcels": 16, "shiftStartMin": 480, "shiftEndMin": 1080 },
+  "wash_cost_per_bag_cents": null,
+  "persist": false
+}
+```
+
+`{ "fixture": "oc-pilot-day" }` returns the OC fixture. `{ "service_date" }` loads that day's hosted stops. Admin-supplied `stops` are scored as sent. `persist` is ignored. Wash cost is used only when the caller sends `wash_cost_per_bag_cents`. The engine does not invent a wash cost.
+
+Prop 22 floor for a route or order:
+
+- Engaged time is planned drive + wait + service from the route, unless every stop on that route has `accepted_at` and `completed_at`. Then engaged time is first accept to last complete.
+- Engaged miles are the planned route meters `/ 1609.344`.
+- Floor cents = ceil(1.20 × applicable minimum wage × engaged hours + mile rate × engaged miles).
+- 2026 rates: California minimum wage $16.90 (DIR MW-2026) and Prop 22 mile rate $0.37 (CA State Treasurer). 2027 rates: $17.40 and $0.38. Orange County pilot cities follow the state wage.
+- Tips are reported and left out of the floor comparison.
+- Scheduled route pay is unset. `prop22Compliant` stays null until recorded offer pay exists. The on-demand formula from migration 0055 is a scenario only: `$2.50 + $0.35/min + $0.40/mi`, `$8` minimum, applied once to the route.
+
+Per-order margin uses hosted `orders.amount_cents` when present. Fixture laundry revenue uses the bag ladder and is labeled fixture. Store merchandise is not treated as Rapidual route revenue. Shop orders use `delivery_cents`. Card fee is the published Stripe estimate 2.9% + 30¢. `marginCents` stays null while wash cost is unset. `marginBeforeWashCents` is revenue minus that card fee and the order's Prop 22 floor.
+
+The shift schedule searches fleets of 1 to 8 scheduled vans, 08:00–18:00. It keeps the feasible fleet with the best on-time percent, then the lowest Prop 22 floor, then fewer drivers. A closed date returns null hours and a gap.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "enabled": false,
+  "reason": "routing_unit_economics is off",
+  "persisted": false,
+  "offers_created": false,
+  "fixture": true,
+  "source": "fixture",
+  "rates": { "year": 2026, "minWageCents": 1690, "mileCents": 37, "wageNumerator": 120, "wageDenominator": 100, "source": "CA DIR MW-2026 $16.90; CA Treasurer Prop 22 mile rate $0.37 in 2026" },
+  "scheduledPaySet": false,
+  "washCostPerBagCents": null,
+  "routes": [],
+  "orders": [],
+  "shifts": { "drivers": 1, "feasible": true, "shifts": [], "candidates": [] },
+  "totals": { "engagedSeconds": 0, "prop22FloorCents": 0, "revenueCents": null, "marginCents": null },
+  "gap": "wash cost per bag is unset; scheduled route pay is unset"
+}
+```
+
+OC fixture day on 2026-12-28, fallback matrix, fixture bag ladder: 1 fixture route, 124.86 fixture miles, 8.895 fixture engaged hours, Prop 22 floor 22660 fixture cents, on-demand scenario pay 23925 fixture cents. Optimal fixture shift: 1 driver, recommended 08:07.6–16:53.7, same floor. Those numbers are fixture results, not hosted orders or paid shifts.
+
+## `routing-preflight`
+
+Admin only. Deploy check for TestFlight routing. Simulated probes cover a missing token, a slow Mapbox call, HTTP 429, a network failure, a 5xx, a healthy Matrix, an OC fixture plan on the fallback matrix, and the rule that fallback minutes are not customer ETAs. The function does not write hosted data and does not create offers. `persisted` is false. `offers_created` is false.
+
+The live timeout switch is `ROUTING_MAPBOX_FALLBACK`. Pre-flight reports whether that switch is on. Simulated degradation probes always run, so a deploy can verify the fallback path before the switch is turned on.
+
+Request:
+
+```json
+{ "live": false }
+```
+
+`live: true` also makes one Mapbox Matrix call when `MAPBOX_SERVER_TOKEN` is set. The token value is not returned or logged. A missing token skips the live call.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "enabled": false,
+  "switch": "ROUTING_MAPBOX_FALLBACK",
+  "ready": true,
+  "token_configured": false,
+  "token_name": "MAPBOX_SERVER_TOKEN",
+  "live": false,
+  "persisted": false,
+  "offers_created": false,
+  "probes": []
+}
+```
+
+`ready` is true only when every probe passed. Local path: `pnpm --filter @rapidual/routing preflight`. Add `--live` only when `MAPBOX_SERVER_TOKEN` is set in that shell.
+
 ## What v1 does not promise
+
 
 - No app screen reads these functions yet.
 - No driver offer is created.
@@ -542,3 +785,6 @@ Response `200`:
 - Pricing is unchanged.
 - A live pickup ETA is not shown when Mapbox did not return one.
 - `schedule-washhq-intake` computes the intake plan and does not persist it.
+- `recover-route-disruptions` stays off until `routing_recovery.enabled` is true. It does not write stop assignments.
+- `score-unit-economics` scores margin and Prop 22 floors. It does not set driver pay, turn the switch on, or send offers.
+- The live Mapbox timeout and circuit stay off until `ROUTING_MAPBOX_FALLBACK` is turned on.
