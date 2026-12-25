@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text, Card, Button, Badge, useBarEnd, EmptyState, Skeleton } from "@rapidual/ui";
+import { Text, Card, Button, Badge, useBarEnd, useLargeText, EmptyState, Skeleton } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, stopKindLabel, type BagRow } from "@rapidual/utils";
 import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
 import { labelOfPrefs } from "@/staff/lib/prefs";
@@ -57,6 +57,7 @@ export default function StopDetail() {
   const savePhoto = useOps((s) => s.savePhoto);
   const shift = useShift((s) => s.status);
   const barEnd = useBarEnd();
+  const large = useLargeText();
   const ready = useOps((s) => s.ready);
   const hydrate = useOps((s) => s.hydrate);
 
@@ -240,7 +241,7 @@ export default function StopDetail() {
             {prefs.length > 0 ? (
               <View className="flex-row flex-wrap gap-2 mt-3">
                 {prefs.map((l) => (
-                  <View key={l} className="rounded-xl bg-surface-2 border border-line px-3 py-1.5"><Text variant="subhead" className="text-ink">{l}</Text></View>
+                  <View key={l} className="rounded-xl bg-surface-2 border border-line px-3 py-1.5" style={{ maxWidth: "100%" }}><Text variant="subhead" className="text-ink">{l}</Text></View>
                 ))}
               </View>
             ) : <Text variant="body" className="mt-1">None chosen. Wash as usual.</Text>}
@@ -256,15 +257,15 @@ export default function StopDetail() {
         ) : null}
 
         {step !== "done" && step !== "start" && !arriving ? (
-          <View className="flex-row gap-2.5 mt-4">
-            <Button title="Add photo" testID="stop-photo" variant="secondary" size="md" loading={busy === "photo"} onPress={() => void onPhoto()} className="flex-1" />
+          <View className={`${large ? "" : "flex-row "}gap-2.5 mt-4`}>
+            <Button title="Add photo" testID="stop-photo" variant="secondary" size="md" loading={busy === "photo"} onPress={() => void onPhoto()} className={large ? "" : "flex-1"} />
             <Button
               title={problemOpen ? "Never mind" : "Problem?"}
               testID="stop-problem"
               variant="secondary"
               size="md"
               onPress={() => { setProblemOpen(!problemOpen); setProblem(null); }}
-              className="flex-1"
+              className={large ? "" : "flex-1"}
             />
           </View>
         ) : null}

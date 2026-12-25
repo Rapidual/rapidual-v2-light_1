@@ -41,7 +41,7 @@ function LoadMark({ letter, shape }: { letter: "L" | "S" | "D"; shape: "circle" 
     return (
       <View accessibilityElementsHidden style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
         <View style={[frame, { transform: [{ rotate: "45deg" }] }]}>
-          <Text style={{ color: colors.primary, fontWeight: "700", transform: [{ rotate: "-45deg" }] }}>{letter}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={{ color: colors.primary, fontWeight: "700", transform: [{ rotate: "-45deg" }] }}>{letter}</Text>
         </View>
       </View>
     );
@@ -49,7 +49,7 @@ function LoadMark({ letter, shape }: { letter: "L" | "S" | "D"; shape: "circle" 
   return (
     <View accessibilityElementsHidden style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
       <View style={[frame, { borderRadius: shape === "circle" ? 14 : 8 }]}>
-        <Text style={{ color: colors.primary, fontWeight: "700" }}>{letter}</Text>
+        <Text maxFontSizeMultiplier={1.2} style={{ color: colors.primary, fontWeight: "700" }}>{letter}</Text>
       </View>
     </View>
   );
@@ -304,14 +304,14 @@ export default function Manifest() {
             )}
 
             <Card elevated className="mt-4">
-              <View className="flex-row items-center justify-between">
+              <View className="flex-row flex-wrap items-center justify-between">
                 <Text variant="label">Progress</Text>
                 <Text variant="body" className="font-medium">{done} of {stops.length} stops</Text>
               </View>
               <View className="h-1.5 rounded-full bg-navy-900 mt-3 overflow-hidden">
                 <View className="h-full bg-primary rounded-full" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
               </View>
-              <View className="flex-row gap-5 mt-3">
+              <View className="flex-row flex-wrap gap-x-5 mt-3">
                 <Text variant="caption"><Text className="text-primary text-base font-medium">{laundry}</Text> laundry</Text>
                 <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
                 {day?.fill == null ? null : (
