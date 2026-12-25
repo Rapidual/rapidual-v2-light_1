@@ -30,7 +30,7 @@ const GATE = 24600, STRIPE = 24601;
 const FUNCTIONS = fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((f) => fs.existsSync(path.join(ROOT, "supabase/functions", f, "index.ts")));
 const NEEDED = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-webhook", "stripe-charge-cart", "stripe-charge-tip", "stripe-payment-methods", "stripe-charge-bag", "send-push", "delete-account"];
 // The routing engine's, when they're in this branch.
-NEEDED.push(...["reoptimize-driver-route", "record-stop-event"].filter((name) => FUNCTIONS.includes(name)));
+NEEDED.push(...["reoptimize-driver-route", "record-stop-event", "replay-route-day"].filter((name) => FUNCTIONS.includes(name)));
 for (const name of NEEDED) if (!FUNCTIONS.includes(name)) { console.error(`No function called ${name}.`); process.exit(1); }
 const ports = Object.fromEntries(NEEDED.map((name, i) => [name, 24610 + i]));
 const secret = () => crypto.randomBytes(16).toString("hex");

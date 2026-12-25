@@ -50,6 +50,9 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Words | Source |
 |---|---|
 | `8 AM to 8 PM, every day` | Setting. Support hours, Thomas, December 24, 2026. One constant, `SUPPORT_HOURS` |
+| `Done in 7 days` | Range. `admin_drivers()` counts the last 7 days, admin only |
+| `within 48 hours of delivery` | Policy. Free rewash or full refund, Thomas, December 24, 2026 |
+| `Up to $100 an order` | Policy. Damage claims, Thomas, December 24, 2026. The database enforces it |
 | `10-digit phone number` | A US phone number |
 | `Enter all 10 digits` | A US phone number |
 | `5-digit ZIP` | A US ZIP |

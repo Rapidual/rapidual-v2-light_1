@@ -461,7 +461,7 @@ begin
   get diagnostics v_freed = row_count;
   update public.profiles set is_driver = false where id = p_driver;
   perform set_config('request.jwt.claims', coalesce(v_claims, ''), true), set_config('request.jwt.claim.role', coalesce(v_role, ''), true), set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
-  perform private.tell(p_driver, 'Your driving is paused', 'Rapidual paused your account for now. Call support to talk it through.', '/drive-account', 'driver-paused-' || p_driver || '-' || extract(epoch from now())::bigint);
+  perform private.tell(p_driver, 'Your driving is paused', 'Rapidual paused your account for now. Call support to talk it through.', '/notifications', 'driver-paused-' || p_driver || '-' || extract(epoch from now())::bigint);
   return v_freed;
 end;
 $$;

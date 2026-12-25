@@ -139,6 +139,19 @@ export async function runDriveFlow(ctx) {
     const theirs = (await rest(`stops?id=in.(${more})&select=assigned_driver_id,accepted_at`)).body;
     ctx.assert("drive: accept puts both on the route", took.body?.ok === true && theirs.every((s) => s.assigned_driver_id === driver.id && s.accepted_at), describeResponse(took));
 
+    // ── What the admin sees ──
+    const board = (await rpc("admin_live_board", { p_date: day }, admin.h)).body;
+    const seen = board?.drivers?.find((d) => d.id === driver.id);
+    ctx.assert("admin: the board has this driver, four stops done and two to go", seen?.online === true && seen.done === 4 && seen.stops.length === 6 && (!engine || seen.planned_meters > 0), JSON.stringify(seen ?? board).slice(0, 300));
+    ctx.assert("admin: a driver can't open the board, the numbers, or an order", (await rpc("admin_live_board", {}, driver.h)).status === 403 && (await rpc("admin_daily", {}, driver.h)).status === 403 && (await rpc("admin_order", { p_order: orderId }, driver.h)).status === 403);
+    const todays = one(await rpc("admin_daily", { p_days: 1 }, admin.h));
+    ctx.assert("admin: today's numbers count that work", todays?.pickups >= 1 && todays.returns >= 1 && todays.store_drops >= 1, JSON.stringify(todays));
+    const found = await rpc("admin_orders", { p_search: orderId.slice(-4) }, admin.h);
+    ctx.assert("admin: the order is found by the number on its receipt", found.body?.some((o) => o.id === orderId && o.stage === "delivered"), describeResponse(found));
+    const replay = await call("replay-route-day", { service_date: day }, admin);
+    if (replay.status === 404) ctx.assert("admin: no replay without the engine", !engine);
+    else ctx.assert("admin: the day replays from its real stops", replay.status === 200 && replay.body.fixture === false && replay.body.optimized.stops >= 6 && replay.body.optimized.miles <= replay.body.naive.miles + 0.01, describeResponse(replay));
+
     // ── The end of the day ──
     const earned = await rpc("driver_earnings", { p_from: pacific(new Date()), p_to: day }, driver.h);
     ctx.assert("drive: the day's work shows in earnings", earned.status === 200 && earned.body?.days?.flatMap((d) => d.stops).filter((s) => s.stop_status === "completed").length === 4, describeResponse(earned));

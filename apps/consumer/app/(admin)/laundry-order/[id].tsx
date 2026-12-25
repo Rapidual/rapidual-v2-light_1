@@ -97,7 +97,7 @@ function Money({ order: o, pay, onChange }: { order: OrderDetail; pay: { text: s
       <Text variant="headline" accessibilityRole="header">Money</Text>
       <Text variant="body" className={`mt-1 mb-2 ${pay.bad ? "text-danger" : ""}`} testID="order-payment">{pay.text}</Text>
       {o.countedAt && o.amountCents !== null ? <PriceLine label={`${o.bags ?? "?"} ${o.bags === 1 ? "bag" : "bags"}${o.promoCode ? `, ${o.promoCode}` : ""}`} value={money(o.amountCents)} /> : null}
-      {o.tipCents > 0 ? <PriceLine label={o.tipStatus === "charged" ? "Tip, all of it the driver's" : "Tip, not charged yet"} value={money(o.tipCents)} /> : null}
+      {o.tipCents > 0 ? <PriceLine label={o.tipStatus === "charged" ? "Tip, all of it the driver's" : "Tip, still waiting"} value={money(o.tipCents)} /> : null}
       {back > 0 ? <PriceLine label="Refunded" value={`−${money(back)}`} /> : null}
       {o.refunds.map((r) => <Sent key={r.requestId ?? r.at} order={o} refund={r} onChange={onChange} />)}
       {sent !== null ? <Text variant="body" className="mt-3 text-primary" accessibilityRole="alert" testID="refund-done">{money(sent)} is going back to their card. We told them.</Text> : null}
