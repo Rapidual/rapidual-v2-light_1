@@ -1,0 +1,40 @@
+appId: com.rapidual.consumer
+name: WashHQ washes the bags and marks them clean
+# Run it after washhq-intake.yaml with COUNT=yes. ORDER_TAG is the end of the order's number, like 83A0.
+env:
+  EMAIL: ${MAESTRO_WASHHQ_EMAIL}
+  PASSWORD: ${MAESTRO_WASHHQ_PASSWORD}
+  ORDER_TAG: ${MAESTRO_ORDER_TAG}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-washhq"
+- extendedWaitUntil:
+    visible:
+      id: "tab-washhq"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*#${ORDER_TAG}"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: ".*#${ORDER_TAG}"
+- tapOn: ".*#${ORDER_TAG}"
+- extendedWaitUntil:
+    visible:
+      id: "start-wash"
+    timeout: 15000
+- tapOn:
+    id: "start-wash"
+- extendedWaitUntil:
+    visible:
+      id: "mark-ready"
+    timeout: 20000
+- tapOn:
+    id: "mark-ready"
+- extendedWaitUntil:
+    notVisible:
+      id: "mark-ready"
+    timeout: 20000

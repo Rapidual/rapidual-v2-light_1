@@ -19,6 +19,9 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `washhq-intake` | WashHQ scans the bags in, counts them, and the card is charged |
 | `customer-address` | Removes a saved address, but never one a pickup needs |
 | `customer-receipt` | The customer reads that charge and reports a problem |
+| `washhq-clean` | WashHQ washes them and marks them clean |
+| `driver-return` | A driver scans them out, brings them back, and finishes the route |
+| `customer-delivered` | The customer sees it under Done, with Rate, Receipt, and Reorder |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop` | Orders from a local store, holds the card, and cancels it |
 | `customer-gift` | Adds a gift note to a store order |

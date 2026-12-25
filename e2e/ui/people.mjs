@@ -61,6 +61,11 @@ export function giveToDriver(db, { customer, driver }) {
   return { order, tags };
 }
 
+/** The clean bags, on the driver's route for today. */
+export function returnToDriver(db, { customer, driver }) {
+  sql(db, `update stops set assigned_driver_id = '${driver.id}', service_date = ${TODAY}, seq = 2 where kind = 'laundry_return' and order_id = (select id from orders where user_id = '${customer.id}' order by created_at limit 1)`);
+}
+
 /** A shop order whose money is already held, waiting for the store to say what it has. */
 export function placedShopOrder(db, w) {
   const id = uuid();

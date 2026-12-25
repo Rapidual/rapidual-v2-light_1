@@ -27,6 +27,7 @@ Point the build at a test database. These flows sign in, book, and move real row
 | `store-stock.yaml` | Matches a new barcode to a product and counts it | `MAESTRO_PRODUCT`, and a `MAESTRO_BARCODE` nothing has |
 | `tester-feedback.yaml`, `admin-feedback.yaml` | Sends a note, then finds it in Reports | `beta_feedback` on. Run them in that order |
 | `customer-delete-account.yaml` | Deletes the account for good | The account `customer-sign-up.yaml` made |
+| `washhq-clean.yaml`, `driver-return.yaml`, `customer-delivered.yaml` | Washes the bags, brings them back, and checks the customer sees it | Run them in that order after `washhq-intake.yaml` with `COUNT=yes`. `MAESTRO_ORDER_TAG`, and the return assigned to the driver today |
 | `admin-review.yaml` | Opens Assign, Drivers, Stores, and Reports. Changes nothing | An admin account |
 
 Accounts and tags come from the environment: `MAESTRO_CUSTOMER_EMAIL`, `MAESTRO_DRIVER_EMAIL`, `MAESTRO_WASHHQ_EMAIL`, `MAESTRO_ADMIN_EMAIL`, `MAESTRO_NEW_EMAIL`, `MAESTRO_STORE_EMAIL`, the matching `_PASSWORD` for each, `MAESTRO_BAG_TAG_1`, and `MAESTRO_BAG_TAG_2`.
