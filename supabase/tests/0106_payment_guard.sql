@@ -36,6 +36,8 @@ select is(public.note_promo_attempt('DDDD') ->> 'code', 'promo_velocity', 'a sig
 reset role;
 
 -- A stale unconfirmed hold is claimed once, then finished once.
+-- The promo check above left the session signed in. Address and job writes need the server.
+select public.t_server();
 update public.app_settings set value = value || '{"enabled": true, "driver_offers": "live"}' where key = 'on_demand';
 update public.on_demand_areas set opens = '00:00', closes = '24:00' where zip = '92660';
 insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng)
