@@ -56,16 +56,17 @@ update public.stops set service_date = public.pt() where order_id = public.o(1) 
 -- The engine's plan, when its tables are here. Same names and columns as #144.
 do $$ begin
   if to_regclass('public.route_plans') is null then
-    create table public.route_plans (id uuid primary key default gen_random_uuid(), driver_id uuid, service_date date, computed_at timestamptz default now());
-    create table public.route_plan_stops (plan_id uuid, stop_id uuid, seq integer, eta_min numeric);
+    create table public.route_plans (id uuid primary key default gen_random_uuid(), driver_id uuid, service_date date, depot_lat float8, depot_lng float8, matrix_source text, distance_m int, duration_s int, drive_s int, service_s int, wait_s int, late_stops int, on_time_stops int, feasible boolean, computed_at timestamptz default now());
+    create table public.route_plan_stops (plan_id uuid, stop_id uuid, seq integer, kind text, eta_min numeric, leg_meters int, leg_seconds int, load_bags int, load_parcels int);
   end if;
 end $$;
 create function public.plan(p_eta numeric) returns void language plpgsql as $$
 declare v uuid;
 begin
   delete from public.route_plan_stops; delete from public.route_plans;
-  insert into public.route_plans (driver_id, service_date) values (public.t_user(5), public.pt()) returning id into v;
-  execute 'insert into public.route_plan_stops (plan_id, stop_id, seq, eta_min) select $1, id, 1, $2 from public.stops where order_id = $3 and kind = ''laundry_pickup''' using v, p_eta, public.o(1);
+  insert into public.route_plans (driver_id, service_date, depot_lat, depot_lng, matrix_source, distance_m, duration_s, drive_s, service_s, wait_s, late_stops, on_time_stops, feasible)
+    values (public.t_user(5), public.pt(), 33.68, -117.83, 'fallback', 1000, 600, 300, 300, 0, 0, 1, true) returning id into v;
+  execute 'insert into public.route_plan_stops (plan_id, stop_id, seq, kind, eta_min, leg_meters, leg_seconds, load_bags, load_parcels) select $1, id, 1, kind::text, $2, 1000, 300, 1, 0 from public.stops where order_id = $3 and kind = ''laundry_pickup''' using v, p_eta, public.o(1);
 end $$;
 select public.plan(1439);
 select is(private.stop_eta_words((select id from public.stops where order_id = public.o(1) and kind = 'laundry_pickup')), 'around 12:00 AM', 'rounded to five minutes');
