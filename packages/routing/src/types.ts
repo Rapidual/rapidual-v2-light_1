@@ -118,6 +118,10 @@ export interface RankedOffer {
   addedMinutes: number;
   addedMeters: number;
   onTimeRisk: number;
+  /** 1 when the insertion adds no meters. Lower means a longer detour. */
+  routeEfficiency: number;
+  /** Lower is better. Combines added minutes, on-time risk, and route efficiency. */
+  rankScore: number;
   feasible: boolean;
   reason: string;
   sequenceIds: string[];

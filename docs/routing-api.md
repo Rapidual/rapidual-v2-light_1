@@ -10,6 +10,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `learn-eta-corrections` (service time and drive factor by stop kind, ZIP, and time of day).
 - `dispatch-driver-day` (assign one service date across drivers).
 - `record-stop-event` (one write path for arrival and departure).
+- `rank-route-insertion` (on-demand offer ranking by added minutes, on-time risk, and route efficiency). The flag stays off.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -151,7 +152,7 @@ Request:
 }
 ```
 
-`candidate.kind` is `laundry_on_demand` or `store_order`. Each live route is `{ driverId, plan, stops, vehicle, depot, serviceDate }`.
+`candidate.kind` is `laundry_on_demand` or `store_order`. Each live route is `{ driverId, plan, stops, vehicle, depot, serviceDate }`. If `routes` is omitted and `service_date` is sent, the function loads that date's assigned stops. ZIP comes from `stops.zip`.
 
 Response `200`:
 
@@ -167,7 +168,13 @@ Response `200`:
 
 While `app_settings.routing_insertion.enabled` is false, `enabled` is false and `offers` is empty. `offers_created` is always false. Turning the flag on is a separate decision. Prop 22 is unresolved, so this contract does not send offers.
 
-When the flag is on, each offer has `driverId`, `addedMinutes`, `addedMeters`, `onTimeRisk` (0 to 1), `feasible`, `reason`, and `sequenceIds`. Offers are ranked with feasible routes first, then lower added minutes. Default cap: 10 added minutes (`routing_insertion.max_added_minutes`).
+When the flag is on, each offer has `driverId`, `addedMinutes`, `addedMeters`, `onTimeRisk` (0 to 1), `routeEfficiency` (0 to 1, higher is better), `rankScore` (lower is better), `feasible`, `reason`, and `sequenceIds`.
+
+`routeEfficiency` is `1 / (1 + addedMiles)`, and 1 when the insertion adds no meters. `rankScore` is `addedMinutes + onTimeRisk * 10 + (1 - routeEfficiency) * 10`. Feasible offers sort first, then lower `rankScore`. Ranking inserts the candidate into the live order and leaves the other stops where they are. A route is infeasible when the new plan breaks a hard constraint, adds more than the minute cap, or misses a promised window the current route meets. Default cap: 10 added minutes (`routing_insertion.max_added_minutes`).
+
+On the Irvine and Huntington Beach fixtures, a fixture pickup in 92612 adds 4 fixture minutes and 0 fixture meters on the Irvine route, and 21.36 fixture minutes on the Huntington Beach route. Those numbers are fixture results, not hosted offers.
+
+Travel times use Mapbox Matrix when `MAPBOX_SERVER_TOKEN` is set, otherwise the fallback. A stored ETA model is applied only when it has at least 8 samples. Completed and current stops stay locked. Ranking never calls `create_offer` and `offers_created` stays false.
 
 ## `replay-route-day`
 
