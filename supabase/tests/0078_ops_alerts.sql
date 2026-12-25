@@ -33,6 +33,9 @@ from (values
 update public.profiles set is_admin = true where id = 'a8000000-0000-4000-8000-000000000003';
 update public.profiles set is_driver = true, full_name = 'Ada Driver' where id = 'a8000000-0000-4000-8000-000000000002';
 
+-- Booking provisions a laundry_pickup for the order. This fixture inserts its
+-- own open pickup, so the order must not already have one.
+alter table public.orders disable trigger orders_provision_custody;
 insert into public.orders (id, user_id, stage, bag_count, scheduled_for)
 values (
   'b8000001-0000-4000-8000-000000000001',
@@ -41,6 +44,7 @@ values (
   2,
   '2026-12-28T16:30:00Z'
 );
+alter table public.orders enable trigger orders_provision_custody;
 
 alter table public.stops disable trigger user;
 insert into public.stops (
@@ -74,23 +78,40 @@ values ('e8000001-0000-4000-8000-000000000001', 'b8000001-0000-4000-8000-0000000
 
 select public.refresh_ops_alerts('2026-12-28T19:20:00Z');
 
-select is(
-  (select count(*)::int from public.ops_alerts where kind = 'late_stop' and status = 'open'),
-  1,
+select ok(
+  exists (
+    select 1 from public.ops_alerts
+    where kind = 'late_stop'
+      and status = 'open'
+      and stop_id = 'c8000001-0000-4000-8000-000000000001'
+  ),
   'a pickup still open after its window is a late stop'
 );
-select is(
-  (select count(*)::int from public.ops_alerts where kind = 'stuck_driver' and status = 'open'),
-  1,
+select ok(
+  exists (
+    select 1 from public.ops_alerts
+    where kind = 'stuck_driver'
+      and status = 'open'
+      and driver_id = 'a8000000-0000-4000-8000-000000000002'
+  ),
   'a driver with an open stop and no location is stuck'
 );
 select ok(
-  (select count(*) from public.ops_alerts where kind = 'failed_payment' and status = 'open') >= 2,
+  (
+    select count(*) from public.ops_alerts
+    where kind = 'failed_payment'
+      and status = 'open'
+      and order_id = 'b8000001-0000-4000-8000-000000000001'
+  ) >= 2,
   'failed laundry and tip payments are written'
 );
-select is(
-  (select count(*)::int from public.ops_alerts where kind = 'refund_mismatch' and fingerprint like 'refund_mismatch:laundry:%' and status = 'open'),
-  1,
+select ok(
+  exists (
+    select 1 from public.ops_alerts
+    where kind = 'refund_mismatch'
+      and status = 'open'
+      and fingerprint = 'refund_mismatch:laundry:e8000001-0000-4000-8000-000000000001'
+  ),
   'a failed laundry refund is a mismatch'
 );
 
