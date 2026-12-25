@@ -1,6 +1,8 @@
 import { useSegments } from "expo-router";
 import { DriverPresence } from "@/staff/components/DriverPresence";
 import { OfferHost } from "@/staff/components/OfferHost";
+import { RouteOfferHost } from "@/staff/route/RouteOffer";
+import { RoutePlanHost } from "@/staff/route/RoutePlanHost";
 // Registers the background location task when the app starts, which the phone
 // needs when it wakes the app during a shift. This asks for no permission.
 import "@/staff/lib/location";
@@ -22,6 +24,8 @@ export function DriverPresenceHost() {
     <>
       <DriverPresence />
       <OfferHost />
+      <RoutePlanHost />
+      <RouteOfferHost />
     </>
   );
 }

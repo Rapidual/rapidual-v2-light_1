@@ -15,9 +15,9 @@ insert into public.driver_shifts (driver_id) values (public.t_user(4));
 -- ── The plan ──
 select public.t_as(4);
 set local role authenticated;
-select is(public.my_route_plan(), '{"enabled": false, "plan": null}', 'off, and says so');
+select is(public.my_route_plan(), '{"enabled": false, "offers": false, "plan": null}', 'off, and says so');
 select public.sw('{"enabled": true}');
-select is(public.my_route_plan() - 'plan', '{"enabled": true}', 'on');
+select is(public.my_route_plan() - 'plan', '{"enabled": true, "offers": false}', 'on');
 reset role;
 -- Stand-ins for the routing engine's tables, when they aren't here yet.
 create table if not exists public.route_plans (id uuid primary key default gen_random_uuid(), driver_id uuid not null, service_date date not null, depot_lat double precision not null default 0, depot_lng double precision not null default 0, matrix_source text not null,

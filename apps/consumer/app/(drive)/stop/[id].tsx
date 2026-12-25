@@ -24,6 +24,9 @@ import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { ArriveButton, needsArrival, TripPanel } from "@/staff/components/TripPanel";
 import { UnverifiedLocation } from "@/staff/components/UnverifiedLocation";
 import { useGoBack } from "@/hooks/useGoBack";
+import { MapsButtons, openDirections } from "@/staff/route/maps";
+import { useArrivals } from "@/staff/store/arrivals";
+import { useRoutePlan } from "@/staff/store/routePlan";
 
 const NO_BAGS: BagRow[] = [];
 const bagWord = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
@@ -57,6 +60,8 @@ export default function StopDetail() {
 
   const trip = useOffers((s) => s.trips.find((t) => t.stopId === id));
   const refreshTrips = useOffers((s) => s.refresh);
+  const planned = useRoutePlan((s) => s.enabled);
+  const userId = useOps((s) => s.userId);
 
   const [photo, setPhoto] = useState<{ uri: string } | null>(null);
   const [problemOpen, setProblemOpen] = useState(false);
@@ -102,13 +107,19 @@ export default function StopDetail() {
     setMessage(text ? { text, bad: true } : null);
   };
 
+  /** Working at the door is being there. The phone usually notices first, and then this does nothing. */
+  const here = () => { if (planned) useArrivals.getState().arrived(userId, stop.id, "tap", null); };
+
   const onStart = async (openMaps: boolean) => {
     setBusy("start");
     const err = await startStop(stop.id);
     setBusy(null);
     say(err);
     if (!err && trip) void refreshTrips();
-    if (!err && openMaps) void Linking.openURL(navigationUrl(stop));
+    if (err) return;
+    if (!openMaps) here();
+    else if (planned) openDirections(stop);
+    else void Linking.openURL(navigationUrl(stop));
   };
 
   const onScan = async (code: string) => {
@@ -118,6 +129,7 @@ export default function StopDetail() {
       say(err);
       return;
     }
+    here();
     success();
     setMessage({ text: `${tag} scanned`, bad: false });
   };
@@ -137,6 +149,7 @@ export default function StopDetail() {
 
   const onConfirm = async () => {
     setBusy("confirm");
+    here();
     const err = problem ? await markException(stop.id, problem) : await completeStop(stop.id);
     setBusy(null);
     say(err);
@@ -288,10 +301,10 @@ export default function StopDetail() {
           ) : arriving && trip ? (
             <>
               <ArriveButton trip={trip} onError={say} />
-              <View className="mt-2"><NavigateButton stop={stop} /></View>
+              <View className="mt-2">{planned ? <MapsButtons place={stop} /> : <NavigateButton stop={stop} />}</View>
             </>
           ) : step === "scan" ? (
-            <NavigateButton stop={stop} />
+            planned ? <MapsButtons place={stop} /> : <NavigateButton stop={stop} />
           ) : (
             <SwipeToConfirm testID="stop-confirm" label={confirmLabel(stop)} busy={busy === "confirm"} onConfirm={() => void onConfirm()} />
           )}

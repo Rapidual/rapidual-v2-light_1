@@ -7,6 +7,7 @@ import { sendAction, type Sent } from "@/staff/data/stopActions";
 import { refuseScan, withPending, type StopAction } from "@/staff/lib/outbox";
 import { forgetRoute, readRoute, saveRoute } from "@/staff/lib/savedRoute";
 import { outboxReady, useOutbox } from "@/staff/store/outbox";
+import { useRoutePlan } from "@/staff/store/routePlan";
 import { ocToday } from "@/staff/lib/ocDate";
 import { toManifest } from "@/staff/lib/project";
 import { NO_ROLES, type Roles } from "@/lib/modes";
@@ -103,6 +104,7 @@ export const useOps = create<OpsState>((set, get) => ({
     if (loaded.mode === "offline") {
       set({ ...nobody, ready: true });
       void forgetRoute();
+      useRoutePlan.getState().forget();
       return;
     }
     if (loaded.mode === "error") {

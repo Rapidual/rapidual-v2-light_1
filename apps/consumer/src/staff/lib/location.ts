@@ -7,6 +7,7 @@ import { driverLocationPayload, type NextStop } from "@rapidual/utils";
 import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { heartbeat } from "@/staff/data/offers";
+import { noticeArrival } from "@/staff/store/arrivals";
 
 export const LOCATION_TASK = "rapidual-driver-location";
 
@@ -68,7 +69,11 @@ function subscribeWithTimeout(channel: ReturnType<typeof supabase.channel>): Pro
 // even when the app is backgrounded. A denied or timed-out join must not hang
 // the task. Requires a dev build (background location + task manager).
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
-  if (error || (activeRouteIds.length === 0 && !heartbeats)) return;
+  if (error) return;
+  const newest = (data as { locations?: Location.LocationObject[] })?.locations?.at(-1);
+  // Maps is usually in front on the way to a stop, so this is where most arrivals are noticed.
+  if (newest) noticeArrival({ lat: newest.coords.latitude, lng: newest.coords.longitude });
+  if (activeRouteIds.length === 0 && !heartbeats) return;
   // On screen, useDriverBroadcast owns these channels. Joining the same topic
   // here would return its channel, and removing it below would cut it off.
   if (AppState.currentState === "active") return;
@@ -143,7 +148,9 @@ export function useDriverPosition() {
       sub.current = await Location.watchPositionAsync(
         { accuracy: Location.Accuracy.Balanced, timeInterval: 5000, distanceInterval: 25 },
         (loc) => {
-          if (active) setCoords({ lat: loc.coords.latitude, lng: loc.coords.longitude });
+          const at = { lat: loc.coords.latitude, lng: loc.coords.longitude };
+          noticeArrival(at);
+          if (active) setCoords(at);
         },
       );
     };

@@ -30,7 +30,7 @@ begin
     raise exception 'Drivers only' using errcode = '42501';
   end if;
   if coalesce((private.drive_routing('enabled'))::boolean, false) is not true then
-    return jsonb_build_object('enabled', false, 'plan', null);
+    return jsonb_build_object('enabled', false, 'offers', false, 'plan', null);
   end if;
   if to_regclass('public.route_plans') is not null and to_regclass('public.route_plan_stops') is not null then
     execute $q$
@@ -42,7 +42,7 @@ begin
       from public.route_plans p where p.driver_id = $1 and p.service_date = $2 $q$
     into v_plan using auth.uid(), v_day;
   end if;
-  return jsonb_build_object('enabled', true, 'plan', v_plan);
+  return jsonb_build_object('enabled', true, 'offers', coalesce((private.drive_routing('offers'))::boolean, false), 'plan', v_plan);
 end;
 $$;
 revoke all on function public.my_route_plan(date) from public, anon;
