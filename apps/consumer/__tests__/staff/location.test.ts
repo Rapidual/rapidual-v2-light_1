@@ -19,11 +19,11 @@ describe("go online location permission", () => {
     expect(Location.startLocationUpdatesAsync).not.toHaveBeenCalled();
   });
 
-  it("starts sharing when foreground location is allowed", async () => {
+  it("starts sharing with While Using, and never asks for Always", async () => {
     (Location.requestForegroundPermissionsAsync as jest.Mock).mockResolvedValue({ granted: true, status: "granted" });
     (Location.hasStartedLocationUpdatesAsync as jest.Mock).mockResolvedValue(false);
     await expect(startBackgroundLocation(["route-1"])).resolves.toBe(true);
-    expect(Location.requestBackgroundPermissionsAsync).toHaveBeenCalled();
+    expect(Location.requestBackgroundPermissionsAsync).not.toHaveBeenCalled();
     expect(Location.startLocationUpdatesAsync).toHaveBeenCalled();
   });
 

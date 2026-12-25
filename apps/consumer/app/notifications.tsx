@@ -106,7 +106,7 @@ export default function Notifications() {
       ) : null}
       {status.kind === "unavailable" ? (
         <Text variant="caption" className="mt-3" testID="notifications-push-unavailable">
-          Push alerts are available on the installed iPhone and Android app.
+          Push notifications work in the iPhone app.
         </Text>
       ) : null}
       {denied ? (

@@ -33,11 +33,11 @@ Need a hand? Call us 8 AM to 8 PM, every day.`;
 
 const notes = `Rapidual picks up, washes, and returns laundry in Newport Beach, Costa Mesa, Irvine, and Huntington Beach, California. The customer account has an address in the service area, so you can book from anywhere.
 
-The driver account shows background location. Its sign-in is in the attachment. Open Account, switch to Drive, and tap Go online. Rapidual shares the driver's position with customers on their route while the driver is online. Tap Go offline to stop. Customers are never asked for background location.
+The driver account shows background location. Its sign-in is in the attachment. Open Account, switch to Drive, and tap Go online. Location is asked for there, "While Using" only. The driver's position is shared with customers on their route, also while the driver is in a maps app, until they tap Go offline. Customers are never asked for their location.
 
 Payments use Stripe because Rapidual sells a physical service, not digital content.
 
-To delete an account, open Account, Legal, Delete account.`;
+To delete an account, open Account and tap Delete account at the bottom.`;
 
 const env = process.env;
 /** @type {import("eas-cli/build/metadata/config/schema").ConfigSchema} */

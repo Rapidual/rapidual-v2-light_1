@@ -31,7 +31,8 @@ export function PinConfirm({
   onLabel: (label: (typeof LABELS)[number]) => void;
   onUnit: (unit: string) => void;
   onBack: () => void;
-  onSave: () => void | Promise<void>;
+  /** What went wrong, or null once it's saved. */
+  onSave: () => string | null | Promise<string | null>;
   onOutOfArea: () => void;
   check?: (zip: string, lat: number, lng: number) => Promise<ServiceAreaDecision>;
 }) {
@@ -40,6 +41,7 @@ export function PinConfirm({
   const mapHeight = Math.round(height * (PixelRatio.getFontScale() >= 1.3 ? 0.3 : 0.44));
   const [phase, setPhase] = useState<Phase>("ready");
   const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const far = pinIsFar(address, pin);
   const locked = phase === "checking";
 
@@ -186,6 +188,9 @@ export function PinConfirm({
         {phase === "error" ? (
           <FlowButton title="Try again" testID="pin-retry" colors={colors} onPress={() => void runCheck()} />
         ) : null}
+        {phase === "in_area" && problem ? (
+          <Text testID="address-save-problem" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: colors.danger, fontSize: 16, marginBottom: 12 }}>{problem}</Text>
+        ) : null}
         {phase === "in_area" ? (
           <FlowButton
             title="Save address"
@@ -194,7 +199,8 @@ export function PinConfirm({
             colors={colors}
             onPress={() => {
               setSaving(true);
-              void Promise.resolve(onSave()).finally(() => setSaving(false));
+              setProblem(null);
+              void Promise.resolve(onSave()).then(setProblem, () => setProblem("Couldn't save that address. Try again.")).finally(() => setSaving(false));
             }}
           />
         ) : null}

@@ -5,7 +5,6 @@ Every number a customer or a driver applicant can see, and what's behind it. A n
 - **Real**: read from our database or Stripe for that person, that order, or that place.
 - **Setting**: a rule the server enforces. Change it there and the app follows.
 - **Approved estimate**: worked out from published figures, and approved by Thomas.
-- **Estimate**: our own math, shown with "about". Listed under "Still an estimate" below.
 
 If a number isn't known yet, the app says so or leaves it out. It never fills in a guess or a zero.
 
@@ -15,7 +14,8 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 |---|---|---|
 | Home | Bag price, estimated cost, "Falls to" | Setting. The price ladder, `packages/utils/src/ladder.ts`. The server charges from the same file |
 | Home | "You usually send 3", "You usually book Tuesdays" | Real. The customer's own pickups. Needs 3 pickups, and a day needs half of them |
-| Home | Water, power, pounds of CO₂, minutes, Total Cost Savings, Real Order Price | Approved estimate. `packages/utils/src/sustainability.ts`, explained in `SOURCES.md` and behind each ⓘ |
+| Home | Pounds of CO₂ | Real, and only after a measured route with the real WashHQ address. **Until then: "Soon"** |
+| Home | Water, power, minutes, Total Cost Savings, Real Order Price | Approved estimate. `packages/utils/src/sustainability.ts`, explained in `SOURCES.md` and behind each ⓘ |
 | Home | Last order amount and date | Real. `orders` |
 | Home | Points | Real. The points ledger. Hidden at zero |
 | Home | Unread count | Real. `notifications` |
@@ -32,12 +32,11 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Pick up now | Trip fee, night fee, bag limits | Setting. `on_demand` |
 | Pick up now | How long we look, how long a driver waits, free cancel time | Setting. `on_demand_rules()`. **Were typed into the app** |
 | Pick up now | Cancel fee | Real. `cancel_quote` for that pickup, asked at that moment |
-| Pick up now | "2.4 mi away" | Real. The driver's GPS, in a straight line, so it says "away" and never minutes |
 | Pick up now, Home | "in about 12 min", before asking | Real. Live drive time for the soonest online driver, from `quote-pickup-eta`. Nothing shows without it |
-| Track, Pick up now, store order | "About 4:20 PM", "3 stops before yours" | Real, to the nearest five minutes. The routing engine's plan for that driver, under 45 minutes old. Without a plan, only the stops show |
+| Track, Pick up now, store order | "About 4:20 PM", "3 stops before yours" | Real, to the nearest five minutes. The routing engine's plan for that driver, under 45 minutes old, from Mapbox drive times. Its straight-line fallback never reaches a customer. Without a time, only the stops show |
+| Track, Pick up now, store order | "12 min away" | Real. The same time, counted down while the driver is on the way to that door and this phone has signal |
 | Bring a friend | What each gets, friends joined, earned | Setting and real. `referrals`, set by Thomas, and `customer_credits` |
 | Home | Bags washed, store stops, miles | The same as Impact |
-| Track | "Arriving in about 12 min" | **Estimate.** See below |
 | Track | Step times, bag tags, bag count | Real. Bag scans |
 | Receipt | Every line, card, refund | Real. `orders`, `payments`, Stripe |
 | Orders | Amounts, counts | Real. "After count" until WashHQ counts |
@@ -89,4 +88,4 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 
 ## Still an estimate
 
-**"Arriving in about 12 min."** It's the driver's real GPS and the real address, then our own math: straight-line miles × 1.3 for streets, at 18 mph. It shows only while a driver is on the way to that customer, and says "about". The routing engine's drive times replace it in the Drive mode PR when they're there.
+Nothing a customer sees about time. "Arriving in about 12 min" used to be straight-line miles at 18 mph. It's gone, in the app and in what the driver's phone sends.

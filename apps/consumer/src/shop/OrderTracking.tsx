@@ -24,7 +24,7 @@ export function OrderTracking({ orderId, moving }: { orderId: string; moving: bo
   const now = useNow(t !== null);
   const connected = useOnline((s) => s.online);
   const reachable = connected && heard !== null && now - heard.at < QUIET_MS;
-  const spot = useLiveSpot(t ? orderId : null, t?.at ?? null, reachable);
+  const spot = useLiveSpot(t ? orderId : null, t?.at ?? null, reachable, heard?.at);
   useEffect(() => {
     if (!on || !moving) { setHeard(null); return; }
     let current = true;

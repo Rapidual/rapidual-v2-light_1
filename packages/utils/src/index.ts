@@ -104,35 +104,31 @@ export function pickupQuote(bagCount: number): BagQuote {
 // SOURCES.md). Figures are per bag at the 15-lb cap.
 export const HOME_WATER_PER_LOAD_GAL = SUSTAINABILITY_INPUTS.homeWaterGalPerLoad.value;
 export const HOME_ENERGY_PER_LOAD_KWH = SUSTAINABILITY_INPUTS.homeDryerKwhPerLoad.value;
-export const GRID_LB_CO2_PER_KWH = SUSTAINABILITY_INPUTS.gridLbCo2PerKwh.value;
 export const LOADS_PER_BAG = HOME_LOADS_PER_BAG;
 export const MINUTES_PER_BAG = SAVINGS_PER_BAG_DERIVED.minutes;
 
 export const SAVINGS_PER_BAG = SAVINGS_PER_BAG_DERIVED;
-export const SAVINGS_BASE = { gallons: 0, kwh: 0, co2: 0, minutes: 0 };
+export const SAVINGS_BASE = { gallons: 0, kwh: 0, minutes: 0 };
 /** Dollar value applied to each saved unit (see ./sustainability.ts for sources). */
 export const VALUE_RATES = VALUE_RATES_DERIVED;
 
 export interface SavingsBreakdown {
   gallons: number;
   kwh: number;
-  co2: number;
   minutes: number;
-  value: { water: number; energy: number; co2: number; time: number; total: number };
+  value: { water: number; energy: number; time: number; total: number };
 }
 
 export function savingsFor(bagCount: number): SavingsBreakdown {
   const b = Math.max(0, Math.floor(bagCount));
-  if (b === 0) return { gallons: 0, kwh: 0, co2: 0, minutes: 0, value: { water: 0, energy: 0, co2: 0, time: 0, total: 0 } };
+  if (b === 0) return { gallons: 0, kwh: 0, minutes: 0, value: { water: 0, energy: 0, time: 0, total: 0 } };
   const gallons = SAVINGS_BASE.gallons + SAVINGS_PER_BAG.gallons * b;
   const kwh = round2(SAVINGS_BASE.kwh + SAVINGS_PER_BAG.kwh * b);
-  const co2 = round2(SAVINGS_BASE.co2 + SAVINGS_PER_BAG.co2 * b);
   const minutes = SAVINGS_BASE.minutes + SAVINGS_PER_BAG.minutes * b;
   const water = round2(gallons * VALUE_RATES.water);
   const energy = round2(kwh * VALUE_RATES.energy);
-  const co2v = round2(co2 * VALUE_RATES.co2);
   const time = round2(minutes * VALUE_RATES.time);
-  return { gallons, kwh, co2, minutes, value: { water, energy, co2: co2v, time, total: round2(water + energy + co2v + time) } };
+  return { gallons, kwh, minutes, value: { water, energy, time, total: round2(water + energy + time) } };
 }
 
 /** The smallest "real order price" we ever show (keeps a token amount visible). */
@@ -365,33 +361,9 @@ export function driverPayout(stops: number, tips: number, opts?: { base?: number
   return { stops, base, perStopPay, tips: round2(tips), total: round2(base + perStopPay + round2(tips)) };
 }
 
-// ── Lifetime sustainability impact ────────────────────────────
-export interface LifetimeImpact {
-  gallons: number;
-  kwh: number;
-  co2: number;
-  minutes: number;
-  value: number;
-}
-
 export { openRouteIdsForDriver, type RouteBroadcastStop } from "./routeBroadcast.ts";
 export { driverLocationPayload, headingTo, readDriverLocation, LOCATION_FRESH_MS, type NextStop } from "./liveLocation.ts";
 
-export function lifetimeSavings(bagCounts: number[]): LifetimeImpact {
-  return bagCounts.reduce<LifetimeImpact>(
-    (acc, b) => {
-      const s = savingsFor(b);
-      return {
-        gallons: acc.gallons + s.gallons,
-        kwh: acc.kwh + s.kwh,
-        co2: acc.co2 + s.co2,
-        minutes: acc.minutes + s.minutes,
-        value: round2(acc.value + s.value.total),
-      };
-    },
-    { gallons: 0, kwh: 0, co2: 0, minutes: 0, value: 0 },
-  );
-}
 export {
   initSentry,
   scrubSentryEvent,

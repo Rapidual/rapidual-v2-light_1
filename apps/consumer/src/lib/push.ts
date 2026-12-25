@@ -246,14 +246,14 @@ export function usePushRegistration(): void {
 
   useEffect(() => {
     if (!userId) return;
-    void syncPushRegistration("sign_in").catch(() => undefined);
+    // Never asks. That waits for a moment it's worth something (PushAsk), or the switch in Notifications.
+    void syncPushRegistration("refresh").catch(() => undefined);
     const stopTokens = subscribePushTokenChanges();
     const app = AppState.addEventListener("change", (next) => {
       if (next === "active") void syncPushRegistration("refresh").catch(() => undefined);
     });
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      const action = shouldRefreshPush(event);
-      if (action === "sign_in" || action === "refresh") void syncPushRegistration(action).catch(() => undefined);
+      if (shouldRefreshPush(event)) void syncPushRegistration("refresh").catch(() => undefined);
     });
     return () => {
       stopTokens();

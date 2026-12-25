@@ -96,7 +96,7 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
   const connected = useOnline((s) => s.online);
   const reachable = connected && (heardAt == null || now - heardAt < QUIET_MS);
   // The leg too: the drive back is a new trip.
-  const spot = useLiveSpot(onTheWay || tracking ? `${order.id} ${order.stage}` : null, live, reachable);
+  const spot = useLiveSpot(onTheWay || tracking ? `${order.id} ${order.stage}` : null, live, reachable, heardAt ?? live);
   const headline = tracking ? trackingHeadline(order, tracking, new Date(now), reachable) : trackHeadline(order, reachable ? live : null, new Date(now));
   const driver = trackDriver(order);
   const next = tracking ? tracking.ahead === 0 : live?.nextOrderId === order.id;

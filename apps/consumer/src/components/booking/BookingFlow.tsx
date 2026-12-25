@@ -1,3 +1,4 @@
+import { PushAsk } from "@/components/PushAsk";
 import { useEffect, useRef, useState } from "react";
 import { View, Pressable, ScrollView, AccessibilityInfo, Platform } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -492,6 +493,7 @@ export function BookingFlow({
             total={money((quoted ?? priceView(bagCount)).amountCents)}
           />
         ) : null}
+        {step === "done" ? <PushAsk title="Want to know when your driver is on the way?" style={{ marginTop: 16 }} /> : null}
 
         {step === "review" && showSkeleton ? <Skeleton /> : null}
         {step === "review" && load === "error" ? (

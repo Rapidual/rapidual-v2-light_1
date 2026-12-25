@@ -106,7 +106,8 @@ export async function startBackgroundLocation(routeIds: readonly string[]): Prom
     if (!fg.granted) return false;
     // A browser preview has no background task. The open screen still shares.
     if (Platform.OS === "web") return true;
-    await Location.requestBackgroundPermissionsAsync();
+    // "While using" is enough. The driver starts this with the app open, so iOS keeps it going behind Maps, with the
+    // blue mark on screen, until they go offline. Never ask for "Always": nobody needs to be followed off shift.
 
     const already = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK).catch(() => false);
     if (already) return true;

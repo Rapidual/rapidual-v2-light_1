@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, fireEvent } from "@testing-library/react-native";
+import { act, render, fireEvent } from "@testing-library/react-native";
 import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
 
 function Harness({ suggested, onOrder }: { suggested?: number; onOrder?: () => void }) {
@@ -70,6 +70,18 @@ describe("Sustainability card on Home (original web app)", () => {
     expect(view.getByText("Real Order Price")).toBeOnTheScreen();
   });
 
+  it("shows CO₂ only from a route that was measured from the real WashHQ", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { useImpact } = require("@/store/impact");
+    const snap = { ordersCounted: 3, bagsWashed: 7, storeStopsShared: 1, dualDays: 1, milesSaved: 4, co2Kg: 1.6, depotConfigured: false };
+    useImpact.setState({ snapshot: snap, status: "ready", fetchedAt: Date.now() });
+    const view = await render(<SavingsCard bagCount={2} orderTotal={13} />);
+    expect(view.getByLabelText("CO₂ from your routes, coming soon")).toBeOnTheScreen();
+    await act(async () => useImpact.setState({ snapshot: { ...snap, depotConfigured: true } }));
+    expect(view.getByLabelText("3.5 Pounds CO₂, your routes")).toBeOnTheScreen();
+    await act(async () => useImpact.getState().reset());
+  });
+
   it("says how far ahead they come out when the value is more than the order", async () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { orderValue, currency } = require("@rapidual/utils");
@@ -78,7 +90,7 @@ describe("Sustainability card on Home (original web app)", () => {
     const view = await render(<SavingsCard bagCount={1} orderTotal={7} />);
     expect(view.getByText("Real Order Price")).toBeOnTheScreen();
     expect(view.getByLabelText(`You come out ${currency(-realPrice)} ahead`)).toBeOnTheScreen();
-    // A bare "-$3.75" read as a bug. The ⓘ still shows the sum.
+    // A bare "-$3.55" read as a bug. The ⓘ still shows the sum.
     expect(view.queryByText(currency(realPrice))).toBeNull();
   });
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { LatLng } from "@/components/map/types";
 
 /**
@@ -26,16 +26,21 @@ export function useNow(on: boolean, every = TICK_MS): number {
   return now;
 }
 
-/** `key` is the trip. A new one starts with nothing. */
-export function useLiveSpot(key: string | null, at: LatLng | null, reachable: boolean): LiveSpot {
-  const last = useRef<{ key: string | null; spot: LatLng; seenAt: number } | null>(null);
-  if (last.current && last.current.key !== key) last.current = null;
+/**
+ * `key` is the trip. A new one starts with nothing. `beat` changes with every answer, even when the driver
+ * hasn't moved, so "this is from 4:12 PM" is when we last heard, not when they last moved.
+ */
+export function useLiveSpot(key: string | null, at: LatLng | null, reachable: boolean, beat: unknown = null): LiveSpot {
+  const [last, setLast] = useState<{ key: string; spot: LatLng; seenAt: number } | null>(null);
   const lat = at?.lat, lng = at?.lng;
-  if (key && reachable && lat !== undefined && lng !== undefined) last.current = { key, spot: { lat, lng }, seenAt: Date.now() };
-  const seen = last.current;
+  useEffect(() => {
+    if (key && reachable && lat !== undefined && lng !== undefined) setLast({ key, spot: { lat, lng }, seenAt: Date.now() });
+  }, [beat, key, lat, lng, reachable]);
+  const seen = last?.key === key ? last : null;
+  const here = key && reachable && lat !== undefined && lng !== undefined;
   return {
-    spot: seen?.spot ?? null,
+    spot: here ? { lat, lng } : seen?.spot ?? null,
     seenAt: seen?.seenAt ?? null,
-    signal: !reachable ? "phone_quiet" : lat !== undefined ? "live" : seen ? "driver_quiet" : "none",
+    signal: !reachable ? "phone_quiet" : here ? "live" : seen ? "driver_quiet" : "none",
   };
 }
