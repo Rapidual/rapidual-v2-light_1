@@ -38,7 +38,9 @@ export interface OptimizeDriverRouteResponse {
 
 export interface RankRouteInsertionRequest {
   candidate: InsertionCandidate;
-  routes: LiveRoute[];
+  routes?: LiveRoute[];
+  /** Used to load assigned stops when routes are omitted. Ranking stays off while the flag is false. */
+  service_date?: string;
 }
 
 export interface RankRouteInsertionResponse {
