@@ -4,7 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { isRoutableCoordinate } from "@rapidual/logistics-engine";
-import { EmptyState, Text, useBarEnd } from "@rapidual/ui";
+import { EmptyState, Text, useBarEnd, useLargeText } from "@rapidual/ui";
 import { useGoBack } from "@/hooks/useGoBack";
 import { hasCoords } from "@/staff/components/map/projection";
 import { loadWashHq, type WashHqPoint } from "@/staff/data/depot";
@@ -27,6 +27,7 @@ export default function RouteMapScreen() {
   const [panel, setPanel] = useState(0);
   const { height } = useWindowDimensions();
   const bottom = useBarEnd();
+  const large = useLargeText();
   const insets = useSafeAreaInsets();
   const pins = pinsOf(day.rows, washHq);
   const missing = day.rows.filter((r) => r.type === "stop" && !hasCoords(r.stop)).length;
@@ -63,11 +64,11 @@ export default function RouteMapScreen() {
                       accessibilityRole={row.type === "stop" ? "button" : undefined}
                       accessibilityLabel={[`Stop ${i + 1}`, title, who, eta ? `about ${eta}` : null].filter(Boolean).join(". ")}
                       testID={`route-map-row-${row.key}`}
-                      className="flex-row items-center active:opacity-80"
+                      className={`${large ? "" : "flex-row items-center"} active:opacity-80`}
                       style={{ minHeight: 64, paddingVertical: 8, gap: 14 }}
                     >
                       <KindMark kind={row.type === "stop" ? kindOf(row.stop.kind) : "depot_unload"} n={i + 1} size={40} />
-                      <View className="flex-1"><Text variant="headline">{title}</Text><Text variant="footnote" className="mt-0.5">{who}</Text></View>
+                      <View className={large ? "" : "flex-1"}><Text variant="headline">{title}</Text><Text variant="footnote" className="mt-0.5">{who}</Text></View>
                       {eta ? <Text variant="headline">{eta}</Text> : null}
                     </Pressable>
                   );

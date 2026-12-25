@@ -1,6 +1,7 @@
 import { cleanup } from "./cleanup.mjs";
 import { runDeletionFlow } from "./deletion-flow.mjs";
-import { createRunner, loadEnv, summarize } from "./lib.mjs";
+import { runDriveFlow } from "./drive-flow.mjs";
+import { createRunner, loadEnv, summarize, WHERE } from "./lib.mjs";
 import { runOrderFlow } from "./order-flow.mjs";
 import { runTamperFlow } from "./tamper-flow.mjs";
 
@@ -11,6 +12,8 @@ try {
   await runOrderFlow(ctx);
   await runTamperFlow(ctx);
   await runDeletionFlow(ctx);
+  // It flips switches for everyone, so never on the hosted project.
+  if (WHERE === "Local") await runDriveFlow(ctx);
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   ctx.assert("unhandled error", false, message);
