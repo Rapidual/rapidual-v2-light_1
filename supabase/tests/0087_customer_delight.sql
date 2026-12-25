@@ -179,9 +179,9 @@ update public.orders set stage = 'quality_check' where id = public.o(5);
 update public.orders set stage = 'delivered' where id = public.o(5);
 select is((select count(*)::int from public.customer_credits where user_id = public.t_user(2)), 1, 'and not for the same front door');
 update public.addresses set line1 = '70 Far St' where id = public.o(5);
-update public.orders set stage = 'quality_check' where id = public.o(5);
+update public.orders set stage = 'quality_check', payment_status = 'charged' where id = public.o(5);
 update public.orders set stage = 'delivered' where id = public.o(5);
-select is((select count(*)::int from public.customer_credits where user_id = public.t_user(2)), 2, 'a different door counts');
+select is((select count(*)::int from public.customer_credits where user_id = public.t_user(2)), 2, 'a different door counts, and so does a "Pick up now", which ends as charged');
 
 -- Rolls back clean, with choices that only the new version allows, and forward again.
 \ir 0087_rollback_body.sqlinc
