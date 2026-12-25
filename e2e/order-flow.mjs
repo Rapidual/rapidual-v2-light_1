@@ -2,14 +2,12 @@ import {
   anonHeaders,
   describeResponse,
   fnUrl,
-  openSlot,
   request,
-  saveAddress,
-  sleep,
   stripeApi,
   svcHeaders,
   userHeaders,
 } from "./lib.mjs";
+import { bookOrder, createAddress, nextPickupSlot, readOrder, waitForOrder } from "./session.mjs";
 
 /** The function says "charged" when Stripe answers. The webhook, whichever comes second, says "paid". */
 const SETTLED = new Set(["charged", "paid"]);
@@ -58,40 +56,37 @@ export async function runOrderFlow(ctx) {
     describeResponse(profile),
   );
 
-  const addressId = await saveAddress(ctx, user, userId);
+  const addressId = await createAddress(ctx, jwt, userId);
   if (!addressId) return;
-  const slot = await openSlot(ctx, user, addressId);
+  const slot = await nextPickupSlot(ctx, jwt, addressId);
   if (!slot) return;
   ctx.booking = { addressId, slot };
-  const booking = {
-    id: crypto.randomUUID(),
-    user_id: userId,
-    bag_count: BAGS,
-    per_bag_price: 6,
-    scheduled_for: slot.starts_at,
-    route_id: slot.route_id,
-    address_id: addressId,
-    preferences: {},
-    rush: false,
-    promo_code: null,
-    estimated_bag_count: BAGS,
-  };
-  const book = () => request(`${env.url}/rest/v1/orders`, { method: "POST", headers: { ...user, Prefer: "return=representation" }, body: booking });
-  const inserted = await book();
-  const order = Array.isArray(inserted.body) ? inserted.body[0] : null;
+  const bookingId = crypto.randomUUID();
+  const order = await bookOrder(ctx, jwt, userId, addressId, slot, BAGS, bookingId);
   const orderId = order?.id;
-  ctx.assert(
-    "insert order",
-    inserted.status === 201 && Boolean(orderId) && order.paid === false && order.payment_status === "unpaid",
-    describeResponse(inserted),
-  );
   if (!orderId) return;
   ctx.orderId = orderId;
 
   // The app sends the same id again when the first answer got lost.
-  const again = await book();
+  const again = await request(`${env.url}/rest/v1/orders`, {
+    method: "POST",
+    headers: { ...user, Prefer: "return=representation" },
+    body: {
+      id: bookingId,
+      user_id: userId,
+      bag_count: BAGS,
+      per_bag_price: 6,
+      scheduled_for: slot.starts_at,
+      route_id: slot.route_id ?? null,
+      address_id: addressId,
+      preferences: {},
+      rush: false,
+      promo_code: null,
+      estimated_bag_count: BAGS,
+    },
+  });
   const mine = await request(`${env.url}/rest/v1/orders?user_id=eq.${userId}&select=id`, { headers: user });
-  ctx.assert("booking twice is one pickup", orderId === booking.id && again.status === 409 && mine.body?.length === 1, `${describeResponse(again)} rows ${mine.body?.length}`);
+  ctx.assert("booking twice is one pickup", orderId === bookingId && again.status === 409 && mine.body?.length === 1, `${describeResponse(again)} rows ${mine.body?.length}`);
 
   await assertPaymentIgnored(ctx, user, orderId, {
     name: "client tamper before payment is ignored",
@@ -261,20 +256,3 @@ async function assertPaymentIgnored(ctx, user, orderId, expected) {
   ctx.assert(expected.name, patched.status === 200 && unchanged, `patch ${describeResponse(patched)} db ${JSON.stringify(stored ?? null)}`);
 }
 
-async function readOrder(ctx, orderId) {
-  const res = await request(
-    `${ctx.env.url}/rest/v1/orders?id=eq.${orderId}&select=paid,payment_status,amount_cents,stripe_payment_intent_id,stripe_payment_method_id,bag_count`,
-    { headers: svcHeaders(ctx.env) },
-  );
-  return Array.isArray(res.body) ? res.body[0] : null;
-}
-
-async function waitForOrder(ctx, orderId, ready, attempts = 12) {
-  let last = null;
-  for (let i = 0; i < attempts; i++) {
-    last = await readOrder(ctx, orderId);
-    if (ready(last)) return last;
-    await sleep(2000);
-  }
-  return ready(last) ? last : null;
-}
