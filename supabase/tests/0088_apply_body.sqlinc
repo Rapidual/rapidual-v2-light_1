@@ -48,10 +48,19 @@ alter table public.claims add column if not exists by_hand_cents integer check (
 alter table public.claims add column if not exists by_hand_how text check (length(by_hand_how) between 2 and 80);
 alter table public.claims add column if not exists answer text check (length(answer) between 2 and 300);
 create unique index if not exists claims_one_ask on public.claims (order_id, wants) where wants in ('refund', 'rewash') and status <> 'resolved';
--- The app's own insert can't set any of these. Only the functions below do.
-drop policy if exists "care goes through the server" on public.claims;
-create policy "care goes through the server" on public.claims as restrictive for insert to authenticated
-  with check (wants is null and item is null and asked_cents is null and decided_cents is null and by_hand_cents is null and by_hand_how is null and answer is null);
+/* The app's own insert can't set any of these. Only the functions below do, and they run as the server. */
+create or replace function private.care_through_server()
+returns trigger language plpgsql set search_path = public
+as $$
+begin
+  if current_user in ('authenticated', 'anon') and num_nonnulls(new.wants, new.item, new.asked_cents, new.decided_cents, new.by_hand_cents, new.by_hand_how, new.answer) > 0 then
+    raise exception 'Ask through the app' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists claims_care_through_server on public.claims;
+create trigger claims_care_through_server before insert on public.claims for each row execute function private.care_through_server();
 
 /* When it came home, from the driver's own stop. */
 create or replace function private.home_at(p_order uuid)
@@ -306,6 +315,7 @@ as $$
 declare
   c public.claims;
 begin
+  if new.request_id is null or new.status = 'new' or new.status is not distinct from old.status then return new; end if;
   select * into c from public.claims where id = new.request_id for update;
   if c.wants is null then return new; end if;
   if new.status = 'failed' then
@@ -318,7 +328,7 @@ begin
 end;
 $$;
 drop trigger if exists care_refunded on private.order_refunds;
-create trigger care_refunded after update of status on private.order_refunds for each row when (new.request_id is not null and new.status in ('pending', 'succeeded', 'failed')) execute function private.care_refunded();
+create trigger care_refunded after update on private.order_refunds for each row execute function private.care_refunded();
 
 -- ── For WashHQ ──
 
@@ -355,7 +365,7 @@ $$;
 do $$
 declare f text;
 begin
-  foreach f in array array['private.care(text)', 'private.keep_rewash_of()', 'private.home_at(uuid)', 'private.damage_paid(uuid)', 'private.care_order(uuid)', 'private.care_refunded()'] loop
+  foreach f in array array['private.care(text)', 'private.keep_rewash_of()', 'private.care_through_server()', 'private.home_at(uuid)', 'private.damage_paid(uuid)', 'private.care_order(uuid)', 'private.care_refunded()'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
   foreach f in array array['public.laundry_care()', 'public.care_options(uuid)', 'public.book_rewash(uuid, timestamptz, integer, text, text)', 'public.ask_refund(uuid, text, text)', 'public.claim_damage(uuid, text, integer, text, text)',

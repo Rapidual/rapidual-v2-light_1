@@ -12,7 +12,8 @@ $$;
 drop function if exists private.damage_paid(uuid), private.home_at(uuid);
 
 -- What people asked stays, as the ordinary report it also is.
-drop policy if exists "care goes through the server" on public.claims;
+drop trigger if exists claims_care_through_server on public.claims;
+drop function if exists private.care_through_server();
 drop index if exists public.claims_one_ask;
 alter table public.claims drop column if exists wants, drop column if exists item, drop column if exists asked_cents, drop column if exists decided_cents, drop column if exists by_hand_cents, drop column if exists by_hand_how, drop column if exists answer;
 
