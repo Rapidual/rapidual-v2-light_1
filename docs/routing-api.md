@@ -26,6 +26,8 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `score-unit-economics` scores per-order margin, California Prop 22 engaged time and miles, and Orange County driver shift schedules from route outputs. Analytics only. The switch stays off. Creates no offer.
 - `routing-preflight` checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. The live timeout and circuit stay off until `ROUTING_MAPBOX_FALLBACK` is `1` or `true`.
 - `quote-density-window` quotes Orange County ZIP supply and demand across 15–30 minute windows, recommends green windows where a real driver is already routed nearby, and may attach a discount bounded by Prop 22 contribution margin. Surge windows get no discount. `app_settings.routing_density.enabled` and `ROUTING_DENSITY` both default off. A missing settings row is off. The fixture benchmark still answers while the switch is off. Creates no offer.
+- `compare-solver-replay` plans candidate solver configs on OC demand days and diffs on-time %, miles/order, Prop 22 net margin, and CO₂ saved. Shadow mode. Writes nothing. `routing_solver_replay.enabled` defaults off. CI fails when the production optimize solver misses a recorded gate.
+- `watch-dispatch` detects stuck dispatches, silent driver GPS dropouts, and orphaned or stale payment holds. Structured alerts. Recovery stays off until `routing_dispatch_watchdog.enabled` and `auto_recover` are true. Hold recovery calls the existing `settle-job-holds` ops path. Stripe webhook handlers are not changed. Creates no offer.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -826,6 +828,47 @@ Response `200` while the switch is off:
 
 The OC density fixture on 2026-12-28, fallback matrix, 20-minute windows: baseline 91.67 fixture miles, 6.548 fixture miles/order, −351.14 fixture cents contribution margin per stop. Nudged: 62.56 fixture miles, 4.469 fixture miles/order, −106.57 fixture cents per stop. Miles/order fall by 2.079. Margin per stop improves by 244.57 fixture cents after 750 fixture cents of bounded discounts. Those numbers are fixture results, not hosted orders. Local path: `pnpm --filter @rapidual/routing density`.
 
+## `compare-solver-replay`
+
+Admin only. Shadow-mode comparison of solver configs on realistic OC demand days. Writes nothing. Creates no offer. `persisted` is false. `assignments_written` is false. `app_settings.routing_solver_replay.enabled` defaults off. Fixture comparison still answers while the switch is off.
+
+Demand-day fixtures: `oc-pilot-day`, `oc-volume-day`, `oc-coast-day`, `oc-inland-day`. ZIP centroids, not hosted bookings. Configs: `naive`, `optimize` (production baseline), `dispatch-2`, `dispatch-3`.
+
+KPI fields: `onTimePct`, `milesPerOrder`, `prop22NetMarginCents` (revenue minus card fee and Prop 22 floor; wash left out), `co2SavedKg` versus naive `seq` at 400 g per vehicle mile.
+
+CI runs `pnpm --filter @rapidual/routing replay-compare`. The production `optimize` solver must keep:
+
+| Day | on-time % | miles/order | Prop 22 net margin | CO₂ saved |
+| --- | --- | --- | --- | --- |
+| oc-pilot-day | ≥ 100 | ≤ 6.2 | ≥ 3200¢ | ≥ 30 kg |
+| oc-volume-day | ≥ 100 | ≤ 4.3 | ≥ −3800¢ | ≥ 0.2 kg |
+| oc-coast-day | ≥ 100 | ≤ 5.9 | ≥ 2700¢ | ≥ 3 kg |
+| oc-inland-day | ≥ 100 | ≤ 4.5 | ≥ −3100¢ | ≥ 14 kg |
+
+`optimize` must also not lose on-time % or miles/order versus naive `seq` on those days. Fixture numbers, not hosted orders.
+
+Request:
+
+```json
+{ "fixture": "oc-demand-days" }
+```
+
+A `service_date` loads hosted stops and compares the same configs. Hosted Prop 22 margin is null when order revenue is unknown.
+
+## `watch-dispatch`
+
+Admin only. Detects stuck on-demand dispatches, assigned stops still pending after their window, silent driver GPS dropouts (no ping for 3 minutes while stops are open), and orphaned or stale on-demand card holds. Returns structured alert payloads. `auto_scan` is false. `persisted` is false. Creates no offer. Does not write stop assignments. Does not change Stripe webhook handlers.
+
+`app_settings.routing_dispatch_watchdog.enabled` and `auto_recover` default off. Detection still answers while the switch is off. Recovery plans only when both switches are on and `recover` is true. A second call with the same `already_applied` fingerprints is a no-op.
+
+Hold recovery, when armed, calls the existing `settle-job-holds` / `claim_job_holds` ops path for jobs that ended. A completed job whose hold is still open is alert-only. Capture is never automatic. Stripe PaymentIntent ids are not returned.
+
+Request:
+
+```json
+{ "fixture": "watchdog-day", "recover": false }
+```
+
 ## What v1 does not promise
 
 
@@ -839,3 +882,5 @@ The OC density fixture on 2026-12-28, fallback matrix, 20-minute windows: baseli
 - `score-unit-economics` scores margin and Prop 22 floors. It does not set driver pay, turn the switch on, or send offers.
 - The live Mapbox timeout and circuit stay off until `ROUTING_MAPBOX_FALLBACK` is turned on.
 - `quote-density-window` stays off until `routing_density.enabled` or `ROUTING_DENSITY` is on. It does not rewrite windows, change listed prices, or send offers.
+- `compare-solver-replay` stays off until `routing_solver_replay.enabled` is true. Fixture comparison still answers. It does not write hosted routes.
+- `watch-dispatch` stays off until `routing_dispatch_watchdog.enabled` is true. Automatic recovery stays off until `auto_recover` is true. It does not mutate Stripe webhook handlers.

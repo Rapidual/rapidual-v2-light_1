@@ -115,3 +115,15 @@ export const ROUTING_DENSITY_SETTING = "routing_density";
 export const ROUTING_DENSITY_ENV = "ROUTING_DENSITY";
 /** Live density quotes and nudges stay off until the setting or env switch is on. */
 export const ROUTING_DENSITY_DEFAULT_ENABLED = false;
+/** Shadow-mode solver replay stays off until this switch is turned on. */
+export const ROUTING_SOLVER_REPLAY_DEFAULT_ENABLED = false;
+/** Dispatch watchdog stays off until this switch is turned on. */
+export const ROUTING_DISPATCH_WATCHDOG_DEFAULT_ENABLED = false;
+/** Automatic recovery stays off until this switch is turned on. */
+export const ROUTING_DISPATCH_WATCHDOG_AUTO_RECOVER_DEFAULT = false;
+/** GPS silence that counts as a dropout while a driver still has open stops. */
+export const GPS_DROPOUT_MINUTES = 3;
+/** On-demand search with no match, same quiet window as dispatch.sql search_seconds. */
+export const STUCK_DISPATCH_SEARCH_MINUTES = 5;
+/** Shop delivery fee from migration 0064. Used only as fixture analytics revenue. */
+export const SHOP_DELIVERY_CENTS = 599;

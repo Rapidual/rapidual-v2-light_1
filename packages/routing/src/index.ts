@@ -31,4 +31,7 @@ export * from "./economics.ts";
 export * from "./density.ts";
 export { OC_DENSITY_DATE, ocDensityDay, densityBaselineStops, densityIncomingStops } from "./fixtures/ocDensityDay.ts";
 export type { DensityIncoming, OcDensityDay } from "./fixtures/ocDensityDay.ts";
+export * from "./solverReplay.ts";
+export * from "./watchdog.ts";
+export * from "./fixtures/ocDemandDays.ts";
 export * from "./api.ts";

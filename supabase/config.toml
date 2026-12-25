@@ -241,3 +241,13 @@ import_map = "./functions/deno.json"
 # or ROUTING_DENSITY is on. Creates no offer and writes nothing.
 [functions.quote-density-window]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Shadow-mode solver replay and KPI comparison. Writes nothing.
+# routing_solver_replay stays off. Creates no offer.
+[functions.compare-solver-replay]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Detects stuck dispatches, GPS dropouts, and stale payment holds.
+# Recovery stays off. Hold recovery uses settle-job-holds, not the Stripe webhook.
+[functions.watch-dispatch]
+import_map = "./functions/deno.json"
