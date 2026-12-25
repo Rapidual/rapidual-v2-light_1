@@ -8,6 +8,7 @@ import { useColors } from "@/theme/tokens";
 import { LoadState } from "@/components/LoadState";
 import { success } from "@/lib/haptics";
 import { fetchAddresses, removeAddress } from "@/lib/addresses";
+import { forgetSeen, seen } from "@/lib/seen";
 import { useAddressDraft } from "@/store/addressDraft";
 import { addressInArea } from "@/components/booking/model";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -20,7 +21,7 @@ export default function Addresses() {
   const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
-  const [rows, setRows] = useState<Address[] | null>(null);
+  const [rows, setRows] = useState<Address[] | null>(() => seen<Address[]>("addresses") ?? null);
   const [failed, setFailed] = useState(false);
   const [removing, setRemoving] = useState<{ item: Address; busy: boolean; error: string | null } | null>(null);
 
@@ -39,6 +40,7 @@ export default function Addresses() {
     const error = await removeAddress(removing.item.id);
     if (error) { setRemoving({ ...removing, busy: false, error }); return; }
     success();
+    forgetSeen("addresses");
     setRows((r) => r?.filter((x) => x.id !== removing.item.id) ?? null);
     setRemoving(null);
   };

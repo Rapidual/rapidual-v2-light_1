@@ -12,12 +12,13 @@ jest.mock("@/lib/addresses", () => ({ ...jest.requireActual("@/lib/addresses"), 
 import Addresses from "../app/addresses";
 import { LocalStores } from "@/components/home/LocalStores";
 import { forgetBigStores, refreshBigStores, useBigStores } from "@/data/bigStores";
+import { forgetSeen } from "@/lib/seen";
 import { listSavedCards } from "@/lib/savedCards";
 import { BigStoreSwitches } from "@/staff/components/BigStoreSwitches";
 import { stopsDone } from "@/staff/lib/earnings";
 import { Text, usePull } from "@rapidual/ui";
 
-beforeEach(() => { jest.clearAllMocks(); forgetBigStores(); mockStores = []; mockRpc.mockResolvedValue({ data: [], error: null, status: 200 }); });
+beforeEach(() => { jest.clearAllMocks(); forgetBigStores(); forgetSeen(); mockStores = []; mockRpc.mockResolvedValue({ data: [], error: null, status: 200 }); });
 
 describe("big stores", () => {
   function Names() { return <Text testID="names">{useBigStores().map((s) => s.name).join(", ") || "none"}</Text>; }
@@ -54,6 +55,7 @@ describe("local stores on Home", () => {
     const view = await render(<LocalStores />);
     expect((await screen.findAllByTestId(/^local-/)).map((s) => s.props.testID)).toEqual(["local-b", "local-a"]);
     await view.unmount();
+    forgetSeen();
     mockStores = undefined;
     await render(<LocalStores />);
     await act(async () => undefined);

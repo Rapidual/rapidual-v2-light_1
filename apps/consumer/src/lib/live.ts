@@ -28,11 +28,8 @@ export async function ownerId(): Promise<string | null> {
   }
 }
 
-export async function currentUserId(): Promise<string | null> {
-  try {
-    const { data } = await supabase.auth.getUser();
-    return data.user?.id ?? null;
-  } catch {
-    return null;
-  }
-}
+/**
+ * The same, by its older name. It used to ask the server, which made every screen that needed it wait for one answer
+ * before asking for its own. The database checks who's asking on every read and write anyway.
+ */
+export const currentUserId = ownerId;

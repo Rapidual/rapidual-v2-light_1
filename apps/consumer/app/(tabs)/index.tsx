@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { View, Pressable, ScrollView, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -14,6 +14,8 @@ import { useNotifications } from "@/store/notifications";
 import { useActivity } from "@/store/activity";
 import { fetchPickupHistory } from "@/data/repo";
 import { fetchAddresses } from "@/lib/addresses";
+import { rememberHome, useLastHome } from "@/lib/lastHome";
+import { useBooking } from "@/store/booking";
 import { toHomeAddress, type HomeAddressView } from "@/lib/homeAddress";
 import { scheduleRouteParams } from "@/lib/scheduleParams";
 import { pickupPrice } from "@/lib/promo";
@@ -108,7 +110,11 @@ export default function Home() {
   const orderNow = () =>
     router.push({ pathname: "/schedule", params: scheduleRouteParams(bags, charge.promo?.code ?? null) });
 
-  const [homeAddress, setHomeAddress] = useState<HomeAddressView>({ status: "loading" });
+  const last = useLastHome((s) => (s.userId !== null && s.userId === user?.id ? s.home : null));
+  const [loadedAddress, setLoaded] = useState<HomeAddressView>({ status: "loading" });
+  // Last time's, until this time's is here.
+  const homeAddress: HomeAddressView = loadedAddress.status === "loading" && last ? last : loadedAddress;
+  const setHomeAddress = useCallback((view: HomeAddressView) => { setLoaded(view); rememberHome(user?.id ?? null, view); }, [user?.id]);
   const loadAddress = () => {
     setHomeAddress({ status: "loading" });
     void fetchAddresses().then((rows) => setHomeAddress(toHomeAddress(rows)));
@@ -119,7 +125,9 @@ export default function Home() {
       if (live) setHomeAddress(toHomeAddress(rows));
     });
     return () => { live = false; };
-  }, []);
+  }, [setHomeAddress]);
+  // Booking is the next thing most people open. Once Home has settled, load it.
+  useEffect(() => { const soon = setTimeout(() => useBooking.getState().warm(), 1500); return () => clearTimeout(soon); }, []);
   // A driver now is the main way to order, so it's first wherever one can really come. It shows nothing while it's off.
   const now = useHomeNow(true, homeAddress.status === "ready" ? homeAddress.id : null);
   const attention = useChargeAttention();

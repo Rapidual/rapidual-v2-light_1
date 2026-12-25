@@ -7,6 +7,9 @@ import { useFavorites } from "@/shop/plus";
 import { useShopCart } from "@/store/shopCart";
 import { useEffect } from "react";
 import { supabase } from "./supabase";
+import { ownerId } from "./live";
+import { forgetSeen } from "./seen";
+import { forgetHome } from "./lastHome";
 import { useLoyalty } from "@/store/loyalty";
 import { useActivity } from "@/store/activity";
 import { useRecurring } from "@/store/recurring";
@@ -34,6 +37,9 @@ export async function hydrateAll(): Promise<void> {
 
 /** Clears one customer's data so the next sign-in on this phone starts empty. */
 export function resetAll(): void {
+  pulled = null;
+  forgetSeen();
+  forgetHome();
   useShopCart.getState().clear();
   useFavorites.getState().forget();
   forgetDelight();
@@ -53,24 +59,37 @@ export function resetAll(): void {
   void useOps.getState().hydrate();
   void forgetEarningsCache(null);
   useBooking.setState({
-    load: "idle", addresses: [], addressId: null, dateISO: null, windowId: null, bagCount: null,
+    load: "idle", loadedAt: 0, addresses: [], addressId: null, dateISO: null, windowId: null, bagCount: null,
     bagsMatchLast: false, days: [], slots: [], card: null, cardLoad: "idle", step: "review", pendingOrderId: null,
   });
 }
 
+/** Opening the app says "signed in" two or three times. Loading everything once is enough. */
+const ONCE_MS = 10_000;
+let pulled: { who: string; at: number } | null = null;
 async function pullStores(): Promise<void> {
+  const who = await ownerId();
+  if (who && pulled?.who === who && Date.now() - pulled.at < ONCE_MS) return;
+  pulled = who ? { who, at: Date.now() } : null;
   await hydrateAll();
 }
 
 export function useLiveHydration(): void {
   useEffect(() => {
     void pullStores().catch(() => undefined);
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
         resetAll();
         return;
       }
-      if (event === "SIGNED_IN") useWallet.getState().reset();
+      // Opening the app says "signed in" for the person who was here already. Only someone new clears the cards.
+      const who = session?.user?.id;
+      if (event === "SIGNED_IN" && (!who || pulled?.who !== who)) {
+        useWallet.getState().reset();
+        pulled = who ? { who, at: Date.now() } : null;
+        void hydrateAll().catch(() => undefined);
+        return;
+      }
       if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") void pullStores().catch(() => undefined);
     });
     return () => sub.subscription.unsubscribe();

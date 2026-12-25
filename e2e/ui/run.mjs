@@ -21,6 +21,7 @@ import { PASSWORD, giveToDriver, makeWorld, placedShopOrder, sql } from "./peopl
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = path.resolve("ui-results");
+const LAUNCH_MOST = 40;
 const flag = (name) => process.argv.includes(name);
 const option = (name) => (flag(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
 const IOS = flag("--ios");
@@ -125,12 +126,32 @@ try {
     console.log(`${screens.failures.length ? "FAIL" : "PASS"}  ${screens.count} looks at every screen (${((Date.now() - started) / 1000).toFixed(1)} s)`);
     for (const f of screens.failures) console.log(`      ${f.screen}${f.look ? ` (${f.look})` : ""} ${f.said}`);
   }
+  // Every question at launch is time someone waits. This stops them creeping back. docs/speed.md has the story.
+  let launch = null;
+  if (browser && !option("--only")) {
+    const context = await browser.newContext({ viewport: { width: 393, height: 852 }, timezoneId: "America/Los_Angeles" });
+    const page = await context.newPage();
+    await page.goto(stack.url);
+    await page.getByTestId("welcome-login").click();
+    await page.getByTestId("login-email").fill(world.customer.email); await page.getByTestId("login-password").fill(PASSWORD); await page.getByTestId("login-submit").click();
+    await page.getByTestId("tab-account").waitFor({ timeout: 30000 });
+    await page.waitForTimeout(4000);
+    const from = stack.asked.length;
+    await page.goto(stack.url);
+    await page.getByTestId("tab-account").waitFor({ timeout: 30000 });
+    await page.waitForTimeout(5000);
+    launch = stack.asked.length - from;
+    if (launch > LAUNCH_MOST) { failed.add("launch"); console.log(`FAIL  Opening the app asks the server ${launch} questions. The most is ${LAUNCH_MOST}`); for (const q of stack.asked.slice(from)) console.log(`      ${q}`); }
+    else console.log(`PASS  Opening the app asks the server ${launch} questions, booking included`);
+    await context.close();
+  }
   if (!IOS && stack.stripe.unknown.length) { failed.add("stripe"); console.error(`The fake Stripe was asked for something it doesn't know: ${stack.stripe.unknown.join(", ")}`); }
   const seconds = results.reduce((n, r) => n + r.ms, 0) / 1000;
   fs.writeFileSync(path.join(OUT, "summary.md"), [
     `### ${IOS ? "iPhone simulator" : "Web build"}: ${results.filter((r) => !r.error).length} of ${results.length} flows passed in ${seconds.toFixed(0)} seconds`, "",
     "| Flow | Result | Seconds |", "|---|---|---|",
     ...results.map((r) => `| ${r.says} | ${r.error ? `**Failed.** ${r.error.replaceAll("|", "\\|")}` : "Passed"} | ${(r.ms / 1000).toFixed(1)} |`), "",
+    ...(launch === null ? [] : [`Opening the app asks the server ${launch} questions. The most allowed is ${LAUNCH_MOST}.`, ""]),
     ...(screens ? [`Every screen was opened in light, and again in dark at the largest text: ${screens.count} looks, ${screens.failures.length === 0 ? "nothing wrong" : `${screens.failures.length} problems`}.`, "", ...screens.failures.map((f) => `- \`${f.screen}\`${f.look ? ` (${f.look})` : ""}: ${f.said}`), ""] : []),
   ].join("\n"));
   code = failed.size ? 1 : 0;
