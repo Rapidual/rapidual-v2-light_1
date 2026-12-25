@@ -290,6 +290,8 @@ export {
   type PushCopy,
   isMuted,
   MUTABLE_EVENTS,
+  PUSH_BUTTONS,
+  pushExtras,
   type MutableEvent,
 } from "./pushCopy.ts";
 

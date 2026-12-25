@@ -152,11 +152,20 @@ export function expoPushMessages(
   url: string | null,
   /** Set for a driver offer. The phone drops the push after this many seconds instead of showing it late. */
   urgentSeconds: number | null = null,
+  extras: { category: string | null; actions: Record<string, string>; urgent: boolean; ttl: number | null } | null = null,
 ): Record<string, unknown>[] {
-  const data = url ? { url } : null;
+  const actions = extras && Object.keys(extras.actions).length > 0 ? { actions: extras.actions } : null;
+  const data = url ? { url, ...actions } : null;
   return tokens.map((to) => {
     const message: Record<string, unknown> = { to, title, body, sound: "default" };
     if (data) message.data = data;
+    if (extras?.category) message.categoryId = extras.category;
+    // "Your driver is here" an hour later is worse than nothing.
+    if (extras?.ttl) message.ttl = extras.ttl;
+    if (extras?.urgent) {
+      message.priority = "high";
+      message.interruptionLevel = "time-sensitive";
+    }
     if (urgentSeconds !== null) {
       message.priority = "high";
       message.ttl = urgentSeconds;

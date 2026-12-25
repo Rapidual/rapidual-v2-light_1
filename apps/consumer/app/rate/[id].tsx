@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { View, Pressable, TextInput, AccessibilityInfo } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, Text, Card, Button } from "@rapidual/ui";
-import { tipFailureCopy, type TipClientCode } from "@rapidual/utils";
+import { Screen, Text, Card, Button, Input } from "@rapidual/ui";
+import { TIP_MAX_CENTS, tipFailureCopy, type TipClientCode } from "@rapidual/utils";
 import { useLocalSearchParams } from "expo-router";
 import { Stars } from "@/components/Stars";
 import { useColors } from "@/theme/tokens";
@@ -11,15 +11,20 @@ import { submitRating } from "@/data/repo";
 import { presentTipPayment } from "@/lib/payments";
 import { useGoBack } from "@/hooks/useGoBack";
 
+/** The server's limit, in dollars. */
+const TIP_MOST = TIP_MAX_CENTS / 100;
+
 export default function RateOrder() {
   const colors = useColors();
   const goBack = useGoBack("/(tabs)/activity");
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, stars } = useLocalSearchParams<{ id: string; stars?: string }>();
   const markRated = useActivity((s) => s.markRated);
   const [driver, setDriver] = useState(0);
-  const [experience, setExperience] = useState(0);
+  // Tapped on the order. It opens here with those stars filled in.
+  const [experience, setExperience] = useState(/^[1-5]$/.test(stars ?? "") ? Number(stars) : 0);
   const [comments, setComments] = useState("");
   const [tip, setTip] = useState(0);
+  const [other, setOther] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -109,14 +114,26 @@ export default function RateOrder() {
         <Text variant="caption" className="mt-1">100% goes to your driver. Charged to your saved card.</Text>
         <View className="flex-row gap-2 mt-3">
           {[3, 5, 8].map((t) => (
-            <Pressable key={t} onPress={() => setTip(t)} accessibilityRole="button" accessibilityLabel={`Tip ${t} dollars`} accessibilityState={{ selected: tip === t }} testID={`tip-option-${t}`} className={`flex-1 rounded-xl items-center justify-center ${tip === t ? "bg-primary" : "bg-surface-2 border border-line"}`} style={{ minHeight: 44, minWidth: 44 }}>
-              <Text className={tip === t ? "text-on-primary font-bold" : "text-ink font-semibold"}>${t}</Text>
+            <Pressable key={t} onPress={() => { setTip(t); setOther(null); }} accessibilityRole="button" accessibilityLabel={`Tip ${t} dollars`} accessibilityState={{ selected: tip === t && other === null }} testID={`tip-option-${t}`} className={`flex-1 rounded-xl items-center justify-center ${tip === t && other === null ? "bg-primary" : "bg-surface-2 border border-line"}`} style={{ minHeight: 44, minWidth: 44 }}>
+              <Text className={tip === t && other === null ? "text-on-primary font-bold" : "text-ink font-semibold"}>${t}</Text>
             </Pressable>
           ))}
-          <Pressable onPress={() => setTip(0)} accessibilityRole="button" accessibilityLabel="No tip" accessibilityState={{ selected: tip === 0 }} testID="tip-option-none" className={`flex-1 rounded-xl items-center justify-center ${tip === 0 ? "bg-primary-soft border border-primary" : "bg-surface-2 border border-line"}`} style={{ minHeight: 44, minWidth: 44 }}>
+          <Pressable onPress={() => { setTip(0); setOther(""); }} accessibilityRole="button" accessibilityLabel="Another amount" accessibilityState={{ selected: other !== null }} testID="tip-option-other" className={`flex-1 rounded-xl items-center justify-center ${other !== null ? "bg-primary" : "bg-surface-2 border border-line"}`} style={{ minHeight: 44, minWidth: 44 }}>
+            <Text className={other !== null ? "text-on-primary font-bold" : "text-ink font-semibold"}>Other</Text>
+          </Pressable>
+          <Pressable onPress={() => { setTip(0); setOther(null); }} accessibilityRole="button" accessibilityLabel="No tip" accessibilityState={{ selected: tip === 0 && other === null }} testID="tip-option-none" className={`flex-1 rounded-xl items-center justify-center ${tip === 0 && other === null ? "bg-primary-soft border border-primary" : "bg-surface-2 border border-line"}`} style={{ minHeight: 44, minWidth: 44 }}>
             <Text className="text-ink font-semibold">No tip</Text>
           </Pressable>
         </View>
+        {other !== null ? (
+          <View className="mt-3">
+            <Input
+              label={`Whole dollars, up to $${TIP_MOST}`} value={other} keyboardType="number-pad" maxLength={3} placeholder="0" testID="tip-other"
+              onChangeText={(v) => { const digits = v.replace(/\D/g, ""); const dollars = Number(digits); setOther(digits); setTip(dollars >= 1 && dollars <= TIP_MOST ? dollars : 0); }}
+            />
+            {Number(other) > TIP_MOST ? <Text variant="footnote" className="mt-2 text-danger" accessibilityRole="alert">{`The most you can tip is $${TIP_MOST}.`}</Text> : null}
+          </View>
+        ) : null}
       </Card>
 
       <Card className="mt-3">
@@ -147,7 +164,7 @@ export default function RateOrder() {
         title={busy ? "Processing…" : tip > 0 ? `Pay · Tip $${tip}` : "Submit rating"}
         className="mt-6"
         accessibilityLabel={tip > 0 ? `Pay, tip ${tip} dollars` : "Submit rating"}
-        disabled={busy || (driver === 0 && experience === 0)}
+        disabled={busy || (driver === 0 && experience === 0) || (other !== null && other !== "" && tip === 0)}
         loading={busy}
         onPress={submit}
       />

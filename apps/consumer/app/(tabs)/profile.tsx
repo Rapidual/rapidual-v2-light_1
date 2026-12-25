@@ -7,6 +7,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { AccountScreen, type AccountRow } from "@/components/account/AccountScreen";
 import { useAddressDraft } from "@/store/addressDraft";
 import { useDriverApplication } from "@/hooks/useDriverApplication";
+import { useDelight } from "@/lib/delight";
 import { useImpact } from "@/store/impact";
 import { useLoyalty } from "@/store/loyalty";
 import { fetchApplyOpen } from "@/partner/data";
@@ -22,9 +23,13 @@ const ROWS: readonly AccountRow[] = [
   { icon: "location", label: "Addresses", href: "/address/search", before: () => useAddressDraft.getState().begin("home") },
 ];
 
+const REFER: AccountRow = { icon: "gift", label: "Bring a friend", href: "/refer", testID: "account-refer" };
+
 export default function Profile() {
   const colors = useColors();
   const router = useRouter();
+  // Shows once friend codes are open, with both amounts set.
+  const friends = useDelight("referrals");
   const drives = useRoles((s) => s.roles.driver);
   const { application: mine, open } = useDriverApplication();
   // Nothing shows until the server says applications are open, or this person already has one.
@@ -47,7 +52,7 @@ export default function Profile() {
   return (
     <AccountScreen
       mode="customer"
-      rows={points ? ROWS : ROWS.filter((row) => row.label !== "Rapid Points")}
+      rows={[...(friends ? [REFER] : []), ...ROWS.filter((row) => points || row.label !== "Rapid Points")]}
       footer={`${currency(bagTierCents(1) / 100).replace(".00", "")} a bag, down to ${currency(bagTierCents(5) / 100).replace(".00", "")} with more bags`}
       badge={!points ? null : (
         <View className="items-end">

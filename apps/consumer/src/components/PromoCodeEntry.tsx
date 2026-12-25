@@ -44,7 +44,7 @@ export function PromoCodeEntry({
       <View className="flex-row items-center justify-center mt-3">
         <Ionicons name="pricetag" size={14} color={colors.success} />
         <Text className="text-success font-semibold text-sm ml-1.5">
-          {applied.code} applied: {applied.label} (−{currency(discountCents / 100)})
+          {/^CR\d/.test(applied.code) ? `Your credit: −${currency(discountCents / 100)}` : `${applied.code} applied: ${applied.label} (−${currency(discountCents / 100)})`}
         </Text>
         <Pressable onPress={onClear} hitSlop={12} accessibilityRole="button" className="ml-2">
           <Text className="text-ink-muted text-sm underline">Remove</Text>

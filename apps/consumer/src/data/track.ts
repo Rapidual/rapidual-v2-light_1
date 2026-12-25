@@ -2,6 +2,8 @@ import type { BagCustody, CustodyPhoto, DriverLocationPayload, OrderStage } from
 import { clockLabel, dayLabel, ORDER_STAGE_ORDER, pacificDate, pickupWindowAt, relativeDayLabel } from "@rapidual/shared";
 import { etaText, stageLabel } from "@rapidual/utils";
 import { PICKUP_WINDOWS } from "@/components/booking/model";
+import { etaLabel } from "@/staff/route/plan";
+import type { LaundryTracking } from "@/data/laundryTracking";
 import { ownerId } from "@/lib/live";
 import { stepTimesFromBags } from "@/lib/liveOrder";
 import { supabase } from "@/lib/supabase";
@@ -138,6 +140,22 @@ export interface TrackHeadline { label: string; value: string; detail: string | 
 
 const AT_WASHHQ: readonly OrderStage[] = ["picked_up", "at_washhq", "washing", "folding", "quality_check"];
 export const isEnRoute = (stage: OrderStage) => stage === "driver_enroute_pickup" || stage === "driver_enroute_delivery";
+
+/** The day this order's driver comes: for pickup, or to bring it back. */
+export function legDate(order: TrackedOrder): string | null {
+  if (order.stage === "delivered") return null;
+  return order.stage === "scheduled" || order.stage === "driver_enroute_pickup" ? order.pickup?.serviceDate ?? null : order.back?.serviceDate ?? null;
+}
+
+/** From the driver's real route. A time only when the routing engine gave one. */
+export function trackingHeadline(order: TrackedOrder, t: LaundryTracking): TrackHeadline {
+  const moving = isEnRoute(order.stage);
+  const detail = t.ahead > 0
+    ? `${t.driver} has ${t.ahead} ${t.ahead === 1 ? "stop" : "stops"} before yours.`
+    : moving ? `${t.driver} is on the way to you.` : `You're ${t.driver}'s next stop.`;
+  const value = t.etaMin !== null ? `About ${etaLabel(t.etaMin)}` : t.ahead === 0 ? "You're next" : "Today";
+  return { label: t.leg === "pickup" ? "Your driver arrives" : "Your laundry arrives", value, detail, live: t.at !== null };
+}
 
 /**
  * The one big line on Track. A minute count shows only when this order is the

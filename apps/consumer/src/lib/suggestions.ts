@@ -107,8 +107,8 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
       id: `offer-${offer.code}`,
       icon: "pricetag",
       title: offer.title,
-      reason: `${offer.reason} with ${offer.code}`,
-      cta: `Apply ${offer.code}`,
+      reason: offer.code.startsWith("CR") ? offer.reason : `${offer.reason} with ${offer.code}`,
+      cta: offer.code.startsWith("CR") ? "Use it" : `Apply ${offer.code}`,
       action: { kind: "promo", code: offer.code },
     });
   }

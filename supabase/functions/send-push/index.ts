@@ -1,6 +1,6 @@
 import { adminClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
-import { isMuted, renderPush } from "../../../packages/shared/src/pushCopy.ts";
+import { isMuted, pushExtras, renderPush } from "../../../packages/shared/src/pushCopy.ts";
 import {
   countDeliveredTickets,
   credentialsMissing,
@@ -100,6 +100,7 @@ function copyFacts(facts: Record<string, unknown>) {
     serviceDate: stringOrNull(facts.serviceDate),
     payCents: numberOrNull(facts.payCents),
     tripMinutes: numberOrNull(facts.tripMinutes),
+    vehicle: stringOrNull(facts.vehicle),
   };
 }
 
@@ -246,7 +247,7 @@ async function sendAndPrune(
     res = await fetch(EXPO_PUSH_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(expoPushMessages(tokens, req.title ?? "Rapidual", req.body ?? "", req.url, urgentSeconds)),
+      body: JSON.stringify(expoPushMessages(tokens, req.title ?? "Rapidual", req.body ?? "", req.url, urgentSeconds, pushExtras(req.event ?? "", req.url))),
     });
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Expo push failed" };
@@ -294,6 +295,8 @@ Deno.serve(async (req) => {
     }
 
     const event = parsed.event ?? dispatch?.event ?? "";
+    // A retry comes from the outbox with only the key. The words and the buttons still go by the event.
+    parsed.event = event || null;
     const facts = Object.keys(parsed.facts).length > 0 ? parsed.facts : (dispatch?.facts ?? {});
     const rendered = event ? renderPush(event, copyFacts(facts)) : null;
     const title = rendered?.title ?? parsed.title ?? dispatch?.title ?? null;

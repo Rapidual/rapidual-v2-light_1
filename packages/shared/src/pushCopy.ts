@@ -26,6 +26,14 @@ export type PushEvent =
   | "laundry.at_washhq"
   | "laundry.out_for_return"
   | "laundry.delivered"
+  | "laundry.driver_on_way"
+  | "job.accepted"
+  | "job.on_way"
+  | "job.arrived"
+  | "job.no_driver"
+  | "job.expired"
+  | "shop.on_way"
+  | "shop.delivered"
   | "retail.out_for_delivery"
   | "retail.delivered"
   | "driver.stop_assigned"
@@ -36,6 +44,15 @@ export const PUSH_EVENTS: Record<PushEvent, { title: string; icon: string; quiet
   "laundry.at_washhq": { title: "Your bags are at WashHQ", icon: "business", quietHours: "defer" },
   "laundry.out_for_return": { title: "Out for return", icon: "car", quietHours: "defer" },
   "laundry.delivered": { title: "Delivered", icon: "home", quietHours: "defer" },
+  // These say what's happening this minute, so none of them waits for morning.
+  "laundry.driver_on_way": { title: "Your driver is on the way", icon: "car", quietHours: "allow" },
+  "job.accepted": { title: "You have a driver", icon: "car", quietHours: "allow" },
+  "job.on_way": { title: "Your driver is on the way", icon: "car", quietHours: "allow" },
+  "job.arrived": { title: "Your driver is here", icon: "car", quietHours: "allow" },
+  "job.no_driver": { title: "No drivers nearby yet", icon: "time", quietHours: "allow" },
+  "job.expired": { title: "We couldn't find a driver", icon: "time", quietHours: "allow" },
+  "shop.on_way": { title: "Your order is on the way", icon: "car", quietHours: "allow" },
+  "shop.delivered": { title: "Delivered", icon: "home", quietHours: "allow" },
   "retail.out_for_delivery": { title: "Out for delivery", icon: "car", quietHours: "defer" },
   "retail.delivered": { title: "Delivered", icon: "home", quietHours: "defer" },
   "driver.stop_assigned": { title: "New stop assigned", icon: "map", quietHours: "defer" },
@@ -43,8 +60,8 @@ export const PUSH_EVENTS: Record<PushEvent, { title: string; icon: string; quiet
   "driver.offer": { title: "New trip", icon: "flash", quietHours: "allow" },
 };
 
-/** The only updates a person can turn off. 0061 keeps the same list. Each still goes in the in-app list. */
-export const MUTABLE_EVENTS = ["laundry.picked_up", "laundry.at_washhq", "laundry.out_for_return", "laundry.delivered"] as const satisfies readonly PushEvent[];
+/** The only updates a person can turn off. 0087 keeps the same list. Each still goes in the in-app list. */
+export const MUTABLE_EVENTS = ["laundry.picked_up", "laundry.at_washhq", "laundry.out_for_return", "laundry.delivered", "laundry.driver_on_way", "job.accepted", "job.on_way", "shop.on_way", "shop.delivered"] as const satisfies readonly PushEvent[];
 export type MutableEvent = (typeof MUTABLE_EVENTS)[number];
 
 /** Whether this person turned this update off. Anything not on the list above is never muted, whatever is saved. */
@@ -65,6 +82,23 @@ export interface PushFacts {
   /** What the trip pays, before tips. */
   payCents?: number | null;
   tripMinutes?: number | null;
+  /** "Blue Honda Fit", so they know which car. */
+  vehicle?: string | null;
+}
+
+/** Buttons under a notification, and where each goes. The app registers the same names. */
+export const PUSH_BUTTONS = {
+  order_done: [{ id: "rate", title: "Rate and tip" }, { id: "report", title: "Report a problem" }],
+} as const;
+export type PushCategory = keyof typeof PUSH_BUTTONS;
+
+export interface PushExtras { category: PushCategory | null; actions: Record<string, string>; urgent: boolean; /** Seconds before it's too late to be worth showing. */ ttl: number | null }
+
+/** What goes with the words. Someone waiting outside gets through a Focus. Nothing else does. */
+export function pushExtras(event: string, url: string | null): PushExtras {
+  const order = /^\/orders\/([0-9a-f-]{36})$/i.exec(url ?? "")?.[1];
+  const done = event === "laundry.delivered" && order;
+  return { category: done ? "order_done" : null, actions: done ? { rate: `/rate/${order}`, report: `/report/${order}` } : {}, urgent: event === "job.arrived", ttl: /^job\.|\.driver_on_way$|^shop\.on_way$/.test(event) ? 900 : null };
 }
 
 export interface PushMessage {
@@ -176,6 +210,13 @@ function outForReturnBody(facts: PushFacts): string {
   return fallback;
 }
 
+/** The first name, or the plain sentence. */
+function named(facts: PushFacts, withName: (name: string) => string, without: string): string {
+  const name = firstNameOf(facts.driverName);
+  const text = name ? withName(name) : without;
+  return pushTextLength(text) <= PUSH_BODY_MAX ? text : without;
+}
+
 /** No name and no place. This shows on a lock screen. */
 function offerBody(facts: PushFacts): string {
   const minutes = facts.tripMinutes;
@@ -207,6 +248,34 @@ export function renderPush(event: string, facts: PushFacts = {}): PushMessage | 
       break;
     case "retail.delivered":
       body = "Your order was dropped off.";
+      break;
+    case "laundry.driver_on_way": {
+      const window = cleanClause(facts.arrivalWindow);
+      body = window ? named(facts, (n) => `${n} arrives ${window}. Have your bags ready.`, `They arrive ${window}. Have your bags ready.`) : "Have your bags ready.";
+      break;
+    }
+    case "job.accepted": {
+      const car = cleanClause(facts.vehicle);
+      body = named(facts, (n) => (car ? `${n} is coming in a ${car}.` : `${n} is getting ready to leave.`), "We'll tell you when they leave.");
+      break;
+    }
+    case "job.on_way":
+      body = named(facts, (n) => `${n} is coming for your bags. Have them ready.`, "Have your bags ready.");
+      break;
+    case "job.arrived":
+      body = named(facts, (n) => `${n} is outside for your bags.`, "They're outside for your bags.");
+      break;
+    case "job.no_driver":
+      body = "Keep looking, or schedule a pickup instead. You haven't been charged.";
+      break;
+    case "job.expired":
+      body = "You weren't charged. You can schedule a pickup instead.";
+      break;
+    case "shop.on_way":
+      body = named(facts, (n) => `${n} is bringing it to you.`, "Open to follow it.");
+      break;
+    case "shop.delivered":
+      body = "It's at your door.";
       break;
     case "driver.stop_assigned":
       body = assignmentBody(facts);

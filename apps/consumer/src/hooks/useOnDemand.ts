@@ -55,7 +55,7 @@ export function useActiveJob(poll = true) {
   const forget = useCallback(() => { turn.current += 1; following.current = null; setJob(null); setDriver(null); }, []);
 
   const over = job === null || (job !== undefined && !WAITING.includes(job.state));
-  useEffect(() => { void refresh(); return () => { turn.current += 1; }; }, [refresh]);
+  useEffect(() => { if (poll) void refresh(); return () => { turn.current += 1; }; }, [poll, refresh]);
   useEffect(() => {
     const app = AppState.addEventListener("change", (s) => { if (s === "active") void refresh(); });
     const timer = poll && !over ? setInterval(() => { if (AppState.currentState === "active") void refresh(); }, JOB_POLL_MS) : null;

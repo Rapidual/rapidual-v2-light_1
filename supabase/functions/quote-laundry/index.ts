@@ -1,4 +1,5 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { creditCents } from "../../../packages/utils/src/billing.ts";
 import { PROMO_USED, answerPromo, laundryOffers } from "../../../packages/utils/src/edge/laundryQuote.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
@@ -6,6 +7,17 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 // the same function stripe-record-bag-count and stripe-retry-laundry charge
 // with. This function reads counts under the caller's own RLS and writes nothing.
 // It does not import _shared/clients.ts, which needs a Stripe key to load.
+/** Credits no order is holding. None on any failure, or before the table exists: an offer that might not work isn't shown. */
+async function unusedCredits(db: SupabaseClient, userId: string): Promise<string[]> {
+  const { data, error } = await db.from("customer_credits").select("code").eq("user_id", userId).order("created_at");
+  const codes = (data ?? []).map((r: { code: string }) => r.code);
+  if (error || codes.length === 0) return [];
+  const used = await db.from("orders").select("promo_code").eq("user_id", userId).in("promo_code", codes);
+  if (used.error) return [];
+  const taken = new Set((used.data ?? []).map((r: { promo_code: string | null }) => r.promo_code));
+  return codes.filter((c: string) => !taken.has(c));
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
@@ -22,6 +34,12 @@ Deno.serve(async (req) => {
     if (body?.action === "promo") {
       const answer = answerPromo(body.promoCode);
       if (!answer.ok) return json(answer);
+      // A credit has to be theirs. Their own rows are all they can read, so not found means no.
+      if (creditCents(answer.code) !== null) {
+        const mine = await db.from("customer_credits").select("code").eq("code", answer.code).maybeSingle();
+        if (mine.error) return json({ ok: false, code: "unavailable", message: "Could not check that right now" }, 500);
+        if (!mine.data) return json({ ok: false, code: "promo_invalid", message: "That code isn't valid." });
+      }
       // answer.code is one of ours, letters and digits only, so it is safe in ilike.
       const { count, error } = await db.from("orders").select("id", { count: "exact", head: true })
         .eq("user_id", user.id).ilike("promo_code", answer.code);
@@ -31,7 +49,7 @@ Deno.serve(async (req) => {
     if (body?.action === "offers") {
       const { count, error } = await db.from("orders").select("id", { count: "exact", head: true }).eq("user_id", user.id);
       if (error || count === null) return json({ ok: false, code: "unavailable", message: "Could not load offers" }, 500);
-      return json({ ok: true, offers: laundryOffers(count) });
+      return json({ ok: true, offers: laundryOffers(count, await unusedCredits(db, user.id)) });
     }
     return json({ ok: false, code: "bad_request", message: "action must be promo or offers" }, 400);
   } catch (e) {

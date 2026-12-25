@@ -1,4 +1,5 @@
 import { usePartner } from "@/partner/store";
+import { forgetDelight } from "@/lib/delight";
 import { useFavorites } from "@/shop/plus";
 import { useShopCart } from "@/store/shopCart";
 import { useEffect } from "react";
@@ -32,6 +33,7 @@ export async function hydrateAll(): Promise<void> {
 export function resetAll(): void {
   useShopCart.getState().clear();
   useFavorites.getState().forget();
+  forgetDelight();
   usePartner.getState().reset();
   useLoyalty.getState().reset();
   useActivity.getState().reset();

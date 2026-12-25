@@ -177,10 +177,11 @@ export async function createLaundryOrder(input: {
 // ── Ratings + claims ────────────────────────────────────────
 export async function submitRating(orderId: string, r: { driver: number; timeliness: number; quality: number; tipCents: number; comments: string }): Promise<boolean> {
   const uid = await currentUserId();
-  if (!uid || !(await isLive())) return true;
+  // Not signed in means not saved. Saying thanks would be a lie.
+  if (!uid || !(await isLive())) return false;
   const c = (n: number) => Math.max(1, Math.min(5, Math.round(n)));
   const { error } = await supabase.from("ratings").upsert({
-    order_id: orderId, user_id: uid, driver: c(r.driver), timeliness: c(r.timeliness),
+    order_id: orderId, user_id: uid, /* Skipped isn't one star. */ driver: r.driver > 0 ? c(r.driver) : null, timeliness: c(r.timeliness),
     quality: c(r.quality), tip_cents: r.tipCents, comments: r.comments || null,
   }, { onConflict: "order_id" });
   return !error;

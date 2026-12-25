@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { driverChannel, DRIVER_LOCATION_EVENT, type DriverLocationPayload } from "@rapidual/shared";
+import { driverChannel, DRIVER_LOCATION_EVENT, pacificDate, type DriverLocationPayload } from "@rapidual/shared";
 import { LOCATION_FRESH_MS, readDriverLocation } from "@rapidual/utils";
 import { fetchJobDriver, fetchOrderFees } from "@/data/onDemand";
 import { JOB_POLL_MS } from "@/hooks/useOnDemand";
-import { fetchTrack, isEnRoute, type TrackedOrder } from "@/data/track";
+import { useLaundryTracking } from "@/data/laundryTracking";
+import { fetchTrack, isEnRoute, legDate, type TrackedOrder } from "@/data/track";
 import { watchOrder } from "@/lib/orderChannel";
 import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
@@ -43,8 +44,12 @@ export function useTrackedOrder(id: string) {
     };
   }, [id, refresh]);
 
+  // Once it's on, the server answers this for one customer at a time, so the shared channel isn't joined at all.
+  const today = state.order !== null && legDate(state.order) === pacificDate(new Date());
+  const { on: asked, tracking } = useLaundryTracking(today ? id : null);
+
   const routeId = state.order?.routeId ?? "";
-  const follow = Boolean(routeId) && state.order !== null && isEnRoute(state.order.stage);
+  const follow = !asked && Boolean(routeId) && state.order !== null && isEnRoute(state.order.stage);
 
   // A driver on an on-demand trip isn't on the route's shared channel. This order's
   // own customer asks for their position, and the server checks it's theirs to see.
@@ -105,5 +110,6 @@ export function useTrackedOrder(id: string) {
     };
   }, [follow, ownTrip, routeId]);
 
-  return { ...state, live: follow ? live : null, refresh };
+  const near: DriverLocationPayload | null = tracking?.at ? { ...tracking.at, gps: true, nextOrderId: id, etaMinutes: null } : null;
+  return { ...state, live: asked ? near : follow ? live : null, tracking, refresh };
 }

@@ -33,6 +33,10 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Pick up now | How long we look, how long a driver waits, free cancel time | Setting. `on_demand_rules()`. **Were typed into the app** |
 | Pick up now | Cancel fee | Real. `cancel_quote` for that pickup, asked at that moment |
 | Pick up now | "2.4 mi away" | Real. The driver's GPS, in a straight line, so it says "away" and never minutes |
+| Pick up now, Home | "in about 12 min", before asking | Real. Live drive time for the soonest online driver, from `quote-pickup-eta`. Nothing shows without it |
+| Track, Pick up now, store order | "About 4:20 PM", "3 stops before yours" | Real. The routing engine's plan for that driver, under 45 minutes old. Without a plan, only the stops show |
+| Bring a friend | What each gets, friends joined, earned | Setting and real. `referrals`, set by Thomas, and `customer_credits` |
+| Home | Bags washed, store stops, miles | The same as Impact |
 | Track | "Arriving in about 12 min" | **Estimate.** See below |
 | Track | Step times, bag tags, bag count | Real. Bag scans |
 | Receipt | Every line, card, refund | Real. `orders`, `payments`, Stripe |
@@ -40,7 +44,7 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Shop | Miles to a store | Real. `live_stores`, in a straight line from the saved address |
 | Shop | Price, stock, hours | Real. The store's own catalog |
 | Store checkout | Items, tax, delivery, total | Setting and real. `quote_shop_order`, checked again before the card |
-| Rate | Tip buttons | Choices, not claims |
+| Rate | Tip buttons, and the most you can tip | Choices, and a setting. `TIP_MAX_CENTS`, the server's own limit |
 | Pay (drivers) | Every amount | Real. The earnings ledger and Stripe |
 
 ## Numbers written into the words
@@ -63,7 +67,6 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | `1 bag` | Setting. The first step of the price ladder |
 | `Order minimum is $0.50` | Setting. Stripe's smallest charge |
 | `price from $0.01 to $10,000` | Setting. What a store may upload |
-| `Give $7, get $7` | Hidden until referrals open. Thomas sets the amount |
 | `You usually book` | Real. See Home above |
 | `Usually {}` | Real. See Home above |
 | `You usually send` | Real. See Home above |

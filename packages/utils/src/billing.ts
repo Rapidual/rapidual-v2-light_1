@@ -22,6 +22,18 @@ export const LAUNDRY_PROMOS: Record<
   FREEDEL: { kind: "credit", cents: 500 },
 };
 
+/**
+ * Credit from bringing a friend. The amount is in the code, so everything that prices an
+ * order by its code already gets it right: the charge, the receipt, and each refund. The
+ * database is what makes it safe. It refuses one of these on an order unless it gave that
+ * exact code to that customer (0087).
+ */
+const CREDIT = /^CR(\d{3,4})-[A-Z0-9]{6}$/;
+export function creditCents(code: string): number | null {
+  const cents = Number(CREDIT.exec(code)?.[1] ?? 0);
+  return cents >= 100 && cents <= 2500 ? cents : null;
+}
+
 export interface LaundryQuote {
   bags: number;
   tierCents: number;
@@ -45,6 +57,12 @@ export function quoteLaundryCharge(bags: number, promoCode?: string | null): Lau
   const subtotalCents = n * tierCents;
   const code = (promoCode ?? "").trim().toUpperCase();
   const promo = code ? LAUNDRY_PROMOS[code] : undefined;
+  const credit = creditCents(code);
+  if (credit !== null) {
+    // Never under the smallest charge a card can take. Fewer bags than booked must not leave an order nobody can pay for.
+    const off = Math.min(credit, Math.max(0, subtotalCents - MIN_CHARGE_CENTS));
+    return { bags: n, tierCents, subtotalCents, discountCents: off, amountCents: subtotalCents - off, promoCode: code };
+  }
   const discountCents = !promo
     ? 0
     : promo.kind === "percent"

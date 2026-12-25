@@ -7,7 +7,8 @@ import { EtaText, Text, Card, Badge, useScrollEnd, Button, EmptyState, useLargeT
 import type { DriverLocationPayload } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, stageLabel } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
-import { trackDriver, trackHeadline, type TrackedOrder } from "@/data/track";
+import type { LaundryTracking } from "@/data/laundryTracking";
+import { trackDriver, trackHeadline, trackingHeadline, type TrackedOrder } from "@/data/track";
 import { useTrackedOrder } from "@/hooks/useTrackedOrder";
 import { LoadState } from "@/components/LoadState";
 import { TrackMap } from "@/components/map/TrackMap";
@@ -20,6 +21,7 @@ import { useChargeAttention } from "@/hooks/useChargeAttention";
 import { useCountedCharge } from "@/hooks/useCountedCharge";
 import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useBagTags } from "@/hooks/useBagTags";
+import { RatePrompt } from "@/components/track/RatePrompt";
 
 function Header({ title, caption, bags }: { title: string; caption?: string; bags?: number }) {
   const colors = useColors();
@@ -53,8 +55,8 @@ export default function Track() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === "string" ? params.id : "";
-  const { status, order, live, refresh } = useTrackedOrder(id);
-  if (order) return <TrackBody key={order.id} order={order} live={live} refresh={refresh} />;
+  const { status, order, live, tracking, refresh } = useTrackedOrder(id);
+  if (order) return <TrackBody key={order.id} order={order} live={live} tracking={tracking} refresh={refresh} />;
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
       <View className="flex-1 px-5">
@@ -76,7 +78,7 @@ export default function Track() {
   );
 }
 
-function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: DriverLocationPayload | null; refresh: () => Promise<void> }) {
+function TrackBody({ order, live, tracking, refresh }: { order: TrackedOrder; live: DriverLocationPayload | null; tracking: LaundryTracking | null; refresh: () => Promise<void> }) {
   const colors = useColors();
   const scrollEnd = useScrollEnd();
   const router = useRouter();
@@ -84,7 +86,7 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
   const [photo, setPhoto] = useState<"idle" | "saving" | "failed">("idle");
   const attention = useChargeAttention(order.id);
   const counted = useCountedCharge(order.id);
-  const headline = trackHeadline(order, live);
+  const headline = tracking ? trackingHeadline(order, tracking) : trackHeadline(order, live);
   const driver = trackDriver(order);
 
   const onCapture = async () => {
@@ -160,9 +162,12 @@ function TrackBody({ order, live, refresh }: { order: TrackedOrder; live: Driver
             <View className="flex-1 ml-4">
               <Text variant="heading">{driver.title}</Text>
               <Text variant="caption" className="mt-0.5">{driver.detail}</Text>
+              {tracking && (tracking.vehicle || tracking.plate) ? <Text variant="footnote" className="mt-0.5" testID="track-car">{[tracking.vehicle, tracking.plate].filter(Boolean).join(" · ")}</Text> : null}
             </View>
           </Card>
         ) : null}
+
+        {order.stage === "delivered" ? <RatePrompt orderId={order.id} /> : null}
 
         <View className="flex-row gap-3 mt-4">
           <Pressable
