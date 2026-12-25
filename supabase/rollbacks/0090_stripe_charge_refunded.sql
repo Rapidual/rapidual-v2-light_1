@@ -1,4 +1,4 @@
--- Rolls back 0084. Refund totals already written are dropped with the columns.
+-- Rolls back 0090. Refund totals already written are dropped with the columns.
 
 drop function if exists public.record_order_refund(text, integer, integer);
 drop trigger if exists retail_orders_paid_payment_status on public.retail_orders;

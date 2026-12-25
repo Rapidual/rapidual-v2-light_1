@@ -80,6 +80,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0087 | Arrival times on laundry orders, a message at each step, and credit for bringing a friend. `delight` and `referrals`, off. |
 | 0088 | When laundry isn't right: a free rewash, a full refund, or up to $100 for damage, plus what WashHQ needs for them. `laundry_care`, off. |
 | 0089 | Status pushes skip an order whose customer deleted their account, instead of recording an error in Ops. |
+| 0090 | Stripe refunds on laundry, cart, and store orders. Cumulative cents and refund status come from the charge. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 

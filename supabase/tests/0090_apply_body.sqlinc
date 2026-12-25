@@ -1,10 +1,8 @@
 -- Record Stripe refunds on laundry, cart, and store orders.
 --
--- Main ends at 0070. Open PRs hold 0071-0083. This file is 0084 for now.
--- The CTO is folding the routing stack into a single Routing 1.0 PR starting
--- at 0071 that merges first, then #158. This migration will be renumbered to
--- come right after them at merge time. 0071-0083 are reserved so this
--- checkout can apply while those files are still only on the other open PRs.
+-- Main ends at 0089. This file is 0090, the next number after that.
+-- 0077, 0078, 0079, 0084, and 0085 are reserved holes on main and are not
+-- reused here.
 --
 -- A dashboard refund never reached the app: stripe-webhook did not subscribe
 -- to charge.refunded, and a refunded laundry or cart order stayed paid.
@@ -13,7 +11,7 @@
 -- are: stage, retail status, and shop state are not rolled back.
 --
 -- Safe to run twice.
--- Rollback: supabase/rollbacks/0084_stripe_charge_refunded.sql
+-- Rollback: supabase/rollbacks/0090_stripe_charge_refunded.sql
 
 alter table public.orders
   add column if not exists amount_refunded integer not null default 0,

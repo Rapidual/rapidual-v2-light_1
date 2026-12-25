@@ -1,4 +1,4 @@
--- pgTAP for migration 0084. Local database only.
+-- pgTAP for migration 0090. Local database only.
 -- Refund totals, money invariants, and RLS: a customer reads their own
 -- refund state, and nobody writes it from the client.
 
@@ -250,5 +250,36 @@ select is(
   '1800:full',
   'anon cannot write laundry refund state'
 );
+
+-- Main already stores admin refunds in private.order_refunds, including
+-- reason, note, and request_id from 0083. This migration does not recreate
+-- that table or write it. Stripe's cumulative total stays on the order.
+select has_column('private', 'order_refunds', 'reason', 'admin refunds keep the reason column');
+select has_column('private', 'order_refunds', 'note', 'admin refunds keep the note column');
+select has_column('private', 'order_refunds', 'request_id', 'admin refunds keep the request id');
+create temp table refund_ledger_before as
+  select count(*)::int as n from private.order_refunds;
+select set_config('request.jwt.claim.role', 'service_role', true);
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select public.record_order_refund('pi_refund_laundry', 1800, 1800);
+select is(
+  (select count(*)::int from private.order_refunds),
+  (select n from refund_ledger_before),
+  'recording a Stripe refund does not write private.order_refunds'
+);
+
+-- Main never added partially_refunded or refunded. 0087 only compares
+-- payment_status to refunded. Reapplying keeps those values legal.
+\ir 0090_apply_body.sqlinc
+select ok(
+  (select pg_get_constraintdef(oid) from pg_constraint where conname = 'orders_payment_status_check') like '%partially_refunded%'
+    and (select pg_get_constraintdef(oid) from pg_constraint where conname = 'orders_payment_status_check') like '%refunded%',
+  'laundry payment_status still allows partially_refunded and refunded after a second apply'
+);
+select lives_ok(
+  $$ update public.orders set payment_status = 'refunded' where id = 'b8400000-0000-4000-8000-000000000001' $$,
+  'refunded stays a legal laundry payment status'
+);
+select has_column('private', 'order_refunds', 'reason', 'a second apply leaves the admin refund columns');
 select * from finish();
 rollback;
