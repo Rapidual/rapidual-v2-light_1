@@ -1,0 +1,126 @@
+export type RoutingStopKind =
+  | "laundry_pickup"
+  | "laundry_return"
+  | "retail_store_pickup"
+  | "retail_dropoff";
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+export interface RoutingStop {
+  id: string;
+  kind: RoutingStopKind;
+  lat: number;
+  lng: number;
+  units: number;
+  orderId?: string;
+  retailOrderId?: string;
+  /** Marketplace store order (stops.shop_order_id). Same precedence as retailOrderId. */
+  shopOrderId?: string;
+  retailerId?: string;
+  windowStartMin?: number | null;
+  windowEndMin?: number | null;
+  serviceMinutes?: number;
+  status?: string | null;
+  seq?: number;
+  zip?: string;
+}
+
+export interface Vehicle {
+  bags: number;
+  parcels: number;
+  shiftStartMin: number;
+  shiftEndMin: number;
+}
+
+export interface OptimizeInput {
+  depot: LatLng;
+  stops: RoutingStop[];
+  vehicle: Vehicle;
+  origin?: LatLng | null;
+  serviceDate: string;
+  mode?: "scheduled" | "on_demand";
+  matrix?: TravelMatrix;
+}
+
+export interface TravelMatrix {
+  ids: string[];
+  durationSec: number[][];
+  distanceM: number[][];
+  source: "mapbox" | "fallback";
+}
+
+export interface PlannedStop {
+  id: string;
+  kind: RoutingStopKind | "depot_unload";
+  seq: number;
+  lat: number;
+  lng: number;
+  etaMin: number;
+  waitMin: number;
+  lateMin: number;
+  legMeters: number;
+  legSeconds: number;
+  loadBags: number;
+  loadParcels: number;
+}
+
+export interface RoutePlan {
+  serviceDate: string;
+  sequence: PlannedStop[];
+  distanceMeters: number;
+  durationSeconds: number;
+  driveSeconds: number;
+  serviceSeconds: number;
+  waitSeconds: number;
+  lateStops: number;
+  onTimeStops: number;
+  feasible: boolean;
+  violations: string[];
+  matrixSource: "mapbox" | "fallback";
+  peakBags: number;
+  peakParcels: number;
+}
+
+export interface LiveRoute {
+  driverId: string;
+  plan: RoutePlan;
+  stops: RoutingStop[];
+  vehicle: Vehicle;
+  origin?: LatLng | null;
+  depot: LatLng;
+  serviceDate: string;
+}
+
+export interface InsertionCandidate {
+  kind: "laundry_on_demand" | "store_order";
+  stops: RoutingStop[];
+}
+
+export interface RankedOffer {
+  driverId: string;
+  addedMinutes: number;
+  addedMeters: number;
+  onTimeRisk: number;
+  feasible: boolean;
+  reason: string;
+  sequenceIds: string[];
+}
+
+export interface ReplayReport {
+  serviceDate: string;
+  optimized: DayScore;
+  naive: DayScore;
+}
+
+export interface DayScore {
+  distanceMeters: number;
+  miles: number;
+  stops: number;
+  hours: number;
+  stopsPerHour: number;
+  onTimePct: number;
+  lateStops: number;
+}

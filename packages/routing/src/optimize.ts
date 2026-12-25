@@ -1,0 +1,327 @@
+import {
+  DEFAULT_SERVICE_MINUTES,
+} from "./constants.ts";
+import { dropWaiting, isLocked, precedenceOk, storeCounts, storeOrderKey } from "./constraints.ts";
+import { fallbackMatrix, leg } from "./geo.ts";
+import { applyCustomerStop, remainingReturnBags, startLoad, unloadAtDepot } from "./load.ts";
+import type {
+  OptimizeInput,
+  PlannedStop,
+  RoutePlan,
+  RoutingStop,
+  TravelMatrix,
+  Vehicle,
+} from "./types.ts";
+
+const DEPOT_ID = "__depot__";
+
+function byId(a: RoutingStop, b: RoutingStop): number {
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+function serviceMin(stop: RoutingStop): number {
+  return stop.serviceMinutes ?? DEFAULT_SERVICE_MINUTES;
+}
+
+function tightness(stop: RoutingStop): number {
+  return stop.windowEndMin ?? 24 * 60;
+}
+
+function matrixFor(input: OptimizeInput): TravelMatrix {
+  if (input.matrix) return input.matrix;
+  return fallbackMatrix([
+    { id: DEPOT_ID, ...input.depot },
+    ...input.stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng })),
+  ]);
+}
+
+interface Walk {
+  stops: PlannedStop[];
+  meters: number;
+  driveSec: number;
+  serviceSec: number;
+  waitSec: number;
+  lateStops: number;
+  onTimeStops: number;
+  peakBags: number;
+  peakParcels: number;
+  finishMin: number;
+  violations: string[];
+}
+
+function walk(
+  order: RoutingStop[],
+  all: RoutingStop[],
+  matrix: TravelMatrix,
+  vehicle: Vehicle,
+  startMin: number,
+): Walk {
+  const planned: PlannedStop[] = [];
+  const violations: string[] = [];
+  let load = startLoad(all);
+  let peakBags = load.bags;
+  let peakParcels = load.parcels;
+  if (load.bags > vehicle.bags) violations.push("returns exceed bag capacity at the depot");
+  const visited = new Set<string>();
+  let prev = DEPOT_ID;
+  let timeMin = startMin;
+  let meters = 0;
+  let driveSec = 0;
+  let serviceSec = 0;
+  let waitSec = 0;
+  let lateStops = 0;
+  let onTimeStops = 0;
+  let seq = 1;
+
+  const visitDepotIfNeeded = (next: RoutingStop | null) => {
+    const nextPickup = next?.kind === "laundry_pickup" ? next.units : 0;
+    if (load.bags + nextPickup <= vehicle.bags) return;
+    const travel = leg(matrix, prev, DEPOT_ID);
+    meters += travel.meters;
+    driveSec += travel.seconds;
+    timeMin += travel.seconds / 60;
+    load = unloadAtDepot(load, remainingReturnBags(all, visited));
+    planned.push({
+      id: `depot-unload-${seq}`,
+      kind: "depot_unload",
+      seq: seq++,
+      lat: matrix.ids.includes(DEPOT_ID) ? 0 : 0,
+      lng: 0,
+      etaMin: timeMin,
+      waitMin: 0,
+      lateMin: 0,
+      legMeters: travel.meters,
+      legSeconds: travel.seconds,
+      loadBags: load.bags,
+      loadParcels: load.parcels,
+    });
+    prev = DEPOT_ID;
+  };
+
+  for (const stop of order) {
+    visitDepotIfNeeded(stop);
+    const travel = leg(matrix, prev, stop.id);
+    meters += travel.meters;
+    driveSec += travel.seconds;
+    const arrival = timeMin + travel.seconds / 60;
+    const open = stop.windowStartMin ?? null;
+    const close = stop.windowEndMin ?? null;
+    const wait = open != null && arrival < open ? open - arrival : 0;
+    const serviceStart = arrival + wait;
+    const late = close != null && serviceStart > close ? serviceStart - close : 0;
+    if (late > 0) lateStops += 1;
+    else onTimeStops += 1;
+    waitSec += wait * 60;
+    const svc = serviceMin(stop);
+    serviceSec += svc * 60;
+    load = applyCustomerStop(load, stop);
+    if (load.bags < -1e-9) violations.push(`negative bags after ${stop.id}`);
+    if (load.parcels < -1e-9) violations.push(`negative parcels after ${stop.id}`);
+    if (load.bags > vehicle.bags) violations.push(`bag capacity after ${stop.id}`);
+    if (load.parcels > vehicle.parcels) violations.push(`parcel capacity after ${stop.id}`);
+    peakBags = Math.max(peakBags, load.bags);
+    peakParcels = Math.max(peakParcels, load.parcels);
+    timeMin = serviceStart + svc;
+    visited.add(stop.id);
+    planned.push({
+      id: stop.id,
+      kind: stop.kind,
+      seq: seq++,
+      lat: stop.lat,
+      lng: stop.lng,
+      etaMin: arrival,
+      waitMin: wait,
+      lateMin: late,
+      legMeters: travel.meters,
+      legSeconds: travel.seconds,
+      loadBags: load.bags,
+      loadParcels: load.parcels,
+    });
+    prev = stop.id;
+  }
+
+  const home = leg(matrix, prev, DEPOT_ID);
+  meters += home.meters;
+  driveSec += home.seconds;
+  timeMin += home.seconds / 60;
+  load = unloadAtDepot(load, remainingReturnBags(all, visited));
+  if (timeMin > vehicle.shiftEndMin + 1e-6) violations.push("shift end");
+  if (!precedenceOk(order)) violations.push("precedence");
+
+  return {
+    stops: planned,
+    meters,
+    driveSec,
+    serviceSec,
+    waitSec,
+    lateStops,
+    onTimeStops,
+    peakBags,
+    peakParcels,
+    finishMin: timeMin,
+    violations,
+  };
+}
+
+function score(walked: Walk): number {
+  return walked.violations.length * 1e9 + walked.lateStops * 1e6 + walked.meters + walked.driveSec;
+}
+
+function cheapestInsertion(
+  locked: RoutingStop[],
+  free: RoutingStop[],
+  all: RoutingStop[],
+  matrix: TravelMatrix,
+  vehicle: Vehicle,
+  startMin: number,
+): RoutingStop[] {
+  const remaining = free.slice().sort((a, b) => tightness(a) - tightness(b) || byId(a, b));
+  let order = locked.slice();
+  const waiting = storeCounts(free);
+  while (remaining.length) {
+    let best: { index: number; stopIndex: number; cost: number } | null = null;
+    for (let s = 0; s < remaining.length; s++) {
+      const stop = remaining[s]!;
+      if (dropWaiting(stop, waiting)) continue;
+      if (stop.kind === "laundry_return" && stop.orderId) {
+        const pickupStillFree = remaining.some((item) => item.kind === "laundry_pickup" && item.orderId === stop.orderId);
+        if (pickupStillFree) continue;
+      }
+      for (let index = locked.length; index <= order.length; index++) {
+        const candidate = order.slice();
+        candidate.splice(index, 0, stop);
+        if (!precedenceOk(candidate.filter((item) => !isLocked(item.status) || locked.includes(item)))) {
+          if (!precedenceOk(candidate)) continue;
+        }
+        if (!precedenceOk(candidate)) continue;
+        const walked = walk(candidate, all, matrix, vehicle, startMin);
+        const cost = score(walked);
+        if (
+          !best
+          || cost < best.cost - 1e-6
+          || (Math.abs(cost - best.cost) <= 1e-6 && (index < best.index || (index === best.index && stop.id < remaining[best.stopIndex]!.id)))
+        ) {
+          best = { index, stopIndex: s, cost };
+        }
+      }
+    }
+    if (!best) {
+      const stop = remaining.shift()!;
+      order.push(stop);
+      continue;
+    }
+    const chosen = remaining.splice(best.stopIndex, 1)[0]!;
+    order.splice(best.index, 0, chosen);
+    const storeKey = storeOrderKey(chosen);
+    if (chosen.kind === "retail_store_pickup" && storeKey) {
+      const left = (waiting.get(storeKey) ?? 1) - 1;
+      if (left <= 0) waiting.delete(storeKey);
+      else waiting.set(storeKey, left);
+    }
+  }
+  return order;
+}
+
+function improve(
+  lockedCount: number,
+  order: RoutingStop[],
+  all: RoutingStop[],
+  matrix: TravelMatrix,
+  vehicle: Vehicle,
+  startMin: number,
+): RoutingStop[] {
+  let best = order.slice();
+  let bestScore = score(walk(best, all, matrix, vehicle, startMin));
+  let improved = true;
+  let guard = 0;
+  while (improved && guard < 40) {
+    improved = false;
+    guard += 1;
+    for (let i = lockedCount; i < best.length; i++) {
+      for (let j = lockedCount; j <= best.length; j++) {
+        if (j === i || j === i + 1) continue;
+        const next = best.slice();
+        const [moved] = next.splice(i, 1);
+        const insertAt = j > i ? j - 1 : j;
+        next.splice(insertAt, 0, moved!);
+        if (!precedenceOk(next)) continue;
+        const nextScore = score(walk(next, all, matrix, vehicle, startMin));
+        if (nextScore + 1e-6 < bestScore) {
+          best = next;
+          bestScore = nextScore;
+          improved = true;
+        }
+      }
+    }
+    for (let i = lockedCount; i < best.length - 1; i++) {
+      for (let k = i + 1; k < best.length; k++) {
+        const next = best.slice(0, i).concat(best.slice(i, k + 1).reverse(), best.slice(k + 1));
+        if (!precedenceOk(next)) continue;
+        const nextScore = score(walk(next, all, matrix, vehicle, startMin));
+        if (nextScore + 1e-6 < bestScore) {
+          best = next;
+          bestScore = nextScore;
+          improved = true;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+export function optimizeRoute(input: OptimizeInput): RoutePlan {
+  const matrix = matrixFor(input);
+  const locked = input.stops.filter((stop) => isLocked(stop.status)).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || byId(a, b));
+  const free = input.stops.filter((stop) => !isLocked(stop.status));
+  const startMin = input.vehicle.shiftStartMin;
+  const constructed = cheapestInsertion(locked, free, input.stops, matrix, input.vehicle, startMin);
+  const improved = improve(locked.length, constructed, input.stops, matrix, input.vehicle, startMin);
+  const walked = walk(improved, input.stops, matrix, input.vehicle, startMin);
+  const depot = input.depot;
+  for (const stop of walked.stops) {
+    if (stop.kind === "depot_unload") {
+      stop.lat = depot.lat;
+      stop.lng = depot.lng;
+    }
+  }
+  return {
+    serviceDate: input.serviceDate,
+    sequence: walked.stops,
+    distanceMeters: walked.meters,
+    durationSeconds: walked.driveSec + walked.serviceSec + walked.waitSec,
+    driveSeconds: walked.driveSec,
+    serviceSeconds: walked.serviceSec,
+    waitSeconds: walked.waitSec,
+    lateStops: walked.lateStops,
+    onTimeStops: walked.onTimeStops,
+    feasible: walked.violations.length === 0,
+    violations: walked.violations,
+    matrixSource: matrix.source,
+    peakBags: walked.peakBags,
+    peakParcels: walked.peakParcels,
+  };
+}
+
+export function naivePlan(input: OptimizeInput): RoutePlan {
+  const matrix = matrixFor(input);
+  const order = input.stops.slice().sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || byId(a, b));
+  const walked = walk(order, input.stops, matrix, input.vehicle, input.vehicle.shiftStartMin);
+  return {
+    serviceDate: input.serviceDate,
+    sequence: walked.stops,
+    distanceMeters: walked.meters,
+    durationSeconds: walked.driveSec + walked.serviceSec + walked.waitSec,
+    driveSeconds: walked.driveSec,
+    serviceSeconds: walked.serviceSec,
+    waitSeconds: walked.waitSec,
+    lateStops: walked.lateStops,
+    onTimeStops: walked.onTimeStops,
+    feasible: walked.violations.length === 0,
+    violations: walked.violations,
+    matrixSource: matrix.source,
+    peakBags: walked.peakBags,
+    peakParcels: walked.peakParcels,
+  };
+}
+
+export { DEPOT_ID };
