@@ -18,6 +18,7 @@ as $$ select value -> p_key from public.app_settings where key = 'drive_routing'
 revoke all on function private.drive_routing(text) from public, anon, authenticated;
 
 -- A driver's own plan for a day, and no one else's. Times are minutes from midnight, Pacific.
+-- The engine's eta is when they could be there, and the wait is until the customer's window opens. The time we show is both.
 create or replace function public.my_route_plan(p_date date default null)
 returns jsonb
 language plpgsql stable security definer set search_path = public
@@ -36,7 +37,7 @@ begin
     execute $q$
       select jsonb_build_object('computed_at', p.computed_at, 'source', p.matrix_source, 'feasible', p.feasible,
         'stops', coalesce((
-          select jsonb_agg(jsonb_build_object('id', s.stop_id, 'kind', s.kind, 'seq', s.seq, 'eta_min', s.eta_min, 'late_min', s.late_min,
+          select jsonb_agg(jsonb_build_object('id', s.stop_id, 'kind', s.kind, 'seq', s.seq, 'eta_min', s.eta_min + coalesce(s.wait_min, 0), 'late_min', s.late_min,
             'leg_meters', s.leg_meters, 'leg_seconds', s.leg_seconds, 'load_bags', s.load_bags, 'load_parcels', s.load_parcels) order by s.seq)
           from public.route_plan_stops s where s.plan_id = p.id), '[]'::jsonb))
       from public.route_plans p where p.driver_id = $1 and p.service_date = $2 $q$
