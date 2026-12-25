@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { applyHostedCoRouteWindows, loadCoRouteSettings } from "../_shared/coRouteHosted.ts";
 import { returnOrderIds, withHostedPickupDates } from "../_shared/pickupDates.ts";
 import { authorizeReoptimize, DEFAULT_REOPT_VEHICLE } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
@@ -95,6 +96,7 @@ Deno.serve(async (req) => {
         retailOrderId: row.retail_order_id ?? undefined,
         shopOrderId: row.shop_order_id ?? undefined,
         retailerId: row.retailer_id ?? row.store_id ?? undefined,
+        storeId: row.store_id ?? undefined,
         status: row.status,
         seq: row.seq,
         completedAt: (row.completed_at as string | null) ?? null,
@@ -139,6 +141,11 @@ Deno.serve(async (req) => {
         windows: pickupWindowsFromSettings(settingsRes.data?.value),
       });
     }
+  }
+
+  const coRoute = await loadCoRouteSettings(adminClient);
+  if (coRoute.enabled) {
+    stops = await applyHostedCoRouteWindows(adminClient, stops, body.service_date!, coRoute);
   }
 
   const vehicle: Vehicle = driverCaller
@@ -220,5 +227,6 @@ Deno.serve(async (req) => {
     offline: result.offline,
     stable_etas: result.stableEtas,
     remaining_ids: result.remainingIds,
+    coroute_enabled: coRoute.enabled,
   });
 });

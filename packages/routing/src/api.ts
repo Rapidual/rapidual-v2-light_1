@@ -22,8 +22,19 @@ import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
 import type { PickupEtaReason } from "./quote.ts";
 import type { OpsAlertKind } from "./opsAlerts.ts";
 import type { NewportDec31Plan } from "./newport.ts";
+import type { RoutingPreflightReport } from "./preflight.ts";
 import type { DueBackGroup, IntakeAdmission, IntakeDay, IntakeHeld, IntakePickup } from "./intake.ts";
 import type { CapacityReport, CapacityVolumeInput } from "./capacity.ts";
+import type { Disruption, RecoverResult, RecoveryDriver, RecoveryStop } from "./recovery.ts";
+import type {
+  OnDemandPayRates,
+  OptimalShiftPlan,
+  OrderEconomics,
+  OrderMoney,
+  Prop22Rates,
+  RouteEconomics,
+  UnitEconomicsReport,
+} from "./economics.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -350,6 +361,91 @@ export interface SimulateCapacityResponse extends CapacityReport {
   /** Present on a hosted service date. Every number inside is a fixture result. */
   fixtureReport?: CapacityReport;
 }
+
+export interface PlanCorouteRequest {
+  fixture?: "coroute-day";
+  benchmark?: boolean;
+  service_date?: string;
+  driver_id?: string;
+  stops?: RoutingStop[];
+  vehicle?: Vehicle;
+}
+
+export interface PlanCorouteResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  reason?: string;
+  plan?: RoutePlan | null;
+  held?: { stopId: string; reason: string }[];
+  persisted: false;
+  offers_created: false;
+  customer_metrics?: CustomerMetrics;
+  fixture?: boolean;
+  benchmark?: import("./coRoute.ts").CoRouteBenchmark;
+}
+
+export interface RecoverRouteDisruptionsRequest {
+  service_date: string;
+  now_min: number;
+  drivers: RecoveryDriver[];
+  stops?: RecoveryStop[];
+  disruptions?: Disruption[];
+  intake_bags?: number;
+  plans?: Record<string, RoutePlan>;
+}
+
+export interface RecoverRouteDisruptionsResponse extends RecoverResult {
+  contract: typeof ROUTING_API_VERSION;
+  persisted: false;
+  customer_metrics: CustomerMetrics;
+}
+
+export interface ScoreUnitEconomicsRequest {
+  fixture?: "oc-pilot-day";
+  service_date?: string;
+  stops?: RoutingStop[];
+  vehicle?: Vehicle;
+  orders?: OrderMoney[];
+  wash_cost_per_bag_cents?: number | null;
+  persist?: boolean;
+}
+
+export interface ScoreUnitEconomicsResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  reason: string;
+  persisted: false;
+  offers_created: false;
+  fixture: boolean;
+  source: "fixture" | "hosted" | "supplied";
+  rates: Prop22Rates;
+  payRates: OnDemandPayRates;
+  washCostPerBagCents: number | null;
+  scheduledPaySet: boolean;
+  routes: RouteEconomics[];
+  orders: OrderEconomics[];
+  shifts: OptimalShiftPlan;
+  totals: UnitEconomicsReport["totals"];
+  gap: string | null;
+  fixtureReport?: UnitEconomicsReport;
+}
+
+export type {
+  OnDemandPayRates,
+  OptimalShiftPlan,
+  OrderEconomics,
+  OrderMoney,
+  Prop22Rates,
+  RouteEconomics,
+  UnitEconomicsReport,
+};
+
+export interface RoutingPreflightRequest {
+  /** When true and MAPBOX_SERVER_TOKEN is set, also make one live Matrix call. Simulated probes always run. */
+  live?: boolean;
+}
+
+export type RoutingPreflightResponse = RoutingPreflightReport;
 
 export interface RoutingApiError {
   error: string;

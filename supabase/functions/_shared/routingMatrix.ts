@@ -1,11 +1,15 @@
 import {
+  defaultMapboxResilience,
   fallbackMatrix,
+  MAPBOX_CIRCUIT_TRIP_AFTER,
   MAPBOX_MATRIX_CACHE_HOURS,
   MAPBOX_MATRIX_CALLS_PER_REQUEST,
   MAPBOX_MATRIX_MONTHLY_ELEMENT_CAP,
+  mapboxFallbackSwitchOn,
   matrixCacheKey,
   matrixElements,
   matrixOrFallback,
+  ROUTING_MAPBOX_FALLBACK_ENV,
   type TravelMatrix,
 } from "../../../packages/routing/src/index.ts";
 
@@ -49,11 +53,18 @@ async function alert(client: MatrixClient, message: string): Promise<void> {
   });
 }
 
+function liveFallbackOn(): boolean {
+  return mapboxFallbackSwitchOn(Deno.env.get(ROUTING_MAPBOX_FALLBACK_ENV));
+}
+
 /** One gate per request. Cache, call cap, and monthly cap. Failures use the fallback matrix. */
 export function createMatrixGate(client: MatrixClient) {
   const memory = new Map<string, TravelMatrix>();
   const calls = { count: 0 };
+  const consecutiveFailures = { count: 0 };
+  const circuitOpen = { value: false };
   let monthlyAlerted = false;
+  const resilience = defaultMapboxResilience(liveFallbackOn());
 
   async function matrixForResult(
     points: { id: string; lat: number; lng: number }[],
@@ -85,6 +96,10 @@ export function createMatrixGate(client: MatrixClient) {
       return { matrix: fallbackMatrix(points), cached: false };
     }
 
+    if (resilience.enabled && circuitOpen.value) {
+      return { matrix: fallbackMatrix(points), cached: false };
+    }
+
     const elements = matrixElements(points.length);
     const claimed = await client.rpc("claim_routing_matrix_elements", {
       p_month: pacificMonth(new Date()),
@@ -106,6 +121,10 @@ export function createMatrixGate(client: MatrixClient) {
       maxCalls: MAPBOX_MATRIX_CALLS_PER_REQUEST,
       usedElements: 0,
       monthlyElementCap: Number.MAX_SAFE_INTEGER,
+      resilience,
+      consecutiveFailures,
+      circuitOpen,
+      circuitTripAfter: MAPBOX_CIRCUIT_TRIP_AFTER,
       onMapboxFailure: async () => {
         await alert(client, "Mapbox Matrix failed; routing used the fallback matrix");
       },

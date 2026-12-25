@@ -211,3 +211,23 @@ import_map = "./functions/deno.json"
 # Admin JWT. Sizes drivers and hours from order volume. Writes nothing.
 [functions.simulate-capacity]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Combined retail and laundry co-routing. Off unless routing_coroute.enabled is true.
+# The fixture benchmark still answers while the switch is off. Does not persist or create offers.
+[functions.plan-coroute]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Re-dispatches remaining stops and refreshes ETAs after a live
+# disruption. The routing_recovery switch stays off. Creates no offer.
+[functions.recover-route-disruptions]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Scores Prop 22 floors, per-order margin, and OC shift schedules from route outputs.
+# Analytics only. The switch defaults off. Creates no offer and writes nothing.
+[functions.score-unit-economics]
+import_map = "./functions/deno.json"
+
+# Admin JWT. Checks that routing still plans when Mapbox is slow, rate-limited, or down.
+# Does not write hosted data. The live timeout switch stays off.
+[functions.routing-preflight]
+import_map = "./functions/deno.json"
