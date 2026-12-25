@@ -80,6 +80,11 @@ from a Mapbox Matrix result.
 refund mismatches to the admin Reports feed. It applies after 0077. Automatic
 scanning stays off.
 
+`0096_carbon_telemetry.sql` stores per-order solo-trip meters versus the
+co-routed share, plus customer and platform rollups. `carbon_home()` is the
+Home read. Customer miles stay unpublished while WashHQ is a placeholder or
+`routing_carbon_telemetry.enabled` is false. Fixture measurements are not stored.
+
 ## API
 
 The versioned contract is `docs/routing-api.md` (`routing.v1`).
@@ -101,6 +106,7 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `quote-density-window` | admin | Quotes ZIP supply/demand pressure, green windows where a real driver is already nearby, and Prop 22-bounded discounts. Off until `routing_density.enabled` or `ROUTING_DENSITY` is on. Creates no offer. |
 | `compare-solver-replay` | admin | Shadow-mode replay of candidate solver configs on OC demand days. KPI diff: on-time %, miles/order, Prop 22 net margin, CO₂ saved. CI regression gates. The switch defaults off. Writes nothing. |
 | `watch-dispatch` | admin | Stuck dispatches, silent GPS dropouts, and orphaned or stale payment holds. Structured alerts. Recovery stays off. Hold recovery uses `settle-job-holds`. Does not change Stripe webhook handlers. |
+| `record-carbon-telemetry` | admin | Persists co-routed versus solo-trip miles and CO2 per order, then customer and platform rollups. Customer RPCs stay unpublished while the switch is off or WashHQ is a placeholder. |
 
 10x Orange County stress day: `ocPilot10xDay()` is 525 fixture stops and 21 fixture drivers. `pnpm exec vitest run packages/routing/src/recovery.stress.test.ts` requires the solver to finish within 45 seconds and stay at or above 95% on time, including a mid-route chaos recovery. Fixture numbers, not hosted stops.
 

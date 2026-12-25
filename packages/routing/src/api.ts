@@ -18,6 +18,7 @@ import type {
 import type { ReoptTrigger } from "./reoptimize.ts";
 import type { EtaErrorReport, EtaModel } from "./eta.ts";
 import type { RouteSustainability } from "./sustainability.ts";
+import type { CarbonTelemetry } from "./carbon.ts";
 import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
 import type { PickupEtaReason } from "./quote.ts";
 import type { OpsAlertKind } from "./opsAlerts.ts";
@@ -226,6 +227,43 @@ export interface RouteSustainabilityResponse {
   co2Kg?: number | null;
   routes: RouteSustainability[];
   fixtureReport: RouteSustainability;
+  gap?: string;
+}
+
+export interface CarbonTelemetryRequest {
+  service_date?: string;
+  fixture?: string;
+  persist?: boolean;
+  vehicle?: Vehicle;
+}
+
+export interface CarbonHomeSnapshot {
+  customer_metrics: CustomerMetrics;
+  enabled: boolean;
+  depot_configured: boolean;
+  miles_saved: number | null;
+  co2_kg: number | null;
+  orders_measured: number;
+  as_of: string | null;
+  factor: { key: string; value: number; unit: string; source: string; source_url: string };
+}
+
+export interface CarbonTelemetryResponse {
+  contract: typeof ROUTING_API_VERSION;
+  serviceDate?: string;
+  source: "hosted" | "fixture";
+  fixture: boolean;
+  persisted: boolean;
+  enabled: boolean;
+  customer_metrics: CustomerMetrics;
+  customerMilesSaved: number | null;
+  customerCo2Kg: number | null;
+  combinedMiles?: number | null;
+  soloMiles?: number | null;
+  milesSaved?: number | null;
+  co2Kg?: number | null;
+  routes: CarbonTelemetry[];
+  fixtureReport: CarbonTelemetry;
   gap?: string;
 }
 
@@ -556,4 +594,5 @@ export interface RoutingApiError {
   error: string;
 }
 
+export type { CarbonOrderShare, CarbonTelemetry } from "./carbon.ts";
 export type { DayScore, DueBackItem };

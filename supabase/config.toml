@@ -251,3 +251,8 @@ import_map = "./functions/deno.json"
 # Recovery stays off. Hold recovery uses settle-job-holds, not the Stripe webhook.
 [functions.watch-dispatch]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Persists co-routed versus solo-trip carbon telemetry.
+# Customer miles stay coming soon while the switch is off or WashHQ is a placeholder.
+[functions.record-carbon-telemetry]
+import_map = "./functions/deno.json"
