@@ -192,6 +192,7 @@ set local session_replication_role = replica;
 update public.stops set status = 'completed' where order_id = public.o(1);
 set local session_replication_role = origin;
 select is(public.left_for(), null, 'nothing left, no miles');
+select public.sw(false);
 
 -- Again, and back.
 \ir 0083_apply_body.sqlinc
