@@ -3,6 +3,9 @@ import { ThemeProvider } from "@rapidual/ui";
 import { useBooking } from "@/store/booking";
 import { BookingFlow } from "../src/components/booking/BookingFlow";
 import { nextBagLine, priceView } from "../src/components/booking/model";
+import { pinNow } from "../test/pinNow";
+
+pinNow("2026-12-23T18:00:00Z");
 
 jest.mock("@gorhom/bottom-sheet", () => {
   const { ScrollView } = require("react-native");
@@ -99,7 +102,8 @@ describe("booking quote", () => {
     );
     expect(view.queryByText(/rush/i)).toBeNull();
     expect(view.queryByText(/same-day fee/i)).toBeNull();
-    expect(view.getByTestId("wizard-confirm")).toBeOnTheScreen();
+    // Nothing is chosen yet, so the button opens the first thing that's missing.
+    expect(view.getByTestId("wizard-next")).toBeEnabled();
   });
 });
 

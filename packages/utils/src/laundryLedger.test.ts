@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { laundryChargeIdempotencyKey } from "./billing";
+import { laundryChargeIdempotencyKey } from "./billing.ts";
 import {
   createIntentForClaim,
   decideClaimedExit,
@@ -8,7 +8,7 @@ import {
   resolveInFlightClaim,
   type ClaimResult,
   type LedgerStatus,
-} from "./laundryLedger";
+} from "./laundryLedger.ts";
 
 const ORDER = "ord_ledger";
 const PAYMENT = "pay_ledger";

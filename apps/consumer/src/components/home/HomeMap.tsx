@@ -4,7 +4,7 @@ import * as Location from "expo-location";
 import Mapbox, { Camera, MapView } from "@rnmapbox/maps";
 import { space } from "@rapidual/ui";
 import { env } from "@/lib/env";
-import { MAP_STYLE_URL } from "@/theme/tokens";
+import { useMapStyle } from "@/theme/tokens";
 
 /** Newport Beach, CA. Used until a one-time location read succeeds. Not stored or sent. */
 const NEWPORT = { lat: 33.6189, lng: -117.9298 };
@@ -15,6 +15,7 @@ const MAP_HEIGHT = space[14] + space[14] + space[2];
  * or still undetermined (one prompt). Denied, missing, or failed reads stay on Newport Beach.
  */
 export function HomeMap() {
+  const mapStyle = useMapStyle();
   const [center, setCenter] = useState(NEWPORT);
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export function HomeMap() {
     <View style={{ height: MAP_HEIGHT }} accessibilityElementsHidden>
       <MapView
         style={{ flex: 1 }}
-        styleURL={MAP_STYLE_URL}
+        styleURL={mapStyle}
         scrollEnabled={false}
         zoomEnabled={false}
         rotateEnabled={false}

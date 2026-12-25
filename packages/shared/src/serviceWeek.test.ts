@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { laundryReturnLabel } from "./pushCopy";
-import { isServiceWeekday, nextServiceDate, weekendReturnNote } from "./serviceWeek";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { laundryReturnLabel } from "./pushCopy.ts";
+import { isServiceWeekday, nextServiceDate, weekendReturnNote } from "./serviceWeek.ts";
 
 describe("the driving week", () => {
   it("is Monday to Friday", () => {
@@ -25,7 +25,10 @@ describe("the driving week", () => {
     expect(weekendReturnNote("2027-01-07")).toBeNull();
   });
 
+  afterEach(() => { vi.useRealTimers(); });
+
   it("puts the same date in the charge push, by the Pacific day", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-07T18:00:00Z") });
     expect(laundryReturnLabel("2027-01-08T17:00:00Z")).toBe("Mon, Jan 11");
     // 5 PM Thursday in California is already Friday in UTC.
     expect(laundryReturnLabel("2027-01-08T01:00:00Z")).toBe("Fri, Jan 8");

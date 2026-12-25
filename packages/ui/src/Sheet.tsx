@@ -7,6 +7,7 @@ import { radius } from "./theme/tokens";
 export function Sheet({
   children,
   className = "",
+  style,
   ...rest
 }: ViewProps & { children?: ReactNode }) {
   const { colors, scheme } = useTheme();
@@ -14,11 +15,11 @@ export function Sheet({
     <View
       accessibilityViewIsModal
       className={`bg-surface ${scheme === "dark" ? "border-t border-line" : ""} ${className}`}
-      style={{
+      style={[{
         borderTopLeftRadius: radius.sheet,
         borderTopRightRadius: radius.sheet,
         backgroundColor: colors.surface,
-      }}
+      }, style]}
       {...rest}
     >
       <View

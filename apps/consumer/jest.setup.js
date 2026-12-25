@@ -1,3 +1,4 @@
+require("../../scripts/shift-clock.cjs");
 /* Test environment mocks for native + backend modules. */
 // Expo's winter runtime installs lazy globals that `require` on first use.
 // Jest 30 forbids that require between tests, so resolve them during setup.
@@ -52,6 +53,13 @@ jest.mock("expo-linking", () => ({
   parse: jest.fn(() => ({ queryParams: {} })),
 }));
 // jest-expo's expo-crypto mock returns undefined. Use the platform UUID.
+jest.mock("expo-camera", () => ({
+  CameraView: () => null,
+  useCameraPermissions: () => [{ granted: false, canAskAgain: false }, jest.fn()],
+}));
+jest.mock("expo-task-manager", () => ({
+  defineTask: jest.fn(),
+}));
 jest.mock("expo-crypto", () => ({
   randomUUID: () => globalThis.crypto.randomUUID(),
 }));
@@ -59,6 +67,11 @@ jest.mock("expo-crypto", () => ({
 jest.mock("expo-location", () => ({
   requestForegroundPermissionsAsync: jest.fn().mockResolvedValue({ status: "denied", granted: false }),
   getCurrentPositionAsync: jest.fn(),
+  requestBackgroundPermissionsAsync: jest.fn().mockResolvedValue({ status: "denied", granted: false }),
+  hasStartedLocationUpdatesAsync: jest.fn().mockResolvedValue(false),
+  startLocationUpdatesAsync: jest.fn().mockResolvedValue(undefined),
+  stopLocationUpdatesAsync: jest.fn().mockResolvedValue(undefined),
+  watchPositionAsync: jest.fn(),
   Accuracy: { Balanced: 3 },
 }));
 

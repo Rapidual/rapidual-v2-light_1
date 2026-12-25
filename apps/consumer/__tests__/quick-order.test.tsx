@@ -6,7 +6,7 @@ function Harness({ suggested, onOrder }: { suggested?: number; onOrder?: () => v
   const [bags, setBags] = useState(1);
   return (
     <>
-      <QuickOrderCard bags={bags} onBagsChange={setBags} suggestedBags={suggested} onOrder={onOrder ?? (() => {})} />
+      <QuickOrderCard bags={bags} onBagsChange={setBags} suggestedBags={suggested} />
       <OrderNowBar bags={bags} onOrder={onOrder ?? (() => {})} />
     </>
   );
@@ -18,7 +18,7 @@ describe("Quick bag ordering (original web app flow)", () => {
     expect(view.getByText("How many bags?")).toBeOnTheScreen();
     expect(view.getByText("bag")).toBeOnTheScreen();
     // card estimate and sticky bar both show $7.00
-    expect(view.getAllByText("$7.00").length).toBe(2);
+    expect(view.getAllByText(/\$7\.00/).length).toBe(2);
   });
 
   it("plus and minus change the count and the estimate stays on the v2 ladder", async () => {
@@ -26,32 +26,31 @@ describe("Quick bag ordering (original web app flow)", () => {
     await fireEvent.press(view.getByLabelText("Add a bag"));
     await fireEvent.press(view.getByLabelText("Add a bag"));
     expect(view.getByText("bags")).toBeOnTheScreen();
-    expect(view.getAllByText("$18.00").length).toBe(2); // 3 × $6.00
+    expect(view.getAllByText(/\$18\.00/).length).toBe(2); // 3 × $6.00
     await fireEvent.press(view.getByLabelText("Remove a bag"));
-    expect(view.getAllByText("$13.00").length).toBe(2); // 2 × $6.50
+    expect(view.getAllByText(/\$13\.00/).length).toBe(2); // 2 × $6.50
   });
 
   it("never goes below one bag", async () => {
     const view = await render(<Harness />);
     await fireEvent.press(view.getByLabelText("Remove a bag"));
-    expect(view.getAllByText("$7.00").length).toBe(2);
+    expect(view.getAllByText(/\$7\.00/).length).toBe(2);
   });
 
   it("offers the usual bag count from history and applies it", async () => {
     const view = await render(<Harness suggested={3} />);
     await fireEvent.press(view.getByText("Set 3 bags"));
-    expect(view.getAllByText("$18.00").length).toBe(2);
+    expect(view.getAllByText(/\$18\.00/).length).toBe(2);
     expect(view.queryByText("Set 3 bags")).toBeNull();
   });
 
-  it("Order Now fires from the card and from the sticky bar", async () => {
+  it("has one way to order, with the bags and the price on it", async () => {
     const onOrder = jest.fn();
     const view = await render(<Harness onOrder={onOrder} />);
-    const buttons = view.getAllByText("Order Now");
-    expect(buttons.length).toBe(2);
-    await fireEvent.press(buttons[0]!);
-    await fireEvent.press(buttons[1]!);
-    expect(onOrder).toHaveBeenCalledTimes(2);
+    expect(view.getAllByText(/order now/i).length).toBe(1);
+    expect(view.getByText("1 bag · $7.00")).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("order-now"));
+    expect(onOrder).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -71,14 +70,16 @@ describe("Sustainability card on Home (original web app)", () => {
     expect(view.getByText("Real Order Price")).toBeOnTheScreen();
   });
 
-  it("shows a negative real order price when the value is more than the order", async () => {
+  it("says how far ahead they come out when the value is more than the order", async () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { orderValue, currency } = require("@rapidual/utils");
     const { realPrice } = orderValue(7, 1);
     expect(realPrice).toBeLessThan(0);
     const view = await render(<SavingsCard bagCount={1} orderTotal={7} />);
-    expect(view.getByText(currency(realPrice))).toBeOnTheScreen();
-    expect(currency(realPrice).startsWith("-$")).toBe(true);
+    expect(view.getByText("Real Order Price")).toBeOnTheScreen();
+    expect(view.getByLabelText(`You come out ${currency(-realPrice)} ahead`)).toBeOnTheScreen();
+    // A bare "-$3.75" read as a bug. The ⓘ still shows the sum.
+    expect(view.queryByText(currency(realPrice))).toBeNull();
   });
 
   it("tapping a tile shows how that figure is calculated", async () => {

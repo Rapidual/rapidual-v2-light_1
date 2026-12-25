@@ -74,13 +74,3 @@ export function remainingText(stage: OrderStage, driver: LiveOrderDriver | null)
   const eta = etaText(driver.etaMinutes);
   return eta === "Arriving now" ? eta : `${eta} away`;
 }
-
-export const timeOf = (iso: string) =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-
-/** The time alone today, with the day before that. */
-export const whenOf = (iso: string, now = new Date()) => {
-  const at = new Date(iso);
-  if (at.toDateString() === now.toDateString()) return timeOf(iso);
-  return `${at.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}, ${timeOf(iso)}`;
-};

@@ -1,0 +1,99 @@
+import type { ComponentProps, ReactNode } from "react";
+import { useCallback } from "react";
+import { Linking, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter, type Href } from "expo-router";
+import { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE } from "@rapidual/shared";
+import { Button, Card, ListGroup, ListRow, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";
+import { ModeSwitch } from "@/components/ModeSwitch";
+import { callSupport } from "@/components/SupportCall";
+import { signOut } from "@/lib/auth";
+import type { Mode } from "@/lib/modes";
+import { useRoles } from "@/store/roles";
+import { useSession } from "@/store/session";
+
+export interface AccountRow {
+  icon: ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  href: Href;
+  testID?: string;
+  /** Runs before the screen opens. */
+  before?: () => void;
+}
+
+/** Everyone has these, in every mode. */
+const COMMON: readonly AccountRow[] = [
+  { icon: "notifications", label: "Notifications", href: "/notifications" },
+  { icon: "document-text", label: "Legal", href: "/legal", testID: "account-legal-row" },
+  ...(__DEV__ ? [{ icon: "color-palette", label: "Parts (development only)", href: "/gallery" } as const] : []),
+];
+
+/** Account, the same in every mode. A mode adds its own rows above the common ones. */
+export function AccountScreen({ mode, rows = [], badge, children, footer }: { mode: Mode; rows?: readonly AccountRow[]; badge?: ReactNode; children?: ReactNode; footer?: string }) {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const large = useLargeText();
+  const user = useSession((s) => s.user);
+  const userId = user?.id;
+  const refresh = useRoles((s) => s.refresh);
+  const name = (user?.user_metadata?.full_name as string | undefined) ?? user?.email ?? "Your account";
+
+  // A job added or taken away since launch shows here right away.
+  useFocusEffect(useCallback(() => { if (userId) void refresh(userId); }, [refresh, userId]));
+
+  return (
+    <Screen scroll>
+      <View testID="account-screen">
+        <Text variant="title" accessibilityRole="header" className="pt-2 mb-5">Account</Text>
+        <Card elevated className={large ? "" : "flex-row items-center"}>
+          <View className="w-14 h-14 rounded-full bg-primary-soft items-center justify-center" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Text variant="title2" className="text-primary" maxFontSizeMultiplier={1.3}>{name.charAt(0).toUpperCase()}</Text>
+          </View>
+          <View className={large ? "mt-3" : "flex-1 ml-4"}>
+            <Text variant="heading">{name}</Text>
+            {user?.email && user.email !== name ? <Text variant="footnote" className="mt-0.5">{user.email}</Text> : null}
+          </View>
+          {badge}
+        </Card>
+
+        <View className="mt-3"><ModeSwitch current={mode} /></View>
+        {children}
+
+        <ListGroup className="mt-3">
+          {[...rows, ...COMMON].map((row) => (
+            <ListRow
+              key={row.label}
+              testID={row.testID}
+              title={row.label}
+              icon={<Ionicons name={row.icon} size={20} color={colors.ink2} />}
+              trailing={<Ionicons name="chevron-forward" size={18} color={colors.ink3} />}
+              onPress={() => {
+                row.before?.();
+                router.push(row.href);
+              }}
+            />
+          ))}
+          <ListRow
+            testID="account-support"
+            role="link"
+            title="Call support"
+            value={SUPPORT_PHONE}
+            icon={<Ionicons name="call" size={20} color={colors.ink2} />}
+            onPress={callSupport}
+          />
+          <ListRow
+            testID="account-email"
+            role="link"
+            title="Email us"
+            value={SUPPORT_EMAIL}
+            icon={<Ionicons name="mail" size={20} color={colors.ink2} />}
+            onPress={() => { Linking.openURL(SUPPORT_MAIL_URL).catch(() => undefined); }}
+          />
+        </ListGroup>
+
+        <Button title="Sign out" variant="secondary" className="mt-6" testID="account-sign-out" onPress={() => void signOut()} />
+        {footer ? <Text variant="footnote" className="text-center mt-3">{footer}</Text> : null}
+      </View>
+    </Screen>
+  );
+}

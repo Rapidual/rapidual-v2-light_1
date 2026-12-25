@@ -1,22 +1,24 @@
 import { View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 /**
  * The bag picker from the original Rapidual web app: a minus button, a big
  * bordered tile with the count and "bag"/"bags", and a plus button.
- * Never goes below one bag.
+ * Never goes below one bag, or below `min` when there's a higher one.
  */
-export function BagStepper({ bags, onChange }: { bags: number; onChange: (next: number) => void }) {
-  const atMin = bags <= 1;
+export function BagStepper({ bags, onChange, min = 1, max }: { bags: number; onChange: (next: number) => void; min?: number; max?: number }) {
+  const colors = useColors();
+  const atMin = bags <= min;
+  const atMax = max !== undefined && bags >= max;
   return (
     <View className="flex-row items-center justify-center">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Remove a bag"
         disabled={atMin}
-        onPress={() => onChange(Math.max(1, bags - 1))}
+        onPress={() => onChange(Math.max(min, bags - 1))}
         hitSlop={8}
         className={`w-11 h-11 rounded-xl bg-navy-600 border border-navy-500 items-center justify-center active:opacity-80 ${atMin ? "opacity-40" : ""}`}
       >
@@ -32,9 +34,10 @@ export function BagStepper({ bags, onChange }: { bags: number; onChange: (next: 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Add a bag"
+        disabled={atMax}
         onPress={() => onChange(bags + 1)}
         hitSlop={8}
-        className="w-11 h-11 rounded-xl bg-navy-600 border border-navy-500 items-center justify-center active:opacity-80"
+        className={`w-11 h-11 rounded-xl bg-navy-600 border border-navy-500 items-center justify-center active:opacity-80 ${atMax ? "opacity-40" : ""}`}
       >
         <Ionicons name="add" size={22} color={colors.ink} />
       </Pressable>

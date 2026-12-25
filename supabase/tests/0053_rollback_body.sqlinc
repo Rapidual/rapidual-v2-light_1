@@ -1,0 +1,22 @@
+-- Rollback for 0053. Every partner, store, and product is deleted. pg_trgm stays.
+drop function if exists public.search_products(text, uuid);
+drop function if exists public.live_stores(double precision, double precision);
+drop function if exists public.store_open_at(uuid, timestamptz);
+drop function if exists public.block_product(uuid, text);
+drop function if exists public.review_store(uuid, text, text);
+drop function if exists public.review_partner(uuid, text, text);
+drop function if exists public.submit_store(uuid);
+drop function if exists public.set_product_status(uuid, uuid[], text);
+drop function if exists public.save_products(uuid, text, jsonb);
+drop function if exists public.save_store(uuid, text, text, text, text, text, double precision, double precision, jsonb, text, text);
+drop function if exists public.apply_as_partner(text, text, text);
+drop table if exists public.products;
+drop table if exists public.store_closed_days;
+drop table if exists public.store_hours;
+drop table if exists public.stores;
+drop table if exists public.partner_members;
+drop table if exists public.partners;
+drop function if exists public.runs_store(uuid);
+drop function if exists public.is_partner(uuid);
+drop function if exists public.store_is_live(uuid);
+delete from public.app_settings where key = 'marketplace_open';

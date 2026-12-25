@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { Screen, Text, Button, Input, Divider } from "@rapidual/ui";
 import { SocialButtons } from "@/components/SocialButtons";
 import { signInWithEmail } from "@/lib/auth";
+import { authProblem } from "@/lib/authErrors";
 
 export default function Login() {
   const router = useRouter();
@@ -23,7 +24,7 @@ export default function Login() {
       await signInWithEmail(email.trim(), password);
       // Route guard redirects to /(tabs) once the session lands.
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not sign in.");
+      setError(authProblem(e));
     } finally {
       setLoading(false);
     }
@@ -65,6 +66,7 @@ export default function Login() {
         {error ? <Text testID="login-error" className="text-danger text-sm mb-3">{error}</Text> : null}
 
         <Button title="Log in" loading={loading} testID="login-submit" accessibilityLabel="Log in" onPress={onSubmit} />
+        <Button title="Forgot your password?" variant="ghost" className="mt-1" onPress={() => router.push({ pathname: "/(auth)/reset", params: { email: email.trim() } })} testID="login-forgot" />
         <Button
           title="New here? Create an account"
           variant="ghost"

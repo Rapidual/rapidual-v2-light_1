@@ -5,13 +5,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
-import { SERVICE_HOURS } from "@rapidual/shared";
-import { Button, EtaText, PriceText, Text, useTheme } from "@rapidual/ui";
+import { dayLabel, longDayLabel, SERVICE_HOURS, shortDayLabel } from "@rapidual/shared";
+import { Button, EmptyState, EtaText, PriceText, Text, useTheme, useBarEnd, useLargeText } from "@rapidual/ui";
 import { PROMO_USED, pickupPrice } from "@/lib/promo";
 import { usePromo } from "@/store/promo";
 import { useBooking } from "@/store/booking";
 import { createLaundryOrder, cancelOrder, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
 import { presentAddCard, presentSavePaymentMethod, saveKnownCard, fixUnpaidCharge } from "@/lib/payments";
+import { SupportCall } from "@/components/SupportCall";
 import { BlockedBooking } from "@/components/PaymentNeeded";
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
 import { checkServiceArea } from "@/lib/serviceAreaCheck";
@@ -22,8 +23,6 @@ import {
   canBookAddress,
   isSavedAddressId,
   matchingSlot,
-  dayA11y,
-  dayLabel,
   MAX_BAGS,
   money,
   nextBagLine,
@@ -52,6 +51,7 @@ export function BookingFlow({
   /** Code from the Home route or a link. The server checks it before it changes the price. */
   promoCode?: string | null;
 }) {
+  const barEnd = useBarEnd();
   const router = useRouter();
   const { colors } = useTheme();
   const load = useBooking((s) => s.load);
@@ -68,6 +68,8 @@ export function BookingFlow({
   const bagsMatchLast = useBooking((s) => s.bagsMatchLast);
   const card = useBooking((s) => s.card);
   const cardLoad = useBooking((s) => s.cardLoad);
+  const refreshCard = useBooking((s) => s.refreshCard);
+  const daysLoad = useBooking((s) => s.daysLoad);
   const setAddress = useBooking((s) => s.setAddress);
   const setWhen = useBooking((s) => s.setWhen);
   const setBags = useBooking((s) => s.setBags);
@@ -139,11 +141,17 @@ export function BookingFlow({
   const confirm = async () => {
     if (!address || !dateISO || !window || !bagCount || !isSavedAddressId(address.id) || !canBookAddress(address) || !chosenSlot) return;
     if (cardLoad === "error") {
-      setConfirmError({
-        title: "Couldn't load your card",
-        body: "Try again before booking this pickup.",
-      });
-      return;
+      // Ask again before stopping them. Most of the time this is all it takes.
+      setSubmitting(true);
+      const again = await refreshCard();
+      setSubmitting(false);
+      if (again === "error") {
+        setConfirmError({
+          title: "Couldn't load your card",
+          body: "Nothing was booked. Check your connection and try again.",
+        });
+        return;
+      }
     }
     const held = await fetchUnpaidCharge();
     if (held?.blockBooking) {
@@ -193,8 +201,10 @@ export function BookingFlow({
       orderId = booked.id;
       setPendingOrderId(orderId);
     }
-    const pay = card
-      ? await saveKnownCard(orderId, card.id)
+    // Read it now: the card may have loaded a moment ago.
+    const saved = useBooking.getState().card;
+    const pay = saved
+      ? await saveKnownCard(orderId, saved.id)
       : await presentSavePaymentMethod(orderId);
     if (!pay.ok) {
       let removed = false;
@@ -284,6 +294,9 @@ export function BookingFlow({
       const chosen = addresses.find((a) => a.id === draftAddress);
       const blocked = !chosen || !canBookAddress(chosen) || !isSavedAddressId(chosen.id);
       const outside = Boolean(chosen && !addressInArea(chosen));
+      if (!addresses.some((a) => canBookAddress(a) && isSavedAddressId(a.id)) && !outside) {
+        return <Button title="Add an address" testID="wizard-add-address" onPress={() => router.push("/address/search")} />;
+      }
       return (
         <View>
           <Button
@@ -323,6 +336,8 @@ export function BookingFlow({
       );
     }
     if (step === "window") {
+      // Nothing to pick, so there is no button to press. The message above it has one.
+      if (load !== "ready" || !address || daysLoad === "error" || !days.some((day) => !day.full)) return null;
       const label = draftDate && draftWindow ? `Use ${dayLabel(draftDate)} · ${windowById(draftWindow)?.label ?? ""}` : "Use this window";
       return (
         <Button
@@ -330,7 +345,7 @@ export function BookingFlow({
           testID="wizard-continue"
           accessibilityLabel={label}
           priceOrEta
-          disabled={!draftDate || !draftWindow}
+          disabled={!draftDate || !draftWindow || !matchingSlot(slots, draftDate, windowById(draftWindow)?.label ?? "")}
           onPress={() => {
             if (draftDate && draftWindow) setWhen(draftDate, draftWindow);
             setStep("review");
@@ -366,6 +381,15 @@ export function BookingFlow({
         />
       );
     }
+    // One button that always does something: it opens whatever is still missing.
+    if (load === "ready" && !ready) {
+      const next = !address
+        ? { title: addresses.length > 0 ? "Choose your address" : "Add your address", go: () => (addresses.length > 0 ? setStep("address") : router.push("/address/search")) }
+        : !dateOpen
+          ? { title: "Choose a pickup window", go: () => setStep("window") }
+          : { title: "Choose how many bags", go: () => { if (!bagCount) setBags(1); setStep("bags"); } };
+      return <Button title={next.title} testID="wizard-next" onPress={next.go} />;
+    }
     const totalCents = quoted?.amountCents ?? null;
     const total = totalCents != null ? money(totalCents) : null;
     const title = total ? `Confirm pickup · ${total} est.` : "Confirm pickup";
@@ -374,7 +398,7 @@ export function BookingFlow({
         title={title}
         testID="wizard-confirm"
         accessibilityLabel={totalCents != null ? `Confirm pickup, estimated ${spokenMoney(totalCents)}` : "Confirm pickup"}
-        accessibilityHint={address && window && dateISO && bagCount ? `Pickup ${dayA11y(dateISO)}, ${window.label}, ${bagCount} bags, ${address.label}` : undefined}
+        accessibilityHint={address && window && dateISO && bagCount ? `Pickup ${longDayLabel(dateISO)}, ${window.label}, ${bagCount} bags, ${address.label}` : undefined}
         priceOrEta={price != null}
         disabled={!ready || load !== "ready" || checkingPromo}
         loading={submitting}
@@ -480,7 +504,7 @@ export function BookingFlow({
               title={dateISO && window ? `${dayLabel(dateISO)} · ${window.label}` : "Choose"}
               sub={back ?? "Choose a window"}
               eta={Boolean(dateISO && window)}
-              label={dateISO && window ? `Pickup window, ${dayA11y(dateISO)}, ${window.label}. ${back ?? ""}. Button.` : "Pickup window, choose. Button."}
+              label={dateISO && window ? `Pickup window, ${longDayLabel(dateISO)}, ${window.label}. ${back ?? ""}. Button.` : "Pickup window, choose. Button."}
               onPress={() => setStep("window")}
             />
             {lateNote ? <ReturnNote text={lateNote} testID="book-return-note" /> : null}
@@ -508,7 +532,7 @@ export function BookingFlow({
             <Pressable
               onPress={() => {
                 if (cardLoad === "error") {
-                  void refresh();
+                  void refreshCard();
                   return;
                 }
                 if (card) router.push("/payment-methods");
@@ -525,9 +549,10 @@ export function BookingFlow({
               </View>
               <View className="flex-1 ml-3">
                 <Text variant="eyebrow">Payment</Text>
-                <Text variant="headline">{cardLoad === "error" ? "Couldn't load your card. Try again." : card ? `${card.brand} ·· ${card.last4}` : "Add a card"}</Text>
+                <Text variant="headline">{cardLoad === "loading" ? "Loading your card" : cardLoad === "error" ? "Your card didn't load" : card ? `${card.brand} ·· ${card.last4}` : "Add a card"}</Text>
+                {cardLoad === "error" ? <Text variant="footnote" className="text-primary">Tap to try again</Text> : null}
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
+              <Ionicons name={cardLoad === "error" ? "refresh" : "chevron-forward"} size={18} color={cardLoad === "error" ? colors.primary : colors.ink3} />
             </Pressable>
           </View>
         ) : null}
@@ -584,20 +609,31 @@ export function BookingFlow({
           </View>
         ) : null}
 
-        {step === "window" ? <WindowEditor dateISO={draftDate} windowId={draftWindow} onDate={setDraftDate} onWindow={setDraftWindow} /> : null}
+        {step === "window" ? <WindowEditor
+            dateISO={draftDate}
+            windowId={draftWindow}
+            onDate={(iso) => {
+              setDraftDate(iso);
+              // Another day can have other windows. Never keep one it doesn't have.
+              const offered = PICKUP_WINDOWS.filter((w) => slots.some((slot) => slot.serviceDate === iso && slot.windowLabel === w.label));
+              if (!offered.some((w) => w.id === draftWindow)) setDraftWindow(offered[0]?.id ?? null);
+            }}
+            onWindow={setDraftWindow}
+            onAddress={() => (addresses.length > 0 ? setStep("address") : router.push("/address/search"))}
+          /> : null}
         {step === "bags" ? <BagEditor /> : null}
         {load === "loading" && step === "review" && !showSkeleton ? (
           <Text variant="footnote" className="mt-2">Loading your saved details…</Text>
         ) : null}
       </Scroll>
 
-      <View className="px-5 pt-3 border-t border-line bg-surface" style={{ paddingBottom: 16 }}>
+      {footer !== null || step === "review" ? <View className="px-5 pt-3 border-t border-line bg-surface" style={{ paddingBottom: barEnd }}>
         {step === "review" && load === "loading" ? (
           <Button title="Confirm pickup" disabled accessibilityLabel="Loading your pickup details" accessibilityState={{ busy: true, disabled: true }} testID="wizard-confirm" />
         ) : load === "error" && step === "review" && !confirmError ? (
           <Button title="Try again" testID="book-retry" accessibilityLabel="Try again" onPress={() => void refresh()} />
         ) : footer}
-      </View>
+      </View> : null}
     </View>
   );
 }
@@ -631,10 +667,10 @@ function Row({
       <View className="flex-1 ml-3">
         <Text variant="eyebrow">{eyebrow}</Text>
         {eta ? <EtaText variant="headline">{title}</EtaText> : <Text variant="headline">{title}</Text>}
-        <View className="flex-row items-center flex-wrap mt-0.5">
+        <View className="flex-row items-center flex-wrap mt-0.5" style={{ columnGap: 8, rowGap: 4 }}>
           {eta ? <EtaText variant="footnote">{sub}</EtaText> : <Text variant="footnote">{sub}</Text>}
           {pill ? (
-            <View className="ml-2 px-2 rounded-full bg-primary-soft" style={{ minHeight: 24, justifyContent: "center" }}>
+            <View className="px-2 rounded-xl bg-primary-soft" style={{ minHeight: 24, maxWidth: "100%", justifyContent: "center" }}>
               <Text variant="eyebrow" className="text-primary">{pill}</Text>
             </View>
           ) : null}
@@ -667,25 +703,27 @@ function PriceCard({ bags }: { bags: number }) {
   const quoted = pickupPrice(bags, promo);
   const hint = nextBagLine(bags);
   const { colors } = useTheme();
+  const large = useLargeText();
   return (
     <View
       accessible
-      accessibilityLabel={`Price. ${bags} bags at ${spokenMoney(price.tierCents)} each. Estimated total ${spokenMoney(quoted.amountCents)}.${hint ? ` ${hint}` : ""}`}
+      accessibilityLabel={`Price. ${bags} ${bags === 1 ? "bag" : "bags"} at ${spokenMoney(price.tierCents)} each. Estimated total ${spokenMoney(quoted.amountCents)}.${hint ? ` ${hint}` : ""}`}
       className="mt-4 p-4 rounded-[20px] bg-bg border border-line"
     >
-      <Text variant="eyebrow">Price</Text>
-      <View accessibilityElementsHidden className="flex-row flex-wrap mt-3" style={{ gap: 8 }}>
-        {price.tiers.map((tier) => (
-          <View key={tier.label} className="items-center" style={{ minWidth: 64 }}>
-            <PriceText variant="caption" className={tier.current ? "text-primary" : "text-ink-3"}>{money(tier.cents)}</PriceText>
-            <View className={`h-8 mt-1 rounded-md ${tier.current ? "bg-primary" : "bg-surface-2"}`} style={{ width: 56 }} />
-            <Text variant="caption" className="text-ink">{tier.label}</Text>
-          </View>
-        ))}
-      </View>
+      <Text variant="eyebrow">Price per bag</Text>
+      {large ? null : (
+        // One bar split five ways, so it reads as a ladder: more bags, lower price.
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="price-ladder" className="flex-row mt-3 rounded-2xl bg-surface-2 p-1">
+          {price.tiers.map((tier) => (
+            <View key={tier.label} className={`flex-1 items-center rounded-xl py-2 ${tier.current ? "bg-primary" : ""}`}>
+              <PriceText variant="subhead" style={{ color: tier.current ? colors.onPrimary : colors.ink, fontWeight: "700" }}>{money(tier.cents).replace(".00", "")}</PriceText>
+              <Text variant="caption" maxFontSizeMultiplier={1.4} style={{ color: tier.current ? colors.onPrimary : colors.ink2 }}>{tier.label === "1" ? "1 bag" : tier.label}</Text>
+            </View>
+          ))}
+        </View>
+      )}
       <View className="flex-row flex-wrap items-baseline justify-between mt-4" style={{ gap: 4 }}>
-        <Text variant="body">{bags} bags × </Text>
-        <PriceText variant="body">{money(price.tierCents)}</PriceText>
+        <Text variant="body">{bags} {bags === 1 ? "bag" : "bags"} × {money(price.tierCents)}</Text>
         <PriceText variant="headline">{money(price.amountCents)}</PriceText>
       </View>
       <View className="flex-row flex-wrap items-baseline justify-between mt-3 pt-3 border-t border-line" style={{ gap: 4 }}>
@@ -703,8 +741,9 @@ function PriceCard({ bags }: { bags: number }) {
 }
 
 function WindowEditor({
-  dateISO, windowId, onDate, onWindow,
+  dateISO, windowId, onDate, onWindow, onAddress,
 }: {
+  onAddress: () => void;
   dateISO: string | null;
   windowId: WindowId | null;
   onDate: (iso: string) => void;
@@ -720,6 +759,56 @@ function WindowEditor({
   const windows = PICKUP_WINDOWS.filter((item) =>
     slots.some((slot) => slot.serviceDate === dateISO && slot.windowLabel === item.label),
   );
+  const load = useBooking((s) => s.load);
+  const daysLoad = useBooking((s) => s.daysLoad);
+  const addressId = useBooking((s) => s.addressId);
+  const refresh = useBooking((s) => s.refresh);
+  if (load === "loading" || load === "idle") {
+    return (
+      <View testID="book-days-loading" accessibilityLabel="Loading pickup days" accessibilityState={{ busy: true }}>
+        <View className="flex-row" style={{ gap: 8 }}>{[0, 1, 2, 3].map((i) => <View key={i} className="rounded-2xl bg-surface-2" style={{ width: 74, height: 78 }} />)}</View>
+        {[0, 1, 2].map((i) => <View key={i} className="rounded-2xl bg-surface-2 mt-3" style={{ height: 60 }} />)}
+      </View>
+    );
+  }
+  if (load === "error" || daysLoad === "error") {
+    return (
+      <EmptyState
+        testID="book-days-error"
+        tone="problem"
+        icon={<Ionicons name="cloud-offline-outline" size={32} color={colors.ink3} />}
+        title="Pickup days didn't load"
+        body="Check your connection and try again. Nothing is booked yet."
+        action={{ label: "Try again", onPress: () => void refresh(), testID: "book-days-retry" }}
+      />
+    );
+  }
+  if (!addressId) {
+    return (
+      <EmptyState
+        testID="book-days-no-address"
+        icon={<Ionicons name="location-outline" size={32} color={colors.ink3} />}
+        title="Where should we pick up?"
+        body="Pickup days depend on your address."
+        action={{ label: "Choose an address", onPress: onAddress, testID: "book-days-address" }}
+      />
+    );
+  }
+  if (!days.some((day) => !day.full)) {
+    return (
+      <View>
+        <EmptyState
+          testID="book-days-empty"
+          icon={<Ionicons name="calendar-outline" size={32} color={colors.ink3} />}
+          title={days.length > 0 ? "Every pickup day is full" : "No pickup days here yet"}
+          body={days.length > 0 ? "New days open every week. You can also check again, since a spot can free up." : "This address isn't on a route right now."}
+          action={{ label: "Check again", onPress: () => void refresh(), testID: "book-days-retry" }}
+          secondary={{ label: "Use another address", onPress: onAddress }}
+        />
+        <SupportCall lead="Need a pickup sooner?" testID="book-days-call" />
+      </View>
+    );
+  }
   return (
     <View>
       <Text variant="eyebrow" className="mb-2">Day</Text>
@@ -734,13 +823,13 @@ function WindowEditor({
               onPress={() => onDate(day.isoDate)}
               accessibilityRole="button"
               accessibilityState={{ selected, disabled: day.full }}
-              accessibilityLabel={day.full ? `${dayA11y(day.isoDate)}, full, unavailable` : `${dayA11y(day.isoDate)}${selected ? ", selected" : ""}`}
+              accessibilityLabel={day.full ? `${longDayLabel(day.isoDate)}, full, unavailable` : `${longDayLabel(day.isoDate)}${selected ? ", selected" : ""}`}
               testID={day.isoDate === firstOpen ? "schedule-date-open" : `book-day-${day.isoDate}`}
               className={`items-center justify-center rounded-2xl ${selected ? "bg-primary" : "bg-surface-2"}`}
-              style={{ width: 74, minHeight: 78, opacity: day.full ? 1 : 1 }}
+              style={{ minWidth: 74, minHeight: 78, paddingHorizontal: 10 }}
             >
-              <Text variant="body" className={selected ? "text-on-primary font-semibold" : "text-ink font-semibold"} style={day.full ? { textDecorationLine: "line-through" } : undefined}>{date.split(",")[0]}</Text>
-              <Text className={selected ? "text-on-primary" : "text-ink-2"} variant="footnote">{date.split(" ").slice(-1)[0]}</Text>
+              <Text variant="headline" className={selected ? "text-on-primary" : "text-ink"} style={day.full ? { textDecorationLine: "line-through" } : undefined}>{date.split(",")[0]}</Text>
+              <Text className={selected ? "text-on-primary" : "text-ink-2"} variant="footnote">{shortDayLabel(day.isoDate)}</Text>
               {day.full ? <Text variant="caption" className={selected ? "text-on-primary" : "text-ink-3"}>Full</Text> : null}
             </Pressable>
           );

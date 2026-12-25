@@ -10,7 +10,7 @@ import {
   withinPushLimits,
   type PushEvent,
   type PushFacts,
-} from "./pushCopy";
+} from "./pushCopy.ts";
 
 const SAMPLES: PushFacts[] = [
   {},
@@ -127,5 +127,23 @@ describe("quiet hours", () => {
     const night = new Date("2026-07-02T06:30:00.000Z"); // 11:30 PM PDT
     expect(isQuietHours(night)).toBe(true);
     expect(nextPushAt(night, "charge.failed").toISOString()).toBe(night.toISOString());
+  });
+});
+
+describe("a driver offer", () => {
+  it("leads with the pay, and names no person or place", () => {
+    const push = renderPush("driver.offer", { payCents: 1234, tripMinutes: 21.4, customerName: "Alex Member" });
+    expect(push).toEqual({ title: "New trip: $12.34", body: "About 21 min. Open to answer.", icon: "flash" });
+    expect(withinPushLimits(push!)).toBe(true);
+  });
+
+  it("makes nothing up when a number is missing", () => {
+    expect(renderPush("driver.offer", {})).toEqual({ title: "New trip", body: "Open to answer.", icon: "flash" });
+  });
+
+  it("goes out at 3 AM, when other pushes wait", () => {
+    const night = new Date("2027-01-05T11:00:00Z");
+    expect(nextPushAt(night, "driver.offer")).toEqual(night);
+    expect(nextPushAt(night, "driver.stop_assigned").getTime()).toBeGreaterThan(night.getTime());
   });
 });

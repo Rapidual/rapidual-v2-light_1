@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ExpectedOrderPayment } from "../billing";
+import type { ExpectedOrderPayment } from "../billing.ts";
 import {
   handleChargeTip,
   handleDeleteAccount,
@@ -10,7 +10,7 @@ import {
   type StripeEvent,
   type TipDeps,
   type WebhookDeps,
-} from "./handlers";
+} from "./handlers.ts";
 
 const ORDER = "ord_test_laundry";
 const USER = "user_test";

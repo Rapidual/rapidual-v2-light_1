@@ -14,8 +14,8 @@ export interface PushRoute {
   query?: readonly string[];
 }
 
-/** Customer app routes. Order pushes use `/orders/:orderId`. */
-export const CONSUMER_PUSH_ROUTES: readonly PushRoute[] = [
+/** Every screen a push may open. Order pushes use `/orders/:orderId`, and assignments use `/stop/:id`. */
+export const PUSH_ROUTES: readonly PushRoute[] = [
   { pattern: "/orders/:orderId", uuidParams: ["orderId"] },
   { pattern: "/track", query: ["id"] },
   { pattern: "/receipt/:id", uuidParams: ["id"], query: ["bags"] },
@@ -25,16 +25,19 @@ export const CONSUMER_PUSH_ROUTES: readonly PushRoute[] = [
   { pattern: "/retailer/:id" },
   { pattern: "/notifications" },
   { pattern: "/schedule" },
+  { pattern: "/pickup-now" },
   { pattern: "/rewards" },
-  { pattern: "/refer" },
-  { pattern: "/wardrobe" },
   { pattern: "/cart" },
-  { pattern: "/chat" },
+  { pattern: "/shop/cart" },
+  { pattern: "/shop/order/:id", uuidParams: ["id"] },
+  { pattern: "/shop/product/:id", uuidParams: ["id"] },
+  { pattern: "/shop/:store", uuidParams: ["store"] },
   { pattern: "/recurring" },
   { pattern: "/payment-methods" },
   { pattern: "/impact" },
   { pattern: "/link-accounts" },
   { pattern: "/delete-account" },
+  { pattern: "/become-a-driver" },
   { pattern: "/onboarding" },
   { pattern: "/welcome" },
   { pattern: "/login" },
@@ -47,26 +50,26 @@ export const CONSUMER_PUSH_ROUTES: readonly PushRoute[] = [
   { pattern: "/(tabs)/marketplace" },
   { pattern: "/(tabs)/activity" },
   { pattern: "/(tabs)/profile" },
-];
-
-/** Driver app routes. Assignment pushes use `/stop/:id`. */
-export const DRIVER_PUSH_ROUTES: readonly PushRoute[] = [
+  // Staff modes. The mode's own check turns away anyone without the job.
   { pattern: "/stop/:id", uuidParams: ["id"] },
-  { pattern: "/(app)/stop/:id", uuidParams: ["id"] },
   { pattern: "/stops/:stopId", uuidParams: ["stopId"] },
   { pattern: "/manifest" },
-  { pattern: "/dispatch" },
   { pattern: "/earnings" },
-  { pattern: "/(app)/manifest" },
-  { pattern: "/(app)/dispatch" },
-  { pattern: "/(app)/earnings" },
-  { pattern: "/(app)/washhq" },
-  { pattern: "/(app)/washhq/:orderId", uuidParams: ["orderId"] },
+  { pattern: "/earnings/pay" },
   { pattern: "/washhq" },
   { pattern: "/washhq/:orderId", uuidParams: ["orderId"] },
-  { pattern: "/login" },
-  { pattern: "/(auth)/login" },
+  { pattern: "/dispatch" },
+  { pattern: "/reports" },
+  { pattern: "/approvals" },
+  { pattern: "/stores" },
+  // The store's side.
+  { pattern: "/store-orders" },
+  { pattern: "/my-store" },
+  { pattern: "/store-pay" },
 ];
+
+/** The separate driver app kept its screens in this folder. Its pushes still open the right one. */
+const OLD_DRIVER_PREFIX = "/(app)/";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -105,9 +108,10 @@ function queryValueOk(key: string, value: string): boolean {
  * Returns the path to open, or null when the value is not a known in-app route.
  * The result keeps a validated query string.
  */
-export function resolveNotificationUrl(raw: unknown, routes: readonly PushRoute[]): string | null {
+export function resolveNotificationUrl(raw: unknown, routes: readonly PushRoute[] = PUSH_ROUTES): string | null {
   if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
+  const asked = raw.trim();
+  const trimmed = asked.startsWith(OLD_DRIVER_PREFIX) ? asked.slice(OLD_DRIVER_PREFIX.length - 1) : asked;
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
   if (trimmed.includes("\\") || trimmed.includes("..")) return null;
 

@@ -7,8 +7,8 @@ import {
   webhookDelivery,
   type StripeEventGate,
   type HandlerResult,
-} from "./stripeEvents";
-import { walletSetupRecordsMismatch } from "./webhookFailure";
+} from "./stripeEvents.ts";
+import { walletSetupRecordsMismatch } from "./webhookFailure.ts";
 
 interface Row {
   status: "processing" | "processed" | "failed" | "mismatch";

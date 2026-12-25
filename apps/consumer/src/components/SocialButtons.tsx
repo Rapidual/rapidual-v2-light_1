@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Pressable, View, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
+import { authProblem } from "@/lib/authErrors";
 import { isAppleAuthAvailable, signInWithApple, signInWithGoogle } from "@/lib/auth";
 
 function SocialButton({
@@ -16,10 +17,14 @@ function SocialButton({
   onPress: () => void;
   loading: boolean;
 }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={onPress}
       disabled={loading}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy: loading }}
       className="flex-row items-center justify-center rounded-2xl bg-navy-600 border border-navy-500 px-5 py-4 mb-3 active:opacity-80"
     >
       {loading ? (
@@ -44,11 +49,11 @@ export function SocialButtons({ onError }: { onError: (msg: string) => void }) {
 
   const run = async (provider: "apple" | "google", fn: () => Promise<void>) => {
     setBusy(provider);
+    onError("");
     try {
       await fn();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Sign-in failed.";
-      if (!/cancel/i.test(msg)) onError(msg);
+      if (!(e instanceof Error && /cancel/i.test(e.message))) onError(authProblem(e, `${provider === "apple" ? "Apple" : "Google"} sign-in didn't work. Try again, or use your email.`));
     } finally {
       setBusy(null);
     }

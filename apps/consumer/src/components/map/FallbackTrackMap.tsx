@@ -1,12 +1,13 @@
 import { View } from "react-native";
 import Svg, { Rect, Line, Path, Circle, G } from "react-native-svg";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { makeProjector } from "./projection";
 import type { TrackMapProps } from "./trackTypes";
 
 const W = 360;
 
 export function FallbackTrackMap({ path, driver, destination, height = 220 }: TrackMapProps) {
+  const colors = useColors();
   const H = height;
   const project = makeProjector([...path, driver, destination], W, H);
   const d = path.map((p, i) => `${i === 0 ? "M" : "L"}${project(p).x},${project(p).y}`).join(" ");

@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  CONSUMER_PUSH_ROUTES,
-  DRIVER_PUSH_ROUTES,
   notificationResponseId,
   readNotificationUrl,
   resolveNotificationUrl,
-} from "./pushRoutes";
+} from "./pushRoutes.ts";
 
 const ORDER = "d3111111-1111-4111-8111-111111111111";
 const STOP = "e3111111-1111-4111-8111-111111111111";
@@ -16,23 +14,23 @@ function response(url: unknown, identifier = "tap-1") {
 
 describe("resolveNotificationUrl", () => {
   it("opens a customer order and a driver stop", () => {
-    expect(resolveNotificationUrl(`/orders/${ORDER}`, CONSUMER_PUSH_ROUTES)).toBe(`/orders/${ORDER}`);
-    expect(resolveNotificationUrl(`/track?id=${ORDER}`, CONSUMER_PUSH_ROUTES)).toBe(`/track?id=${ORDER}`);
-    expect(resolveNotificationUrl(`/stop/${STOP}`, DRIVER_PUSH_ROUTES)).toBe(`/stop/${STOP}`);
-    expect(resolveNotificationUrl(`/stops/${STOP}`, DRIVER_PUSH_ROUTES)).toBe(`/stops/${STOP}`);
-    expect(resolveNotificationUrl(`/(app)/stop/${STOP}`, DRIVER_PUSH_ROUTES)).toBe(`/(app)/stop/${STOP}`);
+    expect(resolveNotificationUrl(`/orders/${ORDER}`)).toBe(`/orders/${ORDER}`);
+    expect(resolveNotificationUrl(`/track?id=${ORDER}`)).toBe(`/track?id=${ORDER}`);
+    expect(resolveNotificationUrl(`/stop/${STOP}`)).toBe(`/stop/${STOP}`);
+    expect(resolveNotificationUrl(`/stops/${STOP}`)).toBe(`/stops/${STOP}`);
+    expect(resolveNotificationUrl(`/(app)/stop/${STOP}`)).toBe(`/stop/${STOP}`);
   });
 
   it("ignores unknown routes and anything that is not an in-app path", () => {
-    expect(resolveNotificationUrl("/orders/not-a-uuid", CONSUMER_PUSH_ROUTES)).toBeNull();
-    expect(resolveNotificationUrl("/admin", CONSUMER_PUSH_ROUTES)).toBeNull();
-    expect(resolveNotificationUrl("/stops/" + STOP, CONSUMER_PUSH_ROUTES)).toBeNull();
-    expect(resolveNotificationUrl("https://example.com/orders/" + ORDER, CONSUMER_PUSH_ROUTES)).toBeNull();
-    expect(resolveNotificationUrl("//example.com/stop/" + STOP, DRIVER_PUSH_ROUTES)).toBeNull();
-    expect(resolveNotificationUrl("/stop/" + STOP + "/../dispatch", DRIVER_PUSH_ROUTES)).toBeNull();
-    expect(resolveNotificationUrl(`/track?id=${ORDER}&next=https://evil.test`, CONSUMER_PUSH_ROUTES)).toBeNull();
-    expect(resolveNotificationUrl(null, CONSUMER_PUSH_ROUTES)).toBeNull();
-    expect(resolveNotificationUrl("/washhq/" + ORDER, DRIVER_PUSH_ROUTES)).toBe(`/washhq/${ORDER}`);
+    expect(resolveNotificationUrl("/orders/not-a-uuid")).toBeNull();
+    expect(resolveNotificationUrl("/admin")).toBeNull();
+    expect(resolveNotificationUrl("/chat")).toBeNull();
+    expect(resolveNotificationUrl("https://example.com/orders/" + ORDER)).toBeNull();
+    expect(resolveNotificationUrl("//example.com/stop/" + STOP)).toBeNull();
+    expect(resolveNotificationUrl("/stop/" + STOP + "/../dispatch")).toBeNull();
+    expect(resolveNotificationUrl(`/track?id=${ORDER}&next=https://evil.test`)).toBeNull();
+    expect(resolveNotificationUrl(null)).toBeNull();
+    expect(resolveNotificationUrl("/washhq/" + ORDER)).toBe(`/washhq/${ORDER}`);
   });
 });
 

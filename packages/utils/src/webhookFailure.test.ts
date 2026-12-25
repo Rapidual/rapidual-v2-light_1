@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { RetryableQueryError } from "./stripeEvents";
+import { RetryableQueryError } from "./stripeEvents.ts";
 import {
   MigrationNotAppliedError,
   noteCaughtWebhookError,
   rpcMeansMigrationMissing,
   laundrySetupMismatch,
   walletSetupRecordsMismatch,
-} from "./webhookFailure";
-import { classifySucceededCharge } from "./webhookMismatch";
-import type { StripeChargeView } from "./billing";
+} from "./webhookFailure.ts";
+import { classifySucceededCharge } from "./webhookMismatch.ts";
+import type { StripeChargeView } from "./billing.ts";
 
 describe("wallet card save", () => {
   it("writes no backend_errors row when the SetupIntent has no laundry_setup kind", async () => {

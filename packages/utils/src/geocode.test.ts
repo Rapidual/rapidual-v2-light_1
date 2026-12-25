@@ -11,7 +11,7 @@ import {
   isPoBox,
   parseGeocodeBody,
   pinIsFar,
-} from "./geocode";
+} from "./geocode.ts";
 
 describe("parseGeocodeBody", () => {
   it("accepts one street address with coordinates and a ZIP", () => {

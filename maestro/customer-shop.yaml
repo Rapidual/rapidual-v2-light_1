@@ -1,0 +1,55 @@
+appId: com.rapidual.consumer
+name: Customer orders from a local store
+# The marketplace has to be on, with STORE live and open, selling PRODUCT for at least
+# the smallest order. The saved address has to be in a ZIP with a sales tax rate.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  STORE: ${MAESTRO_STORE}
+  PRODUCT: ${MAESTRO_PRODUCT}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-shop"
+- extendedWaitUntil:
+    visible:
+      id: "shop-local-stores"
+    timeout: 20000
+- tapOn: "${STORE}.*"
+- extendedWaitUntil:
+    visible:
+      id: "store-screen"
+    timeout: 15000
+- tapOn: "${PRODUCT}.*"
+- extendedWaitUntil:
+    visible:
+      id: "product-add"
+    timeout: 15000
+- tapOn:
+    id: "product-add"
+- tapOn:
+    id: "product-view-cart"
+- extendedWaitUntil:
+    visible:
+      id: "checkout-price"
+    timeout: 20000
+- assertVisible:
+    id: "checkout-place"
+# Placing it holds the card and tells the store, so it's a choice: -e ORDER=yes
+- runFlow:
+    when:
+      true: ${ORDER == "yes"}
+    commands:
+      - tapOn:
+          id: "checkout-place"
+      - extendedWaitUntil:
+          visible:
+            id: "shop-order-cancel"
+          timeout: 60000
+      - tapOn:
+          id: "shop-order-cancel"
+      - tapOn:
+          id: "shop-cancel-yes"
+      - extendedWaitUntil:
+          visible: "Canceled"
+          timeout: 30000

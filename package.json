@@ -18,10 +18,6 @@
     "db:start": "supabase start",
     "db:reset": "supabase db reset",
     "db:diff": "supabase db diff",
-    "driver": "pnpm --filter @rapidual/driver start",
-    "driver:ios": "pnpm --filter @rapidual/driver ios",
-    "driver:android": "pnpm --filter @rapidual/driver android",
-    "driver:web": "pnpm --filter @rapidual/driver web",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "node e2e/run.mjs"

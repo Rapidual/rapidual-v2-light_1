@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { countedChargeNotice, notifyCountedCharge, paymentNeededNotice, postCustomerPush } from "./charges";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { countedChargeNotice, notifyCountedCharge, paymentNeededNotice, postCustomerPush } from "./charges.ts";
 
 const counted = {
   bagCount: 3,
@@ -11,6 +11,10 @@ const counted = {
 };
 
 describe("counted charge push", () => {
+  // The label drops the year only for dates near today.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-01T18:00:00Z") }); });
+  afterEach(() => { vi.useRealTimers(); });
+
   it("uses the designer copy and the stored charge amount", () => {
     expect(countedChargeNotice(counted)).toEqual({
       title: "WashHQ counted 3 bags",
@@ -105,7 +109,7 @@ import {
   unregisterPushToken,
   pushAlertsAllowed,
   type PushDeps,
-} from "./push";
+} from "./push.ts";
 
 function deps(overrides: Partial<PushDeps> = {}): PushDeps {
   return {

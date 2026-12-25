@@ -5,8 +5,8 @@ import {
   payOrderIfCancelSucceeded,
   stripeUnavailable,
   sweepPaymentIntent,
-} from "./charges";
-import { decideClaimedExit } from "./laundryLedger";
+} from "./charges.ts";
+import { decideClaimedExit } from "./laundryLedger.ts";
 
 const failure = {
   intentId: "pi_3ds",

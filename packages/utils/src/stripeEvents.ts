@@ -10,7 +10,7 @@
  * can both load it.
  */
 
-import { redactSensitiveText } from "./redact";
+import { redactSensitiveText } from "./redact.ts";
 
 export type StripeClaimOutcome = "claimed" | "duplicate" | "inflight";
 

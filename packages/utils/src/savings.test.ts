@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   savingsFor, orderValue, SAVINGS_PER_BAG, SAVINGS_BASE, VALUE_RATES,
   REAL_PRICE_FLOOR, CAP_REAL_PRICE, GRID_LB_CO2_PER_KWH, SUSTAINABILITY_INPUTS, HOME_LOADS_PER_BAG,
-} from "./index";
+} from "./index.ts";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 

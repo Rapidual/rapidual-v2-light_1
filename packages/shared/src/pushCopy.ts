@@ -5,6 +5,7 @@
  * charge.failed is already allowed through quiet hours.
  */
 
+import { dayLabel, pacificCivil, pacificDate, type CivilTime } from "./dates.ts";
 import { nextServiceDate } from "./serviceWeek.ts";
 
 export const PUSH_TITLE_MAX = 32;
@@ -13,8 +14,6 @@ export const PUSH_BODY_MAX = 90;
 /** 9:00 PM through 6:59 AM Pacific. 7:00 AM is a sending hour. */
 export const QUIET_START_HOUR = 21;
 export const QUIET_END_HOUR = 7;
-
-const PACIFIC = "America/Los_Angeles";
 
 /**
  * Events that send overnight. charge.failed is named here so the payments
@@ -29,7 +28,8 @@ export type PushEvent =
   | "laundry.delivered"
   | "retail.out_for_delivery"
   | "retail.delivered"
-  | "driver.stop_assigned";
+  | "driver.stop_assigned"
+  | "driver.offer";
 
 export const PUSH_EVENTS: Record<PushEvent, { title: string; icon: string; quietHours: "defer" | "allow" }> = {
   "laundry.picked_up": { title: "Bags picked up", icon: "checkmark-circle", quietHours: "defer" },
@@ -39,7 +39,18 @@ export const PUSH_EVENTS: Record<PushEvent, { title: string; icon: string; quiet
   "retail.out_for_delivery": { title: "Out for delivery", icon: "car", quietHours: "defer" },
   "retail.delivered": { title: "Delivered", icon: "home", quietHours: "defer" },
   "driver.stop_assigned": { title: "New stop assigned", icon: "map", quietHours: "defer" },
+  // Only drivers who are online get one, at any hour.
+  "driver.offer": { title: "New trip", icon: "flash", quietHours: "allow" },
 };
+
+/** The only updates a person can turn off. 0061 keeps the same list. Each still goes in the in-app list. */
+export const MUTABLE_EVENTS = ["laundry.picked_up", "laundry.at_washhq", "laundry.out_for_return", "laundry.delivered"] as const satisfies readonly PushEvent[];
+export type MutableEvent = (typeof MUTABLE_EVENTS)[number];
+
+/** Whether this person turned this update off. Anything not on the list above is never muted, whatever is saved. */
+export function isMuted(event: string, muted: unknown): boolean {
+  return (MUTABLE_EVENTS as readonly string[]).includes(event) && Array.isArray(muted) && muted.includes(event);
+}
 
 export interface PushFacts {
   bagCount?: number | null;
@@ -51,6 +62,9 @@ export interface PushFacts {
   customerName?: string | null;
   /** Calendar date YYYY-MM-DD. */
   serviceDate?: string | null;
+  /** What the trip pays, before tips. */
+  payCents?: number | null;
+  tripMinutes?: number | null;
 }
 
 export interface PushMessage {
@@ -162,6 +176,13 @@ function outForReturnBody(facts: PushFacts): string {
   return fallback;
 }
 
+/** No name and no place. This shows on a lock screen. */
+function offerBody(facts: PushFacts): string {
+  const minutes = facts.tripMinutes;
+  const about = typeof minutes === "number" && minutes > 0 ? `About ${Math.round(minutes)} min. ` : "";
+  return `${about}Open to answer.`;
+}
+
 /** Renders one event. Unknown events return null so the caller can keep a supplied title and body. */
 export function renderPush(event: string, facts: PushFacts = {}): PushMessage | null {
   if (!(event in PUSH_EVENTS)) return null;
@@ -190,6 +211,11 @@ export function renderPush(event: string, facts: PushFacts = {}): PushMessage | 
     case "driver.stop_assigned":
       body = assignmentBody(facts);
       break;
+    case "driver.offer": {
+      const pay = facts.payCents;
+      const title = typeof pay === "number" && pay > 0 ? `${spec.title}: $${(pay / 100).toFixed(2)}` : spec.title;
+      return { title, body: offerBody(facts), icon: spec.icon };
+    }
   }
   return { title: spec.title, body, icon: spec.icon };
 }
@@ -200,41 +226,6 @@ export function defersForQuietHours(event: string): boolean {
   return true;
 }
 
-interface CivilTime {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
-}
-
-export function pacificCivil(now: Date): CivilTime {
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: PACIFIC,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  });
-  const bag: Record<string, string> = {};
-  for (const part of fmt.formatToParts(now)) {
-    if (part.type !== "literal") bag[part.type] = part.value;
-  }
-  let hour = Number(bag.hour);
-  if (hour === 24) hour = 0;
-  return {
-    year: Number(bag.year),
-    month: Number(bag.month),
-    day: Number(bag.day),
-    hour,
-    minute: Number(bag.minute),
-    second: Number(bag.second),
-  };
-}
 
 function civilToUtc(civil: CivilTime): Date {
   const utcGuess = Date.UTC(civil.year, civil.month - 1, civil.day, civil.hour, civil.minute, civil.second);
@@ -308,16 +299,8 @@ export function cardBullets(brand: string, last4: string): string | null {
 
 /** The next driving day after pickup, in Pacific time. `Tue, Jun 2`. A Friday pickup is back Monday. */
 export function laundryReturnLabel(scheduledForIso: string): string {
-  const pickup = new Date(scheduledForIso);
-  if (Number.isNaN(pickup.getTime())) return "";
-  const back = nextServiceDate(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(pickup));
-  if (!back) return "";
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(`${back}T12:00:00Z`));
+  const back = nextServiceDate(pacificDate(scheduledForIso));
+  return back ? dayLabel(back) : "";
 }
 
 /**

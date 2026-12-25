@@ -12,6 +12,7 @@ import {
   existingCanceledRefund,
   isChargeAlreadyRefunded,
   isRefundPermissionError,
+  normalizeRefundStatus,
   refundCanceledRetailCharge,
   refundKind,
   shouldRefundCanceledRetail,
@@ -40,7 +41,7 @@ import { laundryCancelIdempotencyKey } from "../../../packages/utils/src/laundry
 import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
-import { chargeView, setupView } from "../_shared/stripeView.ts";
+import { chargeView, setupView, stripeIdOf } from "../_shared/stripeView.ts";
 
 // Built on the webhook idempotency in PR #6. The signature is checked first,
 // then the event id is claimed. A database error releases the claim and
@@ -213,6 +214,11 @@ async function applyEvent(event: { id: string; type: string; created?: number; d
     );
   }
 
+  const onDemand = await applyJobEvent(event);
+  if (onDemand) return onDemand;
+  const shop = await applyShopEvent(event);
+  if (shop) return shop;
+
   if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
     const pi = event.data.object as {
       id: string;
@@ -275,6 +281,62 @@ async function applyEvent(event: { id: string; type: string; created?: number; d
   }
 
   return { ok: false, outcome: "ignored" };
+}
+
+/**
+ * "Pick up now" payments: the hold, and the difference if WashHQ counts more bags.
+ * Our own functions write these down too. The database ignores whichever is second.
+ */
+async function applyJobEvent(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult | null> {
+  if (!event.type.startsWith("payment_intent.")) return null;
+  const pi = event.data.object as {
+    id: string; amount: number; amount_received?: number | null; payment_method?: unknown; metadata?: Record<string, string> | null;
+  };
+  const kind = pi.metadata?.kind;
+  if (kind !== "job_hold" && kind !== "job_difference") return null;
+  const failed = async (message: string): Promise<HandlerResult> => {
+    await recordBackendError("stripe-webhook", message, { stripe_event_id: event.id, event_type: event.type, intentId: pi.id });
+    return { ok: false, retry: true };
+  };
+
+  if (event.type === "payment_intent.amount_capturable_updated" && kind === "job_hold") {
+    const { error } = await adminClient.rpc("job_hold_placed", {
+      p_intent: pi.id, p_amount: pi.amount, p_method: stripeIdOf(pi.payment_method),
+    });
+    return error ? failed(error.message) : { ok: true, outcome: "settled" };
+  }
+  if (event.type === "payment_intent.succeeded") {
+    const { data, error } = await adminClient.rpc("job_charge_captured", { p_intent: pi.id, p_captured: pi.amount_received ?? 0 });
+    if (error) return failed(error.message);
+    const orderId = isRecord(data) && typeof data.order_id === "string" ? data.order_id : null;
+    if (orderId) {
+      const { data: order } = await adminClient.from("orders").select("paid, stripe_payment_intent_id").eq("id", orderId).maybeSingle();
+      // One receipt for the whole order, sent once it's all paid.
+      if (order?.paid === true) {
+        const push = await enqueueCountedCharge(orderId, typeof order.stripe_payment_intent_id === "string" ? order.stripe_payment_intent_id : pi.id);
+        if (push.retry) return { ok: false, retry: true };
+      }
+    }
+    return { ok: true, outcome: "settled" };
+  }
+  // A canceled hold or a declined card is written down by the function that asked for it.
+  return { ok: true, outcome: "ignored" };
+}
+
+/** Store orders: the hold when they order, and the charge once the stores answer. Our own functions write these down too. */
+async function applyShopEvent(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult | null> {
+  if (!event.type.startsWith("payment_intent.")) return null;
+  const pi = event.data.object as { id: string; amount: number; amount_received?: number | null; metadata?: Record<string, string> | null };
+  if (pi.metadata?.kind !== "shop_hold") return null;
+  const call = event.type === "payment_intent.amount_capturable_updated"
+    ? adminClient.rpc("shop_hold_placed", { p_intent: pi.id, p_amount: pi.amount })
+    : event.type === "payment_intent.succeeded" ? adminClient.rpc("shop_payment_captured", { p_intent: pi.id, p_captured: pi.amount_received ?? 0 }) : null;
+  // A canceled hold or a declined card is written down by the function that asked for it.
+  if (!call) return { ok: true, outcome: "ignored" };
+  const { error } = await call;
+  if (!error) return { ok: true, outcome: "settled" };
+  await recordBackendError("stripe-webhook", error.message, { stripe_event_id: event.id, event_type: event.type, intentId: pi.id });
+  return { ok: false, retry: true };
 }
 
 /**
@@ -588,6 +650,32 @@ async function applyRefundEvent(eventType: string, object: unknown, eventCreated
       console.error("refund retrieve failure was not recorded", refundId, recordError);
     }
     return { ok: false, retry: true };
+  }
+  // A bag count refund an admin sent. It has its own record.
+  const ownRefund = retrieved.metadata?.rapidual_order_refund;
+  if (ownRefund) {
+    const { error } = await adminClient.rpc("finish_order_refund", {
+      p_refund: ownRefund,
+      p_attempt: Number(retrieved.metadata?.rapidual_attempt) || 1,
+      p_status: normalizeRefundStatus(retrieved.status),
+      p_stripe_id: refundId,
+      p_failure: retrieved.failure_reason ?? null,
+    });
+    if (error) console.error("bag count refund was not recorded", refundId, error.message);
+    return error ? { ok: false, retry: true } : { ok: true, outcome: "settled" };
+  }
+  const shopRefund = retrieved.metadata?.rapidual_shop_refund;
+  if (shopRefund) {
+    const status = normalizeRefundStatus(retrieved.status);
+    const { error } = await adminClient.rpc("finish_shop_refund", {
+      p_refund: shopRefund,
+      p_attempt: Number(retrieved.metadata?.rapidual_attempt) || 1,
+      p_status: status,
+      p_stripe_id: refundId,
+      p_failure: retrieved.failure_reason ?? null,
+    });
+    if (error) console.error("store order refund was not recorded", refundId, error.message);
+    return error ? { ok: false, retry: true } : { ok: true, outcome: "settled" };
   }
   let captured: number | null = null;
   const metaCaptured = Number(retrieved.metadata?.rapidual_captured_cents);

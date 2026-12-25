@@ -118,6 +118,8 @@ export interface StopRow {
   acceptedAt?: string | null;
   orderId: string | null;
   retailOrderId: string | null;
+  /** An order from local stores (0067). It's in retailOrderId too, which keeps its stores before its door. */
+  shopOrderId?: string | null;
   customerName: string;
   address: string;
   /** Null when the stop has no confirmed coordinates. */
@@ -134,6 +136,8 @@ export interface StopRow {
   exceptionNote?: string | null;
   scannedTags: string[];
   routeId?: string;
+  /** "2–6 PM", for a laundry pickup the customer booked. */
+  windowLabel?: string;
   windowStart?: string;
   windowEnd?: string;
   preferences?: LaundryPreferences;

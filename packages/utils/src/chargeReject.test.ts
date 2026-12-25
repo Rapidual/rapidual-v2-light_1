@@ -5,8 +5,8 @@ import {
   bagSettleNeedsMismatch,
   chargeRejectArgs,
   chargeRejectWasRecorded,
-} from "./chargeReject";
-import { deliverStripeEvent, type StripeEventGate } from "./stripeEvents";
+} from "./chargeReject.ts";
+import { deliverStripeEvent, type StripeEventGate } from "./stripeEvents.ts";
 
 describe("chargeRejectArgs", () => {
   it("keeps the event, PaymentIntent, order, reason, and amounts, and drops secrets", () => {

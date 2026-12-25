@@ -1,12 +1,13 @@
 import { useNavigation, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { SUPPORT_PHONE } from "@rapidual/shared";
-import { DeleteAccountFlow } from "@rapidual/ui";
+import { DeleteAccountFlow, useTheme } from "@rapidual/ui";
 import { callSupport } from "@/components/SupportCall";
 import { deleteAccount } from "@/data/repo";
 import { confirmAppleForDeletion } from "@/lib/auth";
 import { loadActiveDeletion } from "@/lib/deletionPreview";
 import { clearLocalAccountData } from "@/lib/wipeAccount";
+import { useGoBack } from "@/hooks/useGoBack";
 
 async function submit() {
   const apple = await confirmAppleForDeletion();
@@ -15,6 +16,7 @@ async function submit() {
 }
 
 export default function DeleteAccount() {
+  const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
   const navigation = useNavigation();
 
@@ -28,7 +30,7 @@ export default function DeleteAccount() {
 
   return (
     <DeleteAccountFlow
-      appearance="dark"
+      appearance={useTheme().scheme}
       loadActive={loadActiveDeletion}
       submit={submit}
       clearLocal={clearLocalAccountData}
@@ -37,7 +39,7 @@ export default function DeleteAccount() {
         navigation.setOptions({ gestureEnabled: phase !== "loading" });
       }}
       onTrack={(orderId) => router.push({ pathname: "/track", params: { id: orderId } })}
-      onBackToAccount={() => router.back()}
+      onBackToAccount={goBack}
       onDone={() => router.replace("/(auth)/welcome")}
       onContactSupport={callSupport}
       supportPhone={SUPPORT_PHONE}

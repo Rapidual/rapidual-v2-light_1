@@ -30,6 +30,8 @@ interface BookingState {
   days: DayOption[];
   /** Windows the server returned. The sheet cannot offer a time that is not here. */
   slots: PickupSlot[];
+  /** "error" when the days couldn't be read. That is not the same as having none. */
+  daysLoad: "ready" | "error";
   closedDates: ClosedDate[];
   card: StripeCard | null;
   cardLoad: CardLoad;
@@ -41,6 +43,8 @@ interface BookingState {
   setBags: (count: number) => void;
   setPendingOrderId: (id: string | null) => void;
   refresh: () => Promise<void>;
+  /** Asks for the saved card again, on its own. The rest of the pickup stays as it is. */
+  refreshCard: () => Promise<CardLoad>;
 }
 
 function firstOpen(days: { isoDate: string; full: boolean }[]): string | null {
@@ -57,6 +61,7 @@ export const useBooking = create<BookingState>((set, get) => ({
   bagsMatchLast: false,
   days: [],
   slots: [],
+  daysLoad: "ready",
   closedDates: [],
   card: null,
   cardLoad: "idle",
@@ -86,6 +91,13 @@ export const useBooking = create<BookingState>((set, get) => ({
     });
   },
   setPendingOrderId: (pendingOrderId) => set({ pendingOrderId }),
+  refreshCard: async () => {
+    set({ cardLoad: "loading" });
+    const saved = await listSavedCards();
+    const cardLoad: CardLoad = saved.ok ? "ready" : "error";
+    set({ cardLoad, ...(saved.ok ? { card: saved.cards.find((c) => c.isDefault) ?? saved.cards[0] ?? null } : {}) });
+    return cardLoad;
+  },
   refresh: async () => {
     set({ load: "loading", cardLoad: "loading" });
     const [addresses, lastBags, savedCards, closedDates] = await Promise.all([
@@ -107,9 +119,13 @@ export const useBooking = create<BookingState>((set, get) => ({
     const address = addresses.find((a) => a.id === addressId) ?? null;
     let days: DayOption[] = [];
     let slots: PickupSlot[] = [];
+    let daysLoad: "ready" | "error" = "ready";
     if (address) {
       const loaded = await fetchPickupSlots(address.id);
-      slots = (loaded ?? []).filter((slot) => futureServiceDates([slot.serviceDate]).length === 1);
+      if (loaded === null) daysLoad = "error";
+      // The server already leaves out closed days and refuses to book one. This covers a server that doesn't yet.
+      const closed = new Set(closedDates.map((day) => day.date));
+      slots = (loaded ?? []).filter((slot) => futureServiceDates([slot.serviceDate]).length === 1 && !closed.has(slot.serviceDate));
       const dates = [...new Set(slots.map((slot) => slot.serviceDate))];
       const routeId = slots?.find((slot) => slot.routeId)?.routeId ?? address.routeId ?? null;
       let committed: Record<string, number> | null = null;
@@ -132,7 +148,9 @@ export const useBooking = create<BookingState>((set, get) => ({
     }
     const keptDate = get().dateISO;
     const dateISO = keptDate && days.some((d) => d.isoDate === keptDate && !d.full) ? keptDate : firstOpen(days);
-    const windowId = get().windowId ?? PICKUP_WINDOWS[0].id;
+    // Keep their window only if that day still has it.
+    const offered = PICKUP_WINDOWS.filter((w) => slots.some((slot) => slot.serviceDate === dateISO && slot.windowLabel === w.label));
+    const windowId = offered.find((w) => w.id === get().windowId)?.id ?? offered[0]?.id ?? get().windowId ?? PICKUP_WINDOWS[0].id;
     const keptBags = get().bagCount;
     const bagCount = keptBags ?? (lastBags != null ? Math.min(MAX_BAGS, lastBags) : null);
     set({
@@ -145,6 +163,7 @@ export const useBooking = create<BookingState>((set, get) => ({
       bagsMatchLast: bagCount != null && bagCount === lastBags,
       days,
       slots,
+      daysLoad,
       closedDates,
       card,
       cardLoad,

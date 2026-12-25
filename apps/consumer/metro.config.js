@@ -1,12 +1,14 @@
 // Monorepo-aware Metro config for Expo + pnpm workspaces + NativeWind.
-const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
+const { getSentryExpoConfig } = require("@sentry/react-native/metro");
 const path = require("path");
 
 const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, "../..");
 
-const config = getDefaultConfig(projectRoot);
+// Expo's own config, plus an id in each bundle so a crash can be matched to its source.
+// `withSentryConfig` is the plain React Native version and breaks `expo export`.
+const config = getSentryExpoConfig(projectRoot, { includeWebReplay: false });
 
 // 1. Watch the whole monorepo so changes in packages/* hot-reload.
 config.watchFolders = [workspaceRoot];

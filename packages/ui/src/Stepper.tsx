@@ -1,0 +1,47 @@
+import { Pressable, View } from "react-native";
+import { Text } from "./Text";
+import { useTheme } from "./theme/ThemeProvider";
+
+/** Picks a small whole number. VoiceOver reads it as one control that goes up and down. */
+export function Stepper({ value, min, max, onChange, label, noun, testID }: {
+  value: number; min: number; max: number; onChange: (next: number) => void;
+  /** "How many bags did you send?" */
+  label: string;
+  /** "bag", or nothing for a bare number. */
+  noun?: string;
+  testID: string;
+}) {
+  const { colors } = useTheme();
+  const go = (next: number) => { if (next >= min && next <= max) onChange(next); };
+  const End = ({ by, name }: { by: -1 | 1; name: string }) => {
+    const off = by < 0 ? value <= min : value >= max;
+    return (
+      <Pressable
+        testID={`${testID}-${by < 0 ? "less" : "more"}`}
+        onPress={() => go(value + by)}
+        disabled={off}
+        accessibilityRole="button"
+        accessibilityLabel={name}
+        accessibilityState={{ disabled: off }}
+        style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface2, opacity: off ? 0.4 : 1 }}
+      >
+        <Text variant="title2" maxFontSizeMultiplier={1.3}>{by < 0 ? "−" : "+"}</Text>
+      </Pressable>
+    );
+  };
+  return (
+    <View
+      testID={testID}
+      accessibilityRole="adjustable"
+      accessibilityLabel={label}
+      accessibilityValue={{ min, max, now: value, text: noun ? `${value} ${noun}${value === 1 ? "" : "s"}` : String(value) }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={(e) => go(value + (e.nativeEvent.actionName === "increment" ? 1 : -1))}
+      className="flex-row items-center justify-center"
+    >
+      <End by={-1} name="Fewer" />
+      <Text variant="title" className="mx-6 text-center" style={{ minWidth: 48 }} testID={`${testID}-value`}>{value}</Text>
+      <End by={1} name="More" />
+    </View>
+  );
+}

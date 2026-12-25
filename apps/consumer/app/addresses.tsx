@@ -4,15 +4,18 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { Button, Screen, Text } from "@rapidual/ui";
 import type { Address } from "@rapidual/shared";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { fetchAddresses } from "@/lib/addresses";
 import { addressInArea } from "@/components/booking/model";
+import { useGoBack } from "@/hooks/useGoBack";
 
 /**
  * Saved pickup addresses. New ones come from the address search flow.
  * This screen does not store the device GPS position as an address.
  */
 export default function Addresses() {
+  const colors = useColors();
+  const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
   const [rows, setRows] = useState<Address[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -34,7 +37,7 @@ export default function Addresses() {
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
         <Pressable
-          onPress={() => router.back()}
+          onPress={goBack}
           accessibilityRole="button"
           accessibilityLabel="Back"
           testID="nav-back"

@@ -14,6 +14,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { holdLaundryAuthentication, intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
+import { collectOnDemand, isOnDemand } from "../_shared/jobPayments.ts";
 
 // Customer retry after updating the card, and the scheduled retry batch.
 // The idempotency key is the order plus the claimed payment row, not the card.
@@ -271,6 +272,17 @@ export async function retryOrder(
   const waiting = order.payment_status === "payment_needed" || order.payment_status === "authentication_required";
   if (!waiting || !order.counted_at || !order.stripe_payment_method_id) {
     return { status: 409, body: { ok: false, message: "This order is not waiting on a card." }, attempted: false };
+  }
+  // A "Pick up now" order owes only what its hold didn't cover.
+  if (await isOnDemand(orderId)) {
+    const onDemand = await collectOnDemand(orderId, null);
+    if (onDemand.outcome === "paid") return { status: 200, body: { ok: true, amountCents: onDemand.amountCents }, attempted: true };
+    if (onDemand.outcome === "pending") return { status: 200, body: { ok: true, pending: true }, attempted: true };
+    return {
+      status: 402,
+      body: { ok: false, code: "payment_needed", message: "Your card was not charged. Update it and try again.", ...(onDemand.outcome === "payment_needed" ? { amountCents: onDemand.dueCents } : {}) },
+      attempted: true,
+    };
   }
   const holdsEnabled = await holdsEnabledForOrderCustomer(order.user_id as string);
   let protectHold = holdsEnabled;

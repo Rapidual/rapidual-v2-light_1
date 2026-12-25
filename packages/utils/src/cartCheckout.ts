@@ -24,8 +24,8 @@ export type CanceledPaymentNote =
   | { recorded: true; cleared: true; piAttempt: number }
   | { recorded: true; cleared: false; paymentIntentId: string | null; piAttempt: number; terminal?: boolean };
 
-import type { PricedCartLine } from "./billing";
-import { redactSensitiveText } from "./redact";
+import type { PricedCartLine } from "./billing.ts";
+import { redactSensitiveText } from "./redact.ts";
 
 /** UUID version 4. A missing id is legacy unless enforcement is on. */
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

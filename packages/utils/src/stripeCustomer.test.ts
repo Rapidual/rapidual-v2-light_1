@@ -7,7 +7,7 @@ import {
   STRIPE_CUSTOMER_UNAVAILABLE_MESSAGE,
   stripeCustomerIdempotencyKey,
   type StripeCustomerApi,
-} from "./stripeCustomer";
+} from "./stripeCustomer.ts";
 
 /** Counts a Stripe create once per idempotency key. A missing key is a new customer every time. */
 function stripeMock() {

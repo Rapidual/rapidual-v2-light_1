@@ -41,6 +41,9 @@ interface FnBody {
   pending?: boolean;
   title?: string;
   status?: string;
+  jobId?: string;
+  orderId?: string;
+  feeCents?: number;
 }
 
 interface InvokeResult {
@@ -78,6 +81,8 @@ function fnBodyFromRecord(value: unknown): FnBody | null {
   if (typeof row.pending === "boolean") body.pending = row.pending;
   if (typeof row.title === "string") body.title = row.title;
   if (typeof row.status === "string") body.status = row.status;
+  if (typeof row.jobId === "string") body.jobId = row.jobId;
+  if (typeof row.feeCents === "number") body.feeCents = row.feeCents;
   return body;
 }
 
@@ -197,6 +202,91 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
  */
 export async function presentBagPayment(_bags: number, orderId?: string): Promise<PayResult> {
   return presentSavePaymentMethod(orderId);
+}
+
+// ── Pick up now (a hold, not a charge) ────────────────────────
+export interface PickupRequest {
+  requestId: string;
+  addressId: string;
+  bags: number;
+  seenCents: number;
+  handoff: "in_person" | "leave_at_door";
+  instructions: string;
+  returnMode: "scheduled" | "on_demand";
+}
+export type PickupHold =
+  | { ok: true; jobId: string }
+  /** The job exists, but no money is held. It has to be let go before trying again. */
+  | { ok: false; jobId: string | null; code: string | null; message: string };
+
+const PICKUP_FAILED = "That didn't go through. Try again.";
+
+/** Shows Stripe's sheet for a payment that only holds the money. */
+async function holdOnSheet(pay: { clientSecret?: string | null; customer?: string; ephemeralKey?: string }): Promise<{ ok: true } | { ok: false; canceled: boolean; message: string | null }> {
+  if (!pay.clientSecret || !pay.customer || !pay.ephemeralKey) return { ok: false, canceled: false, message: null };
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Stripe = require("@stripe/stripe-react-native");
+    const init = await Stripe.initPaymentSheet({
+      paymentIntentClientSecret: pay.clientSecret, customerId: pay.customer, customerEphemeralKeySecret: pay.ephemeralKey, merchantDisplayName: "Rapidual",
+    });
+    if (init.error) return { ok: false, canceled: false, message: null };
+    const shown = await Stripe.presentPaymentSheet();
+    if (shown.error) return { ok: false, canceled: sheetCanceled(shown.error), message: shown.error.message ?? null };
+    return { ok: true };
+  } catch {
+    return { ok: false, canceled: false, message: null };
+  }
+}
+
+/** Asks for a pickup and holds the price on a card. The search starts on the server once the money is held. */
+export async function holdForPickup(input: PickupRequest): Promise<PickupHold> {
+  if (isExpoGo) return { ok: false, jobId: null, code: "app", message: "This needs the Rapidual app." };
+  const res = await invokeFunction("request-pickup", { action: "request", ...input });
+  const jobId = res.data?.jobId ?? null;
+  if (!res.data?.ok || !jobId) return { ok: false, jobId, code: res.data?.code ?? null, message: res.data?.message ?? PICKUP_FAILED };
+  // A retry after the hold went through has nothing left to pay.
+  if (!res.data.clientSecret) return { ok: true, jobId };
+  const held = await holdOnSheet(res.data);
+  if (!held.ok) return { ok: false, jobId, code: held.canceled ? "canceled" : null, message: held.canceled ? "No card was held. Tap Request when you're ready." : held.message ?? PICKUP_FAILED };
+  // Stripe tells the server too. If this one is lost, the screen asks again.
+  await confirmPickupHold(jobId);
+  return { ok: true, jobId };
+}
+
+export async function confirmPickupHold(jobId: string): Promise<boolean> {
+  const res = await invokeFunction("request-pickup", { action: "confirm", jobId });
+  return res.data?.ok === true;
+}
+
+/** Sends the fee the customer agreed to. A higher fee comes back as `feeCents`, and nothing is canceled. */
+export async function cancelPickup(jobId: string, agreedCents: number): Promise<{ ok: true; feeCents: number } | { ok: false; feeCents: number | null; message: string }> {
+  const res = await invokeFunction("cancel-pickup", { jobId, agreedCents });
+  if (res.data?.ok) return { ok: true, feeCents: res.data.feeCents ?? 0 };
+  return { ok: false, feeCents: res.data?.feeCents ?? null, message: res.data?.message ?? "That didn't cancel. Try again." };
+}
+
+// ── Local stores (a hold, then a charge for what's coming) ────
+export interface ShopRequest { requestId: string; addressId: string; items: { productId: string; qty: number }[]; seenCents: number; instructions: string }
+export type ShopHold = { ok: true; orderId: string } | { ok: false; orderId: string | null; code: string | null; message: string };
+
+/** Orders, and holds the total on a card. The stores hear about it on the server, once the money is held. */
+export async function holdForShopOrder(input: ShopRequest): Promise<ShopHold> {
+  if (isExpoGo) return { ok: false, orderId: null, code: "app", message: "This needs the Rapidual app." };
+  const res = await invokeFunction("shop-checkout", { action: "order", ...input });
+  const orderId = res.data?.orderId ?? null;
+  if (!res.data?.ok || !orderId) return { ok: false, orderId, code: res.data?.code ?? null, message: res.data?.message ?? PICKUP_FAILED };
+  if (!res.data.clientSecret) return { ok: true, orderId };
+  const held = await holdOnSheet(res.data);
+  if (!held.ok) return { ok: false, orderId, code: held.canceled ? "canceled" : null, message: held.canceled ? "Nothing was ordered. Your cart is still here." : held.message ?? PICKUP_FAILED };
+  // Stripe tells the server too. If this one is lost, the order's screen asks again.
+  await confirmShopHold(orderId);
+  return { ok: true, orderId };
+}
+
+export async function confirmShopHold(orderId: string): Promise<boolean> {
+  const res = await invokeFunction("shop-checkout", { action: "confirm", orderId });
+  return res.data?.ok === true;
 }
 
 // ── Cart checkout (retail order rides the laundry route) ──────

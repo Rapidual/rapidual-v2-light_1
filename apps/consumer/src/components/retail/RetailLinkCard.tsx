@@ -1,6 +1,6 @@
 import { View, Pressable, type StyleProp, type ViewStyle } from "react-native";
-import { Card, Text, space } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
+import { Card, Text, space, useLargeText } from "@rapidual/ui";
+import { useColors } from "@/theme/tokens";
 import { RETAIL_PARTNERS, type RetailPartner } from "@/data/retailers";
 import { HOME_LINK_ORDER, retailerWordmark } from "@/data/retailerMarks";
 import { SectionHeader } from "@/components/home/SectionHeader";
@@ -28,7 +28,8 @@ export function RetailMark({ partner, small }: { partner: RetailPartner; small?:
       numberOfLines={mark.includes("\n") ? 2 : 1}
       adjustsFontSizeToFit
       minimumFontScale={0.6}
-      maxFontSizeMultiplier={1.2}
+      // The tile doesn't grow, and its name is under it.
+      maxFontSizeMultiplier={1}
       testID={`wordmark-${partner.id}`}
       style={{ color: partner.accent, fontSize: small ? 15 : 13, lineHeight: small ? 20 : 16, fontWeight: "800", textAlign: "center" }}
     >
@@ -46,11 +47,30 @@ export function RetailLogoTile({
   partner,
   onPress,
   style,
-}: { partner: RetailPartner; onPress: () => void; style?: StyleProp<ViewStyle> }) {
+}: { partner: RetailPartner; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
   const soon = !partner.available;
+  const large = useLargeText();
+  // Four to a row leaves a large name a few letters. One to a row fits all of it.
+  if (large) {
+    return (
+      <Pressable
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole="button"
+        accessibilityLabel={soon ? `${partner.name}, coming soon` : partner.name}
+        accessibilityHint={soon ? "Opens the marketplace" : retailerSiteHint(partner.id)}
+        className="w-full py-3 border-t border-line active:opacity-80"
+        style={{ minHeight: 56, justifyContent: "center" }}
+      >
+        <Text variant="headline">{partner.name}</Text>
+        {soon ? <Text variant="footnote">Coming soon</Text> : null}
+      </Pressable>
+    );
+  }
   return (
     <Pressable
       onPress={onPress}
+      disabled={!onPress}
       accessibilityRole="button"
       accessibilityLabel={soon ? `${partner.name}, coming soon` : partner.name}
       accessibilityHint={soon ? "Opens the marketplace" : retailerSiteHint(partner.id)}
@@ -71,7 +91,7 @@ export function RetailLogoTile({
 }
 
 /**
- * The original web app's "Link Your Retail Accounts" card, for Home.
+ * The stores on Home. Linking a store account isn't open, so nothing here offers it.
  * A live tile opens that retailer's website. A coming-soon store opens the
  * marketplace tab, where it is listed under Coming soon. No account is linked
  * yet, so no tile shows a linked mark.
@@ -85,19 +105,18 @@ export function RetailLinkCard({
   onOpenStore: (id: string) => void;
   onOpenMarketplace: () => void;
 }) {
+  const colors = useColors();
   return (
     <Card>
       <SectionHeader
-        title="Link Your Retail Accounts"
+        title="Shop your stores"
         trailing={
-          <Pressable onPress={onSeeAll} hitSlop={8} accessibilityRole="link" accessibilityLabel="See all">
+          <Pressable onPress={onSeeAll} hitSlop={12} accessibilityRole="link" accessibilityLabel="See all">
             <Text variant="label" style={{ color: colors.primary }}>See all</Text>
           </Pressable>
         }
       />
-      <Text className="text-success font-semibold mt-1">For Rapid Free Delivery</Text>
-      <View className="h-px bg-navy-500 my-3" />
-      <Text variant="label" className="mb-3">Available in your area now!</Text>
+      <Text variant="footnote" className="mt-1 mb-4">Each store opens on its own site, with its own delivery.</Text>
 
       <View className="flex-row flex-wrap">
         {HOME_PARTNERS.map((p, i) => (
@@ -109,10 +128,6 @@ export function RetailLinkCard({
           />
         ))}
       </View>
-
-      <Text variant="caption" className="text-ink-muted">
-        Tap a store to shop it.
-      </Text>
     </Card>
   );
 }

@@ -16,9 +16,16 @@ check() {
   fi
 }
 check stripe-webhook
+check settle-job-holds
+check settle-shop-orders
+check run-driver-payouts
+check driver-payouts
+check run-partner-payouts
+check partner-payouts
 check send-push
 check stripe-record-bag-count
 check stripe-retry-laundry
 check stripe-sweep-abandoned-carts
 check send-backend-alert
+check checkr-webhook
 exit "$fail"

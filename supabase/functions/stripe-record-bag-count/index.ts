@@ -15,6 +15,7 @@ import { holdsEnabledForOrderCustomer } from "../_shared/holds.ts";
 import { holdLaundryAuthentication, intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
 import { authorizeWashhq } from "../_shared/staff.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
+import { collectOnDemand, isOnDemand } from "../_shared/jobPayments.ts";
 
 // WashHQ records the bags that actually went out and charges the saved card
 // for the server-side ladder (plus an allow-listed promo). Does not mark the
@@ -44,6 +45,9 @@ Deno.serve(async (req) => {
     if (!orderId || !Number.isInteger(count) || count < 1 || count > MAX_BAGS) {
       return json({ ok: false, message: "orderId and a bag count from 1 to 40 are required" }, 400);
     }
+
+    // An on-demand pickup already has a hold on the card. Everything below is for scheduled ones.
+    if (await isOnDemand(orderId)) return await countOnDemand(orderId, count);
 
     const { data: order } = await adminClient.from("orders").select(
       "id, user_id, rush, promo_code, payment_status, stripe_payment_method_id, paid, amount_cents, stripe_payment_intent_id, bag_count",
@@ -751,5 +755,30 @@ async function readJson(req: Request): Promise<Record<string, unknown>> {
     return parsed as Record<string, unknown>;
   } catch {
     return {};
+  }
+}
+
+/** The count for a "Pick up now" order: take the hold, then only the difference if there are more bags. */
+async function countOnDemand(orderId: string, count: number): Promise<Response> {
+  const quote = quoteLaundryCharge(count);
+  const result = await collectOnDemand(orderId, { bags: count, bagCents: quote.amountCents, perBag: quote.tierCents / 100 });
+  logPayment("stripe-record-bag-count", "exit", { orderId, outcome: `on_demand_${result.outcome}` });
+  switch (result.outcome) {
+    case "paid":
+      return json({ ok: true, amountCents: result.amountCents, bagCount: result.bagCount });
+    case "pending":
+      return json({ ok: true, pending: true, countSaved: true });
+    case "payment_needed":
+      return json({
+        ok: false,
+        code: "payment_needed",
+        countSaved: true,
+        amountCents: result.dueCents,
+        message: "Count saved. The extra bags were not charged. Bags can still be returned.",
+      }, 402);
+    case "refund_first":
+      return json({ ok: false, message: `Already charged for ${result.bagCount} bags. Refund the difference in Stripe before recounting.` }, 409);
+    default:
+      return json({ ok: false, message: "This order has no saved payment method yet" }, 409);
   }
 }

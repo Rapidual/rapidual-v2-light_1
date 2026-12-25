@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redactSensitiveText } from "./redact";
+import { redactSensitiveText } from "./redact.ts";
 
 describe("redactSensitiveText", () => {
   it("removes API keys, webhook secrets, client secrets, and card numbers", () => {

@@ -1,6 +1,8 @@
-# On-demand pickup, 24/7: design
+# On-demand pickup: design
 
 **Approved by the founder on December 23, 2026**, with the defaults in section 16 and the bag prices already in the app ($7, $6.50, $6, $5.50 and $5 at 1, 2, 3, 4 and 5 or more). Until driver classification is settled, on-demand stays behind its switch and no real driver gets an offer.
+
+**Changed on December 24, 2026: 8 AM to 8 PM, in all 21 pilot ZIPs.** This replaces the all-hours, five-ZIP plan. `on_demand_areas` holds the hours, and return trips keep them too. The night fee and night pay are still in the settings, but nothing between 8 AM and 8 PM can reach them. Sections below that work out overnight trips are kept for the numbers.
 
 On-demand becomes the main way to use Rapidual: tap "Pick up now", see the price, get matched with a driver, and track them. Scheduled pickup stays as the second option and runs through the same dispatch system.
 
@@ -14,7 +16,7 @@ Five things change the plan. The rest of the document follows from them.
 2. **There is no card hold today.** The current flow saves a card, then charges after WashHQ counts the bags. That was deliberate, because a scheduled pickup can be more than a week out and card holds expire. On-demand needs a new hold step. Scheduled keeps the current flow. [Section 7](#7-payments)
 3. **Pushes are held from 9 PM to 7 AM today.** A customer waiting for a driver at 11 PM would hear nothing until morning. On-demand pushes have to skip quiet hours. [Section 8](#8-push-notifications)
 4. **Driver shifts end at midnight today.** Going online after midnight closes the earlier shift, and hours past midnight aren't counted. Overnight driving needs that changed. [Section 5](#5-data-model-and-migrations)
-5. **24/7 is a staffing question before it's a software one.** A week has 168 hours. Keeping one driver online at all times takes more than four people working 40 hours each. The software can take a request at 3 AM. It can't make a driver appear, so it has to be honest when none is there.
+5. **Hours are a staffing question before they're a software one.** 8 AM to 8 PM every day is 84 hours a week, or more than two full-time drivers just to keep one online. The software can't make a driver appear, so it has to be honest when none is there.
 
 ## 2. What the customer and driver see
 
@@ -122,64 +124,64 @@ One driver is offered a job at a time.
 sequenceDiagram
     participant C as Customer app
     participant DB as Postgres
-    participant D as dispatch-job
     participant A as Driver A
     participant B as Driver B
     C->>DB: Request, hold confirmed
-    DB->>D: Signed call with the job id
-    D->>DB: Who is online, near, and able?
-    D->>D: Rank by minutes added (Mapbox Matrix)
-    D->>DB: create_offer(A, 20 s)
-    DB-->>A: Offer (Realtime and push)
+    DB->>DB: dispatch_tick(), every 5 s: who is online, near, and able?
+    DB-->>A: Offer, 20 s (live update and urgent push)
     Note over A: No answer
-    DB->>DB: dispatch_tick, every 5 s, expires it
-    DB->>D: Next driver
-    D->>DB: create_offer(B, 20 s)
+    DB->>DB: Offer expires on the server's clock
     DB-->>B: Offer
     B->>DB: accept_offer()
-    DB-->>C: Matched: name, photo, vehicle, ETA
+    DB->>DB: The order and its stops are made for driver B
+    DB-->>C: Matched: name, photo, vehicle
 ```
+
+**How this differs from the first design.** The whole search runs in the database. There is no `dispatch-job` function to call, so a search never waits on another company's server. Drivers are ranked by estimated minutes (straight-line distance, times 1.3 for real streets, at 22 mph). That's good enough to put them in order and to set pay. It is never shown to a customer as an ETA. The customer screens show distance ("0.7 mi away") until there is a real ETA from Mapbox.
 
 **Who can get an offer.** The driver is online, sent a location in the last 90 seconds, has room for the bags, has no other open offer, and hasn't already passed on this job.
 
-**Search area.** 3 miles, then 6, then 10. PostGIS finds the drivers. At most 10 go to Mapbox for real driving times.
+**Search area.** 3 miles, then 6, then 10. PostGIS finds the drivers. The circle grows every 30 seconds.
 
 **Ranking.** Fewest *added* minutes wins. For a free driver, that's the drive to the customer. For a driver already on a route, it's how much longer the route gets. A driver passing the customer's street beats a closer driver who would have to turn around, which is how batching happens on its own.
 
-**Batching rules.** The repo's route planner (`packages/logistics-engine`) already checks capacity, pickup-before-delivery order, and time windows. A driver on a route gets the offer only if:
+**Batching rules.** A driver on a route gets the offer only if:
 
-- the route still works with the stop added
-- it adds 10 minutes or less, and no promised window is missed
-- there's room for the bags
+- it adds 10 minutes or less before their next stop
+- there's room for the bags (40 in all)
+
+Checking every promised window on the rest of the route is not built yet. The 10-minute limit is the stand-in.
 
 **Exactly one driver wins.** `accept_offer()` locks the job, then checks that the offer is open, belongs to this driver, and hasn't passed its expiry on the server's clock. Database rules back that up: one open offer per job, one per driver, and one accepted offer per trip. Tapping twice, or retrying after losing signal, returns the same answer.
 
 **The server ends offers, not the phone.** A job runs every 5 seconds and expires them. The countdown on the phone is only a picture of the server's time. A driver who taps at second 21 gets "This one's gone". Worst case, the next driver is asked 25 seconds after the first.
 
-**A driver who goes silent.** After 3 minutes with no location, before pickup, the admin board gets an alert and the driver gets an urgent push. At 6 minutes the job goes to someone else. After pickup it never moves on its own, because that driver has the bags.
+**A driver who goes silent.** After 6 minutes with no location, before pickup, the job goes to someone else. After pickup it never moves on its own, because that driver has the bags.
 
-**Scheduled pickups.** Same tables, same offers. They sit in `requested` until 45 minutes before the window, then get offered. An admin can still assign one by hand.
+**Scheduled pickups.** Same tables, same offers. An admin assigns them, as today. Offering them to drivers automatically is not built yet.
 
 **If nobody takes it.** After 5 minutes the job becomes `no_driver` and the customer chooses. The hold is released if they cancel, switch to a scheduled slot, or don't choose within 30 minutes. A switch to a slot saves the card instead, and charges after the count.
 
 ## 5. Data model and migrations
 
-The next free number is `0050`, on top of release 1.0 (#109).
-
-| Migration | Adds | Why |
+| Migration | Adds | Built |
 | --- | --- | --- |
-| `0050_jobs` | `jobs`, `job_events`, `advance_job()`, the copy to `orders.stage` | The state machine and its audit trail |
-| `0051_driver_presence` | PostGIS, `driver_locations`, `driver_profiles`, `heartbeat()`, shifts that can cross midnight | Knowing who's near, and showing a real name, photo, and vehicle |
-| `0052_dispatch` | `job_offers`, `create_offer()`, `accept_offer()`, `decline_offer()`, `dispatch_tick()` | Offers |
-| `0053_on_demand_config` | `on_demand_areas`, `on_demand_status()`, fee and pay settings | The switch, by ZIP and hour, with no app build |
-| `0054_job_payments` | Hold and difference charges in the existing `payments` ledger | Holds |
-| `0055_dispatch_metrics` | Views and alert checks | Admin board |
+| `0055_on_demand_jobs` | `jobs`, `job_events`, the state machine, `on_demand_areas`, `on_demand_status()`, fee and pay settings | Yes |
+| `0056_driver_presence` | PostGIS, `driver_locations`, `heartbeat()`, shifts that can cross midnight | Yes |
+| `0057_dispatch` | `job_offers`, `accept_offer()`, `decline_offer()`, `drop_job()`, `arrive_at_job()`, `dispatch_tick()` | Yes |
+| `0058_job_payments` | `job_charges`: the hold, the difference, and giving holds back | Yes |
+| `0059_driver_trips` | `my_trips()`, `can_take_offers()`, `no_bags_at_door()` | Yes |
+| `0060_admin_metrics` | `business_metrics()`, `on_demand_board()`, and the switches | Yes |
+
+**Jobs follow the bags.** The first design had jobs write the order's stage. The order's stage already comes from bag scans and stops, so a second writer could disagree with it. Jobs follow that evidence instead, and every step is written to `job_events`.
+
+**An on-demand order is made when a driver accepts,** not when the customer asks. A request nobody takes never becomes an order, a route stop, or a bag tag.
 
 **`jobs`:** `order_id` (one each), `mode` (`on_demand` or `scheduled`), `state`, `return_mode` (`on_demand` or `scheduled`), `return_window`, `handoff` (`in_person` or `leave_at_door`), `instructions`, `quoted_cents`, `client_request_id` (unique for each customer, so a double tap makes one job).
 
 **`job_events`:** `job_id`, `from_state`, `to_state`, `actor`, `reason`, `at`. Nobody can edit or delete a row. Same rule as custody photos.
 
-**`job_offers`:** `job_id`, `leg` (`pickup` or `return`), `driver_id`, `state` (`open`, `accepted`, `declined`, `expired`, `withdrawn`), `expires_at`, `pay_cents`, `added_minutes`, `added_miles`, `rank_reason`.
+**`job_offers`:** `job_id`, `leg` (`pickup` or `return`), `driver_id`, `state` (`open`, `accepted`, `declined`, `expired`, `withdrawn`, `dropped`), `expires_at`, `pay_cents`, `added_minutes`, `added_miles`. Why each search picked who it picked is kept in `private.dispatch_log`.
 
 **`driver_locations`:** one row per driver, overwritten each time. It's the current position, not a history. It's deleted when they go offline.
 
@@ -199,8 +201,7 @@ I tested two assumptions on a local database: PostGIS installs outside the publi
 | --- | --- | --- | --- |
 | `quote-laundry` | Extended (#76) | Customer | Adds the on-demand price, so the price shown and the price held come from one place |
 | `request-pickup` | New | Customer | Checks area and hours, creates the job, starts the hold |
-| `dispatch-job` | New | Database | Ranks drivers and creates one offer |
-| `job-eta` | New | Database | Gets a Mapbox ETA, with the limits below |
+| `job-eta` | Phase 3 | Database | Gets a Mapbox ETA, with the limits below |
 | `cancel-job` | New | Customer, admin, database | Releases the hold or takes the fee |
 | `stripe-record-bag-count` | Extended | WashHQ | Charges the hold after the count |
 | `stripe-webhook` | Extended | Stripe | Handles holds being confirmed, canceled, or expiring |
@@ -226,15 +227,17 @@ Accepting and declining are database calls, not functions, so there's no extra s
 | More bags | Charge the hold, then charge only the difference | "WashHQ counted 3 bags, not 2. $5.00 more." Two lines, one receipt. |
 | More bags, and the second charge fails | The hold is still paid. The difference goes to the existing "Payment needed" flow. | Bags still come back |
 
-I chose "hold plus difference" over canceling the hold and charging again. If the new charge fails, the first money is already safe. It needs one change to the payments ledger, which allows one live charge per order today. The ledger will allow one `hold` and one `difference`, and still nothing more.
+I chose "hold plus difference" over canceling the hold and charging again. If the new charge fails, the first money is already safe.
 
-**How long a hold lasts.** Stripe lists 7 days for a card payment the customer confirms online, and gives the exact deadline on each charge as `capture_before` ([Stripe](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method)). Counting should happen within a day. A daily check alerts the admin board when a hold has less than 48 hours left and no count.
+**Holds have their own table, `job_charges`.** The first design put them in the existing `payments` ledger. That ledger belongs to an order, and a hold exists before there is one. So `payments` stays exactly as it was for scheduled orders, and the database refuses to use it for an on-demand one. One rule decides every charge: what's due is the total minus what's already been taken.
 
-**Every Stripe call has a fixed key**, so a retry can't charge twice: `hold:<job>`, `capture:<job>`, `difference:<job>:<count>`, `cancel-fee:<job>`, `release:<job>`. The webhook keeps the claim, lease, and mismatch rules from #31 and #45.
+**How long a hold lasts.** Stripe lists 7 days for a card payment the customer confirms online, and gives the exact deadline on each charge as `capture_before` ([Stripe](https://docs.stripe.com/payments/place-a-hold-on-a-payment-method)). Counting should happen within a day. Every minute, a check raises a backend alert when a hold has less than 48 hours left and its bags aren't counted. If a hold does run out, the saved card is charged instead.
+
+**Every Stripe call has a fixed key**, so a retry can't charge twice: `hold:<job>`, `capture:<job>`, `difference:<charge>`, `confirm:<charge>`, `cancel-fee:<job>`, `release:<job>`. The webhook keeps the claim, lease, and mismatch rules from #31 and #45.
 
 **Scheduled pickups don't change.** They still save a card and charge after the count.
 
-**Needs you.** The Stripe webhook sends us two event types today. Holds need more: `payment_intent.amount_capturable_updated` and `payment_intent.canceled`. Adding them is a Stripe dashboard change, so you'd make it, in test mode first. The old webhooks stay on.
+**Needs you.** The Stripe webhook sends us two event types today. Holds need one more: `payment_intent.amount_capturable_updated`. The app also tells us itself, so a missed event doesn't lose a pickup. Adding it is a Stripe dashboard change, so you'd make it, in test mode first. The old webhooks stay on.
 
 ### Cancellations
 
@@ -301,9 +304,7 @@ Pushes about a live job send at any hour. Everything else keeps quiet hours.
 | --- | --- | --- |
 | 1. Off | Nobody. Code is live, switch is off. | Tests pass, and a full run works in Stripe test mode |
 | 2. Staff | An allowlist of our own accounts, real drivers | 20 trips with no wrong charge and no lost bag |
-| 3. Set hours | 92660, 92626, 92627, 92612, 92614, only when a driver is scheduled | Unmatched under 10%, median match under 3 minutes, for 2 weeks |
-| 4. Longer hours | Same ZIPs, evenings, then nights | Same numbers hold at night |
-| 5. 24/7 and more ZIPs | One ZIP at a time | Same numbers hold |
+| 3. Open | All 21 pilot ZIPs, 8 AM to 8 PM, only when a driver is scheduled | Unmatched under 10%, median match under 3 minutes, for 2 weeks |
 
 ## 11. Price, pay, and what an order earns
 
@@ -403,14 +404,14 @@ For each order I assumed 40 ETA requests, 60 Matrix lookups, about 800 live mess
 
 | Phase | Delivers | Shippable because |
 | --- | --- | --- |
-| 1a. Jobs and presence | `0050`, `0051`. Scheduled orders get jobs too. | Nothing visible changes |
-| 1b. Dispatch and config | `0052`, `0053`, `dispatch-job`, `job-eta` | The switch is off |
-| 1c. Payments | `0054`, holds, cancel, webhook | The switch is off |
-| 2. Driver app | Offers, active job, background location, pay | Scheduled jobs use it first |
-| 3. Customer app | Pick up now, matching, tracking, no-driver, return choice | The switch is off |
-| 4. Operations | Live board, alerts, metrics, rollout | Admin only |
+| 1a. Jobs and presence | `0055`, `0056`. Scheduled orders get jobs too. | Nothing visible changes |
+| 1b. Dispatch | `0057` | The switch is off |
+| 1c. Payments | `0058`, holds, cancel, webhook | The switch is off |
+| 2. Driver app (built, off) | Offers, active job, background location, pay | Scheduled jobs use it first |
+| 3. Customer app (built, off) | Pick up now, matching, tracking, no-driver, return choice | The switch is off |
+| 4. Operations (built, off) | Live board, alerts, metrics, rollout | Admin only |
 
-Phase 1 is three PRs instead of one, because payments and dispatch need separate reviews.
+1a and 1b are one PR. Payments are their own.
 
 **Phase 1 builds on release 1.0 (#109)**, so it merges after that.
 
@@ -419,19 +420,19 @@ Phase 1 is three PRs instead of one, because payments and dispatch need separate
 Approved with these defaults on December 23, 2026.
 
 1. **Does WashHQ run at night, and on weekends?**
-   Default: no to both. Pickups happen any time, washing starts at 7 AM on weekdays, and the promise is **"Ready by 6 PM the next weekday"**. A Friday night pickup is ready Monday. Tighten it after 100 measured orders. This needs a locked night drop at WashHQ.
+   Default: no to both. Pickups happen 8 AM to 8 PM, washing starts at 7 AM on weekdays, and the promise is **"Ready by 6 PM the next weekday"**. A Friday night pickup is ready Monday. Tighten it after 100 measured orders. This needs a locked night drop at WashHQ.
 2. **What does on-demand cost?**
-   Default: today's bag prices, plus **$14.99 for each on-demand trip**. Scheduled return is free, on weekdays. From 10 PM to 6 AM, add **$5** a trip.
+   Default: today's bag prices, plus **$14.99 for each on-demand trip**. Scheduled return is free, on weekdays. (The $5 night fee was approved too, and never applies at these hours.)
 3. **What do drivers earn?**
-   Default: **$2.50 + $0.35 a minute + $0.40 a mile, $8 minimum**, shown before they accept. Same for pickups and returns. Add **$3** a trip from 10 PM to 6 AM.
+   Default: **$2.50 + $0.35 a minute + $0.40 a mile, $8 minimum**, shown before they accept. Same for pickups and returns. (The $3 night pay never applies at these hours.)
 4. **Where do we start?**
-   Default: **92660, 92626, 92627, 92612, and 92614**. That's Newport Beach, Costa Mesa, and Irvine around John Wayne Airport.
+   Decided December 24: **all 21 pilot ZIPs, 8 AM to 8 PM.**
 5. **What does a late cancel cost?**
    Default: free until 2 minutes after a driver accepts, then **$6**. **$10** if the driver waited 5 minutes. All of it goes to the driver.
 
 Still open:
 
-6. **How many drivers can you commit, and for which hours?** This sets the launch hours.
+6. **How many drivers can you commit, and for which hours?** Open a ZIP only when one is online.
 7. **What does it cost to wash one bag?** Without it I can't say whether an order makes money.
 8. **Who is your lawyer for driver classification?** This should be settled before real drivers take real offers.
 9. **On-demand minimum.** One bag loses money when the pickup is its own trip ([section 11](#11-price-pay-and-what-an-order-earns)). I recommend a 2-bag minimum. Built as a setting, and set to 1 bag until you say.

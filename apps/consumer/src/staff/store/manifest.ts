@@ -1,0 +1,265 @@
+import { create } from "zustand";
+import type { BagCustody, DriverManifest, OrderStage, StopException } from "@rapidual/shared";
+import { isLaundryKind, NEXT_BAG_CUSTODY, nextSeqForDriver, type DispatchWorld } from "@rapidual/utils";
+import { dbError, loadLiveOps, submitBagCount, supabaseConfigured, type StaffProfile } from "@/staff/data/ops";
+import { deviceOffline } from "@/staff/data/earnings";
+import { sendAction, type Sent } from "@/staff/data/stopActions";
+import { refuseScan, withPending, type StopAction } from "@/staff/lib/outbox";
+import { forgetRoute, readRoute, saveRoute } from "@/staff/lib/savedRoute";
+import { outboxReady, useOutbox } from "@/staff/store/outbox";
+import { ocToday } from "@/staff/lib/ocDate";
+import { toManifest } from "@/staff/lib/project";
+import { NO_ROLES, type Roles } from "@/lib/modes";
+import { supabase } from "@/lib/supabase";
+import { useSession } from "@/store/session";
+
+const NOT_SAVED = "You're offline. Nothing was saved. Try again.";
+
+/** With no signal a moment ago, don't make the driver wait for each bag to find that out again. */
+export const RETRY_MS = 15_000;
+let quietUntil = 0;
+
+/**
+ * Each action returns null when it's saved, or the message to show. What a driver does at
+ * a stop is saved on the phone when there's no signal, and sent later in the same order.
+ */
+type Action = Promise<string | null>;
+
+interface OpsState {
+  /** What the server last said. */
+  base: DispatchWorld;
+  /** The same, with what this phone still has to send. */
+  world: DispatchWorld;
+  manifest: DriverManifest;
+  /** Signed in, and the server has answered at least once. */
+  live: boolean;
+  ready: boolean;
+  /** A read is in flight. */
+  hydrating: boolean;
+  error: string | null;
+  userId: string;
+  driverName: string;
+  roles: Roles;
+  drivers: StaffProfile[];
+  hydrate: () => Promise<void>;
+  acceptRoute: () => Action;
+  scanStop: (stopId: string, tag: string) => Action;
+  startStop: (stopId: string) => Action;
+  completeStop: (stopId: string) => Action;
+  markException: (stopId: string, exception: StopException, note?: string) => Action;
+  savePhoto: (stopId: string, uri: string) => Action;
+  /** Sends what is waiting on this phone. */
+  sendPending: () => Promise<void>;
+  intakeScan: (tag: string) => Action;
+  recordCount: (orderId: string, count: number) => Promise<{ saved: boolean; message: string | null }>;
+  advanceBags: (orderId: string, to: BagCustody) => Action;
+  assignStop: (stopId: string, driverId: string, serviceDate?: string) => Action;
+}
+
+const pendingFor = (userId: string) => useOutbox.getState().items.filter((i) => i.userId === userId);
+
+const withWorld = (who: { userId: string; driverName: string }, base: DispatchWorld): Pick<OpsState, "base" | "world" | "manifest"> => {
+  const world = withPending(base, pendingFor(who.userId));
+  return { base, world, manifest: toManifest(world, who.userId, who.driverName) };
+};
+
+const emptyWorld: DispatchWorld = { stops: [], bags: [] };
+
+/** Nobody signed in. The next person must not see this one's route or role. */
+const nobody = {
+  live: false,
+  hydrating: false,
+  error: null as string | null,
+  userId: "",
+  driverName: "Driver",
+  roles: NO_ROLES,
+  drivers: [] as StaffProfile[],
+  ...withWorld({ userId: "", driverName: "Driver" }, emptyWorld),
+};
+let hydrateTicket = 0;
+
+export const useOps = create<OpsState>((set, get) => ({
+  ...nobody,
+  ready: false,
+
+  hydrate: async () => {
+    const ticket = ++hydrateTicket;
+    if (!supabaseConfigured()) {
+      set({ ...nobody, ready: true, error: "Supabase isn't configured." });
+      return;
+    }
+    set({ hydrating: true });
+    await outboxReady();
+    if (!get().live) {
+      // The app was closed mid-route. Show what this phone had while the server answers.
+      const saved = await readRoute(useSession.getState().user?.id ?? null);
+      if (saved && ticket === hydrateTicket) {
+        set({ live: true, ready: true, userId: saved.userId, driverName: saved.driverName, roles: saved.roles, ...withWorld(saved, saved.world) });
+      }
+    }
+    const loaded = await loadLiveOps();
+    if (ticket !== hydrateTicket) return;
+    if (loaded.mode === "offline") {
+      set({ ...nobody, ready: true });
+      void forgetRoute();
+      return;
+    }
+    if (loaded.mode === "error") {
+      // Out of signal keeps the route that is already loaded.
+      set({ ready: true, hydrating: false, error: loaded.message });
+      return;
+    }
+    set({
+      live: true,
+      ready: true,
+      hydrating: false,
+      error: null,
+      userId: loaded.userId,
+      driverName: loaded.driverName,
+      roles: loaded.roles,
+      drivers: loaded.drivers,
+      ...withWorld(loaded, loaded.world),
+    });
+    if (loaded.roles.driver) void saveRoute({ userId: loaded.userId, driverName: loaded.driverName, roles: loaded.roles, world: loaded.world });
+    // The server just answered, so there's signal.
+    if (pendingFor(loaded.userId).length > 0) void get().sendPending();
+  },
+
+  sendPending: async () => {
+    const { userId, live } = get();
+    if (!live || pendingFor(userId).length === 0) return;
+    const before = useOutbox.getState().refusals.length;
+    const sent = await useOutbox.getState().flush(userId);
+    if (get().userId !== userId) return;
+    quietUntil = pendingFor(userId).length > 0 ? Date.now() + RETRY_MS : 0;
+    // What went is the server's now, even before the next read says so.
+    set(withWorld(get(), withPending(get().base, sent)));
+    if (sent.length > 0 || useOutbox.getState().refusals.length > before) await get().hydrate();
+  },
+
+  acceptRoute: () =>
+    save(get, async () => {
+      const { error } = await supabase.rpc("accept_route", { p_date: ocToday() });
+      return dbError(error);
+    }),
+
+  scanStop: (stopId, tag) => perform(get, set, { type: "scan", stopId, tag }),
+  startStop: (stopId) => perform(get, set, { type: "start", stopId }),
+  completeStop: (stopId) => perform(get, set, { type: "complete", stopId }),
+  markException: (stopId, exception, note) => perform(get, set, { type: "problem", stopId, exception, note: note?.trim() || null }),
+
+  savePhoto: (stopId, uri) => {
+    const { userId, manifest, world } = get();
+    const row = world.stops.find((s) => s.id === stopId);
+    // A laundry photo goes on the order's record. A retail stop has none.
+    const orderId = row && isLaundryKind(row.kind) ? row.orderId ?? null : null;
+    const stage: OrderStage | null = orderId ? manifest.stops.find((s) => s.id === stopId)?.stage ?? (row?.kind === "laundry_pickup" ? "picked_up" : "delivered") : null;
+    const path = `${userId}/${orderId ?? stopId}/${stage ?? "proof"}-${Date.now()}.jpg`;
+    return perform(get, set, { type: "photo", stopId, uri, path, orderId, stage });
+  },
+
+  intakeScan: (tag) =>
+    save(get, async () => {
+      const { data, error } = await supabase.from("bags").select("id, custody").ilike("tag_id", tag.trim()).maybeSingle();
+      if (error) return error.message;
+      if (!data) return "Unknown bag tag";
+      if (data.custody !== "picked_up") return `Bag is already ${String(data.custody).replaceAll("_", " ")}`;
+      const updated = await supabase.from("bags").update({ custody: "at_washhq" }).eq("id", data.id);
+      return dbError(updated.error);
+    }),
+
+  recordCount: async (orderId, count) => {
+    const stop = (message: string) => ({ saved: false, message });
+    if (!Number.isInteger(count) || count < 1 || count > 40) return stop("Enter a bag count from 1 to 40");
+    const { live, roles, world } = get();
+    if (!live) return stop(NOT_SAVED);
+    if (!roles.washhq && !roles.admin) return stop("Only WashHQ can record the bag count");
+    const existing = world.bags.filter((b) => b.orderId === orderId);
+    if (existing.some((b) => b.custody === "picked_up")) return stop("Scan every bag in before recording the count");
+    if (!existing.some((b) => b.custody === "at_washhq" || b.custody === "counted")) return stop("No bags are at WashHQ to count");
+
+    if (count > existing.length) {
+      const issued = await supabase.rpc("ensure_bag_count", { p_order: orderId, p_count: count });
+      if (issued.error) return stop(issued.error.message);
+    }
+    const charged = await submitBagCount(orderId, count);
+    // Bags move on only after the server has the count. Otherwise they are washed and never billed.
+    if (charged.status === "not_saved") return stop(charged.message);
+    const fresh = await supabase.from("bags").select("id, custody").eq("order_id", orderId);
+    let moved = fresh.error?.message ?? null;
+    for (const bag of fresh.data ?? []) {
+      if (bag.custody !== "at_washhq") continue;
+      const updated = await supabase.from("bags").update({ custody: "counted" }).eq("id", bag.id);
+      moved = updated.error?.message ?? moved;
+    }
+    await get().hydrate();
+    return { saved: true, message: moved ?? charged.message };
+  },
+
+  advanceBags: (orderId, to) =>
+    save(get, async () => {
+      const { data, error } = await supabase.from("bags").select("id, custody").eq("order_id", orderId);
+      if (error) return error.message;
+      const targets = (data ?? []).filter((bag) => NEXT_BAG_CUSTODY[bag.custody as BagCustody] === to);
+      if (targets.length === 0) return "No bags are ready for that stage";
+      for (const bag of targets) {
+        const updated = await supabase.from("bags").update({ custody: to }).eq("id", bag.id);
+        if (updated.error) return updated.error.message;
+      }
+      return null;
+    }),
+
+  assignStop: (stopId, driverId, serviceDate) =>
+    save(get, async () => {
+      const date = serviceDate ?? get().world.stops.find((s) => s.id === stopId)?.serviceDate ?? ocToday();
+      const seq = nextSeqForDriver(get().world.stops, driverId, date);
+      const { error } = await supabase.from("stops").update({
+        assigned_driver_id: driverId,
+        service_date: date,
+        seq,
+      }).eq("id", stopId);
+      return dbError(error);
+    }),
+}));
+
+/** Writes to the server, then reads the world back. Nothing is shown as done before the server has it. */
+async function save(get: () => OpsState, write: () => Promise<string | null>): Promise<string | null> {
+  if (!get().live) return NOT_SAVED;
+  try {
+    const message = await write();
+    if (message) return message;
+  } catch {
+    return NOT_SAVED;
+  }
+  await get().hydrate();
+  return null;
+}
+
+/** Sends it now, or keeps it on the phone when there's no signal. A clear no from the server is never kept. */
+async function perform(get: () => OpsState, set: (state: Partial<OpsState>) => void, action: StopAction): Promise<string | null> {
+  if (!get().live) return NOT_SAVED;
+  await outboxReady();
+  const { userId } = get();
+  // Earlier work goes first. The server checks scans before it lets a stop finish.
+  if (Date.now() >= quietUntil) await get().sendPending();
+  if (pendingFor(userId).length === 0) {
+    const answer: Sent = Date.now() < quietUntil || (await deviceOffline()) ? { result: "no_signal" } : await sendAction(userId, action);
+    if (answer.result === "refused") return answer.message;
+    if (answer.result === "sent") {
+      quietUntil = 0;
+      set(withWorld(get(), withPending(get().base, [action])));
+      await get().hydrate();
+      return null;
+    }
+    quietUntil = Date.now() + RETRY_MS;
+  }
+  const no = action.type === "scan" ? refuseScan(get().world, action.stopId, action.tag) : null;
+  if (no) return no;
+  const name = get().world.stops.find((s) => s.id === action.stopId)?.customerName ?? "This stop";
+  useOutbox.getState().add(userId, name, action);
+  set(withWorld(get(), get().base));
+  return null;
+}
+
+/** Existing screens read the projected manifest from this store. */
+export const useManifest = useOps;

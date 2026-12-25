@@ -5,7 +5,7 @@ import {
   parseStoredAuthSession,
   supabaseAuthStorageKey,
   withTimeout,
-} from "./launchSession";
+} from "./launchSession.ts";
 
 afterEach(() => {
   vi.useRealTimers();

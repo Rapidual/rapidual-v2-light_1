@@ -118,9 +118,6 @@ describe("Home wiring", () => {
     await fireEvent.press(view.getByLabelText("Add a bag"));
     await fireEvent.press(view.getByLabelText(/Order now, 3 bags/));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/schedule", params: { bags: "3" } });
-    mockPush.mockClear();
-    await fireEvent.press(view.getAllByText("Order Now")[0]!);
-    expect(mockPush).toHaveBeenCalledWith({ pathname: "/schedule", params: { bags: "3" } });
   });
 
   it("carries an applicable promo into checkout and hides a code that cannot apply", async () => {

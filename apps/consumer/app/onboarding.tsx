@@ -1,90 +1,69 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { KeyboardAvoidingView, Platform, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Screen, Text, Button, Input, Card } from "@rapidual/ui";
-import { colors } from "@/theme/tokens";
-import { supabase } from "@/lib/supabase";
+import { Button, Input, Screen, Text, useTheme } from "@rapidual/ui";
+import { nameOf, saveDetails } from "@/lib/details";
+import { phoneDigits } from "@/lib/driverApplication";
+import { useAddressDraft } from "@/store/addressDraft";
 import { useSession } from "@/store/session";
 
-const STEPS: { icon: keyof typeof Ionicons.glyphMap; title: string; body: string }[] = [
-  { icon: "bag-handle", title: "We pick up", body: "Leave your bag out on your route day — no waiting around." },
-  { icon: "sparkles", title: "We wash at WashHQ", body: "Wash, dry, fold to your preferences. Chain-of-custody photos at each step." },
-  { icon: "home", title: "We re-deliver", body: "Folded and back on your doorstep — tracked live the whole way." },
-];
+const STEPS = [
+  { icon: "bag-handle", text: "Leave your bags at the door" },
+  { icon: "sparkles", text: "We wash, dry, and fold them" },
+  { icon: "home", text: "They're back the next weekday" },
+] as const;
 
+/** Right after signing up, once. One thing to do: say where to pick up. */
 export default function Onboarding() {
   const router = useRouter();
+  const { colors } = useTheme();
   const user = useSession((s) => s.user);
-  const [fullName, setFullName] = useState(
-    (user?.user_metadata?.full_name as string | undefined) ?? "",
-  );
+  // Google and Apple usually give us the name. Then there's nothing to ask.
+  const [known] = useState(() => nameOf(user));
+  const [name, setName] = useState(known);
   const [phone, setPhone] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const digits = phoneDigits(phone);
+  const badName = name.trim().length < 2, badPhone = phone.trim() !== "" && !digits;
 
-  const onFinish = async () => {
+  const next = async () => {
+    setTried(true);
     setError(null);
-    if (!user) {
-      router.replace("/(tabs)");
-      return;
+    if (badName || badPhone) return;
+    if (user && (name.trim() !== known || digits)) {
+      setBusy(true);
+      const problem = await saveDetails(user.id, { name, phone: digits ?? "" });
+      setBusy(false);
+      if (problem) { setError(problem); return; }
     }
-    setLoading(true);
-    const { error: updateError } = await supabase
-      .from("profiles")
-      .update({ full_name: fullName.trim() || null, phone: phone.trim() || null })
-      .eq("id", user.id);
-    setLoading(false);
-    if (updateError) {
-      setError(updateError.message);
-      return;
-    }
-    router.replace("/(tabs)");
+    useAddressDraft.getState().begin("book");
+    router.replace("/address/search");
   };
 
   return (
-    <Screen scroll>
-      <View className="pt-12 pb-6">
-        <Text variant="title">How Rapidual works</Text>
-        <Text variant="label" className="mt-2">
-          Three steps, every week. Skip or pause whenever you need.
-        </Text>
-      </View>
-
-      <View className="gap-3">
-        {STEPS.map((s, i) => (
-          <Card key={s.title} className="flex-row items-center">
-            <View className="w-11 h-11 rounded-2xl bg-primary/15 items-center justify-center">
-              <Ionicons name={s.icon} size={22} color={colors.orange} />
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <Screen scroll>
+        <View testID="onboarding-screen">
+          <Text variant="title" accessibilityRole="header" className="pt-10 mb-5">How it works</Text>
+          {STEPS.map((s) => (
+            <View key={s.text} className="flex-row items-center mb-4">
+              <Ionicons name={s.icon} size={24} color={colors.primary} />
+              <Text variant="body" className="ml-3 flex-1">{s.text}</Text>
             </View>
-            <View className="flex-1 ml-4">
-              <Text variant="heading">
-                {i + 1}. {s.title}
-              </Text>
-              <Text variant="label" className="mt-0.5 leading-5">
-                {s.body}
-              </Text>
-            </View>
-          </Card>
-        ))}
-      </View>
-
-      <View className="mt-8">
-        <Text variant="heading" className="mb-3">
-          Finish your profile
-        </Text>
-        <Input label="Full name" value={fullName} onChangeText={setFullName} placeholder="Alex Rivera" autoCapitalize="words" />
-        <Input
-          label="Phone (for delivery updates)"
-          value={phone}
-          onChangeText={setPhone}
-          placeholder="(714) 555-0142"
-          keyboardType="phone-pad"
-          inputMode="tel"
-        />
-        {error ? <Text className="text-danger text-sm mb-3">{error}</Text> : null}
-        <Button title="Enter Rapidual" loading={loading} onPress={onFinish} />
-      </View>
-    </Screen>
+          ))}
+          <View className="mt-4">
+            {known.length >= 2 ? null : <Input label="Your name" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={120} error={tried && badName ? "Enter your name" : undefined} testID="onboarding-name" />}
+            <Input label="Phone (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={20} error={tried && badPhone ? "Enter all 10 digits, or leave it empty" : undefined} testID="onboarding-phone" />
+            <Text variant="footnote" className="-mt-2 mb-5">So we can call you if something goes wrong with an order.</Text>
+          </View>
+          {error ? <Text accessibilityRole="alert" className="text-danger mb-3" testID="onboarding-error">{error}</Text> : null}
+          <Button title="Add my address" loading={busy} onPress={() => void next()} testID="onboarding-next" />
+          <Button title="Look around first" variant="ghost" className="mt-2" disabled={busy} onPress={() => router.replace("/(tabs)")} testID="onboarding-skip" />
+        </View>
+      </Screen>
+    </KeyboardAvoidingView>
   );
 }

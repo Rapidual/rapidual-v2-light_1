@@ -14,7 +14,8 @@ try {
 
 /** A scannable code, or the tag to type in. Never a pattern that only looks like a code. */
 export function BagQR({ value, size = 96 }: { value: string; size?: number }) {
-  if (QRCode) return <QRCode value={value} size={size} backgroundColor="transparent" color="#17181C" />;
+  // Always dark on white, in either theme. A scanner can't read it the other way around.
+  if (QRCode) return <View style={{ backgroundColor: "#FFFFFF", padding: 8, borderRadius: 12 }}><QRCode value={value} size={size} backgroundColor="#FFFFFF" color="#17181C" /></View>;
   return (
     <View style={{ width: size, height: size }} className="items-center justify-center">
       <Text variant="caption" className="text-center">{value}</Text>

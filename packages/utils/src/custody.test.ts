@@ -16,7 +16,7 @@ import {
   type Actor,
   type DispatchWorld,
   type StopRow,
-} from "./custody";
+} from "./custody.ts";
 
 const customer: Actor = { userId: "cust", isDriver: false, isWashhq: false, isAdmin: false };
 const driver: Actor = { userId: "drv", isDriver: true, isWashhq: false, isAdmin: false };

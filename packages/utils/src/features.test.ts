@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { predictPickup, driverPayout, lifetimeSavings, savingsFor } from "./index";
+import { predictPickup, driverPayout, lifetimeSavings, savingsFor } from "./index.ts";
 
 describe("predictPickup", () => {
   it("returns the most common weekday and its typical bag count", () => {

@@ -1,17 +1,28 @@
 import { useEffect, useState } from "react";
-import { View, Pressable } from "react-native";
+import { Linking, View, Pressable } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, Text, Card } from "@rapidual/ui";
-import { useRouter } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { MUTABLE_EVENTS, type MutableEvent } from "@rapidual/shared";
+import { Button, Screen, Text, Card, EmptyState, ListGroup, SwitchRow } from "@rapidual/ui";
+import { useColors } from "@/theme/tokens";
 import { useNotifications } from "@/store/notifications";
 import { LoadState } from "@/components/LoadState";
 import { disablePushFromUser, enablePushFromUser, readPushStatus, type PushStatus } from "@/lib/push";
+import { useNotificationChoices } from "@/hooks/useNotificationChoices";
+import { useGoBack } from "@/hooks/useGoBack";
+
+const CHOICE_LABEL: Record<MutableEvent, string> = {
+  "laundry.picked_up": "My bags are picked up",
+  "laundry.at_washhq": "My bags reach WashHQ",
+  "laundry.out_for_return": "My laundry is on its way back",
+  "laundry.delivered": "My laundry is delivered",
+};
 
 export default function Notifications() {
-  const router = useRouter();
+  const colors = useColors();
+  const goBack = useGoBack("/(tabs)");
   const { items, markAllRead, status: inbox, live, hydrate } = useNotifications();
   useEffect(() => { void hydrate(); }, [hydrate]);
+  const { choices, error: choiceError, toggle: choose, reload } = useNotificationChoices();
   const [status, setStatus] = useState<PushStatus>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
 
@@ -64,30 +75,25 @@ export default function Notifications() {
 
   return (
     <Screen scroll>
-      <View className="flex-row items-center justify-between pt-2 mb-4">
-        <View className="flex-row items-center">
-          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="notifications-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+      <View className="flex-row flex-wrap items-center justify-between pt-2 mb-4" style={{ columnGap: 12 }}>
+        <View className="flex-row items-center" style={{ flexShrink: 1 }}>
+          <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="notifications-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
           <Text variant="title">Notifications</Text>
         </View>
         <Pressable onPress={markAllRead} accessibilityRole="button" accessibilityLabel="Mark all read" testID="notifications-mark-read"><Text variant="caption" className="text-primary">Mark all read</Text></Pressable>
       </View>
 
-      <Card elevated className="flex-row items-center">
-        <View className="w-10 h-10 rounded-full bg-primary/15 items-center justify-center"><Ionicons name="notifications" size={20} color={colors.orange} /></View>
-        <View className="flex-1 ml-3">
-          <Text variant="heading" className="text-base">Push notifications</Text>
-          <Text variant="caption" className="mt-0.5">Pickup, delivery, and order updates</Text>
-        </View>
-        <Pressable
-          onPress={() => void toggle()}
-          disabled={status.kind !== "permission" || busy}
-          accessibilityRole="switch"
-          accessibilityLabel="Push notifications"
-          accessibilityState={{ checked: registered, disabled: status.kind !== "permission" || busy }}
+      <Card>
+        <SwitchRow
           testID="notifications-push-toggle"
-        >
-          <Ionicons name={registered ? "toggle" : "toggle-outline"} size={40} color={registered ? colors.orange : colors.inkFaint} />
-        </Pressable>
+          className="-my-3"
+          on={registered}
+          label="Push notifications"
+          detail="Pickup, delivery, and order updates"
+          busy={busy}
+          disabled={status.kind !== "permission"}
+          onPress={() => void toggle()}
+        />
       </Card>
 
       {status.kind === "loading" ? (
@@ -99,9 +105,10 @@ export default function Notifications() {
         </Text>
       ) : null}
       {denied ? (
-        <Text variant="caption" className="mt-3" testID="notifications-push-denied">
-          Notifications are off for Rapidual. Enable them in Settings.
-        </Text>
+        <View className="mt-3" testID="notifications-push-denied">
+          <Text variant="caption">Notifications are off for Rapidual on this phone.</Text>
+          <Button title="Open Settings" variant="secondary" size="md" className="mt-3" testID="notifications-open-settings" onPress={() => { Linking.openSettings().catch(() => undefined); }} />
+        </View>
       ) : null}
       {status.kind === "permission" && status.error ? (
         <Text className="text-danger text-sm mt-3" accessibilityRole="alert" testID="notifications-push-error">
@@ -110,14 +117,31 @@ export default function Notifications() {
       ) : null}
       {busy ? <Text variant="caption" className="mt-3" testID="notifications-push-busy">Saving this device…</Text> : null}
 
-      <View className="mt-4">
+      <Text variant="heading" accessibilityRole="header" className="mt-6">Tell me when</Text>
+      {choices.status === "ready" ? (
+        <ListGroup className="mt-3" testID="notification-choices">
+          {MUTABLE_EVENTS.map((event) => (
+            <SwitchRow key={event} testID={`choice-${event}`} className="px-4" on={!choices.muted.includes(event)} label={CHOICE_LABEL[event]} onPress={() => void choose(event)} />
+          ))}
+        </ListGroup>
+      ) : (
+        <LoadState status={choices.status} what="your choices" testID="notification-choices" onRetry={() => void reload()} />
+      )}
+      {choiceError ? <Text className="text-danger mt-3" accessibilityRole="alert" testID="notification-choices-error">{choiceError}</Text> : null}
+      <Text variant="footnote" className="mt-3">Charges and anything that needs you always come through.</Text>
+
+      <Text variant="heading" accessibilityRole="header" className="mt-6">Recent</Text>
+      <View className="mt-3">
         {!live ? (
           <LoadState status={inbox === "error" ? "error" : "loading"} what="your notifications" testID="notifications" onRetry={() => void hydrate()} />
         ) : items.length === 0 ? (
-          <Card className="items-center py-10" testID="notifications-empty">
-            <Ionicons name="notifications-off-outline" size={32} color={colors.inkFaint} />
-            <Text variant="caption" className="mt-3">No notifications yet</Text>
-          </Card>
+          <EmptyState
+            testID="notifications-empty"
+            icon={<Ionicons name="notifications-outline" size={32} color={colors.ink3} />}
+            title="No notifications yet"
+            body="Updates about your pickups and orders show here."
+            action={{ label: "Done", onPress: goBack }}
+          />
         ) : (
           items.map((n) => (
             <Card key={n.id} className="mb-2.5 flex-row items-start">

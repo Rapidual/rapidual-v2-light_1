@@ -5,6 +5,8 @@ import { receiptFromRow } from "@/data/receipt";
 const ID = "a1111111-1111-4111-8111-111111111111";
 const mockFetchReceipt = jest.fn();
 jest.mock("@/data/receipt", () => ({ ...jest.requireActual("@/data/receipt"), fetchReceipt: () => mockFetchReceipt() }));
+const mockReport = jest.fn();
+jest.mock("@/data/bagCountReport", () => ({ fetchBagCountReport: () => mockReport() }));
 jest.mock("expo-router", () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
   // Old links carried amounts. They must change nothing.
@@ -21,6 +23,8 @@ const show = async (over: Record<string, unknown> = {}) => {
   mockFetchReceipt.mockResolvedValue({ status: "ready", receipt: receiptFromRow(row(over)) });
   return render(<Receipt />);
 };
+
+beforeEach(() => mockReport.mockResolvedValue(null));
 
 describe("receipt from the order", () => {
   it.each([null, "WELCOME15", "RAPID15", "FREEDEL"])("explains the exact charge with promo %s at every bag count", (code) => {
@@ -64,5 +68,33 @@ describe("receipt from the order", () => {
     mockFetchReceipt.mockResolvedValue({ status: "error" });
     const view = await render(<Receipt />);
     await waitFor(() => expect(view.getByTestId("receipt-retry")).toBeOnTheScreen());
+  });
+});
+
+describe("a wrong bag count", () => {
+  it("offers to report it once there's a count to question", async () => {
+    const view = await show();
+    expect(await view.findByTestId("receipt-count-wrong")).toBeOnTheScreen();
+    const one = await show({ bag_count: 1, amount_cents: 700 });
+    await one.findByTestId("receipt-total");
+    expect(one.queryByTestId("receipt-count-wrong")).toBeNull();
+  });
+  it("says we're checking, and doesn't ask again", async () => {
+    mockReport.mockResolvedValue({ claimedBags: 2, answered: false, refundCents: 0, toBags: null });
+    const view = await show();
+    expect(await view.findByText("You told us you sent 2. We're checking, and we'll let you know.")).toBeOnTheScreen();
+    expect(view.queryByTestId("receipt-count-wrong")).toBeNull();
+  });
+  it("shows the refund beside the charge, and leaves the charge alone", async () => {
+    mockReport.mockResolvedValue({ claimedBags: 1, answered: true, refundCents: 500, toBags: 2 });
+    const view = await show();
+    expect(within(await view.findByTestId("receipt-refund")).getByText("−$5.00")).toBeOnTheScreen();
+    expect(within(view.getByTestId("receipt-refund")).getByText("Refunded, you sent 2")).toBeOnTheScreen();
+    expect(within(view.getByTestId("receipt-total")).getByText("$18.00")).toBeOnTheScreen();
+  });
+  it("says so when the count was right", async () => {
+    mockReport.mockResolvedValue({ claimedBags: 2, answered: true, refundCents: 0, toBags: null });
+    const view = await show();
+    expect(await view.findByText(/We checked, and this count is right/)).toBeOnTheScreen();
   });
 });
