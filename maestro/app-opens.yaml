@@ -9,22 +9,23 @@ name: The app opens, and its first screens work
 - extendedWaitUntil:
     visible:
       id: "welcome-login"
-    timeout: 90000
+    # GitHub's Macs are slow. An iPhone takes a second or two.
+    timeout: 300000
 - tapOn:
     id: "welcome-login"
 - extendedWaitUntil:
     visible:
       id: "login-submit"
-    timeout: 20000
+    timeout: 60000
 - tapOn:
     id: "login-forgot"
 - extendedWaitUntil:
     visible:
       id: "reset-send"
-    timeout: 20000
+    timeout: 60000
 - tapOn:
     id: "reset-back"
 - extendedWaitUntil:
     visible:
       id: "login-submit"
-    timeout: 20000
+    timeout: 60000

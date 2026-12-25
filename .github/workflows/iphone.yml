@@ -93,7 +93,7 @@ jobs:
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       # The part nothing else checks: the real app starts on an iPhone and doesn't crash. It needs no server.
       - name: The app opens
-        timeout-minutes: 30
+        timeout-minutes: 45
         env:
           MAESTRO_CLI_NO_ANALYTICS: "1"
           MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
