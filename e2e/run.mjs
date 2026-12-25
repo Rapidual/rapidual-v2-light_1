@@ -4,6 +4,7 @@ import { runDriveFlow } from "./drive-flow.mjs";
 import { runCareFlow } from "./care-flow.mjs";
 import { runFriendFlow } from "./friend-flow.mjs";
 import { createRunner, loadEnv, summarize, WHERE } from "./lib.mjs";
+import { runLifecycleFlow } from "./lifecycle-flow.mjs";
 import { runOrderFlow } from "./order-flow.mjs";
 import { runTamperFlow } from "./tamper-flow.mjs";
 
@@ -13,6 +14,7 @@ const ctx = createRunner(env);
 try {
   await runOrderFlow(ctx);
   await runTamperFlow(ctx);
+  await runLifecycleFlow(ctx);
   await runDeletionFlow(ctx);
   // It flips switches for everyone, so never on the hosted project.
   if (WHERE === "Local") await runDriveFlow(ctx);
