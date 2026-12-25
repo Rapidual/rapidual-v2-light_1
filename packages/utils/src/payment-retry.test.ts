@@ -228,6 +228,8 @@ describe("laundry retry", () => {
     expect(cardSaveKeepsPaymentStatus("authentication_required")).toBe(true);
     expect(cardSaveKeepsPaymentStatus("payment_needed")).toBe(true);
     expect(cardSaveKeepsPaymentStatus("method_saved")).toBe(false);
+    expect(cardSaveKeepsPaymentStatus("paid")).toBe(true);
+    expect(cardSaveKeepsPaymentStatus("refunded")).toBe(true);
     const owner = laundryRetryAuthenticationBody({
       ownsOrder: true,
       paymentIntentId: "pi_3ds",
