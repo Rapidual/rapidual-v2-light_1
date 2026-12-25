@@ -169,6 +169,31 @@ select lives_ok('select public.resume_driver(public.t_user(4))', 'but anyone can
 reset role;
 select is((select is_driver from public.profiles where id = public.t_user(4)), true, 'driving again');
 
+-- Miles left: what's done doesn't count, and neither does the drive home once nothing is left. Uses the routing engine's tables when they're here.
+do $$ begin
+  if to_regclass('public.route_plans') is null then
+    create table public.route_plans (id uuid primary key default gen_random_uuid(), driver_id uuid, service_date date, depot_lat float8, depot_lng float8, matrix_source text, distance_m int, duration_s int, drive_s int, service_s int, wait_s int, late_stops int, on_time_stops int, feasible boolean, computed_at timestamptz default now());
+    create table public.route_plan_stops (plan_id uuid, stop_id uuid, seq integer, kind text, eta_min numeric, leg_meters int, leg_seconds int, load_bags int, load_parcels int);
+  end if;
+end $$;
+set local session_replication_role = replica;
+delete from public.stops where assigned_driver_id = public.t_user(5) and order_id is distinct from public.o(1);
+update public.stops set assigned_driver_id = public.t_user(5), service_date = public.t_today(), seq = case when kind = 'laundry_pickup' then 91 else 92 end, status = case when kind = 'laundry_pickup' then 'completed'::stop_status else 'pending'::stop_status end where order_id = public.o(1);
+with p as (insert into public.route_plans (driver_id, service_date, depot_lat, depot_lng, matrix_source, distance_m, duration_s, drive_s, service_s, wait_s, late_stops, on_time_stops, feasible)
+  values (public.t_user(5), public.t_today(), 33.68, -117.83, 'fallback', 9999, 1, 1, 1, 0, 0, 0, true) returning id)
+insert into public.route_plan_stops (plan_id, stop_id, seq, kind, eta_min, leg_meters, leg_seconds, load_bags, load_parcels)
+  select p.id, v.* from p, (values (public.stop_of(1, 'laundry_pickup'), 1, 'laundry_pickup', 540, 1000, 1, 1, 0), (public.stop_of(1, 'laundry_return'), 2, 'laundry_return', 550, 2000, 1, 1, 0), (null, 3, 'depot_unload', 560, 4000, 1, 0, 0)) v;
+set local session_replication_role = origin;
+create function public.left_for() returns text language sql as $$ select d ->> 'meters_left' from jsonb_array_elements(public.admin_live_board() -> 'drivers') d where d ->> 'id' = public.t_user(5)::text $$;
+select public.t_as(3);
+select public.sw(true);
+select is(public.left_for(), '6000', 'miles left are the stop ahead and the drive back');
+set local session_replication_role = replica;
+update public.stops set status = 'completed' where order_id = public.o(1);
+set local session_replication_role = origin;
+select is(public.left_for(), null, 'nothing left, no miles');
+select public.sw(false);
+
 -- Again, and back.
 \ir 0083_apply_body.sqlinc
 select is((select value from public.app_settings where key = 'admin_console'), '{"enabled": false}', 'running it again keeps the switch');

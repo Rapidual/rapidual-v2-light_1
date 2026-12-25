@@ -48,7 +48,8 @@ export interface BoardDriver {
   minutes: number;
   at: { lat: number; lng: number; seenAt: string } | null;
   /** The engine's distance for the day. Null until it has planned one. */
-  plannedMiles: number | null;
+  /** Miles the engine has left for them, with the drive back to WashHQ. Null with no plan, or nothing left. */
+  milesLeft: number | null;
   done: number; problems: number; timed: number; onTime: number;
   stops: BoardStop[];
 }
@@ -65,10 +66,10 @@ export function readBoard(data: unknown): Board | null {
     drivers: rows(r.drivers).flatMap((d) => {
       const id = text(d.id);
       if (!id) return [];
-      const at = row(d.at), lat = num(at.lat), lng = num(at.lng), seenAt = text(at.seen_at), meters = num(d.planned_meters);
+      const at = row(d.at), lat = num(at.lat), lng = num(at.lng), seenAt = text(at.seen_at), meters = num(d.meters_left);
       return [{
         id, name: text(d.name) ?? "No name", phone: text(d.phone), online: d.online === true, since: text(d.since), minutes: count(d.minutes),
-        at: lat !== null && lng !== null && seenAt ? { lat, lng, seenAt } : null, plannedMiles: meters === null ? null : meters / METERS_PER_MILE,
+        at: lat !== null && lng !== null && seenAt ? { lat, lng, seenAt } : null, milesLeft: meters === null ? null : meters / METERS_PER_MILE,
         done: count(d.done), problems: count(d.problems), timed: count(d.timed), onTime: count(d.on_time),
         stops: rows(d.stops).flatMap((s): BoardStop[] => {
           const sid = text(s.id);
