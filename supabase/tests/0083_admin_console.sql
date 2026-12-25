@@ -124,6 +124,17 @@ set local role authenticated;
 select is(public.my_order_refund_cents(public.o(1)), 0, 'only on their own');
 reset role;
 
+-- Someone sent $30 of order 3 back from Stripe's dashboard, on top of the $100 sent here.
+select public.t_server();
+alter table public.orders add column if not exists amount_refunded integer not null default 0;
+select is((select sum(cents)::int from private.refundable(public.o(3))), 10000, 'only refunds made here so far');
+update public.orders set amount_refunded = 10000 where id = public.o(3);
+select is((select sum(cents)::int from private.refundable(public.o(3))), 10000, 'Stripe''s own total counts ours too, so nothing is taken off twice');
+update public.orders set amount_refunded = 13000 where id = public.o(3);
+select is((select sum(cents)::int from private.refundable(public.o(3))), 7000, 'and a dashboard refund comes off what''s left');
+update public.orders set amount_refunded = 10000 where id = public.o(3);
+select public.t_as(2);
+
 -- A bag count refund after another refund takes only what's left of the charge.
 insert into public.claims (id, order_id, user_id, issue, claimed_bags) values ('c8300000-0000-4000-8000-000000000001', public.o(3), public.t_user(1), 'bag_count', 1);
 select public.t_server();

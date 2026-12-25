@@ -171,7 +171,9 @@ as $$
     select j.stripe_payment_intent_id as intent, j.captured_cents as taken, j.created_at as at
       from public.job_charges j join public.jobs b on b.id = j.job_id where b.order_id = p_order and j.status = 'captured'
     union all
-    select o.stripe_payment_intent_id, o.amount_cents, o.counted_at from public.orders o
+    -- Money sent back from Stripe's own dashboard, once something records it (amount_refunded, #166).
+    select o.stripe_payment_intent_id, o.amount_cents - greatest(0, coalesce((to_jsonb(o) ->> 'amount_refunded')::integer, 0)
+        - coalesce((select sum(f.amount_cents) from private.order_refunds f where f.order_id = o.id and f.status <> 'failed'), 0))::integer, o.counted_at from public.orders o
       where o.id = p_order and o.paid and not exists (select 1 from public.jobs b join public.job_charges j on j.job_id = b.id where b.order_id = p_order)
   ) x where x.intent is not null order by x.at desc
 $$;
