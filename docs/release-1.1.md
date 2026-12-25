@@ -41,7 +41,7 @@ supabase functions deploy compute-route-distances email-problem-report quote-lau
 supabase functions deploy delete-account     # works without the three APPLE_ secrets, better with them
 
 # New. Each does nothing until its switch is on.
-supabase functions deploy cancel-pickup checkr-webhook driver-check driver-payouts partner-payouts request-pickup resolve-bag-count run-driver-payouts run-partner-payouts settle-job-holds settle-shop-orders shop-checkout
+supabase functions deploy cancel-pickup checkr-webhook driver-check driver-payouts partner-payouts refund-order request-pickup resolve-bag-count run-driver-payouts run-partner-payouts settle-job-holds settle-shop-orders shop-checkout
 ```
 
 **Email.** Password reset is new in 1.1. Do "Emails from sign-in" in the runbook, or no code ever reaches a customer.

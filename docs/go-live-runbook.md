@@ -116,7 +116,7 @@ The app works with "Confirm email" on or off. On, a new customer has to open a l
 ## 3. Functions
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag resolve-bag-count quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook driver-payouts run-driver-payouts
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag resolve-bag-count refund-order quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook driver-payouts run-driver-payouts
 supabase functions deploy delete-account     # works without the Apple secrets, better with them
 ```
 

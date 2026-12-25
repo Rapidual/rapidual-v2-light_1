@@ -20,7 +20,7 @@ const { startShim, sql, faults } = await import("../pr45-webhook/shim.mjs");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const DENO = process.env.DENO ?? "deno";
 // Below 32768, where Linux doesn't hand out ports on its own.
-const SHIM = 24511, STRIPE = 24512, PORTS = { "request-pickup": 24513, "cancel-pickup": 24514, "settle-job-holds": 24515, "stripe-record-bag-count": 24516, "stripe-webhook": 24517, "stripe-retry-laundry": 24518, "resolve-bag-count": 24519, "driver-payouts": 24521, "run-driver-payouts": 24522 };
+const SHIM = 24511, STRIPE = 24512, PORTS = { "request-pickup": 24513, "cancel-pickup": 24514, "settle-job-holds": 24515, "stripe-record-bag-count": 24516, "stripe-webhook": 24517, "stripe-retry-laundry": 24518, "resolve-bag-count": 24519, "driver-payouts": 24521, "run-driver-payouts": 24522, "refund-order": 24523 };
 const WHSEC = "whsec_" + crypto.randomBytes(16).toString("hex"), JOB = crypto.randomBytes(16).toString("hex"), HQ = crypto.randomBytes(16).toString("hex"), PAY = crypto.randomBytes(16).toString("hex");
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => { ok ? pass++ : fail++; console.log((ok ? "PASS  " : "FAIL  ") + name + (ok ? "" : "  -> " + detail)); };
@@ -267,6 +267,28 @@ async function main() {
   await clear();
   j = await atWashhq(); await count(j.order, 2); c = await claim(j.order, 1); r = await decide(c, null);
   check("the count was right: nothing goes back, and they're told", r.status === 200 && sentBack(j.job) === 0 && (await told(c)) === "1 We checked your bag count", JSON.stringify(r) + await told(c));
+  await clear();
+
+  // An admin sends money back for another reason
+  const refund = (order, cents, requestId, extra = {}, who = C2) => call("refund-order", { orderId: order, cents, reason: "quality", note: "Still dirty", requestId, ...extra }, as(who));
+  const heard = (id) => one(`select count(*) || ' ' || coalesce(max(title), '-') from public.notifications where dedupe_key = 'order-refund-${id}'`);
+  j = await atWashhq(); await count(j.order, 3); const all = taken(j.job); let rid = crypto.randomUUID();
+  check("refunds are off until the console is on", (await refund(j.order, 500, rid)).status === 409 && sentBack(j.job) === 0);
+  await sql(`update public.app_settings set value = '{"enabled": true}' where key = 'admin_console'`);
+  check("a customer can't refund themselves", (await refund(j.order, 500, rid, {}, C)).status === 403 && sentBack(j.job) === 0);
+  check("not more than was paid", (await refund(j.order, all + 1, rid)).status === 409 && sentBack(j.job) === 0);
+  dropAfter = "refund"; const gone = await refund(j.order, 500, rid); dropAfter = null;
+  for (const k of done.keys()) if (k.startsWith("order-refund:")) done.delete(k);
+  check("the answer was lost: we say so, and tell nobody", gone.status === 503 && (await heard(rid)) === "0 -", JSON.stringify(gone));
+  r = await refund(j.order, 500, rid);
+  check("the same refund again: found, sent once, and the customer hears once", r.status === 200 && sentBack(j.job) === 500 && (await heard(rid)) === "1 $5.00 is on its way back", JSON.stringify(r) + sentBack(j.job) + await heard(rid));
+  await refund(j.order, 500, rid);
+  check("a third tap sends nothing", sentBack(j.job) === 500);
+  rid = crypto.randomUUID(); refundWall = "This card can't be refunded"; r = await refund(j.order, all - 500, rid, { reason: "late", note: "A day late" }); refundWall = null;
+  check("Stripe refuses: the admin sees why", r.status === 502 && r.body.message.includes("can't be refunded") && (await heard(rid)) === "0 -", JSON.stringify(r));
+  r = await refund(j.order, all - 500, rid, { reason: "late", note: "A day late" });
+  check("the rest goes back across every charge, and no more", r.status === 200 && sentBack(j.job) === all && (await refund(j.order, 1, crypto.randomUUID())).status === 409, `${sentBack(j.job)} of ${all} ${JSON.stringify(r)}`);
+  await sql(`update public.app_settings set value = '{"enabled": false}' where key = 'admin_console'`);
   await clear();
 
   // Paying drivers
