@@ -197,7 +197,7 @@ $$;
 
 drop trigger if exists claims_payment_lifecycle on public.claims;
 create trigger claims_payment_lifecycle
-  before insert or update of wants, decided_cents, by_hand_cents on public.claims
+  before insert or update on public.claims
   for each row execute function private.guard_care_claim();
 
 create or replace function private.guard_damage_refund()
