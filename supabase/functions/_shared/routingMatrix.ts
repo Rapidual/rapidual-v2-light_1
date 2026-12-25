@@ -55,72 +55,82 @@ export function createMatrixGate(client: MatrixClient) {
   const calls = { count: 0 };
   let monthlyAlerted = false;
 
+  async function matrixForResult(
+    points: { id: string; lat: number; lng: number }[],
+    token: string | null,
+  ): Promise<{ matrix: TravelMatrix; cached: boolean }> {
+    if (!token || points.length < 2 || points.length > 25) {
+      return { matrix: fallbackMatrix(points), cached: false };
+    }
+    const key = matrixCacheKey(points);
+    const remembered = memory.get(key);
+    if (remembered) {
+      return { matrix: { ...remembered, ids: points.map((point) => point.id) }, cached: true };
+    }
+
+    const cached = await client
+      .from("routing_matrix_cache")
+      .select("duration_sec,distance_m,expires_at")
+      .eq("cache_key", key)
+      .maybeSingle();
+    if (!cached.error && cached.data && typeof cached.data.expires_at === "string" && cached.data.expires_at > new Date().toISOString()) {
+      const matrix = asMatrix(cached.data, points);
+      if (matrix) {
+        memory.set(key, matrix);
+        return { matrix, cached: true };
+      }
+    }
+
+    if (calls.count >= MAPBOX_MATRIX_CALLS_PER_REQUEST) {
+      return { matrix: fallbackMatrix(points), cached: false };
+    }
+
+    const elements = matrixElements(points.length);
+    const claimed = await client.rpc("claim_routing_matrix_elements", {
+      p_month: pacificMonth(new Date()),
+      p_elements: elements,
+      p_cap: MAPBOX_MATRIX_MONTHLY_ELEMENT_CAP,
+    });
+    // If the cap cannot be read, do not call Mapbox.
+    if (claimed.error || claimed.data !== true) {
+      if (!claimed.error && !monthlyAlerted) {
+        monthlyAlerted = true;
+        await alert(client, "Mapbox Matrix monthly cap reached; routing used the fallback matrix");
+      }
+      return { matrix: fallbackMatrix(points), cached: false };
+    }
+
+    const matrix = await matrixOrFallback(points, token, fallbackMatrix, fetch, {
+      cache: memory,
+      calls,
+      maxCalls: MAPBOX_MATRIX_CALLS_PER_REQUEST,
+      usedElements: 0,
+      monthlyElementCap: Number.MAX_SAFE_INTEGER,
+      onMapboxFailure: async () => {
+        await alert(client, "Mapbox Matrix failed; routing used the fallback matrix");
+      },
+    });
+    if (matrix.source === "mapbox") {
+      memory.set(key, matrix);
+      const expires = new Date(Date.now() + MAPBOX_MATRIX_CACHE_HOURS * 3600 * 1000).toISOString();
+      await client.from("routing_matrix_cache").upsert({
+        cache_key: key,
+        ids: matrix.ids,
+        duration_sec: matrix.durationSec,
+        distance_m: matrix.distanceM,
+        expires_at: expires,
+      });
+    }
+    return { matrix, cached: false };
+  }
+
   return {
+    matrixForResult,
     async matrixFor(
       points: { id: string; lat: number; lng: number }[],
       token: string | null,
     ): Promise<TravelMatrix> {
-      if (!token || points.length < 2 || points.length > 25) return fallbackMatrix(points);
-      const key = matrixCacheKey(points);
-      const remembered = memory.get(key);
-      if (remembered) {
-        return { ...remembered, ids: points.map((point) => point.id) };
-      }
-
-      const cached = await client
-        .from("routing_matrix_cache")
-        .select("duration_sec,distance_m,expires_at")
-        .eq("cache_key", key)
-        .maybeSingle();
-      if (!cached.error && cached.data && typeof cached.data.expires_at === "string" && cached.data.expires_at > new Date().toISOString()) {
-        const matrix = asMatrix(cached.data, points);
-        if (matrix) {
-          memory.set(key, matrix);
-          return matrix;
-        }
-      }
-
-      if (calls.count >= MAPBOX_MATRIX_CALLS_PER_REQUEST) {
-        return fallbackMatrix(points);
-      }
-
-      const elements = matrixElements(points.length);
-      const claimed = await client.rpc("claim_routing_matrix_elements", {
-        p_month: pacificMonth(new Date()),
-        p_elements: elements,
-        p_cap: MAPBOX_MATRIX_MONTHLY_ELEMENT_CAP,
-      });
-      // If the cap cannot be read, do not call Mapbox.
-      if (claimed.error || claimed.data !== true) {
-        if (!claimed.error && !monthlyAlerted) {
-          monthlyAlerted = true;
-          await alert(client, "Mapbox Matrix monthly cap reached; routing used the fallback matrix");
-        }
-        return fallbackMatrix(points);
-      }
-
-      const matrix = await matrixOrFallback(points, token, fallbackMatrix, fetch, {
-        cache: memory,
-        calls,
-        maxCalls: MAPBOX_MATRIX_CALLS_PER_REQUEST,
-        usedElements: 0,
-        monthlyElementCap: Number.MAX_SAFE_INTEGER,
-        onMapboxFailure: async () => {
-          await alert(client, "Mapbox Matrix failed; routing used the fallback matrix");
-        },
-      });
-      if (matrix.source === "mapbox") {
-        memory.set(key, matrix);
-        const expires = new Date(Date.now() + MAPBOX_MATRIX_CACHE_HOURS * 3600 * 1000).toISOString();
-        await client.from("routing_matrix_cache").upsert({
-          cache_key: key,
-          ids: matrix.ids,
-          duration_sec: matrix.durationSec,
-          distance_m: matrix.distanceM,
-          expires_at: expires,
-        });
-      }
-      return matrix;
+      return (await matrixForResult(points, token)).matrix;
     },
   };
 }

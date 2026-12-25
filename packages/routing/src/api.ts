@@ -18,6 +18,7 @@ import type { ReoptTrigger } from "./reoptimize.ts";
 import type { EtaErrorReport, EtaModel } from "./eta.ts";
 import type { RouteSustainability } from "./sustainability.ts";
 import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
+import type { PickupEtaReason } from "./quote.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -197,6 +198,59 @@ export interface RouteSustainabilityResponse {
   routes: RouteSustainability[];
   fixtureReport: RouteSustainability;
   gap?: string;
+}
+
+export interface QuotePickupEtaRequest {
+  /** Signed-in customer's own address. Required unless an admin sends zip, lat, and lng. */
+  address_id?: string;
+  zip?: string;
+  lat?: number;
+  lng?: number;
+}
+
+export interface QuoteScheduledWindow {
+  serviceDate: string;
+  label: string;
+  startsAt: string;
+  endsAt: string;
+  routeId: string;
+  routeName: string;
+  returnDate: string;
+  returnClosed: string | null;
+}
+
+export interface QuotePickupEtaResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  offers_created: false;
+  zip: string | null;
+  inPilotArea: boolean;
+  city: string | null;
+  closedFor: string | null;
+  onDemand: {
+    open: boolean;
+    reason: string;
+    opensAt: string | null;
+    closedFor: string | null;
+    opens: string;
+    closes: string;
+  };
+  scheduled: {
+    days: number[];
+    start: string;
+    end: string;
+    windows: QuoteScheduledWindow[];
+  };
+  /** Whole minutes, rounded up from Mapbox seconds. Null unless pickupEtaSource is mapbox. */
+  pickupEtaMin: number | null;
+  pickupEtaSeconds: number | null;
+  pickupEtaMeters: number | null;
+  pickupEtaSource: "mapbox" | null;
+  pickupEtaReason: PickupEtaReason;
+  pickupEtaBasis: "nearest_online_driver" | null;
+  matrixSource: "mapbox" | "fallback" | "none";
+  cached: boolean;
+  driversConsidered: number;
 }
 
 export interface RoutingApiError {

@@ -72,6 +72,8 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0074 | Arrival and departure recording. One write path. Arrival stays nullable. |
 | 0075 | Per-route miles saved and CO2 versus separate laundry and store trips. Customer miles stay unpublished while WashHQ is a placeholder. |
 | 0076 | Mapbox Matrix cache and monthly element cap. Routing falls back when the cap is reached. |
+| 0077 | Live ETA quote coverage and scheduled windows. The quote switch stays off. |
+| 0079 | Retired 2026-12-24. Routing reserved this slot and no migration uses it. |
 | 0080 | A cart retry finds its first order. It compared the route the app didn't send with the one the server filled in. |
 | 0081 | `on_demand_rules()`: the waits and limits a customer reads come from the settings that enforce them. Two notifications stop promising times we don't control. |
 | 0082 | Drive mode: a driver reads their own planned order and arrival times, and can be offered several stops as one card. `drive_routing` has both switches, off. |
@@ -93,7 +95,7 @@ The PRs above from #62 on carry numbers two higher in their own branches. The se
 
 `--mode pr` is for CI on a stacked or independent checkout, which does not contain every historical file. CI passes `github.event.pull_request.base.sha` and the base ref name. `--base` alone is enough: the checker resolves that ref or sha. Omitting both `--base` and `--base-ref` fails; it does not assume `origin/main`. A push that is not a pull request passes `--base origin/main` explicitly. A ref that does not resolve fails with "does not resolve". The check prints the base sha and the `origin/main` sha, and a missing ref fails closed. PR mode hashes the working tree (`git hash-object` on each file under `supabase/migrations`), so an uncommitted edit or an untracked migration file is part of the check.
 
-New files must be numbered above every file on that base commit, with no duplicates, no retired numbers, no malformed names, and no second file whose SQL matches another after comments and whitespace are removed. Versions are the integer value of the leading digits, and the filename must use exactly four digits, so `026_x.sql` is the same version as `0026_x.sql` and is also the wrong width. A gap between the base's highest file and the PR's files is a refusal in this mode too. Retired numbers are not gaps. The checker exits 1 and names the missing numbers.
+New files must be numbered above every file on that base commit, with no duplicates, no retired numbers, no malformed names, and no second file whose SQL matches another after comments and whitespace are removed. A new file may fill a reserved hole below that top when the base or this checkout still lists the number in `scripts/reserved-migration-versions.txt`. Versions are the integer value of the leading digits, and the filename must use exactly four digits, so `026_x.sql` is the same version as `0026_x.sql` and is also the wrong width. A gap between the base's highest file and the PR's files is a refusal in this mode too. Retired numbers are not gaps. The checker exits 1 and names the missing numbers.
 
 Once a migration has a QA GO it is frozen. PR mode fails on any modify, rename, or delete of a migration file that exists on the PR's base sha, and also on `origin/main`. It compares git blob ids and lists each offending file. That covers migrations already merged to `main` and migrations that exist only on a stacked parent. There is no hand-maintained manifest, and a future PR does not edit a list to freeze a file.
 
