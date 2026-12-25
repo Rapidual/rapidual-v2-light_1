@@ -25,6 +25,15 @@ export const MAPBOX_MATRIX_MONTHLY_ELEMENT_CAP = 100_000;
 export const MAPBOX_MATRIX_CALLS_PER_REQUEST = 25;
 /** Repeated Matrix results stay reusable for this many hours. */
 export const MAPBOX_MATRIX_CACHE_HOURS = 6;
+/**
+ * Live Mapbox Matrix timeout used only when ROUTING_MAPBOX_FALLBACK is on.
+ * A slower answer is treated as unavailable and routing uses the fallback matrix.
+ */
+export const MAPBOX_MATRIX_TIMEOUT_MS = 2500;
+/** Consecutive Mapbox failures that open the in-request circuit when the fallback switch is on. */
+export const MAPBOX_CIRCUIT_TRIP_AFTER = 2;
+/** Env var name for the live timeout, rate-limit, and circuit path. Unset means off. */
+export const ROUTING_MAPBOX_FALLBACK_ENV = "ROUTING_MAPBOX_FALLBACK";
 
 export const CLOSED_DATES = new Set(["2026-12-25", "2027-01-01"]);
 export const EXTRA_PICKUP_DATES = new Set(["2026-12-31"]);

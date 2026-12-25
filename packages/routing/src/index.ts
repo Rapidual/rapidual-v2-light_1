@@ -12,6 +12,7 @@ export * from "./dispatch.ts";
 export * from "./insert.ts";
 export * from "./metrics.ts";
 export * from "./mapbox.ts";
+export * from "./preflight.ts";
 export * from "./replay.ts";
 export * from "./windows.ts";
 export * from "./quote.ts";

@@ -226,3 +226,8 @@ import_map = "./functions/deno.json"
 # Analytics only. The switch defaults off. Creates no offer and writes nothing.
 [functions.score-unit-economics]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Checks that routing still plans when Mapbox is slow, rate-limited, or down.
+# Does not write hosted data. The live timeout switch stays off.
+[functions.routing-preflight]
+import_map = "./functions/deno.json"

@@ -22,6 +22,7 @@ import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
 import type { PickupEtaReason } from "./quote.ts";
 import type { OpsAlertKind } from "./opsAlerts.ts";
 import type { NewportDec31Plan } from "./newport.ts";
+import type { RoutingPreflightReport } from "./preflight.ts";
 import type { DueBackGroup, IntakeAdmission, IntakeDay, IntakeHeld, IntakePickup } from "./intake.ts";
 import type { CapacityReport, CapacityVolumeInput } from "./capacity.ts";
 import type { Disruption, RecoverResult, RecoveryDriver, RecoveryStop } from "./recovery.ts";
@@ -439,6 +440,12 @@ export type {
   UnitEconomicsReport,
 };
 
+export interface RoutingPreflightRequest {
+  /** When true and MAPBOX_SERVER_TOKEN is set, also make one live Matrix call. Simulated probes always run. */
+  live?: boolean;
+}
+
+export type RoutingPreflightResponse = RoutingPreflightReport;
 
 export interface RoutingApiError {
   error: string;
