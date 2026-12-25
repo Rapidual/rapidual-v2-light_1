@@ -18,4 +18,5 @@ export * from "./quote.ts";
 export * from "./sustainability.ts";
 export * from "./fixtures/ocPilot.ts";
 export * from "./opsAlerts.ts";
+export * from "./newport.ts";
 export * from "./api.ts";

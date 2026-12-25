@@ -21,8 +21,9 @@ describe("replay mode", () => {
   });
 
   it("keeps the OC fixture when no service date is sent", () => {
-    expect(replayMode({})).toEqual({ mode: "fixture" });
-    expect(replayMode({ fixture: "oc-pilot-day" })).toEqual({ mode: "fixture" });
+    expect(replayMode({})).toEqual({ mode: "fixture", fixture: "oc-pilot-day" });
+    expect(replayMode({ fixture: "oc-pilot-day" })).toEqual({ mode: "fixture", fixture: "oc-pilot-day" });
+    expect(replayMode({ fixture: "newport-dec-31" })).toEqual({ mode: "fixture", fixture: "newport-dec-31" });
   });
 });
 

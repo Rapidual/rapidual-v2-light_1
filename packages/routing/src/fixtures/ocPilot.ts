@@ -105,18 +105,29 @@ export function ocPilotDay(): { serviceDate: string; stops: RoutingStop[] } {
   return { serviceDate: "2026-12-28", stops };
 }
 
-export function newportDec31Pickup(): RoutingStop {
-  const here = point("92660");
-  return {
-    id: "nb-dec31",
-    kind: "laundry_pickup",
-    lat: here.lat,
-    lng: here.lng,
-    units: 1,
-    orderId: "ord-nb-dec31",
-    windowStartMin: 8 * 60,
-    windowEndMin: 18 * 60,
-    seq: 1,
-    zip: "92660",
-  };
+/** Newport Coast route ZIPs. Fixture centroids, not booked customer addresses. */
+export const NEWPORT_COAST_ROUTE_ID = "oc-newport-coast" as const;
+export const NEWPORT_DEC31_DATE = "2026-12-31" as const;
+export const NEWPORT_COAST_ZIPS = ["92625", "92657", "92660", "92661", "92662", "92663"] as const;
+
+/**
+ * One-time Newport Beach pickup on Thursday, December 31.
+ * ZIP centroids only. Each stop carries a fixture unit of 1, not a booked bag count.
+ * No booking window is invented. Returns for this day are Monday, January 4.
+ */
+export function newportDec31Day(): { serviceDate: string; routeId: string; stops: RoutingStop[] } {
+  const stops = NEWPORT_COAST_ZIPS.map((zip, index) => {
+    const here = point(zip);
+    return {
+      id: `nb-pu-${zip}`,
+      kind: "laundry_pickup" as const,
+      lat: here.lat,
+      lng: here.lng,
+      units: 1,
+      orderId: `fixture-nb-${zip}`,
+      seq: index + 1,
+      zip,
+    };
+  });
+  return { serviceDate: NEWPORT_DEC31_DATE, routeId: NEWPORT_COAST_ROUTE_ID, stops };
 }
