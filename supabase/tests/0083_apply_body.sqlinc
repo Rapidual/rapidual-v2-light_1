@@ -417,7 +417,7 @@ begin
     r.avg, coalesce(r.n, 0)
   from public.profiles p left join public.driver_applications a on a.user_id = p.id left join private.driver_pauses x on x.driver_id = p.id
   left join lateral (
-    select round(avg(t.driver), 1) as avg, count(*)::int as n from public.ratings t
+    select round(avg(t.driver), 1) as avg, count(t.driver)::int as n from public.ratings t
     where t.order_id in (select s.order_id from public.stops s where s.assigned_driver_id = p.id and s.kind = 'laundry_return' and s.status = 'completed')
   ) r on true
   where p.is_driver or x.driver_id is not null
