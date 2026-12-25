@@ -77,6 +77,14 @@ jobs:
           npx expo export:embed --platform ios --dev false --reset-cache --entry-file "$(node -p 'require.resolve("expo-router/entry")')" --bundle-output /tmp/main.js --assets-dest "$GITHUB_WORKSPACE/$APP"
           HERMESC=$(find "$GITHUB_WORKSPACE/node_modules" -path "*osx-bin/hermesc" | head -1)
           "$HERMESC" -emit-binary -O -out "$GITHUB_WORKSPACE/$APP/main.jsbundle" /tmp/main.js
+      # It takes a while on these machines, so it starts first.
+      - name: Start the simulator
+        timeout-minutes: 15
+        run: |
+          xcrun simctl list runtimes
+          PHONE=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;const all=Object.entries(d).filter(([k])=>/iOS/.test(k)).sort(([a],[b])=>b.localeCompare(a,"en",{numeric:true})).flatMap(([,v])=>v).filter((x)=>/^iPhone/.test(x.name));console.log((all.find((x)=>/Pro$/.test(x.name))??all[0]).udid)')
+          echo "PHONE=$PHONE" >> "$GITHUB_ENV"
+          time xcrun simctl boot "$PHONE"
       - name: Docker on a Mac
         run: |
           mkdir -p "$HOME/vm/bin" && cd "$HOME/vm"
@@ -96,13 +104,18 @@ jobs:
       - name: Start Supabase
         # Live updates start slowly in a virtual machine, and the check gives up first. The flows find out if they never do.
         run: supabase start --ignore-health-check -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
-      - name: Maestro and a simulator
+      - name: Maestro
+        timeout-minutes: 10
         run: |
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          command -v psql || brew install libpq && echo "$(brew --prefix libpq)/bin" >> "$GITHUB_PATH"
-          PHONE=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;const all=Object.entries(d).filter(([k])=>/iOS/.test(k)).sort(([a],[b])=>b.localeCompare(a,"en",{numeric:true})).flatMap(([,v])=>v).filter((x)=>/^iPhone/.test(x.name));console.log((all.find((x)=>/Pro$/.test(x.name))??all[0]).udid)')
-          xcrun simctl boot "$PHONE" && xcrun simctl bootstatus "$PHONE" -b
+          # The database's own psql. Homebrew would build one from source.
+          printf '#!/bin/bash\nshift\nexec docker exec -i supabase_db_rapidual psql -U postgres -d postgres "$@"\n' > "$HOME/vm/bin/psql" && chmod +x "$HOME/vm/bin/psql"
+          "$HOME/vm/bin/psql" url -X -qAt -c "select 'psql works'"
+      - name: The simulator has started
+        timeout-minutes: 40
+        run: |
+          xcrun simctl bootstatus "$PHONE" -b
           xcrun simctl install "$PHONE" "$APP"
           xcrun simctl location "$PHONE" set 33.6162,-117.8906
       - name: Drive the app
