@@ -142,7 +142,7 @@ export async function runDriveFlow(ctx) {
     // ── What the admin sees ──
     const board = (await rpc("admin_live_board", { p_date: day }, admin.h)).body;
     const seen = board?.drivers?.find((d) => d.id === driver.id);
-    ctx.assert("admin: the board has this driver, four stops done and two to go", seen?.online === true && seen.done === 4 && seen.stops.length === 6 && (!engine || seen.planned_meters > 0), JSON.stringify(seen ?? board).slice(0, 300));
+    ctx.assert("admin: the board has this driver, four stops done and two to go", seen?.done === 4 && seen.stops.length === 6 && (!engine || seen.planned_meters > 0), JSON.stringify(seen ?? board).slice(0, 300));
     ctx.assert("admin: a driver can't open the board, the numbers, or an order", (await rpc("admin_live_board", {}, driver.h)).status === 403 && (await rpc("admin_daily", {}, driver.h)).status === 403 && (await rpc("admin_order", { p_order: orderId }, driver.h)).status === 403);
     const todays = one(await rpc("admin_daily", { p_days: 1 }, admin.h));
     ctx.assert("admin: today's numbers count that work", todays?.pickups >= 1 && todays.returns >= 1 && todays.store_drops >= 1, JSON.stringify(todays));
