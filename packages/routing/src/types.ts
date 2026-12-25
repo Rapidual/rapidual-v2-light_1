@@ -28,6 +28,8 @@ export interface RoutingStop {
   zip?: string;
   /** Pickup day for a laundry return. Used to enforce wash turnaround. */
   pickupDate?: string;
+  /** When the stop was completed. Null until completion records it. */
+  completedAt?: string | null;
 }
 
 export interface Vehicle {

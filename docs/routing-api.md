@@ -13,6 +13,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `rank-route-insertion` (on-demand offer ranking by added minutes, on-time risk, and route efficiency). The flag stays off.
 - `replay-route-day` loads a `service_date` when `stops` is omitted, and returns a daily report beside the OC fixture.
 - Replay `onTimePct` uses only stops that had a window. `untimedStops` counts the rest. A null `onTimePct` means no stop had a window.
+- `reoptimize-driver-route` loads the pickup window stored on `orders.scheduled_for`. A day ends with a `depot_unload` at WashHQ. Finished stops stay in completion order.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -61,6 +62,8 @@ Request:
 
 `driver_id` and `service_date` are required. If `stops` is omitted or empty, the function loads that driver's stops for the date. If `vehicle` is omitted: 40 bags, 16 parcels, shift 08:00–18:00.
 
+`sequence` ends with a `depot_unload` at WashHQ. That row's `etaMin` is the arrival of the last trip. Miles already included that return leg.
+
 Response `200`:
 
 ```json
@@ -91,6 +94,8 @@ Response `200`:
 `persist` defaults to true. The plan is written to `route_plans` and `route_plan_stops` (migration 0071). `persisted` is true only when that write succeeded. A second call for the same driver and date replaces the stored plan.
 
 `lateWindows` lists each stop that misses its window: `id`, `lateMin`, `windowEndMin`, and `infeasible`. `infeasible` is true when the stop misses the window even if it is served first from shift start. The admin board can show that list. A late window does not by itself set `feasible` false. Capacity, precedence, and shift end still do.
+
+When stops are loaded from the database, a scheduled laundry pickup takes the window that contains `orders.scheduled_for` in `app_settings.pickup_windows`. No window is invented. Finished stops already on the day stay in `completed_at` order.
 
 On the OC fixture day, `ret-92602` is a laundry return with a fixture window ending at 12:00. Serving it on time is feasible. The planner keeps that return in the morning. Fixture replay of that day is 124.86 miles, 3.15 stops/hour, and 100% on time. Those numbers are fixture results, not hosted stops.
 
@@ -123,6 +128,10 @@ Request:
 ```
 
 `trigger` is `added`, `skipped`, `late`, or `completed`. `now_min` is minutes from midnight, America/Los_Angeles. `skipped` means the stop status is `exception`. `cached_plan` is the last `plan` the caller stored. If `stops` is omitted, or the caller is the driver, the function loads that driver's stops for the date.
+
+A scheduled laundry pickup with no window on the stop takes the window that contains `orders.scheduled_for` in `app_settings.pickup_windows`. A laundry return, store stop, on-demand pickup, or a time outside a stored window stays untimed. No window is invented. A window already on a supplied stop is kept.
+
+Finished stops stay in the answer, ordered by `stops.completed_at`. A missing completion time is not invented. The remaining plan still ends with a `depot_unload` whose `etaMin` is the WashHQ arrival.
 
 Response `200` adds, beside the optimize fields:
 
