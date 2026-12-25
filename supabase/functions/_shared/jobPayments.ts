@@ -1,6 +1,7 @@
 import type { JobIntent, JobLedger, JobStripe, NextCharge } from "../../../packages/utils/src/jobCharge.ts";
 import { collectForJob, settleEndedHold, type CollectResult } from "../../../packages/utils/src/jobCharge.ts";
 import { adminClient, stripe } from "./clients.ts";
+import { paymentLifecycleOn, refuseCaptureOutsideHold } from "./paymentLifecycle.ts";
 
 interface RawIntent {
   id: string;
@@ -26,7 +27,13 @@ function cardErrorCode(error: unknown): string | null {
 
 export const jobStripe: JobStripe = {
   retrieve: async (id) => view(await stripe.paymentIntents.retrieve(id)),
-  capture: async (id, cents, idempotencyKey) => view(await stripe.paymentIntents.capture(id, { amount_to_capture: cents }, { idempotencyKey })),
+  capture: async (id, cents, idempotencyKey) => {
+    if (await paymentLifecycleOn()) {
+      const current = await stripe.paymentIntents.retrieve(id);
+      await refuseCaptureOutsideHold(current.amount, cents);
+    }
+    return view(await stripe.paymentIntents.capture(id, { amount_to_capture: cents }, { idempotencyKey }));
+  },
   cancel: async (id, idempotencyKey) => {
     try {
       return view(await stripe.paymentIntents.cancel(id, {}, { idempotencyKey }));
