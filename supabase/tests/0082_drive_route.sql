@@ -25,12 +25,12 @@ create table if not exists public.route_plans (id uuid primary key default gen_r
 create table if not exists public.route_plan_stops (plan_id uuid not null, seq int not null, stop_id uuid, kind text not null, eta_min numeric not null, wait_min numeric not null default 0, late_min numeric not null default 0, leg_meters int not null, leg_seconds int not null, load_bags int not null, load_parcels int not null);
 insert into public.route_plans (id, driver_id, service_date, depot_lat, depot_lng, matrix_source, distance_m, duration_s, drive_s, service_s, wait_s, late_stops, on_time_stops, feasible) values
   ('f8200000-0000-4000-8000-000000000001', public.t_user(4), public.t_today(), 33.6846, -117.851, 'mapbox', 9000, 3600, 1800, 1800, 0, 0, 2, true);
-insert into public.route_plan_stops (plan_id, seq, stop_id, kind, eta_min, late_min, leg_meters, leg_seconds, load_bags, load_parcels) values
-  ('f8200000-0000-4000-8000-000000000001', 2, null, 'depot_unload', 600, 0, 5000, 900, 0, 0),
-  ('f8200000-0000-4000-8000-000000000001', 1, (select id from s limit 1), 'laundry_pickup', 545, 3, 4000, 700, 2, 0);
+insert into public.route_plan_stops (plan_id, seq, stop_id, kind, eta_min, wait_min, late_min, leg_meters, leg_seconds, load_bags, load_parcels) values
+  ('f8200000-0000-4000-8000-000000000001', 2, null, 'depot_unload', 600, 0, 0, 5000, 900, 0, 0),
+  ('f8200000-0000-4000-8000-000000000001', 1, (select id from s limit 1), 'laundry_pickup', 510, 35, 3, 4000, 700, 2, 0);
 set local role authenticated;
 select is(public.my_route_plan() #>> '{plan,stops,0,kind}', 'laundry_pickup', 'their stops, in order');
-select is((public.my_route_plan() #>> '{plan,stops,0,eta_min}')::numeric, 545::numeric, 'with arrival times');
+select is((public.my_route_plan() #>> '{plan,stops,0,eta_min}')::numeric, 545::numeric, 'with times. Early means waiting for the window');
 select is(public.my_route_plan() #>> '{plan,stops,1,kind}', 'depot_unload', 'and the drop at WashHQ');
 select is(public.my_route_plan(public.t_today() + 1) -> 'plan', 'null', 'another day has its own');
 reset role;

@@ -20,7 +20,7 @@ jest.mock("@/staff/store/shift", () => ({ useShift: (pick: (s: typeof mockShift)
 import { NOTICE_MS, RouteDay } from "@/staff/route/RouteDay";
 import { directionsUrl, MapsButtons, useMapsApp } from "@/staff/route/maps";
 import { pinsOf } from "@/staff/route/RouteMap";
-import { arrange, type DrivePlan } from "@/staff/route/plan";
+import { arrange, readAnswer, type DrivePlan } from "@/staff/route/plan";
 import type { RouteDay as Day } from "@/staff/route/useRouteDay";
 import { RouteOfferHost } from "@/staff/route/RouteOffer";
 import { whatChanged } from "@/staff/route/RoutePlanHost";
@@ -122,6 +122,11 @@ describe("the day", () => {
     await fireEvent.press(screen.getByTestId("toggle-done"));
     await fireEvent.press(screen.getByLabelText("Done. Laundry pickup · 2 bags. Person 5"));
     expect(mockPush).toHaveBeenCalledWith(`/(drive)/stop/${uuid(5)}`);
+  });
+
+  it("gives the time a stop starts, not the time an early driver could be there", () => {
+    const seen = readAnswer({ plan: { sequence: [{ id: uuid(1), kind: "laundry_pickup", seq: 1, etaMin: 639, waitMin: 201 }, { id: uuid(2), kind: "retail_dropoff", seq: 2, etaMin: 850 }] } }, ocToday());
+    expect(seen?.stops.map((s) => s.etaMin)).toEqual([840, 850]);
   });
 
   it("puts two stops at one door on one pin", () => {

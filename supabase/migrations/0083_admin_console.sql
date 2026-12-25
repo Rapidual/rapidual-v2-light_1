@@ -77,7 +77,7 @@ begin
         select p.driver_id, sum(r.leg_meters) filter (where r.kind = 'depot_unload' or s.status in ('pending', 'enroute')) as meters
         from public.route_plans p join public.route_plan_stops r on r.plan_id = p.id left join public.stops s on s.id = r.stop_id
         where p.service_date = $1 group by p.driver_id having bool_or(s.status in ('pending', 'enroute'))) x $q$ into v_plans using v_day;
-    execute 'select coalesce(jsonb_object_agg(s.stop_id, jsonb_build_object(''eta'', s.eta_min, ''seq'', s.seq)), ''{}'') from public.route_plan_stops s join public.route_plans p on p.id = s.plan_id where p.service_date = $1 and s.stop_id is not null' into v_etas using v_day;
+    execute 'select coalesce(jsonb_object_agg(s.stop_id, jsonb_build_object(''eta'', s.eta_min + coalesce(s.wait_min, 0), ''seq'', s.seq)), ''{}'') from public.route_plan_stops s join public.route_plans p on p.id = s.plan_id where p.service_date = $1 and s.stop_id is not null' into v_etas using v_day;
   end if;
   return (
     with mine as (

@@ -233,10 +233,10 @@ begin
   if d.assigned_driver_id is null or d.accepted_at is null then return null; end if;
   if to_regclass('public.route_plans') is not null and to_regclass('public.route_plan_stops') is not null then
     -- An arrival time that has come and gone, or a plan from this morning, isn''t one.
-    execute $q$ select s.eta_min, (select count(*) from public.route_plan_stops b join public.stops x on x.id = b.stop_id
+    execute $q$ select s.eta_min + coalesce(s.wait_min, 0), (select count(*) from public.route_plan_stops b join public.stops x on x.id = b.stop_id
           where b.plan_id = p.id and b.seq < s.seq and x.status in ('pending', 'enroute'))
       from public.route_plan_stops s join public.route_plans p on p.id = s.plan_id
-      where s.stop_id = $1 and p.driver_id = $2 and p.service_date = $3 and p.computed_at > now() - interval '45 minutes' and s.eta_min >= $4 - 10 $q$
+      where s.stop_id = $1 and p.driver_id = $2 and p.service_date = $3 and p.computed_at > now() - interval '45 minutes' and s.eta_min + coalesce(s.wait_min, 0) >= $4 - 10 $q$
     into v_eta, v_ahead using d.id, d.assigned_driver_id, d.service_date, v_now;
   end if;
   v_ahead := coalesce(v_ahead, (select count(*) from public.stops x where x.assigned_driver_id = d.assigned_driver_id and x.service_date = d.service_date and x.status in ('pending', 'enroute') and x.id <> d.id
