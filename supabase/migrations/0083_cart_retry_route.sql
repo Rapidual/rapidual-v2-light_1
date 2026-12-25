@@ -1,9 +1,9 @@
 -- A cart retry is the same checkout again.
 --
--- Main ends at 0070. Open PRs hold 0071-0074, 0080, and 0081, so the next
--- free number across those heads is 0082. Apply mode still requires a
--- contiguous checkout, and a 0082 file on this PR failed the release
--- rehearsal with a gap. This file is 0071, the next number on main.
+-- Main ends at 0070. Open PRs hold 0071-0074, 0080, 0081, and 0082.
+-- This file is 0083, the next number after the highest migration on main
+-- and every open PR. 0071-0082 are reserved so this checkout can apply
+-- while those files are still only on the other open PRs.
 --
 -- The 1.0 app sends no route_id. The 0007 trigger
 -- retail_orders_require_service_area fills route_id from the member's
@@ -20,7 +20,7 @@
 --
 -- Only the function body changes. Grants stay as 0014 left them.
 -- Safe to run twice.
--- Rollback: supabase/rollbacks/0071_cart_retry_route.sql
+-- Rollback: supabase/rollbacks/0083_cart_retry_route.sql
 
 create or replace function public.claim_retail_checkout(
   p_user uuid,
