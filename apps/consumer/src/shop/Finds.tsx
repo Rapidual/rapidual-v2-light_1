@@ -47,8 +47,8 @@ function Tile({ item, onOpen }: { item: Found; onOpen: () => void }) {
     <View style={{ width: "48%" }} onLayout={(e) => setSize(e.nativeEvent.layout.width)} testID={`find-${item.id}`}>
       <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${item.name}, ${money(item.priceCents)}, ${item.storeName}`} className="active:opacity-80" style={{ minHeight: 44 }}>
         <ProductPhoto url={item.imageUrl} size={size} />
-        <Text variant="subhead" numberOfLines={2} className="mt-2 text-ink" style={{ minHeight: 40 }}>{item.name}</Text>
-        <PriceText variant="headline" className="mt-0.5">{money(item.priceCents)}</PriceText>
+        <PriceText variant="headline" className="mt-2">{money(item.priceCents)}</PriceText>
+        <Text variant="subhead" numberOfLines={2} className="mt-0.5 text-ink">{item.name}</Text>
         <Text variant="footnote" numberOfLines={1} className="mt-0.5">{item.storeName}</Text>
       </Pressable>
       <Pressable

@@ -68,7 +68,7 @@ App Store Connect, App Privacy, Get Started. **Yes, we collect data.** Tick exac
 | User ID | The account's ID |
 | Device ID | The code that lets us send that phone a notification |
 | Purchase History | Orders and receipts |
-| Search History | Words typed in Shop. **Tick Analytics for this one, not App Functionality.** Kept 60 days. A store sees a word once three people nearby have looked for it, and never who |
+| Search History | Words typed in Shop. **Tick Analytics for this one, not App Functionality.** Kept 60 days. A store sees a word once three people have looked for it, and never who |
 | Other Data Types | A driver's car, plate, and license and insurance dates |
 
 If the build has crash reporting on (`EXPO_PUBLIC_SENTRY_DSN`), add **Crash Data**: App Functionality, **not** linked, not tracking.

@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRouter } from "expo-router";
 import { Button, Card, Input, ListGroup, ListRow, Screen, Stepper, Text } from "@rapidual/ui";
+import { LoadState } from "@/components/LoadState";
 import { ShopHeader, money } from "@/components/shop/ShopParts";
 import { useGoBack } from "@/hooks/useGoBack";
 import { failure, success, tick } from "@/lib/haptics";
@@ -16,6 +17,8 @@ export default function StockScan() {
   const goBack = useGoBack("/(partner)/store-products");
   const router = useRouter();
   const store = usePartner(currentStore);
+  const status = usePartner((s) => s.status);
+  const load = usePartner((s) => s.load);
   const [permission, ask] = useCameraPermissions();
   const [found, setFound] = useState<{ code: string; product: MyProduct | null } | null>(null);
   const [typed, setTyped] = useState("");
@@ -49,9 +52,10 @@ export default function StockScan() {
       <Screen scroll>
         <ShopHeader title="Count stock" onBack={goBack} />
         <View testID="stock-scan-screen">
+          {!store ? <LoadState status={status === "error" ? "error" : "loading"} what="your store" onRetry={() => void load()} testID="scan-store" /> : null}
           {saved ? <Done>{saved}</Done> : null}
           <Problem message={problem} testID="scan-problem" />
-          {!found ? (
+          {!store ? null : !found ? (
             <>
               {camera ? (
                 <View className="overflow-hidden rounded-2xl mb-4" style={{ height: 260 }} accessible accessibilityLabel="Camera. Point it at a barcode.">
@@ -69,7 +73,7 @@ export default function StockScan() {
             </>
           ) : found.product
             ? <Count key={found.product.id} product={found.product} onDone={next} />
-            : store ? <Unknown storeId={store.id} code={found.code} onBack={() => next(null)} onNew={() => router.push({ pathname: "/product-edit", params: { code: found.code } })} onLinked={next} /> : null}
+            : <Unknown storeId={store.id} code={found.code} onBack={() => next(null)} onNew={() => router.push({ pathname: "/product-edit", params: { code: found.code } })} onLinked={next} />}
         </View>
       </Screen>
     </KeyboardAvoidingView>

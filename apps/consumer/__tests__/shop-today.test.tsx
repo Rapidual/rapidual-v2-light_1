@@ -56,8 +56,8 @@ beforeEach(() => {
 describe("comes today", () => {
   const by = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
   it("says when, then how long is left", () => {
-    expect(todayWords("2026-12-29T01:00:00Z", Date.parse("2026-12-28T20:00:00Z"))).toBe("Order by 5:00 PM and it comes today");
-    expect(todayWords("2026-12-29T01:00:00Z", Date.parse("2026-12-29T00:35:30Z"))).toBe("Order in the next 24 min and it comes today");
+    expect(todayWords("2026-12-29T01:00:00Z", Date.parse("2026-12-28T20:00:00Z"))).toBe("Order by 5:00 PM, get it today");
+    expect(todayWords("2026-12-29T01:00:00Z", Date.parse("2026-12-29T00:35:30Z"))).toBe("Order in 24 min, get it today");
   });
   it("needs every store in the cart, and the first to close sets it", () => {
     const today = { s1: "2026-12-29T01:00:00Z", s2: "2026-12-28T23:30:00Z" };

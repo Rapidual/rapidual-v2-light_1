@@ -44,7 +44,7 @@ export function StoreWeek({ storeId }: { storeId: string }) {
       {wanted.length > 0 ? (
         <>
           <Text variant="title2" accessibilityRole="header" className="mt-2">Nobody has these yet</Text>
-          <Text variant="footnote" className="mt-0.5 mb-3">Shoppers near you searched for them in the last 30 days</Text>
+          <Text variant="footnote" className="mt-0.5 mb-3">Shoppers searched for them in the last 30 days</Text>
           <ListGroup className="mb-4">
             {wanted.map((w) => <ListRow key={w.term} title={w.term} value={`${w.people} people`} onPress={() => router.push({ pathname: "/product-edit", params: { name: w.term } })} label={`${w.term}, ${w.people} people looked. Add it`} testID={`wanted-${w.term}`} />)}
           </ListGroup>

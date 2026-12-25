@@ -49,10 +49,10 @@ export function useToday(): Record<string, string> {
 }
 const NONE: Record<string, string> = {};
 
-/** "Order by 5:00 PM and it comes today", or how long is left once it's close. */
+/** "Order by 5:00 PM, get it today", or how long is left once it's close. */
 export function todayWords(by: string, now = Date.now()): string {
   const left = Math.floor((Date.parse(by) - now) / 60_000);
-  return left < 60 ? `Order in the next ${Math.max(1, left)} min and it comes today` : `Order by ${clockLabel(by)} and it comes today`;
+  return left < 60 ? `Order in ${Math.max(1, left)} min, get it today` : `Order by ${clockLabel(by)}, get it today`;
 }
 
 /** A cart comes today only if every store in it can make it. The first to close sets the time. */

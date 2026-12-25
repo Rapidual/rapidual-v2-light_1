@@ -25,7 +25,7 @@ Slices 2 to 5 stay behind a flag until a real partner is approved.
 
 | What a shopper wants | What they see |
 |---|---|
-| It today | "Order by 5:00 PM and it comes today" on every store, product, and cart that can make it. It comes from the store's real hours and our cutoff, and it's gone the minute it stops being true |
+| It today | "Order by 5:00 PM, get it today" on every store, product, and cart that can make it. It comes from the store's real hours and our cutoff, and it's gone the minute it stops being true |
 | To know it's there | "At your door today," a page of things in stock right now at stores that are open. One from each store before a second from any, so a small shop isn't buried |
 | A gift, done | A note the store writes on a card, until they pack |
 
