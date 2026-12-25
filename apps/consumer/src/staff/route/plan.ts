@@ -146,6 +146,9 @@ export function etaLabel(min: number): string {
   return clockLabel(at);
 }
 
+/** For a customer. A plan is minutes off by nature, so "about" comes in fives, the same as the message on their phone. */
+export const aboutLabel = (min: number) => `About ${etaLabel(Math.round(min / 5) * 5)}`;
+
 /** Whether two plans put what they share in a different order. */
 export function reordered(before: readonly string[], after: readonly string[]): boolean {
   const kept = new Set(after);

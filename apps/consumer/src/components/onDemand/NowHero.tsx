@@ -9,7 +9,7 @@ import { fetchPickupEta } from "@/data/pickupQuote";
 import { useDelight } from "@/lib/delight";
 import { liveCopy, milesAway, onDemandPrice, usd } from "./copy";
 
-/** The top of Home where a driver can come right now: one big button, and scheduling as the quieter choice. */
+/** The top of Home where a driver can come right now: one big button. Scheduling is the quieter bar at the bottom. */
 export function NowHero({ addressId, bags, terms, style }: { addressId: string; bags: number; terms: OnDemandTerms; style?: StyleProp<ViewStyle> }) {
   const router = useRouter();
   const live = useDelight("eta");
@@ -24,12 +24,11 @@ export function NowHero({ addressId, bags, terms, style }: { addressId: string; 
   const minutes = live && eta?.for === addressId ? eta.min : null;
   return (
     <Card elevated style={style} testID="home-now">
-      <Text variant="title" accessibilityRole="header">Laundry, picked up now</Text>
+      <Text variant="title2" accessibilityRole="header">Laundry, picked up now</Text>
       <Text variant="body" className="mt-1" testID="home-now-detail">
         {minutes ? `A driver can be there in about ${minutes} min.` : "A driver comes to your door."} From {usd(onDemandPrice(terms.minBags, terms, "scheduled").totalCents)}.
       </Text>
       <Button title="Pick up now" className="mt-4" testID="home-pickup-now" onPress={() => router.push({ pathname: "/pickup-now", params: { bags: String(count) } })} />
-      <Button title="Schedule for later" variant="ghost" className="mt-1" testID="home-later" onPress={() => router.push("/schedule")} />
     </Card>
   );
 }

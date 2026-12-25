@@ -34,7 +34,7 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Pick up now | Cancel fee | Real. `cancel_quote` for that pickup, asked at that moment |
 | Pick up now | "2.4 mi away" | Real. The driver's GPS, in a straight line, so it says "away" and never minutes |
 | Pick up now, Home | "in about 12 min", before asking | Real. Live drive time for the soonest online driver, from `quote-pickup-eta`. Nothing shows without it |
-| Track, Pick up now, store order | "About 4:20 PM", "3 stops before yours" | Real. The routing engine's plan for that driver, under 45 minutes old. Without a plan, only the stops show |
+| Track, Pick up now, store order | "About 4:20 PM", "3 stops before yours" | Real, to the nearest five minutes. The routing engine's plan for that driver, under 45 minutes old. Without a plan, only the stops show |
 | Bring a friend | What each gets, friends joined, earned | Setting and real. `referrals`, set by Thomas, and `customer_credits` |
 | Home | Bags washed, store stops, miles | The same as Impact |
 | Track | "Arriving in about 12 min" | **Estimate.** See below |

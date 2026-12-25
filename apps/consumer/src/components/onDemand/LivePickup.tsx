@@ -9,7 +9,7 @@ import { TrackMap } from "@/components/map/TrackMap";
 import { cancelQuote, keepLooking, type Job, type JobDriver } from "@/data/onDemand";
 import { useLaundryTracking } from "@/data/laundryTracking";
 import { useOnDemandRules } from "@/hooks/useOnDemand";
-import { etaLabel } from "@/staff/route/plan";
+import { aboutLabel } from "@/staff/route/plan";
 import { success } from "@/lib/haptics";
 import { cancelPickup, confirmPickupHold } from "@/lib/payments";
 import { liveCopy, milesAway, usd } from "./copy";
@@ -31,7 +31,7 @@ export function LivePickup({ job, driver, address, stale, onChange, onStartOver 
   const { colors } = useTheme();
   const { title, body } = liveCopy(job, driver, useOnDemandRules());
   const { tracking } = useLaundryTracking(["accepted", "en_route"].includes(job.state) ? job.orderId : null);
-  const eta = tracking && tracking.etaMin !== null ? `Arriving about ${etaLabel(tracking.etaMin)}` : null;
+  const eta = tracking && tracking.etaMin !== null ? aboutLabel(tracking.etaMin) : null;
   const [busy, setBusy] = useState<"cancel" | "look" | "card" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [fee, setFee] = useState<number | null>(null);

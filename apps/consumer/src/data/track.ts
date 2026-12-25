@@ -2,7 +2,7 @@ import type { BagCustody, CustodyPhoto, DriverLocationPayload, OrderStage } from
 import { clockLabel, dayLabel, ORDER_STAGE_ORDER, pacificDate, pickupWindowAt, relativeDayLabel } from "@rapidual/shared";
 import { etaText, stageLabel } from "@rapidual/utils";
 import { PICKUP_WINDOWS } from "@/components/booking/model";
-import { etaLabel } from "@/staff/route/plan";
+import { aboutLabel } from "@/staff/route/plan";
 import type { LaundryTracking } from "@/data/laundryTracking";
 import { ownerId } from "@/lib/live";
 import { stepTimesFromBags } from "@/lib/liveOrder";
@@ -153,7 +153,7 @@ export function trackingHeadline(order: TrackedOrder, t: LaundryTracking): Track
   const detail = t.ahead > 0
     ? `${t.driver} has ${t.ahead} ${t.ahead === 1 ? "stop" : "stops"} before yours.`
     : moving ? `${t.driver} is on the way to you.` : `You're ${t.driver}'s next stop.`;
-  const value = t.etaMin !== null ? `About ${etaLabel(t.etaMin)}` : t.ahead === 0 ? "You're next" : "Today";
+  const value = t.etaMin !== null ? aboutLabel(t.etaMin) : t.ahead === 0 ? "You're next" : "Today";
   return { label: t.leg === "pickup" ? "Your driver arrives" : "Your laundry arrives", value, detail, live: t.at !== null };
 }
 

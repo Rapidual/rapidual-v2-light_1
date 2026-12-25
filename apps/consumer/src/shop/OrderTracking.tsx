@@ -3,7 +3,7 @@ import { AppState, View } from "react-native";
 import { Card, Text } from "@rapidual/ui";
 import { TrackMap } from "@/components/map/TrackMap";
 import { milesAway } from "@/components/onDemand/copy";
-import { etaLabel } from "@/staff/route/plan";
+import { aboutLabel } from "@/staff/route/plan";
 import { fetchTracking, useShopPlus, type Tracking } from "@/shop/plus";
 
 export const TRACK_MS = 10_000;
@@ -27,13 +27,13 @@ export function OrderTracking({ orderId, moving }: { orderId: string; moving: bo
     return () => { current = false; clearInterval(timer); };
   }, [moving, on, orderId]);
   if (!t) return null;
-  const eta = t.etaMin === null ? null : etaLabel(t.etaMin);
+  const eta = t.etaMin === null ? null : aboutLabel(t.etaMin);
   return (
     <View className="mt-4" testID="shop-tracking">
       {t.at && t.door ? <View className="mb-3" accessible accessibilityRole="image" accessibilityLabel={`Map with ${t.driver} and your address`} testID="shop-tracking-map"><TrackMap path={[]} driver={t.at} destination={t.door} height={220} /></View> : null}
       <Card>
         <View accessibilityLiveRegion="polite">
-          {eta ? <Text variant="title2" testID="shop-tracking-eta">About {eta}</Text> : null}
+          {eta ? <Text variant="title2" testID="shop-tracking-eta">{eta}</Text> : null}
           <Text variant="body" className={eta ? "mt-1" : ""} testID="shop-tracking-words">{trackingWords(t)}</Text>
         </View>
         {t.vehicle || t.plate ? <Text variant="footnote" className="mt-1">{[t.vehicle, t.plate].filter(Boolean).join(" · ")}</Text> : null}

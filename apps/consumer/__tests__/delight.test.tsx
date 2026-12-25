@@ -75,15 +75,13 @@ describe("when they'll be here", () => {
 });
 
 describe("the top of Home", () => {
-  it("is one button for now, and scheduling second", async () => {
+  it("is one button for now, for a bag count a driver can take", async () => {
     await turnOn({ eta: true, home: true });
     mockAnswers["quote-pickup-eta"] = { contract: "routing.v1", pickupEtaSource: "mapbox", pickupEtaMin: 12 };
     await render(<NowHero addressId="a1" bags={9} terms={TERMS} />);
     await waitFor(() => expect(screen.getByTestId("home-now-detail")).toHaveTextContent("A driver can be there in about 12 min. From $27.99."));
     await fireEvent.press(screen.getByTestId("home-pickup-now"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/pickup-now", params: { bags: "6" } });
-    await fireEvent.press(screen.getByTestId("home-later"));
-    expect(mockPush).toHaveBeenLastCalledWith("/schedule");
   });
   it("says nothing about minutes it doesn't have", async () => {
     await turnOn({ eta: true });
