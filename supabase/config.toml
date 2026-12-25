@@ -193,3 +193,7 @@ import_map = "./functions/deno.json"
 # Customer miles stay coming soon while WashHQ is a placeholder.
 [functions.route-sustainability]
 import_map = "./functions/deno.json"
+
+# Signed-in customer. Pre-checkout coverage, scheduled windows, and a Mapbox pickup ETA.
+[functions.quote-pickup-eta]
+import_map = "./functions/deno.json"

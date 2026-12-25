@@ -72,6 +72,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0074 | Arrival and departure recording. One write path. Arrival stays nullable. |
 | 0075 | Per-route miles saved and CO2 versus separate laundry and store trips. Customer miles stay unpublished while WashHQ is a placeholder. |
 | 0076 | Mapbox Matrix cache and monthly element cap. Routing falls back when the cap is reached. |
+| 0077 | Live ETA quote coverage and scheduled windows. The quote switch stays off. |
 | 0080 | A cart retry finds its first order. It compared the route the app didn't send with the one the server filled in. |
 | 0081 | `on_demand_rules()`: the waits and limits a customer reads come from the settings that enforce them. Two notifications stop promising times we don't control. |
 | 0082 | Drive mode: a driver reads their own planned order and arrival times, and can be offered several stops as one card. `drive_routing` has both switches, off. |
