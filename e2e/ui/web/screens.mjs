@@ -31,7 +31,7 @@ export function screenList(w, db) {
       "/suggest-store": "/suggest-store", "/delete-account": "/delete-account", "/pickup-now": "/pickup-now", "/cart": "/cart", "/shop/cart": "/shop/cart", "/shop/[store]": `/shop/${w.store}`, "/shop/product/[id]": `/shop/product/${w.mug}`,
       "/retailer/[id]": "/retailer/target", "/orders/[orderId]": `/orders/${order}`,
     } },
-    { who: w.shopper, routes: { "/shop/order/[id]": `/shop/order/${shopOrder}` } },
+    { who: w.shopper, routes: { "/": "/", "/activity": "/activity", "/shop/order/[id]": `/shop/order/${shopOrder}` } },
     { who: w.driver, routes: {
       "/manifest": "/manifest", "/earnings": "/earnings", "/earnings/pay": "/earnings/pay", "/earnings/day/[serviceDate]": `/earnings/day/${today}`, "/earnings/week/[weekStart]": `/earnings/week/${one("select date_trunc('week', now() at time zone 'America/Los_Angeles')::date")}`,
       "/stop/[id]": `/stop/${stop}`, "/stops/[stopId]": `/stops/${stop}`, "/route-map": "/route-map", "/drive-account": "/drive-account",

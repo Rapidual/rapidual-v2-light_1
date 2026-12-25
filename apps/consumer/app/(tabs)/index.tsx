@@ -200,7 +200,7 @@ export default function Home() {
             <Ionicons name="notifications-outline" size={20} color={colors.ink} />
             {unread > 0 ? (
               <View className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-orange-500 items-center justify-center">
-                <Text variant="caption" style={{ color: colors.onPrimary }}>{unread}</Text>
+                <Text variant="caption" maxFontSizeMultiplier={1} style={{ color: colors.onPrimary }}>{unread > 9 ? "9+" : unread}</Text>
               </View>
             ) : null}
           </Pressable>

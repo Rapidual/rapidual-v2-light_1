@@ -11,7 +11,7 @@ export default function PartnerLayout() {
   const router = useRouter();
   const { colors } = useTheme();
   const partner = useRoles((s) => s.roles.partner === true);
-  const known = useRoles((s) => s.userId !== null);
+  const known = useRoles((s) => s.userId !== null && !s.asking);
   const remember = useRoles((s) => s.remember);
   useEffect(() => {
     if (partner) remember("partner");

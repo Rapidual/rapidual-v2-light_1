@@ -9,6 +9,8 @@ interface RolesState {
   /** The server's answer, or the last one it gave this account on this phone. */
   roles: Roles;
   userId: string | null;
+  /** True until the first answer for someone new to this phone. Until then, "not a store" only means nobody has said. */
+  asking: boolean;
   lastMode: Mode | null;
   /** True once the phone's copy has been read, so launch knows where to go. */
   restored: boolean;
@@ -21,7 +23,7 @@ interface RolesState {
 }
 
 const KEY = "rapidual.roles";
-const empty = { roles: NO_ROLES, userId: null as string | null, lastMode: null as Mode | null };
+const empty = { asking: false, roles: NO_ROLES, userId: null as string | null, lastMode: null as Mode | null };
 
 async function save(state: RolesState): Promise<void> {
   if (!state.userId) return;
@@ -48,7 +50,7 @@ export const useRoles = create<RolesState>((set, get) => ({
 
   refresh: async (userId) => {
     // Another account's jobs never carry over.
-    if (get().userId !== userId) set({ ...empty, userId });
+    if (get().userId !== userId) set({ ...empty, userId, asking: true });
     try {
       const [{ data, error }, store] = await Promise.all([
         supabase.from("profiles").select("is_driver, is_washhq, is_admin").eq("id", userId).maybeSingle(),
@@ -57,10 +59,12 @@ export const useRoles = create<RolesState>((set, get) => ({
       if (error || !data) return;
       // If only that second question failed, what was known about their store stands.
       const partner = store.error ? get().roles.partner === true : Boolean(store.data);
-      set({ userId, roles: { driver: data.is_driver === true, washhq: data.is_washhq === true, admin: data.is_admin === true, partner } });
+      set({ userId, asking: false, roles: { driver: data.is_driver === true, washhq: data.is_washhq === true, admin: data.is_admin === true, partner } });
       await save(get());
     } catch {
       // Out of signal. The last answer stands, and the server still checks every request.
+    } finally {
+      if (get().userId === userId) set({ asking: false });
     }
   },
 
