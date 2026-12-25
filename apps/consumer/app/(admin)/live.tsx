@@ -74,7 +74,7 @@ export default function Live() {
             </Figures>
           </Card>
           {board.drivers.map((d, i) => <DriverCard key={d.id} driver={d} color={TRACK_COLORS[i % TRACK_COLORS.length]!} open={picked === d.id} onToggle={() => setPicked(picked === d.id ? null : d.id)} />)}
-          {board.placeholderWashHq && board.drivers.some((d) => d.plannedMiles !== null) ? <Text variant="footnote" className="mt-1" testID="live-placeholder">Planned miles use a stand-in address for WashHQ until the real one is set.</Text> : null}
+          {board.placeholderWashHq && board.drivers.some((d) => d.milesLeft !== null) ? <Text variant="footnote" className="mt-1" testID="live-placeholder">Miles left use a stand-in address for WashHQ until the real one is set.</Text> : null}
         </>
       )}
     </Screen>
@@ -99,7 +99,7 @@ function DriverCard({ driver: d, color, open, onToggle }: { driver: BoardDriver;
         <Figure label="Stops done" value={`${d.done} of ${d.stops.length}`} />
         <Figure label="An hour" value={perHour(d)} />
         <Figure label="On time" value={share(d.onTime, d.timed)} />
-        <Figure label="Planned miles" value={d.plannedMiles === null ? DASH : d.plannedMiles.toFixed(1)} />
+        <Figure label="Miles left" value={d.milesLeft === null ? DASH : d.milesLeft.toFixed(1)} />
       </Figures>
       {d.problems > 0 ? <Text variant="footnote" className="mt-3 text-danger">{d.problems} {d.problems === 1 ? "problem" : "problems"} reported</Text> : null}
       {open ? (
