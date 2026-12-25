@@ -177,9 +177,9 @@ export function RouteDay({ day, driver, washHq, accept }: { day: Day; driver: { 
       </Card>
 
       {day.rows.length > 0 ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Map of the ${day.rows.length} ${day.rows.length === 1 ? "stop" : "stops"} left`} testID="open-route-map" onPress={() => router.push("/(drive)/route-map")} className="rounded-3xl overflow-hidden border border-line active:opacity-80" style={{ height: 210 }}>
-          <View className="flex-1" pointerEvents="none"><RouteMap pins={pinsOf(day.rows, washHq)} driver={driver} coveredBottom={48} /></View>
-          <View className="absolute bottom-0 left-0 right-0 flex-row items-center justify-center bg-surface border-t border-line" style={{ minHeight: 48, paddingVertical: 6 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Map of the ${day.rows.length} ${day.rows.length === 1 ? "stop" : "stops"} left`} testID="open-route-map" onPress={() => router.push("/(drive)/route-map")} className="rounded-3xl overflow-hidden border border-line active:opacity-80" >
+          <View style={{ height: 180 }} pointerEvents="none"><RouteMap pins={pinsOf(day.rows, washHq)} driver={driver} /></View>
+          <View className="flex-row items-center justify-center bg-surface border-t border-line" style={{ minHeight: 48, paddingVertical: 6 }}>
             <Ionicons name="map-outline" size={18} color={colors.ink} />
             <Text variant="headline" className="ml-2">See the whole route</Text>
           </View>

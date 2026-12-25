@@ -15,7 +15,7 @@ const point = (p: { lat: number; lng: number }, properties: Record<string, strin
   ({ type: "Feature" as const, properties, geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] } });
 
 export function MapboxRouteMap(props: RouteMapProps) {
-  const { pins, driver, coveredBottom = 0 } = props;
+  const { pins, driver, coveredTop = 0, coveredBottom = 0 } = props;
   const [failed, setFailed] = useState(false);
   const loaded = useRef(false);
   // A phone with no signal reports nothing at all, so silence counts as a failure too.
@@ -25,7 +25,7 @@ export function MapboxRouteMap(props: RouteMapProps) {
   }, []);
   const stops = useMemo(() => ({
     type: "FeatureCollection" as const,
-    features: pins.map((p) => { const look = KINDS[p.kind]; return point(p, { n: String(p.n), color: look.color, fill: look.drop ? look.color : colors.navy950, ink: look.drop ? colors.navy950 : look.color }); }),
+    features: pins.map((p) => { const look = KINDS[p.kind]; return point(p, { n: p.n, size: p.n.length > 2 ? 10 : 13, color: look.color, fill: look.drop ? look.color : colors.navy950, ink: look.drop ? colors.navy950 : look.color }); }),
   }), [pins]);
   const span = useMemo(() => fitSpan([...pins, ...(driver ? [driver] : [])]), [driver, pins]);
   const one = !span || (span.maxLat - span.minLat < 1e-3 && span.maxLng - span.minLng < 1e-3);
@@ -45,11 +45,11 @@ export function MapboxRouteMap(props: RouteMapProps) {
         onMapLoadingError={() => { if (!loaded.current) setFailed(true); }}
       >
         {one || !span ? (
-          <Camera centerCoordinate={[middle.lng, middle.lat]} zoomLevel={13} padding={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0, paddingBottom: coveredBottom }} animationMode="easeTo" animationDuration={500} />
+          <Camera centerCoordinate={[middle.lng, middle.lat]} zoomLevel={13} padding={{ paddingTop: coveredTop, paddingLeft: 0, paddingRight: 0, paddingBottom: coveredBottom }} animationMode="easeTo" animationDuration={500} />
         ) : (
           <Camera
             bounds={{ ne: [span.maxLng, span.maxLat], sw: [span.minLng, span.minLat] }}
-            padding={{ paddingTop: 110, paddingLeft: 44, paddingRight: 44, paddingBottom: coveredBottom + 44 }}
+            padding={{ paddingTop: coveredTop + 28, paddingLeft: 36, paddingRight: 36, paddingBottom: coveredBottom + 28 }}
             animationMode="easeTo"
             animationDuration={500}
           />
@@ -59,7 +59,7 @@ export function MapboxRouteMap(props: RouteMapProps) {
         </ShapeSource>
         <ShapeSource id="r-stops" shape={stops}>
           <CircleLayer id="r-stops-dot" style={{ circleRadius: 14, circleColor: ["get", "fill"], circleStrokeColor: ["get", "color"], circleStrokeWidth: 2.5 }} />
-          <SymbolLayer id="r-stops-n" style={{ textField: ["get", "n"], textSize: 13, textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"], textColor: ["get", "ink"], textAllowOverlap: true, textIgnorePlacement: true }} />
+          <SymbolLayer id="r-stops-n" style={{ textField: ["get", "n"], textSize: ["get", "size"], textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"], textColor: ["get", "ink"], textAllowOverlap: true, textIgnorePlacement: true }} />
         </ShapeSource>
         {driver ? (
           <ShapeSource id="r-driver" shape={{ type: "FeatureCollection", features: [point(driver)] }}>

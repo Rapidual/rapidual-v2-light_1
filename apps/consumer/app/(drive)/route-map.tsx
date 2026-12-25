@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { EmptyState, Text, useBarEnd } from "@rapidual/ui";
 import { useGoBack } from "@/hooks/useGoBack";
+import { hasCoords } from "@/staff/components/map/projection";
 import { loadWashHq, type WashHqPoint } from "@/staff/data/depot";
 import { useDriverPosition } from "@/staff/lib/location";
 import { colors } from "@/staff/theme/tokens";
@@ -26,13 +27,14 @@ export default function RouteMapScreen() {
   const [panel, setPanel] = useState(0);
   const { height } = useWindowDimensions();
   const bottom = useBarEnd();
+  const insets = useSafeAreaInsets();
   const pins = pinsOf(day.rows, washHq);
-  const missing = day.rows.filter((r) => r.type === "stop").length - pins.filter((p) => p.kind !== "depot_unload").length;
+  const missing = day.rows.filter((r) => r.type === "stop" && !hasCoords(r.stop)).length;
 
   return (
     <View className="flex-1 bg-bg" testID="route-map">
-      <View className="absolute top-0 left-0 right-0 bottom-0" accessible accessibilityRole="image" accessibilityLabel={`Map with ${pins.length} numbered ${pins.length === 1 ? "stop" : "stops"}. The list below is in the same order.`}>
-        <RouteMap pins={pins} driver={driver} coveredBottom={panel} />
+      <View className="absolute top-0 left-0 right-0 bottom-0" accessible accessibilityRole="image" accessibilityLabel={"Map of the stops left, numbered like the list below"}>
+        <RouteMap pins={pins} driver={driver} coveredTop={64 + insets.top} coveredBottom={panel} />
       </View>
       <SafeAreaView edges={["top"]} className="flex-1" pointerEvents="box-none">
         <View className="px-4 pt-2 flex-row items-center" pointerEvents="box-none">
