@@ -16,7 +16,7 @@ interface PlanState {
   changes: number;
   load: (userId: string) => Promise<void>;
   /** Works out the rest of the day again. Without signal, the order stays as it is. */
-  again: (trigger: Trigger, currentStopId: string | null, origin: { lat: number; lng: number } | null) => Promise<void>;
+  again: (trigger: Trigger, currentStopId: string | null, origin: { lat: number; lng: number } | null, open: readonly string[]) => Promise<void>;
   forget: () => void;
 }
 
@@ -40,14 +40,16 @@ export const useRoutePlan = create<PlanState>()(persist((set, get) => ({
     set({ enabled: answer.enabled, offers: answer.offers, plan: answer.enabled ? (newer ? plan : answer.plan ?? plan) : null });
   },
 
-  again: async (trigger, currentStopId, origin) => {
+  again: async (trigger, currentStopId, origin, open) => {
     const { userId, enabled, busy } = get();
     if (!enabled || !userId) return;
-    if (busy) { next = [trigger, currentStopId, origin]; return; }
+    if (busy) { next = [trigger, currentStopId, origin, open]; return; }
     set({ busy: true });
+    // Finished stops can come back in any order. Nobody cares.
+    const left = (plan: DrivePlan | null) => ids(plan).filter((id) => open.includes(id));
     const answer = await replan(userId, trigger, currentStopId, origin);
     if (get().userId !== userId) return;
-    const moved = answer !== null && reordered(ids(get().plan), ids(answer));
+    const moved = answer !== null && reordered(left(get().plan), left(answer));
     set((s) => ({ busy: false, plan: answer ?? s.plan, changes: s.changes + (moved ? 1 : 0) }));
     const queued = next;
     next = null;

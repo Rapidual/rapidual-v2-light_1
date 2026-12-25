@@ -16,12 +16,13 @@ export const SETTLE_MS = 1200;
 /** How often to ask again when the driver is behind. */
 export const LATE_EVERY_MS = 10 * 60_000;
 
+const isOpen = (status: string | undefined) => status === "pending" || status === "enroute";
+
 /** Why the order may need another look, from what the server last said about each stop. */
 export function whatChanged(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>): Trigger | null {
-  const open = (status: string | undefined) => status === "pending" || status === "enroute";
-  if ([...after].some(([id, status]) => open(status) && !before.has(id))) return "added";
-  if ([...before].some(([id, status]) => open(status) && (!after.has(id) || after.get(id) === "exception"))) return "skipped";
-  if ([...before].some(([id, status]) => open(status) && after.get(id) === "completed")) return "completed";
+  if ([...after].some(([id, status]) => isOpen(status) && !before.has(id))) return "added";
+  if ([...before].some(([id, status]) => isOpen(status) && (!after.has(id) || after.get(id) === "exception"))) return "skipped";
+  if ([...before].some(([id, status]) => isOpen(status) && after.get(id) === "completed")) return "completed";
   return null;
 }
 
@@ -58,12 +59,13 @@ export function RoutePlanHost() {
     const planned = new Set((useRoutePlan.getState().plan?.stops ?? []).map((s) => s.id));
     // First look: ask only when the saved plan is missing something.
     const trigger = seen.current ? whatChanged(seen.current, now)
-      : [...now].some(([id, status]) => (status === "pending" || status === "enroute") && !planned.has(id)) ? "added" : null;
+      : [...now].some(([id, status]) => isOpen(status) && !planned.has(id)) ? "added" : null;
     if (!trigger) { seen.current = now; return; }
     const timer = setTimeout(() => {
       seen.current = now;
       const current = [...now].find(([, status]) => status === "enroute")?.[0] ?? null;
-      void whereNow().then((at) => again(trigger, current, at));
+      const open = [...now].filter(([, status]) => isOpen(status)).map(([id]) => id);
+      void whereNow().then((at) => again(trigger, current, at, open));
     }, seen.current ? SETTLE_MS : 0);
     return () => clearTimeout(timer);
   }, [again, base, enabled, online, userId]);
@@ -76,7 +78,7 @@ export function RoutePlanHost() {
       const rows = arrange(stops, plan, 0);
       if (!plan || rows.length === 0 || timesHold(plan, rows, ocToday(), ocClockMinutes()) || Date.now() - lastLate.current < LATE_EVERY_MS) return;
       lastLate.current = Date.now();
-      void whereNow().then((at) => again("late", stops.find((s) => s.stopStatus === "enroute")?.id ?? null, at));
+      void whereNow().then((at) => again("late", stops.find((s) => s.stopStatus === "enroute")?.id ?? null, at, rows.map((r) => r.key)));
     }, 60_000);
     return () => clearInterval(timer);
   }, [again, enabled, online]);

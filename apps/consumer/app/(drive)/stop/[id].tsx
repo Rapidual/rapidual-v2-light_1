@@ -24,6 +24,8 @@ import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { ArriveButton, needsArrival, TripPanel } from "@/staff/components/TripPanel";
 import { UnverifiedLocation } from "@/staff/components/UnverifiedLocation";
 import { useGoBack } from "@/hooks/useGoBack";
+import { KindMark, KINDS, kindOf } from "@/staff/route/kinds";
+import { useRouteDay } from "@/staff/route/useRouteDay";
 import { MapsButtons, openDirections } from "@/staff/route/maps";
 import { useArrivals } from "@/staff/store/arrivals";
 import { useRoutePlan } from "@/staff/store/routePlan";
@@ -47,7 +49,7 @@ export default function StopDetail() {
   const stop = useOps((s) => s.manifest.stops.find((x) => x.id === id));
   const allBags = useOps((s) => s.world.bags);
   const total = useOps((s) => s.manifest.stops.length);
-  const position = useOps((s) => s.manifest.stops.findIndex((x) => x.id === id)) + 1;
+  const seqPosition = useOps((s) => s.manifest.stops.findIndex((x) => x.id === id)) + 1;
   const scanStop = useOps((s) => s.scanStop);
   const startStop = useOps((s) => s.startStop);
   const completeStop = useOps((s) => s.completeStop);
@@ -62,6 +64,9 @@ export default function StopDetail() {
   const refreshTrips = useOffers((s) => s.refresh);
   const planned = useRoutePlan((s) => s.enabled);
   const userId = useOps((s) => s.userId);
+  const day = useRouteDay();
+  const row = day.rows.filter((r) => r.type === "stop").findIndex((r) => r.key === id);
+  const position = planned && row >= 0 ? day.done.length + row + 1 : seqPosition;
 
   const [photo, setPhoto] = useState<{ uri: string } | null>(null);
   const [problemOpen, setProblemOpen] = useState(false);
@@ -169,7 +174,9 @@ export default function StopDetail() {
       <ScrollView className="flex-1 px-5" contentContainerClassName="pb-4" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View className="pt-3">
           <PendingNotice stopId={stop.id} />
-          <Badge label={stopKindLabel(stop.kind)} tone={laundry ? "orange" : "navy"} />
+          {planned ? (
+            <View className="flex-row items-center" style={{ gap: 12 }}><KindMark kind={kindOf(stop.kind)} /><Text variant="headline">{KINDS[kindOf(stop.kind)].name}</Text></View>
+          ) : <Badge label={stopKindLabel(stop.kind)} tone={laundry ? "orange" : "navy"} />}
           <Text variant="title" className="mt-3">{headline(stop, bags.length)}</Text>
           <Text variant="body" className="mt-1">{stop.customerName}</Text>
           <Text variant="label" className="mt-0.5">{stop.address}</Text>
