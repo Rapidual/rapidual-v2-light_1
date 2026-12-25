@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn(), canGoBack: () => true }), useLocalSearchParams: () => ({}), useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]) }));
 const mockRpc = jest.fn(); const mockInvoke = jest.fn();
-jest.mock("@/lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...a), functions: { invoke: (...a: unknown[]) => mockInvoke(...a) } } }));
+const mockFrom = jest.fn();
+jest.mock("@/lib/supabase", () => ({ supabase: { from: (t: string) => { const q: Record<string, unknown> = {}; q.select = () => q; q.eq = () => q; q.maybeSingle = async () => mockFrom(t); return q; }, rpc: (...a: unknown[]) => mockRpc(...a), functions: { invoke: (...a: unknown[]) => mockInvoke(...a) } } }));
 let mockStores: unknown[] | undefined = [];
 jest.mock("@/data/shop", () => ({ ...jest.requireActual("@/data/shop"), fetchStores: async () => mockStores }));
 let mockAddresses: unknown[] = [];
@@ -12,6 +13,7 @@ jest.mock("@/lib/addresses", () => ({ ...jest.requireActual("@/lib/addresses"), 
 import Addresses from "../app/addresses";
 import { LocalStores } from "@/components/home/LocalStores";
 import { forgetBigStores, refreshBigStores, useBigStores } from "@/data/bigStores";
+import { useRoles } from "@/store/roles";
 import { listSavedCards } from "@/lib/savedCards";
 import { BigStoreSwitches } from "@/staff/components/BigStoreSwitches";
 import { stopsDone } from "@/staff/lib/earnings";
@@ -103,4 +105,14 @@ describe("saved addresses", () => {
     expect(mockRpc).toHaveBeenLastCalledWith("remove_address", { p_address: "a2" });
     expect(screen.getByText("Home · 1 Test Way")).toBeOnTheScreen();
   });
+});
+
+it("doesn't send a store owner home before the server has said whether they have a store", async () => {
+  let say: (v: unknown) => void = () => undefined;
+  mockFrom.mockImplementation((table: string) => (table === "profiles" ? { data: { is_driver: false, is_washhq: false, is_admin: false }, error: null } : new Promise((ok) => { say = ok; })));
+  const asked = useRoles.getState().refresh("owner");
+  expect(useRoles.getState()).toMatchObject({ userId: "owner", asking: true });
+  say({ data: { partner_id: "p" }, error: null });
+  await asked;
+  expect(useRoles.getState()).toMatchObject({ asking: false, roles: { partner: true } });
 });
