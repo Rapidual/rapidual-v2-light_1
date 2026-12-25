@@ -57,10 +57,13 @@ describe("when they'll be here", () => {
   const order = (over: Partial<TrackedOrder>): TrackedOrder => ({ id: "o1", routeId: "r", stage: "scheduled", bagCount: 2, scheduledFor: "2026-12-28T18:00:00Z", address: null, driver: null, pickup: { serviceDate: "2026-12-28", driverId: "d", completedAt: null }, back: { serviceDate: "2026-12-29", driverId: null, completedAt: null }, photos: [], stepTimes: {}, bagScans: {}, ...over });
   const t = (over = {}) => readLaundryTracking({ leg: "pickup", driver: "Dana", vehicle: null, plate: null, picked_up: false, stops_ahead: 3, eta_min: 680, at: null, door: null, ...over })!;
   it("says a time only when the routing engine gave one", () => {
+    // 10:00 AM Pacific. The fixture ETA of 11:20 AM is inside the 90-minute countdown.
+    const now = new Date("2026-12-25T18:00:00Z");
     expect(trackingHeadline(order({}), t())).toEqual({ label: "Your driver arrives", value: "About 11:20 AM", detail: "Dana has 3 stops before yours.", live: false });
     expect(trackingHeadline(order({}), t({ eta_min: null, stops_ahead: 1 }))).toMatchObject({ value: "Today", detail: "Dana has 1 stop before yours." });
     expect(trackingHeadline(order({}), t({ eta_min: null, stops_ahead: 0 }))).toMatchObject({ value: "You're next", detail: "You're Dana's next stop." });
-    expect(trackingHeadline(order({ stage: "driver_enroute_delivery" }), t({ leg: "return", stops_ahead: 0, at: { lat: 33, lng: -117 } }))).toMatchObject({ label: "Your laundry arrives", detail: "Dana is on the way.", live: true });
+    expect(trackingHeadline(order({ stage: "driver_enroute_delivery" }), t({ leg: "return", stops_ahead: 0, at: { lat: 33, lng: -117 } }), now)).toEqual({ label: "Your laundry is about", value: "80 min away", detail: "Around 11:20 AM. Dana is on the way.", live: true });
+    expect(trackingHeadline(order({ stage: "driver_enroute_delivery" }), t({ leg: "return", stops_ahead: 0, eta_min: null, at: { lat: 33, lng: -117 } }), now)).toEqual({ label: "Your laundry arrives", value: "You're next", detail: "Dana is on the way.", live: true });
   });
   it("asks only on the day someone is coming", () => {
     expect(legDate(order({}))).toBe("2026-12-28");
