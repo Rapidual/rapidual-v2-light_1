@@ -21,11 +21,28 @@ alter table public.orders
 
 alter table public.retail_orders
   add column if not exists amount_refunded integer not null default 0,
-  add column if not exists refund_status text not null default 'none';
+  add column if not exists refund_status text not null default 'none',
+  add column if not exists payment_status text not null default 'unpaid';
 
 alter table public.shop_orders
   add column if not exists amount_refunded integer not null default 0,
-  add column if not exists refund_status text not null default 'none';
+  add column if not exists refund_status text not null default 'none',
+  add column if not exists payment_status text not null default 'unpaid';
+
+-- Paid cart and store rows keep their fulfillment state. payment_status is the
+-- paid signal a refund moves, the same way laundry uses orders.payment_status.
+update public.retail_orders
+  set payment_status = 'paid'
+  where payment_status = 'unpaid'
+    and status in ('paid', 'out_for_delivery', 'delivered');
+
+update public.shop_orders o
+  set payment_status = 'paid'
+  where o.payment_status = 'unpaid'
+    and exists (
+      select 1 from private.shop_payments p
+      where p.order_id = o.id and p.status = 'captured'
+    );
 
 alter table public.orders drop constraint if exists orders_amount_refunded_check;
 alter table public.orders add constraint orders_amount_refunded_check
@@ -40,6 +57,9 @@ alter table public.retail_orders add constraint retail_orders_amount_refunded_ch
 alter table public.retail_orders drop constraint if exists retail_orders_refund_status_check;
 alter table public.retail_orders add constraint retail_orders_refund_status_check
   check (refund_status in ('none', 'partial', 'full'));
+alter table public.retail_orders drop constraint if exists retail_orders_payment_status_check;
+alter table public.retail_orders add constraint retail_orders_payment_status_check
+  check (payment_status in ('unpaid', 'paid', 'partially_refunded', 'refunded'));
 
 alter table public.shop_orders drop constraint if exists shop_orders_amount_refunded_check;
 alter table public.shop_orders add constraint shop_orders_amount_refunded_check
@@ -47,6 +67,9 @@ alter table public.shop_orders add constraint shop_orders_amount_refunded_check
 alter table public.shop_orders drop constraint if exists shop_orders_refund_status_check;
 alter table public.shop_orders add constraint shop_orders_refund_status_check
   check (refund_status in ('none', 'partial', 'full'));
+alter table public.shop_orders drop constraint if exists shop_orders_payment_status_check;
+alter table public.shop_orders add constraint shop_orders_payment_status_check
+  check (payment_status in ('unpaid', 'paid', 'partially_refunded', 'refunded'));
 
 comment on column public.orders.amount_refunded is
   'Stripe charge.amount_refunded in cents. Written only by record_order_refund.';
@@ -56,10 +79,14 @@ comment on column public.retail_orders.amount_refunded is
   'Stripe charge.amount_refunded in cents. Written only by record_order_refund.';
 comment on column public.retail_orders.refund_status is
   'none, partial, or full. Customers can read their own row. Clients cannot write it.';
+comment on column public.retail_orders.payment_status is
+  'paid, partially_refunded, or refunded. Fulfillment status stays. Clients cannot write it.';
 comment on column public.shop_orders.amount_refunded is
   'Stripe charge.amount_refunded in cents. Written only by record_order_refund.';
 comment on column public.shop_orders.refund_status is
   'none, partial, or full. Customers can read their own row. Clients cannot write it.';
+comment on column public.shop_orders.payment_status is
+  'paid, partially_refunded, or refunded. Shop state stays. Clients cannot write it.';
 
 alter table public.orders drop constraint if exists orders_payment_status_check;
 alter table public.orders add constraint orders_payment_status_check
@@ -148,6 +175,7 @@ begin
     new.checkout_nonce := null;
     new.amount_refunded := 0;
     new.refund_status := 'none';
+    new.payment_status := 'unpaid';
     return new;
   end if;
 
@@ -160,6 +188,7 @@ begin
   new.checkout_nonce := old.checkout_nonce;
   new.amount_refunded := old.amount_refunded;
   new.refund_status := old.refund_status;
+  new.payment_status := old.payment_status;
   if new.status = 'paid' and old.status is distinct from 'paid' then
     new.status := old.status;
   end if;
@@ -220,6 +249,52 @@ begin
 end;
 $$;
 
+-- A cart that becomes paid after this migration gets the same paid signal.
+create or replace function public.retail_paid_sets_payment_status()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.status in ('paid', 'out_for_delivery', 'delivered')
+     and new.payment_status = 'unpaid' then
+    new.payment_status := 'paid';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists retail_orders_paid_payment_status on public.retail_orders;
+create trigger retail_orders_paid_payment_status
+  before insert or update of status, payment_status on public.retail_orders
+  for each row execute procedure public.retail_paid_sets_payment_status();
+
+create or replace function public.shop_payment_captured(p_intent text, p_captured integer)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.shop_orders;
+  p private.shop_payments;
+begin
+  perform private.server_only();
+  select x.* into o from public.shop_orders x join private.shop_payments y on y.order_id = x.id where y.stripe_payment_intent_id = p_intent for update of x;
+  if o.id is null then
+    raise exception 'No order has that payment' using errcode = '22023';
+  end if;
+  select * into p from private.shop_payments where order_id = o.id for update;
+  if p_captured is distinct from (case when p.status = 'captured' then p.captured_cents else private.shop_due(o) end) or o.state <> 'confirmed' then
+    raise exception 'Stripe took a different amount than we asked for' using errcode = 'P0001', hint = 'amount';
+  end if;
+  update private.shop_payments set status = 'captured', captured_cents = p_captured, failure = null, leased_until = null, updated_at = now() where id = p.id and status <> 'captured';
+  update public.shop_orders
+    set payment_status = 'paid'
+    where id = o.id
+      and payment_status = 'unpaid';
+end;
+$$;
+
 create or replace function public.record_order_refund(
   p_intent text,
   p_amount_refunded integer,
@@ -239,6 +314,7 @@ declare
   v_shop public.shop_orders%rowtype;
   v_pay private.shop_payments%rowtype;
   v_next_payment text;
+  v_paid_like boolean;
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'order refunds are service-role only' using errcode = '42501';
@@ -315,18 +391,32 @@ begin
     where stripe_payment_intent_id = v_intent
     for update;
   if found then
-    if v_retail.status not in ('paid', 'out_for_delivery', 'delivered', 'canceled') then
+    v_paid_like := v_retail.payment_status in ('paid', 'partially_refunded', 'refunded')
+      or v_retail.status in ('paid', 'out_for_delivery', 'delivered');
+    if not v_paid_like then
       return jsonb_build_object(
         'outcome', 'illegal',
         'kind', 'cart',
         'order_id', v_retail.id,
-        'status', v_retail.status
+        'status', v_retail.status,
+        'payment_status', v_retail.payment_status
       );
     end if;
+    v_next_payment := case
+      when v_status = 'full' then 'refunded'
+      when v_status = 'partial' then 'partially_refunded'
+      else 'paid'
+    end;
+    -- paid -> partially_refunded/refunded, and the reverse when a refund fails.
     -- Fulfillment status stays. A refund does not cancel the cart booking.
+    if v_retail.payment_status in ('paid', 'partially_refunded', 'refunded', 'unpaid')
+       and v_next_payment not in ('paid', 'partially_refunded', 'refunded') then
+      return jsonb_build_object('outcome', 'illegal', 'kind', 'cart', 'order_id', v_retail.id);
+    end if;
     update public.retail_orders
       set amount_refunded = v_refunded,
-          refund_status = v_status
+          refund_status = v_status,
+          payment_status = v_next_payment
       where id = v_retail.id;
     return jsonb_build_object(
       'outcome', 'applied',
@@ -334,6 +424,7 @@ begin
       'order_id', v_retail.id,
       'amount_refunded', v_refunded,
       'refund_status', v_status,
+      'payment_status', v_next_payment,
       'status', v_retail.status
     );
   end if;
@@ -344,17 +435,25 @@ begin
     for update;
   if found then
     select * into v_shop from public.shop_orders where id = v_pay.order_id for update;
-    if v_pay.status is distinct from 'captured' then
+    if v_pay.status is distinct from 'captured'
+       and v_shop.payment_status not in ('paid', 'partially_refunded', 'refunded') then
       return jsonb_build_object(
         'outcome', 'illegal',
         'kind', 'shop',
         'order_id', v_shop.id,
-        'payment_status', v_pay.status
+        'payment_status', v_shop.payment_status
       );
     end if;
+    v_next_payment := case
+      when v_status = 'full' then 'refunded'
+      when v_status = 'partial' then 'partially_refunded'
+      else 'paid'
+    end;
+    -- Shop state stays. A refund does not cancel the store booking.
     update public.shop_orders
       set amount_refunded = v_refunded,
-          refund_status = v_status
+          refund_status = v_status,
+          payment_status = v_next_payment
       where id = v_shop.id;
     return jsonb_build_object(
       'outcome', 'applied',
@@ -362,6 +461,7 @@ begin
       'order_id', v_shop.id,
       'amount_refunded', v_refunded,
       'refund_status', v_status,
+      'payment_status', v_next_payment,
       'state', v_shop.state
     );
   end if;

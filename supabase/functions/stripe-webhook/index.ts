@@ -465,7 +465,7 @@ async function settle(
     const retailStatus = expected && "status" in expected ? expected.status : undefined;
     if (retailStatus === "pending_payment" && expected) {
       const { error } = await adminClient.from("retail_orders")
-        .update({ status: "paid", stripe_payment_intent_id: view.id })
+        .update({ status: "paid", payment_status: "paid", stripe_payment_intent_id: view.id })
         .eq("id", expected.orderId)
         .eq("status", "pending_payment");
       if (error) return { ok: false, retry: true };

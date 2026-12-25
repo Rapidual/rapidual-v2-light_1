@@ -1,6 +1,31 @@
 -- Rolls back 0084. Refund totals already written are dropped with the columns.
 
 drop function if exists public.record_order_refund(text, integer, integer);
+drop trigger if exists retail_orders_paid_payment_status on public.retail_orders;
+drop function if exists public.retail_paid_sets_payment_status();
+
+create or replace function public.shop_payment_captured(p_intent text, p_captured integer)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  o public.shop_orders;
+  p private.shop_payments;
+begin
+  perform private.server_only();
+  select x.* into o from public.shop_orders x join private.shop_payments y on y.order_id = x.id where y.stripe_payment_intent_id = p_intent for update of x;
+  if o.id is null then
+    raise exception 'No order has that payment' using errcode = '22023';
+  end if;
+  select * into p from private.shop_payments where order_id = o.id for update;
+  if p_captured is distinct from (case when p.status = 'captured' then p.captured_cents else private.shop_due(o) end) or o.state <> 'confirmed' then
+    raise exception 'Stripe took a different amount than we asked for' using errcode = 'P0001', hint = 'amount';
+  end if;
+  update private.shop_payments set status = 'captured', captured_cents = p_captured, failure = null, leased_until = null, updated_at = now() where id = p.id and status <> 'captured';
+end;
+$$;
 
 create or replace function public.finish_laundry_charge(p_order uuid, p_intent text)
 returns jsonb
@@ -156,9 +181,11 @@ alter table public.orders drop constraint if exists orders_amount_refunded_check
 alter table public.orders drop constraint if exists orders_refund_status_check;
 alter table public.retail_orders drop constraint if exists retail_orders_amount_refunded_check;
 alter table public.retail_orders drop constraint if exists retail_orders_refund_status_check;
+alter table public.retail_orders drop constraint if exists retail_orders_payment_status_check;
 alter table public.shop_orders drop constraint if exists shop_orders_amount_refunded_check;
 alter table public.shop_orders drop constraint if exists shop_orders_refund_status_check;
+alter table public.shop_orders drop constraint if exists shop_orders_payment_status_check;
 
 alter table public.orders drop column if exists amount_refunded, drop column if exists refund_status;
-alter table public.retail_orders drop column if exists amount_refunded, drop column if exists refund_status;
-alter table public.shop_orders drop column if exists amount_refunded, drop column if exists refund_status;
+alter table public.retail_orders drop column if exists amount_refunded, drop column if exists refund_status, drop column if exists payment_status;
+alter table public.shop_orders drop column if exists amount_refunded, drop column if exists refund_status, drop column if exists payment_status;

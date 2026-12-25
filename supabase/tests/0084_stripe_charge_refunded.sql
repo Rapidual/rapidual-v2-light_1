@@ -21,10 +21,26 @@ values
 insert into public.retail_orders (id, user_id, status, subtotal_cents, stripe_payment_intent_id)
 values ('c8400000-0000-4000-8000-000000000001', 'a8400000-0000-4000-8000-000000000001', 'paid', 1500, 'pi_refund_cart');
 
+insert into public.shop_orders (
+  id, user_id, client_request_id, line1, city, zip, lat, lng,
+  items_cents, delivery_cents, tax_bps, tax_cents, state
+) values (
+  'd8400000-0000-4000-8000-000000000001',
+  'a8400000-0000-4000-8000-000000000001',
+  'e8400000-0000-4000-8000-000000000001',
+  '1 Refund St', 'Newport Beach', '92660', 33.62, -117.88,
+  3000, 599, 775, 233, 'confirmed'
+);
+insert into private.shop_payments (order_id, status, held_cents, captured_cents, stripe_payment_intent_id)
+values ('d8400000-0000-4000-8000-000000000001', 'captured', 3832, 3832, 'pi_refund_shop');
+update public.shop_orders set payment_status = 'paid' where id = 'd8400000-0000-4000-8000-000000000001';
+
 select has_column('public', 'orders', 'amount_refunded', 'laundry orders store amount_refunded');
 select has_column('public', 'orders', 'refund_status', 'laundry orders store refund_status');
 select has_column('public', 'retail_orders', 'amount_refunded', 'cart orders store amount_refunded');
 select has_column('public', 'shop_orders', 'refund_status', 'store orders store refund_status');
+select has_column('public', 'retail_orders', 'payment_status', 'cart orders store payment_status');
+select has_column('public', 'shop_orders', 'payment_status', 'store orders store payment_status');
 
 select is(
   (public.record_order_refund('pi_refund_laundry', 500, 1800)->>'refund_status'),
@@ -80,9 +96,9 @@ select is(
 );
 
 select is(
-  (public.record_order_refund('pi_refund_cart', 400, 1500)->>'kind'),
-  'cart',
-  'a cart PaymentIntent maps to the retail order'
+  (public.record_order_refund('pi_refund_cart', 400, 1500)->>'payment_status'),
+  'partially_refunded',
+  'a partial cart refund moves paid to partially_refunded'
 );
 select is(
   (select refund_status from public.retail_orders where id = 'c8400000-0000-4000-8000-000000000001'),
@@ -93,6 +109,41 @@ select is(
   (select status from public.retail_orders where id = 'c8400000-0000-4000-8000-000000000001'),
   'paid',
   'the cart fulfillment status stays paid'
+);
+select is(
+  (public.record_order_refund('pi_refund_cart', 400, 1500)->>'amount_refunded'),
+  '400',
+  'a cart replay of the same cumulative total does not add cents'
+);
+select is(
+  (public.record_order_refund('pi_refund_cart', 1500, 1500)->>'payment_status'),
+  'refunded',
+  'a full cart refund moves partially_refunded to refunded'
+);
+select is(
+  (public.record_order_refund('pi_refund_cart', 0, 1500)->>'payment_status'),
+  'paid',
+  'a failed cart refund returns refunded to paid'
+);
+select is(
+  (public.record_order_refund('pi_refund_shop', 700, 3832)->>'payment_status'),
+  'partially_refunded',
+  'a partial store refund moves paid to partially_refunded'
+);
+select is(
+  (public.record_order_refund('pi_refund_shop', 3832, 3832)->>'payment_status'),
+  'refunded',
+  'a full store refund moves partially_refunded to refunded'
+);
+select is(
+  (select state from public.shop_orders where id = 'd8400000-0000-4000-8000-000000000001'),
+  'confirmed',
+  'a store refund does not roll back the booking'
+);
+select is(
+  (public.record_order_refund('pi_refund_shop', 0, 3832)->>'payment_status'),
+  'paid',
+  'a failed store refund returns refunded to paid'
 );
 
 select is(
@@ -143,9 +194,13 @@ select is(
   'the customer reads their own laundry refund state'
 );
 select is(
-  (select refund_status from public.retail_orders where id = 'c8400000-0000-4000-8000-000000000001'),
-  'partial',
+  (select payment_status from public.retail_orders where id = 'c8400000-0000-4000-8000-000000000001'),
+  'paid',
   'the customer reads their own cart refund state'
+);
+select lives_ok(
+  $$ update public.retail_orders set payment_status = 'refunded', amount_refunded = 1, refund_status = 'full' where id = 'c8400000-0000-4000-8000-000000000001' $$,
+  'the owner can send a cart update'
 );
 select lives_ok(
   $$ update public.orders set amount_refunded = 1, refund_status = 'none', payment_status = 'paid' where id = 'b8400000-0000-4000-8000-000000000001' $$,
@@ -163,6 +218,11 @@ select is(
   (select amount_refunded || ':' || refund_status || ':' || payment_status from public.orders where id = 'b8400000-0000-4000-8000-000000000001'),
   '1800:full:refunded',
   'the client update did not write refund state'
+);
+select is(
+  (select payment_status || ':' || refund_status from public.retail_orders where id = 'c8400000-0000-4000-8000-000000000001'),
+  'paid:none',
+  'the client update did not write cart refund state'
 );
 
 select set_config('request.jwt.claim.sub', 'a8400000-0000-4000-8000-000000000002', true);

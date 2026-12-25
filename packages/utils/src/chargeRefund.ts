@@ -63,6 +63,17 @@ export function laundryStatusAfterRefund(
   return current === "charged" ? "charged" : "paid";
 }
 
+/** Cart and store orders use the same paid signal, without laundry's charged value. */
+export function paidStatusAfterRefund(
+  current: string,
+  refundStatus: OrderRefundStatus,
+): "paid" | "partially_refunded" | "refunded" | null {
+  if (current !== "paid" && current !== "partially_refunded" && current !== "refunded") return null;
+  if (refundStatus === "full") return "refunded";
+  if (refundStatus === "partial") return "partially_refunded";
+  return "paid";
+}
+
 function stripeId(value: unknown): string | null {
   if (typeof value === "string" && value.trim()) return value.trim();
   if (value && typeof value === "object" && "id" in value && typeof (value as { id: unknown }).id === "string") {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyOrderRefundEvent,
   laundryStatusAfterRefund,
+  paidStatusAfterRefund,
   refundStatusFor,
   type ChargeRefundIo,
   type ChargeRefundView,
@@ -12,7 +13,7 @@ import { deliverStripeEvent, type HandlerResult, type StripeEventGate } from "./
 const CHARGE = "ch_laundry_1";
 const INTENT = "pi_laundry_1";
 
-function memoryIo(start: ChargeRefundView) {
+function memoryIo(start: ChargeRefundView, kind: "laundry" | "cart" | "shop" = "laundry") {
   const charges = new Map<string, ChargeRefundView>([[start.id, { ...start }]]);
   const orders = new Map<string, { amountRefunded: number; refundStatus: string; paymentStatus: string; writes: number }>();
   const errors: { message: string; context: Record<string, string> }[] = [];
@@ -39,7 +40,9 @@ function memoryIo(start: ChargeRefundView) {
       }
       const refundStatus = refundStatusFor(amountRefunded, chargeAmount);
       const current = orders.get(intent) ?? { amountRefunded: 0, refundStatus: "none", paymentStatus: "paid", writes: 0 };
-      const paymentStatus = laundryStatusAfterRefund(current.paymentStatus, refundStatus) ?? current.paymentStatus;
+      const paymentStatus = (kind === "laundry"
+        ? laundryStatusAfterRefund(current.paymentStatus, refundStatus)
+        : paidStatusAfterRefund(current.paymentStatus, refundStatus)) ?? current.paymentStatus;
       const next = {
         amountRefunded,
         refundStatus,
@@ -49,7 +52,7 @@ function memoryIo(start: ChargeRefundView) {
       orders.set(intent, next);
       return {
         outcome: "applied",
-        kind: "laundry",
+        kind,
         orderId: "ord_1",
         amountRefunded,
         refundStatus,
@@ -112,6 +115,10 @@ describe("charge refund state", () => {
     expect(laundryStatusAfterRefund("partially_refunded", "full")).toBe("refunded");
     expect(laundryStatusAfterRefund("refunded", "none")).toBe("paid");
     expect(laundryStatusAfterRefund("unpaid", "full")).toBeNull();
+    expect(paidStatusAfterRefund("paid", "partial")).toBe("partially_refunded");
+    expect(paidStatusAfterRefund("partially_refunded", "full")).toBe("refunded");
+    expect(paidStatusAfterRefund("refunded", "none")).toBe("paid");
+    expect(paidStatusAfterRefund("unpaid", "full")).toBeNull();
   });
 });
 
@@ -188,6 +195,36 @@ describe("stripe-webhook refunds with mocked Stripe", () => {
     expect(mem.errors).toEqual([
       expect.objectContaining({ message: "refund greater than the charge" }),
     ]);
+  });
+
+  it("cart full refund", async () => {
+    const mem = memoryIo({ id: CHARGE, paymentIntentId: INTENT, amount: 1500, amountRefunded: 1500 }, "cart");
+    const result = await applyOrderRefundEvent("charge.refunded", { id: CHARGE }, mem.io, "evt_cart_full");
+    expect(result).toEqual({ ok: true, outcome: "settled" });
+    expect(mem.orders.get(INTENT)).toMatchObject({ amountRefunded: 1500, refundStatus: "full", paymentStatus: "refunded" });
+  });
+
+  it("cart two partial refunds", async () => {
+    const mem = memoryIo({ id: CHARGE, paymentIntentId: INTENT, amount: 1500, amountRefunded: 400 }, "cart");
+    await applyOrderRefundEvent("charge.refunded", { id: CHARGE }, mem.io, "evt_cart_p1");
+    expect(mem.orders.get(INTENT)).toMatchObject({ amountRefunded: 400, refundStatus: "partial", paymentStatus: "partially_refunded" });
+    mem.setCharge({ amountRefunded: 900 });
+    await applyOrderRefundEvent("charge.refunded", { id: CHARGE }, mem.io, "evt_cart_p2");
+    expect(mem.orders.get(INTENT)).toMatchObject({ amountRefunded: 900, refundStatus: "partial", paymentStatus: "partially_refunded" });
+  });
+
+  it("store full refund", async () => {
+    const mem = memoryIo({ id: CHARGE, paymentIntentId: INTENT, amount: 4100, amountRefunded: 4100 }, "shop");
+    const result = await applyOrderRefundEvent("charge.refunded", { id: CHARGE }, mem.io, "evt_shop_full");
+    expect(result).toEqual({ ok: true, outcome: "settled" });
+    expect(mem.orders.get(INTENT)).toMatchObject({ amountRefunded: 4100, refundStatus: "full", paymentStatus: "refunded" });
+  });
+
+  it("store partial refund", async () => {
+    const mem = memoryIo({ id: CHARGE, paymentIntentId: INTENT, amount: 4100, amountRefunded: 700 }, "shop");
+    const result = await applyOrderRefundEvent("charge.refunded", { id: CHARGE }, mem.io, "evt_shop_partial");
+    expect(result).toEqual({ ok: true, outcome: "settled" });
+    expect(mem.orders.get(INTENT)).toMatchObject({ amountRefunded: 700, refundStatus: "partial", paymentStatus: "partially_refunded" });
   });
 
   it("refund.updated after a failed refund restores the paid totals", async () => {
