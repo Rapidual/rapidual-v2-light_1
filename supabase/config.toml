@@ -197,3 +197,8 @@ import_map = "./functions/deno.json"
 # Signed-in customer. Pre-checkout coverage, scheduled windows, and a Mapbox pickup ETA.
 [functions.quote-pickup-eta]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Detects late stops, a stuck driver, failed payments, and refund
+# mismatches, and writes them to the admin Reports feed. Auto scan stays off.
+[functions.scan-ops-alerts]
+import_map = "./functions/deno.json"
