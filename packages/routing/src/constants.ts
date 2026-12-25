@@ -88,3 +88,30 @@ export const STRIPE_FEE_BPS = 290;
 export const STRIPE_FEE_FIXED_CENTS = 30;
 /** Default cap when searching Orange County fleets for a shift schedule. */
 export const UNIT_ECONOMICS_MAX_DRIVERS = 8;
+/** Density windows are sliced at this many minutes unless the caller sends 15–30. */
+export const DENSITY_DEFAULT_WINDOW_MIN = 20;
+export const DENSITY_WINDOW_MIN = 15;
+export const DENSITY_WINDOW_MAX = 30;
+/** A driver already routed this close to a ZIP centroid counts as nearby. */
+export const DENSITY_NEARBY_MILES = 2.5;
+/** Added miles at or under this, with a nearby driver, is a green window. */
+export const DENSITY_GREEN_MAX_ADDED_MILES = 1.75;
+/** Demand / supply at or under this is still green when a nearby driver exists. */
+export const DENSITY_GREEN_MAX_PRESSURE = 1.25;
+/** Demand / supply above this is a surge: no discount. */
+export const DENSITY_SURGE_PRESSURE = 1.5;
+/** Hard cap on a green-window discount, in cents. */
+export const DENSITY_MAX_DISCOUNT_CENTS = 150;
+/** Keep at least this contribution margin after a nudge discount, in cents. */
+export const DENSITY_MIN_MARGIN_CENTS = 50;
+/** Share of remaining contribution margin a green discount may take. */
+export const DENSITY_DISCOUNT_MARGIN_SHARE = 0.35;
+/** Scheduled density horizon, minutes from midnight Pacific. */
+export const DENSITY_HORIZON_START_MIN = 8 * 60;
+export const DENSITY_HORIZON_END_MIN = 18 * 60;
+/** app_settings key. Missing row means off. */
+export const ROUTING_DENSITY_SETTING = "routing_density";
+/** Env switch. Unset, 0, or false means off. `1` or `true` turns the engine on. */
+export const ROUTING_DENSITY_ENV = "ROUTING_DENSITY";
+/** Live density quotes and nudges stay off until the setting or env switch is on. */
+export const ROUTING_DENSITY_DEFAULT_ENABLED = false;

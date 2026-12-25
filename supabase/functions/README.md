@@ -20,6 +20,7 @@
 | `recover-route-disruptions` | admin | Re-dispatches remaining stops and refreshes ETAs after a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay. Returns disabled while `routing_recovery.enabled` is not true. Creates no offer. |
 | `score-unit-economics` | admin | Scores per-order margin, California Prop 22 engaged time and miles, and Orange County driver shift schedules from route outputs. Analytics only. `routing_unit_economics.enabled` defaults off. Creates no offer and writes nothing. |
 | `routing-preflight` | admin | Checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. Does not write hosted data. The live timeout switch `ROUTING_MAPBOX_FALLBACK` stays off. |
+| `quote-density-window` | admin | Quotes ZIP supply/demand, green windows where a real driver is already nearby, and Prop 22-bounded discounts. `routing_density.enabled` and `ROUTING_DENSITY` default off. Creates no offer and writes nothing. |
 
 Routing Matrix calls reuse a cached result for the same coordinates, stop after 25 calls in one request, and stop for the month at 100,000 elements. A missing `MAPBOX_SERVER_TOKEN`, a Mapbox failure, or either cap uses the fallback matrix. The token is not stored or logged. When `ROUTING_MAPBOX_FALLBACK` is `1` or `true`, a Mapbox call slower than 2500 ms, HTTP 429, or two consecutive failures also uses the fallback matrix.
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
@@ -61,6 +62,9 @@ supabase secrets set CHECKR_API_KEY=... CHECKR_PACKAGE=...   # Checkr. Test serv
 # supabase secrets set MAPBOX_SERVER_TOKEN=...
 # Leave unset. Live Mapbox timeout and circuit stay off until this is 1 or true.
 # supabase secrets set ROUTING_MAPBOX_FALLBACK=true
+# Leave unset. Density quotes and window nudges stay off until this is 1 or true,
+# or until app_settings.routing_density.enabled is true. A missing settings row is off.
+# supabase secrets set ROUTING_DENSITY=true
 ```
 
 Schema changes are not applied by `functions deploy`. Hosted schema changes go through `scripts/apply_migs.py`, which records a sha256 for each file from 0013 on. `supabase db push`, the SQL editor, and the Management API SQL endpoint skip that record. See the hosted apply runbook in `docs/BACKEND.md`.

@@ -35,6 +35,15 @@ import type {
   RouteEconomics,
   UnitEconomicsReport,
 } from "./economics.ts";
+import type {
+  DensityBenchmark,
+  DensityDemand,
+  DensityDemandKind,
+  DensityDriver,
+  DensityQuote,
+  DensityWindowQuote,
+  ZipDensitySnapshot,
+} from "./density.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -438,6 +447,51 @@ export type {
   Prop22Rates,
   RouteEconomics,
   UnitEconomicsReport,
+};
+
+export interface QuoteDensityWindowRequest {
+  fixture?: "oc-density-day";
+  benchmark?: boolean;
+  service_date?: string;
+  now_min?: number;
+  zip?: string;
+  lat?: number;
+  lng?: number;
+  kind?: DensityDemandKind;
+  bags?: number;
+  revenue_cents?: number | null;
+  requested_start_min?: number | null;
+  requested_end_min?: number | null;
+  window_minutes?: number;
+  drivers?: DensityDriver[];
+  routes?: LiveRoute[];
+  demand?: DensityDemand[];
+}
+
+export interface QuoteDensityWindowResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  reason: string;
+  persisted: false;
+  offers_created: false;
+  fixture: boolean;
+  customer_metrics: CustomerMetrics;
+  zip: string | null;
+  windowMinutes: number;
+  snapshot: ZipDensitySnapshot | null;
+  windows: DensityWindowQuote[];
+  recommendation: DensityQuote["recommendation"];
+  benchmark?: DensityBenchmark;
+}
+
+export type {
+  DensityBenchmark,
+  DensityDemand,
+  DensityDemandKind,
+  DensityDriver,
+  DensityQuote,
+  DensityWindowQuote,
+  ZipDensitySnapshot,
 };
 
 export interface RoutingPreflightRequest {

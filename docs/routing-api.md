@@ -25,6 +25,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `recover-route-disruptions` re-dispatches remaining stops and refreshes ETAs when a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay put. The recovery switch stays off. Creates no offer.
 - `score-unit-economics` scores per-order margin, California Prop 22 engaged time and miles, and Orange County driver shift schedules from route outputs. Analytics only. The switch stays off. Creates no offer.
 - `routing-preflight` checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. The live timeout and circuit stay off until `ROUTING_MAPBOX_FALLBACK` is `1` or `true`.
+- `quote-density-window` quotes Orange County ZIP supply and demand across 15–30 minute windows, recommends green windows where a real driver is already routed nearby, and may attach a discount bounded by Prop 22 contribution margin. Surge windows get no discount. `app_settings.routing_density.enabled` and `ROUTING_DENSITY` both default off. A missing settings row is off. The fixture benchmark still answers while the switch is off. Creates no offer.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -776,6 +777,55 @@ Response `200`:
 
 `ready` is true only when every probe passed. Local path: `pnpm --filter @rapidual/routing preflight`. Add `--live` only when `MAPBOX_SERVER_TOKEN` is set in that shell.
 
+## `quote-density-window`
+
+Admin only. Fast quote of ZIP density and a window recommendation. App screens do not call this in v1. This function does not write hosted data, does not change a booked window, and does not create offers. `persisted` is false. `offers_created` is false. Nearby driver ids are real assigned or located drivers only. An empty list means no driver is nearby; the quote does not invent one.
+
+Switches, both default off:
+
+- `app_settings.routing_density.enabled`. A missing row is off.
+- `ROUTING_DENSITY`. Unset, `0`, or `false` is off. `1` or `true` turns live quotes on.
+
+While both are off, a live quote returns `enabled: false` and empty windows. `{ "fixture": "oc-density-day" }` or `{ "benchmark": true }` still runs the fixture benchmark.
+
+Request:
+
+```json
+{
+  "service_date": "2026-12-28",
+  "now_min": 480,
+  "zip": "92614",
+  "kind": "laundry",
+  "bags": 2,
+  "revenue_cents": 1300,
+  "requested_start_min": 900,
+  "requested_end_min": 920,
+  "window_minutes": 20
+}
+```
+
+`window_minutes` is clamped to 15–30. Default 20. `kind` is `laundry` or `retail`. If `drivers`, `routes`, or `demand` are omitted, the function loads that date's open stops, assigned remaining routes, and driver locations seen in the last 15 minutes. Travel times for incremental miles use the fallback matrix so the quote stays fast and deterministic. Customer minutes are not published from this function.
+
+A green window has a real nearby driver, pressure at or under 1.25, and added miles at or under 1.75. A discount is offered only on a green window, and only up to 150 cents, 35% of remaining contribution margin, and whatever leaves at least 50 cents of margin after the Prop 22 floor and card fee. If pressure is above 1.5 or no driver is nearby, the surge guardrail sets the discount to 0.
+
+Response `200` while the switch is off:
+
+```json
+{
+  "contract": "routing.v1",
+  "enabled": false,
+  "reason": "routing_density is off",
+  "persisted": false,
+  "offers_created": false,
+  "fixture": false,
+  "zip": "92614",
+  "windows": [],
+  "recommendation": null
+}
+```
+
+The OC density fixture on 2026-12-28, fallback matrix, 20-minute windows: baseline 91.67 fixture miles, 6.548 fixture miles/order, −351.14 fixture cents contribution margin per stop. Nudged: 62.56 fixture miles, 4.469 fixture miles/order, −106.57 fixture cents per stop. Miles/order fall by 2.079. Margin per stop improves by 244.57 fixture cents after 750 fixture cents of bounded discounts. Those numbers are fixture results, not hosted orders. Local path: `pnpm --filter @rapidual/routing density`.
+
 ## What v1 does not promise
 
 
@@ -788,3 +838,4 @@ Response `200`:
 - `recover-route-disruptions` stays off until `routing_recovery.enabled` is true. It does not write stop assignments.
 - `score-unit-economics` scores margin and Prop 22 floors. It does not set driver pay, turn the switch on, or send offers.
 - The live Mapbox timeout and circuit stay off until `ROUTING_MAPBOX_FALLBACK` is turned on.
+- `quote-density-window` stays off until `routing_density.enabled` or `ROUTING_DENSITY` is on. It does not rewrite windows, change listed prices, or send offers.
