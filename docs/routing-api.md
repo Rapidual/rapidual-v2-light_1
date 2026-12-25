@@ -24,12 +24,15 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `plan-coroute` batches same-day retail store pickups with laundry pickups, returns, and WashHQ hub runs. Store open/close hours, pack-ready lead time (default 30 minutes), and the 5 PM evening cutoff are hard constraints. `app_settings.routing_coroute.enabled` defaults off. The fixture benchmark still answers while the switch is off.
 - `recover-route-disruptions` re-dispatches remaining stops and refreshes ETAs when a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay put. The recovery switch stays off. Creates no offer.
 - `score-unit-economics` scores per-order margin, California Prop 22 engaged time and miles, and Orange County driver shift schedules from route outputs. Analytics only. The switch stays off. Creates no offer.
+- `routing-preflight` checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. The live timeout and circuit stay off until `ROUTING_MAPBOX_FALLBACK` is `1` or `true`.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
 Every routing function is `POST`. Most callers send a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. `reoptimize-driver-route` and `record-stop-event` also accept a signed-in driver when `driver_id` is their own id. `quote-pickup-eta` accepts a signed-in customer for their own `address_id`. Any other method returns `405`.
 
 Secret names only: `MAPBOX_SERVER_TOKEN`. When it is unset, travel times use the fallback (haversine miles × 1.3 at 18 mph) and `plan.matrixSource` is `fallback`. The same fallback is used when Mapbox fails, a request has already made 25 Matrix calls, or the month has claimed 100,000 Matrix elements. Repeated coordinate lists reuse a cached matrix for 6 hours. The cache key is coordinates. The token is not stored or logged.
+
+The live timeout, HTTP 429 handling, and in-request circuit are behind `ROUTING_MAPBOX_FALLBACK`. The value is off unless it is `1` or `true`. While that switch is off, Matrix calls keep the previous path. While it is on, a Mapbox call slower than 2500 ms, a 429, or two consecutive failures uses the fallback matrix for the rest of that request. Customer pickup minutes stay null unless Mapbox returned them.
 
 ## Units
 
@@ -740,6 +743,39 @@ Response `200`:
 
 OC fixture day on 2026-12-28, fallback matrix, fixture bag ladder: 1 fixture route, 124.86 fixture miles, 8.895 fixture engaged hours, Prop 22 floor 22660 fixture cents, on-demand scenario pay 23925 fixture cents. Optimal fixture shift: 1 driver, recommended 08:07.6–16:53.7, same floor. Those numbers are fixture results, not hosted orders or paid shifts.
 
+## `routing-preflight`
+
+Admin only. Deploy check for TestFlight routing. Simulated probes cover a missing token, a slow Mapbox call, HTTP 429, a network failure, a 5xx, a healthy Matrix, an OC fixture plan on the fallback matrix, and the rule that fallback minutes are not customer ETAs. The function does not write hosted data and does not create offers. `persisted` is false. `offers_created` is false.
+
+The live timeout switch is `ROUTING_MAPBOX_FALLBACK`. Pre-flight reports whether that switch is on. Simulated degradation probes always run, so a deploy can verify the fallback path before the switch is turned on.
+
+Request:
+
+```json
+{ "live": false }
+```
+
+`live: true` also makes one Mapbox Matrix call when `MAPBOX_SERVER_TOKEN` is set. The token value is not returned or logged. A missing token skips the live call.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "enabled": false,
+  "switch": "ROUTING_MAPBOX_FALLBACK",
+  "ready": true,
+  "token_configured": false,
+  "token_name": "MAPBOX_SERVER_TOKEN",
+  "live": false,
+  "persisted": false,
+  "offers_created": false,
+  "probes": []
+}
+```
+
+`ready` is true only when every probe passed. Local path: `pnpm --filter @rapidual/routing preflight`. Add `--live` only when `MAPBOX_SERVER_TOKEN` is set in that shell.
+
 ## What v1 does not promise
 
 
@@ -751,3 +787,4 @@ OC fixture day on 2026-12-28, fallback matrix, fixture bag ladder: 1 fixture rou
 - `schedule-washhq-intake` computes the intake plan and does not persist it.
 - `recover-route-disruptions` stays off until `routing_recovery.enabled` is true. It does not write stop assignments.
 - `score-unit-economics` scores margin and Prop 22 floors. It does not set driver pay, turn the switch on, or send offers.
+- The live Mapbox timeout and circuit stay off until `ROUTING_MAPBOX_FALLBACK` is turned on.

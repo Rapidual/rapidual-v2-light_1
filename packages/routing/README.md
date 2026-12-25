@@ -7,6 +7,8 @@ On-demand insertion stays off.
 pnpm --filter @rapidual/routing typecheck
 pnpm exec vitest run packages/routing
 pnpm --filter @rapidual/routing replay
+pnpm --filter @rapidual/routing capacity
+pnpm --filter @rapidual/routing preflight
 ```
 
 ## Algorithm
@@ -28,6 +30,13 @@ sequence is chosen. Matrix results are cached by coordinate list for 6 hours.
 A request stops calling Mapbox after 25 Matrix calls, and the month stops at
 100,000 elements, the documented free tier. A missing token, a Mapbox failure,
 or either cap uses the fallback.
+
+The live timeout, HTTP 429 circuit, and in-request skip after consecutive
+failures stay off until `ROUTING_MAPBOX_FALLBACK` is `1` or `true`. Deploy
+pre-flight is `pnpm --filter @rapidual/routing preflight`. It simulates a slow,
+rate-limited, and unavailable Mapbox and checks that the OC fixture still
+sequences on the fallback matrix. Customer pickup minutes stay unpublished
+unless Mapbox returned them.
 
 ### Why not Mapbox Optimization v2
 
@@ -87,6 +96,7 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `plan-coroute` | admin | Batches same-day retail store pickups with laundry and WashHQ hub runs. Honors store hours, pack-ready lead time, and the 5 PM cutoff. Off until `routing_coroute.enabled` is true. The fixture benchmark still answers while the switch is off. |
 | `recover-route-disruptions` | admin | Re-dispatches remaining stops and refreshes ETAs after a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay. The `routing_recovery` switch stays off. Creates no offer. |
 | `score-unit-economics` | admin | Scores per-order margin, Prop 22 engaged time and miles, and Orange County shift schedules from route outputs. Analytics only. The switch defaults off. Creates no offer. |
+| `routing-preflight` | admin | Checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. Does not write hosted data. The live timeout switch stays off. |
 
 10x Orange County stress day: `ocPilot10xDay()` is 525 fixture stops and 21 fixture drivers. `pnpm exec vitest run packages/routing/src/recovery.stress.test.ts` requires the solver to finish within 45 seconds and stay at or above 95% on time, including a mid-route chaos recovery. Fixture numbers, not hosted stops.
 
