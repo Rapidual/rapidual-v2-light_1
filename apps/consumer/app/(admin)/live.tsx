@@ -70,7 +70,7 @@ export default function Live() {
             <Figures>
               <Figure label="Stops done" value={`${done} of ${total}`} testID="live-done" />
               <Figure label="Stops an hour" value={perHour({ done, minutes: sum((d) => d.minutes) })} testID="live-rate" />
-              <Figure label="On time" value={share(sum((d) => d.onTime), sum((d) => d.timed))} note={`${sum((d) => d.onTime)} of ${sum((d) => d.timed)} promised`} testID="live-ontime" />
+              <Figure label="On time" value={share(sum((d) => d.onTime), sum((d) => d.timed))} note={sum((d) => d.timed) > 0 ? `${sum((d) => d.onTime)} of ${sum((d) => d.timed)} promised` : undefined} testID="live-ontime" />
             </Figures>
           </Card>
           {board.drivers.map((d, i) => <DriverCard key={d.id} driver={d} color={TRACK_COLORS[i % TRACK_COLORS.length]!} open={picked === d.id} onToggle={() => setPicked(picked === d.id ? null : d.id)} />)}

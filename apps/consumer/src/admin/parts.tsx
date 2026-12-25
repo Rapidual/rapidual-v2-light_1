@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Children, createContext, useContext, type ReactNode } from "react";
 import { Linking, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Text, useLargeText, useTheme } from "@rapidual/ui";
@@ -9,15 +9,22 @@ export const DASH = "–";
 /** A number and what it is. Nothing measured is a dash, read as "no data yet". */
 export function Figure({ label, value, note, testID }: { label: string; value: string; note?: string; testID?: string }) {
   const large = useLargeText();
+  const pairs = useContext(Pairs);
   return (
-    <View testID={testID} accessible accessibilityLabel={[`${label}, ${value === DASH ? "no data yet" : value}`, note].filter(Boolean).join(". ")} style={{ minWidth: large ? "100%" : 96, flexGrow: 1, flexBasis: large ? undefined : 0 }}>
+    <View testID={testID} accessible accessibilityLabel={[`${label}, ${value === DASH ? "no data yet" : value}`, note].filter(Boolean).join(". ")} style={{ minWidth: large ? "100%" : pairs ? "44%" : 96, flexGrow: 1, flexBasis: large ? undefined : 0 }}>
       <Text variant="title2" style={{ fontVariant: ["tabular-nums"] }}>{value}</Text>
       <Text variant="footnote" className="mt-0.5">{label}</Text>
       {note ? <Text variant="caption" className="mt-0.5">{note}</Text> : null}
     </View>
   );
 }
-export const Figures = ({ children }: { children: ReactNode }) => <View className="flex-row flex-wrap" style={{ columnGap: 12, rowGap: 14 }}>{children}</View>;
+const Pairs = createContext(false);
+/** Three across. Four go two and two, so one is never left alone. */
+export const Figures = ({ children }: { children: ReactNode }) => (
+  <Pairs.Provider value={Children.count(children) === 4}>
+    <View className="flex-row flex-wrap" style={{ columnGap: 12, rowGap: 14 }}>{children}</View>
+  </Pairs.Provider>
+);
 
 /** Pick one of a few. Stacks at the largest text sizes. */
 export function Segments<T extends string>({ options, value, onChange, label }: { options: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void; label: string }) {
