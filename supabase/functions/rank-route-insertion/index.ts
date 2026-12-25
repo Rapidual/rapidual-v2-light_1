@@ -1,13 +1,12 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
+import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
   DEFAULT_BAGS,
   DEFAULT_PARCELS,
   DEFAULT_SHIFT_START_MIN,
-  fallbackMatrix,
   INSERTION_MAX_ADDED_MINUTES,
-  matrixOrFallback,
   MIN_ETA_SAMPLES,
   optimizeRoute,
   rankInsertion,
@@ -149,13 +148,14 @@ Deno.serve(async (req) => {
   }
 
   const token = blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN"));
+  const gate = createMatrixGate(adminClient);
   const matrices: Record<string, TravelMatrix> = {};
   for (const route of routes) {
     const points = [
       { id: "__depot__", ...route.depot },
       ...[...route.stops, ...candidate.stops].map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng })),
     ];
-    matrices[route.driverId] = await matrixOrFallback(points, token, fallbackMatrix);
+    matrices[route.driverId] = await gate.matrixFor(points, token);
   }
 
   const result = rankInsertion({

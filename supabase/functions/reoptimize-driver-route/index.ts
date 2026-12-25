@@ -1,10 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeReoptimize, DEFAULT_REOPT_VEHICLE } from "../_shared/routingAuth.ts";
+import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
   attachStoredPickupWindows,
   fallbackMatrix,
-  matrixOrFallback,
   pickupWindowsFromSettings,
   reoptimizeRoute,
   ROUTING_API_VERSION,
@@ -142,7 +142,7 @@ Deno.serve(async (req) => {
   ];
   const matrix = offline
     ? fallbackMatrix(points)
-    : await matrixOrFallback(points, blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN")), fallbackMatrix);
+    : await createMatrixGate(adminClient).matrixFor(points, blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN")));
 
   const result = reoptimizeRoute({
     depot: depotPoint,

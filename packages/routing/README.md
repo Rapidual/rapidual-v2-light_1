@@ -24,7 +24,10 @@ Ties break by stop id, so the same input always yields the same route.
 Travel times: Mapbox Matrix (`mapbox/driving`) when `MAPBOX_SERVER_TOKEN` is
 set. Otherwise a deterministic fallback: haversine miles × 1.3 road factor at
 18 mph. Directions is used only to persist per-leg miles and seconds after the
-sequence is chosen.
+sequence is chosen. Matrix results are cached by coordinate list for 6 hours.
+A request stops calling Mapbox after 25 Matrix calls, and the month stops at
+100,000 elements, the documented free tier. A missing token, a Mapbox failure,
+or either cap uses the fallback.
 
 ### Why not Mapbox Optimization v2
 
@@ -55,6 +58,9 @@ per route) and `app_settings.routing_insertion` defaulting to off.
 `0075_route_sustainability.sql` stores per-route combined, laundry-only, and
 store-only meters, miles saved, and CO2. Customer miles stay unpublished
 while WashHQ is a placeholder. Fixture measurements are not stored.
+
+`0076_mapbox_guardrails.sql` caches Matrix results and counts monthly
+elements. The token is not stored.
 
 ## API
 

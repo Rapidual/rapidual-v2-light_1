@@ -71,8 +71,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0073 | Multi-driver dispatch results. Intake default 80 bags. Stops are not rewritten. |
 | 0074 | Arrival and departure recording. One write path. Arrival stays nullable. |
 | 0075 | Per-route miles saved and CO2 versus separate laundry and store trips. Customer miles stay unpublished while WashHQ is a placeholder. |
+| 0076 | Mapbox Matrix cache and monthly element cap. Routing falls back when the cap is reached. |
 
-The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0076.
+The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0077.
 
 ### Apply mode
 
