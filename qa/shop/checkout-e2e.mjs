@@ -174,7 +174,7 @@ async function main() {
   await answer(o.id, S1, O, {}); await answer(o.id, S2, B, {}); await settle();
   check("no store has any of it: nothing is charged, not even delivery", intents.get(o.pi).status === "canceled" && (await state(o.id)) === "canceled released 0", await state(o.id));
   // One mug is out. They said a swap is fine, so the store sends a dearer card in its place: they pay the mug's price at most.
-  await sql("update public.app_config set value = '{\"enabled\": true}' where key = 'shop_plus'");
+  await sql("update public.app_settings set value = '{\"enabled\": true}' where key = 'shop_plus'");
   const sw = await order({ items: CART.map((i) => (i.productId === MUG ? { ...i, ifOut: "swap" } : i)) });
   o = { id: sw.body.orderId, pi: await intentOf(sw.body.orderId) };
   customerPays(o.pi);
