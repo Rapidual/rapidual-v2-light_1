@@ -1,0 +1,61 @@
+name: iphone
+on:
+  push:
+    branches: [claude/ui-tests]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Docker on this Mac
+        run: |
+          mkdir -p $HOME/vm/bin && cd $HOME/vm
+          gh release download -R lima-vm/lima -p 'lima-[0-9]*-Darwin-x86_64.tar.gz' -O lima.tgz && sudo tar xzf lima.tgz -C /usr/local
+          gh release download -R abiosoft/colima -p 'colima-Darwin-x86_64' -O bin/colima && chmod +x bin/colima
+          curl -fsSL https://download.docker.com/mac/static/stable/x86_64/docker-28.5.1.tgz | tar xz && cp docker/docker bin/
+          echo "$HOME/vm/bin" >> $GITHUB_PATH
+      - run: time colima start --vm-type vz --cpu 3 --memory 5 --disk 30 --mount-type virtiofs --verbose || (tail -80 ~/.colima/_lima/colima/*.log; exit 1)
+      - run: docker run --rm hello-world
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - run: |
+          export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+          time supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime | grep -v -i "key\|secret"
+          curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:54321/rest/v1/
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: local
+      EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_local
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.12.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: xcodebuild -version; pod --version
+      - working-directory: apps/consumer
+        run: npx expo prebuild -p ios --no-install
+      - working-directory: apps/consumer/ios
+        run: set -o pipefail; pod install 2>&1 | tail -60
+      - working-directory: apps/consumer/ios
+        run: |
+          xcodebuild -workspace Rapidual.xcworkspace -scheme Rapidual -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS=x86_64 \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > ../xcodebuild.log 2>&1 || { grep -nE "error:|error " ../xcodebuild.log | head -40; tail -60 ../xcodebuild.log; exit 1; }
+      - run: |
+          cd apps/consumer/ios/build/Build/Products/Release-iphonesimulator && du -sh Rapidual.app && lipo -info Rapidual.app/Rapidual
+          tar czf $GITHUB_WORKSPACE/Rapidual.app.tgz Rapidual.app
+      - uses: actions/upload-artifact@v4
+        with: { name: Rapidual-simulator, path: Rapidual.app.tgz, retention-days: 7 }
