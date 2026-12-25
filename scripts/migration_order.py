@@ -761,7 +761,9 @@ def self_check() -> None:
     print("to 0018 ok")
     # A stack that skips two numbers is refused, and closing the gap is accepted.
     # Existing versions keep their real bytes so the version freeze still passes.
-    top = max(int(p.name[:4]) for p in (ROOT / "supabase" / "migrations").glob("[0-9]*_*.sql"))
+    # A number another pull request holds isn't a gap, so start past those too.
+    held = [int(line[:4]) for line in (ROOT / "scripts" / "reserved-migration-versions.txt").read_text().splitlines() if line[:4].isdigit()]
+    top = max([int(p.name[:4]) for p in (ROOT / "supabase" / "migrations").glob("[0-9]*_*.sql")] + held)
     stacked: dict[str, str] = {}
     for number in range(1, top + 1):
         if number in required_retired:
