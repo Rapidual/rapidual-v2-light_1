@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Fail when open PR heads and main disagree on a migration blob.
 
-Reads GitHub with GITHUB_TOKEN. It does not check out those heads. An API
-error fails the process.
+Asks GitHub once for the open pull requests (GITHUB_TOKEN), then downloads
+their commits with git and compares them here. It does not check them out.
+It used to ask GitHub about every commit, about 200 requests a run, and a busy
+hour ran into the limit of 1,000 and failed everyone. Any error fails it.
 """
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import io
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -89,28 +91,31 @@ def migrations_from_entries(entries: list[dict]) -> Tree:
     return found
 
 
-def tree_from_payload(commit: str, payload: object) -> Tree:
-    if not isinstance(payload, dict) or not isinstance(payload.get("tree"), list):
-        fail(f"refuse: GitHub API returned an unexpected tree for {commit}")
-    if payload.get("truncated") is True:
-        fail(f"refuse: GitHub tree for {commit} is truncated")
-    rows = [
-        item
-        for item in payload["tree"]
-        if isinstance(item, dict) and str(item.get("path", "")).startswith("supabase/migrations/")
-    ]
-    return migrations_from_entries(rows)
+def git(*args: str, ok: tuple[int, ...] = (0,)) -> subprocess.CompletedProcess[str]:
+    done = subprocess.run(["git", *args], capture_output=True, text=True, errors="replace")
+    if done.returncode not in ok:
+        fail(f"refuse: git {args[0]} failed: {done.stderr.strip()[-400:]}")
+    return done
 
 
-def tree_at(repo: str, commit: str) -> Tree:
-    commit_obj = api(f"{API}/repos/{repo}/git/commits/{commit}")
-    if not isinstance(commit_obj, dict) or not isinstance(commit_obj.get("tree"), dict):
-        fail(f"refuse: GitHub API did not return a tree for {commit}")
-    tree_sha = str(commit_obj["tree"].get("sha", ""))
-    if not tree_sha:
-        fail(f"refuse: GitHub API did not return a tree for {commit}")
-    payload = api(f"{API}/repos/{repo}/git/trees/{tree_sha}?recursive=1")
-    return tree_from_payload(commit, payload)
+def download(commits: list[str]) -> None:
+    """Every commit we don't have, with its history, in one go. Nothing is checked out."""
+    missing = [sha for sha in dict.fromkeys(commits) if git("cat-file", "-e", f"{sha}^{{commit}}", ok=(0, 1, 128)).returncode]
+    if missing:
+        git("fetch", "--quiet", "--no-tags", "origin", *missing)
+
+
+def tree_at(commit: str) -> Tree:
+    rows = []
+    for line in git("ls-tree", "-r", "-z", commit, "--", "supabase/migrations/").stdout.split("\0"):
+        if line:
+            meta, path = line.split("\t", 1)
+            mode, kind, sha = meta.split()
+            rows.append({"mode": mode, "type": kind, "sha": sha, "path": path})
+    found = migrations_from_entries(rows)
+    if not found:
+        fail(f"refuse: no migrations at {commit}")
+    return found
 
 
 def is_release(label: str) -> bool:
@@ -157,22 +162,16 @@ def judge(
     return failures, infos
 
 
-def blob_text(repo: str, sha: str) -> str:
-    payload = api(f"{API}/repos/{repo}/git/blobs/{sha}")
-    if not isinstance(payload, dict) or payload.get("encoding") != "base64":
-        fail(f"refuse: GitHub API did not return migration blob {sha}")
-    return base64.b64decode(str(payload.get("content", ""))).decode("utf-8", "replace")
+def blob_text(sha: str) -> str:
+    return git("cat-file", "blob", sha).stdout
 
 
-def contains(repo: str, older: str, newer: str) -> bool:
+def contains(older: str, newer: str) -> bool:
     """True when `newer` already has every commit of `older`."""
-    payload = api(f"{API}/repos/{repo}/compare/{older}...{newer}")
-    if not isinstance(payload, dict) or payload.get("status") not in ("ahead", "behind", "identical", "diverged"):
-        fail(f"refuse: GitHub API did not compare {older} and {newer}")
-    return payload["status"] in ("ahead", "identical")
+    return git("merge-base", "--is-ancestor", older, newer, ok=(0, 1)).returncode == 0
 
 
-def separate(repo: str, current: str, heads: list[tuple[str, str, str, Tree]], contained=contains) -> list[tuple[str, str, str, Tree]]:
+def separate(current: str, heads: list[tuple[str, str, str, Tree]], contained=contains) -> list[tuple[str, str, str, Tree]]:
     """
     The current pull request, and the open ones that are neither inside it nor
     built on top of it. A release branch holds the pull requests it merged, so
@@ -182,7 +181,7 @@ def separate(repo: str, current: str, heads: list[tuple[str, str, str, Tree]], c
     mine = next(head for head in heads if head[0].startswith(f"#{current} "))
     return [mine] + [
         head for head in heads
-        if head[0] != mine[0] and not contained(repo, head[1], mine[1]) and not contained(repo, mine[1], head[1])
+        if head[0] != mine[0] and not contained(head[1], mine[1]) and not contained(mine[1], head[1])
     ]
 
 
@@ -275,15 +274,6 @@ def self_test() -> int:
     failures, infos = judge("#1", mode_head, mode_base, mode_base, [])
     if failures or not any("mode-only" in line for line in infos):
         fail(f"mode-only change was not info: {failures!r} {infos!r}")
-    truncated = io.StringIO()
-    try:
-        with contextlib.redirect_stderr(truncated):
-            tree_from_payload("abc", {"truncated": True, "tree": []})
-    except SystemExit as exc:
-        if exc.code in (0, None) or "truncated" not in truncated.getvalue():
-            fail(f"truncated tree was not refused: {exc.code} {truncated.getvalue()!r}")
-    else:
-        fail("truncated tree was accepted")
     missing = io.StringIO()
     try:
         with contextlib.redirect_stderr(missing):
@@ -318,7 +308,7 @@ def self_test() -> int:
     tree: Tree = {}
     family = [("#118 top", "c", "b", tree), ("#109 release", "b", "a", tree), ("#92 merged", "a", "0", tree), ("#200 stranger", "z", "0", tree), ("#119 stacked", "d", "c", tree)]
     order = "abcd"
-    kept = separate("r", "118", family, lambda _r, old, new: old in order and new in order and order.index(old) <= order.index(new))
+    kept = separate("118", family, lambda old, new: old in order and new in order and order.index(old) <= order.index(new))
     if [head[0] for head in kept] != ["#118 top", "#200 stranger"]:
         fail(f"the wrong pull requests were compared: {[head[0] for head in kept]!r}")
     distinct = sql_across_pulls(
@@ -369,11 +359,10 @@ def main() -> int:
     if not repo or "/" not in repo:
         fail("refuse: GITHUB_REPOSITORY is empty")
     current = os.environ.get("PR_NUMBER", "").strip()
-    main_ref = api(f"{API}/repos/{repo}/commits/main")
-    if not isinstance(main_ref, dict) or not main_ref.get("sha"):
-        fail("refuse: GitHub API did not return the main commit")
-    main_tree = tree_at(repo, str(main_ref["sha"]))
+    git("fetch", "--quiet", "--no-tags", "origin", "main")
+    main_tree = tree_at(git("rev-parse", "FETCH_HEAD").stdout.strip())
     pulls = open_pulls(repo)
+    download([str((pull.get(side) or {}).get("sha", "")) for pull in pulls for side in ("head", "base") if (pull.get(side) or {}).get("sha")])
     heads: list[tuple[str, str, str, Tree]] = []
     for pull in pulls:
         number = pull.get("number")
@@ -384,22 +373,22 @@ def main() -> int:
         base_sha = str(base.get("sha", ""))
         if not sha or not base_sha or number is None:
             fail("refuse: GitHub API returned a pull request without a head or base sha")
-        heads.append((f"#{number} {branch}", sha, base_sha, tree_at(repo, sha)))
+        heads.append((f"#{number} {branch}", sha, base_sha, tree_at(sha)))
     failures: list[str] = []
     infos: list[str] = []
     authored_sql: list[tuple[str, int, str, str]] = []
     _failures_for(current, heads)
     if current:
         checked = len(heads)
-        heads = separate(repo, current, heads)
+        heads = separate(current, heads)
         print(f"info: {checked - len(heads)} open pull requests are part of #{current}'s own history or built on it")
     for label, _sha, base_sha, head_tree in heads:
-        base_tree = tree_at(repo, base_sha)
+        base_tree = tree_at(base_sha)
         for number, (blob, _mode, name) in head_tree.items():
             base_entry = base_tree.get(number)
             if base_entry and base_entry[0] == blob:
                 continue
-            authored_sql.append((label, number, name, blob_text(repo, blob)))
+            authored_sql.append((label, number, name, blob_text(blob)))
         if current and not label.startswith(f"#{current} "):
             continue
         others = [(other, tree) for other, _s, _b, tree in heads if other != label]
