@@ -108,6 +108,7 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `compare-solver-replay` | admin | Shadow-mode replay of candidate solver configs on OC demand days. KPI diff: on-time %, miles/order, Prop 22 net margin, CO₂ saved. CI regression gates. The switch defaults off. Writes nothing. |
 | `watch-dispatch` | admin | Stuck dispatches, silent GPS dropouts, and orphaned or stale payment holds. Structured alerts. Recovery stays off. Hold recovery uses `settle-job-holds`. Does not change Stripe webhook handlers. |
 | `record-carbon-telemetry` | admin | Persists co-routed versus solo-trip miles and CO2 per order, then customer and platform rollups. Customer RPCs stay unpublished while the switch is off or WashHQ is a placeholder. |
+| `model-washhq-throughput` | admin | Models WashHQ queue depth and wash/dry/fold turnaround, paces laundry pickups, and returns realistic return windows. Off until `routing_washhq_throughput.enabled` is true. The fixture benchmark still answers while the switch is off. |
 
 10x Orange County stress day: `ocPilot10xDay()` is 525 fixture stops and 21 fixture drivers. `pnpm exec vitest run packages/routing/src/recovery.stress.test.ts` requires the solver to finish within 45 seconds and stay at or above 95% on time, including a mid-route chaos recovery. Fixture numbers, not hosted stops.
 
@@ -124,6 +125,8 @@ Co-route benchmark, Monday 2026-12-28: `pnpm --filter @rapidual/routing replay -
 Density nudge benchmark, Monday 2026-12-28: `pnpm --filter @rapidual/routing density`. Fixture windows are 20 minutes. Baseline: 91.67 fixture miles, 6.548 fixture miles/order, −351.14 fixture cents contribution margin per stop. Nudged onto green windows: 62.56 fixture miles, 4.469 fixture miles/order, −106.57 fixture cents per stop, after 750 fixture cents of Prop 22-bounded discounts. Those numbers are fixture results. The live switches `app_settings.routing_density.enabled` and `ROUTING_DENSITY` stay off. A missing settings row is off.
 
 Capacity benchmark, Monday 2026-12-28: `pnpm --filter @rapidual/routing replay -- --fixture capacity-day`. Fixture miles 41.44, split cart keeps the ready store on the same-day SLA, 1 head-home match, 10.03 fixture deadhead miles saved by idle positioning. The live switch stays off.
+
+WashHQ throughput fixture, Monday 2026-12-28: `pnpm --filter @rapidual/routing throughput`. 14 fixture pickup bags, paced intake 80, Friday intake returns Monday. Two fixture drivers on one hub are 143.39 fixture miles; the same day with a fixture coast hub is 101.5 fixture miles. Both live switches stay off. Hub lookup reads `depots`. The Irvine 92614 placeholder stays `washhq`.
 
 ## Mapbox cost (list price, after the free tier)
 

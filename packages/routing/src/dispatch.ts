@@ -12,6 +12,8 @@ export interface DispatchDriver {
   /** Current stop stays on this driver and stays first. Other remaining stops may move. */
   currentStopId?: string | null;
   origin?: LatLng | null;
+  /** Hub this driver starts from. Used only when multi-hub routing is on. */
+  hubId?: string | null;
 }
 
 export interface DispatchInput {
@@ -20,6 +22,11 @@ export interface DispatchInput {
   stops: RoutingStop[];
   drivers: DispatchDriver[];
   intakeBags?: number;
+  /**
+   * Throughput due-back dates keyed by order id or return stop id.
+   * When set, a laundry return waits for that date instead of the next driving day alone.
+   */
+  returnReadyByOrder?: Record<string, string>;
 }
 
 export interface DispatchAssignment {
@@ -133,7 +140,8 @@ export function dispatchDay(input: DispatchInput): DispatchResult {
   const jobs = new Map<string, RoutingStop[]>();
   for (const stop of input.stops) {
     if (stop.kind === "laundry_return" && stop.pickupDate) {
-      const ready = returnDate(stop.pickupDate);
+      const modeled = input.returnReadyByOrder?.[stop.orderId ?? ""] ?? input.returnReadyByOrder?.[stop.id];
+      const ready = modeled ?? returnDate(stop.pickupDate);
       if (ready !== input.serviceDate) {
         held.push({ stopId: stop.id, reason: `wash turnaround, returns ${ready}` });
         continue;

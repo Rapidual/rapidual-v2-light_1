@@ -1,6 +1,8 @@
 /** Irvine placeholder until the real WashHQ address is set. Routing may use it. */
 export const WASHHQ_PLACEHOLDER = { lat: 33.6846, lng: -117.8510 } as const;
 export const WASHHQ_PLACEHOLDER_ADDRESS = "Irvine, CA 92614";
+/** Primary WashHQ depot id. Extra hubs are more `depots` rows, not a code change. */
+export const PRIMARY_HUB_ID = "washhq";
 
 export const ROAD_FACTOR = 1.3;
 export const FALLBACK_SPEED_MPH = 18;
@@ -14,6 +16,15 @@ export const ON_DEMAND_SHIFT_END_MIN = 20 * 60;
 export const INSERTION_MAX_ADDED_MINUTES = 10;
 /** Default WashHQ intake until Thomas sets the real daily bag limit. Two vans of 40. */
 export const DEFAULT_INTAKE_BAGS = 80;
+/** Wash stage rate used until a real plant rate is set. */
+export const DEFAULT_WASH_BAGS_PER_HOUR = 10;
+/** Dry stage rate used until a real plant rate is set. */
+export const DEFAULT_DRY_BAGS_PER_HOUR = 10;
+/** Fold stage is the default bottleneck: 8 bags/hour × 10 plant hours = 80 bags. */
+export const DEFAULT_FOLD_BAGS_PER_HOUR = 8;
+/** WashHQ plant hours match scheduled service: 8 AM–6 PM. */
+export const WASH_PLANT_OPEN_MIN = 8 * 60;
+export const WASH_PLANT_CLOSE_MIN = 18 * 60;
 /** Straight-line geofence for auto-arrive. Manual tap is the fallback outside this radius. */
 export const GEOFENCE_METERS = 75;
 /** Hosted completed stops with arrival times required before the learner leaves the default clock. */

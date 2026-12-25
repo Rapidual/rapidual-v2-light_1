@@ -262,3 +262,9 @@ import_map = "./functions/deno.json"
 # Customer miles stay coming soon while the switch is off or WashHQ is a placeholder.
 [functions.record-carbon-telemetry]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Models WashHQ queue depth and wash/dry/fold turnaround. Off unless
+# routing_washhq_throughput.enabled is true. The fixture benchmark still answers
+# while the switch is off. Does not persist or create offers.
+[functions.model-washhq-throughput]
+import_map = "./functions/deno.json"
