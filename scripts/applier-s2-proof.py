@@ -88,19 +88,19 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             (folder / "retired.txt").write_text(_retired_through(90))
-            (folder / "0090_early.sql").write_text("select 90;\n")
+            (folder / "9990_early.sql").write_text("select 90;\n")
             first = _apply(url, folder)
-            if first.returncode != 0 or "applied 0090_early.sql" not in first.stdout:
+            if first.returncode != 0 or "applied 9990_early.sql" not in first.stdout:
                 err = [line for line in (first.stderr or first.stdout).splitlines() if line.strip()]
-                print(err[-1] if err else "0090 was not applied", file=sys.stderr)
+                print(err[-1] if err else "9990 was not applied", file=sys.stderr)
                 sys.exit(first.returncode or 1)
             recorded = _psql(
                 url,
-                "select version is not null from private.migration_checksums where version = '0090'",
+                "select version is not null from private.migration_checksums where version = '9990'",
                 tuples_only=True,
             )
             if recorded.returncode != 0 or recorded.stdout.strip() != "t":
-                print("B-252 failed: 0090 has no checksum before 0036 is recorded", file=sys.stderr)
+                print("B-252 failed: 9990 has no checksum before 0036 is recorded", file=sys.stderr)
                 sys.exit(1)
             history = _psql(
                 url,
@@ -114,7 +114,7 @@ def main() -> None:
 
             stamp = _psql(
                 url,
-                "select applied_at::text from private.migration_checksums where version = '0090'",
+                "select applied_at::text from private.migration_checksums where version = '9990'",
                 tuples_only=True,
             ).stdout.strip()
             time.sleep(1.1)
@@ -125,13 +125,13 @@ def main() -> None:
                 sys.exit(again.returncode or 1)
             stamp2 = _psql(
                 url,
-                "select applied_at::text from private.migration_checksums where version = '0090'",
+                "select applied_at::text from private.migration_checksums where version = '9990'",
                 tuples_only=True,
             ).stdout.strip()
             if stamp != stamp2:
                 print("B-253 failed: applied_at changed on a second run", file=sys.stderr)
                 sys.exit(1)
-            (folder / "0090_early.sql").write_text("select 90;\n\n")
+            (folder / "9990_early.sql").write_text("select 90;\n\n")
             tamper = _apply(url, folder)
             if tamper.returncode == 0 or "ledger sha256 mismatch" not in tamper.stderr:
                 lines = [
@@ -143,7 +143,7 @@ def main() -> None:
                 sys.exit(1)
             stamp3 = _psql(
                 url,
-                "select applied_at::text from private.migration_checksums where version = '0090'",
+                "select applied_at::text from private.migration_checksums where version = '9990'",
                 tuples_only=True,
             ).stdout.strip()
             if stamp3 != stamp:
@@ -151,7 +151,7 @@ def main() -> None:
                 sys.exit(1)
             print("B-253: insert-only ledger refused a mismatch and kept applied_at")
 
-            (folder / "0091_partial.sql").write_text("create table qa_partial_marker(i int);\nselect 1/0;\n")
+            (folder / "9991_partial.sql").write_text("create table qa_partial_marker(i int);\nselect 1/0;\n")
             partial = _apply(url, folder)
             if partial.returncode == 0:
                 print("B-255 failed: the broken file was applied", file=sys.stderr)
@@ -159,15 +159,15 @@ def main() -> None:
             left = _psql(url, "select to_regclass('public.qa_partial_marker')", tuples_only=True)
             counted = _psql(
                 url,
-                "select count(*) from supabase_migrations.schema_migrations where version = '0091'",
+                "select count(*) from supabase_migrations.schema_migrations where version = '9991'",
                 tuples_only=True,
             )
             if left.stdout.strip() not in ("", "null") or counted.stdout.strip() != "0":
                 print("B-255 failed: a failed file left a table or a ledger row", file=sys.stderr)
                 sys.exit(1)
-            (folder / "0091_partial.sql").write_text("select 91;\n")
+            (folder / "9991_partial.sql").write_text("select 91;\n")
             healed = _apply(url, folder)
-            if healed.returncode != 0 or "applied 0091_partial.sql" not in healed.stdout:
+            if healed.returncode != 0 or "applied 9991_partial.sql" not in healed.stdout:
                 lines = [
                     line
                     for line in (healed.stderr or healed.stdout).splitlines()
