@@ -3,6 +3,7 @@ import { checkoutIntegrityOn, clientMoneyFields } from "../_shared/checkoutInteg
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { customerErrorResponse, ensureCustomer, stripe, stripeConfigured, userClient } from "../_shared/clients.ts";
 import { rpc } from "../_shared/jobPayments.ts";
+import { recordCardFailure, recoveryWhenGuarded, refuseIfCardBlocked, refuseIfGuarded } from "../_shared/paymentGuard.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 
 // Ordering from local stores.
@@ -54,7 +55,14 @@ Deno.serve(async (req) => {
       const intentId = orderId ? await rpc<string | null>("shop_payment_intent", { p_user: user.id, p_order: orderId }) : null;
       if (!intentId) return json({ ok: false, message: "That order is gone" }, 404);
       const pi = await stripe.paymentIntents.retrieve(intentId);
-      if (pi.status !== "requires_capture") return json({ ok: false, code: "no_hold", message: "Your card isn't confirmed yet" }, 409);
+      if (pi.status !== "requires_capture") {
+        const recovery = await recoveryWhenGuarded(pi.status, pi.last_payment_error?.code ?? null);
+        if (recovery) {
+          if (recovery.recover === "use_another_card") await recordCardFailure(user.id, pi.id);
+          return json({ ok: false, code: recovery.code, recover: recovery.recover, retryable: recovery.retryable, message: recovery.recover === "complete_authentication" ? "Finish the bank check to hold your card." : "Your card isn't confirmed yet" }, 409);
+        }
+        return json({ ok: false, code: "no_hold", message: "Your card isn't confirmed yet" }, 409);
+      }
       return json({ ok: true, orderId, state: await rpc<string>("shop_hold_placed", { p_intent: pi.id, p_amount: pi.amount }) });
     }
     if (body.action !== "order") return json({ ok: false, message: "Unknown action" }, 400);
@@ -66,6 +74,8 @@ Deno.serve(async (req) => {
       || items.some((i) => typeof i.product_id !== "string" || !UUID.test(i.product_id) || !Number.isInteger(i.qty))) {
       return json({ ok: false, code: "items", message: MESSAGES.items!("") }, 400);
     }
+    const blocked = await refuseIfCardBlocked(user.id) ?? await refuseIfGuarded(user.id, "order", requestId);
+    if (blocked) return json({ ok: false, code: blocked.code, message: blocked.message }, 429);
     const order = await rpc<{ order_id: string; state: string; payment_id: string; held_cents: number; intent_id: string | null }>("open_shop_order", {
       p_user: user.id, p_address: addressId, p_items: items, p_seen_cents: seenCents, p_request: requestId,
       p_instructions: typeof body.instructions === "string" ? body.instructions.slice(0, 300) : null,

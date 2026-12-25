@@ -16,6 +16,7 @@ import { recordBackendError } from "../_shared/backendErrors.ts";
 import { holdLaundryAuthentication, intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 import { collectOnDemand, isOnDemand } from "../_shared/jobPayments.ts";
+import { refuseIfCardBlocked, withGuardRecovery } from "../_shared/paymentGuard.ts";
 
 // Customer retry after updating the card, and the scheduled retry batch.
 // The idempotency key is the order plus the claimed payment row, not the card.
@@ -71,7 +72,11 @@ async function handleRetryRequest(req: Request): Promise<Response> {
     }
 
     const result = await retryOrder(orderId, userId, body.cardUpdated === true);
-    return json(result.body, result.status);
+    const answer = result.body && typeof result.body === "object" ? result.body as Record<string, unknown> : null;
+    if (!answer) return json(result.body, result.status);
+    const code = typeof answer.code === "string" ? answer.code : "";
+    const piStatus = code === "authentication_required" ? "requires_action" : code === "payment_needed" ? "requires_payment_method" : "succeeded";
+    return json(await withGuardRecovery(answer, piStatus), result.status);
   } catch (e) {
     const message = e instanceof Error ? e.message : "Error";
     if (!message.startsWith("failure was not recorded:")) {
@@ -270,6 +275,8 @@ export async function retryOrder(
     }
     return { status: 200, body: { ok: true, alreadyCharged: true, message: "This order is already paid." }, attempted: false };
   }
+  const blocked = await refuseIfCardBlocked(order.user_id as string);
+  if (blocked) return { status: 429, body: { ok: false, code: blocked.code, message: blocked.message }, attempted: false };
   const waiting = order.payment_status === "payment_needed" || order.payment_status === "authentication_required";
   if (!waiting || !order.counted_at || !order.stripe_payment_method_id) {
     return { status: 409, body: { ok: false, message: "This order is not waiting on a card." }, attempted: false };
