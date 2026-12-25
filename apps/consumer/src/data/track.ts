@@ -167,7 +167,7 @@ export function trackingHeadline(order: TrackedOrder, t: LaundryTracking, now = 
   const moving = isEnRoute(order.stage);
   const detail = t.ahead > 0
     ? `${t.driver} has ${t.ahead} ${t.ahead === 1 ? "stop" : "stops"} before yours.`
-    : moving ? `${t.driver} is on the way to you.` : `You're ${t.driver}'s next stop.`;
+    : moving ? `${t.driver} is on the way.` : `You're ${t.driver}'s next stop.`;
   const when = arrivalWords(t.etaMin, ocClockMinutes(now), moving && t.ahead === 0 && reachable);
   const who = t.leg === "pickup" ? "Your driver" : "Your laundry";
   return {

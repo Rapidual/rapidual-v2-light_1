@@ -12,7 +12,7 @@ export const TRACK_MS = 10_000;
 
 export function trackingWords(t: Tracking): string {
   if (!t.pickedUp) return `${t.driver} is picking up your order.`;
-  if (t.ahead === 0) return `${t.driver} is on the way to you.`;
+  if (t.ahead === 0) return `${t.driver} is on the way.`;
   return `${t.driver} has your order, with ${t.ahead} ${t.ahead === 1 ? "stop" : "stops"} before yours.`;
 }
 

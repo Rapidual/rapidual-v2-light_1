@@ -60,7 +60,7 @@ describe("when they'll be here", () => {
     expect(trackingHeadline(order({}), t())).toEqual({ label: "Your driver arrives", value: "About 11:20 AM", detail: "Dana has 3 stops before yours.", live: false });
     expect(trackingHeadline(order({}), t({ eta_min: null, stops_ahead: 1 }))).toMatchObject({ value: "Today", detail: "Dana has 1 stop before yours." });
     expect(trackingHeadline(order({}), t({ eta_min: null, stops_ahead: 0 }))).toMatchObject({ value: "You're next", detail: "You're Dana's next stop." });
-    expect(trackingHeadline(order({ stage: "driver_enroute_delivery" }), t({ leg: "return", stops_ahead: 0, at: { lat: 33, lng: -117 } }))).toMatchObject({ label: "Your laundry arrives", detail: "Dana is on the way to you.", live: true });
+    expect(trackingHeadline(order({ stage: "driver_enroute_delivery" }), t({ leg: "return", stops_ahead: 0, at: { lat: 33, lng: -117 } }))).toMatchObject({ label: "Your laundry arrives", detail: "Dana is on the way.", live: true });
   });
   it("asks only on the day someone is coming", () => {
     expect(legDate(order({}))).toBe("2026-12-28");

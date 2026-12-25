@@ -215,7 +215,8 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
           {bagTimes ? bags.tags.map((tag) => <BagTimes key={tag.id} tag={tag} scans={order.bagScans[tag.id] ?? []} />) : bags.tags.map((tag) => (
             <View key={tag.id} className="flex-row flex-wrap items-center py-2">
               <Ionicons name="qr-code" size={16} color={colors.orange} />
-              <Text variant="body" className="ml-3 text-sm" style={{ flexGrow: 1, flexShrink: 1 }}>{tag.tagId}</Text>
+              {/* All capitals, so it runs wider than words do. */}
+              <Text variant="body" className="ml-3 text-sm" maxFontSizeMultiplier={2.2} style={{ flexGrow: 1, flexShrink: 1 }}>{tag.tagId}</Text>
               <Text variant="caption">{BAG_CUSTODY_LABEL[tag.custody]}</Text>
             </View>
           ))}

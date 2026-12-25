@@ -19,7 +19,7 @@ export function BagTimes({ tag, scans }: { tag: BagTag; scans: readonly BagScan[
         accessibilityLabel={`Bag ${tag.tagId}, ${BAG_CUSTODY_LABEL[tag.custody]}`} className="flex-row flex-wrap items-center py-2" style={{ minHeight: 44 }}
       >
         <Ionicons name="qr-code" size={16} color={colors.primary} />
-        <Text variant="body" className="ml-3 text-sm" style={{ flexGrow: 1, flexShrink: 1 }}>{tag.tagId}</Text>
+        <Text variant="body" className="ml-3 text-sm" maxFontSizeMultiplier={2.2} style={{ flexGrow: 1, flexShrink: 1 }}>{tag.tagId}</Text>
         <Text variant="caption">{BAG_CUSTODY_LABEL[tag.custody]}</Text>
         {scans.length > 0 ? <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={colors.ink3} style={{ marginLeft: 8 }} /> : null}
       </Pressable>
