@@ -1,7 +1,7 @@
 -- pgTAP for migration 0014. One (user, checkout attempt) pair, one retail order.
 
 begin;
-select plan(47);
+select plan(48);
 
 select has_column('public', 'retail_orders', 'checkout_attempt_id', 'checkout attempt id is stored');
 select ok(
@@ -144,7 +144,9 @@ select is(
   'a quantity change derives a new order'
 );
 
-insert into public.routes (id, name, city, service_day) values ('route-a', 'Route A', 'Austin', 1);
+insert into public.routes (id, name, city, service_day) values
+  ('route-a', 'Route A', 'Austin', 1),
+  ('route-b', 'Route B', 'Austin', 2);
 select is(
   (public.claim_retail_checkout(
     'c1422222-2222-4222-8222-222222222222',
@@ -162,8 +164,18 @@ select is(
     null, 696, 'wm1:2:348',
     '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
   )->>'outcome'),
+  'existing',
+  'a replay that omits the route is the same checkout'
+);
+select is(
+  (public.claim_retail_checkout(
+    'c1422222-2222-4222-8222-222222222222',
+    '44444444-4444-4444-8444-444444444444',
+    'route-b', 696, 'wm1:2:348',
+    '[{"product_id":"wm1","retailer_id":"walmart","name":"Milk","qty":2,"unit_price_cents":348}]'::jsonb
+  )->>'outcome'),
   'conflict',
-  'a replay with a different route is refused'
+  'a replay that sends a different route is refused'
 );
 select is(
   (public.claim_retail_checkout(
