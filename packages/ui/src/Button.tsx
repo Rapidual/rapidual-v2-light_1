@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, ActivityIndicator, type PressableProps } from "react-native";
 import { Text } from "./Text";
+import { felt } from "./feel";
 import { useTheme } from "./theme/ThemeProvider";
 import { PRICE_ETA_MAX_FONT_SIZE } from "./theme/tokens";
 
@@ -56,6 +57,11 @@ export function Button({
       } ${variant === "ghost" ? "bg-transparent" : ""} ${className}`}
       disabled={off}
       {...rest}
+      onPress={(event) => {
+        // The button that moves things along is one you can feel. The quieter ones stay quiet.
+        if (variant === "primary" || variant === "destructive") felt();
+        rest.onPress?.(event);
+      }}
       style={[
         // Half the tallest one-line button. A label that wraps at large text sizes keeps corners, not a circle.
         { minHeight, borderRadius: 32, backgroundColor: variant === "ghost" ? "transparent" : asleep ? colors.surface2 : pressed && !off ? pressedFill : fill },

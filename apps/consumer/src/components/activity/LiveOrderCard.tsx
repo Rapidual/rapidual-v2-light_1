@@ -11,7 +11,7 @@ import { fetchLiveOrder } from "@/data/repo";
 import { countedChargeTitle } from "@/data/countedCharge";
 import { useCountedCharge } from "@/hooks/useCountedCharge";
 import { watchOrder } from "@/lib/orderChannel";
-import { progressSteps, remainingText, type LiveOrder } from "@/lib/liveOrder";
+import { progressSteps, type LiveOrder } from "@/lib/liveOrder";
 
 /** Before the record loads (or with no backend), show what the Activity feed already knows. */
 function fromItem(item: ActivityItem): LiveOrder {
@@ -80,7 +80,6 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
   }, [item.id]);
   const counted = useCountedCharge(item.id);
 
-  const remaining = remainingText(order.stage, order.driver);
   const steps = progressSteps(order.stage, order.stepTimes);
 
   return (
@@ -95,7 +94,6 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
             <View className="rounded-2xl bg-orange-500/15 px-2.5 py-0.5" style={{ maxWidth: "100%" }}>
               <Text className="text-orange-400 text-xs font-bold">{stageLabel(order.stage)}</Text>
             </View>
-            {remaining ? <Text variant="caption" className="ml-2">{remaining}</Text> : null}
           </View>
         </View>
       </View>

@@ -4,15 +4,19 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import type { Address } from "@rapidual/shared";
 import { Button, Card, ConfirmSheet, Text, useBarEnd, useTheme } from "@rapidual/ui";
+import { PushAsk } from "@/components/PushAsk";
 import { SupportCall } from "@/components/SupportCall";
-import { TrackMap } from "@/components/map/TrackMap";
+import { LiveMap } from "@/components/map/LiveMap";
+import { arrivalWords } from "@/data/arrival";
+import { useLiveSpot, useNow } from "@/hooks/useLiveSpot";
+import { ocClockMinutes } from "@/staff/lib/ocDate";
+import { useOnline } from "@/store/online";
 import { cancelQuote, keepLooking, type Job, type JobDriver } from "@/data/onDemand";
 import { useLaundryTracking } from "@/data/laundryTracking";
 import { useOnDemandRules } from "@/hooks/useOnDemand";
-import { aboutLabel } from "@/staff/route/plan";
 import { success } from "@/lib/haptics";
 import { cancelPickup, confirmPickupHold } from "@/lib/payments";
-import { liveCopy, milesAway, usd } from "./copy";
+import { liveCopy, usd } from "./copy";
 
 const OVER = ["canceled", "expired"];
 
@@ -31,7 +35,13 @@ export function LivePickup({ job, driver, address, stale, onChange, onStartOver 
   const { colors } = useTheme();
   const { title, body } = liveCopy(job, driver, useOnDemandRules());
   const { tracking } = useLaundryTracking(["accepted", "en_route"].includes(job.state) ? job.orderId : null);
-  const eta = tracking && tracking.etaMin !== null ? aboutLabel(tracking.etaMin) : null;
+  const connected = useOnline((s) => s.online);
+  const reachable = connected && !stale;
+  const moving = ["accepted", "en_route", "arrived"].includes(job.state);
+  const now = useNow(moving);
+  const spot = useLiveSpot(moving ? job.id : null, driver?.at ?? null, reachable, driver);
+  const when = job.state === "arrived" ? null : arrivalWords(tracking?.etaMin ?? null, ocClockMinutes(new Date(now)), job.state === "en_route" && tracking?.ahead === 0 && reachable);
+  const eta = when ? (when.counting && when.detail ? `About ${when.value} away` : when.value) : null;
   const [busy, setBusy] = useState<"cancel" | "look" | "card" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [fee, setFee] = useState<number | null>(null);
@@ -82,10 +92,10 @@ export function LivePickup({ job, driver, address, stale, onChange, onStartOver 
   return (
     <>
       <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24, flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-        {driver?.at && address ? <View testID="now-map"><TrackMap path={[]} driver={driver.at} destination={address} height={260} /></View> : null}
-        <View className={`items-center ${driver?.at ? "pt-6" : "pt-14"}`} accessibilityLiveRegion="polite">
+        {driver && moving && address ? <LiveMap testID="now-map" live={spot} door={address} who={driver.firstName} next height={260} /> : null}
+        <View className={`items-center ${driver ? "pt-6" : "pt-14"}`} accessibilityLiveRegion="polite">
           {job.state === "offering" || job.state === "requested" ? <ActivityIndicator size="large" color={colors.primary} />
-            : driver?.at ? null : <Ionicons name={over ? "checkmark-circle-outline" : job.state === "no_driver" ? "moon-outline" : "car-outline"} size={44} color={colors.primary} />}
+            : driver ? null : <Ionicons name={over ? "checkmark-circle-outline" : job.state === "no_driver" ? "moon-outline" : "car-outline"} size={44} color={colors.primary} />}
           <Text variant="title2" className="mt-4 text-center" testID="now-title" accessibilityRole="header">{title}</Text>
           {eta ? <Text variant="headline" className="mt-2 text-center" testID="now-eta">{eta}</Text> : null}
           <Text variant="body" className="mt-2 text-center text-ink-2" testID="now-body">{body}</Text>
@@ -93,9 +103,10 @@ export function LivePickup({ job, driver, address, stale, onChange, onStartOver 
         {driver ? (
           <Card className="mt-6" testID="now-driver">
             {driver.vehicle || driver.plate ? <Text variant="headline" className="mb-1">{[driver.vehicle, driver.plate].filter(Boolean).join(" · ")}</Text> : null}
-            <Text variant="body" testID="now-distance">{job.state === "arrived" ? "At your address" : driver.at && address ? milesAway(driver.at, address) : "We'll show where they are when their phone reports in."}</Text>
+            <Text variant="body" testID="now-where">{job.state === "arrived" ? "At your address" : when?.detail ?? (job.state === "accepted" ? "Getting ready to leave" : "On the way to you")}</Text>
           </Card>
         ) : null}
+        {over ? null : <PushAsk title="We'll tell you the moment you have a driver." style={{ marginTop: 16 }} />}
         {!over && job.totalCents !== null ? <Text variant="footnote" className="mt-4 text-center">{usd(job.totalCents)} is held on your card. You pay after WashHQ counts your bags.</Text> : null}
         {stale ? <Text variant="footnote" className="mt-3 text-center" testID="now-stale">You're offline. This may be out of date.</Text> : null}
         {message && fee === null ? <Text variant="body" className="mt-4 text-danger text-center" accessibilityRole="alert" testID="now-message">{message}</Text> : null}

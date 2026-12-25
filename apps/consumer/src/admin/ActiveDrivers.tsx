@@ -6,6 +6,7 @@ import { Button, Card, ConfirmSheet, EmptyState, Input, StatusChip, Text } from 
 import { LoadState } from "@/components/LoadState";
 import { fetchDrivers, pauseDriver, resumeDriver, type Driver } from "@/admin/data";
 import { Call, DASH, Figure, Figures } from "@/admin/parts";
+import { outcome } from "@/lib/haptics";
 
 /** Warns this long before a license or insurance runs out. The driver hears about it too. */
 export const SOON_DAYS = 30;
@@ -35,7 +36,7 @@ function DriverCard({ driver: d, onChange }: { driver: Driver; onChange: () => P
   const paused = d.pausedAt !== null;
   const run = async (work: () => Promise<string | null>) => {
     setBusy(true);
-    const problem = await work();
+    const problem = outcome(await work());
     setBusy(false);
     setError(problem);
     if (problem) return;

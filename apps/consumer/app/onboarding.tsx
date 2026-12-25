@@ -7,6 +7,7 @@ import { nameOf, saveDetails } from "@/lib/details";
 import { phoneDigits } from "@/lib/driverApplication";
 import { useAddressDraft } from "@/store/addressDraft";
 import { useSession } from "@/store/session";
+import { outcome } from "@/lib/haptics";
 
 const STEPS = [
   { icon: "bag-handle", text: "Leave your bags at the door" },
@@ -35,7 +36,7 @@ export default function Onboarding() {
     if (badName || badPhone) return;
     if (user && (name.trim() !== known || digits)) {
       setBusy(true);
-      const problem = await saveDetails(user.id, { name, phone: digits ?? "" });
+      const problem = outcome(await saveDetails(user.id, { name, phone: digits ?? "" }));
       setBusy(false);
       if (problem) { setError(problem); return; }
     }

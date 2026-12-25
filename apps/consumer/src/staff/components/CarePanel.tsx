@@ -6,6 +6,7 @@ import { Button, ConfirmSheet, Input, Skeleton, Text } from "@rapidual/ui";
 import { cents, money } from "@/admin/orderWords";
 import { PriceLine } from "@/components/OrderRows";
 import { decline, fetchCase, payByHand, payToCard, type CareCase } from "@/data/care";
+import { outcome } from "@/lib/haptics";
 
 /** Admin: one ask, what the rules allow, and the answer. `ordinary` is what shows for a report that didn't ask for anything. */
 export function CarePanel({ claimId, customer, resolved, onDone, ordinary }: { claimId: string; customer: string; resolved: boolean; onDone: () => void; ordinary: ReactNode }) {
@@ -33,7 +34,7 @@ export function CarePanel({ claimId, customer, resolved, onDone, ordinary }: { c
   const run = async (work: () => Promise<string | null>) => {
     setBusy(true);
     setError(null);
-    const problem = await work();
+    const problem = outcome(await work());
     const next = await load();
     setBusy(false);
     setSure(false);

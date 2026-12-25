@@ -40,7 +40,7 @@ const IN = { lat: 33.7, lng: -117.8 }, IN2 = { lat: 33.65, lng: -117.9 }, LA = {
 const OUT_TEXT = "Outside service area - navigate by address";
 const flush = () => new Promise((r) => setTimeout(r, 0));
 beforeEach(() => { mockBroadcast.mockClear(); mockMapProps.mockClear(); mockState.live = null; mockState.stops = []; mockState.depot = { status: "missing" }; mockState.plan = null; });
-const lastB = () => mockBroadcast.mock.calls[mockBroadcast.mock.calls.length - 1]![1] as null | { lat: number; lng: number; nextOrderId: string | null; etaMinutes: number | null };
+const lastB = () => mockBroadcast.mock.calls[mockBroadcast.mock.calls.length - 1]![1] as null | { lat: number; lng: number; nextOrderId: string | null };
 async function dump(label: string) {
   const v = await render(<Manifest />); await flush(); await flush();
   const out = {
@@ -111,12 +111,12 @@ describe("#18 be1eaea manifest with #48 7ac4419", () => {
       expect(out.miles).toHaveLength(0); expect(out.hidden).toBeGreaterThan(0);
     }
   });
-  it("H no started stop: the fix is sent with no arrival time, never 0", async () => {
+  it("H no started stop: the fix is sent with no order, and never minutes", async () => {
     mockState.depot = READY(33.68, -117.9); mockState.live = IN; mockState.stops = [st("a", { ...IN2, status: "upcoming" })];
     const fn: any = (real: any) => real; fn.remaining = { durationMinutes: null };
     mockState.plan = fn;
     const { out } = await dump("H");
-    expect(out.broadcast).toMatchObject({ ...IN, nextOrderId: null, etaMinutes: null });
+    expect(out.broadcast).toMatchObject({ ...IN, nextOrderId: null });
   });
   it("I lone active stop outside: no pin, no broadcast of its point", async () => {
     mockState.depot = READY(33.68, -117.9); mockState.stops = [st("la", { ...LA, status: "active" })];

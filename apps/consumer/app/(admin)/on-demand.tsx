@@ -6,6 +6,7 @@ import { Button, Card, ConfirmSheet, Input, Screen, Text, SwitchRow, useTheme } 
 import { LoadState } from "@/components/LoadState";
 import { useGoBack } from "@/hooks/useGoBack";
 import { adminCancel, ago, fetchBoard, LATE, setOnDemand, setTester, STATE, type Board, type BoardJob, type Person } from "@/lib/adminNumbers";
+import { outcome } from "@/lib/haptics";
 
 const POLL_MS = 10_000;
 type Ask = { kind: "open" } | { kind: "cancel"; job: BoardJob } | null;
@@ -17,7 +18,7 @@ function Testers({ title, empty, as, people, onChange }: { title: string; empty:
   const [error, setError] = useState<string | null>(null);
   const change = async (who: string, on: boolean) => {
     setBusy(true);
-    const problem = await setTester(who, as, on);
+    const problem = outcome(await setTester(who, as, on));
     if (!problem && on) setEmail("");
     setError(problem);
     await onChange();
@@ -65,7 +66,7 @@ export default function OnDemand() {
 
   const run = async (work: () => Promise<string | null>) => {
     setBusy(true);
-    const problem = await work();
+    const problem = outcome(await work());
     setError(problem);
     await load();
     setBusy(false);

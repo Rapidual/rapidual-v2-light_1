@@ -51,8 +51,6 @@ export function MapboxManifestMap({ stops, driver, height = 220, fill = false, c
         style={{ flex: 1 }}
         styleURL={MAP_STYLE_URL}
         scaleBarEnabled={false}
-        logoEnabled={fill}
-        attributionEnabled={fill}
         logoPosition={{ bottom: coveredBottom + 8, left: 12 }}
         attributionPosition={{ bottom: coveredBottom + 8, right: 12 }}
         onDidFinishLoadingMap={() => { loaded.current = true; setFailed(false); }}

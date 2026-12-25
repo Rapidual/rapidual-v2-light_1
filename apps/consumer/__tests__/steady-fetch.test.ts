@@ -81,6 +81,9 @@ it.each([
   [{ code: "P0001", message: "You already used that code." }, "You already used that code."],
   [null, "Nope."],
   [{ message: "" }, "Nope."],
+  // An outage page and a crash have no code. Neither is ours to show.
+  [{ message: "oops" }, "Nope."],
+  [new TypeError("object is not iterable"), "Nope."],
 ])("%j becomes words a person can use", (error, words) => {
   expect(saidWhy(error, "Nope.")).toBe(words);
 });

@@ -103,6 +103,8 @@ export function AccountScreen({ mode, rows = [], badge, children, footer }: { mo
         </ListGroup>
 
         <Button title="Sign out" variant="secondary" className="mt-6" testID="account-sign-out" onPress={() => void signOut()} />
+        {/* Apple wants this easy to find. Quiet, but one tap from Account. */}
+        <Button title="Delete account" variant="ghost" className="mt-2" testID="account-delete" onPress={() => router.push("/delete-account")} />
         {footer ? <Text variant="footnote" className="text-center mt-3">{footer}</Text> : null}
       </View>
     </Screen>

@@ -151,14 +151,14 @@ describe("a swap", () => {
 
 describe("where it is", () => {
   const t = (over = {}) => ({ driver: "Dana", vehicle: "Blue Honda Fit", plate: "8ABC123", picked_up: true, stops_ahead: 2, eta_min: 985, at: null, door: { lat: 33.6, lng: -117.9 }, ...over });
-  it("says who, how many stops are first, and when, with no map yet", async () => {
+  it("says who, how many stops are first, and when, with only the door on the map", async () => {
     answers.shop_tracking = t();
     await render(<OrderTracking orderId="o1" moving />);
     expect(await screen.findByTestId("shop-tracking-words")).toHaveTextContent("Dana has your order, with 2 stops before yours.");
     expect(screen.getByTestId("shop-tracking-eta")).toHaveTextContent("About 4:25 PM");
-    expect(screen.queryByTestId("track-map")).toBeNull();
+    expect(screen.getByText("You'll see Dana here when you're next.")).toBeOnTheScreen();
   });
-  it("shows the map once this door is next, and keeps it when a refresh fails", async () => {
+  it("shows the driver once this door is next, and says so when a refresh keeps failing", async () => {
     jest.useFakeTimers();
     try {
       Object.defineProperty(AppState, "currentState", { value: "active", configurable: true });
@@ -168,8 +168,10 @@ describe("where it is", () => {
       expect(screen.getByTestId("track-map")).toBeOnTheScreen();
       expect(screen.queryByTestId("shop-tracking-eta")).toBeNull();
       delete answers.shop_tracking;
-      await act(async () => { jest.advanceTimersByTime(10_500); await Promise.resolve(); });
+      expect(screen.getByText("Dana is on the map now.")).toBeOnTheScreen();
+      await act(async () => { jest.advanceTimersByTime(40_000); await Promise.resolve(); });
       expect(screen.getByTestId("track-map")).toBeOnTheScreen();
+      expect(screen.getByText(/^You're offline\. This is from /)).toBeOnTheScreen();
     } finally { jest.useRealTimers(); }
   });
   it("reads nothing it can't trust", () => {

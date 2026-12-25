@@ -274,7 +274,7 @@ export default function Home() {
           style={{ marginHorizontal: GUTTER, marginTop: SECTION }}
         >
           <View className="rounded-2xl bg-navy-700 border border-navy-500 overflow-hidden">
-            <HomeMap />
+            <HomeMap center={homeAddress.status === "ready" ? homeAddress : null} />
           </View>
         </Pressable>
 
@@ -303,7 +303,6 @@ export default function Home() {
           <RetailLinkCard
             onSeeAll={() => router.push("/link-accounts")}
             onOpenStore={(id) => void openRetailerSite(id)}
-            onOpenMarketplace={() => router.push("/marketplace")}
           />
         </View>
 

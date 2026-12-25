@@ -17,7 +17,7 @@ const order = (over: Partial<TrackedOrder> = {}): TrackedOrder => ({
 
 function Probe() {
   const { status, live } = useTrackedOrder(ID);
-  return <Text>{`${status} ${live ? `${live.etaMinutes} min` : "no location"}`}</Text>;
+  return <Text>{`${status} ${live ? `${live.lat}` : "no location"}`}</Text>;
 }
 
 type Handler = (message: { payload: unknown }) => void;
@@ -33,7 +33,7 @@ function fakeChannels() {
   return { handlers, statuses };
 }
 const ROUTE = "route:oc-santaana-central";
-const fix = { lat: 33.61, lng: -117.81, gps: true, nextOrderId: ID, etaMinutes: 9 };
+const fix = { lat: 33.61, lng: -117.81, gps: true, nextOrderId: ID };
 
 describe("live driver location", () => {
   beforeEach(() => {
@@ -66,7 +66,7 @@ describe("live driver location", () => {
     jest.useFakeTimers();
     try {
       await act(async () => handlers[ROUTE]!({ payload: fix }));
-      expect(view.getByText("ready 9 min")).toBeOnTheScreen();
+      expect(view.getByText("ready 33.61")).toBeOnTheScreen();
       await act(async () => { jest.advanceTimersByTime(2 * 60_000 + 1); });
       expect(view.getByText("ready no location")).toBeOnTheScreen();
     } finally {

@@ -47,7 +47,7 @@ export function useTrackedOrder(id: string) {
 
   // Once it's on, the server answers this for one customer at a time, so the shared channel isn't joined at all.
   const today = state.order !== null && legDate(state.order) === pacificDate(new Date());
-  const { on: asked, tracking } = useLaundryTracking(today ? id : null);
+  const { on: asked, tracking, heardAt } = useLaundryTracking(today ? id : null);
 
   useOnReconnect(() => { void refresh(); });
 
@@ -68,7 +68,7 @@ export function useTrackedOrder(id: string) {
     let live = true;
     const read = async () => {
       const at = (await fetchJobDriver(ownTrip))?.at ?? null;
-      if (live) setLive(at ? { ...at, gps: true, nextOrderId: id, etaMinutes: null } : null);
+      if (live) setLive(at ? { ...at, gps: true, nextOrderId: id } : null);
     };
     void read();
     const timer = setInterval(() => void read(), JOB_POLL_MS);
@@ -113,6 +113,6 @@ export function useTrackedOrder(id: string) {
     };
   }, [follow, ownTrip, routeId]);
 
-  const near: DriverLocationPayload | null = tracking?.at ? { ...tracking.at, gps: true, nextOrderId: id, etaMinutes: null } : null;
-  return { ...state, live: asked ? near : follow ? live : null, tracking, refresh };
+  const near: DriverLocationPayload | null = tracking?.at ? { ...tracking.at, gps: true, nextOrderId: id } : null;
+  return { ...state, live: asked ? near : follow ? live : null, tracking, /** Null while positions come over the route's own channel. */ heardAt: asked ? heardAt : null, refresh };
 }

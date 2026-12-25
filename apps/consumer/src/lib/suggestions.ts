@@ -93,10 +93,10 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
     out.push({
       id: "recurring",
       icon: "repeat",
-      title: "Set up weekly pickup",
+      title: "Save your usual day",
       reason: `You order most on ${DAYS[pred.weekday]}s`,
-      detail: "Same day each week, add bags anytime",
-      cta: "Set up weekly pickup",
+      detail: "We remember it. You still book each pickup.",
+      cta: "Save it",
       action: { kind: "recurring" },
     });
   }

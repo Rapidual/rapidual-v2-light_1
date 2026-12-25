@@ -11,6 +11,7 @@ import { showPhone } from "@/lib/driverApplication";
 import { fetchAdminOrders, refundItems, resolveDelivery, type AdminOrder } from "@/partner/admin";
 import { orderCode } from "@/partner/data";
 import { Done, Problem } from "@/partner/parts";
+import { outcome } from "@/lib/haptics";
 
 const STATE: Record<string, string> = { placed: "Stores are checking", confirmed: "Confirmed", canceled: "Canceled", expired: "Canceled" };
 const DELIVERY: Record<string, string> = { waiting: "Needs a driver", on_the_way: "On its way", delivered: "Delivered", problem: "Problem", closed: "Closed" };
@@ -73,7 +74,7 @@ function Settle({ id, onChange }: { id: string; onChange: () => Promise<void> })
   const [error, setError] = useState<string | null>(null);
   const run = async (what: "again" | "close") => {
     setBusy(what);
-    const problem = await resolveDelivery(id, what === "again");
+    const problem = outcome(await resolveDelivery(id, what === "again"));
     setError(problem);
     if (!problem) await onChange();
     setBusy(null);

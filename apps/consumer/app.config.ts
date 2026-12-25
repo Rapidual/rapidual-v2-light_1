@@ -49,6 +49,8 @@ const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManife
     collected("DeviceID"),
     // Wash preferences, delivery notes, and ratings.
     collected("OtherUserContent"),
+    // A driver's car, plate, and the dates their license and insurance run out.
+    collected("OtherDataTypes"),
   ],
 };
 
@@ -82,7 +84,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: "rapidual-consumer",
   scheme: "rapidual",
   // The build number goes up on its own: eas.json, autoIncrement.
-  version: "1.1.0",
+  version: "1.2.0",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   icon: "./assets/icon.png",
@@ -98,10 +100,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     usesAppleSignIn: true,
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
-        "Rapidual uses your location to find your pickup address and show stores near you. If you drive with Rapidual, it also orders your stops.",
-      // Asked only when an approved driver goes online. Customers never see it.
+        "While you're online as a Rapidual driver, your location puts your stops in order and shows customers when you're close. Sharing stops when you go offline. Ordering never asks for it.",
+      // The app never asks for "Always". The location library has code for it, so Apple wants a reason anyway.
       NSLocationAlwaysAndWhenInUseUsageDescription:
-        "While you're online as a Rapidual driver, customers on your route see where you are and when you'll arrive. Sharing stops when you go offline.",
+        "While you're online as a Rapidual driver, your location puts your stops in order and shows customers when you're close. Sharing stops when you go offline. Ordering never asks for it.",
       NSCameraUsageDescription:
         "Rapidual uses the camera for photos of your bags, a problem you report, products you sell, or a driver application. Drivers and WashHQ staff also scan bag tags.",
       UIBackgroundModes: ["location"],
@@ -158,8 +160,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       recordAudioAndroid: false,
     }],
     ["expo-location", {
-      locationWhenInUsePermission: "Rapidual uses your location to find your pickup address and show stores near you. If you drive with Rapidual, it also orders your stops.",
-      locationAlwaysAndWhenInUsePermission: "While you're online as a Rapidual driver, customers on your route see where you are and when you'll arrive. Sharing stops when you go offline.",
+      locationWhenInUsePermission: "While you're online as a Rapidual driver, your location puts your stops in order and shows customers when you're close. Sharing stops when you go offline. Ordering never asks for it.",
+      locationAlwaysAndWhenInUsePermission: "While you're online as a Rapidual driver, your location puts your stops in order and shows customers when you're close. Sharing stops when you go offline. Ordering never asks for it.",
       locationAlwaysPermission: false,
       // The location library contains motion code, so Apple requires a reason even though the app never asks.
       motionUsagePermission: "Rapidual doesn't use your motion activity.",

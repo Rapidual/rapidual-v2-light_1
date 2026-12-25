@@ -4,6 +4,7 @@ import { Button, Card, Input, Text } from "@rapidual/ui";
 import { useRoles } from "@/store/roles";
 import { blockProduct } from "./admin";
 import { Problem } from "./parts";
+import { outcome } from "@/lib/haptics";
 
 /** For admins, on the page shoppers see. Everyone else gets nothing here. */
 export function TakeDown({ productId, storeName }: { productId: string; storeName: string }) {
@@ -17,7 +18,7 @@ export function TakeDown({ productId, storeName }: { productId: string; storeNam
   const why = reason.trim();
   const send = async (to: string | null) => {
     setBusy(true);
-    const problem = await blockProduct(productId, to);
+    const problem = outcome(await blockProduct(productId, to));
     setBusy(false);
     setError(problem);
     if (!problem) setStep(to ? "down" : "idle");

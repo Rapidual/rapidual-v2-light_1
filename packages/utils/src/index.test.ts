@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { currency, stageProgress, etaText, milesBetween, daysOfWeek, stageLabel } from "./index.ts";
+import { currency, stageProgress, milesBetween, daysOfWeek, stageLabel } from "./index.ts";
 
 describe("currency", () => {
   it("formats USD", () => {
@@ -22,14 +22,6 @@ describe("stageLabel", () => {
   it("labels known stages", () => {
     expect(stageLabel("at_washhq")).toBe("At WashHQ");
     expect(stageLabel("driver_enroute_delivery")).toBe("Out for delivery");
-  });
-});
-
-describe("etaText", () => {
-  it("handles now, minutes, and hours", () => {
-    expect(etaText(1)).toBe("Arriving now");
-    expect(etaText(15)).toBe("15 min");
-    expect(etaText(90)).toBe("2 hr");
   });
 });
 

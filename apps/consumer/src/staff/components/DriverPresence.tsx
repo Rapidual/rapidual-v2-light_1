@@ -12,7 +12,7 @@ import { useShift } from "@/staff/store/shift";
 
 /**
  * Shares the driver's position from any screen while they are online. It sends
- * a real GPS fix or nothing, and minutes only to the stop they have started.
+ * a real GPS fix or nothing, and which stop they have started.
  */
 export function DriverPresence() {
   const stops = useOps((s) => s.manifest.stops);
