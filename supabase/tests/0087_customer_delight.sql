@@ -97,6 +97,13 @@ update public.jobs set state = 'accepted', driver_id = public.t_user(6) where id
 select is((select count(*)::int from public.sent('job.accepted')), 2, 'a new one is news');
 select is((select count(*)::int from public.sent('job.arrived') where url = '/pickup-now'), 1, 'and a tap opens the trip');
 
+insert into public.shop_orders (id, user_id, client_request_id, line1, city, zip, lat, lng, items_cents, delivery_cents, tax_bps, tax_cents, state, delivery)
+values (public.o(9), public.t_user(1), gen_random_uuid(), '1 Demand St', 'Newport Beach', '92660', 33.62, -117.87, 6000, 599, 775, 465, 'confirmed', 'waiting');
+update public.shop_orders set delivery = 'on_the_way' where id = public.o(9);
+update public.shop_orders set delivery = 'on_the_way' where id = public.o(9);
+update public.shop_orders set delivery = 'delivered', delivered_at = now() where id = public.o(9);
+select is((select array_agg(event order by event) from public.push_dispatches where dedupe_key like 'shop:%'), array['shop.delivered', 'shop.on_way'], 'a store order on the way, and at the door');
+
 select public.t_as(1);
 set local role authenticated;
 select lives_ok($$ insert into public.notification_choices (user_id, muted) values (public.t_user(1), array['laundry.driver_on_way', 'shop.delivered']) $$, 'the new ones can be turned off');
