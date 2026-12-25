@@ -52,6 +52,7 @@ function emptyPlan(serviceDate: string, violation: string): RoutePlan {
     matrixSource: "fallback",
     peakBags: 0,
     peakParcels: 0,
+    dueBackOrder: [],
   };
 }
 
