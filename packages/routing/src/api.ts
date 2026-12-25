@@ -1,0 +1,206 @@
+/**
+ * Routing API contract v1. docs/routing-api.md is the prose promise.
+ * Additive fields are allowed. Removing or renaming a field is a new version.
+ */
+import type {
+  DailyReplayReport,
+  DayScore,
+  InsertionCandidate,
+  LatLng,
+  LiveRoute,
+  RankedOffer,
+  ReplayReport,
+  RoutePlan,
+  RoutingStop,
+  Vehicle,
+} from "./types.ts";
+import type { ReoptTrigger } from "./reoptimize.ts";
+import type { EtaErrorReport, EtaModel } from "./eta.ts";
+import type { RouteSustainability } from "./sustainability.ts";
+import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
+
+export const ROUTING_API_VERSION = "routing.v1" as const;
+
+export type CustomerMetrics = "coming_soon" | "ready";
+
+export interface OptimizeDriverRouteRequest {
+  driver_id: string;
+  service_date: string;
+  persist?: boolean;
+  stops?: RoutingStop[];
+  vehicle?: Vehicle;
+}
+
+export interface OptimizeDriverRouteResponse {
+  contract: typeof ROUTING_API_VERSION;
+  plan: RoutePlan;
+  customer_metrics: CustomerMetrics;
+  persisted: boolean;
+}
+
+export interface RankRouteInsertionRequest {
+  candidate: InsertionCandidate;
+  routes?: LiveRoute[];
+  /** Used to load assigned stops when routes are omitted. Ranking stays off while the flag is false. */
+  service_date?: string;
+}
+
+export interface RankRouteInsertionResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  offers: RankedOffer[];
+  reason: string;
+  /** Always false in v1. Ranking never creates a driver offer. */
+  offers_created: false;
+}
+
+export interface ReplayRouteDayRequest {
+  fixture?: "oc-pilot-day";
+  service_date?: string;
+  /** Omit or leave empty with service_date to load that day's hosted stops. */
+  stops?: RoutingStop[];
+  vehicle?: Vehicle;
+}
+
+export interface ReplayRouteDayResponse extends ReplayReport {
+  contract: typeof ROUTING_API_VERSION;
+  persisted: false;
+  /** Present when service_date is sent. Fixture numbers inside are labeled fixture. */
+  daily?: DailyReplayReport;
+}
+
+/** Drive mode. Added in routing.v1; existing optimize fields are unchanged. */
+export interface ReoptimizeDriverRouteRequest {
+  driver_id: string;
+  service_date: string;
+  trigger: ReoptTrigger;
+  now_min: number;
+  current_stop_id?: string | null;
+  origin?: LatLng | null;
+  cached_plan?: RoutePlan | null;
+  offline?: boolean;
+  persist?: boolean;
+  /** Admin only. A driver caller ignores this and the function loads stops from the database. */
+  stops?: RoutingStop[];
+  /** Admin only. A driver caller ignores this. */
+  vehicle?: Vehicle;
+}
+
+export interface ReoptimizeDriverRouteResponse {
+  contract: typeof ROUTING_API_VERSION;
+  plan: RoutePlan;
+  customer_metrics: CustomerMetrics;
+  persisted: boolean;
+  trigger: ReoptTrigger;
+  kept_current: boolean;
+  reordered: boolean;
+  offline: boolean;
+  stable_etas: number;
+  remaining_ids: string[];
+}
+
+export interface LearnEtaCorrectionsRequest {
+  persist?: boolean;
+  /** Use labeled fixture observations only when no hosted completed stop can be learned. */
+  use_fixture?: boolean;
+}
+
+export interface LearnEtaCorrectionsResponse {
+  contract: typeof ROUTING_API_VERSION;
+  model: EtaModel;
+  report: EtaErrorReport;
+  hosted_samples: number;
+  min_samples: number;
+  learner_ready: boolean;
+  persisted: boolean;
+  customer_metrics: CustomerMetrics;
+}
+
+export interface RecordStopEvent {
+  stop_id: string;
+  kind: "arrive" | "depart";
+  source: "geofence" | "tap";
+  client_event_id: string;
+  observed_at: string;
+  lat?: number;
+  lng?: number;
+  queued?: boolean;
+}
+
+export interface RecordStopEventRequest {
+  driver_id: string;
+  events?: RecordStopEvent[];
+  stop_id?: string;
+  kind?: "arrive" | "depart";
+  source?: "geofence" | "tap";
+  client_event_id?: string;
+  observed_at?: string;
+  lat?: number;
+  lng?: number;
+  queued?: boolean;
+}
+
+export interface RecordStopEventResult {
+  stop_id: string;
+  ok: boolean;
+  reason: string;
+  arrived_at: string | null;
+  departed_at: string | null;
+  idempotent: boolean;
+}
+
+export interface RecordStopEventResponse {
+  contract: typeof ROUTING_API_VERSION;
+  results: RecordStopEventResult[];
+  hosted_samples: number;
+  min_samples: number;
+  learner_ready: boolean;
+  learner_persisted: boolean;
+  geofence_m: number;
+}
+
+export interface DispatchDriverDayRequest {
+  service_date: string;
+  drivers: DispatchDriver[];
+  stops?: RoutingStop[];
+  intake_bags?: number;
+  persist?: boolean;
+}
+
+export interface DispatchDriverDayResponse extends DispatchResult {
+  contract: typeof ROUTING_API_VERSION;
+  persisted: boolean;
+  assignments_written: false;
+  offers_created: false;
+  customer_metrics: CustomerMetrics;
+}
+
+export interface RouteSustainabilityRequest {
+  service_date?: string;
+  fixture?: string;
+  persist?: boolean;
+  vehicle?: Vehicle;
+}
+
+export interface RouteSustainabilityResponse {
+  contract: typeof ROUTING_API_VERSION;
+  serviceDate?: string;
+  source: "hosted" | "fixture";
+  fixture: boolean;
+  persisted: boolean;
+  customer_metrics: CustomerMetrics;
+  customerMilesSaved: number | null;
+  customerCo2Kg: number | null;
+  combinedMiles?: number | null;
+  milesSaved?: number | null;
+  co2Kg?: number | null;
+  routes: RouteSustainability[];
+  fixtureReport: RouteSustainability;
+  gap?: string;
+}
+
+export interface RoutingApiError {
+  error: string;
+}
+
+export type { DayScore };

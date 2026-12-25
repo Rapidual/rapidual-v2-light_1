@@ -8,6 +8,12 @@
 | `driver-check` | the app | An admin starts or re-reads a driver's Checkr check. An applicant gets the link to their own page on Checkr. |
 | `checkr-webhook` | Checkr | A check moved. Verifies `X-Checkr-Signature`, asks Checkr for the status, and saves only that. |
 | `compute-route-distances` | pg_cron at 23:30 in Los Angeles, or an admin | Measures each driver's day with Mapbox: the combined route, the laundry stops alone, and the store stops alone. Miles saved and CO2 come from it. Does nothing while `depots.washhq.is_placeholder` is true. WashHQ has a temporary Irvine location for driver routes and ETAs. Set the real one by updating that row and turning the flag off. |
+| `optimize-driver-route` | admin | Sequences one driver-day with the routing package, stores per-stop ETAs and miles. Customer miles stay coming soon while WashHQ is a placeholder. |
+| `rank-route-insertion` | admin, later on-demand dispatch | Ranks live routes by added minutes, on-time risk, and route efficiency. Returns disabled while `routing_insertion.enabled` is false. Creates no offer. |
+| `replay-route-day` | admin | Replays the OC pilot fixture, a hosted service date, or stops an admin sends. Daily report of miles, stops/hour, on-time %, and miles saved versus naive `seq` order. Hosted pickups load the window stored on the order. Stops with no window stay out of on-time %. Does not write hosted data. |
+| `route-sustainability` | admin | Plans each real driver route and the same stops as separate laundry and store trips. Stores miles saved and CO2. A date with no hosted stops is a gap. Fixture numbers are labeled fixture and are not stored. Customer miles and CO2 stay coming soon while WashHQ is a placeholder. |
+
+Routing Matrix calls reuse a cached result for the same coordinates, stop after 25 calls in one request, and stop for the month at 100,000 elements. A missing `MAPBOX_SERVER_TOKEN`, a Mapbox failure, or either cap uses the fallback matrix. The token is not stored or logged.
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
 | `request-pickup` | consumer Pick up now | Makes the job and a card hold for exactly the price shown. The search for a driver starts only when Stripe says the money is held. |
 | `cancel-pickup` | consumer Pick up now, and admin | Cancels before pickup. Keeps only the fee the customer agreed to. |
@@ -43,6 +49,8 @@ supabase secrets set REPORT_EMAIL_SECRET=...   # same value as Vault report_emai
 supabase secrets set RESEND_API_KEY=... REPORT_EMAIL_TO=... REPORT_EMAIL_FROM=...   # who gets reports, and a verified sender
 supabase secrets set CHECKR_API_KEY=... CHECKR_PACKAGE=...   # Checkr. Test server until CHECKR_LIVE=true. CHECKR_WEBHOOK_KEY only if the account's oldest key is a different one
 # SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY are injected automatically.
+# Routing Matrix/Directions. Name only; the value is never committed.
+# supabase secrets set MAPBOX_SERVER_TOKEN=...
 ```
 
 Schema changes are not applied by `functions deploy`. Hosted schema changes go through `scripts/apply_migs.py`, which records a sha256 for each file from 0013 on. `supabase db push`, the SQL editor, and the Management API SQL endpoint skip that record. See the hosted apply runbook in `docs/BACKEND.md`.
