@@ -49,6 +49,8 @@ const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManife
     collected("DeviceID"),
     // Wash preferences, delivery notes, and ratings.
     collected("OtherUserContent"),
+    // A driver's car, plate, and the dates their license and insurance run out.
+    collected("OtherDataTypes"),
   ],
 };
 
@@ -82,7 +84,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: "rapidual-consumer",
   scheme: "rapidual",
   // The build number goes up on its own: eas.json, autoIncrement.
-  version: "1.1.0",
+  version: "1.2.0",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   icon: "./assets/icon.png",

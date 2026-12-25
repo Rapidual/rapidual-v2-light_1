@@ -18,7 +18,7 @@ No script touches the hosted project. Make the accounts the way a customer would
 
 1. In the App Store build, sign up as the review customer. Use an email you can read. Add an address in 92660.
 2. Sign up as the review driver with a second email. In Supabase, open `profiles` and set `is_driver` to true for that account.
-3. As the customer, book a pickup for the first open day. Saving a card doesn't charge it. Rapidual charges after WashHQ counts the bags, so cancel the pickup when the review ends.
+3. As the customer, book a pickup for the first open day. The App Store build takes real cards, so use one of yours. Saving it doesn't charge it. Rapidual charges after WashHQ counts the bags, so cancel the pickup when the review ends.
 4. In Admin, open Assign and give that pickup to the review driver.
 5. In App Store Connect, under App Review Information, enter the customer's sign-in and attach the driver's. Never put the passwords in this repository.
 
@@ -26,8 +26,6 @@ No script touches the hosted project. Make the accounts the way a customer would
 
 They're in `apps/consumer/store.config.js`, and `eas metadata:push` sends them. App Store Connect has room for one sign-in, so use the customer's there and attach the driver's in a text file under App Review Information.
 
-## Privacy answers for App Store Connect
+## Everything else
 
-Copy these from `privacyManifest` in `apps/consumer/app.config.ts`. Every type is linked to the account, used for App Functionality only, and not used for tracking: name, email address, phone number, physical address, precise location, photos or videos, payment info, purchase history, customer support, user ID, device ID, and other user content.
-
-If you turn on error monitoring or product analytics later, update the manifest and these answers in the same release.
+The whole submission, step by step, is in [app-store-submission.md](app-store-submission.md): the privacy answers, moving to real money, screenshots, and what Apple checks.

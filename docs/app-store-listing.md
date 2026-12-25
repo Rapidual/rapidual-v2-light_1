@@ -10,7 +10,7 @@ eas metadata:push --profile production
 
 It fills in the name, subtitle, promotional text, description, keywords, what's new, categories, copyright, links, and review notes. It doesn't submit anything. Nobody has run it yet.
 
-Set these by hand, because the push doesn't: price (Free), age rating (4+), the App Privacy answers in `app-store-review.md`, and the screenshots.
+Set these by hand, because the push doesn't: price (Free), age rating (4+), the App Privacy answers, and the screenshots. [app-store-submission.md](app-store-submission.md) has each one.
 
 ## Screenshots
 

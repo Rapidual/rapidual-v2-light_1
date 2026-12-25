@@ -6,7 +6,7 @@ Project: `iqnmpvxgdwoixfxmqhba`. Functions live at `https://iqnmpvxgdwoixfxmqhba
 
 **The date that matters: Newport Beach's one-time pickup on Thursday, December 31 needs migrations through 0049 on the hosted database first.** Until then customers can also still book December 25.
 
-**Deploying release 1.1 onto a 1.0 database? Use [release-1.1.md](release-1.1.md).** The steps below start from an empty launch and explain each part.
+**The hosted database is at 0070 now. Use [release-1.2.md](release-1.2.md).** Deploying release 1.1 onto a 1.0 database? Use [release-1.1.md](release-1.1.md). The steps below start from an empty launch and explain each part.
 
 ## 0. Before you start
 
@@ -129,7 +129,7 @@ supabase functions deploy delete-account     # works without the Apple secrets, 
 3. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
 4. Use Stripe's Send test event. Expect 200.
 
-Do this in test mode first, all the way through step 5. Then repeat with live keys.
+Do this in test mode first, all the way through step 5. Before live keys, read step 6 of [app-store-submission.md](app-store-submission.md): everyone who tested has to be moved over, or they can't save a card.
 
 ## 5. Smoke test, in Stripe test mode
 
@@ -151,7 +151,7 @@ eas submit --platform ios --profile testflight --latest
 
 `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_MAPBOX_TOKEN`, and the secret `MAPBOX_DOWNLOAD_TOKEN`. A build with one missing stops and names it. A TestFlight build with a live Stripe key stops too.
 
-The App Store build is the same with `--profile production`, which reads the `production` environment. Build numbers go up on their own. The version is 1.1.0.
+The App Store build is the same with `--profile production`, which reads the `production` environment. Build numbers go up on their own. The version is 1.2.0.
 
 **Crash reports (optional, off until you do this).** Make a free Sentry account with an organization called `rapidual` and a React Native project called `consumer`. Then, before the build:
 
@@ -172,7 +172,7 @@ With crash reports on, App Store Connect's privacy answers need one more: **Cras
 
 ## 8. App Store
 
-Follow `app-store-review.md` for the two review accounts, the notes, and the privacy answers. The listing text and screenshot list are in `app-store-listing.md`.
+Follow [app-store-submission.md](app-store-submission.md), start to finish. It covers the review accounts, the privacy answers, moving from test cards to real ones, and the submit button.
 
 ## 9. Switches
 

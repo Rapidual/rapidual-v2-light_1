@@ -44,7 +44,7 @@ const env = process.env;
 module.exports = {
   configVersion: 0,
   apple: {
-    version: "1.1.0",
+    version: "1.2.0",
     copyright: "2026 Rapidual, Inc.",
     categories: ["LIFESTYLE", "SHOPPING"],
     // You press the button on release day, and it reaches people over seven days.
@@ -56,7 +56,7 @@ module.exports = {
         promoText: "Book a pickup in Newport Beach, Costa Mesa, Irvine, or Huntington Beach. $7 a bag, down to $5 with more bags. No subscription.",
         description,
         keywords: ["laundry", "wash", "fold", "pickup", "delivery", "laundromat", "Orange County", "Newport Beach", "Irvine", "Costa Mesa"],
-        releaseNotes: "See every bag scan as it happens. Book again in a tap. Reset your password with a code. And if you lose your connection, nothing gets booked twice.",
+        releaseNotes: "See every bag scan as it happens. Watch your driver on the map, and know when their signal drops. Book again in a tap. And if you lose your connection, nothing gets booked twice.",
         supportUrl: "https://rapidual.com/support",
         privacyPolicyUrl: "https://rapidual.com/privacy",
       },
