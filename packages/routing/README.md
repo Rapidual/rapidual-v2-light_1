@@ -85,6 +85,8 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 
 Local replay: `pnpm --filter @rapidual/routing replay -- --fixture oc-pilot-day`
 
+Newport Beach one-time pickup, Thursday 2026-12-31: `pnpm --filter @rapidual/routing replay -- --fixture newport-dec-31`. The same plan is `planNewportDec31()`. Fixture ZIP centroids, not booked orders. That laundry returns Monday 2027-01-04. Closed dates stay 2026-12-25 and 2027-01-01.
+
 ## Mapbox cost (list price, after the free tier)
 
 Matrix is billed per element. A 16-stop day + depot is 17 coordinates → 289

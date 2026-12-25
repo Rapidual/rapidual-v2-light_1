@@ -1,4 +1,5 @@
 import { ocPilotDay, PILOT_DEPOT, PILOT_VEHICLE } from "./fixtures/ocPilot.ts";
+import { planNewportDec31 } from "./newport.ts";
 import { combineDayScores, compareReplay } from "./metrics.ts";
 import { naivePlan, optimizeRoute } from "./optimize.ts";
 import type {
@@ -43,6 +44,10 @@ export function replayDay(input: {
 export function replayOcPilot(): ReplayReport {
   const day = ocPilotDay();
   return replayDay({ ...day, source: "fixture" });
+}
+
+export function replayNewportDec31(): ReplayReport {
+  return planNewportDec31().replay;
 }
 
 export function groupStopsByDriver(stops: HostedReplayStop[]): { driverId: string | null; stops: RoutingStop[] }[] {
@@ -138,8 +143,10 @@ export function dailyReplayReport(input: {
   };
 }
 
+export type ReplayFixture = "oc-pilot-day" | "newport-dec-31";
+
 export type ReplayMode =
-  | { mode: "fixture" }
+  | { mode: "fixture"; fixture: ReplayFixture }
   | { mode: "hosted"; serviceDate: string }
   | { mode: "supplied"; serviceDate: string }
   | { mode: "error"; error: string };
@@ -156,6 +163,7 @@ export function replayMode(body: {
     return { mode: "supplied", serviceDate: body.service_date };
   }
   if (body.service_date) return { mode: "hosted", serviceDate: body.service_date };
-  if (!body.fixture || body.fixture === "oc-pilot-day") return { mode: "fixture" };
+  if (!body.fixture || body.fixture === "oc-pilot-day") return { mode: "fixture", fixture: "oc-pilot-day" };
+  if (body.fixture === "newport-dec-31") return { mode: "fixture", fixture: "newport-dec-31" };
   return { mode: "error", error: "unknown fixture" };
 }
