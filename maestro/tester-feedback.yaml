@@ -1,0 +1,32 @@
+appId: com.rapidual.consumer
+name: A tester sends a note from any screen
+# `beta_feedback` has to be on.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-shop"
+- extendedWaitUntil:
+    visible:
+      id: "feedback-tab"
+    timeout: 15000
+- tapOn:
+    id: "feedback-tab"
+- extendedWaitUntil:
+    visible:
+      id: "feedback-message"
+    timeout: 15000
+- tapOn:
+    id: "feedback-message"
+- inputText: "The price is hard to read here"
+- hideKeyboard
+- tapOn:
+    id: "feedback-send"
+- extendedWaitUntil:
+    visible:
+      id: "feedback-done"
+    timeout: 30000
+- tapOn:
+    id: "feedback-done"

@@ -31,7 +31,7 @@ export async function makeWorld({ db, api, service }) {
     update app_settings set value = '[]' where key = 'closed_dates';
     update app_settings set value = value || '{"enabled": true, "order_from": "00:00", "order_until": "23:59", "tax_bps": {"92660": 775}}' where key = 'shop';
     update app_settings set value = 'true' where key = 'marketplace_open';
-    update app_settings set value = value || '{"enabled": true}' where key in ('laundry_care', 'admin_console');
+    update app_settings set value = value || '{"enabled": true}' where key in ('laundry_care', 'admin_console', 'shop_plus', 'beta_feedback');
     update app_settings set value = value || '{"enabled": true, "driver_offers": "off", "search_seconds": 600}' where key = 'on_demand';
     update app_settings set value = value || '{"enabled": false}' where key = 'drive_routing';
     update on_demand_areas set enabled = true, opens = '00:00', closes = '23:59' where zip = '92660';

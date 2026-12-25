@@ -21,8 +21,11 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-receipt` | The customer reads that charge and reports a problem |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop` | Orders from a local store, holds the card, and cancels it |
-| `store-answers` | A store packs an order |
+| `customer-gift` | Adds a gift note to a store order |
+| `store-stock` | A store counts stock by barcode, and the app remembers a new one |
+| `store-answers` | A store packs that order |
 | `admin-review` | An admin opens every list |
+| `tester-feedback`, `admin-feedback` | A tester's note goes from any screen to the admin's Reports |
 | `customer-delete-account` | Deletes the account, and that email can't sign in again |
 | Every screen | Opens all of them twice: light, then dark at iOS's largest text. It fails on a crash, a screen that never loads, a broken word, or text that's cut off or runs past the edge. A new screen fails until it's in the list |
 

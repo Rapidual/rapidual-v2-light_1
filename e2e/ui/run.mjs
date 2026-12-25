@@ -34,6 +34,8 @@ const suite = (w, db) => {
   const customer = { MAESTRO_CUSTOMER_EMAIL: w.customer.email, MAESTRO_CUSTOMER_PASSWORD: PASSWORD };
   const shopper = { MAESTRO_CUSTOMER_EMAIL: w.shopper.email, MAESTRO_CUSTOMER_PASSWORD: PASSWORD };
   const fresh = { MAESTRO_NEW_EMAIL: `nora.${w.run}@local.test`, MAESTRO_NEW_PASSWORD: PASSWORD };
+  const store = { MAESTRO_STORE_EMAIL: w.owner.email, MAESTRO_STORE_PASSWORD: PASSWORD };
+  const admin = { MAESTRO_ADMIN_EMAIL: w.staff.email, MAESTRO_ADMIN_PASSWORD: PASSWORD };
   const yes = (name) => ({ [name]: IOS ? "no" : "yes" });
   let tags = null;
   const bags = () => { tags ??= giveToDriver(db, w).tags; return { MAESTRO_BAG_TAG_1: tags[0], MAESTRO_BAG_TAG_2: tags[1] }; };
@@ -46,8 +48,12 @@ const suite = (w, db) => {
     { flow: "customer-receipt", says: "Reads the receipt and reports a problem", needs: ["washhq-intake"], env: () => customer },
     { flow: "customer-pickup-now", says: "Asks for a pickup now, then cancels it", env: () => ({ ...customer, ...yes("REQUEST") }) },
     { flow: "customer-shop", says: "Orders from a local store, then cancels it", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT: `Blue mug ${w.run}`, ...yes("ORDER") }) },
-    { flow: "store-answers", says: "A store packs an order", before: () => placedShopOrder(db, w), env: () => ({ MAESTRO_STORE_EMAIL: w.owner.email, MAESTRO_STORE_PASSWORD: PASSWORD }) },
-    { flow: "admin-review", says: "An admin opens every list", env: () => ({ MAESTRO_ADMIN_EMAIL: w.staff.email, MAESTRO_ADMIN_PASSWORD: PASSWORD }) },
+    { flow: "customer-gift", says: "Adds a gift note to an order", before: () => placedShopOrder(db, w), env: () => ({ ...shopper, MAESTRO_STORE: w.store_name }) },
+    { flow: "store-stock", says: "A store counts stock by barcode", env: () => ({ ...store, MAESTRO_PRODUCT: `Candle ${w.run}`, MAESTRO_BARCODE: `00${parseInt(w.run, 16)}` }) },
+    { flow: "store-answers", says: "A store packs an order", needs: ["customer-gift"], env: () => store },
+    { flow: "admin-review", says: "An admin opens every list", env: () => admin },
+    { flow: "tester-feedback", says: "A tester sends a note from any screen", env: () => shopper },
+    { flow: "admin-feedback", says: "The note reaches the admin", needs: ["tester-feedback"], env: () => admin },
     { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => fresh },
   ];
 };

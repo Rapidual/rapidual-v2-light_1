@@ -1,0 +1,30 @@
+appId: com.rapidual.consumer
+name: A shopper adds a gift note
+# The account has an order from STORE that the store hasn't packed. `shop_plus` has to be on.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  STORE: ${MAESTRO_STORE}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-orders"
+- extendedWaitUntil:
+    visible: "${STORE}.*"
+    timeout: 20000
+- tapOn: "${STORE}.*"
+- scrollUntilVisible:
+    element:
+      id: "gift-edit"
+- tapOn:
+    id: "gift-edit"
+- tapOn:
+    id: "gift-text"
+- inputText: "Happy birthday"
+- hideKeyboard
+- tapOn:
+    id: "gift-save"
+- extendedWaitUntil:
+    visible: "Your gift note"
+    timeout: 15000
+- assertVisible: "Happy birthday"
