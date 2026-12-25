@@ -1,4 +1,4 @@
--- pgTAP for migration 0090. Local database only.
+-- pgTAP for migration 0091. Local database only.
 
 begin;
 select plan(9);
@@ -34,10 +34,10 @@ select is(public.laundry_tracking(public.o()) -> 'stops_ahead', '0'::jsonb, 'how
 select is(private.stop_eta_words(public.door()), null, 'and the message leaves it out');
 select ok(position('''mapbox''' in pg_get_functiondef('public.shop_tracking(uuid)'::regprocedure)) > 0, 'the same for a store order');
 
-\ir 0090_rollback_body.sqlinc
+\ir 0091_rollback_body.sqlinc
 select is((public.laundry_tracking(public.o()) ->> 'eta_min')::numeric, 1439::numeric, 'rolled back: as it was');
-\ir 0090_apply_body.sqlinc
-\ir 0090_apply_body.sqlinc
+\ir 0091_apply_body.sqlinc
+\ir 0091_apply_body.sqlinc
 select is(public.laundry_tracking(public.o()) -> 'eta_min', 'null'::jsonb, 'applied twice: the same');
 select ok(has_function_privilege('authenticated', 'public.shop_tracking(uuid)', 'execute') and not has_function_privilege('anon', 'public.shop_tracking(uuid)', 'execute'), 'and only a signed-in customer can ask');
 select * from finish();
