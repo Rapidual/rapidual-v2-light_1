@@ -73,6 +73,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0075 | Per-route miles saved and CO2 versus separate laundry and store trips. Customer miles stay unpublished while WashHQ is a placeholder. |
 | 0076 | Mapbox Matrix cache and monthly element cap. Routing falls back when the cap is reached. |
 | 0077 | Live ETA quote coverage and scheduled windows. The quote switch stays off. |
+| 0078 | Ops alerts: late stops, a stuck driver, failed payments, and refund mismatches, written to the admin Reports feed. Applies after 0077. Automatic scanning stays off. |
 | 0079 | Retired 2026-12-24. Routing reserved this slot and no migration uses it. |
 | 0080 | A cart retry finds its first order. It compared the route the app didn't send with the one the server filled in. |
 | 0081 | `on_demand_rules()`: the waits and limits a customer reads come from the settings that enforce them. Two notifications stop promising times we don't control. |

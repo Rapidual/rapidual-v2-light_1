@@ -19,6 +19,7 @@ import type { EtaErrorReport, EtaModel } from "./eta.ts";
 import type { RouteSustainability } from "./sustainability.ts";
 import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
 import type { PickupEtaReason } from "./quote.ts";
+import type { OpsAlertKind } from "./opsAlerts.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -251,6 +252,43 @@ export interface QuotePickupEtaResponse {
   matrixSource: "mapbox" | "fallback" | "none";
   cached: boolean;
   driversConsidered: number;
+}
+
+export type { OpsAlertKind };
+
+export interface ScanOpsAlertsRequest {
+  persist?: boolean;
+  resolved?: boolean;
+}
+
+export interface OpsAlertRow {
+  id: string;
+  fingerprint: string;
+  kind: OpsAlertKind;
+  issue: "late" | "other";
+  details: string;
+  status: "open" | "resolved";
+  resolved_at: string | null;
+  order_id: string | null;
+  retail_order_id: string | null;
+  shop_order_id: string | null;
+  stop_id: string | null;
+  driver_id: string | null;
+  customer_name: string;
+  created_at: string;
+}
+
+export interface ScanOpsAlertsResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  auto_scan: false;
+  persisted: boolean;
+  offers_created: false;
+  open: number;
+  written: number;
+  reports_rpc: "problem_reports";
+  structured_rpc: "admin_reports";
+  alerts: OpsAlertRow[];
 }
 
 export interface RoutingApiError {

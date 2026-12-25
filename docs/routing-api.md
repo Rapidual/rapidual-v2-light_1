@@ -17,6 +17,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `route-sustainability` stores per-route miles saved and CO2 versus separate laundry and store trips. Customer miles and CO2 stay `coming_soon` while `depots.washhq.is_placeholder` is true.
 - Mapbox Matrix calls are cached, capped, and fall back when `MAPBOX_SERVER_TOKEN` is missing, Mapbox fails, the request call cap is reached, or the monthly element cap is reached.
 - `quote-pickup-eta` (pre-checkout coverage, scheduled windows, and a live pickup ETA). Customer minutes are Mapbox only.
+- `scan-ops-alerts` detects late stops, a stuck driver, failed payments, and refund mismatches, and writes them to the admin Reports feed. Automatic scanning stays off.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -434,6 +435,52 @@ Response `200`:
 `pickupEtaReason` is `mapbox`, `no_driver`, `no_live_eta`, `area`, `closed_date`, `hours`, or `no_pin`. No driver location is returned. `driversConsidered` is a count.
 
 The Matrix call uses the 0076 cache, keyed by coordinates, for 6 hours. The token name is `MAPBOX_SERVER_TOKEN`. The value is not stored or logged.
+
+## `scan-ops-alerts`
+
+Admin only. Detects four kinds of ops problem and writes each one as a row the admin Reports screen can already read through `problem_reports()`. Migration `0078_ops_alerts.sql` applies after 0077. This function does not change app screens. It does not create offers.
+
+Kinds:
+
+| kind | When it is written |
+| --- | --- |
+| `late_stop` | A scheduled laundry pickup is still open, or finished, after the stored pickup window that contains `orders.scheduled_for`. A laundry return or store stop uses 18:00 Pacific on `service_date`. An on-demand pickup, or a time outside a stored window, stays untimed and is not flagged. |
+| `stuck_driver` | A driver has an open stop today and either has sent no location, has been quiet for 6 minutes, or has been at the door for 15 minutes. |
+| `failed_payment` | A laundry order is `failed` or `payment_needed`, a tip failed, a laundry charge failed with no later success, an on-demand charge failed, or a store order ended `payment` or `unpaid`. |
+| `refund_mismatch` | A laundry or store refund failed, succeeded refunds exceed the order amount, a succeeded laundry charge does not match `orders.amount_cents`, an order is paid while payment still needs attention, or an unacknowledged Stripe amount mismatch is open. |
+
+`ops_alerts.enabled` and `ops_alerts.auto_scan` stay false. An admin POST still runs the scan and writes. Nothing schedules itself.
+
+The existing Reports reader stays `problem_reports(p_resolved, p_limit)`. Ops rows use the same columns. `issue` is `late` for a late stop and `other` for the other kinds. `email_state` is `none`. `customer_phone` is null. `set_report_status` closes an ops row the same way it closes a customer report.
+
+`admin_reports(p_resolved, p_limit)` is the structured read. Each row adds `source` (`customer` or `ops`), `kind`, `shop_order_id`, `stop_id`, and `driver_id`. Claude can keep calling `problem_reports()` or switch to `admin_reports()`.
+
+Request:
+
+```json
+{ "persist": true, "resolved": false }
+```
+
+`persist` defaults to true. `resolved: true` returns resolved ops rows.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "enabled": false,
+  "auto_scan": false,
+  "persisted": true,
+  "offers_created": false,
+  "open": 0,
+  "written": 0,
+  "reports_rpc": "problem_reports",
+  "structured_rpc": "admin_reports",
+  "alerts": []
+}
+```
+
+Each alert has `id`, `fingerprint`, `kind`, `issue`, `details`, `status`, `resolved_at`, `order_id`, `retail_order_id`, `shop_order_id`, `stop_id`, `driver_id`, `customer_name`, `created_at`. Fingerprints stay stable so a second scan updates the same row. A condition that clears is resolved by the scan. An admin resolve stays resolved while the condition is still true. No card number, PaymentIntent id, or secret is stored on the alert.
 
 ## What v1 does not promise
 
