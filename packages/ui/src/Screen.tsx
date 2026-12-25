@@ -39,7 +39,8 @@ export function Screen({
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]}>
       {scroll ? (
-        <ScrollView className={`flex-1 px-5 ${className}`} contentContainerStyle={{ paddingBottom }} showsVerticalScrollIndicator={false} refreshControl={pull}>{children}</ScrollView>
+        // The sides are padded inside. On the web, a pull-down wraps the list and would pad it twice.
+        <ScrollView className={`flex-1 ${className}`} contentContainerStyle={{ paddingBottom, paddingHorizontal: space[5] }} showsVerticalScrollIndicator={false} refreshControl={pull}>{children}</ScrollView>
       ) : (
         <View className={`flex-1 px-5 ${className}`}>{children}</View>
       )}
