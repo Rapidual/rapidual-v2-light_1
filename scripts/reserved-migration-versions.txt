@@ -1,0 +1,17 @@
+# Numbers held by open PRs, or sitting between main (0070) and this PR.
+# A reserved number is not a gap. It is not retired: the PR that owns the
+# file may still use it. Apply may skip a reserved hole so this checkout
+# can apply 0084 while 0071-0083 are still only on other open PRs.
+0071  # Routing 1.0 stack, merges first
+0072
+0073
+0074
+0075
+0076
+0077
+0078
+0079
+0080
+0081
+0082  # #157 drive route
+0083  # #158 cart retry route

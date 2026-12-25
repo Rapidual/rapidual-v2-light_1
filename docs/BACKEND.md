@@ -66,6 +66,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0068 | Product photos: a public bucket each store can only add to, and a file upload that keeps photos added by hand. |
 | 0069 | Best sellers for one store: paid orders, less refunds. |
 | 0070 | Customers rate a store after delivery. The store sees its average and the words, with no name. |
+| 0084 | Stripe refunds on laundry, cart, and store orders. Provisional number: Routing 1.0 starts at 0071 and merges first, then #158, and this file is renumbered to follow them. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. The next free number is 0071.
 
