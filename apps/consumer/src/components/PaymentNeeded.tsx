@@ -1,5 +1,5 @@
 import { View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, Button } from "@rapidual/ui";
 import { dayLabel } from "@rapidual/shared";
 import { currency } from "@rapidual/utils";

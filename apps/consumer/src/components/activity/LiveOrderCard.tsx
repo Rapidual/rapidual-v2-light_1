@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { Card, Text } from "@rapidual/ui";
 import { stageLabel } from "@rapidual/utils";

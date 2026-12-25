@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { View, Pressable, TextInput, AccessibilityInfo } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Screen, Text, Card, Button, Input, useLargeText } from "@rapidual/ui";
 import { TIP_MAX_CENTS, tipFailureCopy, type TipClientCode } from "@rapidual/utils";
 import { useLocalSearchParams } from "expo-router";

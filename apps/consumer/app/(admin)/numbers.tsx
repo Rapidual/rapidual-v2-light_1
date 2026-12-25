@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { shortDayLabel } from "@rapidual/shared";
 import { Card, Screen, Text, useTheme } from "@rapidual/ui";
 import { DailyNumbers } from "@/admin/DailyNumbers";

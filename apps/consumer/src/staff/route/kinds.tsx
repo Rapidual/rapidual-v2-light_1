@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text } from "@rapidual/ui";
 import type { ManifestStop, StopKind } from "@rapidual/shared";
 import { colors } from "@/staff/theme/tokens";

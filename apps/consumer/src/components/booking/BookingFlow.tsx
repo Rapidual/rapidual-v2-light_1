@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { View, Pressable, ScrollView, AccessibilityInfo, Platform } from "react-native";
-import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
 import * as Haptics from "expo-haptics";
@@ -40,12 +39,10 @@ import {
 } from "./model";
 
 export function BookingFlow({
-  inSheet,
   onClose,
   initialBags = null,
   promoCode = null,
 }: {
-  inSheet?: boolean;
   onClose: () => void;
   /** Bag count from the Home route. Null keeps the saved-order default. */
   initialBags?: number | null;
@@ -426,7 +423,6 @@ export function BookingFlow({
     );
   })();
 
-  const Scroll = inSheet ? BottomSheetScrollView : ScrollView;
 
   if (unpaid?.blockBooking) {
     return (
@@ -486,7 +482,7 @@ export function BookingFlow({
         </Pressable>
       </View>
 
-      <Scroll className="flex-1" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }}>
+      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }}>
         {step === "done" && address && dateISO && window && bagCount ? (
           <Done
             line={`${dayLabel(dateISO)} · ${window.label} · ${bagCount} bag${bagCount === 1 ? "" : "s"}`}
@@ -647,7 +643,7 @@ export function BookingFlow({
         {load === "loading" && step === "review" && !showSkeleton ? (
           <Text variant="footnote" className="mt-2">Loading your saved details…</Text>
         ) : null}
-      </Scroll>
+      </ScrollView>
 
       {footer !== null || step === "review" ? <View className="px-5 pt-3 border-t border-line bg-surface" style={{ paddingBottom: barEnd }}>
         {step === "review" && load === "loading" ? (

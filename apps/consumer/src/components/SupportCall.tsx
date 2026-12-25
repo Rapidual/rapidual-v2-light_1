@@ -1,5 +1,5 @@
 import { Linking, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { SUPPORT_HOURS, SUPPORT_PHONE, SUPPORT_TEL_URL } from "@rapidual/shared";
 import { Text, useLargeText } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";

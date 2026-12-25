@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AccessibilityInfo, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, EmptyState, PriceText, Screen, Stepper, Text, useTheme } from "@rapidual/ui";
 import { storeStatus } from "@rapidual/shared";

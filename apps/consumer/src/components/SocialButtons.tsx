@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, View, ActivityIndicator } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
 import { authProblem } from "@/lib/authErrors";

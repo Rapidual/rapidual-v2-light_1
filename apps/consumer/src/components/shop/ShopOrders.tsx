@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { whenLabel } from "@rapidual/shared";
 import { ListGroup, ListRow, Text, useTheme } from "@rapidual/ui";

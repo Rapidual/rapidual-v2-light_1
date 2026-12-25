@@ -22,4 +22,11 @@ config.resolver.nodeModulesPaths = [
 // 3. pnpm strict layout: don't walk up the tree hunting for modules.
 config.resolver.disableHierarchicalLookup = true;
 
+// 4. Run a module the first time something needs it, not all of them at launch. React Native's own default.
+const transformOptions = config.transformer.getTransformOptions;
+config.transformer.getTransformOptions = async (...args) => {
+  const options = (await transformOptions?.(...args)) ?? {};
+  return { ...options, transform: { ...options.transform, inlineRequires: true } };
+};
+
 module.exports = withNativeWind(config, { input: "./global.css" });

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Card, ListGroup, ListRow, Text } from "@rapidual/ui";
 import { bagTierCents, currency } from "@rapidual/utils";
 import { useFocusEffect, useRouter } from "expo-router";

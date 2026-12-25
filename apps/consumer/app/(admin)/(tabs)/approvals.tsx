@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "expo-router";
 import { pacificDate, whenLabel, yearDayLabel } from "@rapidual/shared";
 import { Badge, Button, Card, ConfirmSheet, EmptyState, Input, Text, useLargeText, useScrollEnd, useTheme, Skeleton } from "@rapidual/ui";

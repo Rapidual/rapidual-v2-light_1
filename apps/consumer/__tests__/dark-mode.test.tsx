@@ -33,7 +33,6 @@ describe("customer screens follow the phone", () => {
       "app/(tabs)/index.tsx": "the service icons, each with a night version, and the referral card that is switched off",
       "src/components/BagQR.tsx": "a code has to be dark on white to scan",
       "src/components/SavingsPanel.tsx": "white on the green savings tile, and its note",
-      "src/components/home/ImpactCard.tsx": "a navy card in both themes",
       "src/components/driver/DriverPhotos.tsx": "photos on black",
     };
     const found = new Set([...files(join(root, "app")), ...files(join(root, "src"))]

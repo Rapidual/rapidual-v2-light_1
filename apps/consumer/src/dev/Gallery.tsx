@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   Badge, Button, Card, ConfirmSheet, Divider, EmptyState, EtaText, Input, ListGroup, ListRow, PriceText, Screen, Skeleton, StatusChip, Stepper, SwitchRow,
   Text, ThemeProvider, darkColors, lightColors, typeScale, useTheme,

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { View, Pressable, Modal } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, Card, space, useLargeText } from "@rapidual/ui";
 import { currency, savingsFor, orderValue, SAVINGS_EXPLAINERS } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";

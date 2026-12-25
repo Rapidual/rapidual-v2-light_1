@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { Button, Card, EmptyState, ListGroup, ListRow, Text, useLargeText, useScrollEnd, useTheme } from "@rapidual/ui";
 import { PARTNER_CATEGORIES, RETAIL_PARTNERS } from "@/data/retailers";

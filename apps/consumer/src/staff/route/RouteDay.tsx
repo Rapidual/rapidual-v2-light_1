@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { clockLabel } from "@rapidual/shared";
 import { Button, Card, Text, useLargeText } from "@rapidual/ui";

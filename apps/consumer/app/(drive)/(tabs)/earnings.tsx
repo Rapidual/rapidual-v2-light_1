@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactElement } from "react";
 import { Pressable, RefreshControl, StyleSheet, View, type RefreshControlProps } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FlashList } from "@shopify/flash-list";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { radius, typeScale, Text, useScrollEnd } from "@rapidual/ui";
 import { useEarningsReport } from "@/staff/data/useEarningsReport";

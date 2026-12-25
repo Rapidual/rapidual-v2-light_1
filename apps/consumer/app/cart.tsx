@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View, ScrollView, Pressable, AccessibilityInfo } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, Card, Button, useBarEnd } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { clockLabel, dayLabel } from "@rapidual/shared";
 import { Button, Card, EmptyState, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";

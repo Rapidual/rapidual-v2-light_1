@@ -1,5 +1,5 @@
 import { View, Pressable, Linking } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Screen, Text, Card } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
 import type { ImpactSnapshot } from "@/data/repo";

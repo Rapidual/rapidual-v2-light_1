@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { View, Pressable, TextInput } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { REPORT_ISSUE_LABEL, type ReportIssue } from "@rapidual/shared";
 import { bagSubtotalCents, currency } from "@rapidual/utils";
 import { Screen, Text, Card, Button, Stepper } from "@rapidual/ui";

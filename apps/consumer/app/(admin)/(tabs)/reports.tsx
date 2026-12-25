@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { momentLabel } from "@rapidual/shared";
 import { Button, Card, Text, useScrollEnd, Skeleton } from "@rapidual/ui";
 import { BagCountPanel } from "@/staff/components/BagCountPanel";

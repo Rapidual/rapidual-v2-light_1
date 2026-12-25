@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { EtaText, Text, Card, Badge, useScrollEnd, Button, EmptyState, useLargeText } from "@rapidual/ui";
 import type { DriverLocationPayload } from "@rapidual/shared";

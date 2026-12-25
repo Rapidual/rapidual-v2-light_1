@@ -1,6 +1,6 @@
 import { Children, createContext, useContext, type ReactNode } from "react";
 import { Linking, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, useLargeText, useTheme } from "@rapidual/ui";
 import { showPhone } from "@/lib/driverApplication";
 

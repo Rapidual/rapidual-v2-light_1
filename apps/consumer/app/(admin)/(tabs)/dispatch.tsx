@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Badge, Button, Card, Text, useLargeText, useScrollEnd, Skeleton } from "@rapidual/ui";
 import { stopKindLabel, STOP_EXCEPTION_LABEL, type RouteStopStatus, type StopRow } from "@rapidual/utils";
 import { useRouter } from "expo-router";

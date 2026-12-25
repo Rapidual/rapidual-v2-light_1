@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { whenLabel } from "@rapidual/shared";
 import { Text, useLargeText, useTheme } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL } from "@rapidual/utils";

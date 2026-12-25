@@ -6,7 +6,6 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { palette, ThemeProvider } from "@rapidual/ui";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
 import { initMonitoring, reportClientError } from "@/lib/monitoring";
@@ -101,7 +100,6 @@ function RootLayout() {
       <ThemeProvider scheme={scheme}>
       <SafeAreaProvider>
         <StripeGate>
-          <BottomSheetModalProvider>
           <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           <DriverPresenceHost />
           <Stack
@@ -149,7 +147,6 @@ function RootLayout() {
           <Stack.Screen name="rate/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           </Stack>
           <OfflinePill show={offline || !online} />
-          </BottomSheetModalProvider>
         </StripeGate>
       </SafeAreaProvider>
       </ThemeProvider>

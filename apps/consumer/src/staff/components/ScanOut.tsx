@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { relativeDayLabel } from "@rapidual/shared";
 import { Card, Text } from "@rapidual/ui";
 import type { BagRow } from "@rapidual/utils";

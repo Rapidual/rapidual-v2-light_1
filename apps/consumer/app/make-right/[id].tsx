@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { dayLabel } from "@rapidual/shared";
 import { Button, Card, EmptyState, Input, Screen, Stepper, Text, useTheme } from "@rapidual/ui";

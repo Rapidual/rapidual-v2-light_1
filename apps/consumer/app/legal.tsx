@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Linking, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { LEGAL_LINKS } from "@rapidual/shared";
 import { ListGroup, ListRow, Screen, Text } from "@rapidual/ui";

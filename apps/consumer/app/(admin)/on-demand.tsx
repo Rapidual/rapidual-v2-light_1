@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "expo-router";
 import { Button, Card, ConfirmSheet, Input, Screen, Text, SwitchRow, useTheme } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";

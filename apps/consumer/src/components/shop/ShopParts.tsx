@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { Button, PriceText, Text, useBarEnd, useLargeText, useTheme } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";

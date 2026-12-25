@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { addDays, dayLabel, pacificDate } from "@rapidual/shared";
 import { Card, EmptyState, Screen, Text, useTheme, Skeleton } from "@rapidual/ui";
 import { useGoBack } from "@/hooks/useGoBack";

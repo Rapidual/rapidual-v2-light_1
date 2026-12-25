@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Input, Text } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL, type BagRow } from "@rapidual/utils";
 import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";

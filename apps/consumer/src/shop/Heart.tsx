@@ -1,5 +1,5 @@
 import { AccessibilityInfo, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect } from "react";
 import { useTheme } from "@rapidual/ui";
 import { failure, tick } from "@/lib/haptics";

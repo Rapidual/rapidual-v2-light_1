@@ -1,5 +1,5 @@
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useColors } from "@/theme/tokens";
 
 export function Stars({ value, onChange, testID }: { value: number; onChange: (n: number) => void; testID: string }) {

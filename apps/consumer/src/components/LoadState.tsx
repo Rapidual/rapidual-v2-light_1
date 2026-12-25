@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { EmptyState, Skeleton } from "@rapidual/ui";
 import { useOnReconnect } from "@/store/online";
 import { useColors } from "@/theme/tokens";
