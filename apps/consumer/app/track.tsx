@@ -21,6 +21,8 @@ import { useChargeAttention } from "@/hooks/useChargeAttention";
 import { useCountedCharge } from "@/hooks/useCountedCharge";
 import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useBagTags } from "@/hooks/useBagTags";
+import { useCare } from "@/lib/care";
+import { BagTimes } from "@/components/track/BagTimes";
 import { RatePrompt } from "@/components/track/RatePrompt";
 
 function Header({ title, caption, bags }: { title: string; caption?: string; bags?: number }) {
@@ -83,6 +85,7 @@ function TrackBody({ order, live, tracking, refresh }: { order: TrackedOrder; li
   const scrollEnd = useScrollEnd();
   const router = useRouter();
   const bags = useBagTags(order.id);
+  const bagTimes = useCare("bagTimes");
   const [photo, setPhoto] = useState<"idle" | "saving" | "failed">("idle");
   const attention = useChargeAttention(order.id);
   const counted = useCountedCharge(order.id);
@@ -200,7 +203,7 @@ function TrackBody({ order, live, tracking, refresh }: { order: TrackedOrder; li
             </Text>
           ) : null}
           {bags.status === "error" ? <Button title="Try again" variant="ghost" size="md" onPress={bags.refresh} testID="track-bags-retry" /> : null}
-          {bags.tags.map((tag) => (
+          {bagTimes ? bags.tags.map((tag) => <BagTimes key={tag.id} tag={tag} scans={order.bagScans[tag.id] ?? []} />) : bags.tags.map((tag) => (
             <View key={tag.id} className="flex-row flex-wrap items-center py-2">
               <Ionicons name="qr-code" size={16} color={colors.orange} />
               <Text variant="body" className="ml-3 text-sm" style={{ flexGrow: 1, flexShrink: 1 }}>{tag.tagId}</Text>

@@ -1,6 +1,6 @@
 import type { BagCustody, CustodyPhoto, DriverLocationPayload, OrderStage } from "@rapidual/shared";
 import { clockLabel, dayLabel, ORDER_STAGE_ORDER, pacificDate, pickupWindowAt, relativeDayLabel } from "@rapidual/shared";
-import { etaText, stageLabel } from "@rapidual/utils";
+import { BAG_CUSTODY_LABEL, etaText, stageLabel } from "@rapidual/utils";
 import { PICKUP_WINDOWS } from "@/components/booking/model";
 import { aboutLabel } from "@/staff/route/plan";
 import type { LaundryTracking } from "@/data/laundryTracking";
@@ -17,6 +17,8 @@ export interface TrackLeg {
   completedAt: string | null;
 }
 
+export interface BagScan { to: BagCustody; at: string }
+
 export interface TrackedOrder {
   id: string;
   routeId: string;
@@ -29,6 +31,8 @@ export interface TrackedOrder {
   pickup: TrackLeg | null;
   back: TrackLeg | null;
   photos: CustodyPhoto[];
+  /** Every scan of each bag, oldest first, by the bag's own id. */
+  bagScans: Record<string, BagScan[]>;
   /** When the last bag reached each stage, from the scans. */
   stepTimes: Partial<Record<OrderStage, string>>;
 }
@@ -74,6 +78,11 @@ export function trackedOrderFromRow(row: Record<string, unknown>, photos: Custod
       return at && to ? [{ to_status: to as BagCustody, created_at: at }] : [];
     }),
   }));
+  const bagScans: TrackedOrder["bagScans"] = {};
+  for (const [i, bag] of many(row.bags).entries()) {
+    const bagId = text(bag.id);
+    if (bagId) bagScans[bagId] = bags[i]!.bag_events.filter((e) => e.to_status in BAG_CUSTODY_LABEL).map((e) => ({ to: e.to_status, at: e.created_at })).sort((a, b) => a.at.localeCompare(b.at));
+  }
   const pickup = legFrom(stops, "laundry_pickup");
   const back = legFrom(stops, "laundry_return");
   const stepTimes = stepTimesFromBags(createdAt, bags);
@@ -83,7 +92,7 @@ export function trackedOrderFromRow(row: Record<string, unknown>, photos: Custod
     routeId: text(row.route_id) ?? "",
     address: line1 && typeof address?.lat === "number" && typeof address.lng === "number" ? { line1, lat: address.lat, lng: address.lng } : null,
     driver: driver ? { id: text(driver.id), name: driverFirstName(driver.name) } : null,
-    pickup, back, photos, stepTimes,
+    pickup, back, photos, stepTimes, bagScans,
   };
 }
 

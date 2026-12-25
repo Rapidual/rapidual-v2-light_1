@@ -102,7 +102,7 @@ begin
   v_open := v_home is not null and now() < v_until;
   select * into v_refund from public.claims c where c.order_id = o.id and c.wants = 'refund' order by c.created_at desc limit 1;
   v_left := (select coalesce(sum(greatest(x.cents, 0)), 0) from private.refundable(o.id) x);
-  return jsonb_build_object('home_at', v_home, 'until', v_until, 'bags', o.bag_count, 'is_rewash', o.rewash_of is not null,
+  return jsonb_build_object('home_at', v_home, 'until', v_until, 'address_id', o.address_id, 'bags', o.bag_count, 'is_rewash', o.rewash_of is not null,
     'can_rewash', v_open and v_again.id is null and o.rewash_of is null and coalesce(v_refund.status, 'resolved') = 'resolved' and (v_refund.id is null or v_refund.answer is not null),
     'can_refund', v_open and v_left > 0 and v_refund.id is null and (v_again.id is null or v_again.stage = 'delivered'),
     'refund_cents', v_left,

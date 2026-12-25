@@ -54,7 +54,7 @@ describe("the switches", () => {
 });
 
 describe("when they'll be here", () => {
-  const order = (over: Partial<TrackedOrder>): TrackedOrder => ({ id: "o1", routeId: "r", stage: "scheduled", bagCount: 2, scheduledFor: "2026-12-28T18:00:00Z", address: null, driver: null, pickup: { serviceDate: "2026-12-28", driverId: "d", completedAt: null }, back: { serviceDate: "2026-12-29", driverId: null, completedAt: null }, photos: [], stepTimes: {}, ...over });
+  const order = (over: Partial<TrackedOrder>): TrackedOrder => ({ id: "o1", routeId: "r", stage: "scheduled", bagCount: 2, scheduledFor: "2026-12-28T18:00:00Z", address: null, driver: null, pickup: { serviceDate: "2026-12-28", driverId: "d", completedAt: null }, back: { serviceDate: "2026-12-29", driverId: null, completedAt: null }, photos: [], stepTimes: {}, bagScans: {}, ...over });
   const t = (over = {}) => readLaundryTracking({ leg: "pickup", driver: "Dana", vehicle: null, plate: null, picked_up: false, stops_ahead: 3, eta_min: 680, at: null, door: null, ...over })!;
   it("says a time only when the routing engine gave one", () => {
     expect(trackingHeadline(order({}), t())).toEqual({ label: "Your driver arrives", value: "About 11:20 AM", detail: "Dana has 3 stops before yours.", live: false });

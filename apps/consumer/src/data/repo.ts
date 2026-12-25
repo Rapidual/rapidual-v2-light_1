@@ -71,7 +71,8 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
         ? bagSubtotalCents(bags) / 100
         : null;
     items.push({
-      id: o.id as string, kind: "laundry", title: "Wash · Dry · Fold",
+      // Only a rewash is paid at zero.
+      id: o.id as string, kind: "laundry", title: charged && o.amount_cents === 0 ? "Free rewash" : "Wash · Dry · Fold",
       subtitle: laundryActivitySubtitle({
         bagCount: bags,
         activityStatus: status,

@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { momentLabel } from "@rapidual/shared";
 import { Button, Card, Text, useScrollEnd, Skeleton } from "@rapidual/ui";
 import { BagCountPanel } from "@/staff/components/BagCountPanel";
+import { CarePanel } from "@/staff/components/CarePanel";
 import { StaffPhoto } from "@/staff/components/StaffPhoto";
 import type { ProblemReport } from "@/staff/data/reports";
 import { useReports } from "@/staff/data/useReports";
@@ -67,6 +68,17 @@ export default function Reports() {
 
 function ReportCard({ report, busy, disabled, onMove, onAnswered }: { report: ProblemReport; busy: boolean; disabled: boolean; onMove: () => void; onAnswered: () => void }) {
   const phone = report.customerPhone;
+  const move = (
+    <Button
+      title={report.resolved ? "Reopen" : "Mark resolved"}
+      variant={report.resolved ? "secondary" : "primary"}
+      className="mt-3"
+      loading={busy}
+      disabled={disabled}
+      onPress={onMove}
+      testID={`report-move-${report.id}`}
+    />
+  );
   return (
     <Card className="mb-4" testID={`report-${report.id}`}>
       <Text variant="heading">{report.issue}</Text>
@@ -90,17 +102,9 @@ function ReportCard({ report, busy, disabled, onMove, onAnswered }: { report: Pr
       ) : null}
       {report.bagCount ? (
         <BagCountPanel claimId={report.id} customer={report.customerName} resolved={report.resolved} onDone={onAnswered} />
-      ) : (
-        <Button
-          title={report.resolved ? "Reopen" : "Mark resolved"}
-          variant={report.resolved ? "secondary" : "primary"}
-          className="mt-3"
-          loading={busy}
-          disabled={disabled}
-          onPress={onMove}
-          testID={`report-move-${report.id}`}
-        />
-      )}
+      ) : report.care ? (
+        <CarePanel claimId={report.id} customer={report.customerName} resolved={report.resolved} onDone={onAnswered} ordinary={move} />
+      ) : move}
     </Card>
   );
 }

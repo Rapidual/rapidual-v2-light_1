@@ -7,9 +7,14 @@ import { Card, Text, useScrollEnd } from "@rapidual/ui";
 import type { BagRow } from "@rapidual/utils";
 import { BagScanner } from "@/staff/components/BagScanner";
 import { IntakeOrder, intakeStep, orderTag, type IntakeStep } from "@/staff/components/IntakeOrder";
+import { ScanOut } from "@/staff/components/ScanOut";
+import { Segments } from "@/admin/parts";
+import { useCare } from "@/lib/care";
 import { failure, success } from "@/staff/lib/haptics";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
+
+const WAYS = [{ id: "in", label: "Scan in" }, { id: "out", label: "Scan out" }] as const;
 
 const STEP_LABEL: Record<IntakeStep, string> = {
   scan: "Bags still to scan",
@@ -43,6 +48,8 @@ export default function Intake() {
   const [current, setCurrent] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const scanOut = useCare("outtake");
+  const [way, setWay] = useState<"in" | "out">("in");
 
   const orders = ordersInPlant(world.bags);
   const nameOf = (orderId: string) => world.stops.find((s) => s.orderId === orderId)?.customerName ?? "Laundry order";
@@ -72,8 +79,10 @@ export default function Intake() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.ink} />}
       >
-        <Text variant="title" className="mt-2 mb-4">Scan bags in</Text>
+        {scanOut ? <View className="mt-2"><Segments label="Which way" options={WAYS} value={way} onChange={setWay} /></View> : null}
+        <Text variant="title" className="mt-2 mb-4">{way === "out" ? "Scan clean bags out" : "Scan bags in"}</Text>
         {error ? <Text accessibilityRole="alert" className="text-danger mb-3">{error}</Text> : null}
+        {scanOut && way === "out" ? <ScanOut /> : <>
         <BagScanner onScan={(code) => void onScan(code)} />
         {notice ? (
           <View className="flex-row items-center mt-3" accessible accessibilityRole="alert" accessibilityLabel={notice.text} testID="scan-notice">
@@ -102,6 +111,7 @@ export default function Intake() {
             </Card>
           </Pressable>
         ))}
+        </>}
       </ScrollView>
     </SafeAreaView>
   );

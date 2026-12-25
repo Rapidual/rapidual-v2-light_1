@@ -1,4 +1,5 @@
 import { usePartner } from "@/partner/store";
+import { forgetCare } from "@/lib/care";
 import { forgetDelight } from "@/lib/delight";
 import { useFavorites } from "@/shop/plus";
 import { useShopCart } from "@/store/shopCart";
@@ -34,6 +35,7 @@ export function resetAll(): void {
   useShopCart.getState().clear();
   useFavorites.getState().forget();
   forgetDelight();
+  forgetCare();
   usePartner.getState().reset();
   useLoyalty.getState().reset();
   useActivity.getState().reset();

@@ -38,7 +38,7 @@ function Charged({ receipt, amountCents, report, refundedCents }: { receipt: Rec
   return (
     <>
       {lines ? <Row testID="receipt-bags" label={`${bags} bag${bags === 1 ? "" : "s"} × ${money(lines.tierCents)}`} value={money(lines.subtotalCents)} /> : null}
-      {lines?.promoCode ? <Row testID="receipt-promo" label={`Promo ${lines.promoCode}`} value={`−${money(lines.discountCents)}`} /> : null}
+      {lines?.promoCode ? <Row testID="receipt-promo" label={/^CR\d/.test(lines.promoCode) ? "Your credit" : `Promo ${lines.promoCode}`} value={`−${money(lines.discountCents)}`} /> : null}
       {fees ? <Row testID="receipt-trip" label="Driver trips" value={money(fees.tripCents)} /> : null}
       {fees && fees.nightCents > 0 ? <Row testID="receipt-night" label="Night fee" value={money(fees.nightCents)} /> : null}
       {paid > 0 ? <Row testID="receipt-taken" label="Already paid" value={`−${money(paid)}`} /> : null}
@@ -103,7 +103,7 @@ export default function Receipt() {
 
       {receipt ? (
         <Card elevated>
-          <Text variant="heading">Wash · Dry · Fold</Text>
+          <Text variant="heading">{receipt.state === "paid" && receipt.amountCents === 0 ? "Free rewash" : "Wash · Dry · Fold"}</Text>
           <Text variant="caption" className="mt-0.5">
             Order #{receipt.orderId.slice(-4).toUpperCase()}
             {receipt.countedAt ? ` · counted ${shortDayLabel(receipt.countedAt)}` : ""}

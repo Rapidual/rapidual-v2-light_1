@@ -11,6 +11,8 @@ import { fetchBagCountReport } from "@/data/bagCountReport";
 import { fetchReceipt } from "@/data/receipt";
 import { submitClaim } from "@/data/repo";
 import { SupportCall } from "@/components/SupportCall";
+import { CareCard } from "@/components/care/CareCard";
+import { useCare } from "@/lib/care";
 import { useGoBack } from "@/hooks/useGoBack";
 
 const ISSUES = [
@@ -49,6 +51,8 @@ export default function Report() {
   }, [id, opened]);
   // Only the server prices a promo, so with one we don't guess the amount.
   const refund = count && !count.promoCode ? bagSubtotalCents(count.counted) - bagSubtotalCents(sent) : null;
+
+  const care = useCare("enabled");
 
   const submit = async () => {
     if (!issue || busy) return;
@@ -101,7 +105,9 @@ export default function Report() {
         </View>
       </View>
 
-      <Text variant="label" className="mb-2">What went wrong?</Text>
+      <CareCard orderId={String(id)} />
+
+      <Text variant="label" className="mb-2">{care ? "Something else?" : "What went wrong?"}</Text>
       <View className="gap-2.5">
         {ISSUES.filter((o) => o.k !== "bag_count" || count).map((o) => (
           <Pressable key={o.k} onPress={() => setIssue(o.k)} accessibilityRole="radio" accessibilityState={{ selected: issue === o.k }} accessibilityLabel={REPORT_ISSUE_LABEL[o.k]} testID={`report-issue-${o.k}`}>
