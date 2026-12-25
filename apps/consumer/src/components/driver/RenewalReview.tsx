@@ -4,6 +4,7 @@ import { whenLabel, yearDayLabel } from "@rapidual/shared";
 import { Badge, Button, Card, Input, Text } from "@rapidual/ui";
 import { DriverPhotos } from "@/components/driver/DriverPhotos";
 import { RENEWALS, reviewRenewal, type Renewal } from "@/lib/driverApplication";
+import { outcome } from "@/lib/haptics";
 
 /** Admin: a driver's new license or insurance. */
 export function RenewalReview({ renewal, onDone }: { renewal: Renewal; onDone: () => Promise<void> }) {
@@ -16,7 +17,7 @@ export function RenewalReview({ renewal, onDone }: { renewal: Renewal; onDone: (
   const decide = async (approve: boolean) => {
     setBusy(true);
     setError(null);
-    const problem = await reviewRenewal(renewal, approve, note.trim());
+    const problem = outcome(await reviewRenewal(renewal, approve, note.trim()));
     setBusy(false);
     if (problem) setError(problem);
     else await onDone();

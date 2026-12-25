@@ -7,6 +7,7 @@ import { useGoBack } from "@/hooks/useGoBack";
 import { fetchDetails, saveDetails, type Details } from "@/lib/details";
 import { phoneDigits, showPhone } from "@/lib/driverApplication";
 import { useSession } from "@/store/session";
+import { outcome } from "@/lib/haptics";
 
 /** Name and phone. The email is how they sign in, so it only shows. */
 export default function MyDetails() {
@@ -42,7 +43,7 @@ function Form({ userId, email, was, onDone }: { userId: string; email: string | 
     setError(null);
     if (badName || badPhone) return;
     setBusy(true);
-    const problem = await saveDetails(userId, { name, phone: digits ?? "" });
+    const problem = outcome(await saveDetails(userId, { name, phone: digits ?? "" }));
     setBusy(false);
     if (problem) setError(problem);
     else onDone();

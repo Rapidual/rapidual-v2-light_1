@@ -11,6 +11,7 @@ import { fetchMyProduct, saveProducts, setProductStatus, type MyProduct, type My
 import { Problem } from "@/partner/parts";
 import { pickProductPhoto, uploadProductPhoto } from "@/partner/photo";
 import { currentStore, usePartner } from "@/partner/store";
+import { outcome } from "@/lib/haptics";
 
 /** One product: add it, change it, or take it off sale. */
 export default function ProductEdit() {
@@ -86,7 +87,7 @@ function Form({ store, product, onDone }: { store: MyStore; product: MyProduct |
     if (!product) return;
     setBusy("status");
     setError(null);
-    const problem = await setProductStatus(store.id, [product.id], status);
+    const problem = outcome(await setProductStatus(store.id, [product.id], status));
     setBusy(null);
     if (problem) setError(problem);
     else onDone();

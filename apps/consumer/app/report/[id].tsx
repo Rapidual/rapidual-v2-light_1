@@ -13,6 +13,7 @@ import { submitClaim } from "@/data/repo";
 import { SupportCall } from "@/components/SupportCall";
 import { CareCard, useOrderCare } from "@/components/care/CareCard";
 import { useGoBack } from "@/hooks/useGoBack";
+import { success, failure } from "@/lib/haptics";
 
 const ISSUES = [
   { k: "bag_count", icon: "calculator" },
@@ -67,8 +68,8 @@ export default function Report() {
           return;
         }
       }
-      if (await submitClaim(String(id), issue, details, path, issue === "bag_count" ? sent : undefined)) setDone(true);
-      else setError("Your report wasn't sent. Check your connection and try again.");
+      if (await submitClaim(String(id), issue, details, path, issue === "bag_count" ? sent : undefined)) { success(); setDone(true); }
+      else { failure(); setError("Your report wasn't sent. Check your connection and try again."); }
     } finally {
       setBusy(false);
     }

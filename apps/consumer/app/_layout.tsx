@@ -2,7 +2,7 @@ import "../global.css";
 import { useEffect } from "react";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -101,7 +101,8 @@ function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <ThemeProvider scheme={scheme}>
-      <SafeAreaProvider>
+      {/* The phone already knows its own notch. Without this, the first frame waits to measure it. */}
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <StripeGate>
           <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           <DriverPresenceHost />

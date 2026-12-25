@@ -5,6 +5,7 @@ import { currency } from "@rapidual/utils";
 import { fetchBagCountCase, resolveBagCount, type BagCountCase } from "@/staff/data/bagCountCase";
 import { StaffPhoto } from "@/staff/components/StaffPhoto";
 import { colors } from "@/staff/theme/tokens";
+import { outcome } from "@/lib/haptics";
 
 const bags = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
 const money = (cents: number) => currency(cents / 100);
@@ -43,7 +44,7 @@ export function BagCountPanel({ claimId, customer, resolved, onDone }: { claimId
   const cents = c.choices.find((x) => x.bags === right)?.cents ?? 0;
   const send = async () => {
     setBusy(true);
-    const failed = await resolveBagCount(claimId, ask === "refund" ? right : null);
+    const failed = outcome(await resolveBagCount(claimId, ask === "refund" ? right : null));
     setBusy(false);
     setError(failed);
     if (failed) return void load();

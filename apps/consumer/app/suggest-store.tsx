@@ -5,6 +5,7 @@ import { useLocalSearchParams } from "expo-router";
 import { Button, EmptyState, Input, Screen, Text, useTheme } from "@rapidual/ui";
 import { useGoBack } from "@/hooks/useGoBack";
 import { suggestStore } from "@/lib/storeRequests";
+import { outcome } from "@/lib/haptics";
 
 /** Ask for a local store. The request is saved for Rapidual to read. */
 export default function SuggestStore() {
@@ -24,7 +25,7 @@ export default function SuggestStore() {
     setError(null);
     if (name.trim().length < 2) return;
     setBusy(true);
-    const problem = await suggestStore(name.trim(), area, note);
+    const problem = outcome(await suggestStore(name.trim(), area, note));
     setBusy(false);
     if (problem) setError(problem);
     else setSent(name.trim());
