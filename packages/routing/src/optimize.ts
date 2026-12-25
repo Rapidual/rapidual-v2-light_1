@@ -21,6 +21,24 @@ function byId(a: RoutingStop, b: RoutingStop): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+function isDoneStatus(status: string | null | undefined): boolean {
+  return status === "completed" || status === "done";
+}
+
+/** Finished stops sort by completed_at. A missing time is not invented; seq then id break the tie. */
+export function compareFinishedStops(a: RoutingStop, b: RoutingStop): number {
+  const aDone = isDoneStatus(a.status);
+  const bDone = isDoneStatus(b.status);
+  if (aDone && bDone) {
+    if (a.completedAt && b.completedAt && a.completedAt !== b.completedAt) {
+      return a.completedAt < b.completedAt ? -1 : 1;
+    }
+    if (a.completedAt && !b.completedAt) return -1;
+    if (!a.completedAt && b.completedAt) return 1;
+  }
+  return (a.seq ?? 0) - (b.seq ?? 0) || byId(a, b);
+}
+
 function serviceMin(stop: RoutingStop): number {
   return stop.serviceMinutes ?? DEFAULT_SERVICE_MINUTES;
 }
@@ -161,6 +179,23 @@ function walk(
   driveSec += home.seconds;
   timeMin += home.seconds / 60;
   load = unloadAtDepot(load, remainingReturnBags(all, visited));
+  // The return leg is already in meters and drive time. The sequence needs the WashHQ arrival.
+  if (order.length > 0 || planned.length > 0 || (start != null && visited.size > 0)) {
+    planned.push({
+      id: "depot-return",
+      kind: "depot_unload",
+      seq: seq++,
+      lat: 0,
+      lng: 0,
+      etaMin: timeMin,
+      waitMin: 0,
+      lateMin: 0,
+      legMeters: home.meters,
+      legSeconds: home.seconds,
+      loadBags: load.bags,
+      loadParcels: load.parcels,
+    });
+  }
   if (timeMin > vehicle.shiftEndMin + 1e-6) violations.push("shift end");
   if (!precedenceOk(order)) violations.push("precedence");
 
@@ -458,7 +493,7 @@ export function lateWindowsFor(
 export function optimizeRoute(input: OptimizeInput): RoutePlan {
   const stops = applyServiceModel(input.stops, input.etaModel);
   const matrix = applyDriveModel(matrixFor({ ...input, stops }), stops, input.etaModel);
-  const locked = stops.filter((stop) => isLocked(stop.status)).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || byId(a, b));
+  const locked = stops.filter((stop) => isLocked(stop.status)).sort(compareFinishedStops);
   const free = stops.filter((stop) => !isLocked(stop.status));
   const startMin = input.vehicle.shiftStartMin;
   const constructed = cheapestInsertion(locked, free, stops, matrix, input.vehicle, startMin);
@@ -496,6 +531,12 @@ export function naivePlan(input: OptimizeInput): RoutePlan {
   const matrix = matrixFor(input);
   const order = input.stops.slice().sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || byId(a, b));
   const walked = walk(order, input.stops, matrix, input.vehicle, input.vehicle.shiftStartMin);
+  for (const stop of walked.stops) {
+    if (stop.kind === "depot_unload") {
+      stop.lat = input.depot.lat;
+      stop.lng = input.depot.lng;
+    }
+  }
   return {
     serviceDate: input.serviceDate,
     sequence: walked.stops,

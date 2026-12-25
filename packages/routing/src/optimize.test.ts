@@ -58,6 +58,9 @@ describe("optimizeRoute", () => {
     expect(precedenceOk(mixed.filter((s) => ids.includes(s.id)).sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id)))).toBe(true);
     expect(a.distanceMeters).toBeGreaterThan(0);
     expect(a.sequence.every((s) => s.etaMin >= vehicle.shiftStartMin - 1e-6)).toBe(true);
+    expect(a.sequence.at(-1)?.kind).toBe("depot_unload");
+    expect(a.sequence.at(-1)?.id).toBe("depot-return");
+    expect(a.sequence.at(-1)?.etaMin).toBeGreaterThan(a.sequence.at(-2)?.etaMin ?? 0);
   });
 
   it("flags capacity when returns already fill the van", () => {

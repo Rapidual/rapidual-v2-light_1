@@ -2,7 +2,7 @@ import { isDrivingDay } from "./calendar.ts";
 import { isLocked, precedenceOk } from "./constraints.ts";
 import { fallbackMatrix } from "./geo.ts";
 import { applyCustomerStop, startLoad, unloadAtDepot } from "./load.ts";
-import { DEPOT_ID, evaluateOrder, lateWindowsFor } from "./optimize.ts";
+import { compareFinishedStops, DEPOT_ID, evaluateOrder, lateWindowsFor } from "./optimize.ts";
 import type {
   LatLng,
   PlannedStop,
@@ -101,16 +101,18 @@ export function loadAfterProgress(
         load = unloadAtDepot(load, remainingReturns);
         continue;
       }
-      if (!done.has(planned.id)) break;
+      if (!done.has(planned.id)) continue;
       const stop = byStop.get(planned.id);
       if (!stop) continue;
       load = applyCustomerStop(load, stop);
       visited.add(stop.id);
     }
+    for (const stop of stops.filter((item) => done.has(item.id) && !visited.has(item.id)).sort(compareFinishedStops)) {
+      load = applyCustomerStop(load, stop);
+    }
     return load;
   }
-  for (const stop of stops) {
-    if (!done.has(stop.id)) continue;
+  for (const stop of stops.filter((item) => done.has(item.id)).sort(compareFinishedStops)) {
     load = applyCustomerStop(load, stop);
   }
   return load;
@@ -377,32 +379,27 @@ export function reoptimizeRoute(input: ReoptimizeInput): ReoptimizeResult {
   });
 
   const prefix: PlannedStop[] = [];
-  if (input.cachedPlan) {
-    for (const stop of input.cachedPlan.sequence) {
-      if (stop.kind === "depot_unload") {
-        if (prefix.length && done.has(prefix[prefix.length - 1]!.id)) prefix.push(stop);
-        continue;
-      }
-      if (!done.has(stop.id)) break;
-      prefix.push(stop);
-    }
-  } else {
-    for (const stop of live.filter((item) => done.has(item.id)).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0) || byId(a, b))) {
-      prefix.push({
-        id: stop.id,
-        kind: stop.kind,
-        seq: prefix.length + 1,
-        lat: stop.lat,
-        lng: stop.lng,
-        etaMin: input.nowMin,
-        waitMin: 0,
-        lateMin: 0,
-        legMeters: 0,
-        legSeconds: 0,
-        loadBags: 0,
-        loadParcels: 0,
-      });
-    }
+  const cachedById = new Map(
+    (input.cachedPlan?.sequence ?? [])
+      .filter((stop) => stop.kind !== "depot_unload")
+      .map((stop) => [stop.id, stop]),
+  );
+  for (const stop of live.filter((item) => done.has(item.id)).sort(compareFinishedStops)) {
+    const cached = cachedById.get(stop.id);
+    prefix.push(cached ?? {
+      id: stop.id,
+      kind: stop.kind,
+      seq: prefix.length + 1,
+      lat: stop.lat,
+      lng: stop.lng,
+      etaMin: input.nowMin,
+      waitMin: 0,
+      lateMin: 0,
+      legMeters: 0,
+      legSeconds: 0,
+      loadBags: 0,
+      loadParcels: 0,
+    });
   }
 
   let plan = planFromWalk(input.serviceDate, input.depot, walked, matrix, prefix, input.stops, input.vehicle, input.vehicle.shiftStartMin);

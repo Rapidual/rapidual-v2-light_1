@@ -152,6 +152,47 @@ describe("reoptimizeRoute", () => {
     expect(result.plan.distanceMeters).toBeGreaterThan(0);
   });
 
+  it("keeps a finished stop that was completed out of plan order, in completion order", () => {
+    const plan = morning();
+    const planned = plan.sequence.filter((stop) => stop.kind !== "depot_unload");
+    const later = planned.at(-1)!;
+    const earlier = planned[0]!;
+    const stops = mixed.map((stop) => {
+      if (stop.id === later.id) return { ...stop, status: "completed", completedAt: "2026-12-28T17:00:00.000Z" };
+      if (stop.id === earlier.id) return { ...stop, status: "completed", completedAt: "2026-12-28T18:00:00.000Z" };
+      return stop;
+    });
+    const result = reoptimizeRoute({
+      depot,
+      stops,
+      vehicle,
+      serviceDate: "2026-12-28",
+      nowMin: 12 * 60,
+      trigger: "completed",
+      cachedPlan: plan,
+      offline: true,
+    });
+    const finished = result.plan.sequence.filter((stop) => stop.id === later.id || stop.id === earlier.id).map((stop) => stop.id);
+    expect(finished).toEqual([later.id, earlier.id]);
+    expect(result.plan.sequence.some((stop) => stop.id === later.id)).toBe(true);
+    expect(result.plan.sequence.at(-1)?.kind).toBe("depot_unload");
+    expect(result.plan.sequence.at(-1)?.etaMin).toBeGreaterThan(0);
+  });
+
+  it("marks a windowed stop late once its stored window is on the stop", () => {
+    const stops = mixed.map((stop) => stop.id === "pu-b" ? { ...stop, windowEndMin: 8 * 60 } : stop);
+    const result = reoptimizeRoute({
+      depot,
+      stops,
+      vehicle,
+      serviceDate: "2026-12-28",
+      nowMin: 9 * 60,
+      trigger: "late",
+      offline: true,
+    });
+    expect(result.plan.sequence.find((stop) => stop.id === "pu-b")?.lateMin).toBeGreaterThan(0);
+  });
+
   it("refuses Christmas", () => {
     const result = reoptimizeRoute({
       depot,
