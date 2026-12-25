@@ -7,6 +7,7 @@ export * from "./load.ts";
 export * from "./optimize.ts";
 export * from "./reoptimize.ts";
 export * from "./eta.ts";
+export * from "./arrive.ts";
 export * from "./dispatch.ts";
 export * from "./insert.ts";
 export * from "./metrics.ts";

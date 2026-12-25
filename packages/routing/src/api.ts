@@ -102,8 +102,53 @@ export interface LearnEtaCorrectionsResponse {
   model: EtaModel;
   report: EtaErrorReport;
   hosted_samples: number;
+  min_samples: number;
+  learner_ready: boolean;
   persisted: boolean;
   customer_metrics: CustomerMetrics;
+}
+
+export interface RecordStopEvent {
+  stop_id: string;
+  kind: "arrive" | "depart";
+  source: "geofence" | "tap";
+  client_event_id: string;
+  observed_at: string;
+  lat?: number;
+  lng?: number;
+  queued?: boolean;
+}
+
+export interface RecordStopEventRequest {
+  driver_id: string;
+  events?: RecordStopEvent[];
+  stop_id?: string;
+  kind?: "arrive" | "depart";
+  source?: "geofence" | "tap";
+  client_event_id?: string;
+  observed_at?: string;
+  lat?: number;
+  lng?: number;
+  queued?: boolean;
+}
+
+export interface RecordStopEventResult {
+  stop_id: string;
+  ok: boolean;
+  reason: string;
+  arrived_at: string | null;
+  departed_at: string | null;
+  idempotent: boolean;
+}
+
+export interface RecordStopEventResponse {
+  contract: typeof ROUTING_API_VERSION;
+  results: RecordStopEventResult[];
+  hosted_samples: number;
+  min_samples: number;
+  learner_ready: boolean;
+  learner_persisted: boolean;
+  geofence_m: number;
 }
 
 export interface DispatchDriverDayRequest {
