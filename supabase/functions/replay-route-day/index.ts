@@ -7,6 +7,7 @@ import {
   dailyReplayReport,
   MIN_ETA_SAMPLES,
   pickupWindowsFromSettings,
+  planNewportDec31,
   replayDay,
   replayMode,
   replayOcPilot,
@@ -103,6 +104,15 @@ Deno.serve(async (req) => {
   if (mode.mode === "error") return json({ error: mode.error }, 400);
 
   if (mode.mode === "fixture") {
+    if (mode.fixture === "newport-dec-31") {
+      const newport = planNewportDec31();
+      return json({
+        contract: ROUTING_API_VERSION,
+        ...newport.replay,
+        persisted: false,
+        newport,
+      });
+    }
     return json({
       contract: ROUTING_API_VERSION,
       ...replayOcPilot(),

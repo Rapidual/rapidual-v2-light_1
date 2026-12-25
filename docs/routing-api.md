@@ -18,6 +18,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - Mapbox Matrix calls are cached, capped, and fall back when `MAPBOX_SERVER_TOKEN` is missing, Mapbox fails, the request call cap is reached, or the monthly element cap is reached.
 - `quote-pickup-eta` (pre-checkout coverage, scheduled windows, and a live pickup ETA). Customer minutes are Mapbox only.
 - `scan-ops-alerts` detects late stops, a stuck driver, failed payments, and refund mismatches, and writes them to the admin Reports feed. Automatic scanning stays off.
+- `replay-route-day` accepts fixture `newport-dec-31` for the one-time Newport Beach pickup on Thursday, December 31. Laundry from that day returns Monday, January 4. Fixture numbers are not hosted bookings.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -195,13 +196,15 @@ Travel times use Mapbox Matrix when `MAPBOX_SERVER_TOKEN` is set, otherwise the 
 
 Admin replay reads this.
 
-Request: `{ "fixture": "oc-pilot-day" }`, `{ "service_date" }`, or `{ "service_date", "stops", "vehicle" }`. The default with no service date is the golden OC day (21 pilot ZIPs). If `service_date` is sent and `stops` is omitted or empty, the function loads that day's stops itself. An admin may still send `stops`. The function reads stops and does not write hosted data. `persisted` is always false.
+Request: `{ "fixture": "oc-pilot-day" }`, `{ "fixture": "newport-dec-31" }`, `{ "service_date" }`, or `{ "service_date", "stops", "vehicle" }`. The default with no service date is the golden OC day (21 pilot ZIPs). `{ "fixture": "newport-dec-31" }` plans the one-time Newport Coast pickup on `2026-12-31` from ZIP centroids. If `service_date` is sent and `stops` is omitted or empty, the function loads that day's stops itself. An admin may still send `stops`. The function reads stops and does not write hosted data. `persisted` is always false.
 
 A `service_date` response includes `daily`: the OC fixture report beside the hosted day. Hosted stops are replayed per `assigned_driver_id`. Stops with no driver stay in their own group. `milesSaved` is naive miles minus optimized miles.
 
 Hosted replay loads each stop's real window from data that already stores it. A scheduled laundry pickup uses `orders.scheduled_for` and the window in `app_settings.pickup_windows` that contains that time. A laundry return, store stop, on-demand pickup, or any stop whose order has no matching window stays untimed. This function does not invent a window. Admin-supplied stops keep the windows sent on those stops.
 
 `onTimePct` is on-time stops over stops that had a window. A stop with no window is left out of that percent and counted in `untimedStops`. When no stop had a window, `onTimePct` is null.
+
+The Newport fixture leaves every pickup untimed, so `onTimePct` is null. Booked windows attach later from `orders.scheduled_for`. The function does not invent a 3-hour booking slot. Scheduled hours stay 08:00–18:00. The response adds `newport` with `routeId` `oc-newport-coast`, `returnDate` `2027-01-04`, `plan`, `replay`, `customer_metrics` `coming_soon`, `offers_created` false, and `persisted` false. Local path: `planNewportDec31()` in `packages/routing`, or `pnpm --filter @rapidual/routing replay -- --fixture newport-dec-31`. Hosted `service_date` `2026-12-31` still loads stored stops for that day and does not replace them with the fixture.
 
 Response `200`:
 
