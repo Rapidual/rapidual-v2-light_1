@@ -84,8 +84,9 @@ export default function MakeRight() {
 
   if (done) {
     return (
-      <Screen>
-        <View className="flex-1 items-center justify-center px-6" testID="right-done">
+      // Its own screen, so it opens at the top and not where the form was scrolled to.
+      <Screen key="done" scroll>
+        <View className="items-center px-6 pt-24 pb-8" testID="right-done">
           <Ionicons name="checkmark-circle" size={64} color={colors.primary} />
           <Text variant="title" className="mt-4 text-center" accessibilityRole="header">{done.title}</Text>
           <Text variant="body" className="mt-2 text-center">{done.body}</Text>

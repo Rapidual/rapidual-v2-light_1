@@ -70,8 +70,8 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
 
   return (
     <Card elevated testID={`intake-order-${orderId}`}>
-      <View className="flex-row items-center justify-between">
-        <Text variant="heading" className="flex-1">{name} · {orderTag(orderId)}</Text>
+      <View className="flex-row flex-wrap items-center justify-between" style={{ columnGap: 12 }}>
+        <Text variant="heading" style={{ flexShrink: 1 }}>{name} · {orderTag(orderId)}</Text>
         <Text variant="label" testID="intake-progress">{step === "scan" ? `${inHouse} of ${bags.length} in` : bagWord(bags.length)}</Text>
       </View>
 
