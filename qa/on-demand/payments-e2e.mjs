@@ -329,6 +329,7 @@ async function main() {
 // ── Set up, run, clean up ─────────────────────────────────
 const before = await one("select value from public.app_settings where key = 'on_demand'");
 const beforePay = await one("select value from public.app_settings where key = 'driver_payouts'");
+const beforeClosed = (await one("select value from public.app_settings where key = 'closed_dates'")).replaceAll("'", "''");
 await sql("select cron.alter_job(jobid, active := false) from cron.job");
 const wipe = `${claims(C, "service_role")} delete from public.job_charges where job_id in (select id from public.jobs where user_id = '${C}'); delete from public.jobs where user_id = '${C}'; delete from public.orders where user_id = '${C}'; delete from auth.users where id in ('${C}', '${C2}', '${D}'); delete from public.stripe_events where id like 'evt_e2e_%'; alter table private.driver_ledger disable trigger driver_ledger_keep; delete from private.driver_ledger where driver_id = '${D}'; delete from private.driver_payouts where driver_id = '${D}'; delete from private.driver_payout_accounts where driver_id = '${D}'; alter table private.driver_ledger enable trigger driver_ledger_keep;`;
 await sql(wipe).catch(() => {});
@@ -337,7 +338,8 @@ await sql(`insert into auth.users (instance_id, id, aud, role, email, encrypted_
   update public.profiles set is_driver = true where id = '${D}'; update public.profiles set stripe_customer_id = 'cus_e2e' where id = '${C}';
   insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values ('${A}', '${C}', 'Home', '1 Pay St', 'Newport Beach', 'CA', '92660', 33.62, -117.87);
   insert into public.driver_shifts (driver_id) values ('${D}');
-  update public.on_demand_areas set opens = '00:00', closes = '24:00';
+  -- These run at night and on Christmas too.
+  update public.on_demand_areas set opens = '00:00', closes = '24:00'; update public.app_settings set value = '[]' where key = 'closed_dates';
   update public.app_settings set value = value || jsonb_build_object('enabled', true, 'driver_offers', 'test', 'offer_drivers', jsonb_build_array('${D}')) where key = 'on_demand';`);
 const shim = await startShim(SHIM);
 await new Promise((ok) => stripeServer.listen(STRIPE, "127.0.0.1", ok));
@@ -359,7 +361,7 @@ try {
 } finally {
   children.forEach((c) => c.kill()); shim.close(); stripeServer.close();
   await sql(wipe).catch((e) => { fail++; console.log("FAIL  clean up:", String(e.stderr ?? e).slice(0, 400)); });
-  await sql(`update public.app_settings set value = '${before}' where key = 'on_demand'; update public.app_settings set value = '${beforePay}' where key = 'driver_payouts'; update private.backend_errors set acknowledged_at = now() where acknowledged_at is null; select cron.alter_job(jobid, active := true) from cron.job;`);
+  await sql(`update public.app_settings set value = '${before}' where key = 'on_demand'; update public.app_settings set value = '${beforePay}' where key = 'driver_payouts'; update public.app_settings set value = '${beforeClosed}' where key = 'closed_dates'; update public.on_demand_areas set opens = '08:00', closes = '20:00'; update private.backend_errors set acknowledged_at = now() where acknowledged_at is null; select cron.alter_job(jobid, active := true) from cron.job;`);
 }
 console.log(`\n${pass} passed, ${fail} failed. Logs: ${logs}`);
 process.exit(fail ? 1 : 0);
