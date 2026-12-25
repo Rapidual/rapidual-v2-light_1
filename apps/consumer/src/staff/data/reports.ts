@@ -70,9 +70,9 @@ export async function setReportResolved(id: string, resolved: boolean): Promise<
   }
 }
 
-export async function reportPhotoUrl(path: string): Promise<string | null> {
+export async function reportPhotoUrl(path: string, bucket: "custody-photos" | "feedback-photos" = "custody-photos"): Promise<string | null> {
   try {
-    const { data, error } = await supabase.storage.from("custody-photos").createSignedUrl(path, 600);
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 600);
     return error ? null : data.signedUrl;
   } catch {
     return null;

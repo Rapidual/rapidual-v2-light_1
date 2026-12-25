@@ -7,7 +7,9 @@ import { Button, Card, Text, useLargeText, useScrollEnd, Skeleton } from "@rapid
 import { BagCountPanel } from "@/staff/components/BagCountPanel";
 import { CarePanel } from "@/staff/components/CarePanel";
 import { StaffPhoto } from "@/staff/components/StaffPhoto";
+import { TesterNotes } from "@/staff/components/TesterNotes";
 import type { ProblemReport } from "@/staff/data/reports";
+import { useFeedbackOn } from "@/feedback/FeedbackHost";
 import { useReports } from "@/staff/data/useReports";
 import { colors } from "@/staff/theme/tokens";
 
@@ -16,6 +18,9 @@ export default function Reports() {
   const scrollEnd = useScrollEnd();
   const large = useLargeText();
   const [resolved, setResolved] = useState(false);
+  const testers = useFeedbackOn();
+  const [about, setAbout] = useState<"orders" | "testers">("orders");
+  const notes = testers && about === "testers";
   const { reports, status, message, refreshing, busyId, load, refresh, move } = useReports(resolved);
 
   return (
@@ -27,6 +32,16 @@ export default function Reports() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.primary} />}
       >
         <Text variant="title" className="pt-3 mb-4">Reports</Text>
+
+        {testers ? (
+          <View className={`${large ? "" : "flex-row "}gap-5 mb-4`} accessibilityRole="tablist">
+            {([["orders", "From customers"], ["testers", "From testers"]] as const).map(([value, label]) => (
+              <Pressable key={value} onPress={() => setAbout(value)} accessibilityRole="tab" accessibilityState={{ selected: about === value }} testID={`reports-from-${value}`} style={{ minHeight: 44, justifyContent: "center", borderBottomWidth: 2, borderBottomColor: about === value ? colors.primary : "transparent" }}>
+                <Text variant="label" style={{ color: about === value ? colors.ink : colors.ink2 }}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
 
         <View className={`${large ? "" : "flex-row "}rounded-2xl bg-navy-600 p-1 mb-5`} accessibilityRole="tablist">
           {[false, true].map((value) => (
@@ -45,6 +60,7 @@ export default function Reports() {
           ))}
         </View>
 
+        {notes ? <TesterNotes resolved={resolved} /> : <>
         {message ? <Text variant="body" className="text-danger mb-4" accessibilityRole="alert" testID="reports-message">{message}</Text> : null}
 
         {status === "loading" ? (
@@ -62,6 +78,7 @@ export default function Reports() {
             <ReportCard key={report.id} report={report} busy={busyId === report.id} disabled={busyId !== null} onMove={() => void move(report.id)} onAnswered={() => void load()} />
           ))
         )}
+        </>}
       </ScrollView>
     </SafeAreaView>
   );

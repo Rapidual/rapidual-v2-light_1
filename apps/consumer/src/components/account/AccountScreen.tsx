@@ -7,6 +7,7 @@ import { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE } from "@rapidual/shared
 import { Button, Card, ListGroup, ListRow, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";
 import { ModeSwitch } from "@/components/ModeSwitch";
 import { callSupport } from "@/components/SupportCall";
+import { openFeedback, useFeedbackOn } from "@/feedback/FeedbackHost";
 import { signOut } from "@/lib/auth";
 import type { Mode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
@@ -33,6 +34,7 @@ export function AccountScreen({ mode, rows = [], badge, children, footer }: { mo
   const router = useRouter();
   const { colors } = useTheme();
   const large = useLargeText();
+  const feedback = useFeedbackOn();
   const user = useSession((s) => s.user);
   const userId = user?.id;
   const refresh = useRoles((s) => s.refresh);
@@ -73,6 +75,15 @@ export function AccountScreen({ mode, rows = [], badge, children, footer }: { mo
               }}
             />
           ))}
+          {feedback ? (
+            <ListRow
+              testID="account-feedback"
+              title="Send feedback"
+              icon={<Ionicons name="chatbubble-ellipses" size={20} color={colors.ink2} />}
+              trailing={<Ionicons name="chevron-forward" size={18} color={colors.ink3} />}
+              onPress={openFeedback}
+            />
+          ) : null}
           <ListRow
             testID="account-support"
             role="link"

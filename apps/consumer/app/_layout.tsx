@@ -11,6 +11,7 @@ import { tick } from "@/lib/haptics";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
 import { initMonitoring, reportClientError } from "@/lib/monitoring";
 import { CrashBoundary, CrashScreen } from "@/components/CrashScreen";
+import { FeedbackHost } from "@/feedback/FeedbackHost";
 import { hydrateAll, useLiveHydration } from "@/lib/hydrate";
 import { homeOf, launchMode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
@@ -77,9 +78,13 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 /** Outside everything, for a crash in the frame around the screens. */
 export default function Root() {
   return (
-    <CrashBoundary onError={reportClientError}>
-      <RootLayout />
-    </CrashBoundary>
+    <>
+      <CrashBoundary onError={reportClientError}>
+        <RootLayout />
+      </CrashBoundary>
+      {/* Outside the app, so a crash can be reported from the crash itself. If this breaks, only this goes. */}
+      <CrashBoundary onError={reportClientError} instead={null}><FeedbackHost /></CrashBoundary>
+    </>
   );
 }
 
