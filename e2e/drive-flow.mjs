@@ -128,6 +128,8 @@ export async function runDriveFlow(ctx) {
 
     // ── An offer for a group of stops ──
     const more = (await store("Store two", 33.617, -117.929)).map((s) => s.id);
+    // A paid store order is for today. The rest of this route may be days away.
+    await rest(`stops?id=in.(${more})`, { method: "PATCH", body: { service_date: day } }, admin.h);
     ctx.assert("drive: offers are off", (await rpc("offer_stops", { p_driver: driver.id, p_stops: more }, admin.h)).status === 400);
     await setting({ offers: true });
     // Only one is named. The other half of the order comes with it.
@@ -142,7 +144,7 @@ export async function runDriveFlow(ctx) {
     // ── What the admin sees ──
     const board = (await rpc("admin_live_board", { p_date: day }, admin.h)).body;
     const seen = board?.drivers?.find((d) => d.id === driver.id);
-    ctx.assert("admin: the board has this driver, four stops done and two to go", seen?.done === 4 && seen.stops.length === 6 && (!engine || seen.planned_meters > 0), JSON.stringify(seen ?? board).slice(0, 300));
+    ctx.assert("admin: the board has this driver, four stops done and two to go", seen?.done === 4 && seen.stops.length === 6 && (!engine || seen.planned_meters > 0), seen ? `${seen.done} done of ${seen.stops.length}: ${seen.stops.map((s) => `${s.kind} ${s.status}`).join(", ")}` : JSON.stringify(board).slice(0, 300));
     ctx.assert("admin: a driver can't open the board, the numbers, or an order", (await rpc("admin_live_board", {}, driver.h)).status === 403 && (await rpc("admin_daily", {}, driver.h)).status === 403 && (await rpc("admin_order", { p_order: orderId }, driver.h)).status === 403);
     const todays = one(await rpc("admin_daily", { p_days: 1 }, admin.h));
     ctx.assert("admin: today's numbers count that work", todays?.pickups >= 1 && todays.returns >= 1 && todays.store_drops >= 1, JSON.stringify(todays));
