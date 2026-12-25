@@ -1,0 +1,27 @@
+appId: com.rapidual.consumer
+name: The note reaches the admin
+# Run it after tester-feedback.yaml.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-reports"
+- extendedWaitUntil:
+    visible:
+      id: "reports-from-testers"
+    timeout: 15000
+- tapOn:
+    id: "reports-from-testers"
+- extendedWaitUntil:
+    visible: "The price is hard to read here.*"
+    timeout: 20000

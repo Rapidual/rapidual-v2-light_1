@@ -23,6 +23,9 @@ Point the build at a test database. These flows sign in, book, and move real row
 | `customer-address.yaml` | Removes one saved address, and is refused the one a pickup needs | A booked pickup and a second address |
 | `customer-receipt.yaml` | Reads the charge and reports a problem | An order WashHQ has counted |
 | `store-answers.yaml` | Says the store has everything in an order | A store account with an order waiting |
+| `customer-gift.yaml` | Adds a gift note | A store order that isn't packed yet |
+| `store-stock.yaml` | Matches a new barcode to a product and counts it | `MAESTRO_PRODUCT`, and a `MAESTRO_BARCODE` nothing has |
+| `tester-feedback.yaml`, `admin-feedback.yaml` | Sends a note, then finds it in Reports | `beta_feedback` on. Run them in that order |
 | `customer-delete-account.yaml` | Deletes the account for good | The account `customer-sign-up.yaml` made |
 | `admin-review.yaml` | Opens Assign, Drivers, Stores, and Reports. Changes nothing | An admin account |
 
