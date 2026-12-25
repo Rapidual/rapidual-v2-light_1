@@ -28,6 +28,9 @@ export const ZIP_POINTS: Record<string, { lat: number; lng: number; city: string
 
 export const PILOT_DEPOT = WASHHQ_PLACEHOLDER;
 
+/** Fixture store point used by the OC pilot day. */
+export const PILOT_STORE = { lat: 33.6905, lng: -117.886 } as const;
+
 export const PILOT_VEHICLE: Vehicle = {
   bags: 40,
   parcels: 16,
@@ -78,8 +81,8 @@ export function ocPilotDay(): { serviceDate: string; stops: RoutingStop[] } {
       stops.push({
         id: `store-${zip}`,
         kind: "retail_store_pickup",
-        lat: 33.6905,
-        lng: -117.886,
+        lat: PILOT_STORE.lat,
+        lng: PILOT_STORE.lng,
         units: 1,
         retailOrderId: `retail-${zip}`,
         retailerId: "target",

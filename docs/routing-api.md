@@ -20,6 +20,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `scan-ops-alerts` detects late stops, a stuck driver, failed payments, and refund mismatches, and writes them to the admin Reports feed. Automatic scanning stays off.
 - `replay-route-day` accepts fixture `newport-dec-31` for the one-time Newport Beach pickup on Thursday, December 31. Laundry from that day returns Monday, January 4. Fixture numbers are not hosted bookings.
 - `schedule-washhq-intake` plans laundry against WashHQ intake (default 80 bags) and next-driving-day turnaround. A Friday pickup returns Monday. Driver plans add `dueBackOrder`.
+- `simulate-capacity` sizes drivers and hours from order volume by ZIP and hour. Fixture volume is labeled fixture. A hosted date with no orders is a gap. The function writes nothing and creates no offer.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -534,7 +535,85 @@ Response `200`:
 
 `held` is an order with no bag count, or an order larger than the daily intake. `waiting` is an order that did not fit before the horizon ended. Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder.
 
+## `simulate-capacity`
+
+Admin only. Given order volume by ZIP and hour, returns the drivers needed, the hours needed, and the on-time rate. App screens do not call this in v1. Claude's admin UI can read it later. This function does not write hosted data, does not rewrite stop assignments, and does not create offers.
+
+Request, one of:
+
+```json
+{ "fixture": "oc-pilot-volume" }
+```
+
+```json
+{
+  "service_date": "2026-12-28",
+  "volume": [
+    { "zip": "92612", "hour": 9, "laundry_pickups": 2, "laundry_bags": 2 }
+  ]
+}
+```
+
+```json
+{ "service_date": "2026-12-28" }
+```
+
+`volume` rows use a pilot ZIP and an hour from 0 to 23. Counts are `laundry_pickups`, `laundry_returns`, and `retail_orders`. `laundry_bags` and `retail_parcels` are optional totals for that ZIP-hour. When bags are omitted, each laundry order is 1 bag. When parcels are omitted, each retail order is 1 parcel. A bag total smaller than the laundry-order count is refused. A ZIP with no fixture point is refused.
+
+A laundry pickup takes the stored window in `app_settings.pickup_windows` that contains that hour. A return, a store stop, or an hour outside those windows stays untimed. Fixture simulation uses the windows stored by migration 0043 when the live setting is empty: 08:00–11:00, 11:00–14:00, 14:00–18:00.
+
+Volume is placed on the ZIP fixture points in `packages/routing/src/fixtures/ocPilot.ts`. Those points are fixture ZIP centroids. A retail order also uses the fixture store point from the OC pilot day. A hosted `service_date` with no `volume` loads that day's stops and uses their stored coordinates. A hosted stop with no coordinates is left out.
+
+Drivers needed is the smallest fleet of scheduled vans (40 bags, 16 parcels, 08:00–18:00 unless `vehicle` is sent) whose dispatch is feasible. Hours needed is the sum of those route durations. Scheduled hours is that fleet times the shift length. On-time percent uses the same rule as replay: on-time stops over stops that had a window. Untimed stops stay out of that percent. A null `onTimePct` means no stop had a window.
+
+WashHQ intake still caps pickup bags (`routing_dispatch.intake_bags`, default 80). A closed date or an intake overflow returns null drivers and hours. `min_on_time_pct` is optional. When it is sent, the search keeps adding drivers until that rate is met. If no fleet meets it, drivers and hours stay null.
+
+Travel times use the fallback matrix so the same volume always yields the same size. This function does not call Mapbox.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "serviceDate": "2026-12-28",
+  "source": "fixture",
+  "fixture": true,
+  "placement": "fixture_zip",
+  "driversNeeded": 1,
+  "hoursNeeded": 6.455,
+  "scheduledHours": 10,
+  "onTimePct": 100,
+  "onTimeStops": 5,
+  "lateStops": 0,
+  "untimedStops": 5,
+  "orders": 9,
+  "stops": 10,
+  "intakeBags": 80,
+  "intakeUsed": 8,
+  "held": [],
+  "feasible": true,
+  "matrixSource": "fallback",
+  "volume": [
+    { "zip": "92612", "hour": 9, "laundryPickups": 2, "laundryReturns": 0, "retailOrders": 0, "laundryBags": 2 },
+    { "zip": "92604", "hour": 12, "laundryPickups": 2, "laundryReturns": 1, "retailOrders": 0, "laundryBags": 6 },
+    { "zip": "92660", "hour": 15, "laundryPickups": 1, "laundryReturns": 0, "retailOrders": 0, "laundryBags": 2 },
+    { "zip": "92646", "hour": 10, "laundryPickups": 0, "laundryReturns": 0, "retailOrders": 1, "retailParcels": 1 },
+    { "zip": "92614", "hour": 8, "laundryPickups": 0, "laundryReturns": 2, "retailOrders": 0, "laundryBags": 4 }
+  ],
+  "gap": null,
+  "persisted": false,
+  "assignments_written": false,
+  "offers_created": false,
+  "customer_metrics": "coming_soon"
+}
+```
+
+The OC volume fixture on 2026-12-28 is 1 fixture driver, 6.455 fixture hours, 10 fixture scheduled hours, and 100% fixture on time across the 5 timed pickups. 5 fixture stops had no window. Those numbers are fixture results. A hosted date also returns `fixtureReport`, and every number in that object is a fixture result.
+
+`customer_metrics` stays `coming_soon` while WashHQ is the Irvine placeholder. This function publishes no customer miles or CO2.
+
 ## What v1 does not promise
+
 
 - No app screen reads these functions yet.
 - No driver offer is created.
