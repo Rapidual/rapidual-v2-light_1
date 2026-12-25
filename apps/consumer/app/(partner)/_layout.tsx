@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { View } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { useTheme, Skeleton } from "@rapidual/ui";
+import { LoadState } from "@/components/LoadState";
 import { usePartner } from "@/partner/store";
 import { useRoles } from "@/store/roles";
 
@@ -20,6 +21,11 @@ export default function PartnerLayout() {
   // A notification can open any of these screens first, so the store loads here and not on one of them.
   const load = usePartner((s) => s.load);
   useEffect(() => { if (partner && usePartner.getState().partner === null) void load(); }, [partner, load]);
+  const store = usePartner((s) => s.status);
+  // Until it's here, "Change product" would say it can't find it, and "Your store" would show an empty form.
+  if (partner && store !== "ready") {
+    return <View className="flex-1 bg-bg justify-center px-4" testID="partner-loading"><LoadState status={store} what="your store" onRetry={() => { usePartner.setState({ status: "loading" }); void load(); }} testID="partner-store" /></View>;
+  }
   if (!partner) return <View className="flex-1 bg-bg justify-center px-4" testID="partner-gate"><Skeleton label="Loading your store" /></View>;
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>

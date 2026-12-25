@@ -1,6 +1,6 @@
 import { assertEquals, assertMatch, assertStringIncludes } from "jsr:@std/assert@1";
 import { signBody } from "../_shared/signedJob.ts";
-import { buildEmail, readReport } from "./email.ts";
+import { buildEmail, buildFeedbackEmail, readFeedback, readReport } from "./email.ts";
 import { handleRequest, RESEND_URL, type Deps } from "./handler.ts";
 
 const ID = "a4600000-0000-4000-8000-000000000001";
@@ -24,7 +24,7 @@ function world(over: Partial<Deps> = {}, status = 200): World {
       config: { apiKey: "re_test", to: "founder@example.test", from: "Rapidual <reports@example.test>" },
       now: () => NOW,
       claim: () => { const row = open ? ROW : null; open = false; return Promise.resolve(row); },
-      finish: (_id, error) => { finished.push(error); if (error) open = true; return Promise.resolve(); },
+      finish: (_letter, _id, error) => { finished.push(error); if (error) open = true; return Promise.resolve(); },
       send: (url, init) => { sent.push({ url: String(url), init: init! }); return Promise.resolve(new Response("{}", { status })); },
       ...over,
     },
@@ -76,7 +76,7 @@ Deno.test("a dropped connection is a failure, not a sent email", async () => {
 
 Deno.test("an unsigned, badly signed, or old request reads nothing", async () => {
   const claimed: string[] = [];
-  const w = world({ claim: (id) => { claimed.push(id); return Promise.resolve(ROW); } });
+  const w = world({ claim: (_letter, id) => { claimed.push(id); return Promise.resolve(ROW); } });
   assertEquals((await handleRequest(new Request("http://local/", { method: "POST", body: "{}" }), w.deps)).status, 403);
   assertEquals((await call(w.deps, { secret: "wrong" })).status, 403);
   assertEquals((await call(w.deps, { at: new Date(NOW.getTime() - 3_600_000) })).status, 403);
@@ -87,7 +87,7 @@ Deno.test("an unsigned, badly signed, or old request reads nothing", async () =>
 
 Deno.test("missing settings don't use up a retry", async () => {
   const claimed: string[] = [];
-  const w = world({ config: { apiKey: "re_test", to: null, from: "x" }, claim: (id) => { claimed.push(id); return Promise.resolve(ROW); } });
+  const w = world({ config: { apiKey: "re_test", to: null, from: "x" }, claim: (_letter, id) => { claimed.push(id); return Promise.resolve(ROW); } });
   assertEquals((await call(w.deps)).status, 503);
   assertEquals(claimed, []);
 });
@@ -100,4 +100,32 @@ Deno.test("a report with no photo, order, or details still reads clearly", () =>
   assertStringIncludes(mail.text, "They didn't add details.");
   assertStringIncludes(mail.text, "Eve Bcc: x@example.test reported a problem.");
   assertStringIncludes(mail.text, "Photo: None");
+});
+
+const NOTE = {
+  id: ID, kind: "problem", message: "The map is blank", screen: "/track", photo_path: "u/p.jpg", created_at: "2027-01-08T17:30:00Z",
+  name: "Casey Customer", phone: null, email: "casey@example.test",
+  context: { version: "1.2.0", build: "31", os: "iOS 26.1", online: false, trail: ["/", "/activity"], errors: ["TypeError: x\nBcc: y@example.test"] },
+};
+
+Deno.test("a tester's feedback goes out the same way, under its own key", async () => {
+  const asked: [string, string][] = [], done: [string, string | null][] = [];
+  const w = world({ claim: (letter, id) => { asked.push([letter, id]); return Promise.resolve(NOTE); }, finish: (letter, _id, error) => { done.push([letter, error]); return Promise.resolve(); } });
+  const res = await call(w.deps, { body: { feedback_id: ID, requested_at: Math.floor(NOW.getTime() / 1000) } });
+  assertEquals(await res.json(), { ok: true, sent: true });
+  assertEquals(asked, [["feedback", ID]]);
+  assertEquals(done, [["feedback", null]]);
+  assertEquals(new Headers(w.sent[0]!.init.headers).get("Idempotency-Key"), `feedback/${ID}`);
+  const mail = JSON.parse(String(w.sent[0]!.init.body));
+  assertEquals(mail.subject, "Beta problem: The map is blank");
+  assertEquals(mail.reply_to, "casey@example.test");
+  for (const part of ["From: Casey Customer", "Screen: /track", "App: 1.2.0 (31)", "Phone: iOS 26.1, offline at the time", "Before that: /, /activity", "TypeError: x Bcc: y@example.test", "picture of the screen"]) assertStringIncludes(mail.text, part);
+});
+
+Deno.test("feedback from someone who can't sign in still reads clearly", () => {
+  const mail = buildFeedbackEmail(readFeedback({ ...NOTE, kind: "idea", name: null, email: null, photo_path: null, context: null })!, { apiKey: "k", to: "t@example.test", from: "f@example.test" });
+  assertEquals("reply_to" in mail, false);
+  assertStringIncludes(mail.text, "From: Someone who isn't signed in");
+  assertStringIncludes(mail.text, "App: unknown");
+  assertEquals(readFeedback({ id: ID }), null);
 });

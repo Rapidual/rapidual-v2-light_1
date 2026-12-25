@@ -1,6 +1,7 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Platform } from "react-native";
 import type { ErrorEvent, ReactNativeOptions } from "@sentry/react-native";
+import { noteError } from "@/feedback/trail";
 import { initSentry, scrubSentryEvent, sentryRelease, withoutReplay } from "@rapidual/utils";
 
 type SentryNative = {
@@ -66,6 +67,7 @@ export function initMonitoring(): void {
 }
 
 export function reportClientError(error: unknown): void {
+  noteError(error);
   if (!capture) return;
   try {
     capture(error);

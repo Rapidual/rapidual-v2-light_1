@@ -4,6 +4,7 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({ __esM
 const mockPush = jest.fn();
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
+  Stack: Object.assign(() => jest.requireActual("react").createElement(jest.requireActual("react-native").View, { testID: "stack" }), { Screen: () => null }),
   useRouter: () => ({ push: mockPush, navigate: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]),
@@ -32,6 +33,7 @@ import StockScan from "../app/(partner)/stock-scan";
 import { StoreWeek } from "@/partner/Pulse";
 import { cleanBarcode, findByBarcode, readPulse } from "@/partner/plus";
 import { usePartner } from "@/partner/store";
+import { useRoles } from "@/store/roles";
 import { Finds } from "@/shop/Finds";
 import { GiftNote } from "@/shop/GiftNote";
 import { useShopPlus } from "@/shop/plus";
@@ -172,5 +174,22 @@ describe("the store's side", () => {
     await fireEvent.press(await screen.findByTestId("scan-pick-p7"));
     await fireEvent.press(await screen.findByTestId("scan-save"));
     await waitFor(() => expect(mockRpc).toHaveBeenCalledWith("set_product_stock", { p_product: "p7", p_stock: 4, p_barcode: "5550001112223" }));
+  });
+});
+
+describe("a store screen opened from a notification", () => {
+  it("waits for the store, then shows the screen, and can try again", async () => {
+    const PartnerLayout = (jest.requireActual("../app/(partner)/_layout") as { default: () => React.JSX.Element }).default;
+    useRoles.setState({ userId: "u1", roles: { driver: false, washhq: false, admin: false, partner: true } } as never);
+    const load = jest.fn(async () => undefined);
+    usePartner.setState({ status: "loading", partner: null, storeId: null, load } as never);
+    await render(<PartnerLayout />);
+    expect(screen.getByTestId("partner-store-loading")).toBeOnTheScreen();
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => { usePartner.setState({ status: "error" } as never); });
+    await fireEvent.press(screen.getByTestId("partner-store-retry"));
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => { usePartner.setState({ status: "ready" } as never); });
+    expect(screen.getByTestId("stack")).toBeOnTheScreen();
   });
 });

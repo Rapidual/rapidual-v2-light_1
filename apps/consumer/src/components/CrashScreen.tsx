@@ -27,11 +27,13 @@ export function CrashScreen({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-export class CrashBoundary extends Component<{ children: ReactNode; onError: (error: Error) => void }, { broke: boolean }> {
+/** `instead` is what shows after a crash. Without it, the crash screen does. */
+export class CrashBoundary extends Component<{ children: ReactNode; onError: (error: Error) => void; instead?: ReactNode }, { broke: boolean }> {
   state = { broke: false };
   static getDerivedStateFromError() { return { broke: true }; }
   componentDidCatch(error: Error) { this.props.onError(error); }
   render() {
+    if (this.state.broke && this.props.instead !== undefined) return this.props.instead;
     return this.state.broke ? <CrashScreen onRetry={() => this.setState({ broke: false })} /> : this.props.children;
   }
 }
