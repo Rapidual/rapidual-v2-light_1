@@ -1,11 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { loadCoRouteSettings, prepareHostedCoRoute } from "../_shared/coRouteHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import {
   DEFAULT_INTAKE_BAGS,
   dispatchDay,
   ROUTING_API_VERSION,
   WASHHQ_PLACEHOLDER,
+  type CoRouteHeld,
   type DispatchDriver,
   type RoutingStop,
 } from "../../../packages/routing/src/index.ts";
@@ -58,7 +60,7 @@ Deno.serve(async (req) => {
   if (stops.length === 0) {
     const { data: rows } = await adminClient
       .from("stops")
-      .select("id,kind,lat,lng,seq,status,order_id,retail_order_id,shop_order_id,expected_bag_count,parcel_count,assigned_driver_id")
+      .select("id,kind,lat,lng,seq,status,order_id,retail_order_id,shop_order_id,store_id,expected_bag_count,parcel_count,assigned_driver_id")
       .eq("service_date", body.service_date)
       .in("status", ["pending", "enroute"]);
     stops = (rows ?? []).flatMap((row) => {
@@ -72,6 +74,7 @@ Deno.serve(async (req) => {
         orderId: row.order_id ?? undefined,
         retailOrderId: row.retail_order_id ?? undefined,
         shopOrderId: row.shop_order_id ?? undefined,
+        storeId: row.store_id ?? undefined,
         status: row.status,
         seq: row.seq,
       }];
@@ -84,6 +87,14 @@ Deno.serve(async (req) => {
       return current ? { ...driver, currentStopId: current.id as string } : driver;
     });
     body.drivers = drivers;
+  }
+
+  const coRoute = await loadCoRouteSettings(adminClient);
+  let corouteHeld: CoRouteHeld[] = [];
+  if (coRoute.enabled) {
+    const prepared = await prepareHostedCoRoute(adminClient, stops, body.service_date, coRoute);
+    stops = prepared.stops;
+    corouteHeld = prepared.held;
   }
 
   const result = dispatchDay({
@@ -119,5 +130,7 @@ Deno.serve(async (req) => {
     assignments_written: false,
     offers_created: false,
     customer_metrics: depot?.is_placeholder === false ? "ready" : "coming_soon",
+    coroute_enabled: coRoute.enabled,
+    coroute_held: corouteHeld,
   });
 });

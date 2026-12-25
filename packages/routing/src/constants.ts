@@ -28,3 +28,17 @@ export const MAPBOX_MATRIX_CACHE_HOURS = 6;
 
 export const CLOSED_DATES = new Set(["2026-12-25", "2027-01-01"]);
 export const EXTRA_PICKUP_DATES = new Set(["2026-12-31"]);
+
+/** Same-day store packing lead after the store confirms. Matches shop confirm_minutes. */
+export const CO_ROUTE_PACK_LEAD_MINUTES = 30;
+/** Evening cutoff for same-day store pickup. Shop ordering ends at 5 PM. */
+export const CO_ROUTE_EVENING_CUTOFF_MIN = 17 * 60;
+/**
+ * Driver-pay formula used only by the co-route benchmark.
+ * From docs/on-demand-epic.md: $2.50 + $0.35/min + $0.40/mile, $8 minimum.
+ * Not a customer price.
+ */
+export const DRIVER_TRIP_BASE_CENTS = 250;
+export const DRIVER_CENTS_PER_MINUTE = 35;
+export const DRIVER_CENTS_PER_MILE = 40;
+export const DRIVER_TRIP_MIN_CENTS = 800;

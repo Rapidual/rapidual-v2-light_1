@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { loadCoRouteSettings, prepareHostedCoRoute } from "../_shared/coRouteHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
@@ -39,6 +40,7 @@ function stopFromRow(row: Record<string, unknown>): HostedReplayStop | null {
     retailOrderId: (row.retail_order_id as string | null) ?? undefined,
     shopOrderId: (row.shop_order_id as string | null) ?? undefined,
     retailerId: ((row.retailer_id ?? row.store_id) as string | null) ?? undefined,
+    storeId: (row.store_id as string | null) ?? undefined,
     status: (row.status as string | null) ?? undefined,
     seq: (row.seq as number | null) ?? undefined,
     zip: (row.zip as string | null) ?? undefined,
@@ -200,7 +202,17 @@ Deno.serve(async (req) => {
       windows = pickupWindowsFromSettings(settingsRes.data?.value);
     }
   }
-  const hostedStops = attachStoredPickupWindows(loaded, { scheduledForByOrder, onDemandOrderIds, windows });
+  let hostedStops = attachStoredPickupWindows(loaded, { scheduledForByOrder, onDemandOrderIds, windows });
+  const coRoute = await loadCoRouteSettings(adminClient);
+  if (coRoute.enabled) {
+    const prepared = await prepareHostedCoRoute(adminClient, hostedStops, serviceDate, coRoute);
+    const kept = new Set(prepared.stops.map((stop) => stop.id));
+    hostedStops = hostedStops.flatMap((stop) => {
+      if (!kept.has(stop.id)) return [];
+      const next = prepared.stops.find((row) => row.id === stop.id);
+      return [{ ...stop, ...next, driverId: stop.driverId }];
+    });
+  }
 
   const byDriver = new Map<string, RoutingStop[]>();
   for (const stop of hostedStops) {

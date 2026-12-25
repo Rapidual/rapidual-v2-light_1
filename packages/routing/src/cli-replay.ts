@@ -1,3 +1,4 @@
+import { coRouteBenchmark } from "./coRoute.ts";
 import { planNewportDec31 } from "./newport.ts";
 import { dailyReplayReport, replayNewportDec31 } from "./replay.ts";
 
@@ -17,7 +18,10 @@ if (fixture === "newport-dec-31") {
 } else if (fixture === "oc-pilot-day") {
   const report = dailyReplayReport({ serviceDate: "2026-12-28", hostedStops: [] });
   console.log(JSON.stringify(report, null, 2));
+} else if (fixture === "coroute-day") {
+  const { plan: _plan, ...report } = coRouteBenchmark();
+  console.log(JSON.stringify(report, null, 2));
 } else {
-  console.error(JSON.stringify({ error: "unknown fixture", fixture, known: ["oc-pilot-day", "newport-dec-31"] }));
+  console.error(JSON.stringify({ error: "unknown fixture", fixture, known: ["oc-pilot-day", "newport-dec-31", "coroute-day"] }));
   process.exit(1);
 }

@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { loadCoRouteSettings, prepareHostedCoRoute } from "../_shared/coRouteHosted.ts";
 import { returnOrderIds, withHostedPickupDates } from "../_shared/pickupDates.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
@@ -8,8 +9,10 @@ import {
   MIN_ETA_SAMPLES,
   optimizeRoute,
   pickupWindowsFromSettings,
+  planCoRoute,
   ROUTING_API_VERSION,
   WASHHQ_PLACEHOLDER,
+  type CoRouteHeld,
   type EtaModel,
   type RoutingStop,
   type Vehicle,
@@ -81,6 +84,7 @@ Deno.serve(async (req) => {
         retailOrderId: row.retail_order_id ?? undefined,
         shopOrderId: row.shop_order_id ?? undefined,
         retailerId: row.retailer_id ?? row.store_id ?? undefined,
+        storeId: row.store_id ?? undefined,
         status: row.status,
         seq: row.seq,
         completedAt: (row.completed_at as string | null) ?? null,
@@ -133,6 +137,13 @@ Deno.serve(async (req) => {
     shiftStartMin: 8 * 60,
     shiftEndMin: 18 * 60,
   };
+  const coRoute = await loadCoRouteSettings(adminClient);
+  let held: CoRouteHeld[] = [];
+  if (coRoute.enabled) {
+    const prepared = await prepareHostedCoRoute(adminClient, stops, body.service_date, coRoute);
+    stops = prepared.stops;
+    held = prepared.held;
+  }
   const points = [{ id: "__depot__", ...depotPoint }, ...stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng }))];
   const matrix = await createMatrixGate(adminClient).matrixFor(points, blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN")));
   const { data: modelRows } = await adminClient.from("routing_eta_model").select("kind,zip,tod,service_min,drive_factor,samples,source");
@@ -151,14 +162,32 @@ Deno.serve(async (req) => {
       })),
     }
     : null;
-  const plan = optimizeRoute({
-    depot: depotPoint,
-    stops,
-    vehicle,
-    serviceDate: body.service_date,
-    matrix,
-    etaModel,
-  });
+  const plan = coRoute.enabled
+    ? (planCoRoute({
+      enabled: true,
+      depot: depotPoint,
+      stops,
+      vehicle,
+      serviceDate: body.service_date,
+      settings: coRoute,
+      matrix,
+      etaModel,
+    }).plan ?? optimizeRoute({
+      depot: depotPoint,
+      stops,
+      vehicle,
+      serviceDate: body.service_date,
+      matrix,
+      etaModel,
+    }))
+    : optimizeRoute({
+      depot: depotPoint,
+      stops,
+      vehicle,
+      serviceDate: body.service_date,
+      matrix,
+      etaModel,
+    });
 
   let persisted = false;
   if (body.persist !== false) {
@@ -204,5 +233,7 @@ Deno.serve(async (req) => {
     plan,
     persisted,
     customer_metrics: depot?.is_placeholder === false ? "ready" : "coming_soon",
+    coroute_enabled: coRoute.enabled,
+    held,
   });
 });

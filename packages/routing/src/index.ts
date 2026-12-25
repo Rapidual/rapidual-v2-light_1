@@ -22,4 +22,6 @@ export * from "./fixtures/ocPilot.ts";
 export * from "./opsAlerts.ts";
 export * from "./newport.ts";
 export { OC_PILOT_VOLUME_DATE, ocPilotVolume } from "./fixtures/ocVolume.ts";
+export * from "./coRoute.ts";
+export * from "./fixtures/coRouteDay.ts";
 export * from "./api.ts";

@@ -21,6 +21,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `replay-route-day` accepts fixture `newport-dec-31` for the one-time Newport Beach pickup on Thursday, December 31. Laundry from that day returns Monday, January 4. Fixture numbers are not hosted bookings.
 - `schedule-washhq-intake` plans laundry against WashHQ intake (default 80 bags) and next-driving-day turnaround. A Friday pickup returns Monday. Driver plans add `dueBackOrder`.
 - `simulate-capacity` sizes drivers and hours from order volume by ZIP and hour. Fixture volume is labeled fixture. A hosted date with no orders is a gap. The function writes nothing and creates no offer.
+- `plan-coroute` batches same-day retail store pickups with laundry pickups, returns, and WashHQ hub runs. Store open/close hours, pack-ready lead time (default 30 minutes), and the 5 PM evening cutoff are hard constraints. `app_settings.routing_coroute.enabled` defaults off. The fixture benchmark still answers while the switch is off.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -611,6 +612,28 @@ Response `200`:
 The OC volume fixture on 2026-12-28 is 1 fixture driver, 6.455 fixture hours, 10 fixture scheduled hours, and 100% fixture on time across the 5 timed pickups. 5 fixture stops had no window. Those numbers are fixture results. A hosted date also returns `fixtureReport`, and every number in that object is a fixture result.
 
 `customer_metrics` stays `coming_soon` while WashHQ is the Irvine placeholder. This function publishes no customer miles or CO2.
+
+## `plan-coroute`
+
+Admin only. Plans one driver-day that carries laundry and same-day retail together. A store pickup may start only after the store opens and the order is pack-ready, and only before the earlier of store close and the evening cutoff (default 17:00). A store that is closed, or an order that cannot be packed before the cutoff, is held with its drop-off. Laundry on that day still routes. The plan includes WashHQ `depot_unload` hub runs when the van fills.
+
+While `routing_coroute` is missing or `enabled` is not true, live planning returns `enabled: false` and `reason: "routing_coroute is off"`. `optimize-driver-route`, `reoptimize-driver-route`, `dispatch-driver-day`, and hosted `route-sustainability` keep today's path until that switch is on. No migration is required: a missing settings row is off. This function does not persist a plan and does not create offers.
+
+`{ "fixture": "coroute-day" }` or `{ "benchmark": true }` runs the fixture benchmark even while the switch is off. Fixture numbers use the fallback matrix and are not hosted miles.
+
+Request:
+
+```json
+{ "fixture": "coroute-day" }
+```
+
+```json
+{ "service_date": "2026-12-28", "driver_id": "uuid" }
+```
+
+The fixture day on 2026-12-28 is 38.89 fixture combined miles, 34.77 fixture laundry-only miles, 19.34 fixture retail-only miles, 15.22 fixture miles saved, and 7794 fixture cents of driver cost saved versus separate trips. Driver cost uses $2.50 + $0.35/min + $0.40/mile with an $8 trip minimum. Those figures are fixture results, not hosted route miles. Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder.
+
+Local path: `pnpm --filter @rapidual/routing replay -- --fixture coroute-day`.
 
 ## What v1 does not promise
 

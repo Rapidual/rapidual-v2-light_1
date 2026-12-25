@@ -351,6 +351,28 @@ export interface SimulateCapacityResponse extends CapacityReport {
   fixtureReport?: CapacityReport;
 }
 
+export interface PlanCorouteRequest {
+  fixture?: "coroute-day";
+  benchmark?: boolean;
+  service_date?: string;
+  driver_id?: string;
+  stops?: RoutingStop[];
+  vehicle?: Vehicle;
+}
+
+export interface PlanCorouteResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  reason?: string;
+  plan?: RoutePlan | null;
+  held?: { stopId: string; reason: string }[];
+  persisted: false;
+  offers_created: false;
+  customer_metrics?: CustomerMetrics;
+  fixture?: boolean;
+  benchmark?: import("./coRoute.ts").CoRouteBenchmark;
+}
+
 export interface RoutingApiError {
   error: string;
 }
