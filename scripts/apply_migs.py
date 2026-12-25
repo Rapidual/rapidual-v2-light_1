@@ -37,6 +37,7 @@ from migration_order import (
     list_migrations,
     load_reserved,
     load_retired,
+    reserved_at_ref,
     migration_blob_lines,
     migration_blobs,
     working_tree_blobs,
@@ -163,7 +164,7 @@ def _pr(base: str | None, base_ref: str | None) -> None:
         print("\n".join(offenses), file=sys.stderr)
         sys.exit(1)
     base_files = migrations_at_ref(sha)
-    reason, warning = pr_mode(head, base_files, retired, load_reserved())
+    reason, warning = pr_mode(head, base_files, retired, load_reserved(), reserved_at_ref(sha))
     if reason:
         print(reason, file=sys.stderr)
         sys.exit(1)

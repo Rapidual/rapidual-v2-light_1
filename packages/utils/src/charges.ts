@@ -247,9 +247,14 @@ export interface BagIntentView {
   clientSecret?: string | null;
 }
 
-/** A saved card must not clear payment_needed or a live 3DS hold. */
+/** A saved card must not clear payment_needed, a live 3DS hold, or a refund. */
 export function cardSaveKeepsPaymentStatus(status: string): boolean {
-  return status === "payment_needed" || status === "authentication_required";
+  return status === "payment_needed"
+    || status === "authentication_required"
+    || status === "paid"
+    || status === "charged"
+    || status === "partially_refunded"
+    || status === "refunded";
 }
 
 /**

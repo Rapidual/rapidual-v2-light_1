@@ -4,15 +4,6 @@
 # until each one below the newest file is here, so the numbers always go on in order.
 # When a holder ends up not needing its number, move the line to
 # retired-migration-versions.txt.
-0071  # PR 144, the routing engine
-0072  # PR 148, routing: ETA accuracy
-0073  # PR 149, routing: multi-driver dispatch
-0074  # routing
-0075  # routing
-0076  # routing
-0077  # PR 168, live ETA quote
-0078  # PR 170, ops alerts
-0079  # routing
 0080  # PR 150, ship-ready hardening
 0081  # real-data audit
 0082  # Drive mode

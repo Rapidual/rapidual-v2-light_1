@@ -16,10 +16,12 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `reoptimize-driver-route` loads the pickup window stored on `orders.scheduled_for`. A day ends with a `depot_unload` at WashHQ. Finished stops stay in completion order.
 - `route-sustainability` stores per-route miles saved and CO2 versus separate laundry and store trips. Customer miles and CO2 stay `coming_soon` while `depots.washhq.is_placeholder` is true.
 - Mapbox Matrix calls are cached, capped, and fall back when `MAPBOX_SERVER_TOKEN` is missing, Mapbox fails, the request call cap is reached, or the monthly element cap is reached.
+- `quote-pickup-eta` (pre-checkout coverage, scheduled windows, and a live pickup ETA). Customer minutes are Mapbox only.
+- `scan-ops-alerts` detects late stops, a stuck driver, failed payments, and refund mismatches, and writes them to the admin Reports feed. Automatic scanning stays off.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
-Every routing function is `POST`. Most callers send a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. `reoptimize-driver-route` and `record-stop-event` also accept a signed-in driver when `driver_id` is their own id. Any other method returns `405`.
+Every routing function is `POST`. Most callers send a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. `reoptimize-driver-route` and `record-stop-event` also accept a signed-in driver when `driver_id` is their own id. `quote-pickup-eta` accepts a signed-in customer for their own `address_id`. Any other method returns `405`.
 
 Secret names only: `MAPBOX_SERVER_TOKEN`. When it is unset, travel times use the fallback (haversine miles × 1.3 at 18 mph) and `plan.matrixSource` is `fallback`. The same fallback is used when Mapbox fails, a request has already made 25 Matrix calls, or the month has claimed 100,000 Matrix elements. Repeated coordinate lists reuse a cached matrix for 6 hours. The cache key is coordinates. The token is not stored or logged.
 
@@ -375,9 +377,115 @@ Request:
 
 The OC fixture day on 2026-12-28 is 124.86 fixture combined miles, 96.8 fixture laundry-only miles, 41.91 fixture retail-only miles, 13.85 fixture miles saved, and 5.54 fixture kg CO2. Those figures use the fallback matrix and are fixture results, not hosted route miles.
 
+## `quote-pickup-eta`
+
+The customer app calls this before checkout. It does not change app screens. It does not create a job, a hold, or a driver offer. `offers_created` is false. `app_settings.routing_quote.enabled` defaults false. The function still answers while that switch is off, so a client can integrate against the contract. On-demand itself stays off.
+
+Request:
+
+```json
+{ "address_id": "uuid" }
+```
+
+A signed-in customer sends `address_id` for an address they own. An admin may instead send `{ "zip", "lat", "lng" }`. A missing session returns `401` `{ "error": "sign in required" }`.
+
+Coverage is the 21 active `service_area_zips`. On-demand hours are 8 AM to 8 PM America/Los_Angeles, every day except a closed date. Closed dates are `2026-12-25` and `2027-01-01`. Scheduled windows are the same bookable slots as `available_pickup_days`: Monday to Friday, 8 AM to 6 PM, split into the windows stored in `app_settings.pickup_windows`. A ZIP's route weekday still decides which of those days can be booked. Extra pickup days already stored for a route are included. No window is invented.
+
+`onDemand` comes from `on_demand_status` when `address_id` is sent. While the on-demand switch is off, `open` is false and `reason` is `off` unless that customer is a tester. `opens` and `closes` are the ZIP hours.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "enabled": false,
+  "offers_created": false,
+  "zip": "92612",
+  "inPilotArea": true,
+  "city": "Irvine",
+  "closedFor": null,
+  "onDemand": {
+    "open": false,
+    "reason": "off",
+    "opensAt": null,
+    "closedFor": null,
+    "opens": "08:00",
+    "closes": "20:00"
+  },
+  "scheduled": {
+    "days": [1, 2, 3, 4, 5],
+    "start": "08:00",
+    "end": "18:00",
+    "windows": []
+  },
+  "pickupEtaMin": null,
+  "pickupEtaSeconds": null,
+  "pickupEtaMeters": null,
+  "pickupEtaSource": null,
+  "pickupEtaReason": "no_driver",
+  "pickupEtaBasis": null,
+  "matrixSource": "none",
+  "cached": false,
+  "driversConsidered": 0
+}
+```
+
+`pickupEtaMin` is present only when `pickupEtaSource` is `mapbox`. It is Mapbox Matrix drive time from the soonest online driver with a GPS fix in the last 90 seconds to the confirmed pin, rounded up to a whole minute. Straight-line distance is used only to choose which drivers enter the Matrix. It is never returned as minutes. The fallback matrix is routing's offline path. When Mapbox is missing, fails, hits the 25-call request cap, or hits the 100,000-element monthly cap, `pickupEtaMin` stays null and `pickupEtaReason` is `no_live_eta`. A client must not invent a minute figure in that case.
+
+`pickupEtaReason` is `mapbox`, `no_driver`, `no_live_eta`, `area`, `closed_date`, `hours`, or `no_pin`. No driver location is returned. `driversConsidered` is a count.
+
+The Matrix call uses the 0076 cache, keyed by coordinates, for 6 hours. The token name is `MAPBOX_SERVER_TOKEN`. The value is not stored or logged.
+
+## `scan-ops-alerts`
+
+Admin only. Detects four kinds of ops problem and writes each one as a row the admin Reports screen can already read through `problem_reports()`. Migration `0078_ops_alerts.sql` applies after 0077. This function does not change app screens. It does not create offers.
+
+Kinds:
+
+| kind | When it is written |
+| --- | --- |
+| `late_stop` | A scheduled laundry pickup is still open, or finished, after the stored pickup window that contains `orders.scheduled_for`. A laundry return or store stop uses 18:00 Pacific on `service_date`. An on-demand pickup, or a time outside a stored window, stays untimed and is not flagged. |
+| `stuck_driver` | A driver has an open stop today and either has sent no location, has been quiet for 6 minutes, or has been at the door for 15 minutes. |
+| `failed_payment` | A laundry order is `failed` or `payment_needed`, a tip failed, a laundry charge failed with no later success, an on-demand charge failed, or a store order ended `payment` or `unpaid`. |
+| `refund_mismatch` | A laundry or store refund failed, succeeded refunds exceed the order amount, a succeeded laundry charge does not match `orders.amount_cents`, an order is paid while payment still needs attention, or an unacknowledged Stripe amount mismatch is open. |
+
+`ops_alerts.enabled` and `ops_alerts.auto_scan` stay false. An admin POST still runs the scan and writes. Nothing schedules itself.
+
+The existing Reports reader stays `problem_reports(p_resolved, p_limit)`. Ops rows use the same columns. `issue` is `late` for a late stop and `other` for the other kinds. `email_state` is `none`. `customer_phone` is null. `set_report_status` closes an ops row the same way it closes a customer report.
+
+`admin_reports(p_resolved, p_limit)` is the structured read. Each row adds `source` (`customer` or `ops`), `kind`, `shop_order_id`, `stop_id`, and `driver_id`. Claude can keep calling `problem_reports()` or switch to `admin_reports()`.
+
+Request:
+
+```json
+{ "persist": true, "resolved": false }
+```
+
+`persist` defaults to true. `resolved: true` returns resolved ops rows.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "enabled": false,
+  "auto_scan": false,
+  "persisted": true,
+  "offers_created": false,
+  "open": 0,
+  "written": 0,
+  "reports_rpc": "problem_reports",
+  "structured_rpc": "admin_reports",
+  "alerts": []
+}
+```
+
+Each alert has `id`, `fingerprint`, `kind`, `issue`, `details`, `status`, `resolved_at`, `order_id`, `retail_order_id`, `shop_order_id`, `stop_id`, `driver_id`, `customer_name`, `created_at`. Fingerprints stay stable so a second scan updates the same row. A condition that clears is resolved by the scan. An admin resolve stays resolved while the condition is still true. No card number, PaymentIntent id, or secret is stored on the alert.
+
 ## What v1 does not promise
 
 - No app screen reads these functions yet.
 - No driver offer is created.
 - Customer miles and CO2 stay "coming soon" while WashHQ is Irvine, CA 92614.
 - Pricing is unchanged.
+- A live pickup ETA is not shown when Mapbox did not return one.

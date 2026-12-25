@@ -97,7 +97,7 @@ export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
       const amount = form.get("amount") ? Number(form.get("amount")) : i.amount_received - back;
       if (amount <= 0) return refuse("Charge has already been refunded.", "charge_already_refunded");
       if (back + amount > i.amount_received) return refuse("Refund amount is greater than unrefunded amount on charge");
-      const r = { id: id("re"), object: "refund", amount, payment_intent: i.id, status: "succeeded", metadata: metadata(form) };
+      const r = { id: id("re"), object: "refund", amount, payment_intent: i.id, status: "succeeded", livemode: false, metadata: metadata(form) };
       made.refunds.set(r.id, r);
       return [200, r];
     }

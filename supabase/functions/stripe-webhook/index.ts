@@ -36,6 +36,11 @@ import {
   type StripeEventOutcome,
 } from "../../../packages/utils/src/stripeEvents.ts";
 import { decideSetupIntent, type ExpectedOrderPayment } from "../../../packages/utils/src/billing.ts";
+import {
+  applyOrderRefundEvent,
+  chargeViewFromStripe,
+  type ChargeRefundIo,
+} from "../../../packages/utils/src/chargeRefund.ts";
 import { cardSaveKeepsPaymentStatus, countedChargeNotice, isLaundryAuthenticationFailure, LAUNDRY_AUTHENTICATION_FAILURE, stripeUnavailable } from "../../../packages/utils/src/charges.ts";
 import { laundryCancelIdempotencyKey } from "../../../packages/utils/src/laundryLedger.ts";
 import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
@@ -192,7 +197,10 @@ async function applyEvent(event: { id: string; type: string; created?: number; d
       const { error } = await adminClient.from("orders").update(patch)
         .eq("id", expected.orderId)
         .eq("user_id", expected.userId)
-        .neq("payment_status", "charged");
+        .neq("payment_status", "charged")
+        .neq("payment_status", "paid")
+        .neq("payment_status", "partially_refunded")
+        .neq("payment_status", "refunded");
       if (error) return { ok: false, retry: true };
       return { ok: true, outcome: "settled" };
     }
@@ -267,7 +275,13 @@ async function applyEvent(event: { id: string; type: string; created?: number; d
     || event.type === "refund.updated"
     || event.type === "charge.refund.updated"
   ) {
-    return applyRefundEvent(event.type, event.data.object, event.created);
+    const noted = await applyRefundEvent(event.type, event.data.object, event.created);
+    if (!noted.ok) return noted;
+    return applyPaidOrderRefund(event);
+  }
+
+  if (event.type === "charge.refunded") {
+    return applyPaidOrderRefund(event);
   }
 
   if (event.type === "payment_intent.succeeded") {
@@ -451,7 +465,7 @@ async function settle(
     const retailStatus = expected && "status" in expected ? expected.status : undefined;
     if (retailStatus === "pending_payment" && expected) {
       const { error } = await adminClient.from("retail_orders")
-        .update({ status: "paid", stripe_payment_intent_id: view.id })
+        .update({ status: "paid", payment_status: "paid", stripe_payment_intent_id: view.id })
         .eq("id", expected.orderId)
         .eq("status", "pending_payment");
       if (error) return { ok: false, retry: true };
@@ -616,6 +630,71 @@ async function refundCanceledRetailOrder(
     return false;
   }
   return rememberRefund(paymentIntentId, refund.id, refund.status, null, kind, refund.amount, capturedCents, true);
+}
+
+function stripeObjectId(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value.trim();
+  if (value && typeof value === "object" && "id" in value && typeof (value as { id: unknown }).id === "string") {
+    const id = (value as { id: string }).id.trim();
+    return id.length > 0 ? id : null;
+  }
+  return null;
+}
+
+function chargeRefundIo(): ChargeRefundIo {
+  return {
+    async retrieveCharge(id) {
+      const charge = await stripe.charges.retrieve(id);
+      const view = chargeViewFromStripe(charge);
+      if (!view) throw new Error("charge retrieve returned no totals");
+      return view;
+    },
+    async retrievePaymentIntent(id) {
+      const intent = await stripe.paymentIntents.retrieve(id);
+      return { id: intent.id, latestChargeId: stripeObjectId(intent.latest_charge) };
+    },
+    async retrieveRefund(id) {
+      const refund = await stripe.refunds.retrieve(id);
+      return {
+        id: refund.id,
+        paymentIntentId: stripeObjectId(refund.payment_intent),
+        chargeId: stripeObjectId(refund.charge),
+      };
+    },
+    async recordRefund(intent, amountRefunded, chargeAmount) {
+      const { data, error } = await adminClient.rpc("record_order_refund", {
+        p_intent: intent,
+        p_amount_refunded: amountRefunded,
+        p_charge_amount: chargeAmount,
+      });
+      if (error) throw new Error(error.message);
+      const row = isRecord(data) ? data : {};
+      const outcome = row.outcome;
+      if (outcome !== "applied" && outcome !== "unknown" && outcome !== "over_refund" && outcome !== "illegal") {
+        throw new Error("record_order_refund returned an unexpected outcome");
+      }
+      return {
+        outcome,
+        kind: typeof row.kind === "string" ? row.kind : undefined,
+        orderId: typeof row.order_id === "string" ? row.order_id : undefined,
+        amountRefunded: typeof row.amount_refunded === "number" ? row.amount_refunded : undefined,
+        refundStatus: row.refund_status === "none" || row.refund_status === "partial" || row.refund_status === "full"
+          ? row.refund_status
+          : undefined,
+        paymentStatus: typeof row.payment_status === "string" ? row.payment_status : undefined,
+      };
+    },
+    async recordError(message, context) {
+      console.error(message, context.stripe_event_id ?? "", context.intent_id ?? "");
+      await recordBackendError("stripe-webhook", message, context);
+    },
+  };
+}
+
+async function applyPaidOrderRefund(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult> {
+  const applied = await applyOrderRefundEvent(event.type, event.data.object, chargeRefundIo(), event.id);
+  if (!applied.ok) return { ok: false, retry: true };
+  return { ok: true, outcome: applied.outcome };
 }
 
 async function applyRefundEvent(eventType: string, object: unknown, eventCreated?: number): Promise<HandlerResult> {

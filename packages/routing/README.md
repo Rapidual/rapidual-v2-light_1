@@ -62,6 +62,14 @@ while WashHQ is a placeholder. Fixture measurements are not stored.
 `0076_mapbox_guardrails.sql` caches Matrix results and counts monthly
 elements. The token is not stored.
 
+`0077_live_eta_quote.sql` answers ZIP coverage and scheduled windows for
+`quote-pickup-eta`. The quote switch stays off. Customer minutes come only
+from a Mapbox Matrix result.
+
+`0078_ops_alerts.sql` writes late stops, a stuck driver, failed payments, and
+refund mismatches to the admin Reports feed. It applies after 0077. Automatic
+scanning stays off.
+
 ## API
 
 The versioned contract is `docs/routing-api.md` (`routing.v1`).
@@ -72,6 +80,8 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `rank-route-insertion` | future on-demand dispatch | Rank live routes by added minutes, on-time risk, and route efficiency. Returns disabled while the flag is off. Never creates an offer. |
 | `replay-route-day` | admin | Replay the OC fixture, a service date, or stops an admin sends. Daily report: miles, stops/hour, on-time %, miles saved vs naive `seq`. Hosted pickups load the window stored on the order. Untimed stops stay out of on-time %. Does not write hosted data. |
 | `route-sustainability` | admin | Per-route miles saved and CO2 versus separate laundry and store trips. Customer figures stay coming soon while WashHQ is a placeholder. |
+| `quote-pickup-eta` | signed-in customer | Pre-checkout coverage for the 21 pilot ZIPs, Mon–Fri scheduled windows, and a Mapbox pickup ETA. Fallback minutes are not returned. The quote switch stays off. |
+| `scan-ops-alerts` | admin | Detects late stops, a stuck driver, failed payments, and refund mismatches. Writes them to the admin Reports feed (`problem_reports`). Automatic scanning stays off. Creates no offer. |
 
 Local replay: `pnpm --filter @rapidual/routing replay -- --fixture oc-pilot-day`
 
