@@ -85,6 +85,9 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `schedule-washhq-intake` | admin | Plans WashHQ intake at 80 bags and next-driving-day turnaround. Surfaces due-back order on the driver plan. Does not write hosted data or create offers. |
 | `simulate-capacity` | admin | Order volume by ZIP and hour in; drivers needed, hours needed, and on-time rate out. Fixture ZIP points now. Hosted stops later. Writes nothing. |
 | `plan-coroute` | admin | Batches same-day retail store pickups with laundry and WashHQ hub runs. Honors store hours, pack-ready lead time, and the 5 PM cutoff. Off until `routing_coroute.enabled` is true. The fixture benchmark still answers while the switch is off. |
+| `recover-route-disruptions` | admin | Re-dispatches remaining stops and refreshes ETAs after a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay. The `routing_recovery` switch stays off. Creates no offer. |
+
+10x Orange County stress day: `ocPilot10xDay()` is 525 fixture stops and 21 fixture drivers. `pnpm exec vitest run packages/routing/src/recovery.stress.test.ts` requires the solver to finish within 45 seconds and stay at or above 95% on time, including a mid-route chaos recovery. Fixture numbers, not hosted stops.
 
 Local replay: `pnpm --filter @rapidual/routing replay -- --fixture oc-pilot-day`
 

@@ -24,6 +24,7 @@ import type { OpsAlertKind } from "./opsAlerts.ts";
 import type { NewportDec31Plan } from "./newport.ts";
 import type { DueBackGroup, IntakeAdmission, IntakeDay, IntakeHeld, IntakePickup } from "./intake.ts";
 import type { CapacityReport, CapacityVolumeInput } from "./capacity.ts";
+import type { Disruption, RecoverResult, RecoveryDriver, RecoveryStop } from "./recovery.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -371,6 +372,22 @@ export interface PlanCorouteResponse {
   customer_metrics?: CustomerMetrics;
   fixture?: boolean;
   benchmark?: import("./coRoute.ts").CoRouteBenchmark;
+}
+
+export interface RecoverRouteDisruptionsRequest {
+  service_date: string;
+  now_min: number;
+  drivers: RecoveryDriver[];
+  stops?: RecoveryStop[];
+  disruptions?: Disruption[];
+  intake_bags?: number;
+  plans?: Record<string, RoutePlan>;
+}
+
+export interface RecoverRouteDisruptionsResponse extends RecoverResult {
+  contract: typeof ROUTING_API_VERSION;
+  persisted: false;
+  customer_metrics: CustomerMetrics;
 }
 
 export interface RoutingApiError {
