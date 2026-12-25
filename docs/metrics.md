@@ -78,5 +78,5 @@ From `admin_daily()` and `admin_live_board()` (0083). Days are Pacific.
 |---|---|
 | On time | A scheduled pickup is on time when the driver arrived inside the window the customer picked. With no recorded arrival, the time it was finished counts, which is later and so never flatters us. A return is on time on the day it was due. Store orders and on-demand trips aren't in it |
 | Stops an hour | Finished stops divided by time on shift. Blank for the first 15 minutes of a shift |
-| Planned miles | The routing engine's distance for the day. Blank until it has planned one. It uses the stand-in WashHQ address until the real one is set, and the screen says so |
+| Miles left | The routing engine's distance for the stops a driver hasn't finished, and the drive back to WashHQ. Blank until it has planned one, and once the stops are done. It uses the stand-in WashHQ address until the real one is set, and the screen says so |
 | Replay | The routing engine's `replay-route-day`, from the day's real stops. Its practice day is never shown |

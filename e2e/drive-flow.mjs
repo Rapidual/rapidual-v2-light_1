@@ -82,7 +82,7 @@ export async function runDriveFlow(ctx) {
       const sequence = (planned.body?.plan?.sequence ?? []).map((s) => s.id);
       ctx.assert("drive: the engine plans all three, the store before the door", planned.status === 200 && [pickup, storePickup, storeDrop].every((id) => sequence.includes(id)) && sequence.indexOf(storePickup) < sequence.indexOf(storeDrop), describeResponse(planned));
       const saved = await rpc("my_route_plan", { p_date: day }, driver.h);
-      ctx.assert("drive: the driver reads that same order back, with times", JSON.stringify(saved.body?.plan?.stops.map((s) => s.id).filter(Boolean)) === JSON.stringify(sequence.filter((id) => !id.startsWith("__"))) && saved.body.plan.stops.every((s) => Number.isFinite(Number(s.eta_min))), describeResponse(saved));
+      ctx.assert("drive: the driver reads that same order back, with times", JSON.stringify(saved.body?.plan?.stops.map((s) => s.id).filter(Boolean)) === JSON.stringify(sequence.filter((id) => /^[0-9a-f-]{36}$/i.test(id))) && saved.body.plan.stops.every((s) => Number.isFinite(Number(s.eta_min))), describeResponse(saved));
       ctx.assert("drive: another driver can't plan or read it", (await call("reoptimize-driver-route", { driver_id: driver.id, service_date: day, trigger: "added", now_min: 600 }, other)).status === 401 && (await rpc("my_route_plan", { p_date: day }, other.h)).body?.plan === null);
       const event = { driver_id: driver.id, events: [{ stop_id: storePickup, kind: "arrive", source: "tap", client_event_id: crypto.randomUUID(), observed_at: new Date().toISOString() }] };
       const [first, second] = [await call("record-stop-event", event), await call("record-stop-event", event)];
@@ -142,9 +142,11 @@ export async function runDriveFlow(ctx) {
     ctx.assert("drive: accept puts both on the route", took.body?.ok === true && theirs.every((s) => s.assigned_driver_id === driver.id && s.accepted_at), describeResponse(took));
 
     // ── What the admin sees ──
+    // The app asks for a new plan when a driver takes on more.
+    if (engine) await again("added");
     const board = (await rpc("admin_live_board", { p_date: day }, admin.h)).body;
     const seen = board?.drivers?.find((d) => d.id === driver.id);
-    ctx.assert("admin: the board has this driver, four stops done and two to go", seen?.done === 4 && seen.stops.length === 6 && (!engine || seen.planned_meters > 0), seen ? `${seen.done} done of ${seen.stops.length}: ${seen.stops.map((s) => `${s.kind} ${s.status}`).join(", ")}` : JSON.stringify(board).slice(0, 300));
+    ctx.assert("admin: the board has this driver, four stops done and two to go", seen?.done === 4 && seen.stops.length === 6 && (!engine || seen.meters_left > 0), seen ? `${seen.done} done of ${seen.stops.length}: ${seen.stops.map((s) => `${s.kind} ${s.status}`).join(", ")}` : JSON.stringify(board).slice(0, 300));
     ctx.assert("admin: a driver can't open the board, the numbers, or an order", (await rpc("admin_live_board", {}, driver.h)).status === 403 && (await rpc("admin_daily", {}, driver.h)).status === 403 && (await rpc("admin_order", { p_order: orderId }, driver.h)).status === 403);
     const todays = one(await rpc("admin_daily", { p_days: 1 }, admin.h));
     ctx.assert("admin: today's numbers count that work", todays?.pickups >= 1 && todays.returns >= 1 && todays.store_drops >= 1, JSON.stringify(todays));
