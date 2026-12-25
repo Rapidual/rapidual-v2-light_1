@@ -20,7 +20,7 @@ jest.mock("@/staff/components/BagScanner", () => ({ BagScanner: ({ onScan }: { o
 jest.mock("@/staff/components/StaffPhoto", () => ({ StaffPhoto: () => null }));
 
 import MakeRight from "../app/make-right/[id]";
-import { CareCard, careNews, untilLabel } from "@/components/care/CareCard";
+import { CareCard, careNews, untilLabel, useOrderCare } from "@/components/care/CareCard";
 import { BagTimes } from "@/components/track/BagTimes";
 import { readCare, readCase } from "@/data/care";
 import { forgetCare, refreshCare } from "@/lib/care";
@@ -28,6 +28,7 @@ import { CarePanel } from "@/staff/components/CarePanel";
 import { packing, ScanOut } from "@/staff/components/ScanOut";
 import { trackedOrderFromRow } from "@/data/track";
 
+function OnReport() { return <CareCard orderId="o1" care={useOrderCare("o1")} />; }
 const options = (over = {}) => ({ home_at: "2026-12-28T20:00:00Z", until: "2026-12-30T20:00:00Z", address_id: "a1", bags: 3, can_rewash: true, can_refund: true, refund_cents: 1800, can_claim_damage: true, damage_left_cents: 10000, rewash: null, refund: null, damage: null, ...over });
 const slot = (date: string, label: string, hour: string) => ({ service_date: date, window_label: label, starts_at: `${date}T${hour}:00:00Z`, ends_at: `${date}T20:00:00Z`, route_id: "r", route_name: "R", schedule_source: "route", return_date: "2027-01-05", return_closed: null });
 beforeEach(async () => {
@@ -43,7 +44,7 @@ beforeEach(async () => {
 describe("on Report a problem", () => {
   it("offers only what the server will do, and says until when", async () => {
     mockAnswers.care_options = options({ can_refund: false });
-    await render(<CareCard orderId="o1" />);
+    await render(<OnReport />);
     expect(await screen.findByTestId("care-rewash")).toBeOnTheScreen();
     expect(screen.queryByTestId("care-refund")).toBeNull();
     expect(screen.getByText("We cover up to $100")).toBeOnTheScreen();
@@ -53,14 +54,14 @@ describe("on Report a problem", () => {
   });
   it("isn't there while it's off, or before it's home", async () => {
     mockAnswers.laundry_care = { enabled: false };
-    const off = await render(<CareCard orderId="o1" />);
+    const off = await render(<OnReport />);
     await waitFor(() => expect(mockRpc).toHaveBeenCalledWith("laundry_care", undefined));
     expect(mockRpc).not.toHaveBeenCalledWith("care_options", expect.anything());
     await off.unmount();
     mockAnswers.laundry_care = { enabled: true };
     mockAnswers.care_options = options({ home_at: null });
     await refreshCare();
-    await render(<CareCard orderId="o1" />);
+    await render(<OnReport />);
     await waitFor(() => expect(mockRpc).toHaveBeenCalledWith("care_options", { p_order: "o1" }));
     expect(screen.queryByTestId("care")).toBeNull();
   });

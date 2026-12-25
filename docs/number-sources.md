@@ -45,6 +45,8 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Shop | Price, stock, hours | Real. The store's own catalog |
 | Store checkout | Items, tax, delivery, total | Setting and real. `quote_shop_order`, checked again before the card |
 | Rate | Tip buttons, and the most you can tip | Choices, and a setting. `TIP_MAX_CENTS`, the server's own limit |
+| Report a problem, Make it right | Hours left, refund, damage cover | Setting and real. `laundry_care`, and what's left on that order's charge. `care_options()` answers for that order |
+| Track, Bags | Each bag's times | Real. That bag's own scans |
 | Pay (drivers) | Every amount | Real. The earnings ledger and Stripe |
 
 ## Numbers written into the words

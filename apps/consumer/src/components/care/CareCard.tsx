@@ -23,10 +23,8 @@ export function careNews(c: Care): string[] {
   return out;
 }
 
-/** On "Report a problem", for laundry that came home. Only what the server will really do for this order, today. */
-export function CareCard({ orderId }: { orderId: string }) {
-  const router = useRouter();
-  const { colors } = useTheme();
+/** What the server will do for this order. Null while it's off, before it's home, or until it answers. */
+export function useOrderCare(orderId: string): Care | null {
   const on = useCare("enabled");
   const [care, setCare] = useState<Care | null>(null);
   useFocusEffect(useCallback(() => {
@@ -35,7 +33,14 @@ export function CareCard({ orderId }: { orderId: string }) {
     void fetchCare(orderId).then((c) => { if (current && c !== undefined) setCare(c); });
     return () => { current = false; };
   }, [on, orderId]));
-  if (!on || !care?.homeAt) return null;
+  return on && care?.homeAt ? care : null;
+}
+
+/** On "Report a problem", for laundry that came home. Only what the server will really do for this order, today. */
+export function CareCard({ orderId, care }: { orderId: string; care: Care | null }) {
+  const router = useRouter();
+  const { colors } = useTheme();
+  if (!care) return null;
   const news = careNews(care), any = care.canRewash || care.canRefund || care.canClaimDamage;
   if (!any && news.length === 0) return null;
   const go = (kind: string) => () => router.push({ pathname: "/make-right/[id]", params: { id: orderId, kind } });

@@ -11,8 +11,7 @@ import { fetchBagCountReport } from "@/data/bagCountReport";
 import { fetchReceipt } from "@/data/receipt";
 import { submitClaim } from "@/data/repo";
 import { SupportCall } from "@/components/SupportCall";
-import { CareCard } from "@/components/care/CareCard";
-import { useCare } from "@/lib/care";
+import { CareCard, useOrderCare } from "@/components/care/CareCard";
 import { useGoBack } from "@/hooks/useGoBack";
 
 const ISSUES = [
@@ -52,7 +51,8 @@ export default function Report() {
   // Only the server prices a promo, so with one we don't guess the amount.
   const refund = count && !count.promoCode ? bagSubtotalCents(count.counted) - bagSubtotalCents(sent) : null;
 
-  const care = useCare("enabled");
+  const care = useOrderCare(String(id));
+  const offers = care ? { redo: care.canRewash || care.canRefund, damage: care.canClaimDamage } : { redo: false, damage: false };
 
   const submit = async () => {
     if (!issue || busy) return;
@@ -105,11 +105,11 @@ export default function Report() {
         </View>
       </View>
 
-      <CareCard orderId={String(id)} />
+      <CareCard orderId={String(id)} care={care} />
 
-      <Text variant="label" className="mb-2">{care ? "Something else?" : "What went wrong?"}</Text>
+      <Text variant="label" className="mb-2">{offers.redo || offers.damage ? "Something else?" : "What went wrong?"}</Text>
       <View className="gap-2.5">
-        {ISSUES.filter((o) => o.k !== "bag_count" || count).map((o) => (
+        {ISSUES.filter((o) => (o.k === "bag_count" ? count : o.k === "redo" ? !offers.redo : o.k === "damage" ? !offers.damage : true)).map((o) => (
           <Pressable key={o.k} onPress={() => setIssue(o.k)} accessibilityRole="radio" accessibilityState={{ selected: issue === o.k }} accessibilityLabel={REPORT_ISSUE_LABEL[o.k]} testID={`report-issue-${o.k}`}>
             <Card className={`flex-row items-center ${issue === o.k ? "border-primary" : ""}`}>
               <Ionicons name={o.icon} size={20} color={issue === o.k ? colors.orange : colors.inkMuted} />
