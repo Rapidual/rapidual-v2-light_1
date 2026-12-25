@@ -25,6 +25,15 @@ import type { NewportDec31Plan } from "./newport.ts";
 import type { DueBackGroup, IntakeAdmission, IntakeDay, IntakeHeld, IntakePickup } from "./intake.ts";
 import type { CapacityReport, CapacityVolumeInput } from "./capacity.ts";
 import type { Disruption, RecoverResult, RecoveryDriver, RecoveryStop } from "./recovery.ts";
+import type {
+  OnDemandPayRates,
+  OptimalShiftPlan,
+  OrderEconomics,
+  OrderMoney,
+  Prop22Rates,
+  RouteEconomics,
+  UnitEconomicsReport,
+} from "./economics.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -389,6 +398,47 @@ export interface RecoverRouteDisruptionsResponse extends RecoverResult {
   persisted: false;
   customer_metrics: CustomerMetrics;
 }
+
+export interface ScoreUnitEconomicsRequest {
+  fixture?: "oc-pilot-day";
+  service_date?: string;
+  stops?: RoutingStop[];
+  vehicle?: Vehicle;
+  orders?: OrderMoney[];
+  wash_cost_per_bag_cents?: number | null;
+  persist?: boolean;
+}
+
+export interface ScoreUnitEconomicsResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  reason: string;
+  persisted: false;
+  offers_created: false;
+  fixture: boolean;
+  source: "fixture" | "hosted" | "supplied";
+  rates: Prop22Rates;
+  payRates: OnDemandPayRates;
+  washCostPerBagCents: number | null;
+  scheduledPaySet: boolean;
+  routes: RouteEconomics[];
+  orders: OrderEconomics[];
+  shifts: OptimalShiftPlan;
+  totals: UnitEconomicsReport["totals"];
+  gap: string | null;
+  fixtureReport?: UnitEconomicsReport;
+}
+
+export type {
+  OnDemandPayRates,
+  OptimalShiftPlan,
+  OrderEconomics,
+  OrderMoney,
+  Prop22Rates,
+  RouteEconomics,
+  UnitEconomicsReport,
+};
+
 
 export interface RoutingApiError {
   error: string;

@@ -54,3 +54,28 @@ export const OC_PILOT_10X_MIN_DRIVERS = 20;
 export const OC_PILOT_10X_ON_TIME_PCT = 95;
 /** Wall-clock budget for planning or recovering the 10x OC day, in milliseconds. */
 export const OC_PILOT_10X_SOLVER_BUDGET_MS = 45_000;
+/**
+ * California statewide minimum wage. DIR MW-2026 is $16.90 from 2026-01-01.
+ * DIR FAQ lists $17.40 from 2027-01-01. OC pilot cities follow the state rate.
+ */
+export const CA_MIN_WAGE_CENTS_2026 = 1690;
+export const CA_MIN_WAGE_CENTS_2027 = 1740;
+/** Prop 22 earnings guarantee is 120% of the applicable minimum wage for engaged time. */
+export const PROP22_WAGE_NUMERATOR = 120;
+export const PROP22_WAGE_DENOMINATOR = 100;
+/**
+ * Prop 22 per-mile compensation. CA State Treasurer: $0.37 in 2026, $0.38 in 2027.
+ * https://www.treasurer.ca.gov/prop-22
+ */
+export const PROP22_MILE_CENTS_2026 = 37;
+export const PROP22_MILE_CENTS_2027 = 38;
+/** On-demand pay settings from migration 0055. Scheduled route pay is unset. */
+export const ON_DEMAND_PAY_BASE_CENTS = 250;
+export const ON_DEMAND_PAY_MINUTE_CENTS = 35;
+export const ON_DEMAND_PAY_MILE_CENTS = 40;
+export const ON_DEMAND_PAY_MINIMUM_CENTS = 800;
+/** Published Stripe card pricing used only as an analytics estimate: 2.9% + 30¢. */
+export const STRIPE_FEE_BPS = 290;
+export const STRIPE_FEE_FIXED_CENTS = 30;
+/** Default cap when searching Orange County fleets for a shift schedule. */
+export const UNIT_ECONOMICS_MAX_DRIVERS = 8;

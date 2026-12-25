@@ -221,3 +221,8 @@ import_map = "./functions/deno.json"
 # disruption. The routing_recovery switch stays off. Creates no offer.
 [functions.recover-route-disruptions]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Scores Prop 22 floors, per-order margin, and OC shift schedules from route outputs.
+# Analytics only. The switch defaults off. Creates no offer and writes nothing.
+[functions.score-unit-economics]
+import_map = "./functions/deno.json"
