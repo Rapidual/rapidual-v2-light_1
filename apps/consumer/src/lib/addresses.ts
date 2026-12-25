@@ -129,3 +129,13 @@ export async function persistAddress(addr: Address): Promise<PersistAddressResul
   }
   return { ok: true, id: String(data.id) };
 }
+
+/** Null when it's gone, or what to say. The server keeps one an order is still using. */
+export async function removeAddress(id: string): Promise<string | null> {
+  try {
+    const { error } = await supabase.rpc("remove_address", { p_address: id });
+    return !error ? null : error.hint === "said" ? error.message : "That didn't work. Try again.";
+  } catch {
+    return "You're offline. Nothing changed.";
+  }
+}

@@ -40,6 +40,7 @@ const suite = (w, db) => {
   return [
     { flow: "customer-sign-up", says: "Someone new makes an account", env: () => fresh },
     { flow: "customer-scheduled", says: "Books a pickup and saves a card", env: () => ({ ...customer, ...yes("CONFIRM") }), after: () => { if (IOS) bookedByHand(db, w); } },
+    { flow: "customer-address", says: "Removes a saved address, but not one a pickup needs", needs: ["customer-scheduled"], env: () => customer },
     { flow: "driver-pickup", says: "A driver does the pickup, bag by bag", needs: ["customer-scheduled"], env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
     { flow: "washhq-intake", says: "WashHQ counts the bags and the card is charged", needs: ["driver-pickup"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, ...bags(), ...yes("COUNT") }), after: () => { if (IOS) paidByHand(db, w); } },
     { flow: "customer-receipt", says: "Reads the receipt and reports a problem", needs: ["washhq-intake"], env: () => customer },

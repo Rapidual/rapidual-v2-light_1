@@ -17,6 +17,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-scheduled` | Books a pickup and saves a card. It shows under Upcoming |
 | `driver-pickup` | The driver goes online, takes the route, scans both bags, and finishes |
 | `washhq-intake` | WashHQ scans the bags in, counts them, and the card is charged |
+| `customer-address` | Removes a saved address, but never one a pickup needs |
 | `customer-receipt` | The customer reads that charge and reports a problem |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop` | Orders from a local store, holds the card, and cancels it |
