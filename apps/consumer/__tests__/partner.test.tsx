@@ -96,7 +96,7 @@ describe("an order to pack", () => {
     expect(view.getByText(/^Answer by .*, 12 min left$/)).toBeOnTheScreen();
     mockApi.orders.mockResolvedValue([order({ state: "confirmed", items: [{ id: "i1", name: "Mug", priceCents: 1850, qty: 2, confirmed: 2, wantsSwap: false, replaces: null }, { id: "i2", name: "Card", priceCents: 500, qty: 1, confirmed: 0, wantsSwap: false, replaces: null }] })]);
     await fireEvent.press(view.getByText("We have these 3 items"));
-    expect(mockApi.answer).toHaveBeenCalledWith(expect.any(String), "s1", { i1: 2, i2: 1 });
+    expect(mockApi.answer).toHaveBeenCalledWith(expect.any(String), "s1", { i1: 2, i2: 1 }, {});
     expect(await view.findByText("Card, out")).toBeOnTheScreen();
   });
   it("sends what they really have, and keeps it when it doesn't send", async () => {
@@ -107,7 +107,7 @@ describe("an order to pack", () => {
     await fireEvent.press(view.getByTestId("have-i2-less"));
     await fireEvent.press(view.getByText("We have this 1 item"));
     expect(await view.findByText("You're offline. That didn't send.")).toBeOnTheScreen();
-    expect(mockApi.answer).toHaveBeenCalledWith(expect.any(String), "s1", { i1: 1, i2: 0 });
+    expect(mockApi.answer).toHaveBeenCalledWith(expect.any(String), "s1", { i1: 1, i2: 0 }, {});
     expect(view.getByText("We have this 1 item")).toBeOnTheScreen();
   });
   it("asks before saying they have none", async () => {
@@ -116,7 +116,7 @@ describe("an order to pack", () => {
     await fireEvent.press(await view.findByTestId("answer-none"));
     expect(mockApi.answer).not.toHaveBeenCalled();
     await fireEvent.press(view.getByTestId("none-yes"));
-    expect(mockApi.answer).toHaveBeenCalledWith(expect.any(String), "s1", {});
+    expect(mockApi.answer).toHaveBeenCalledWith(expect.any(String), "s1", {}, {});
   });
   it("says when the driver took it", async () => {
     mockApi.orders.mockResolvedValue([order({ state: "confirmed", orderState: "confirmed" }), order({ id: "cd000000-0000-4000-8000-000000000002", state: "confirmed", orderState: "confirmed", pickedUpAt: "2026-12-24T01:00:00Z" })]);

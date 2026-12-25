@@ -1,4 +1,4 @@
--- pgTAP for migration 0085. Local database only.
+-- pgTAP for migration 0086. Local database only.
 
 begin;
 select no_plan();
@@ -134,9 +134,9 @@ select throws_ok('select public.look()', 'P0002', null, 'and never someone else'
 reset role;
 
 -- Again, and back.
-\ir 0085_apply_body.sqlinc
+\ir 0086_apply_body.sqlinc
 select is((select count(*)::int from public.shop_order_items where replaces is not null), 3, 'running it again changes nothing');
-\ir 0085_rollback_body.sqlinc
+\ir 0086_rollback_body.sqlinc
 select hasnt_table('public', 'shop_favorites', 'rolls back');
 select hasnt_column('public', 'shop_order_items', 'if_out', 'the column too');
 select ok(position('if_out' in pg_get_functiondef('public.open_shop_order(uuid, uuid, jsonb, integer, uuid, text)'::regprocedure) || pg_get_functiondef('public.store_orders(uuid)'::regprocedure) || pg_get_functiondef('public.answer_shop_order(uuid, uuid, jsonb)'::regprocedure)) = 0, 'and every function is as it was');
@@ -144,7 +144,7 @@ select public.t_as(2);
 set local role authenticated;
 select is(public.answer_shop_order(public.od(5), public.st(1), jsonb_build_array(jsonb_build_object('id', public.oi(5), 'qty', 3))), 'confirmed', 'and works');
 reset role;
-\ir 0085_apply_body.sqlinc
+\ir 0086_apply_body.sqlinc
 select has_table('public', 'shop_favorites', 'and forward again');
 select * from finish();
 rollback;

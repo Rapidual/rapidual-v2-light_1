@@ -173,6 +173,17 @@ async function main() {
   o = await placed();
   await answer(o.id, S1, O, {}); await answer(o.id, S2, B, {}); await settle();
   check("no store has any of it: nothing is charged, not even delivery", intents.get(o.pi).status === "canceled" && (await state(o.id)) === "canceled released 0", await state(o.id));
+  // One mug is out. They said a swap is fine, so the store sends a dearer card in its place: they pay the mug's price at most.
+  await sql("update public.app_config set value = '{\"enabled\": true}' where key = 'shop_plus'");
+  const sw = await order({ items: CART.map((i) => (i.productId === MUG ? { ...i, ifOut: "swap" } : i)) });
+  o = { id: sw.body.orderId, pi: await intentOf(sw.body.orderId) };
+  customerPays(o.pi);
+  await call("shop-checkout", { action: "confirm", orderId: o.id }, as(C));
+  const swapped = await one(`${claims(O)} select public.answer_shop_order('${o.id}', '${S1}', (select jsonb_agg(case when i.product_id = '${MUG}' then jsonb_build_object('id', i.id, 'qty', 1, 'swap', jsonb_build_object('product_id', '${CARD}', 'qty', 1)) else jsonb_build_object('id', i.id, 'qty', 1) end) from public.shop_order_items i where i.order_id = '${o.id}' and i.store_id = '${S1}'))`);
+  await answer(o.id, S2, B, { [BALL]: 1 });
+  await settle();
+  // 19.99 + 5.01 + the swap at 5.01 + 12.50 = 42.51, tax 3.29, delivery 5.99.
+  check("a swap is charged at the lower price, and never above the hold", intents.get(o.pi).amount_received === 4251 + 329 + 599 && (await state(o.id)) === `confirmed captured ${4251 + 329 + 599}`, `${swapped} ${await state(o.id)} ${intents.get(o.pi).amount_received}`);
   o = await confirmed();
   intents.get(o.pi).status = "canceled";
   await settle();
