@@ -1,0 +1,383 @@
+# Routing API v1
+
+Contract id: `routing.v1`.
+
+This is the promise for Drive mode, on-demand offer cards, the Admin route board and replay, and customer ETAs. App screens are not changed by the routing PR. A client may depend on every field named here. Adding a field is allowed. Removing or renaming a field, or changing a unit, is `routing.v2`.
+
+### Additions
+
+- `reoptimize-driver-route` (Drive mode live reorder). Existing `routing.v1` fields stay. A signed-in driver may call it for their own `driver_id`.
+- `learn-eta-corrections` (service time and drive factor by stop kind, ZIP, and time of day).
+- `dispatch-driver-day` (assign one service date across drivers).
+- `record-stop-event` (one write path for arrival and departure).
+- `rank-route-insertion` (on-demand offer ranking by added minutes, on-time risk, and route efficiency). The flag stays off.
+- `replay-route-day` loads a `service_date` when `stops` is omitted, and returns a daily report beside the OC fixture.
+- Replay `onTimePct` uses only stops that had a window. `untimedStops` counts the rest. A null `onTimePct` means no stop had a window.
+- `reoptimize-driver-route` loads the pickup window stored on `orders.scheduled_for`. A day ends with a `depot_unload` at WashHQ. Finished stops stay in completion order.
+- `route-sustainability` stores per-route miles saved and CO2 versus separate laundry and store trips. Customer miles and CO2 stay `coming_soon` while `depots.washhq.is_placeholder` is true.
+- Mapbox Matrix calls are cached, capped, and fall back when `MAPBOX_SERVER_TOKEN` is missing, Mapbox fails, the request call cap is reached, or the monthly element cap is reached.
+
+TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
+
+Every routing function is `POST`. Most callers send a signed-in admin JWT. A missing or non-admin session returns `401` `{ "error": "admin only" }`. `reoptimize-driver-route` and `record-stop-event` also accept a signed-in driver when `driver_id` is their own id. Any other method returns `405`.
+
+Secret names only: `MAPBOX_SERVER_TOKEN`. When it is unset, travel times use the fallback (haversine miles × 1.3 at 18 mph) and `plan.matrixSource` is `fallback`. The same fallback is used when Mapbox fails, a request has already made 25 Matrix calls, or the month has claimed 100,000 Matrix elements. Repeated coordinate lists reuse a cached matrix for 6 hours. The cache key is coordinates. The token is not stored or logged.
+
+## Units
+
+- `etaMin`, `waitMin`, `lateMin`, `windowStartMin`, `windowEndMin`, shift bounds: minutes from midnight, America/Los_Angeles.
+- `legMeters`, `distanceMeters`, `addedMeters`: meters.
+- `legSeconds`, `durationSeconds`: seconds.
+- `serviceDate`: `YYYY-MM-DD`.
+- Miles, when a client shows them: `distanceMeters / 1609.344`.
+
+## Stops
+
+Each stop has `id`, `kind`, `lat`, `lng`, `units`.
+
+| kind | order key | meaning |
+| --- | --- | --- |
+| `laundry_pickup` | `orderId` | Customer pickup. |
+| `laundry_return` | `orderId` | Customer return. Starts the day on the van at WashHQ. |
+| `retail_store_pickup` | `retailOrderId` or `shopOrderId` | Store pickup. Every pickup for that order comes before its drop. |
+| `retail_dropoff` | `retailOrderId` or `shopOrderId` | Customer door. |
+
+`shopOrderId` is `stops.shop_order_id` from migration 0067. `retailOrderId` is `stops.retail_order_id`.
+
+A planned stop adds `seq`, `etaMin`, `waitMin`, `lateMin`, `legMeters`, `legSeconds`, `loadBags`, `loadParcels`. `kind` may also be `depot_unload` (WashHQ). Those rows have no customer stop id.
+
+## `optimize-driver-route`
+
+Admin route board and Drive mode read this. Customer ETA screens do not call it in v1.
+
+Request:
+
+```json
+{
+  "driver_id": "uuid",
+  "service_date": "2026-12-28",
+  "persist": true,
+  "stops": [],
+  "vehicle": { "bags": 40, "parcels": 16, "shiftStartMin": 480, "shiftEndMin": 1080 }
+}
+```
+
+`driver_id` and `service_date` are required. If `stops` is omitted or empty, the function loads that driver's stops for the date. If `vehicle` is omitted: 40 bags, 16 parcels, shift 08:00–18:00.
+
+`sequence` ends with a `depot_unload` at WashHQ. That row's `etaMin` is the arrival of the last trip. Miles already included that return leg.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "persisted": true,
+  "customer_metrics": "coming_soon",
+  "plan": {
+    "serviceDate": "2026-12-28",
+    "sequence": [],
+    "distanceMeters": 0,
+    "durationSeconds": 0,
+    "driveSeconds": 0,
+    "serviceSeconds": 0,
+    "waitSeconds": 0,
+    "lateStops": 0,
+    "onTimeStops": 0,
+    "feasible": true,
+    "violations": [],
+    "lateWindows": [],
+    "matrixSource": "fallback",
+    "peakBags": 0,
+    "peakParcels": 0
+  }
+}
+```
+
+`persist` defaults to true. The plan is written to `route_plans` and `route_plan_stops` (migration 0071). `persisted` is true only when that write succeeded. A second call for the same driver and date replaces the stored plan.
+
+`lateWindows` lists each stop that misses its window: `id`, `lateMin`, `windowEndMin`, and `infeasible`. `infeasible` is true when the stop misses the window even if it is served first from shift start. The admin board can show that list. A late window does not by itself set `feasible` false. Capacity, precedence, and shift end still do.
+
+When stops are loaded from the database, a scheduled laundry pickup takes the window that contains `orders.scheduled_for` in `app_settings.pickup_windows`. No window is invented. Finished stops already on the day stay in `completed_at` order.
+
+On the OC fixture day, `ret-92602` is a laundry return with a fixture window ending at 12:00. Serving it on time is feasible. The planner keeps that return in the morning. Fixture replay of that day is 124.86 miles, 3.15 stops/hour, and 100% on time. Those numbers are fixture results, not hosted stops.
+
+`customer_metrics` is `coming_soon` while WashHQ is the Irvine placeholder, and `ready` only after `depots.washhq.is_placeholder` is false. Customer-facing miles and CO2 stay "coming soon" in the first case. The formula is in `docs/metrics.md`.
+
+Drive mode may show `sequence[].etaMin` for the signed-in driver's own day only after a later read path exists. v1 stores those ETAs for admins (`route_plan_stops`, admin select). It does not add a customer or driver read policy.
+
+## `reoptimize-driver-route`
+
+Drive mode calls this when a stop is added, skipped, late, or completed. The current stop stays the first open stop. A remaining ETA moves only when the remaining order changes or the new arrival differs by 2 minutes or more (`stable_etas` counts ETAs held to the cached plan).
+
+An admin JWT keeps the current path: body `stops`, `vehicle`, and `persist: false` are honored. A signed-in driver may call this only when `driver_id` is their own id. For that caller the function loads `stops` from the database and ignores body `stops`, `vehicle`, and `persist: false`. A driver calling another driver's id returns `401` `{ "error": "admin or own driver only" }`.
+
+When the network is down, the same function runs on the device from `cached_plan` with `offline: true`. That path uses the fallback matrix and does not call Mapbox. The edge function accepts the same body so an admin replay can reproduce the offline result.
+
+Request:
+
+```json
+{
+  "driver_id": "uuid",
+  "service_date": "2026-12-28",
+  "trigger": "completed",
+  "now_min": 545,
+  "current_stop_id": "uuid",
+  "origin": { "lat": 33.68, "lng": -117.83 },
+  "cached_plan": {},
+  "offline": false,
+  "persist": true
+}
+```
+
+`trigger` is `added`, `skipped`, `late`, or `completed`. `now_min` is minutes from midnight, America/Los_Angeles. `skipped` means the stop status is `exception`. `cached_plan` is the last `plan` the caller stored. If `stops` is omitted, or the caller is the driver, the function loads that driver's stops for the date.
+
+A scheduled laundry pickup with no window on the stop takes the window that contains `orders.scheduled_for` in `app_settings.pickup_windows`. A laundry return, store stop, on-demand pickup, or a time outside a stored window stays untimed. No window is invented. A window already on a supplied stop is kept.
+
+Finished stops stay in the answer, ordered by `stops.completed_at`. A missing completion time is not invented. The remaining plan still ends with a `depot_unload` whose `etaMin` is the WashHQ arrival.
+
+Response `200` adds, beside the optimize fields:
+
+```json
+{
+  "trigger": "completed",
+  "kept_current": true,
+  "reordered": false,
+  "offline": false,
+  "stable_etas": 0,
+  "remaining_ids": []
+}
+```
+
+`durationSeconds` on this plan is the remaining work from `now_min`, not the whole morning. `distanceMeters` still includes the completed prefix legs when `cached_plan` is sent. A closed date (`2026-12-25`, `2027-01-01`) returns `feasible: false` and violation `closed date`.
+
+Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder. This function does not create offers.
+
+## `rank-route-insertion`
+
+On-demand offer cards call this later. v1 never creates an offer.
+
+Request:
+
+```json
+{
+  "candidate": { "kind": "laundry_on_demand", "stops": [] },
+  "routes": []
+}
+```
+
+`candidate.kind` is `laundry_on_demand` or `store_order`. Each live route is `{ driverId, plan, stops, vehicle, depot, serviceDate }`. If `routes` is omitted and `service_date` is sent, the function loads that date's assigned stops. ZIP comes from `stops.zip`.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "enabled": false,
+  "offers": [],
+  "reason": "routing_insertion is off",
+  "offers_created": false
+}
+```
+
+While `app_settings.routing_insertion.enabled` is false, `enabled` is false and `offers` is empty. `offers_created` is always false. Turning the flag on is a separate decision. Prop 22 is unresolved, so this contract does not send offers.
+
+When the flag is on, each offer has `driverId`, `addedMinutes`, `addedMeters`, `onTimeRisk` (0 to 1), `routeEfficiency` (0 to 1, higher is better), `rankScore` (lower is better), `feasible`, `reason`, and `sequenceIds`.
+
+`routeEfficiency` is `1 / (1 + addedMiles)`, and 1 when the insertion adds no meters. `rankScore` is `addedMinutes + onTimeRisk * 10 + (1 - routeEfficiency) * 10`. Feasible offers sort first, then lower `rankScore`. Ranking inserts the candidate into the live order and leaves the other stops where they are. A route is infeasible when the new plan breaks a hard constraint, adds more than the minute cap, or misses a promised window the current route meets. Default cap: 10 added minutes (`routing_insertion.max_added_minutes`).
+
+On the Irvine and Huntington Beach fixtures, a fixture pickup in 92612 adds 4 fixture minutes and 0 fixture meters on the Irvine route, and 21.36 fixture minutes on the Huntington Beach route. Those numbers are fixture results, not hosted offers.
+
+Travel times use Mapbox Matrix when `MAPBOX_SERVER_TOKEN` is set, otherwise the fallback. A stored ETA model is applied only when it has at least 8 samples. Completed and current stops stay locked. Ranking never calls `create_offer` and `offers_created` stays false.
+
+## `replay-route-day`
+
+Admin replay reads this.
+
+Request: `{ "fixture": "oc-pilot-day" }`, `{ "service_date" }`, or `{ "service_date", "stops", "vehicle" }`. The default with no service date is the golden OC day (21 pilot ZIPs). If `service_date` is sent and `stops` is omitted or empty, the function loads that day's stops itself. An admin may still send `stops`. The function reads stops and does not write hosted data. `persisted` is always false.
+
+A `service_date` response includes `daily`: the OC fixture report beside the hosted day. Hosted stops are replayed per `assigned_driver_id`. Stops with no driver stay in their own group. `milesSaved` is naive miles minus optimized miles.
+
+Hosted replay loads each stop's real window from data that already stores it. A scheduled laundry pickup uses `orders.scheduled_for` and the window in `app_settings.pickup_windows` that contains that time. A laundry return, store stop, on-demand pickup, or any stop whose order has no matching window stays untimed. This function does not invent a window. Admin-supplied stops keep the windows sent on those stops.
+
+`onTimePct` is on-time stops over stops that had a window. A stop with no window is left out of that percent and counted in `untimedStops`. When no stop had a window, `onTimePct` is null.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "serviceDate": "2026-12-28",
+  "source": "hosted",
+  "fixture": false,
+  "persisted": false,
+  "milesSaved": 0,
+  "optimized": { "distanceMeters": 0, "miles": 0, "stops": 0, "hours": 0, "stopsPerHour": 0, "onTimePct": null, "onTimeStops": 0, "lateStops": 0, "untimedStops": 0 },
+  "naive": { "distanceMeters": 0, "miles": 0, "stops": 0, "hours": 0, "stopsPerHour": 0, "onTimePct": null, "onTimeStops": 0, "lateStops": 0, "untimedStops": 0 },
+  "daily": {
+    "serviceDate": "2026-12-28",
+    "source": "daily",
+    "persisted": false,
+    "hostedStops": 0,
+    "hosted": null,
+    "drivers": [],
+    "gap": "No hosted stops for this service date.",
+    "fixtureReport": {
+      "serviceDate": "2026-12-28",
+      "source": "fixture",
+      "fixture": true,
+      "milesSaved": 86.26,
+      "optimized": { "miles": 124.86, "stops": 28, "hours": 8.895, "stopsPerHour": 3.15, "onTimePct": 100, "lateStops": 0, "untimedStops": 0 },
+      "naive": { "miles": 211.12, "stops": 28, "hours": 15.688, "stopsPerHour": 1.78, "onTimePct": 35.7, "lateStops": 18, "untimedStops": 0 }
+    }
+  }
+}
+```
+
+`naive` is the same stops in database `seq` order. `stopsPerHour` is `stops / hours`. `onTimePct` is on-time stops over stops that had a window. `untimedStops` is how many stops had no window.
+
+Fixture replay of `oc-pilot-day` (not hosted): optimized 124.86 fixture miles, 28 fixture stops, 8.895 fixture hours, 3.15 fixture stops/hour, 100% fixture on time, 0 fixture late, 86.26 fixture miles saved versus naive fixture order. Naive fixture: 211.12 fixture miles, 15.688 fixture hours, 1.78 fixture stops/hour, 35.7% fixture on time, 18 fixture late. Those numbers are fixture results, not hosted orders.
+
+## `learn-eta-corrections`
+
+Admin reads completed stops that have `arrived_at`, `completed_at`, `stops.zip`, and a planned ETA. ZIP is read from the stop, not from `orders.zip` or `retail_orders.zip`. It learns median service minutes (`completed_at - arrived_at`) and a drive-time factor by stop kind, ZIP, and time of day (`morning` before 11:00, `midday` before 14:00, `afternoon` before 18:00, otherwise `evening`). `optimize-driver-route` applies the stored model only when its sample count is at least 8.
+
+Request: `{ "persist": true, "use_fixture": false }`.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "model": { "source": "default", "sampleCount": 0, "cells": [] },
+  "report": {
+    "source": "default",
+    "samples": 0,
+    "meanAbsErrorMin": null,
+    "medianAbsErrorMin": null,
+    "byDay": [],
+    "gap": "No hosted completed stop has arrived_at, completed_at, a ZIP, and a planned ETA."
+  },
+  "hosted_samples": 0,
+  "min_samples": 8,
+  "learner_ready": false,
+  "persisted": false,
+  "customer_metrics": "coming_soon"
+}
+```
+
+`use_fixture: true` is allowed only when hosted samples are empty. The response then says the observations are fixtures. Fixture rows are not written as hosted history. ETA error is absolute minutes between planned ETA and arrival. A null error means there is nothing to measure.
+
+The learner stays on the default clock until `hosted_samples` reaches `min_samples` (default 8). The response reports `hosted_samples`, `min_samples`, and `learner_ready`. `optimize-driver-route` applies a stored model only when its sample count is at least 8.
+
+Historical stops have `completed_at` and no `arrived_at`, so they cannot teach service time until arrival is recorded. This function does not invent those arrivals.
+
+## `dispatch-driver-day`
+
+Admin assigns one service date across driver shifts. Store pickup and drop stay on the same driver. A laundry return is held until wash turnaround: the next driving day, and a Friday pickup returns Monday. Pickup bags cannot exceed WashHQ intake (`routing_dispatch.intake_bags`, default 80). Work is balanced by stop count against shift length. Each driver's current stop stays on that driver and stays first. Remaining stops may move. Each driver's stops are then optimized.
+
+The function does not write `stops.assigned_driver_id`. `assignments_written` is false. It does not create offers.
+
+Request:
+
+```json
+{
+  "service_date": "2026-12-28",
+  "drivers": [{ "driverId": "drv-a", "vehicle": { "bags": 40, "parcels": 16, "shiftStartMin": 480, "shiftEndMin": 1080 }, "currentStopId": null }],
+  "stops": [],
+  "intake_bags": 80,
+  "persist": true
+}
+```
+
+If `stops` is omitted, the function loads pending and enroute stops for the date. A return is held for turnaround only when the stop includes `pickupDate`.
+
+Response `200` includes `assignments` (`driverId`, `stopIds`, `plan`, `stops`, `minutes`, `pickupBags`, `currentStopId`, `keptCurrent`, `shiftStartMin`, `shiftEndMin`), `held` (`stopId`, `reason`), `intakeBags`, `intakeUsed`, `stopSpread`, `minuteSpread`, `feasible`, `persisted`, `assignments_written`, `offers_created`.
+
+If a driver omits `currentStopId`, the function pins that driver's `enroute` stop for the date when one exists.
+
+A closed date returns no assignments. Scheduled shifts stay 08:00–18:00. On-demand hours stay off.
+
+Real service-time learning still needs `stops.arrived_at`. This function does not write arrival times.
+
+## `record-stop-event`
+
+This is the only write path for `stops.arrived_at` and `stops.departed_at`. Drive mode geofence auto-arrive, the manual "I'm here" tap, an offline queue replay, and departure all call this function. A second writer is not part of `routing.v1`.
+
+`arrived_at` and `departed_at` stay nullable. The function never invents a time. `observed_at` must come from the device. A missing or future `observed_at` is refused.
+
+A signed-in driver may write only a stop assigned to them. An admin may write any stop. `driver_id` for a driver must be their own id.
+
+Geofence (`source: "geofence"`) requires `lat` and `lng` within `routing_arrival.geofence_m` (default 75 meters) of the stop. Outside that radius the geofence write is refused with `outside geofence, tap to confirm`. The manual tap (`source: "tap"`) is the fallback and does not require the geofence. A refused geofence does not consume `client_event_id`, so the same id or a later tap can still record the arrival.
+
+Departure uses the same function. A tap is the usual departure write. A geofence departure still needs the device inside the radius.
+
+`client_event_id` makes a write idempotent. A repeat of the same id returns the stored times and does not write again. A later arrive or depart for a stop that already has that time keeps the first time.
+
+Offline queue: send `events` in one POST. The function applies them in `observed_at` order. Each event still needs its own `client_event_id` and `observed_at`. Set `queued: true` on events that waited on the device.
+
+Departure is refused until arrival is recorded.
+
+The tap reports `hosted_samples`: completed stops that have `stops.zip`, `arrived_at`, and `completed_at`. Until that count reaches `min_samples`, the learner stays on the default clock. Once the count is at least 8, learning runs after the response, so "I'm here" does not wait on history. The learner then keeps only stops that also have a planned ETA. `learner_persisted` is false on the tap response because that write has not finished yet.
+
+Request:
+
+```json
+{
+  "driver_id": "uuid",
+  "events": [
+    {
+      "stop_id": "uuid",
+      "kind": "arrive",
+      "source": "geofence",
+      "client_event_id": "device-evt-1",
+      "observed_at": "2026-12-28T17:59:00.000Z",
+      "lat": 33.6846,
+      "lng": -117.851,
+      "queued": false
+    }
+  ]
+}
+```
+
+`kind` is `arrive` or `depart`. `source` is `geofence` or `tap`. A single event may be sent as those fields on the body instead of `events`.
+
+Response `200`:
+
+```json
+{
+  "contract": "routing.v1",
+  "results": [{ "stop_id": "uuid", "ok": true, "reason": "arrival recorded", "arrived_at": "2026-12-28T17:59:00.000Z", "departed_at": null, "idempotent": false }],
+  "hosted_samples": 0,
+  "min_samples": 8,
+  "learner_ready": false,
+  "learner_persisted": false,
+  "geofence_m": 75
+}
+```
+
+## `route-sustainability`
+
+Admin only. Plans the combined route, the laundry stops alone, and the store stops alone with the same optimizer. Miles and CO2 follow `docs/metrics.md`:
+
+- `miles = distance_m / 1609.344`
+- `saved_m = laundry_only_m + retail_only_m - combined_m` (a negative figure is kept)
+- `co2_kg = saved_miles * 400 / 1000`
+
+An empty subset is 0 meters and is not routed. A service date with no hosted stops that have coordinates returns a gap and does not store miles. Fixture numbers are labeled `fixture` and are never stored. Hosted admin measurements are stored in `route_sustainability` (migration 0075) unless `persist` is false. `customer_metrics` is `coming_soon` while `depots.washhq.is_placeholder` is true, and `customerMilesSaved` and `customerCo2Kg` stay null in that case. This function does not change app screens.
+
+Request:
+
+```json
+{ "service_date": "2026-12-28", "persist": true }
+```
+
+`{ "fixture": "oc-pilot-day" }` returns the OC fixture beside no hosted write. When `service_date` is set, the fixture report is returned beside the hosted routes.
+
+The OC fixture day on 2026-12-28 is 124.86 fixture combined miles, 96.8 fixture laundry-only miles, 41.91 fixture retail-only miles, 13.85 fixture miles saved, and 5.54 fixture kg CO2. Those figures use the fallback matrix and are fixture results, not hosted route miles.
+
+## What v1 does not promise
+
+- No app screen reads these functions yet.
+- No driver offer is created.
+- Customer miles and CO2 stay "coming soon" while WashHQ is Irvine, CA 92614.
+- Pricing is unchanged.

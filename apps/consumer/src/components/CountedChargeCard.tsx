@@ -1,5 +1,5 @@
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Card, Text } from "@rapidual/ui";
 import { countedChargeDetail, countedChargeTitle, type CountedCharge } from "@/data/countedCharge";
 import { useColors } from "@/theme/tokens";

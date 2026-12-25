@@ -1,0 +1,95 @@
+# Rapidual routing engine (design)
+
+Status: implemented on this branch. Do not merge this PR. No app screens change.
+On-demand insertion stays off.
+
+```bash
+pnpm --filter @rapidual/routing typecheck
+pnpm exec vitest run packages/routing
+pnpm --filter @rapidual/routing replay
+```
+
+## Algorithm
+
+Pickup-and-delivery VRP for one driver-day, solved in-house.
+
+Stops: retail store pickup then customer drop; laundry customer pickup then
+WashHQ; WashHQ then customer return. Precedence, time windows, bag and parcel
+capacity, driver shift, and the WashHQ depot are hard constraints.
+
+Construction: cheapest feasible insertion in window-tightness order.
+Improvement: relocate and 2-opt; a move that breaks a constraint is rejected.
+Ties break by stop id, so the same input always yields the same route.
+
+Travel times: Mapbox Matrix (`mapbox/driving`) when `MAPBOX_SERVER_TOKEN` is
+set. Otherwise a deterministic fallback: haversine miles × 1.3 road factor at
+18 mph. Directions is used only to persist per-leg miles and seconds after the
+sequence is chosen. Matrix results are cached by coordinate list for 6 hours.
+A request stops calling Mapbox after 25 Matrix calls, and the month stops at
+100,000 elements, the documented free tier. A missing token, a Mapbox failure,
+or either cap uses the fallback.
+
+### Why not Mapbox Optimization v2
+
+Optimization v1 cannot model shipments, capacity, or windows (12 coordinates).
+Optimization v2 can, and is still a public beta that needs an access request
+and an async submit/poll loop. Rapidual also has a custom load rule: laundry
+returns start on the van at WashHQ, retail parcels do not. The in-house solver
+keeps that rule, runs in CI without Mapbox, and stays deterministic. Matrix
+plus the heuristic is the production path. v2 can be compared later on replay
+days once it is generally available.
+
+## Data model
+
+Reads the Release 1.0 tables: `stops`, `orders`, `retail_orders`,
+`driver_shifts`, `depots`. Builds on the 1.1 shape without requiring those
+migrations: laundry is `order_id` + `laundry_pickup` / `laundry_return`; a
+store order is `retail_order_id` or `shop_order_id` + one `retail_store_pickup`
+per store and one `retail_dropoff`; a driver-day is `assigned_driver_id` +
+`service_date` + `seq`. On-demand jobs still become those same stop kinds.
+This package does not call `create_offer` and does not send driver offers.
+
+One new migration, `0071_routing_engine.sql`, on top of Release 1.1 (0070).
+It can run twice and rolls back cleanly.
+
+Adds `route_plans` and `route_plan_stops` (ETA, meters, seconds per stop and
+per route) and `app_settings.routing_insertion` defaulting to off.
+
+`0075_route_sustainability.sql` stores per-route combined, laundry-only, and
+store-only meters, miles saved, and CO2. Customer miles stay unpublished
+while WashHQ is a placeholder. Fixture measurements are not stored.
+
+`0076_mapbox_guardrails.sql` caches Matrix results and counts monthly
+elements. The token is not stored.
+
+## API
+
+The versioned contract is `docs/routing-api.md` (`routing.v1`).
+
+| Function | Caller | Does |
+| --- | --- | --- |
+| `optimize-driver-route` | admin | Sequence one driver-day, persist ETAs and miles |
+| `rank-route-insertion` | future on-demand dispatch | Rank live routes by added minutes, on-time risk, and route efficiency. Returns disabled while the flag is off. Never creates an offer. |
+| `replay-route-day` | admin | Replay the OC fixture, a service date, or stops an admin sends. Daily report: miles, stops/hour, on-time %, miles saved vs naive `seq`. Hosted pickups load the window stored on the order. Untimed stops stay out of on-time %. Does not write hosted data. |
+| `route-sustainability` | admin | Per-route miles saved and CO2 versus separate laundry and store trips. Customer figures stay coming soon while WashHQ is a placeholder. |
+
+Local replay: `pnpm --filter @rapidual/routing replay -- --fixture oc-pilot-day`
+
+## Mapbox cost (list price, after the free tier)
+
+Matrix is billed per element. A 16-stop day + depot is 17 coordinates → 289
+elements. Directions after sequencing is one request (chunked above 25).
+
+| Item | Elements / requests | After 100k free | At pilot (under free tier) |
+| --- | --- | --- | --- |
+| One optimized route (Matrix) | 289 elements | ~$0.0006 | $0 |
+| Persist legs (Directions) | 1 request | ~$0.002 | $0 |
+| One insertion check | ~40–80 elements | ~$0.0001 | $0 |
+| Replay one driver-day | same as optimize | ~$0.003 | $0 |
+| Optimization v2 (not chosen) | 1 beta request + still need Matrix/Directions for persisted miles | unknown beta billing | n/a |
+
+50 routes/day × 289 elements ≈ 430k elements/month, about $660 after the free
+tier, plus Directions. Early OC volume stays inside the free 100k.
+
+Customer-facing miles saved and CO2 stay "coming soon" while
+`depots.washhq.is_placeholder` is true (Irvine, CA 92614).

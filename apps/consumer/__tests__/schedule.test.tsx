@@ -7,11 +7,6 @@ import { pinNow } from "../test/pinNow";
 
 pinNow("2026-12-23T18:00:00Z");
 
-jest.mock("@gorhom/bottom-sheet", () => {
-  const { ScrollView } = require("react-native");
-  return { BottomSheetScrollView: ScrollView };
-});
-
 jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(),
   NotificationFeedbackType: { Success: "success" },

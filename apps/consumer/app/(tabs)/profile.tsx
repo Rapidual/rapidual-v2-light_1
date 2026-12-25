@@ -1,12 +1,13 @@
 import { useCallback, useState } from "react";
 import { View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Card, ListGroup, ListRow, Text } from "@rapidual/ui";
 import { bagTierCents, currency } from "@rapidual/utils";
 import { useFocusEffect, useRouter } from "expo-router";
 import { AccountScreen, type AccountRow } from "@/components/account/AccountScreen";
 import { useAddressDraft } from "@/store/addressDraft";
 import { useDriverApplication } from "@/hooks/useDriverApplication";
+import { useDelight } from "@/lib/delight";
 import { useImpact } from "@/store/impact";
 import { useLoyalty } from "@/store/loyalty";
 import { fetchApplyOpen } from "@/partner/data";
@@ -22,9 +23,13 @@ const ROWS: readonly AccountRow[] = [
   { icon: "location", label: "Addresses", href: "/address/search", before: () => useAddressDraft.getState().begin("home") },
 ];
 
+const REFER: AccountRow = { icon: "gift", label: "Bring a friend", href: "/refer", testID: "account-refer" };
+
 export default function Profile() {
   const colors = useColors();
   const router = useRouter();
+  // Shows once friend codes are open, with both amounts set.
+  const friends = useDelight("referrals");
   const drives = useRoles((s) => s.roles.driver);
   const { application: mine, open } = useDriverApplication();
   // Nothing shows until the server says applications are open, or this person already has one.
@@ -47,7 +52,7 @@ export default function Profile() {
   return (
     <AccountScreen
       mode="customer"
-      rows={points ? ROWS : ROWS.filter((row) => row.label !== "Rapid Points")}
+      rows={[...(friends ? [REFER] : []), ...ROWS.filter((row) => points || row.label !== "Rapid Points")]}
       footer={`${currency(bagTierCents(1) / 100).replace(".00", "")} a bag, down to ${currency(bagTierCents(5) / 100).replace(".00", "")} with more bags`}
       badge={!points ? null : (
         <View className="items-end">
@@ -61,7 +66,7 @@ export default function Profile() {
           <ListRow
             testID="account-become-driver"
             title="Drive with Rapidual"
-            detail={mine?.status === "submitted" ? "We're reviewing your application" : mine?.status === "needs_changes" ? "Your application needs a change" : mine ? "Finish your application" : "Apply in about 5 minutes"}
+            detail={mine?.status === "submitted" ? "We're reviewing your application" : mine?.status === "needs_changes" ? "Your application needs a change" : mine ? "Finish your application" : "Apply here"}
             icon={<View className="w-10 h-10 rounded-full bg-primary items-center justify-center"><Ionicons name="car" size={20} color={colors.onPrimary} /></View>}
             trailing={<Ionicons name="chevron-forward" size={18} color={colors.ink3} />}
             onPress={() => router.push("/become-a-driver")}

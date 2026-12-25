@@ -18,6 +18,7 @@ import {
   type PushSyncMode,
   type PushSyncResult,
 } from "@rapidual/utils";
+import { PUSH_BUTTONS } from "@rapidual/shared";
 import { removePushToken, savePushToken } from "@/data/repo";
 import { currentUserId } from "@/lib/live";
 import { supabase } from "@/lib/supabase";
@@ -84,6 +85,9 @@ function configure(notifications: NotificationsModule): void {
       shouldSetBadge: false,
     }),
   });
+  for (const [name, buttons] of Object.entries(PUSH_BUTTONS)) {
+    void notifications.setNotificationCategoryAsync(name, buttons.map((b) => ({ identifier: b.id, buttonTitle: b.title, options: { opensAppToForeground: true } }))).catch(() => undefined);
+  }
   if (Platform.OS === "android") {
     void notifications.setNotificationChannelAsync("default", {
       name: "Orders",

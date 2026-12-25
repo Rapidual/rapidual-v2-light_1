@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { View, ScrollView, Pressable, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { Text, Card, Badge, Button, useScrollEnd } from "@rapidual/ui";
 import { isRoutableCoordinate } from "@rapidual/logistics-engine";
@@ -20,6 +20,9 @@ import { ocToday } from "@/staff/lib/ocDate";
 import { useOutbox } from "@/staff/store/outbox";
 import { useShift } from "@/staff/store/shift";
 import { isAccepted } from "@/staff/lib/accepted";
+import { RouteDay } from "@/staff/route/RouteDay";
+import { useRouteDay } from "@/staff/route/useRouteDay";
+import { useRoutePlan } from "@/staff/store/routePlan";
 import { classifyDepot, loadWashHq, type WashHqLoad } from "@/staff/data/depot";
 
 const PARCEL_BLUE = "#85B7EB";
@@ -38,7 +41,7 @@ function LoadMark({ letter, shape }: { letter: "L" | "S" | "D"; shape: "circle" 
     return (
       <View accessibilityElementsHidden style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
         <View style={[frame, { transform: [{ rotate: "45deg" }] }]}>
-          <Text style={{ color: colors.primary, fontWeight: "700", transform: [{ rotate: "-45deg" }] }}>{letter}</Text>
+          <Text maxFontSizeMultiplier={1.2} style={{ color: colors.primary, fontWeight: "700", transform: [{ rotate: "-45deg" }] }}>{letter}</Text>
         </View>
       </View>
     );
@@ -46,7 +49,7 @@ function LoadMark({ letter, shape }: { letter: "L" | "S" | "D"; shape: "circle" 
   return (
     <View accessibilityElementsHidden style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
       <View style={[frame, { borderRadius: shape === "circle" ? 14 : 8 }]}>
-        <Text style={{ color: colors.primary, fontWeight: "700" }}>{letter}</Text>
+        <Text maxFontSizeMultiplier={1.2} style={{ color: colors.primary, fontWeight: "700" }}>{letter}</Text>
       </View>
     </View>
   );
@@ -170,6 +173,8 @@ export default function Manifest() {
     const external = rest.filter((row) => !(offRoute.has(row.id) && hasCoords(row)));
     return [...ordered, ...insideHeld, ...external];
   }, [day, offRoute, stops]);
+  const planned = useRoutePlan((s) => s.enabled);
+  const engineDay = useRouteDay(orderedStops);
   const onRouteLocated = located.filter((stop) => !offRoute.has(stop.id));
   const remaining = useMemo(() => planRemaining(route, liveFix), [route, liveFix]);
   const measuredMinutes = remaining?.durationMinutes;
@@ -204,6 +209,14 @@ export default function Manifest() {
     >
       <Text variant="headline">Go offline</Text>
     </Pressable>
+  ) : null;
+
+  const acceptCard = toAccept > 0 ? (
+    <Card elevated className="mb-4" testID="accept-route">
+      <Text variant="heading">{toAccept === 1 ? "1 new stop" : `${toAccept} new stops`}</Text>
+      <Text variant="footnote" className="mt-1">Dispatch added to your route. {waitingText(waiting)}</Text>
+      <Button title="Accept" className="mt-4" testID="accept-route-button" loading={accepting} onPress={() => void onAccept()} />
+    </Card>
   ) : null;
 
   if (stops.length === 0) {
@@ -260,167 +273,167 @@ export default function Manifest() {
           {goOffline}
         </View>
         {errors}
-        {/* One thing to do next: accept, or drive. */}
-        {toAccept > 0 ? (
-          <Card elevated className="mb-4" testID="accept-route">
-            <Text variant="heading">{toAccept === 1 ? "1 new stop" : `${toAccept} new stops`}</Text>
-            <Text variant="footnote" className="mt-1">Dispatch added to your route. {waitingText(waiting)}</Text>
-            <Button title="Accept" className="mt-4" testID="accept-route-button" loading={accepting} onPress={() => void onAccept()} />
-          </Card>
-        ) : nextStop ? (
-          <Card elevated className="mb-4" testID="next-stop">
-            <Text variant="label">{nextStop.stopStatus === "enroute" ? "Now" : "Next"}</Text>
-            <Text variant="heading" className="mt-1">{meta(nextStop).text}</Text>
-            <Text variant="body" className="mt-1">{nextStop.customerName} · {nextStop.address}</Text>
-            <Button title={nextStop.stopStatus === "enroute" ? "Continue stop" : "Start stop"} className="mt-4" testID="open-next-stop" onPress={() => router.push(`/(drive)/stop/${nextStop.id}`)} />
-          </Card>
+        {planned ? (
+          <RouteDay day={engineDay} driver={liveFix} washHq={depotPoint} accept={acceptCard} />
         ) : (
-          <Card elevated className="mb-4" testID="route-done">
-            <Text variant="heading">Route complete</Text>
-            <Text variant="caption" className="mt-1">{done} of {stops.length} stops finished. New stops show up here.</Text>
-          </Card>
-        )}
-        {liveFix || onRouteLocated.length > 0 ? (
-          <ManifestMap stops={orderedStops.filter((stop) => !offRoute.has(stop.id))} driver={liveFix} height={210} />
-        ) : (
-          <Card className="mb-4" testID="address-only-route">
-            <Text variant="heading">No map pin yet</Text>
-            <Text variant="caption" className="mt-2">These stops have an address and no coordinates, so they stay off the map.</Text>
-            {orderedStops.map((s) => (
-              <Text key={s.id} variant="caption" className="mt-2">{s.customerName} · {s.address}</Text>
-            ))}
-          </Card>
-        )}
-
-        <Card elevated className="mt-4">
-          <View className="flex-row items-center justify-between">
-            <Text variant="label">Progress</Text>
-            <Text variant="body" className="font-medium">{done} of {stops.length} stops</Text>
-          </View>
-          <View className="h-1.5 rounded-full bg-navy-900 mt-3 overflow-hidden">
-            <View className="h-full bg-primary rounded-full" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
-          </View>
-          <View className="flex-row gap-5 mt-3">
-            <Text variant="caption"><Text className="text-primary text-base font-medium">{laundry}</Text> laundry</Text>
-            <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
-            {day?.fill == null ? null : (
-              <View className="ml-auto">
-                <Text variant="caption"><Text className="text-success text-base font-medium">{Math.round(day.fill * 100)}%</Text> loaded</Text>
-              </View>
+          <>
+            {/* One thing to do next: accept, or drive. */}
+            {acceptCard ? acceptCard : nextStop ? (
+              <Card elevated className="mb-4" testID="next-stop">
+                <Text variant="label">{nextStop.stopStatus === "enroute" ? "Now" : "Next"}</Text>
+                <Text variant="heading" className="mt-1">{meta(nextStop).text}</Text>
+                <Text variant="body" className="mt-1">{nextStop.customerName} · {nextStop.address}</Text>
+                <Button title={nextStop.stopStatus === "enroute" ? "Continue stop" : "Start stop"} className="mt-4" testID="open-next-stop" onPress={() => router.push(`/(drive)/stop/${nextStop.id}`)} />
+              </Card>
+            ) : (
+              <Card elevated className="mb-4" testID="route-done">
+                <Text variant="heading">Route complete</Text>
+                <Text variant="caption" className="mt-1">{done} of {stops.length} stops finished. New stops show up here.</Text>
+              </Card>
             )}
-          </View>
-        </Card>
+            {liveFix || onRouteLocated.length > 0 ? (
+              <ManifestMap stops={orderedStops.filter((stop) => !offRoute.has(stop.id))} driver={liveFix} height={210} />
+            ) : (
+              <Card className="mb-4" testID="address-only-route">
+                <Text variant="heading">No map pin yet</Text>
+                <Text variant="caption" className="mt-2">These stops have an address and no coordinates, so they stay off the map.</Text>
+                {orderedStops.map((s) => (
+                  <Text key={s.id} variant="caption" className="mt-2">{s.customerName} · {s.address}</Text>
+                ))}
+              </Card>
+            )}
 
-        <Text variant="heading" className="mt-6 mb-3">Stops</Text>
-        <View className="gap-2.5" testID="stop-list">
-          {orderedStops.map((s) => {
-            const m = meta(s);
-            const held = offRoute.has(s.id);
-            const isDone = s.status === "done";
-            const isActive = !held && s.status === "active";
-            return (
-              <Pressable
-                key={s.id}
-                onPress={() => router.push(`/(drive)/stop/${s.id}`)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isActive }}
-                accessibilityLabel={held ? `${m.text}. ${s.customerName}. ${OUTSIDE_SERVICE_AREA}` : isDone ? `Done. ${m.text}. ${s.customerName}` : `${m.text}. ${s.customerName}`}
-                testID={`stop-card-${s.id}`}
-                style={{ minHeight: 56, opacity: isDone ? 0.5 : 1 }}
-              >
-                <Card className={isActive ? "border-accent" : ""}>
-                  <View className="flex-row items-center">
-                    <LoadMark letter={m.letter} shape={m.shape} />
-                    <View className="flex-1 ml-3">
-                      <Text variant="heading" className="text-sm">{m.text}</Text>
-                      <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
-                      <View className="mt-1">
-                        {held && hasCoords(s) ? <Badge label={OUTSIDE_SERVICE_AREA} tone="warning" /> : <UnverifiedLocation stop={s} />}
-                      </View>
-                    </View>
-                    {s.exception ? (
-                      <View className="flex-row items-center">
-                        <Ionicons name="warning" size={18} color={colors.danger} />
-                        <Text className="text-danger font-semibold ml-1">Exception</Text>
-                      </View>
-                    ) : isDone ? (
-                      <View className="flex-row items-center">
-                        <Ionicons name="checkmark-circle" size={18} color={colors.success} />
-                        <Text className="text-success font-semibold ml-1">Done</Text>
-                      </View>
-                    ) : isActive ? (
-                      <View className="bg-accent px-3 py-1 rounded-full"><Text className="text-on-accent text-xs font-bold">Next</Text></View>
-                    ) : (
-                      <Text variant="caption">#{stops.indexOf(s) + 1}</Text>
-                    )}
+            <Card elevated className="mt-4">
+              <View className="flex-row flex-wrap items-center justify-between">
+                <Text variant="label">Progress</Text>
+                <Text variant="body" className="font-medium">{done} of {stops.length} stops</Text>
+              </View>
+              <View className="h-1.5 rounded-full bg-navy-900 mt-3 overflow-hidden">
+                <View className="h-full bg-primary rounded-full" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
+              </View>
+              <View className="flex-row flex-wrap gap-x-5 mt-3">
+                <Text variant="caption"><Text className="text-primary text-base font-medium">{laundry}</Text> laundry</Text>
+                <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
+                {day?.fill == null ? null : (
+                  <View className="ml-auto">
+                    <Text variant="caption"><Text className="text-success text-base font-medium">{Math.round(day.fill * 100)}%</Text> loaded</Text>
                   </View>
-                </Card>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <Text variant="heading" className="mt-6 mb-3">Route</Text>
-        {depot && depotPoint == null ? (
-          <Card
-            testID="washhq-address-missing"
-            accessibilityLabel={depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ address not set"}
-            className="mb-4"
-          >
-            <Text variant="heading">{depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ address not set"}</Text>
-            <Text variant="caption" className="mt-2">
-              {depot.status === "error"
-                ? depot.message
-                : depotClass === "outside"
-                  ? "Route miles stay hidden until WashHQ is inside the Orange County service area."
-                  : "Route miles stay hidden until the WashHQ address has coordinates."}
-            </Text>
-          </Card>
-        ) : null}
-        {showMiles && day && day.distanceMiles != null ? day.distanceMiles <= 0 ? (
-          // Nothing left to drive. "0 mi" would read as a mistake.
-          <Card testID="route-no-miles"><Text variant="footnote">Miles show when there are two or more stops to drive between.</Text></Card>
-        ) : <Card elevated>
-          <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center">
-              <Ionicons name="git-branch" size={18} color={colors.orange} />
-              <Text variant="heading" className="text-base ml-2">Sequenced · {day.distanceMiles} mi</Text>
-            </View>
-            {day.violations.some((v) => v.code === "negative_load") ? (
-              <Badge label="Load error" tone="warning" />
-            ) : day.capacity != null || day.capacityBags != null || day.capacityParcels != null ? (
-              <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
-            ) : null}
-          </View>
-          {day.violations.some((v) => v.code === "outside_service_area" && (v.stopId != null || (v.stopIds != null && v.stopIds.length > 0))) ? (
-            <Text variant="caption" className="mt-3">{OUTSIDE_SERVICE_AREA}</Text>
-          ) : null}
-          {day.violations.some((v) => v.code === "window") ? (
-            <Text variant="caption" className="mt-3">
-              {day.violations.filter((v) => v.code === "window").map((v) => v.message).join(" · ")}
-            </Text>
-          ) : null}
-          <View className="flex-row mt-4">
-            <View className="flex-1">
-              <Text variant="caption">Remaining</Text>
-              <Text variant="heading" className="mt-0.5">{remaining?.distanceMiles == null ? "—" : `${remaining.distanceMiles} mi`}</Text>
-            </View>
-            <View className="flex-1">
-              <Text variant="caption">Est. finish</Text>
-              <Text variant="heading" className="mt-0.5">{finishIso ? clockLabel(finishIso) : "—"}</Text>
-            </View>
-            {day.capacity == null ? null : (
-              <View className="flex-1">
-                <Text variant="caption">Peak load</Text>
-                <Text variant="heading" className="mt-0.5">{day.peakLoad} of {day.capacity}</Text>
+                )}
               </View>
+            </Card>
+
+            <Text variant="heading" className="mt-6 mb-3">Stops</Text>
+            <View className="gap-2.5" testID="stop-list">
+              {orderedStops.map((s) => {
+                const m = meta(s);
+                const held = offRoute.has(s.id);
+                const isDone = s.status === "done";
+                const isActive = !held && s.status === "active";
+                return (
+                  <Pressable
+                    key={s.id}
+                    onPress={() => router.push(`/(drive)/stop/${s.id}`)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isActive }}
+                    accessibilityLabel={held ? `${m.text}. ${s.customerName}. ${OUTSIDE_SERVICE_AREA}` : isDone ? `Done. ${m.text}. ${s.customerName}` : `${m.text}. ${s.customerName}`}
+                    testID={`stop-card-${s.id}`}
+                    style={{ minHeight: 56, opacity: isDone ? 0.5 : 1 }}
+                  >
+                    <Card className={isActive ? "border-accent" : ""}>
+                      <View className="flex-row items-center">
+                        <LoadMark letter={m.letter} shape={m.shape} />
+                        <View className="flex-1 ml-3">
+                          <Text variant="heading" className="text-sm">{m.text}</Text>
+                          <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
+                          <View className="mt-1">
+                            {held && hasCoords(s) ? <Badge label={OUTSIDE_SERVICE_AREA} tone="warning" /> : <UnverifiedLocation stop={s} />}
+                          </View>
+                        </View>
+                        {s.exception ? (
+                          <View className="flex-row items-center">
+                            <Ionicons name="warning" size={18} color={colors.danger} />
+                            <Text className="text-danger font-semibold ml-1">Exception</Text>
+                          </View>
+                        ) : isDone ? (
+                          <View className="flex-row items-center">
+                            <Ionicons name="checkmark-circle" size={18} color={colors.success} />
+                            <Text className="text-success font-semibold ml-1">Done</Text>
+                          </View>
+                        ) : isActive ? (
+                          <View className="bg-accent px-3 py-1 rounded-full"><Text className="text-on-accent text-xs font-bold">Next</Text></View>
+                        ) : (
+                          <Text variant="caption">#{stops.indexOf(s) + 1}</Text>
+                        )}
+                      </View>
+                    </Card>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text variant="heading" className="mt-6 mb-3">Route</Text>
+            {depot && depotPoint == null ? (
+              <Card
+                testID="washhq-address-missing"
+                accessibilityLabel={depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ address not set"}
+                className="mb-4"
+              >
+                <Text variant="heading">{depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ address not set"}</Text>
+                <Text variant="caption" className="mt-2">
+                  {depot.status === "error"
+                    ? depot.message
+                    : depotClass === "outside"
+                      ? "Route miles stay hidden until WashHQ is inside the Orange County service area."
+                      : "Route miles stay hidden until the WashHQ address has coordinates."}
+                </Text>
+              </Card>
+            ) : null}
+            {showMiles && day && day.distanceMiles != null ? day.distanceMiles <= 0 ? (
+              // Nothing left to drive. "0 mi" would read as a mistake.
+              <Card testID="route-no-miles"><Text variant="footnote">Miles show when there are two or more stops to drive between.</Text></Card>
+            ) : <Card elevated>
+              <View className="flex-row items-center justify-between">
+                <View className="flex-row items-center">
+                  <Ionicons name="git-branch" size={18} color={colors.orange} />
+                  <Text variant="heading" className="text-base ml-2">Sequenced · {day.distanceMiles} mi</Text>
+                </View>
+                {day.violations.some((v) => v.code === "negative_load") ? (
+                  <Badge label="Load error" tone="warning" />
+                ) : day.capacity != null || day.capacityBags != null || day.capacityParcels != null ? (
+                  <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
+                ) : null}
+              </View>
+              {day.violations.some((v) => v.code === "outside_service_area" && (v.stopId != null || (v.stopIds != null && v.stopIds.length > 0))) ? (
+                <Text variant="caption" className="mt-3">{OUTSIDE_SERVICE_AREA}</Text>
+              ) : null}
+              {day.violations.some((v) => v.code === "window") ? (
+                <Text variant="caption" className="mt-3">
+                  {day.violations.filter((v) => v.code === "window").map((v) => v.message).join(" · ")}
+                </Text>
+              ) : null}
+              <View className="flex-row mt-4">
+                <View className="flex-1">
+                  <Text variant="caption">Remaining</Text>
+                  <Text variant="heading" className="mt-0.5">{remaining?.distanceMiles == null ? "—" : `${remaining.distanceMiles} mi`}</Text>
+                </View>
+                <View className="flex-1">
+                  <Text variant="caption">Est. finish</Text>
+                  <Text variant="heading" className="mt-0.5">{finishIso ? clockLabel(finishIso) : "—"}</Text>
+                </View>
+                {day.capacity == null ? null : (
+                  <View className="flex-1">
+                    <Text variant="caption">Peak load</Text>
+                    <Text variant="heading" className="mt-0.5">{day.peakLoad} of {day.capacity}</Text>
+                  </View>
+                )}
+              </View>
+            </Card> : (
+              <Card testID="route-miles-hidden">
+                <Text variant="heading" className="text-base">Route distance isn't available</Text>
+                <Text variant="caption" className="mt-2">Miles stay hidden until WashHQ and every stop have coordinates.</Text>
+              </Card>
             )}
-          </View>
-        </Card> : (
-          <Card testID="route-miles-hidden">
-            <Text variant="heading" className="text-base">Route distance isn't available</Text>
-            <Text variant="caption" className="mt-2">Miles stay hidden until WashHQ and every stop have coordinates.</Text>
-          </Card>
+          </>
         )}
       </ScrollView>
     </SafeAreaView>

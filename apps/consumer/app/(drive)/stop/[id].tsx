@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text, Card, Button, Badge, useBarEnd, EmptyState, Skeleton } from "@rapidual/ui";
+import { Text, Card, Button, Badge, useBarEnd, useLargeText, EmptyState, Skeleton } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, stopKindLabel, type BagRow } from "@rapidual/utils";
 import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
 import { labelOfPrefs } from "@/staff/lib/prefs";
@@ -24,6 +24,11 @@ import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { ArriveButton, needsArrival, TripPanel } from "@/staff/components/TripPanel";
 import { UnverifiedLocation } from "@/staff/components/UnverifiedLocation";
 import { useGoBack } from "@/hooks/useGoBack";
+import { KindMark, KINDS, kindOf } from "@/staff/route/kinds";
+import { useRouteDay } from "@/staff/route/useRouteDay";
+import { MapsButtons, openDirections } from "@/staff/route/maps";
+import { useArrivals } from "@/staff/store/arrivals";
+import { useRoutePlan } from "@/staff/store/routePlan";
 
 const NO_BAGS: BagRow[] = [];
 const bagWord = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
@@ -44,7 +49,7 @@ export default function StopDetail() {
   const stop = useOps((s) => s.manifest.stops.find((x) => x.id === id));
   const allBags = useOps((s) => s.world.bags);
   const total = useOps((s) => s.manifest.stops.length);
-  const position = useOps((s) => s.manifest.stops.findIndex((x) => x.id === id)) + 1;
+  const seqPosition = useOps((s) => s.manifest.stops.findIndex((x) => x.id === id)) + 1;
   const scanStop = useOps((s) => s.scanStop);
   const startStop = useOps((s) => s.startStop);
   const completeStop = useOps((s) => s.completeStop);
@@ -52,11 +57,17 @@ export default function StopDetail() {
   const savePhoto = useOps((s) => s.savePhoto);
   const shift = useShift((s) => s.status);
   const barEnd = useBarEnd();
+  const large = useLargeText();
   const ready = useOps((s) => s.ready);
   const hydrate = useOps((s) => s.hydrate);
 
   const trip = useOffers((s) => s.trips.find((t) => t.stopId === id));
   const refreshTrips = useOffers((s) => s.refresh);
+  const planned = useRoutePlan((s) => s.enabled);
+  const userId = useOps((s) => s.userId);
+  const day = useRouteDay();
+  const row = day.rows.filter((r) => r.type === "stop").findIndex((r) => r.key === id);
+  const position = planned && row >= 0 ? day.done.length + row + 1 : seqPosition;
 
   const [photo, setPhoto] = useState<{ uri: string } | null>(null);
   const [problemOpen, setProblemOpen] = useState(false);
@@ -102,13 +113,19 @@ export default function StopDetail() {
     setMessage(text ? { text, bad: true } : null);
   };
 
+  /** Working at the door is being there. The phone usually notices first, and then this does nothing. */
+  const here = () => { if (planned) useArrivals.getState().arrived(userId, stop.id, "tap", null); };
+
   const onStart = async (openMaps: boolean) => {
     setBusy("start");
     const err = await startStop(stop.id);
     setBusy(null);
     say(err);
     if (!err && trip) void refreshTrips();
-    if (!err && openMaps) void Linking.openURL(navigationUrl(stop));
+    if (err) return;
+    if (!openMaps) here();
+    else if (planned) openDirections(stop);
+    else void Linking.openURL(navigationUrl(stop));
   };
 
   const onScan = async (code: string) => {
@@ -118,6 +135,7 @@ export default function StopDetail() {
       say(err);
       return;
     }
+    here();
     success();
     setMessage({ text: `${tag} scanned`, bad: false });
   };
@@ -137,6 +155,7 @@ export default function StopDetail() {
 
   const onConfirm = async () => {
     setBusy("confirm");
+    here();
     const err = problem ? await markException(stop.id, problem) : await completeStop(stop.id);
     setBusy(null);
     say(err);
@@ -156,7 +175,9 @@ export default function StopDetail() {
       <ScrollView className="flex-1 px-5" contentContainerClassName="pb-4" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View className="pt-3">
           <PendingNotice stopId={stop.id} />
-          <Badge label={stopKindLabel(stop.kind)} tone={laundry ? "orange" : "navy"} />
+          {planned ? (
+            <View className="flex-row items-center" style={{ gap: 12 }}><KindMark kind={kindOf(stop.kind)} /><Text variant="headline">{KINDS[kindOf(stop.kind)].name}</Text></View>
+          ) : <Badge label={stopKindLabel(stop.kind)} tone={laundry ? "orange" : "navy"} />}
           <Text variant="title" className="mt-3">{headline(stop, bags.length)}</Text>
           <Text variant="body" className="mt-1">{stop.customerName}</Text>
           <Text variant="label" className="mt-0.5">{stop.address}</Text>
@@ -220,7 +241,7 @@ export default function StopDetail() {
             {prefs.length > 0 ? (
               <View className="flex-row flex-wrap gap-2 mt-3">
                 {prefs.map((l) => (
-                  <View key={l} className="rounded-xl bg-surface-2 border border-line px-3 py-1.5"><Text variant="subhead" className="text-ink">{l}</Text></View>
+                  <View key={l} className="rounded-xl bg-surface-2 border border-line px-3 py-1.5" style={{ maxWidth: "100%" }}><Text variant="subhead" className="text-ink">{l}</Text></View>
                 ))}
               </View>
             ) : <Text variant="body" className="mt-1">None chosen. Wash as usual.</Text>}
@@ -236,15 +257,15 @@ export default function StopDetail() {
         ) : null}
 
         {step !== "done" && step !== "start" && !arriving ? (
-          <View className="flex-row gap-2.5 mt-4">
-            <Button title="Add photo" testID="stop-photo" variant="secondary" size="md" loading={busy === "photo"} onPress={() => void onPhoto()} className="flex-1" />
+          <View className={`${large ? "" : "flex-row "}gap-2.5 mt-4`}>
+            <Button title="Add photo" testID="stop-photo" variant="secondary" size="md" loading={busy === "photo"} onPress={() => void onPhoto()} className={large ? "" : "flex-1"} />
             <Button
               title={problemOpen ? "Never mind" : "Problem?"}
               testID="stop-problem"
               variant="secondary"
               size="md"
               onPress={() => { setProblemOpen(!problemOpen); setProblem(null); }}
-              className="flex-1"
+              className={large ? "" : "flex-1"}
             />
           </View>
         ) : null}
@@ -288,10 +309,10 @@ export default function StopDetail() {
           ) : arriving && trip ? (
             <>
               <ArriveButton trip={trip} onError={say} />
-              <View className="mt-2"><NavigateButton stop={stop} /></View>
+              <View className="mt-2">{planned ? <MapsButtons place={stop} /> : <NavigateButton stop={stop} />}</View>
             </>
           ) : step === "scan" ? (
-            <NavigateButton stop={stop} />
+            planned ? <MapsButtons place={stop} /> : <NavigateButton stop={stop} />
           ) : (
             <SwipeToConfirm testID="stop-confirm" label={confirmLabel(stop)} busy={busy === "confirm"} onConfirm={() => void onConfirm()} />
           )}

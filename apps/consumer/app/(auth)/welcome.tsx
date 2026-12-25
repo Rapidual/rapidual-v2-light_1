@@ -2,8 +2,11 @@ import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Screen, Text, Button, Badge, Divider } from "@rapidual/ui";
+import { bagTierPrice, currency } from "@rapidual/utils";
 import { LegalNote } from "@/components/LegalNote";
 import { SocialButtons } from "@/components/SocialButtons";
+
+const dollars = (bags: number) => currency(bagTierPrice(bags)).replace(".00", "");
 
 export default function Welcome() {
   const router = useRouter();
@@ -27,7 +30,7 @@ export default function Welcome() {
 
         <View className="flex-row gap-3 mt-8">
           {[
-            { k: "From", v: "$7/bag" },
+            { k: "Per bag", v: `${dollars(5)} to ${dollars(1)}` },
             { k: "Charge", v: "After count" },
             { k: "Tracking", v: "Live" },
           ].map((s) => (

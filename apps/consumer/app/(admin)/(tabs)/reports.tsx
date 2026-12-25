@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { momentLabel } from "@rapidual/shared";
-import { Button, Card, Text, useScrollEnd, Skeleton } from "@rapidual/ui";
+import { Button, Card, Text, useLargeText, useScrollEnd, Skeleton } from "@rapidual/ui";
 import { BagCountPanel } from "@/staff/components/BagCountPanel";
+import { CarePanel } from "@/staff/components/CarePanel";
 import { StaffPhoto } from "@/staff/components/StaffPhoto";
 import type { ProblemReport } from "@/staff/data/reports";
 import { useReports } from "@/staff/data/useReports";
@@ -13,6 +14,7 @@ import { colors } from "@/staff/theme/tokens";
 /** Admin: what customers reported, newest first. */
 export default function Reports() {
   const scrollEnd = useScrollEnd();
+  const large = useLargeText();
   const [resolved, setResolved] = useState(false);
   const { reports, status, message, refreshing, busyId, load, refresh, move } = useReports(resolved);
 
@@ -26,7 +28,7 @@ export default function Reports() {
       >
         <Text variant="title" className="pt-3 mb-4">Reports</Text>
 
-        <View className="flex-row rounded-2xl bg-navy-600 p-1 mb-5" accessibilityRole="tablist">
+        <View className={`${large ? "" : "flex-row "}rounded-2xl bg-navy-600 p-1 mb-5`} accessibilityRole="tablist">
           {[false, true].map((value) => (
             <Pressable
               key={String(value)}
@@ -35,7 +37,7 @@ export default function Reports() {
               accessibilityState={{ selected: resolved === value }}
               accessibilityLabel={value ? "Resolved reports" : "Open reports"}
               testID={value ? "reports-resolved" : "reports-open"}
-              className={`flex-1 items-center justify-center rounded-xl ${resolved === value ? "bg-primary" : ""}`}
+              className={`${large ? "" : "flex-1 "}items-center justify-center rounded-xl ${resolved === value ? "bg-primary" : ""}`}
               style={{ minHeight: 44 }}
             >
               <Text variant="label" style={{ color: resolved === value ? colors.onPrimary : colors.ink2 }}>{value ? "Resolved" : "Open"}</Text>
@@ -67,6 +69,17 @@ export default function Reports() {
 
 function ReportCard({ report, busy, disabled, onMove, onAnswered }: { report: ProblemReport; busy: boolean; disabled: boolean; onMove: () => void; onAnswered: () => void }) {
   const phone = report.customerPhone;
+  const move = (
+    <Button
+      title={report.resolved ? "Reopen" : "Mark resolved"}
+      variant={report.resolved ? "secondary" : "primary"}
+      className="mt-3"
+      loading={busy}
+      disabled={disabled}
+      onPress={onMove}
+      testID={`report-move-${report.id}`}
+    />
+  );
   return (
     <Card className="mb-4" testID={`report-${report.id}`}>
       <Text variant="heading">{report.issue}</Text>
@@ -90,17 +103,9 @@ function ReportCard({ report, busy, disabled, onMove, onAnswered }: { report: Pr
       ) : null}
       {report.bagCount ? (
         <BagCountPanel claimId={report.id} customer={report.customerName} resolved={report.resolved} onDone={onAnswered} />
-      ) : (
-        <Button
-          title={report.resolved ? "Reopen" : "Mark resolved"}
-          variant={report.resolved ? "secondary" : "primary"}
-          className="mt-3"
-          loading={busy}
-          disabled={disabled}
-          onPress={onMove}
-          testID={`report-move-${report.id}`}
-        />
-      )}
+      ) : report.care ? (
+        <CarePanel claimId={report.id} customer={report.customerName} resolved={report.resolved} onDone={onAnswered} ordinary={move} />
+      ) : move}
     </Card>
   );
 }

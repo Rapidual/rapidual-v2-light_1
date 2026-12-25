@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, ScrollView, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import type { Address } from "@rapidual/shared";
 import { Button, Card, ConfirmSheet, Text, useBarEnd, useTheme } from "@rapidual/ui";
 import { SupportCall } from "@/components/SupportCall";
 import { TrackMap } from "@/components/map/TrackMap";
 import { cancelQuote, keepLooking, type Job, type JobDriver } from "@/data/onDemand";
+import { useLaundryTracking } from "@/data/laundryTracking";
+import { useOnDemandRules } from "@/hooks/useOnDemand";
+import { aboutLabel } from "@/staff/route/plan";
 import { success } from "@/lib/haptics";
 import { cancelPickup, confirmPickupHold } from "@/lib/payments";
 import { liveCopy, milesAway, usd } from "./copy";
@@ -26,7 +29,9 @@ export function LivePickup({ job, driver, address, stale, onChange, onStartOver 
   const router = useRouter();
   const barEnd = useBarEnd();
   const { colors } = useTheme();
-  const { title, body } = liveCopy(job, driver);
+  const { title, body } = liveCopy(job, driver, useOnDemandRules());
+  const { tracking } = useLaundryTracking(["accepted", "en_route"].includes(job.state) ? job.orderId : null);
+  const eta = tracking && tracking.etaMin !== null ? aboutLabel(tracking.etaMin) : null;
   const [busy, setBusy] = useState<"cancel" | "look" | "card" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [fee, setFee] = useState<number | null>(null);
@@ -82,6 +87,7 @@ export function LivePickup({ job, driver, address, stale, onChange, onStartOver 
           {job.state === "offering" || job.state === "requested" ? <ActivityIndicator size="large" color={colors.primary} />
             : driver?.at ? null : <Ionicons name={over ? "checkmark-circle-outline" : job.state === "no_driver" ? "moon-outline" : "car-outline"} size={44} color={colors.primary} />}
           <Text variant="title2" className="mt-4 text-center" testID="now-title" accessibilityRole="header">{title}</Text>
+          {eta ? <Text variant="headline" className="mt-2 text-center" testID="now-eta">{eta}</Text> : null}
           <Text variant="body" className="mt-2 text-center text-ink-2" testID="now-body">{body}</Text>
         </View>
         {driver ? (

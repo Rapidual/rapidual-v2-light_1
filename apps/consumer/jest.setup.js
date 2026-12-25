@@ -36,6 +36,10 @@ jest.mock("expo-router", () => ({
   Tabs: Object.assign(() => null, { Screen: () => null }),
 }));
 
+// Both need native code. The mocks render plain views and skip the motion.
+jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock"));
+jest.mock("react-native-reanimated", () => require("react-native-reanimated/mock"));
+
 jest.mock("@rnmapbox/maps", () => ({}), { virtual: true });
 jest.mock("@stripe/stripe-react-native", () => ({}), { virtual: true });
 

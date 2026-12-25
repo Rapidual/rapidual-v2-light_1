@@ -79,7 +79,7 @@ select ok(public.finish_order_refund((select refund_id from sent), 2, 'pending',
 select is((select status from private.order_refunds where id = (select refund_id from sent)), 'succeeded', 'and doesn''t undo it');
 select is(public.finish_order_refund(gen_random_uuid(), 1, 'succeeded', 're_c'), false, 'an unknown refund isn''t ours');
 select is((select title || ' / ' || body from public.notifications where dedupe_key = 'bag-count-' || public.test_claim(1)),
-  '$5.00 is on its way back / You sent 2 bags. Banks usually take 5 to 10 days to show a refund.', 'the customer is told, once');
+  '$5.00 is on its way back / You sent 2 bags. Banks usually take 5 to 10 business days to show a refund.', 'the customer is told, once');
 select is((select bag_count || ' ' || amount_cents from public.orders where id = public.test_order(1)), '3 1800', 'the order keeps what happened');
 select is_empty($$ select * from public.decide_bag_count(public.test_claim(1), 2, 500, null) $$, 'a finished one has nothing left to send');
 

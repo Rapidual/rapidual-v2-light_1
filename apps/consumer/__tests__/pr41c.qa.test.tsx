@@ -20,7 +20,7 @@ jest.mock("@/lib/payments", () => {
 const A = "11111111-1111-4111-8111-111111111111";
 const row = (o: Record<string, unknown> = {}) => ({ id: A, paid: false, payment_status: "authentication_required", amount_cents: 1800, bag_count: 3, scheduled_for: "2026-12-15T16:00:00Z", stripe_payment_method_id: "pm_1", counted_at: "2026-12-15T18:00:00Z", ...o });
 function single(result: { data: unknown; error: { message?: string } | null }) {
-  const api = { select() { return api; }, eq() { return api; }, in() { return api; }, not() { return api; }, order() { return api; }, limit() { return Promise.resolve({ data: result.data ? [result.data] : [], error: result.error }); }, maybeSingle() { return Promise.resolve(result); } };
+  const api = { select() { return api; }, setHeader() { return api; }, eq() { return api; }, in() { return api; }, not() { return api; }, order() { return api; }, limit() { return Promise.resolve({ data: result.data ? [result.data] : [], error: result.error }); }, maybeSingle() { return Promise.resolve(result); } };
   return api;
 }
 const from = (data: unknown, error: { message?: string } | null = null) => { (supabase as unknown as { from: jest.Mock }).from = jest.fn(() => single({ data, error })); };

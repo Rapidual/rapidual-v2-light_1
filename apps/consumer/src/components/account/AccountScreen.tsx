@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { useCallback } from "react";
 import { Linking, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
 import { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE } from "@rapidual/shared";
 import { Button, Card, ListGroup, ListRow, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";

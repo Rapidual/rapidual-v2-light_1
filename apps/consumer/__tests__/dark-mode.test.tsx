@@ -28,10 +28,11 @@ async function colorsIn(scheme: "light" | "dark"): Promise<AppColors> {
 describe("customer screens follow the phone", () => {
   it("write no color by hand, except where it must not change", () => {
     const allowed: Record<string, string> = {
+      "src/admin/BoardMap.tsx": "drawn on the admin map, which is always dark",
+      "src/admin/MapboxBoardMap.tsx": "drawn on the admin map, which is always dark",
       "app/(tabs)/index.tsx": "the service icons, each with a night version, and the referral card that is switched off",
       "src/components/BagQR.tsx": "a code has to be dark on white to scan",
       "src/components/SavingsPanel.tsx": "white on the green savings tile, and its note",
-      "src/components/home/ImpactCard.tsx": "a navy card in both themes",
       "src/components/driver/DriverPhotos.tsx": "photos on black",
     };
     const found = new Set([...files(join(root, "app")), ...files(join(root, "src"))]

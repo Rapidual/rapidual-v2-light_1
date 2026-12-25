@@ -22,7 +22,7 @@ const whole = (value: unknown, min: number): value is number => typeof value ===
 /** Null until the card has been charged. A declined card has its own banner. */
 export function countedChargeFromRow(row: CountedRow): CountedCharge | null {
   if (typeof row.id !== "string" || typeof row.counted_at !== "string") return null;
-  if (row.paid !== true || !whole(row.bag_count, 1) || !whole(row.amount_cents, 0)) return null;
+  if (row.paid !== true || !whole(row.bag_count, 1) || !whole(row.amount_cents, 1)) return null; // A free rewash has nothing charged to say.
   const booked = whole(row.estimated_bag_count, 1) && row.estimated_bag_count !== row.bag_count ? row.estimated_bag_count : null;
   return { orderId: row.id, bags: row.bag_count, bookedBags: booked, amountCents: row.amount_cents, countedAt: row.counted_at };
 }

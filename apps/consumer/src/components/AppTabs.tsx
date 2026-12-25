@@ -1,7 +1,7 @@
 import { useMemo, type ComponentProps, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router";
 import { Text, TAB_LABEL_MAX_FONT_SIZE, useTheme } from "@rapidual/ui";
 

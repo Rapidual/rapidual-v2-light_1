@@ -58,13 +58,31 @@ const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManife
  * icon-tinted-opaque.png is an unused fallback if the tinted icon's
  * transparent background is filled white at prebuild.
  */
+const NEEDED = ["EXPO_PUBLIC_SUPABASE_URL", "EXPO_PUBLIC_SUPABASE_ANON_KEY", "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY", "EXPO_PUBLIC_MAPBOX_TOKEN", "MAPBOX_DOWNLOAD_TOKEN"];
+
+/**
+ * Stops a store build that couldn't work: no server, no payments, or real money in
+ * TestFlight. Says the names, never the values. Runs only on Expo's build machines.
+ */
+export function checkBuild(env: Record<string, string | undefined>): void {
+  const profile = env.EAS_BUILD_PROFILE ?? "";
+  if (env.EAS_BUILD !== "true" || !["production", "testflight", "preview"].includes(profile)) return;
+  const missing = NEEDED.filter((name) => !env[name]?.trim() || env[name]?.startsWith("YOUR_"));
+  if (missing.length > 0) throw new Error(`This build needs ${missing.join(", ")}. Add them in Expo under Environment variables.`);
+  if (profile !== "production" && !env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith("pk_test_")) {
+    throw new Error("EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY must be a pk_test_ key for this build, so nobody testing is charged.");
+  }
+}
+checkBuild(process.env);
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "Rapidual",
   owner: "rapidual",
   slug: "rapidual-consumer",
   scheme: "rapidual",
-  version: "1.0.0",
+  // The build number goes up on its own: eas.json, autoIncrement.
+  version: "1.1.0",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   icon: "./assets/icon.png",

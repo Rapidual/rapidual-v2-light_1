@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { pacificDate } from "@rapidual/shared";
@@ -71,7 +71,7 @@ function Intro({ onStart }: { onStart: () => void }) {
     <View testID="apply-intro">
       <Text variant="body" className="mb-4">Pick up laundry and drop it off on one local route. Here's how it works.</Text>
       <ListGroup>
-        {([["create-outline", "Apply", "About 5 minutes. Have your license, insurance, and registration with you."], ["shield-checkmark-outline", "We review it", "Checkr runs a background and driving record check."], ["car-outline", "Start driving", "Drive shows up in Account once you're approved."]] as const).map(([icon, title, detail]) => (
+        {([["create-outline", "Apply", "Have your license, insurance, and registration with you."], ["shield-checkmark-outline", "We review it", "Checkr runs a background and driving record check."], ["car-outline", "Start driving", "Drive shows up in Account once you're approved."]] as const).map(([icon, title, detail]) => (
           <ListRow key={title} title={title} detail={detail} icon={<Ionicons name={icon} size={22} color={colors.primary} />} />
         ))}
       </ListGroup>
@@ -129,7 +129,7 @@ function Outcome({ application, onRefresh }: { application: DriverApplication; o
       testID="apply-submitted"
       icon={<Ionicons name="hourglass-outline" size={40} color={colors.primary} />}
       title={checking ? "Your background check is under way" : "We have your application"}
-      body={checking ? "Most take a few days. We'll send you a notification. There's nothing else to do." : "We'll look it over, then send you a link for your background check."}
+      body={checking ? "We'll send you a notification when it's done. There's nothing else to do." : "We'll look it over, then send you a link for your background check."}
       action={{ label: "Done", onPress: () => router.replace("/(tabs)/profile") }}
     />
   );
@@ -160,7 +160,7 @@ function StartCheck({ onRefresh }: { onRefresh: () => Promise<DriverApplication 
     <Card testID="apply-check">
       <Ionicons name="shield-checkmark-outline" size={36} color={colors.primary} />
       <Text variant="title2" accessibilityRole="header" className="mt-3">One more step</Text>
-      <Text variant="body" className="mt-1">Checkr runs your background and driving record check. It takes about 5 minutes, and you'll need your license and Social Security number.</Text>
+      <Text variant="body" className="mt-1">Checkr runs your background and driving record check. You'll need your license and Social Security number.</Text>
       <Text variant="subhead" className="mt-3">You enter those on Checkr's page. Rapidual only gets the result.</Text>
       {error ? <Text variant="body" className="text-danger mt-3" accessibilityRole="alert" testID="apply-check-error">{error}</Text> : null}
       <Button title="Continue to Checkr" className="mt-5" loading={busy} onPress={() => void open()} testID="apply-check-open" />

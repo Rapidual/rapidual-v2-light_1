@@ -3,6 +3,8 @@
  * To change one, change it here. The dialer and mail links are built from these.
  */
 export const SUPPORT_PHONE = "(714) 321-1421";
+/** When someone answers. Founder decision, December 24, 2026. */
+export const SUPPORT_HOURS = "8 AM to 8 PM, every day";
 export const SUPPORT_EMAIL = "thomas@rapidual.com";
 
 /** Opens the phone's dialer with the number filled in. The customer still presses call. */

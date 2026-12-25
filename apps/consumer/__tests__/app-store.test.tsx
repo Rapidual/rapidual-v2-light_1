@@ -67,9 +67,10 @@ it("has no chat screen, and nothing points at one", () => {
   expect(hits.map((f) => relative(REPO, f))).toEqual([]);
 });
 
-it("offers no referral credit while referrals are closed", () => {
-  const home = readFileSync(join(REPO, "apps/consumer/app/(tabs)/index.tsx"), "utf8");
-  expect(home).toMatch(/FEATURES\.referrals \? \(\s*<Pressable onPress=\{\(\) => router\.push\("\/refer"\)\}/);
-  expect(files.filter((f) => /push\("\/refer"\)|href: "\/refer"/.test(readFileSync(f, "utf8"))).map((f) => relative(REPO, f)))
-    .toEqual(["apps/consumer/app/(tabs)/index.tsx"]);
+it("offers a friend credit only from the server, and only when it's open", () => {
+  const source = (p: string) => readFileSync(join(REPO, "apps/consumer", p), "utf8");
+  expect(files.filter((f) => /push\("\/refer"\)|href: "\/refer"/.test(readFileSync(f, "utf8"))).map((f) => relative(REPO, f))).toEqual(["apps/consumer/app/(tabs)/profile.tsx"]);
+  expect(source("app/(tabs)/profile.tsx")).toContain("friends ? [REFER] : []");
+  // No amount is written into the app. Thomas sets it in the database.
+  expect(source("app/refer.tsx")).not.toMatch(/\$[0-9]/);
 });

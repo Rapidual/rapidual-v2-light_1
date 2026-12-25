@@ -1,5 +1,5 @@
 import { View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Screen, Text, Card, EmptyState, useLargeText } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL } from "@rapidual/utils";
 import { useLocalSearchParams } from "expo-router";

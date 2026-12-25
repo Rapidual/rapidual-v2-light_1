@@ -1,5 +1,5 @@
 import { Linking, Share } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { ListGroup, ListRow, Text, useTheme } from "@rapidual/ui";
 import { SUPPORT_PHONE, type OrderStage } from "@rapidual/shared";

@@ -18,19 +18,13 @@ No script touches the hosted project. Make the accounts the way a customer would
 
 1. In the App Store build, sign up as the review customer. Use an email you can read. Add an address in 92660.
 2. Sign up as the review driver with a second email. In Supabase, open `profiles` and set `is_driver` to true for that account.
-3. As the customer, book a pickup for the first open day. Saving a card doesn't charge it. Rapidual charges after WashHQ weighs the bags, so cancel the pickup when the review ends.
+3. As the customer, book a pickup for the first open day. Saving a card doesn't charge it. Rapidual charges after WashHQ counts the bags, so cancel the pickup when the review ends.
 4. In Admin, open Assign and give that pickup to the review driver.
-5. In App Store Connect, under App Review Information, enter both sign-ins and paste the notes below. Never put the passwords in this repository.
+5. In App Store Connect, under App Review Information, enter the customer's sign-in and attach the driver's. Never put the passwords in this repository.
 
-## Notes to paste for Apple
+## Notes for Apple
 
-> Rapidual picks up, washes, and returns laundry in Newport Beach, Irvine, and Costa Mesa, California. The customer account has an address in the service area, so you can book from anywhere.
->
-> The driver account shows background location. Sign in, open Account, switch to Drive, and tap Go online. Rapidual shares the driver's position with customers on their route while the driver is online. Tap Go offline to stop. Customers are never asked for background location.
->
-> Payments use Stripe because Rapidual sells a physical service, not digital content.
->
-> To delete an account, open Account, Legal, Delete account.
+They're in `apps/consumer/store.config.js`, and `eas metadata:push` sends them. App Store Connect has room for one sign-in, so use the customer's there and attach the driver's in a text file under App Review Information.
 
 ## Privacy answers for App Store Connect
 

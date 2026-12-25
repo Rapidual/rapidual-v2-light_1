@@ -1,11 +1,12 @@
 import { Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Button, Card, EmptyState, PriceText, Screen, Stepper, Text, useLargeText } from "@rapidual/ui";
+import { Button, Card, EmptyState, PriceText, Screen, Stepper, SwitchRow, Text, useLargeText } from "@rapidual/ui";
 import { storeStatus } from "@rapidual/shared";
 import { LoadState } from "@/components/LoadState";
 import { Checkout } from "@/components/shop/Checkout";
 import { PriceLine } from "@/components/OrderRows";
 import { ProductPhoto, ShopHeader, money } from "@/components/shop/ShopParts";
+import { useShopPlus } from "@/shop/plus";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useCheckedCart } from "@/hooks/useShop";
 import { oneTrip, type CheckedLine } from "@/lib/shopCart";
@@ -19,6 +20,8 @@ export default function ShopCart() {
   const empty = useShopCart((s) => Object.keys(s.lines).length === 0);
   const remove = useShopCart((s) => s.remove);
   const accept = useShopCart((s) => s.accept);
+  const plus = useShopPlus();
+  const lineOf = useShopCart((s) => s.lines);
 
   if (empty) {
     return (
@@ -70,19 +73,21 @@ export default function ShopCart() {
               <Text variant="headline">{store.name}</Text>
               <Text variant="footnote" className="mt-0.5">{storeStatus(store.hours, store.closedDays).label}</Text>
             </Pressable>
-            {lines.map((l) => <Line key={l.product.id} line={l} />)}
+            {lines.map((l) => <Line key={l.product.id} line={l} plus={plus} />)}
             {stores.length > 1 ? <View className="mt-4 pt-2 border-t border-line"><PriceLine label={`From ${store.name}`} value={money(sub)} /></View> : null}
           </Card>
         ))}
         {stores.length > 0 ? (
-          <Checkout items={stores.flatMap((s) => s.lines.map((l) => ({ productId: l.product.id, qty: l.qty })))} blocked={far || changed.length > 0 || gone.length > 0} />
+          <Checkout items={stores.flatMap((s) => s.lines.map((l) => ({ productId: l.product.id, qty: l.qty, ...(plus && lineOf[l.product.id]?.swap ? { ifOut: "swap" as const } : {}) })))} blocked={far || changed.length > 0 || gone.length > 0} />
         ) : null}
       </View>
     </Screen>
   );
 }
 
-function Line({ line: { product, qty, short } }: { line: CheckedLine }) {
+function Line({ line: { product, qty, short }, plus }: { line: CheckedLine; plus: boolean }) {
+  const swap = useShopCart((s) => s.lines[product.id]?.swap === true);
+  const setSwap = useShopCart((s) => s.setSwap);
   const set = useShopCart((s) => s.set);
   const router = useRouter();
   const large = useLargeText();
@@ -100,6 +105,7 @@ function Line({ line: { product, qty, short } }: { line: CheckedLine }) {
         <Stepper value={qty} min={1} max={Math.min(MAX_EACH, product.stock ?? MAX_EACH)} onChange={(n) => set(product.id, n)} label={`How many of ${product.name}`} testID={`qty-${product.id}`} />
         <Button title="Remove" variant="ghost" size="md" onPress={() => set(product.id, 0)} accessibilityLabel={`Remove ${product.name}`} testID={`remove-${product.id}`} />
       </View>
+      {plus ? <SwitchRow testID={`swap-${product.id}`} on={swap} label="If it's out, swap it" detail={swap ? "The store picks something similar. You never pay more." : "Off. You get your money back for it."} onPress={() => setSwap(product.id, !swap)} className="mt-1" /> : null}
     </View>
   );
 }

@@ -1,6 +1,7 @@
 {
   "imports": {
     "@rapidual/shared": "../../packages/shared/src/index.ts",
-    "@rapidual/utils": "../../packages/utils/src/index.ts"
+    "@rapidual/utils": "../../packages/utils/src/index.ts",
+    "@rapidual/routing": "../../packages/routing/src/index.ts"
   }
 }

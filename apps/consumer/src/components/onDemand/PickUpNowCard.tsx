@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Card, Text, useTheme } from "@rapidual/ui";
 import { useActiveJob, useOnDemandStatus } from "@/hooks/useOnDemand";

@@ -9,6 +9,8 @@ import { addDays, pacificCivil, weekdayOf } from "./dates.ts";
  */
 export const SERVICE_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5];
 export const SERVICE_HOURS = "Monday to Friday, 8 AM to 6 PM";
+/** The end of the driving day. A return comes by then. */
+export const SERVICE_END = "6 PM";
 
 /** The pickup windows a customer can book. */
 export const PICKUP_WINDOWS = [

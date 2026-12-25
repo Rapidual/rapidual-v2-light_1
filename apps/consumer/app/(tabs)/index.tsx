@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { View, Pressable, ScrollView, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter, type Href } from "expo-router";
 import { Text, Card, space, useLargeText, useTheme } from "@rapidual/ui";
 import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
-import { FEATURES } from "@/lib/features";
+import { useDelight } from "@/lib/delight";
 import { useColors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { RETAIL_PARTNERS } from "@/data/retailers";
@@ -33,6 +33,9 @@ import { useCountedCharge } from "@/hooks/useCountedCharge";
 import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useSeenCharges } from "@/store/seenCharges";
 import { PickUpNowCard } from "@/components/onDemand/PickUpNowCard";
+import { ActiveHero, NowHero } from "@/components/onDemand/NowHero";
+import { ImpactLine } from "@/components/home/ImpactLine";
+import { useHomeNow } from "@/hooks/useHomeNow";
 import { HomeMap } from "@/components/home/HomeMap";
 
 /** Service categories — the DoorDash-style icon row. */
@@ -52,6 +55,9 @@ function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
+
+/** "$7", not "$7.00". Always from the price ladder. */
+const dollars = (n: number) => currency(n).replace(".00", "");
 
 export default function Home() {
   const colors = useColors();
@@ -113,6 +119,8 @@ export default function Home() {
     });
     return () => { live = false; };
   }, []);
+  const nowFirst = useDelight("home");
+  const now = useHomeNow(nowFirst, homeAddress.status === "ready" ? homeAddress.id : null);
   const attention = useChargeAttention();
   const counted = useCountedCharge(undefined, inFlight?.kind === "laundry" ? inFlight.id : undefined);
   const seenCharges = useSeenCharges((s) => s.ids);
@@ -185,6 +193,10 @@ export default function Home() {
           </Pressable>
         </View>
 
+        {/* ── A driver now, first. Only where one can really come, or while one is coming. ── */}
+        {now.job ? <ActiveHero job={now.job} driver={now.driver} door={homeAddress.status === "ready" && now.job.addressId === homeAddress.id ? homeAddress : null} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
+          : now.terms && homeAddress.status === "ready" ? <NowHero addressId={homeAddress.id} bags={bags} terms={now.terms} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} /> : null}
+
         {/* ── Search bar ── */}
         <Pressable
           onPress={() => router.push("/marketplace")}
@@ -243,7 +255,7 @@ export default function Home() {
           </View>
         ) : null}
 
-        <PickUpNowCard addressId={homeAddress.status === "ready" ? homeAddress.id : null} bags={bags} style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
+        {nowFirst ? null : <PickUpNowCard addressId={homeAddress.status === "ready" ? homeAddress.id : null} bags={bags} style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />}
 
         <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
           <QuickOrderCard
@@ -283,6 +295,8 @@ export default function Home() {
             }
           />
         </View>
+
+        {nowFirst ? <ImpactLine style={{ marginHorizontal: GUTTER, marginTop: SECTION }} /> : null}
 
         {/* ── Link retail accounts (from the original web app) ── */}
         <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
@@ -334,7 +348,7 @@ export default function Home() {
               </View>
               <View style={large ? undefined : { flex: 1, marginLeft: space[3] }}>
                 <Text variant="headline">
-                  {recurringActive ? `Your usual day is ${DAYL[recurringDay] ?? ""}` : pred ? `You usually book ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
+                  {recurringActive ? `Your usual day is ${DAYL[recurringDay] ?? ""}` : pred?.weekday != null ? `You usually book ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
                 </Text>
                 <Text variant="caption" style={{ marginTop: space[1] }}>
                   {recurringActive ? "Tap to book your next one" : pred ? `Usually ${pred.typicalBags} ${pred.typicalBags === 1 ? "bag" : "bags"} · tap to book` : "Pay only for the bags that go out"}
@@ -360,21 +374,13 @@ export default function Home() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[3], marginTop: SECTION }}
         >
-          <Pressable onPress={() => router.push("/schedule")} accessibilityRole="button" accessibilityLabel="$7 a bag. No subscription." className="active:opacity-90">
+          <Pressable onPress={() => router.push("/schedule")} accessibilityRole="button" accessibilityLabel={`${dollars(bagTierPrice(1))} a bag. No subscription.`} className="active:opacity-90">
             <View className="rounded-2xl bg-orange-500" style={{ width: promoWidth, padding: space[4] }}>
-              <Text variant="title2" style={{ color: colors.onPrimary }}>$7 a bag.</Text>
+              <Text variant="title2" style={{ color: colors.onPrimary }}>{dollars(bagTierPrice(1))} a bag.</Text>
               <Text variant="title2" style={{ color: colors.onPrimary }}>No subscription.</Text>
-              <Text variant="caption" style={{ color: colors.onPrimary, marginTop: space[2] }}>Falls to {currency(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
+              <Text variant="caption" style={{ color: colors.onPrimary, marginTop: space[2] }}>Falls to {dollars(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
             </View>
           </Pressable>
-          {FEATURES.referrals ? (
-            <Pressable onPress={() => router.push("/refer")} accessibilityRole="button" accessibilityLabel="Give $7, get $7" className="active:opacity-90">
-              <View className="rounded-2xl" style={{ width: promoWidth, padding: space[4], backgroundColor: "#17181C" }}>
-                <Text variant="title2" style={{ color: "#FFFFFF" }}>Give $7, get $7</Text>
-                <Text variant="caption" style={{ color: "rgba(255,255,255,0.7)", marginTop: space[2] }}>One free bag for you and every friend who tries Rapidual</Text>
-              </View>
-            </Pressable>
-          ) : null}
         </ScrollView>
 
         {/* ── Order again ── */}
@@ -411,7 +417,7 @@ export default function Home() {
           </View>
         </Pressable>}
       </ScrollView>
-      <OrderNowBar bags={bags} onOrder={orderNow} total={charge.amountCents / 100} />
+      <OrderNowBar bags={bags} onOrder={orderNow} total={charge.amountCents / 100} title={now.terms || now.job ? "Schedule" : undefined} />
     </SafeAreaView>
   );
 }

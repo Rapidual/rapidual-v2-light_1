@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { acceptOffer, canTakeOffers, declineOffer, loadOffer, type Offer, type Trip } from "@/staff/data/offers";
 import { setHeartbeats } from "@/staff/lib/location";
+import { useRoutePlan } from "@/staff/store/routePlan";
 
 export interface OpenOffer extends Offer {
   /** On this phone's clock. */
@@ -35,7 +36,8 @@ export const useOffers = create<OffersState>((set, get) => ({
 
   check: async (online) => {
     const allowed = online && (await canTakeOffers());
-    setHeartbeats(allowed);
+    // Dispatch's map needs to know where they are too, once Drive mode is on the engine.
+    setHeartbeats(allowed || (online && useRoutePlan.getState().enabled));
     if (!online) {
       set(start);
       return;

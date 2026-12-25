@@ -92,7 +92,7 @@ If `vault` says a name exists, it was set before. Leave it unless you're replaci
 | Secret | Where it comes from | Without it |
 |---|---|---|
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_ACCOUNT_ID` | Stripe. A restricted key also needs write access to Refunds | No charges |
-| `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Apple Developer, Keys, with Sign in with Apple on | Apple accounts can't be deleted. **Set before you deploy `delete-account`.** |
+| `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Apple Developer, Keys, with Sign in with Apple on | Deleting still works. The app then shows an Apple customer how to remove Rapidual from their Apple account by hand. With the key, we do it for them |
 | `RESEND_API_KEY`, `REPORT_EMAIL_TO`, `REPORT_EMAIL_FROM` | Resend, with a verified domain and a key that can only send | Reports still show in Admin, with no email |
 | `MAPBOX_SERVER_TOKEN` | Mapbox, a secret token | Miles stay "coming soon" |
 | `WASHHQ_FN_SECRET` | `openssl rand -hex 32` | Only signed-in WashHQ staff can record a count |
@@ -116,8 +116,8 @@ The app works with "Confirm email" on or off. On, a new customer has to open a l
 ## 3. Functions
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag resolve-bag-count quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook driver-payouts run-driver-payouts
-supabase functions deploy delete-account     # only after the three Apple secrets
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag resolve-bag-count refund-order quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook driver-payouts run-driver-payouts
+supabase functions deploy delete-account     # works without the Apple secrets, better with them
 ```
 
 ## 4. Stripe webhook
@@ -144,12 +144,14 @@ Do this in test mode first, all the way through step 5. Then repeat with live ke
 
 ```bash
 cd apps/consumer
-eas env:list --environment production     # expect the four EXPO_PUBLIC names below
-eas build --platform ios --profile production
-eas submit --platform ios --latest
+eas env:list --environment preview        # TestFlight. Expect the five names below, with a pk_test_ Stripe key
+eas build --platform ios --profile testflight
+eas submit --platform ios --profile testflight --latest
 ```
 
-`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_MAPBOX_TOKEN`. Build numbers go up on their own. The version is 1.0.0.
+`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_MAPBOX_TOKEN`, and the secret `MAPBOX_DOWNLOAD_TOKEN`. A build with one missing stops and names it. A TestFlight build with a live Stripe key stops too.
+
+The App Store build is the same with `--profile production`, which reads the `production` environment. Build numbers go up on their own. The version is 1.1.0.
 
 **Crash reports (optional, off until you do this).** Make a free Sentry account with an organization called `rapidual` and a React Native project called `consumer`. Then, before the build:
 
@@ -165,7 +167,7 @@ With crash reports on, App Store Connect's privacy answers need one more: **Cras
 ## 7. TestFlight
 
 1. App Store Connect, TestFlight, External Testing, add a group called `Launch testers`.
-2. Add the build. Paste the notes from `app-store-review.md`. The first external build waits for Apple's beta review.
+2. Add the build. Paste the notes from `apps/consumer/store.config.js`. The first external build waits for Apple's beta review.
 3. Test on a real iPhone. **None of this has run on one yet:** cold launch, Apple Pay, the camera, bag scans, push, background location while online, and dark mode.
 
 ## 8. App Store

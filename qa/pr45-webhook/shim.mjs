@@ -7,7 +7,7 @@ const run = promisify(execFile);
 const ENV = { ...process.env, PGHOST: "127.0.0.1", PGPORT: process.env.PGPORT ?? "54428", PGUSER: "postgres" };
 export const faults = { readTables: new Set(), rpcFail: new Set() , log: [] };
 // Functions that return rows, not one value.
-const SETOF = new Set(["claim_job_holds", "claim_due_laundry_retry", "decide_bag_count", "payout_accounts_due", "claim_driver_payouts", "claim_shop_payments", "partner_accounts_due", "claim_partner_payouts"]);
+const SETOF = new Set(["claim_job_holds", "claim_due_laundry_retry", "decide_bag_count", "start_order_refund", "payout_accounts_due", "claim_driver_payouts", "claim_shop_payments", "partner_accounts_due", "claim_partner_payouts"]);
 const q = (v) => v === null || v === undefined ? "NULL" : typeof v === "number" || typeof v === "boolean" ? String(v) : "'" + (typeof v === "object" ? JSON.stringify(v) : String(v)).replaceAll("'", "''") + "'";
 async function sql(text) {
   const { stdout } = await run("psql", ["-X", "-At", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", text], { env: ENV, maxBuffer: 1 << 24 });

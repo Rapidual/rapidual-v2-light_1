@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Screen, Text, Skeleton } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
 import { useWallet, type SavedCard } from "@/store/wallet";

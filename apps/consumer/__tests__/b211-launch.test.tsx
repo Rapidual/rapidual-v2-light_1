@@ -26,7 +26,6 @@ jest.mock("@/lib/push", () => ({ usePushRegistration: () => undefined }));
 jest.mock("@/lib/hydrate", () => ({ useLiveHydration: () => undefined, hydrateAll: jest.fn() }));
 jest.mock("@/lib/monitoring", () => ({ initMonitoring: jest.fn() }));
 jest.mock("@/components/StripeGate", () => ({ StripeGate: ({ children }: any) => children }));
-jest.mock("@gorhom/bottom-sheet", () => ({ BottomSheetModalProvider: ({ children }: any) => children }), { virtual: true });
 
 const mockGetSession = jest.fn();
 const mockSignOut = jest.fn().mockResolvedValue({ error: null });

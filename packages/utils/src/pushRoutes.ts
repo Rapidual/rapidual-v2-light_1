@@ -35,6 +35,7 @@ export const PUSH_ROUTES: readonly PushRoute[] = [
   { pattern: "/recurring" },
   { pattern: "/payment-methods" },
   { pattern: "/impact" },
+  { pattern: "/refer" },
   { pattern: "/link-accounts" },
   { pattern: "/delete-account" },
   { pattern: "/become-a-driver" },
@@ -151,8 +152,11 @@ export function readNotificationUrl(response: unknown): unknown {
   const content = request.content;
   if (!isRecord(content)) return null;
   const data = content.data;
-  if (!isRecord(data) || !("url" in data)) return null;
-  return data.url;
+  if (!isRecord(data)) return null;
+  // A button under the notification has its own place to go. A plain tap opens the main one.
+  const button = response.actionIdentifier;
+  if (typeof button === "string" && isRecord(data.actions) && Object.hasOwn(data.actions, button)) return data.actions[button];
+  return "url" in data ? data.url : null;
 }
 
 /** Stable id so a cold start does not open the same tap twice. */

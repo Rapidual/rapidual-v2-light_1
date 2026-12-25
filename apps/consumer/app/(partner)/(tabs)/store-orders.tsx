@@ -5,8 +5,9 @@ import { clockLabel, whenLabel } from "@rapidual/shared";
 import { Badge, Button, Card, ConfirmSheet, EmptyState, Stepper, Text } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
 import { money } from "@/components/shop/ShopParts";
-import { answerOrder, fetchStoreOrders, orderCode, waiting, type MyStore, type StoreOrder } from "@/partner/data";
+import { answerOrder, fetchStoreOrders, orderCode, waiting, type MyStore, type OrderItem, type StoreOrder } from "@/partner/data";
 import { failure, success } from "@/lib/haptics";
+import { SwapPicker } from "@/partner/SwapPicker";
 import { Problem, WithStore } from "@/partner/parts";
 
 const EVERY_MS = 20_000;
@@ -48,7 +49,7 @@ function Orders({ store }: { store: MyStore }) {
             <Badge label={o.orderState === "canceled" ? "Canceled" : o.pickedUpAt ? "Picked up" : o.state === "confirmed" ? "Ready for the driver" : SAYS[o.state]} tone="navy" />
           </View>
           <Text variant="footnote" className="mt-1">{whenLabel(o.placedAt)}</Text>
-          {o.items.map((i) => <Text key={i.id} variant="body" className="mt-1">{o.state === "confirmed" ? (i.confirmed ? `${i.confirmed} × ${i.name}` : `${i.name}, out`) : `${i.qty} × ${i.name}`}</Text>)}
+          {o.items.map((i) => <Text key={i.id} variant="body" className="mt-1">{o.state === "confirmed" ? (i.replaces ? `Swapped in: ${i.confirmed} × ${i.name}` : i.confirmed ? `${i.confirmed} × ${i.name}` : `${i.name}, out`) : `${i.qty} × ${i.name}`}</Text>)}
         </Card>
       ))}
     </View>
@@ -63,13 +64,18 @@ function Answer({ order, storeId, onDone }: { order: StoreOrder; storeId: string
   const [none, setNone] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const every = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(every); }, []);
-  const count = order.items.reduce((n, i) => n + (have[i.id] ?? 0), 0);
+  const [swaps, setSwaps] = useState<Record<string, { productId: string; name: string; qty: number }>>({});
+  const [picking, setPicking] = useState<OrderItem | null>(null);
+  const missing = (i: OrderItem) => i.qty - (have[i.id] ?? 0);
+  const count = order.items.reduce((n, i) => n + (have[i.id] ?? 0) + (swaps[i.id]?.qty ?? 0), 0);
   const minutes = order.confirmBy ? Math.max(0, Math.ceil((Date.parse(order.confirmBy) - now) / 60_000)) : null;
 
+  // A different count makes the swap wrong, so it's asked again.
+  const drop = (id: string) => setSwaps(({ [id]: _gone, ...rest }) => rest);
   const send = async (answer: Record<string, number>) => {
     setBusy(true);
     setError(null);
-    const sent = await answerOrder(order.id, storeId, answer);
+    const sent = await answerOrder(order.id, storeId, answer, Object.keys(answer).length > 0 ? swaps : {});
     setBusy(false);
     setNone(false);
     if (!sent.ok) { failure(); setError(sent.message); }
@@ -83,7 +89,16 @@ function Answer({ order, storeId, onDone }: { order: StoreOrder; storeId: string
         <View key={i.id} className="mt-4 pt-4 border-t border-line">
           <Text variant="headline">{i.name}</Text>
           <Text variant="body" className="mt-0.5">{`${i.qty} ordered, ${money(i.priceCents)} each`}</Text>
-          <View className="mt-3 items-start"><Stepper value={have[i.id] ?? 0} min={0} max={i.qty} onChange={(n) => setHave((h) => ({ ...h, [i.id]: n }))} label={`How many of ${i.name} do you have`} testID={`have-${i.id}`} /></View>
+          <View className="mt-3 items-start"><Stepper value={have[i.id] ?? 0} min={0} max={i.qty} onChange={(n) => { setHave((h) => ({ ...h, [i.id]: n })); drop(i.id); }} label={`How many of ${i.name} do you have`} testID={`have-${i.id}`} /></View>
+          {i.wantsSwap && missing(i) > 0 ? (
+            <View className="mt-3" testID={`swap-${i.id}`}>
+              <Text variant="body">{swaps[i.id] ? `Sending ${swaps[i.id]!.qty} × ${swaps[i.id]!.name} instead.` : "They're happy with something similar."}</Text>
+              <View className="flex-row flex-wrap mt-2" style={{ gap: 8 }}>
+                <Button title={swaps[i.id] ? "Change it" : "Pick a swap"} size="md" variant="secondary" onPress={() => setPicking(i)} testID={`swap-pick-${i.id}`} />
+                {swaps[i.id] ? <Button title="No swap" size="md" variant="ghost" onPress={() => drop(i.id)} testID={`swap-none-${i.id}`} /> : null}
+              </View>
+            </View>
+          ) : null}
         </View>
       ))}
       <Text variant="body" className="mt-4">{`Pack them in one bag and write ${orderCode(order.id)} on it. A driver will come for it.`}</Text>
@@ -92,6 +107,7 @@ function Answer({ order, storeId, onDone }: { order: StoreOrder; storeId: string
         ? <Button title={`We have ${count === 1 ? "this 1 item" : `these ${count} items`}`} loading={busy && !none} onPress={() => void send(have)} testID="answer-send" />
         : <Button title="We don't have any of it" loading={busy && !none} onPress={() => setNone(true)} testID="answer-zero" />}
       {count > 0 ? <Button title="We don't have any of it" variant="ghost" className="mt-2" disabled={busy} onPress={() => setNone(true)} testID="answer-none" /> : null}
+      {picking ? <SwapPicker item={picking} need={missing(picking)} onClose={() => setPicking(null)} onPick={(p, qty) => { setSwaps((s) => ({ ...s, [picking.id]: { productId: p.id, name: p.name, qty } })); setPicking(null); }} /> : null}
       <ConfirmSheet testID="none" open={none} title="None of it?" body="Your part of this order will be canceled, and the customer won't pay for it." confirmLabel="We have none" cancelLabel="Go back" destructive busy={busy} onConfirm={() => void send({})} onCancel={() => setNone(false)} />
     </Card>
   );

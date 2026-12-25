@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
-import { Card, Text } from "@rapidual/ui";
+import { Card, Text, useLargeText } from "@rapidual/ui";
 import { stageLabel } from "@rapidual/utils";
 import { clockLabel, type OrderStage } from "@rapidual/shared";
 import { useColors } from "@/theme/tokens";
@@ -28,11 +28,13 @@ function fromItem(item: ActivityItem): LiveOrder {
 
 function Action({ icon, label, onPress, primary }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; primary?: boolean }) {
   const colors = useColors();
+  const large = useLargeText();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      className={`flex-1 flex-row items-center justify-center rounded-xl py-2.5 active:opacity-80 ${primary ? "bg-orange-500" : "bg-navy-600 border border-navy-500"}`}
+      style={{ minHeight: 44 }}
+      className={`${large ? "" : "flex-1 "}flex-row items-center justify-center rounded-xl py-2.5 active:opacity-80 ${primary ? "bg-orange-500" : "bg-navy-600 border border-navy-500"}`}
     >
       <Ionicons name={icon} size={15} color={primary ? colors.onPrimary : colors.ink} />
       <Text className={`text-sm font-semibold ml-1.5 ${primary ? "text-on-primary" : "text-ink"}`}>{label}</Text>
@@ -47,6 +49,7 @@ function Action({ icon, label, onPress, primary }: { icon: keyof typeof Ionicons
  * Stage, driver and times come from the order, its address and WashHQ's bag scans.
  */
 export function LiveOrderCard({ item }: { item: ActivityItem }) {
+  const large = useLargeText();
   const colors = useColors();
   const router = useRouter();
   const [order, setOrder] = useState<LiveOrder>(() => fromItem(item));
@@ -88,8 +91,8 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
         </View>
         <View className="flex-1 ml-3">
           <Text variant="heading" className="text-base">Laundry Pickup</Text>
-          <View className="flex-row items-center mt-1">
-            <View className="rounded-full bg-orange-500/15 px-2.5 py-0.5">
+          <View className="flex-row flex-wrap items-center mt-1">
+            <View className="rounded-2xl bg-orange-500/15 px-2.5 py-0.5" style={{ maxWidth: "100%" }}>
               <Text className="text-orange-400 text-xs font-bold">{stageLabel(order.stage)}</Text>
             </View>
             {remaining ? <Text variant="caption" className="ml-2">{remaining}</Text> : null}
@@ -101,23 +104,23 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
         {order.address ? (
           <View className="flex-row items-center">
             <Ionicons name="location-outline" size={14} color={colors.inkMuted} />
-            <Text variant="caption" className="ml-1.5">{order.address}</Text>
+            <Text variant="caption" className="ml-1.5 flex-1">{order.address}</Text>
           </View>
         ) : null}
-        <View className="flex-row items-center">
+        <View className="flex-row flex-wrap items-center">
           <Ionicons name="bag-handle-outline" size={14} color={colors.inkMuted} />
           <Text variant="caption" className="ml-1.5">{order.bags} {order.bags === 1 ? "bag" : "bags"}</Text>
           {order.scheduledFor ? (
-            <>
-              <Ionicons name="time-outline" size={14} color={colors.inkMuted} style={{ marginLeft: 12 }} />
-              <Text variant="caption" className="ml-1.5">Pickup {clockLabel(order.scheduledFor)}</Text>
-            </>
+            <View className={`flex-row items-center ${large ? "" : "ml-3"}`} style={{ maxWidth: "100%" }}>
+              <Ionicons name="time-outline" size={14} color={colors.inkMuted} />
+              <Text variant="caption" className="ml-1.5 shrink">Pickup {clockLabel(order.scheduledFor)}</Text>
+            </View>
           ) : null}
         </View>
         {order.driver ? (
           <View className="flex-row items-center">
             <Ionicons name="person-circle-outline" size={14} color={colors.inkMuted} />
-            <Text variant="caption" className="ml-1.5">
+            <Text variant="caption" className="ml-1.5 flex-1">
               Driver: {order.driver.name}{order.driver.vehicle ? ` · ${order.driver.vehicle}` : ""}
             </Text>
           </View>
@@ -137,7 +140,7 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
         ) : null}
       </View>
 
-      <View className="flex-row gap-2 mt-3">
+      <View className={`${large ? "" : "flex-row "}gap-2 mt-3`}>
         <Action icon="navigate" label="Track" primary onPress={() => router.push(`/track?id=${order.id}`)} />
         <Action icon="alert-circle-outline" label="Report" onPress={() => router.push(`/report/${order.id}`)} />
         <Action icon="qr-code" label="Bag tags" onPress={() => router.push(`/bag-tags/${order.id}`)} />
@@ -152,10 +155,10 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
               size={16}
               color={s.state === "todo" ? colors.inkFaint : s.state === "current" ? colors.orange : colors.success}
             />
-            <Text className={`flex-1 ml-2 text-sm ${s.state === "todo" ? "text-ink-faint" : "text-ink"} ${s.state === "current" ? "font-semibold" : ""}`}>
-              {s.label}
-            </Text>
-            {s.at ? <Text variant="caption">{clockLabel(s.at)}</Text> : null}
+            <View className={`flex-1 ml-2 ${large ? "" : "flex-row items-center"}`}>
+              <Text className={`${large ? "" : "flex-1 "}text-sm ${s.state === "todo" ? "text-ink-faint" : "text-ink"} ${s.state === "current" ? "font-semibold" : ""}`}>{s.label}</Text>
+              {s.at ? <Text variant="caption">{clockLabel(s.at)}</Text> : null}
+            </View>
           </View>
         ))}
       </View>

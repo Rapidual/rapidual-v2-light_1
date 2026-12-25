@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Text } from "@rapidual/ui";
 import { waitingLabel } from "@/staff/lib/outbox";
 import { useOps } from "@/staff/store/manifest";

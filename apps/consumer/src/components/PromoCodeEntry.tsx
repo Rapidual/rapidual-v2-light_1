@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View, Pressable, TextInput } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
@@ -44,7 +44,7 @@ export function PromoCodeEntry({
       <View className="flex-row items-center justify-center mt-3">
         <Ionicons name="pricetag" size={14} color={colors.success} />
         <Text className="text-success font-semibold text-sm ml-1.5">
-          {applied.code} applied: {applied.label} (−{currency(discountCents / 100)})
+          {/^CR\d/.test(applied.code) ? `Your credit: −${currency(discountCents / 100)}` : `${applied.code} applied: ${applied.label} (−${currency(discountCents / 100)})`}
         </Text>
         <Pressable onPress={onClear} hitSlop={12} accessibilityRole="button" className="ml-2">
           <Text className="text-ink-muted text-sm underline">Remove</Text>
@@ -83,6 +83,7 @@ export function PromoCodeEntry({
           disabled={checking}
           accessibilityRole="button"
           accessibilityState={{ disabled: checking, busy: checking }}
+          style={{ minHeight: 44, justifyContent: "center" }}
           className="rounded-xl bg-orange-500 px-4 py-2.5 ml-2 active:opacity-80"
         >
           <Text className="text-on-primary font-bold text-sm">{checking ? "Checking…" : "Apply"}</Text>

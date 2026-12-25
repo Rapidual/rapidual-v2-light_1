@@ -1,7 +1,9 @@
+import { keep } from "@/lib/lastSeen";
 import type { Address } from "@rapidual/shared";
 import { normalizeZip } from "@rapidual/shared";
 import { supabase } from "./supabase";
 import { currentUserId, isLive, ownerId } from "./live";
+import { saidWhy } from "@/lib/saidWhy";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -57,7 +59,8 @@ export async function fetchAddresses(): Promise<Address[] | null> {
     .from("addresses")
     .select("id, label, line1, line2, city, state, zip, lat, lng, route_id, verified_source, geocoded_lat, geocoded_lng, mapbox_id")
     .eq("user_id", uid)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .setHeader(...keep);
   if (error || !data) return null;
   return data.map((row) => fromRow(row as Parameters<typeof fromRow>[0]));
 }
@@ -121,7 +124,7 @@ export async function persistAddress(addr: Address): Promise<PersistAddressResul
     return {
       ok: false,
       code: error?.code ?? null,
-      message: error?.message ?? "Couldn't save that address.",
+      message: saidWhy(error, "Couldn't save that address. Try again."),
     };
   }
   return { ok: true, id: String(data.id) };

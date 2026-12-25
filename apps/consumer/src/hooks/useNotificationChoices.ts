@@ -27,9 +27,10 @@ export function useNotificationChoices() {
   }, [userId]);
   useEffect(() => { void load(); }, [load]);
 
-  const toggle = useCallback((event: MutableEvent) => {
+  /** One switch can cover a few updates. They go on or off together. */
+  const toggle = useCallback((events: readonly MutableEvent[]) => {
     if (!userId) return queue.current;
-    const next = wanted.current.includes(event) ? wanted.current.filter((e) => e !== event) : [...wanted.current, event];
+    const next = events.every((e) => wanted.current.includes(e)) ? wanted.current.filter((e) => !events.includes(e)) : MUTABLE_EVENTS.filter((e) => wanted.current.includes(e) || events.includes(e));
     wanted.current = next;
     setError(null);
     setChoices({ status: "ready", muted: next });

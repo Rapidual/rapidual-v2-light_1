@@ -9,6 +9,8 @@ import {
   renderPush,
   withinPushLimits,
   type PushEvent,
+  isMuted,
+  pushExtras,
   type PushFacts,
 } from "./pushCopy.ts";
 
@@ -95,6 +97,31 @@ describe("push copy", () => {
     ).toBe("Retail store pickup on Jul 2.");
     expect(renderPush("driver.stop_assigned", { kind: "laundry_return" })?.body).toBe("Laundry return.");
     expect(renderPush("not.an.event")).toBeNull();
+  });
+});
+
+describe("what's happening this minute", () => {
+  const order = "/orders/d3111111-1111-4111-8111-111111111111";
+  it("says who and when, and only what's known", () => {
+    expect(renderPush("laundry.driver_on_way", { driverName: "Maya Chen", arrivalWindow: "around 4:20 PM" })?.body).toBe("Maya arrives around 4:20 PM. Have your bags ready.");
+    expect(renderPush("laundry.driver_on_way", {})?.body).toBe("Have your bags ready.");
+    expect(renderPush("job.accepted", { driverName: "Maya Chen", vehicle: "Blue Honda Fit" })?.body).toBe("Maya is coming in a Blue Honda Fit.");
+    expect(renderPush("job.arrived", { driverName: "Your driver" })?.body).toBe("They're outside for your bags.");
+    expect(renderPush("shop.on_way", { driverName: "A".repeat(100) })?.body).toBe("Open to follow it.");
+  });
+  it("doesn't wait for morning, or show up an hour late", () => {
+    const night = new Date("2026-07-02T05:00:00.000Z");
+    expect(nextPushAt(night, "job.arrived")).toEqual(night);
+    expect(pushExtras("job.arrived", "/pickup-now")).toEqual({ category: null, actions: {}, urgent: true, ttl: 900 });
+    expect(pushExtras("laundry.picked_up", order)).toEqual({ category: null, actions: {}, urgent: false, ttl: null });
+  });
+  it("offers to rate or report once it's home", () => {
+    expect(pushExtras("laundry.delivered", order)).toMatchObject({ category: "order_done", actions: { rate: order.replace("orders", "rate"), report: order.replace("orders", "report") } });
+    expect(pushExtras("laundry.delivered", "/notifications").category).toBeNull();
+  });
+  it("can't mute a driver at the door, or a search that needs an answer", () => {
+    for (const event of ["job.arrived", "job.no_driver", "job.expired"]) expect(isMuted(event, [event])).toBe(false);
+    expect(isMuted("job.on_way", ["job.on_way"])).toBe(true);
   });
 });
 

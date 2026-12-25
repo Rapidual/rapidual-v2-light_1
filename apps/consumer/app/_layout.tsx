@@ -1,17 +1,17 @@
 import "../global.css";
 import { useEffect } from "react";
-import { Text, useColorScheme } from "react-native";
+import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
-import { palette, ThemeProvider } from "@rapidual/ui";
+import { palette, setFeel, ThemeProvider } from "@rapidual/ui";
+import { tick } from "@/lib/haptics";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
 import { initMonitoring, reportClientError } from "@/lib/monitoring";
 import { CrashBoundary, CrashScreen } from "@/components/CrashScreen";
-import { useLiveHydration } from "@/lib/hydrate";
+import { hydrateAll, useLiveHydration } from "@/lib/hydrate";
 import { homeOf, launchMode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
 import { useSession } from "@/store/session";
@@ -19,8 +19,11 @@ import { DriverPresenceHost } from "@/staff/components/DriverPresenceHost";
 import { StripeGate } from "@/components/StripeGate";
 import { isBrandNew } from "@/lib/details";
 import { usePushRegistration } from "@/lib/push";
+import { OfflinePill } from "@/components/OfflinePill";
+import { useAbandoned } from "@/store/abandoned";
+import { useOnline, useOnReconnect, useWatchConnection } from "@/store/online";
 
-SplashScreen.preventAutoHideAsync();
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function isLaunchRoute(segments: readonly string[]): boolean {
   return segments.length === 0 || segments[0] === "index";
@@ -62,6 +65,7 @@ function useProtectedRoute() {
 }
 
 initMonitoring();
+setFeel(tick);
 void useRoles.getState().restore();
 
 /** One screen broke. The rest of the app is still there. */
@@ -84,6 +88,11 @@ function RootLayout() {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
   const { offline } = useAuthBootstrap();
+  const online = useOnline((s) => s.online);
+  useWatchConnection();
+  // Back on: send what was waiting, and replace anything on screen that was from before.
+  useOnReconnect(() => { void useAbandoned.getState().flush(); if (useSession.getState().session) void hydrateAll(); });
+  useEffect(() => useAbandoned.persist.onFinishHydration((s) => { void s.flush(); }), []);
   useLiveHydration();
   useAccountRoles();
   useProtectedRoute();
@@ -94,14 +103,8 @@ function RootLayout() {
       <ThemeProvider scheme={scheme}>
       <SafeAreaProvider>
         <StripeGate>
-          <BottomSheetModalProvider>
           <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           <DriverPresenceHost />
-          {offline ? (
-            <Text accessibilityLiveRegion="polite" style={{ textAlign: "center", color: colors.ink, paddingTop: 54, paddingHorizontal: 16 }}>
-              You're offline.
-            </Text>
-          ) : null}
           <Stack
           screenOptions={{
             headerShown: false,
@@ -146,7 +149,7 @@ function RootLayout() {
           <Stack.Screen name="delete-account" options={{ animation: "slide_from_right", gestureEnabled: true }} />
           <Stack.Screen name="rate/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           </Stack>
-          </BottomSheetModalProvider>
+          <OfflinePill show={offline || !online} />
         </StripeGate>
       </SafeAreaProvider>
       </ThemeProvider>

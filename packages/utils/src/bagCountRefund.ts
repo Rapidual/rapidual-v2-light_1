@@ -46,6 +46,26 @@ const settled = (status: string | null): "pending" | "succeeded" | "failed" =>
 
 export const refundKey = (r: RefundToSend): string => `order-refund:${r.refund_id}:${r.attempt}`;
 
+export type RefundSender = Pick<CountRefundDeps, "find" | "refund" | "finish">;
+
+/** Sends what the database wrote down. Safe to call again after any answer, or none. */
+export async function sendRefunds(refunds: readonly RefundToSend[], deps: RefundSender): Promise<{ failure: string | null; unknown: boolean }> {
+  let failure: string | null = null;
+  let unknown = false;
+  for (const refund of refunds) {
+    const answer = (await deps.find(refund)) ?? (await deps.refund(refund, refundKey(refund)));
+    if (!answer.ok && !answer.refused) {
+      unknown = true;
+      continue;
+    }
+    const status = answer.ok ? settled(answer.status) : "failed";
+    const why = answer.ok ? (status === "failed" ? "Stripe couldn't send it" : null) : answer.message;
+    await deps.finish(refund, status, answer.ok ? answer.id : null, why);
+    if (status === "failed") failure = why;
+  }
+  return { failure, unknown };
+}
+
 /** `bags` null keeps the count. Safe to call again after any answer, or none. */
 export async function settleBagCount(claimId: string, bags: number | null, deps: CountRefundDeps): Promise<CountOutcome> {
   if (bags === null) {
@@ -58,19 +78,7 @@ export async function settleBagCount(claimId: string, bags: number | null, deps:
   const decided = await deps.decide(claimId, bags, cents);
   if (!decided.ok) return { status: "refused", message: decided.message };
 
-  let failure: string | null = null;
-  let unknown = false;
-  for (const refund of decided.refunds) {
-    const answer = (await deps.find(refund)) ?? (await deps.refund(refund, refundKey(refund)));
-    if (!answer.ok && !answer.refused) {
-      unknown = true;
-      continue;
-    }
-    const status = answer.ok ? settled(answer.status) : "failed";
-    const why = answer.ok ? (status === "failed" ? "Stripe couldn't send it" : null) : answer.message;
-    await deps.finish(refund, status, answer.ok ? answer.id : null, why);
-    if (status === "failed") failure = why;
-  }
+  const { failure, unknown } = await sendRefunds(decided.refunds, deps);
   if (failure) return { status: "failed", message: failure };
   return unknown ? { status: "unknown" } : { status: "refunded", cents };
 }

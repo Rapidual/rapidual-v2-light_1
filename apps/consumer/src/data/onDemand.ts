@@ -1,3 +1,4 @@
+import { keep } from "@/lib/lastSeen";
 import { supabase } from "@/lib/supabase";
 import { ownerId } from "@/lib/live";
 
@@ -57,6 +58,24 @@ export function readJob(data: unknown): Job | null {
     totalCents: bag === null ? null : bag + (cents(r.trip_fee_cents) ?? 0) + (cents(r.night_fee_cents) ?? 0),
     cancelFeeCents: cents(r.cancel_fee_cents) ?? 0, returnMode: r.return_mode === "on_demand" ? "on_demand" : "scheduled",
   };
+}
+
+/** The limits people read while they wait. From the settings that enforce them. */
+export interface OnDemandRules { searchMinutes: number; waitMinutes: number; cancelFreeMinutes: number }
+const minutes = (v: unknown): number | null => { const s = cents(v); return s === null || s < 60 ? null : Math.round(s / 60); };
+/** Null when any is missing. The screen then says it without a number. */
+export function readRules(data: unknown): OnDemandRules | null {
+  const r = row(data);
+  const searchMinutes = minutes(r?.search_seconds), waitMinutes = minutes(r?.wait_seconds), cancelFreeMinutes = minutes(r?.cancel_free_seconds);
+  return searchMinutes === null || waitMinutes === null || cancelFreeMinutes === null ? null : { searchMinutes, waitMinutes, cancelFreeMinutes };
+}
+export async function fetchOnDemandRules(): Promise<OnDemandRules | null> {
+  try {
+    const { data, error } = await supabase.rpc("on_demand_rules");
+    return error ? null : readRules(data);
+  } catch {
+    return null;
+  }
 }
 
 /** Closed on any failure. Home shows nothing rather than an offer it can't keep. */
@@ -133,7 +152,7 @@ const noTable = (code: unknown) => code === "42P01" || code === "PGRST205" || co
 /** Null for a scheduled order. Undefined when it couldn't be read, so nobody is shown the wrong amount. */
 export async function fetchOrderFees(orderId: string): Promise<OrderFees | null | undefined> {
   try {
-    const { data, error } = await supabase.from("jobs").select("id, mode, trip_fee_cents, night_fee_cents, return_mode").eq("order_id", orderId).maybeSingle();
+    const { data, error } = await supabase.from("jobs").select("id, mode, trip_fee_cents, night_fee_cents, return_mode").eq("order_id", orderId).setHeader(...keep).maybeSingle();
     if (error) return noTable(error.code) ? null : undefined;
     const r = row(data);
     if (!r || r.mode !== "on_demand" || typeof r.id !== "string") return null;

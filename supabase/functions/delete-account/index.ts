@@ -144,9 +144,9 @@ async function appleIdentity(userId: string): Promise<{ usesApple: boolean; subj
   };
 }
 
-async function revokeApple(userId: string, code: string | null): Promise<void> {
+async function revokeApple(userId: string, code: string | null) {
   const [identity, stored] = await Promise.all([appleIdentity(userId), storedAppleToken(userId)]);
-  await revokeAppleForDeletion({
+  return await revokeAppleForDeletion({
     ...identity,
     key: appleKey((name) => Deno.env.get(name)),
     code,
@@ -191,6 +191,7 @@ Deno.serve(async (req) => {
       }
     }
     const photos = user ? await photoPaths(user.id) : [];
+    let appleByHand = false;
     const result = await handleDeleteAccount({ confirm: body.confirm }, user ? { id: user.id } : null, {
       orders: (orders ?? []).map((row) => ({
         stage: String(row.stage),
@@ -200,11 +201,6 @@ Deno.serve(async (req) => {
       retail: (retail ?? []).map((row) => ({ status: String(row.status) })),
       stripeCustomerId,
       markDeletionPending: async (id) => {
-        // Without our Apple key the revoke below cannot work, so do not start.
-        if (!appleKey((name) => Deno.env.get(name)) && (await appleIdentity(id)).usesApple) {
-          console.error("delete-account: set APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY. An Apple account could not be deleted.");
-          return "error";
-        }
         const { data, error } = await adminClient.rpc("begin_account_deletion", { p_user: id });
         if (error) return "error";
         const body = data as { ok?: boolean; blocked?: boolean } | null;
@@ -232,7 +228,7 @@ Deno.serve(async (req) => {
         if (failures.length > 0) throw new Error(failures.join("; "));
       },
       anonymize: async (id) => {
-        await revokeApple(id, authorizationCodeFrom(body.authorizationCode));
+        appleByHand = (await revokeApple(id, authorizationCodeFrom(body.authorizationCode))) === "by_hand";
         const { error } = await adminClient.rpc("anonymize_deleted_account", { p_user: id });
         return error?.message ?? null;
       },
@@ -241,7 +237,7 @@ Deno.serve(async (req) => {
         return error?.message ?? null;
       },
     });
-    return json(result.body, result.status);
+    return json(appleByHand && result.status === 200 ? { ...result.body, appleByHand } : result.body, result.status);
   } catch (error) {
     console.warn(`delete-account: ${error instanceof Error ? error.message : "Error"}`);
     return json({ ok: false, nothingDeleted: true, message: "Account deletion did not finish. Try again." }, 503);

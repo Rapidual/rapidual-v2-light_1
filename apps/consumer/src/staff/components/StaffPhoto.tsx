@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Image, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text } from "@rapidual/ui";
 import { reportPhotoUrl } from "@/staff/data/reports";
 import { colors } from "@/staff/theme/tokens";

@@ -8,7 +8,8 @@ const ORDER = "b4600001-0000-4000-8000-00000000ab12";
 const mockSubmit = jest.fn();
 const mockUpload = jest.fn();
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: jest.fn() }),
+  useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
+  useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]),
   useLocalSearchParams: () => ({ id: "b4600001-0000-4000-8000-00000000ab12" }),
 }));
 const mockReceipt = jest.fn();

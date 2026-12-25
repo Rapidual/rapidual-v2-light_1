@@ -1,47 +1,16 @@
 # App Store listing
 
-Paste-ready. Every claim is true of the 1.0 build. Change it when the app changes.
+The text lives in one place, `apps/consumer/store.config.js`. A test checks it against Apple's length limits and our own facts: prices, hours, days, and cities. Change it when the app changes.
 
-| Field | Text |
-|---|---|
-| Name (30) | Rapidual |
-| Subtitle (30) | Laundry picked up in OC |
-| Category | Lifestyle. Second: Shopping |
-| Age rating | 4+ |
-| Price | Free |
-| Support URL | https://rapidual.com/support |
-| Privacy URL | https://rapidual.com/privacy |
-| Copyright | 2026 Rapidual, Inc. |
+To send it to App Store Connect, from `apps/consumer`, with the reviewer's sign-in in your shell (names in that file):
 
-**Promotional text (170)**
+```bash
+eas metadata:push --profile production
+```
 
-> Book a pickup in Newport Beach, Costa Mesa, Irvine, or Huntington Beach. $7 a bag, down to $5 with more bags. No subscription.
+It fills in the name, subtitle, promotional text, description, keywords, what's new, categories, copyright, links, and review notes. It doesn't submit anything. Nobody has run it yet.
 
-**Description**
-
-> Rapidual picks up your laundry, washes it, and brings it back the next weekday.
->
-> HOW IT WORKS
-> Pick a day. Leave your bags at the door. We scan every bag, count them at WashHQ, and bring them back clean.
->
-> CLEAR PRICES
-> $7 for one bag, down to $5 a bag for five or more. You see the price before you book. Your card is charged after we count your bags, never before.
->
-> ALWAYS KNOW WHERE IT IS
-> Every bag has its own tag. See each scan, and see your driver on the map while they're on the way.
->
-> NO SUBSCRIPTION
-> Book when you need it.
->
-> Pickups run Monday to Friday, 8 AM to 6 PM, in parts of Orange County, California. Your ZIP decides which days.
-
-**Keywords (100)**
-
-`laundry,wash,fold,pickup,delivery,laundromat,Orange County,Newport Beach,Irvine,Costa Mesa`
-
-**What's New**
-
-> Our first release. Thanks for trying it.
+Set these by hand, because the push doesn't: price (Free), age rating (4+), the App Privacy answers in `app-store-review.md`, and the screenshots.
 
 ## Screenshots
 

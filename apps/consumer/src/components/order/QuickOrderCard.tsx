@@ -1,5 +1,5 @@
 import { View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, Card, PRICE_ETA_MAX_FONT_SIZE } from "@rapidual/ui";
 import { currency, pickupQuote } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
@@ -61,8 +61,9 @@ export function QuickOrderCard({
 }
 
 /** The one way to order from Home: a bar above the tabs. It takes its own space, so it never covers the page. */
-export function OrderNowBar({ bags, onOrder, total }: { bags: number; onOrder: () => void; total?: number }) {
+export function OrderNowBar({ bags, onOrder, total, title }: { bags: number; onOrder: () => void; total?: number; /** Set while the top of Home has "Pick up now". This is then the second choice, and looks like it. */ title?: string }) {
   const colors = useColors();
+  const words = title ?? "Order now", ink = title ? colors.ink : colors.onPrimary;
   const quote = pickupQuote(bags);
   // `total` is the price after a Home promo code; without one it's the ladder price.
   const price = total ?? quote.total;
@@ -72,13 +73,13 @@ export function OrderNowBar({ bags, onOrder, total }: { bags: number; onOrder: (
       <Pressable
         testID="order-now"
         accessibilityRole="button"
-        accessibilityLabel={`Order now, ${count}, ${currency(price)}`}
+        accessibilityLabel={`${words}, ${count}, ${currency(price)}`}
         onPress={onOrder}
         style={{ minHeight: 52, columnGap: 12, alignContent: "center" }}
-        className="flex-row flex-wrap items-center justify-between rounded-3xl bg-primary px-5 py-2 active:opacity-90"
+        className={`flex-row flex-wrap items-center justify-between rounded-3xl px-5 py-2 active:opacity-90 ${title ? "bg-surface-2 border border-line" : "bg-primary"}`}
       >
-        <Text variant="headline" style={{ color: colors.onPrimary }}>Order now</Text>
-        <Text variant="headline" maxFontSizeMultiplier={PRICE_ETA_MAX_FONT_SIZE} style={{ color: colors.onPrimary, fontVariant: ["tabular-nums"] }}>{count} · {currency(price)}</Text>
+        <Text variant="headline" style={{ color: ink }}>{words}</Text>
+        <Text variant="headline" maxFontSizeMultiplier={PRICE_ETA_MAX_FONT_SIZE} style={{ color: ink, fontVariant: ["tabular-nums"] }}>{count} · {currency(price)}</Text>
       </Pressable>
     </View>
   );

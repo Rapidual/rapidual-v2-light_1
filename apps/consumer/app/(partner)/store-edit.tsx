@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { timeLabel, weekdayName, type StoreDay } from "@rapidual/shared";
 import { Button, Input, Screen, SwitchRow, Text, useLargeText, useTheme } from "@rapidual/ui";
 import { AddressSearch } from "@/components/address/AddressSearch";

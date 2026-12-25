@@ -5,7 +5,7 @@ on:
     branches:
       - main
   pull_request:
-  # Nightly hosted e2e. The other jobs run too. 07:15 UTC.
+  # Nightly, against the hosted project too. 07:15 UTC.
   schedule:
     - cron: "15 7 * * *"
   workflow_dispatch:
@@ -24,12 +24,16 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: No skipped tests
+        run: bash scripts/check-no-skips.sh
       - name: Lint
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
+      - name: Laundry 3DS flag cases
+        run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/laundry-3ds-flag.mjs
       - name: Consumer smoke tests
         run: pnpm --filter @rapidual/consumer test -- --ci
       # What EAS does first. A bundler setting that breaks it would otherwise show up only in a build.
@@ -141,6 +145,9 @@ jobs:
   # this job must not touch the hosted project.
   pgtap:
     runs-on: ubuntu-latest
+    env:
+      # This database is thrown away. See scripts/reserved-migration-versions.txt.
+      ALLOW_RESERVED_GAP: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -181,8 +188,6 @@ jobs:
           version: 2.72.7
       - name: Start local database
         run: supabase db start
-      - name: 0037 rollback copy matches
-        run: diff -u supabase/rollbacks/0037_lock_profile_role_columns.sql supabase/tests/0037_rollback_body.sqlinc
       - name: Replay 0013 forward through head
         run: |
           set -euo pipefail
@@ -236,154 +241,9 @@ jobs:
                  raise exception 'forward replay left the 11-arg record_stripe_mismatch';
                end if;
              end \$\$;"
-      - name: 0038 rollback copy matches
-        run: diff -u supabase/rollbacks/0038_revoke_profiles_destructive_grants.sql supabase/tests/0038_rollback_body.sqlinc
-      - name: 0039 copies match
-        run: |
-          diff -u supabase/rollbacks/0039_public_view_guard.sql supabase/tests/0039_rollback_body.sqlinc
-          diff -u supabase/migrations/0039_public_view_guard.sql supabase/tests/0039_apply_body.sqlinc
-      - name: 0040 copies match
-        run: |
-          diff -u supabase/rollbacks/0040_append_only_custody_and_loyalty.sql supabase/tests/0040_rollback_body.sqlinc
-          diff -u supabase/migrations/0040_append_only_custody_and_loyalty.sql supabase/tests/0040_apply_body.sqlinc
-      - name: 0041 copies match
-        run: |
-          diff -u supabase/rollbacks/0041_driver_shifts.sql supabase/tests/0041_rollback_body.sqlinc
-          diff -u supabase/migrations/0041_driver_shifts.sql supabase/tests/0041_apply_body.sqlinc
-      - name: 0042 copies match
-        run: |
-          diff -u supabase/rollbacks/0042_route_distances.sql supabase/tests/0042_rollback_body.sqlinc
-          diff -u supabase/migrations/0042_route_distances.sql supabase/tests/0042_apply_body.sqlinc
-      - name: 0043 copies match
-        run: |
-          diff -u supabase/rollbacks/0043_service_days.sql supabase/tests/0043_rollback_body.sqlinc
-          diff -u supabase/migrations/0043_service_days.sql supabase/tests/0043_apply_body.sqlinc
-      - name: 0044 copies match
-        run: |
-          diff -u supabase/rollbacks/0044_problem_reports.sql supabase/tests/0044_rollback_body.sqlinc
-          diff -u supabase/migrations/0044_problem_reports.sql supabase/tests/0044_apply_body.sqlinc
-      - name: 0045 copies match
-        run: |
-          diff -u supabase/rollbacks/0045_closed_dates.sql supabase/tests/0045_rollback_body.sqlinc
-          diff -u supabase/migrations/0045_closed_dates.sql supabase/tests/0045_apply_body.sqlinc
-      - name: 0046 copies match
-        run: |
-          diff -u supabase/rollbacks/0046_driver_order_access.sql supabase/tests/0046_rollback_body.sqlinc
-          diff -u supabase/migrations/0046_driver_order_access.sql supabase/tests/0046_apply_body.sqlinc
-      - name: 0047 copies match
-        run: |
-          diff -u supabase/rollbacks/0047_unique_bag_tags.sql supabase/tests/0047_rollback_body.sqlinc
-          diff -u supabase/migrations/0047_unique_bag_tags.sql supabase/tests/0047_apply_body.sqlinc
-      - name: 0048 copies match
-        run: |
-          diff -u supabase/rollbacks/0048_promo_once.sql supabase/tests/0048_rollback_body.sqlinc
-          diff -u supabase/migrations/0048_promo_once.sql supabase/tests/0048_apply_body.sqlinc
-      - name: 0049 copies match
-        run: |
-          diff -u supabase/rollbacks/0049_extra_pickup_days.sql supabase/tests/0049_rollback_body.sqlinc
-          diff -u supabase/migrations/0049_extra_pickup_days.sql supabase/tests/0049_apply_body.sqlinc
-      - name: 0050 copies match
-        run: |
-          diff -u supabase/rollbacks/0050_driver_applications.sql supabase/tests/0050_rollback_body.sqlinc
-          diff -u supabase/migrations/0050_driver_applications.sql supabase/tests/0050_apply_body.sqlinc
-      - name: 0051 copies match
-        run: |
-          diff -u supabase/rollbacks/0051_driver_checks.sql supabase/tests/0051_rollback_body.sqlinc
-          diff -u supabase/migrations/0051_driver_checks.sql supabase/tests/0051_apply_body.sqlinc
-      - name: 0052 copies match
-        run: |
-          diff -u supabase/rollbacks/0052_store_suggestions.sql supabase/tests/0052_rollback_body.sqlinc
-          diff -u supabase/migrations/0052_store_suggestions.sql supabase/tests/0052_apply_body.sqlinc
-      - name: 0053 copies match
-        run: |
-          diff -u supabase/rollbacks/0053_marketplace_catalog.sql supabase/tests/0053_rollback_body.sqlinc
-          diff -u supabase/migrations/0053_marketplace_catalog.sql supabase/tests/0053_apply_body.sqlinc
-      - name: 0054 copies match
-        run: |
-          diff -u supabase/rollbacks/0054_pickup_weekdays.sql supabase/tests/0054_rollback_body.sqlinc
-          diff -u supabase/migrations/0054_pickup_weekdays.sql supabase/tests/0054_apply_body.sqlinc
-      - name: 0055 copies match
-        run: |
-          diff -u supabase/rollbacks/0055_on_demand_jobs.sql supabase/tests/0055_rollback_body.sqlinc
-          diff -u supabase/migrations/0055_on_demand_jobs.sql supabase/tests/0055_apply_body.sqlinc
-      - name: 0056 copies match
-        run: |
-          diff -u supabase/rollbacks/0056_driver_presence.sql supabase/tests/0056_rollback_body.sqlinc
-          diff -u supabase/migrations/0056_driver_presence.sql supabase/tests/0056_apply_body.sqlinc
-      - name: 0057 copies match
-        run: |
-          diff -u supabase/rollbacks/0057_dispatch.sql supabase/tests/0057_rollback_body.sqlinc
-          diff -u supabase/migrations/0057_dispatch.sql supabase/tests/0057_apply_body.sqlinc
-      - name: 0058 copies match
-        run: |
-          diff -u supabase/rollbacks/0058_job_payments.sql supabase/tests/0058_rollback_body.sqlinc
-          diff -u supabase/migrations/0058_job_payments.sql supabase/tests/0058_apply_body.sqlinc
-      - name: 0059 copies match
-        run: |
-          diff -u supabase/rollbacks/0059_driver_trips.sql supabase/tests/0059_rollback_body.sqlinc
-          diff -u supabase/migrations/0059_driver_trips.sql supabase/tests/0059_apply_body.sqlinc
-      - name: 0060 copies match
-        run: |
-          diff -u supabase/rollbacks/0060_admin_metrics.sql supabase/tests/0060_rollback_body.sqlinc
-          diff -u supabase/migrations/0060_admin_metrics.sql supabase/tests/0060_apply_body.sqlinc
-      - name: 0061 copies match
-        run: |
-          diff -u supabase/rollbacks/0061_notification_choices.sql supabase/tests/0061_rollback_body.sqlinc
-          diff -u supabase/migrations/0061_notification_choices.sql supabase/tests/0061_apply_body.sqlinc
-      - name: 0062 copies match
-        run: |
-          diff -u supabase/rollbacks/0062_bag_count_disputes.sql supabase/tests/0062_rollback_body.sqlinc
-          diff -u supabase/migrations/0062_bag_count_disputes.sql supabase/tests/0062_apply_body.sqlinc
-      - name: 0063 copies match
-        run: |
-          diff -u supabase/rollbacks/0063_driver_payouts.sql supabase/tests/0063_rollback_body.sqlinc
-          diff -u supabase/migrations/0063_driver_payouts.sql supabase/tests/0063_apply_body.sqlinc
-      - name: 0064 copies match
-        run: |
-          diff -u supabase/rollbacks/0064_shop_orders.sql supabase/tests/0064_rollback_body.sqlinc
-          diff -u supabase/migrations/0064_shop_orders.sql supabase/tests/0064_apply_body.sqlinc
-      - name: 0065 copies match
-        run: |
-          diff -u supabase/rollbacks/0065_partner_portal.sql supabase/tests/0065_rollback_body.sqlinc
-          diff -u supabase/migrations/0065_partner_portal.sql supabase/tests/0065_apply_body.sqlinc
-      - name: 0066 copies match
-        run: |
-          diff -u supabase/rollbacks/0066_partner_payouts.sql supabase/tests/0066_rollback_body.sqlinc
-          diff -u supabase/migrations/0066_partner_payouts.sql supabase/tests/0066_apply_body.sqlinc
-      - name: 0067 copies match
-        run: |
-          diff -u supabase/rollbacks/0067_store_deliveries.sql supabase/tests/0067_rollback_body.sqlinc
-          diff -u supabase/migrations/0067_store_deliveries.sql supabase/tests/0067_apply_body.sqlinc
-      - name: 0068 copies match
-        run: |
-          diff -u supabase/rollbacks/0068_product_photos.sql supabase/tests/0068_rollback_body.sqlinc
-          diff -u supabase/migrations/0068_product_photos.sql supabase/tests/0068_apply_body.sqlinc
-      - name: 0069 copies match
-        run: |
-          diff -u supabase/rollbacks/0069_store_best_sellers.sql supabase/tests/0069_rollback_body.sqlinc
-          diff -u supabase/migrations/0069_store_best_sellers.sql supabase/tests/0069_apply_body.sqlinc
-      - name: 0070 copies match
-        run: |
-          diff -u supabase/rollbacks/0070_store_ratings.sql supabase/tests/0070_rollback_body.sqlinc
-          diff -u supabase/migrations/0070_store_ratings.sql supabase/tests/0070_apply_body.sqlinc
-      - name: Rollback copy matches
-        run: |
-          diff -u supabase/rollbacks/0011_account_deletion.sql supabase/tests/0011_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0012_pg_net_schema_fix.sql supabase/tests/0012_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0013_stripe_charge_rejects.sql supabase/tests/0013_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0016_laundry_payment_ledger.sql supabase/tests/0016_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0017_push_outbox.sql supabase/tests/0017_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0025_laundry_charge_followups.sql supabase/tests/0025_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0026_backend_error_alerts.sql supabase/tests/0026_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0027_requeue_mismatch_reopen.sql supabase/tests/0027_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0028_lease_predicate.sql supabase/tests/0028_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0030_backend_info_rows.sql supabase/tests/0030_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0031_alert_redaction_and_flap.sql supabase/tests/0031_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0034_alert_redaction_followups.sql supabase/tests/0034_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0035_open_backend_error.sql supabase/tests/0035_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0014_cart_checkout_attempt.sql supabase/tests/0014_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0018_sweep_abandoned_carts.sql supabase/tests/0018_rollback_body.sqlinc
-          diff -u supabase/rollbacks/0032_refund_scope_and_sweep_misses.sql supabase/tests/0032_rollback_body.sqlinc
+      # The tests run a copy of each migration and its rollback. A stale copy tests nothing.
+      - name: Test copies of migrations match
+        run: bash scripts/check-migration-copies.sh
       - name: Migration order checks
         run: |
           set -euo pipefail
@@ -443,7 +303,7 @@ jobs:
           echo "missing base ref failed closed"
           RECORDED="$(git ls-tree -r --name-only "$BASE_SHA" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | paste -sd, -)"
           set +e
-          APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --mode apply --check-only \
+          ALLOW_RESERVED_GAP=0 APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --mode apply --check-only \
             > /tmp/apply-real.out 2> /tmp/apply-real.err
           status=$?
           set -e
@@ -457,7 +317,8 @@ jobs:
           else
             test "$status" -eq 1
             test "$(grep -cve '^$' /tmp/apply-real.err)" -eq 1
-            grep -F "migration files have a gap" /tmp/apply-real.err
+            # A real gap, or a number another open pull request holds. Both stop a deploy.
+            grep -E "migration files have a gap|merge the pull requests that hold these numbers" /tmp/apply-real.err
             echo "apply mode refused the real checkout's gaps"
             cat /tmp/apply-real.err
           fi
@@ -601,25 +462,46 @@ jobs:
       - name: New migrations run twice, roll back, and apply again
         run: bash scripts/migrations-twice.sh
 
-  # Hosted Supabase and Stripe test mode. Skips when secrets are absent (forks).
+  # The whole order, end to end: real sign-in, real row-level security, and the real
+  # Edge Functions, with a fake Stripe. It needs no secret, so it always runs, and it
+  # fails if it leaves no results.
   e2e:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9.12.0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-      - name: Install
-        run: pnpm install --frozen-lockfile
-      - name: Laundry 3DS flag cases
-        run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/laundry-3ds-flag.mjs
-      - name: Hosted e2e
-        id: e2e
-        shell: bash
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.72.7
+      - name: Start Supabase
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
+      - name: End to end, on this machine
+        run: node e2e/local.mjs
+      - name: Job summary
+        if: always()
+        run: cat e2e-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: e2e-results/
+          if-no-files-found: error
+
+  # The same run against the hosted project and Stripe test mode. A pull request without
+  # the secrets shows this as skipped, which isn't a pass. On main, every night, and by
+  # hand, missing secrets fail it by name.
+  hosted-ready:
+    runs-on: ubuntu-latest
+    outputs:
+      missing: ${{ steps.look.outputs.missing }}
+    steps:
+      - id: look
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -629,32 +511,45 @@ jobs:
         run: |
           missing=()
           for name in SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY STRIPE_SECRET_KEY WASHHQ_FN_SECRET; do
-            if [ -z "${!name}" ]; then
-              missing+=("$name")
-            fi
+            [ -n "${!name}" ] || missing+=("$name")
           done
-          if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::notice title=Hosted e2e skipped::Missing ${missing[*]}. This is expected on forks and before those secrets are set."
-            {
-              echo "### Hosted e2e"
-              echo ""
-              echo "Skipped. Required secrets were not available to this run."
-              echo ""
-              echo "Missing: ${missing[*]}"
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          node e2e/run.mjs
-      - name: Job summary
-        if: always()
+          echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
+  hosted-e2e:
+    needs: hosted-ready
+    if: github.event_name != 'pull_request' || needs.hosted-ready.outputs.missing == ''
+    runs-on: ubuntu-latest
+    # Two runs at once would fight over the same project.
+    concurrency:
+      group: hosted-e2e
+    steps:
+      - name: The secrets are set
+        env:
+          MISSING: ${{ needs.hosted-ready.outputs.missing }}
         run: |
-          if [ -f e2e-results/summary.md ]; then
-            cat e2e-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$MISSING" ]; then
+            echo "::error title=Hosted e2e didn't run::Add these repository secrets: $MISSING"
+            echo "### Hosted e2e did not run. Missing secrets: $MISSING" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: End to end, against the hosted project
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          WASHHQ_FN_SECRET: ${{ secrets.WASHHQ_FN_SECRET }}
+        run: node e2e/run.mjs
+      - name: Job summary
+        if: always() && needs.hosted-ready.outputs.missing == ''
+        run: cat e2e-results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Upload results
-        if: always()
+        if: always() && needs.hosted-ready.outputs.missing == ''
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: hosted-e2e-results
           path: e2e-results/
-          if-no-files-found: ignore
+          if-no-files-found: error

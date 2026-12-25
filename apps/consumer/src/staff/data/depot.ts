@@ -1,11 +1,14 @@
 import { isInsideServiceArea, isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { supabaseConfigured } from "@/staff/data/ops";
 import { supabase } from "@/lib/supabase";
+import { saidWhy } from "@/lib/saidWhy";
 
 export interface WashHqPoint {
   lat: number;
   lng: number;
   addressLine: string | null;
+  /** A stand-in until the real address is known. Fine for working out times, never for sending someone there. */
+  placeholder: boolean;
 }
 
 export type WashHqLoad =
@@ -24,7 +27,7 @@ function readPoint(value: unknown): WashHqPoint | null {
   if (typeof lat !== "number" || typeof lng !== "number") return null;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   if (!(addressLine == null || typeof addressLine === "string")) return null;
-  return { lat, lng, addressLine: addressLine ?? null };
+  return { lat, lng, addressLine: addressLine ?? null, placeholder: row.is_placeholder !== false };
 }
 
 /**
@@ -40,8 +43,8 @@ export function classifyDepot(lat: number, lng: number): "ready" | "outside" | "
 /** The washhq row from public.depots. Null coordinates are "not set", not a default pin. */
 export async function loadWashHq(): Promise<WashHqLoad> {
   if (!supabaseConfigured()) return { status: "unconfigured" };
-  const { data, error } = await supabase.from("depots").select("lat, lng, address_line").eq("id", "washhq").maybeSingle();
-  if (error) return { status: "error", message: error.message };
+  const { data, error } = await supabase.from("depots").select("lat, lng, address_line, is_placeholder").eq("id", "washhq").maybeSingle();
+  if (error) return { status: "error", message: saidWhy(error, "WashHQ's location didn't load.") };
   if (!data) return { status: "missing" };
   const point = readPoint(data);
   if (!point) return { status: "missing" };
