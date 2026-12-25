@@ -91,6 +91,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0093 | Marketplace: "comes today" from real hours, things in stock nearby, what shoppers couldn't find, a store's week, stock by barcode, and gift notes. Part of `shop_plus`, off. |
 | 0094 | Which big stores' names may show in the app. Nobody, until an admin approves one in Admin, Stores. |
 | 0095 | Removing a saved address, unless an order is still using it. |
+| 0094 | Checkout integrity: server ladder and catalog prices, atomic promo redemption, and checkout idempotency. `checkout_integrity`, off. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 

@@ -36,6 +36,8 @@ Routing Matrix calls reuse a cached result for the same coordinates, stop after 
 | `delete-account` | consumer profile | Refuses while an order is active (`We'll finish returning your bags first`). Otherwise deletes the Stripe customer, revokes Sign in with Apple (stops if Apple can't be reached), deletes personal data and custody photos, anonymizes order and tax rows, then deletes the auth user. |
 | `stripe-charge-bag` | nothing | Retired. Returns 410. Do not charge from a client bag count. |
 
+`checkout_integrity` stays off. While it is off, checkout keeps the current price, promo, and idempotency paths. Turning `app_settings.checkout_integrity.enabled` on makes Postgres recompute the laundry ladder and the retail catalog before a claim, records one promo redemption per customer, and sends Stripe idempotency keys on laundry SetupIntent create and on a 3DS amount update.
+
 `stripe-subscribe` and `stripe-portal` are not part of this app.
 
 ## Why a SetupIntent, not a 7-day authorization

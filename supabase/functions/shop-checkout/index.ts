@@ -1,4 +1,5 @@
 import { recordBackendError } from "../_shared/backendErrors.ts";
+import { checkoutIntegrityOn, clientMoneyFields } from "../_shared/checkoutIntegrity.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { customerErrorResponse, ensureCustomer, stripe, stripeConfigured, userClient } from "../_shared/clients.ts";
 import { rpc } from "../_shared/jobPayments.ts";
@@ -43,6 +44,10 @@ Deno.serve(async (req) => {
     if (!user) return json({ ok: false, message: "Sign in to continue" }, 401);
     const body = await req.json().catch(() => null) as Record<string, unknown> | null;
     if (!body) return json({ ok: false, message: "Bad request" }, 400);
+    if (await checkoutIntegrityOn()) {
+      const money = clientMoneyFields(body);
+      if (money.length > 0) return json({ ok: false, code: "client_price_rejected", message: "The server sets the price." }, 400);
+    }
 
     if (body.action === "confirm") {
       orderId = typeof body.orderId === "string" && UUID.test(body.orderId) ? body.orderId : "";
