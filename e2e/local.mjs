@@ -28,7 +28,7 @@ if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(api)) { console.error("Refusing 
 // Below 32768, where Linux doesn't hand out ports on its own.
 const GATE = 24600, STRIPE = 24601;
 const FUNCTIONS = fs.readdirSync(path.join(ROOT, "supabase/functions")).filter((f) => fs.existsSync(path.join(ROOT, "supabase/functions", f, "index.ts")));
-const NEEDED = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-webhook", "stripe-charge-cart", "stripe-charge-tip", "stripe-payment-methods", "stripe-charge-bag", "send-push", "delete-account"];
+const NEEDED = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-retry-laundry", "stripe-webhook", "stripe-charge-cart", "stripe-charge-tip", "stripe-payment-methods", "stripe-charge-bag", "resolve-bag-count", "send-push", "delete-account"];
 // The routing engine's, when they're in this branch.
 NEEDED.push(...["reoptimize-driver-route", "record-stop-event", "replay-route-day"].filter((name) => FUNCTIONS.includes(name)));
 for (const name of NEEDED) if (!FUNCTIONS.includes(name)) { console.error(`No function called ${name}.`); process.exit(1); }

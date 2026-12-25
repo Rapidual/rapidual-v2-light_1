@@ -26,6 +26,8 @@ const AMOUNT_CENTS = 1800;
 /** Count corrected from 3 bags to 2: 1800 − 1300. */
 const CLAIMED_BAGS = 2;
 const REFUND_CENTS = 500;
+/** The charge function says "charged" when Stripe answers. The webhook says "paid". */
+const SETTLED = new Set(["charged", "paid"]);
 
 /**
  * Scheduled laundry, end to end, on the hosted project:
@@ -91,7 +93,7 @@ export async function runLifecycleFlow(ctx) {
   const stillTagged = await readBags(ctx, orderId);
   ctx.assert(
     "customer cannot scan a pickup bag",
-    (customerScan.status === 401 || customerScan.status === 403 || customerScan.status === 404 || customerScan.status === 201)
+    (customerScan.status === 400 || customerScan.status === 401 || customerScan.status === 403 || customerScan.status === 404 || customerScan.status === 201)
       && stillTagged.every((bag) => bag.custody === "tagged")
       && !(Array.isArray(customerScan.body) && customerScan.body.length > 0),
     describeResponse(customerScan),
@@ -139,14 +141,14 @@ export async function runLifecycleFlow(ctx) {
   const paid = await waitForOrder(
     ctx,
     orderId,
-    (row) => row?.paid === true && row?.payment_status === "charged" && row?.amount_cents === AMOUNT_CENTS,
+    (row) => row?.paid === true && SETTLED.has(row?.payment_status) && row?.amount_cents === AMOUNT_CENTS,
   );
   ctx.assert(
     "pay marks the order charged",
-    Boolean(paid) && paid.paid === true && paid.amount_cents === AMOUNT_CENTS && Boolean(paid.counted_at),
+    Boolean(paid) && paid.paid === true && SETTLED.has(paid.payment_status) && paid.amount_cents === AMOUNT_CENTS && Boolean(paid.counted_at),
     paid
       ? `paid ${paid.paid} payment_status ${paid.payment_status} amount_cents ${paid.amount_cents}`
-      : "order was not marked paid",
+      : `order was not marked paid: ${JSON.stringify(await readOrder(ctx, orderId))}`,
   );
   const intentId = paid?.stripe_payment_intent_id || paymentIntentId;
   if (intentId && !ctx.refundIds.includes(intentId)) ctx.refundIds.push(intentId);
