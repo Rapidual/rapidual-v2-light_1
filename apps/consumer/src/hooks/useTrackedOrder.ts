@@ -6,6 +6,7 @@ import { fetchJobDriver, fetchOrderFees } from "@/data/onDemand";
 import { JOB_POLL_MS } from "@/hooks/useOnDemand";
 import { useLaundryTracking } from "@/data/laundryTracking";
 import { fetchTrack, isEnRoute, legDate, type TrackedOrder } from "@/data/track";
+import { useOnReconnect } from "@/store/online";
 import { watchOrder } from "@/lib/orderChannel";
 import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
@@ -47,6 +48,8 @@ export function useTrackedOrder(id: string) {
   // Once it's on, the server answers this for one customer at a time, so the shared channel isn't joined at all.
   const today = state.order !== null && legDate(state.order) === pacificDate(new Date());
   const { on: asked, tracking } = useLaundryTracking(today ? id : null);
+
+  useOnReconnect(() => { void refresh(); });
 
   const routeId = state.order?.routeId ?? "";
   const follow = !asked && Boolean(routeId) && state.order !== null && isEnRoute(state.order.stage);

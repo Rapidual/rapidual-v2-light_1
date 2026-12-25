@@ -55,6 +55,7 @@ export default function OrderLink() {
           accessibilityRole="button"
           accessibilityLabel="Go back"
           testID="order-back"
+          hitSlop={12}
           className="mr-3"
         >
           <Ionicons name="chevron-back" size={26} color={colors.ink} />

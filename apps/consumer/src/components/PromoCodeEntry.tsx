@@ -83,6 +83,7 @@ export function PromoCodeEntry({
           disabled={checking}
           accessibilityRole="button"
           accessibilityState={{ disabled: checking, busy: checking }}
+          style={{ minHeight: 44, justifyContent: "center" }}
           className="rounded-xl bg-orange-500 px-4 py-2.5 ml-2 active:opacity-80"
         >
           <Text className="text-on-primary font-bold text-sm">{checking ? "Checking…" : "Apply"}</Text>

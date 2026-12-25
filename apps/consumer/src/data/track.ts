@@ -1,3 +1,4 @@
+import { keep } from "@/lib/lastSeen";
 import type { BagCustody, CustodyPhoto, DriverLocationPayload, OrderStage } from "@rapidual/shared";
 import { clockLabel, dayLabel, ORDER_STAGE_ORDER, pacificDate, pickupWindowAt, relativeDayLabel } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, etaText, stageLabel } from "@rapidual/utils";
@@ -130,6 +131,7 @@ export async function fetchTrack(id: string): Promise<TrackRead> {
       .select("id, route_id, stage, bag_count, scheduled_for, created_at, driver, addresses(line1, lat, lng), stops(kind, status, service_date, assigned_driver_id, completed_at), bags(id, bag_events(to_status, created_at)), custody_photos(id, stage, storage_path, captured_by, captured_at)")
       .eq("id", id)
       .eq("user_id", uid)
+      .setHeader(...keep)
       .maybeSingle();
     if (error) return { status: "error" };
     if (!data) return { status: "missing" };

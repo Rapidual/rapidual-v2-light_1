@@ -1,3 +1,4 @@
+import { keep } from "@/lib/lastSeen";
 import type { Address } from "@rapidual/shared";
 import { normalizeZip } from "@rapidual/shared";
 import { supabase } from "./supabase";
@@ -58,7 +59,8 @@ export async function fetchAddresses(): Promise<Address[] | null> {
     .from("addresses")
     .select("id, label, line1, line2, city, state, zip, lat, lng, route_id, verified_source, geocoded_lat, geocoded_lng, mapbox_id")
     .eq("user_id", uid)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .setHeader(...keep);
   if (error || !data) return null;
   return data.map((row) => fromRow(row as Parameters<typeof fromRow>[0]));
 }

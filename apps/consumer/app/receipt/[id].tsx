@@ -1,3 +1,4 @@
+import { useOnReconnect } from "@/store/online";
 import { shortDayLabel } from "@rapidual/shared";
 import { useCallback, useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
@@ -76,6 +77,7 @@ export default function Receipt() {
     void fetchUnpaidCharge(orderId).then((charge) => setDue(charge?.orderId === orderId ? charge : null));
   }, [orderId]);
   useEffect(load, [load]);
+  useOnReconnect(load);
 
   const receipt = read?.status === "ready" ? read.receipt : null;
   // The bag count refund has its own line, with why. This is anything else.

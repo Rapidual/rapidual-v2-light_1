@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { View, Pressable, Modal } from "react-native";
+import { tick } from "@/lib/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, Card, space, useLargeText } from "@rapidual/ui";
 import { currency, savingsFor, orderValue, SAVINGS_EXPLAINERS } from "@rapidual/utils";
@@ -24,7 +25,7 @@ function InfoTip({ label, lines, color = "#FFFFFF" }: { label: string; lines: st
         <Ionicons name="information-circle-outline" size={18} color={color} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable accessibilityLabel="Dismiss" onPress={() => setOpen(false)} style={{ flex: 1, justifyContent: "center", padding: space[5], backgroundColor: "rgba(0,0,0,0.4)" }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={() => setOpen(false)} style={{ flex: 1, justifyContent: "center", padding: space[5], backgroundColor: "rgba(0,0,0,0.4)" }}>
           <Pressable accessibilityRole="text" onPress={() => undefined}>
             <View style={{ backgroundColor: "#17181C", borderRadius: space[4], padding: space[4] }}>
               {lines.map((line) => (
@@ -69,7 +70,7 @@ export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number
 
       <View className="flex-row flex-wrap justify-between mt-3">
         {metrics.map((m) => (
-          <Pressable key={m.key} onPress={() => setOpen((o) => (o === m.key ? null : m.key))} className={`${large ? "w-full" : "w-[48.5%]"} mb-3`}>
+          <Pressable key={m.key} onPress={() => { tick(); setOpen((o) => (o === m.key ? null : m.key)); }} accessibilityRole="button" accessibilityState={{ expanded: open === m.key }} className={`${large ? "w-full" : "w-[48.5%]"} mb-3`}>
             <Card className={`items-center py-4 ${open === m.key ? "border-orange-500" : ""}`}>
               <View className="w-11 h-11 rounded-full items-center justify-center" style={{ backgroundColor: m.tint + "22" }}>
                 <Ionicons name={m.icon} size={20} color={m.tint} />

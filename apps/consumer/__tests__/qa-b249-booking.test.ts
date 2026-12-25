@@ -62,7 +62,7 @@ describe("booking store card selection", () => {
 describe("repo.fetchUnpaidCharge with the new list result", () => {
   function mockOrders(row: Record<string, unknown> | null) {
     const chain: Record<string, unknown> = {};
-    const q = { select: () => q, eq: () => q, in: () => q, not: () => q, order: () => q, limit: () => Promise.resolve({ data: row ? [row] : [], error: null }), maybeSingle: () => Promise.resolve({ data: null, error: null }) };
+    const q = { select: () => q, setHeader: () => q, eq: () => q, in: () => q, not: () => q, order: () => q, limit: () => Promise.resolve({ data: row ? [row] : [], error: null }), maybeSingle: () => Promise.resolve({ data: null, error: null }) };
     Object.assign(chain, q);
     (supabase.from as jest.Mock).mockImplementation(() => q);
     (supabase as unknown as { rpc: jest.Mock }).rpc = jest.fn(async () => ({ data: null, error: null }));

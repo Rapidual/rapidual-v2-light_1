@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import * as Network from "expo-network";
 import { create } from "zustand";
+import { useLastSeen } from "@/lib/lastSeen";
 
 /** Whether the phone has a connection. True until the phone says otherwise. */
 export const useOnline = create<{ online: boolean }>(() => ({ online: true }));
@@ -20,14 +21,16 @@ export function useWatchConnection(): void {
   }, []);
 }
 
-/** Runs when the connection comes back, not when the screen opens. */
+/** Runs when the connection comes back, or the server answers again, not when the screen opens. */
 export function useOnReconnect(run: () => void): void {
   const online = useOnline((s) => s.online);
-  const was = useRef(online);
+  const back = useLastSeen((s) => s.back);
+  const was = useRef(online), seen = useRef(back);
   const latest = useRef(run);
   useEffect(() => { latest.current = run; });
   useEffect(() => {
-    if (online && !was.current) latest.current();
+    if (online && (!was.current || back !== seen.current)) latest.current();
     was.current = online;
-  }, [online]);
+    seen.current = back;
+  }, [online, back]);
 }

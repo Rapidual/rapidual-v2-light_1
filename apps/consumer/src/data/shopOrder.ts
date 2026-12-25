@@ -1,3 +1,4 @@
+import { keep } from "@/lib/lastSeen";
 import { supabase } from "@/lib/supabase";
 
 /** Orders from local stores: the price, the order, and what became of it. */
@@ -66,7 +67,7 @@ export async function quoteShopOrder(addressId: string, items: readonly { produc
 /** Null when there's no such order. Undefined when it didn't load. */
 export async function fetchShopOrder(id: string): Promise<{ order: ShopOrder; receipt: ShopReceiptLine[] } | null | undefined> {
   try {
-    const [found, paid] = await Promise.all([supabase.from("shop_orders").select(COLUMNS).eq("id", id).maybeSingle(), supabase.rpc("shop_receipt", { p_order: id })]);
+    const [found, paid] = await Promise.all([supabase.from("shop_orders").select(COLUMNS).eq("id", id).setHeader(...keep).maybeSingle(), supabase.rpc("shop_receipt", { p_order: id }).setHeader(...keep)]);
     if (found.error || paid.error) return undefined;
     if (!found.data) return null;
     const order = readShopOrder(found.data);
@@ -80,7 +81,7 @@ export async function fetchShopOrder(id: string): Promise<{ order: ShopOrder; re
 /** Their latest orders. Only their own: an admin's session could read everyone's. */
 export async function fetchShopOrders(userId: string): Promise<ShopOrder[] | undefined> {
   try {
-    const { data, error } = await supabase.from("shop_orders").select(COLUMNS).eq("user_id", userId).neq("state", "expired").order("created_at", { ascending: false }).limit(30);
+    const { data, error } = await supabase.from("shop_orders").select(COLUMNS).eq("user_id", userId).neq("state", "expired").order("created_at", { ascending: false }).limit(30).setHeader(...keep);
     return error ? undefined : rows(data).flatMap((r) => readShopOrder(r) ?? []);
   } catch {
     return undefined;

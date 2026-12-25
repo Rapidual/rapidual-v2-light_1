@@ -3,7 +3,12 @@
  * spinning forever. A read that drops is asked again. A write never is: only the
  * screen that sent it knows whether sending it twice is safe.
  */
+import { gotThrough, KEEP, ownerOf, recall, remember, useLastSeen } from "@/lib/lastSeen";
+import { useOnline } from "@/store/online";
+
 const READ_MS = 20_000;
+/** With an answer from last time to show, don't keep someone waiting this long for a new one. */
+const SOON_MS = 8_000;
 /** Payments wait on Stripe, and the server gives up first. */
 const FUNCTION_MS = 45_000;
 const UPLOAD_MS = 120_000;
@@ -34,9 +39,9 @@ async function once(input: RequestInfo | URL, init: RequestInit | undefined, ms:
   }
 }
 
-export async function steadyFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+async function ask(input: RequestInfo | URL, init?: RequestInit, most = Number.POSITIVE_INFINITY): Promise<Response> {
   const request = typeof input === "object" && "url" in input ? input : null;
-  const ms = limitFor(request ? request.url : String(input));
+  const ms = Math.min(most, limitFor(request ? request.url : String(input)));
   const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
   const tries = method === "GET" || method === "HEAD" ? WAITS : [];
   for (const pause of tries) {
@@ -48,4 +53,30 @@ export async function steadyFetch(input: RequestInfo | URL, init?: RequestInit):
     }
   }
   return once(input, init, ms);
+}
+
+export async function steadyFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const headers = new Headers(init?.headers);
+  if (!headers.has(KEEP)) return ask(input, init);
+  // Ours alone. The server never sees it.
+  headers.delete(KEEP);
+  const sent = { ...init, headers }, url = String(input) + (typeof init?.body === "string" ? init.body : ""), owner = ownerOf(headers), accept = headers.get("accept") ?? "";
+  const last = owner ? await recall(owner, url, accept) : null;
+  if (last && !useOnline.getState().online) return shown(last);
+  try {
+    const res = await ask(input, sent, last ? SOON_MS : undefined);
+    if (res.ok && owner) void remember(owner, url, accept, res.clone());
+    gotThrough();
+    return res;
+  } catch (error) {
+    if (init?.signal?.aborted || !last) throw error;
+    return shown(last);
+  }
+}
+
+/** The oldest thing on screen is the time we say. */
+function shown(last: { res: Response; at: number }): Response {
+  const was = useLastSeen.getState().at;
+  useLastSeen.setState({ at: was === null ? last.at : Math.min(was, last.at) });
+  return last.res;
 }

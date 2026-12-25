@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { tick } from "@/lib/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, useTheme } from "@rapidual/ui";
 
@@ -7,7 +8,7 @@ export function Choice({ on, title, detail, price, onPress, testID }: { on: bool
   const { colors } = useTheme();
   return (
     <Pressable
-      testID={testID} onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: on }}
+      testID={testID} onPress={() => { tick(); onPress(); }} accessibilityRole="radio" accessibilityState={{ checked: on }}
       accessibilityLabel={[title, detail, price].filter(Boolean).join(". ")}
       className={`flex-row items-center rounded-2xl border-2 px-4 py-3 mt-2 ${on ? "border-primary bg-primary-soft" : "border-line bg-surface"}`}
       style={{ minHeight: 60 }}

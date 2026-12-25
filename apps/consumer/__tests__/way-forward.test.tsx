@@ -21,7 +21,6 @@ jest.mock("@/data/repo", () => ({
   cancelOrder: jest.fn(), committedBagsFor: async () => null, fetchLastBagCount: async () => null, fetchUnpaidCharge: async () => null, createLaundryOrder: jest.fn(),
 }));
 
-jest.mock("@gorhom/bottom-sheet", () => ({ BottomSheetScrollView: ({ children }: { children: unknown }) => children }));
 jest.mock("expo-calendar", () => ({}));
 jest.mock("expo-haptics", () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: { Success: "success" } }));
 

@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { felt } from "./feel";
 import { Text } from "./Text";
 import { useTheme } from "./theme/ThemeProvider";
 
@@ -12,7 +13,7 @@ export function Stepper({ value, min, max, onChange, label, noun, testID }: {
   testID: string;
 }) {
   const { colors } = useTheme();
-  const go = (next: number) => { if (next >= min && next <= max) onChange(next); };
+  const go = (next: number) => { if (next >= min && next <= max) { felt(); onChange(next); } };
   const End = ({ by, name }: { by: -1 | 1; name: string }) => {
     const off = by < 0 ? value <= min : value >= max;
     return (

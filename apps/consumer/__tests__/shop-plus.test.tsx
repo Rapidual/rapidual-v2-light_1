@@ -14,10 +14,10 @@ const mockRpc = jest.fn();
 const mockTables: Record<string, unknown> = {};
 jest.mock("@/lib/supabase", () => ({
   supabase: {
-    rpc: (...a: unknown[]) => mockRpc(...a),
+    rpc: (...a: unknown[]) => { const q = Object.assign(Promise.resolve(mockRpc(...a)), { setHeader: () => q }); return q; },
     from: (table: string) => {
       const q: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "neq", "is", "order", "limit", "range"]) q[m] = () => q;
+      for (const m of ["select", "eq", "neq", "is", "order", "limit", "range", "setHeader"]) q[m] = () => q;
       let ids: string[] | null = null;
       q.in = (_c: string, v: string[]) => { ids = v; return q; };
       const answer = () => ({ data: ids && Array.isArray(mockTables[table]) ? (mockTables[table] as { id: string }[]).filter((r) => ids!.includes(r.id)) : mockTables[table] ?? null, error: table in mockTables ? null : { message: "Network request failed" } });

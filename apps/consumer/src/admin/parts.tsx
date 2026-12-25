@@ -1,5 +1,6 @@
 import { Children, createContext, useContext, type ReactNode } from "react";
 import { Linking, Pressable, View } from "react-native";
+import { tick } from "@/lib/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, useLargeText, useTheme } from "@rapidual/ui";
 import { showPhone } from "@/lib/driverApplication";
@@ -33,7 +34,7 @@ export function Segments<T extends string>({ options, value, onChange, label }: 
   return (
     <View className={`${large ? "" : "flex-row "}rounded-2xl bg-surface-2 p-1 mb-4`} accessibilityRole="tablist" accessibilityLabel={label}>
       {options.map((o) => (
-        <Pressable key={o.id} testID={`segment-${o.id}`} onPress={() => onChange(o.id)} accessibilityRole="tab" accessibilityState={{ selected: value === o.id }} style={{ minHeight: 44, paddingVertical: 6 }} className={`${large ? "" : "flex-1 "}items-center justify-center rounded-xl px-1 ${value === o.id ? "bg-primary" : ""}`}>
+        <Pressable key={o.id} testID={`segment-${o.id}`} onPress={() => { tick(); onChange(o.id); }} accessibilityRole="tab" accessibilityState={{ selected: value === o.id }} style={{ minHeight: 44, paddingVertical: 6 }} className={`${large ? "" : "flex-1 "}items-center justify-center rounded-xl px-1 ${value === o.id ? "bg-primary" : ""}`}>
           <Text variant="subhead" className="text-center" style={{ color: value === o.id ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>{o.label}</Text>
         </Pressable>
       ))}

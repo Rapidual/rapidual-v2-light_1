@@ -1,3 +1,4 @@
+import { keep } from "@/lib/lastSeen";
 import { supabase } from "@/lib/supabase";
 import { ownerId } from "@/lib/live";
 
@@ -151,7 +152,7 @@ const noTable = (code: unknown) => code === "42P01" || code === "PGRST205" || co
 /** Null for a scheduled order. Undefined when it couldn't be read, so nobody is shown the wrong amount. */
 export async function fetchOrderFees(orderId: string): Promise<OrderFees | null | undefined> {
   try {
-    const { data, error } = await supabase.from("jobs").select("id, mode, trip_fee_cents, night_fee_cents, return_mode").eq("order_id", orderId).maybeSingle();
+    const { data, error } = await supabase.from("jobs").select("id, mode, trip_fee_cents, night_fee_cents, return_mode").eq("order_id", orderId).setHeader(...keep).maybeSingle();
     if (error) return noTable(error.code) ? null : undefined;
     const r = row(data);
     if (!r || r.mode !== "on_demand" || typeof r.id !== "string") return null;

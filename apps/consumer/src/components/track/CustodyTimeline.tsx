@@ -80,6 +80,7 @@ export function CustodyTimeline({
                   onPress={paymentNeeded.onReceipt}
                   accessibilityRole="link"
                   accessibilityLabel={paymentNeeded.statusLine}
+                  hitSlop={10}
                 >
                   <Text variant="body" className="mt-1" style={{ color: colors.ink }}>
                     {paymentNeeded.statusLine}
@@ -104,6 +105,7 @@ export function CustodyTimeline({
                   disabled={photo === "saving"}
                   accessibilityRole="button"
                   testID="track-add-photo"
+                  style={{ minHeight: 44 }}
                   className="flex-row items-center self-start mt-3 rounded-xl bg-navy-600 border border-navy-500 px-3 py-2 active:opacity-80"
                 >
                   <Ionicons name={photo === "saving" ? "hourglass" : "camera"} size={16} color={colors.orange} />

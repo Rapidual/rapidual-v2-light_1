@@ -145,13 +145,13 @@ export default function Report() {
         />
       </Card>
 
-      <Pressable onPress={attach} className="flex-row items-center justify-center rounded-2xl bg-navy-700 border border-navy-600/60 py-3 mt-3 active:opacity-80">
+      <Pressable onPress={() => void attach()} accessibilityRole="button" style={{ minHeight: 48 }} className="flex-row items-center justify-center rounded-2xl bg-navy-700 border border-navy-600/60 py-3 mt-3 active:opacity-80">
         <Ionicons name={photo ? "checkmark-circle" : "camera"} size={18} color={photo ? colors.success : colors.orange} />
         <Text className="text-ink font-semibold ml-2">{photo ? "Photo added" : "Add a photo"}</Text>
       </Pressable>
 
       {photo ? (
-        <Pressable onPress={() => setPhoto(null)} accessibilityRole="button" accessibilityLabel="Remove photo" className="items-center py-2">
+        <Pressable onPress={() => setPhoto(null)} accessibilityRole="button" accessibilityLabel="Remove photo" style={{ minHeight: 44 }} className="items-center justify-center py-2">
           <Text variant="caption" className="underline">Remove photo</Text>
         </Pressable>
       ) : null}

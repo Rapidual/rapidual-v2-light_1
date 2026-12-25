@@ -3,11 +3,6 @@ import { ThemeProvider } from "@rapidual/ui";
 import { BookingFlow } from "../src/components/booking/BookingFlow";
 import { usePromo } from "../src/store/promo";
 
-jest.mock("@gorhom/bottom-sheet", () => {
-  const { ScrollView } = require("react-native");
-  return { BottomSheetScrollView: ScrollView };
-});
-
 jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(),
   NotificationFeedbackType: { Success: "success" },

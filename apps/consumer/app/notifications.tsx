@@ -85,7 +85,7 @@ export default function Notifications() {
           <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="notifications-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
           <Text variant="title">Notifications</Text>
         </View>
-        <Pressable onPress={markAllRead} accessibilityRole="button" accessibilityLabel="Mark all read" testID="notifications-mark-read"><Text variant="caption" className="text-primary">Mark all read</Text></Pressable>
+        <Pressable onPress={markAllRead} accessibilityRole="button" accessibilityLabel="Mark all read" testID="notifications-mark-read" hitSlop={14}><Text variant="caption" className="text-primary">Mark all read</Text></Pressable>
       </View>
 
       <Card>

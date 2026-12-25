@@ -42,7 +42,7 @@ jest.mock("@/lib/supabase", () => ({
       return { data, error: null };
     },
     from: () => {
-      const api = { select: () => api, eq: () => api, in: () => api, limit: async () => ({ data: mockJob ? [mockJob] : [], error: null }), maybeSingle: async () => ({ data: mockJob, error: null }) };
+      const api = { select: () => api, eq: () => api, setHeader: () => api, in: () => api, limit: async () => ({ data: mockJob ? [mockJob] : [], error: null }), maybeSingle: async () => ({ data: mockJob, error: null }) };
       return api;
     },
   },

@@ -32,6 +32,7 @@ function Action({ icon, label, onPress, primary }: { icon: keyof typeof Ionicons
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      style={{ minHeight: 44 }}
       className={`flex-1 flex-row items-center justify-center rounded-xl py-2.5 active:opacity-80 ${primary ? "bg-orange-500" : "bg-navy-600 border border-navy-500"}`}
     >
       <Ionicons name={icon} size={15} color={primary ? colors.onPrimary : colors.ink} />

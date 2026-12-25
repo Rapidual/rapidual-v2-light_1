@@ -1,4 +1,5 @@
 import { View, Pressable } from "react-native";
+import { tick } from "@/lib/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
@@ -18,7 +19,7 @@ export function BagStepper({ bags, onChange, min = 1, max }: { bags: number; onC
         accessibilityRole="button"
         accessibilityLabel="Remove a bag"
         disabled={atMin}
-        onPress={() => onChange(Math.max(min, bags - 1))}
+        onPress={() => { tick(); onChange(Math.max(min, bags - 1)); }}
         hitSlop={8}
         className={`w-11 h-11 rounded-xl bg-navy-600 border border-navy-500 items-center justify-center active:opacity-80 ${atMin ? "opacity-40" : ""}`}
       >
@@ -35,7 +36,7 @@ export function BagStepper({ bags, onChange, min = 1, max }: { bags: number; onC
         accessibilityRole="button"
         accessibilityLabel="Add a bag"
         disabled={atMax}
-        onPress={() => onChange(bags + 1)}
+        onPress={() => { tick(); onChange(bags + 1); }}
         hitSlop={8}
         className={`w-11 h-11 rounded-xl bg-navy-600 border border-navy-500 items-center justify-center active:opacity-80 ${atMax ? "opacity-40" : ""}`}
       >

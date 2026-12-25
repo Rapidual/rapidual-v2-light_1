@@ -3,6 +3,7 @@
  * or the user isn't signed in. Null means "unknown": callers show a loading or
  * error state for it. Nothing falls back to sample data.
  */
+import { keep } from "@/lib/lastSeen";
 import { fetchOrderFees } from "@/data/onDemand";
 import { supabase } from "@/lib/supabase";
 import { noAnswer, saidWhy } from "@/lib/saidWhy";
@@ -49,9 +50,9 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
   if (!uid) return null;
   const [laundry, retail] = await Promise.all([
     supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at, counted_at, promo_code, ratings(id)")
-      .eq("user_id", uid).order("created_at", { ascending: false }).limit(30),
+      .eq("user_id", uid).order("created_at", { ascending: false }).limit(30).setHeader(...keep),
     supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty, product_id, retailer_id)")
-      .eq("user_id", uid).order("created_at", { ascending: false }).limit(30),
+      .eq("user_id", uid).order("created_at", { ascending: false }).limit(30).setHeader(...keep),
   ]);
   // One failed half would silently hide orders, so either failure is a failure.
   if (laundry.error || retail.error) return null;
@@ -111,6 +112,7 @@ export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
     .select("id, stage, bag_count, scheduled_for, created_at, driver, addresses(line1, city), bags(id, bag_events(to_status, created_at))")
     .eq("id", id)
     .eq("user_id", uid)
+    .setHeader(...keep)
     .maybeSingle();
   if (error || !data) return null;
   const addr = (Array.isArray(data.addresses) ? data.addresses[0] : data.addresses) as { line1?: string; city?: string } | null;
@@ -221,7 +223,7 @@ export async function fetchInbox(): Promise<InboxRow[] | null> {
   if (!(await isLive())) return null;
   const { data, error } = await supabase.from("notifications")
     .select("id, title, body, icon, read, created_at")
-    .order("created_at", { ascending: false }).limit(50);
+    .order("created_at", { ascending: false }).limit(50).setHeader(...keep);
   return error ? null : (data as InboxRow[]);
 }
 

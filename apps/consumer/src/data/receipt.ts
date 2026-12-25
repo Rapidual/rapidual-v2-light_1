@@ -1,3 +1,4 @@
+import { keep } from "@/lib/lastSeen";
 import { bagSubtotalCents, bagTierCents } from "@rapidual/utils";
 import { supabase } from "@/lib/supabase";
 import { ownerId } from "@/lib/live";
@@ -65,6 +66,7 @@ export async function fetchReceipt(orderId: string): Promise<ReceiptRead> {
       .select("id, bag_count, amount_cents, tip_cents, paid, payment_status, counted_at, promo_code")
       .eq("id", orderId)
       .eq("user_id", uid)
+      .setHeader(...keep)
       .maybeSingle();
     if (error) return { status: "error" };
     if (!data) return { status: "missing" };

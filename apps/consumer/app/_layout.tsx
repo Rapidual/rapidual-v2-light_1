@@ -6,11 +6,12 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { palette, ThemeProvider } from "@rapidual/ui";
+import { palette, setFeel, ThemeProvider } from "@rapidual/ui";
+import { tick } from "@/lib/haptics";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
 import { initMonitoring, reportClientError } from "@/lib/monitoring";
 import { CrashBoundary, CrashScreen } from "@/components/CrashScreen";
-import { useLiveHydration } from "@/lib/hydrate";
+import { hydrateAll, useLiveHydration } from "@/lib/hydrate";
 import { homeOf, launchMode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
 import { useSession } from "@/store/session";
@@ -64,6 +65,7 @@ function useProtectedRoute() {
 }
 
 initMonitoring();
+setFeel(tick);
 void useRoles.getState().restore();
 
 /** One screen broke. The rest of the app is still there. */
@@ -88,7 +90,8 @@ function RootLayout() {
   const { offline } = useAuthBootstrap();
   const online = useOnline((s) => s.online);
   useWatchConnection();
-  useOnReconnect(() => { void useAbandoned.getState().flush(); });
+  // Back on: send what was waiting, and replace anything on screen that was from before.
+  useOnReconnect(() => { void useAbandoned.getState().flush(); if (useSession.getState().session) void hydrateAll(); });
   useEffect(() => useAbandoned.persist.onFinishHydration((s) => { void s.flush(); }), []);
   useLiveHydration();
   useAccountRoles();

@@ -43,7 +43,7 @@ interface QueryCall {
 }
 
 /** No on-demand job for the order, so the whole charge is due. */
-const scheduled = { select: () => scheduled, eq: () => scheduled, maybeSingle: async () => ({ data: null, error: null }) };
+const scheduled = { select: () => scheduled, setHeader: () => scheduled, eq: () => scheduled, maybeSingle: async () => ({ data: null, error: null }) };
 
 function builder(result: { data: unknown; error: { code?: string; message?: string } | null }, calls: QueryCall[]) {
   const api = {
@@ -158,6 +158,7 @@ describe("readHeldOrder", () => {
   function single(result: { data: unknown; error: { message?: string } | null }) {
     const api = {
       select() { return api; },
+      setHeader() { return api; },
       eq() { return api; },
       maybeSingle() { return Promise.resolve(result); },
     };
