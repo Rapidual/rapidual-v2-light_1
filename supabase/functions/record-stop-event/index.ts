@@ -1,17 +1,14 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeReoptimize } from "../_shared/routingAuth.ts";
+import { countHostedArrivalSamples, learnAfterResponse, learnHostedEtaAfterArrival } from "../_shared/etaHosted.ts";
 import {
   decideStopEvent,
   GEOFENCE_METERS,
   learnerReady,
-  learnEtaModel,
   MIN_ETA_SAMPLES,
   parseObservedAt,
   ROUTING_API_VERSION,
-  todBucket,
-  type EtaObservation,
-  type RoutingStopKind,
   type StopEventInput,
   type StopEventKind,
   type StopEventSource,
@@ -20,18 +17,6 @@ import {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const KINDS = new Set(["arrive", "depart"]);
 const SOURCES = new Set(["geofence", "tap"]);
-
-function laMinutes(iso: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(iso));
-  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
-  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
-  return hour * 60 + minute;
-}
 
 function sameInstant(a: string | null, b: string | null): boolean {
   if (!a || !b) return a === b;
@@ -245,87 +230,17 @@ Deno.serve(async (req) => {
     });
   }
 
-  const { data: readyStops } = await adminClient
-    .from("stops")
-    .select("id,kind,service_date,assigned_driver_id,arrived_at,completed_at,order_id,retail_order_id,shop_order_id")
-    .eq("status", "completed")
-    .not("arrived_at", "is", null)
-    .not("completed_at", "is", null);
-  const observations: EtaObservation[] = [];
-  for (const stop of readyStops ?? []) {
-    let zip: string | null = null;
-    if (stop.order_id) {
-      const { data } = await adminClient.from("orders").select("zip").eq("id", stop.order_id).maybeSingle();
-      zip = data?.zip ?? null;
-    } else if (stop.retail_order_id) {
-      const { data } = await adminClient.from("retail_orders").select("zip").eq("id", stop.retail_order_id).maybeSingle();
-      zip = data?.zip ?? null;
-    } else if (stop.shop_order_id) {
-      const { data } = await adminClient.from("shop_orders").select("zip").eq("id", stop.shop_order_id).maybeSingle();
-      zip = data?.zip ?? null;
-    }
-    if (!zip || !stop.arrived_at || !stop.completed_at) continue;
-    const { data: planned } = await adminClient.from("route_plan_stops").select("eta_min,leg_seconds").eq("stop_id", stop.id).order("seq").limit(1).maybeSingle();
-    if (planned?.eta_min == null) continue;
-    const arrival = laMinutes(stop.arrived_at as string);
-    observations.push({
-      stopId: stop.id as string,
-      kind: stop.kind as RoutingStopKind,
-      zip,
-      tod: todBucket(arrival),
-      serviceDate: stop.service_date as string,
-      plannedEtaMin: Number(planned.eta_min),
-      actualArrivalMin: arrival,
-      actualCompleteMin: laMinutes(stop.completed_at as string),
-      plannedServiceMin: 4,
-      plannedDriveMin: planned.leg_seconds == null ? null : Number(planned.leg_seconds) / 60,
-      actualDriveMin: null,
-      source: "hosted",
-    });
-  }
-
-  const ready = learnerReady(observations.length, MIN_ETA_SAMPLES);
-  let learnerPersisted = false;
-  if (ready) {
-    const model = learnEtaModel(observations);
-    await adminClient.from("routing_eta_samples").delete().eq("source", "hosted");
-    const { error: sampleError } = await adminClient.from("routing_eta_samples").insert(observations.map((row) => ({
-      stop_id: row.stopId,
-      service_date: row.serviceDate,
-      kind: row.kind,
-      zip: row.zip,
-      tod: row.tod,
-      planned_eta_min: row.plannedEtaMin,
-      actual_arrival_min: row.actualArrivalMin,
-      actual_complete_min: row.actualCompleteMin,
-      planned_service_min: row.plannedServiceMin,
-      planned_drive_min: row.plannedDriveMin,
-      actual_drive_min: row.actualDriveMin,
-      source: row.source,
-    })));
-    if (!sampleError && model.cells.length > 0) {
-      await adminClient.from("routing_eta_model").delete().neq("kind", "");
-      const { error: modelError } = await adminClient.from("routing_eta_model").insert(model.cells.map((cell) => ({
-        kind: cell.kind,
-        zip: cell.zip,
-        tod: cell.tod,
-        service_min: cell.serviceMin,
-        drive_factor: cell.driveFactor,
-        samples: cell.samples,
-        source: model.source,
-        updated_at: new Date().toISOString(),
-      })));
-      learnerPersisted = !modelError;
-    }
-  }
+  const hostedSamples = await countHostedArrivalSamples(adminClient);
+  const ready = learnerReady(hostedSamples, MIN_ETA_SAMPLES);
+  if (ready) learnAfterResponse(learnHostedEtaAfterArrival(adminClient));
 
   return json({
     contract: ROUTING_API_VERSION,
     results,
-    hosted_samples: observations.length,
+    hosted_samples: hostedSamples,
     min_samples: MIN_ETA_SAMPLES,
     learner_ready: ready,
-    learner_persisted: learnerPersisted,
+    learner_persisted: false,
     geofence_m: geofenceMeters,
   });
 });

@@ -185,7 +185,7 @@ Response `200`:
 
 ## `learn-eta-corrections`
 
-Admin reads completed stops that have `arrived_at`, `completed_at`, a ZIP, and a planned ETA. It learns median service minutes (`completed_at - arrived_at`) and a drive-time factor by stop kind, ZIP, and time of day (`morning` before 11:00, `midday` before 14:00, `afternoon` before 18:00, otherwise `evening`). `optimize-driver-route` applies the stored model only when its sample count is at least 8.
+Admin reads completed stops that have `arrived_at`, `completed_at`, `stops.zip`, and a planned ETA. ZIP is read from the stop, not from `orders.zip` or `retail_orders.zip`. It learns median service minutes (`completed_at - arrived_at`) and a drive-time factor by stop kind, ZIP, and time of day (`morning` before 11:00, `midday` before 14:00, `afternoon` before 18:00, otherwise `evening`). `optimize-driver-route` applies the stored model only when its sample count is at least 8.
 
 Request: `{ "persist": true, "use_fixture": false }`.
 
@@ -263,7 +263,7 @@ Offline queue: send `events` in one POST. The function applies them in `observed
 
 Departure is refused until arrival is recorded.
 
-After a write, if hosted completed stops with arrival, completion, ZIP, and a planned ETA reach `min_samples`, the learner persists the model. Until then it reports the sample count and leaves the default clock.
+The tap reports `hosted_samples`: completed stops that have `stops.zip`, `arrived_at`, and `completed_at`. Until that count reaches `min_samples`, the learner stays on the default clock. Once the count is at least 8, learning runs after the response, so "I'm here" does not wait on history. The learner then keeps only stops that also have a planned ETA. `learner_persisted` is false on the tap response because that write has not finished yet.
 
 Request:
 
