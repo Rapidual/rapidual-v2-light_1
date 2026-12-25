@@ -99,7 +99,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       .select("full_name, is_driver, is_washhq, is_admin")
       .eq("id", user.id)
       .maybeSingle();
-    if (profileError) return { mode: "error", message: profileError.message };
+    if (profileError) return { mode: "error", message: saidWhy(profileError, NO_ROUTE) };
 
     const roles = {
       driver: profile?.is_driver === true,
