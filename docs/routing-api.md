@@ -22,6 +22,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `schedule-washhq-intake` plans laundry against WashHQ intake (default 80 bags) and next-driving-day turnaround. A Friday pickup returns Monday. Driver plans add `dueBackOrder`.
 - `simulate-capacity` sizes drivers and hours from order volume by ZIP and hour. Fixture volume is labeled fixture. A hosted date with no orders is a gap. The function writes nothing and creates no offer.
 - `plan-coroute` batches same-day retail store pickups with laundry pickups, returns, and WashHQ hub runs. Store open/close hours, pack-ready lead time (default 30 minutes), and the 5 PM evening cutoff are hard constraints. `app_settings.routing_coroute.enabled` defaults off. The fixture benchmark still answers while the switch is off.
+- `recover-route-disruptions` re-dispatches remaining stops and refreshes ETAs when a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay put. The recovery switch stays off. Creates no offer.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -635,6 +636,53 @@ The fixture day on 2026-12-28 is 38.89 fixture combined miles, 34.77 fixture lau
 
 Local path: `pnpm --filter @rapidual/routing replay -- --fixture coroute-day`.
 
+## `recover-route-disruptions`
+
+Admin only. Recovers a live day after a disruption: re-dispatch remaining stops and refresh ETAs. The switch is `app_settings.routing_recovery.enabled`. A missing setting is off. While the switch is off, the function returns `enabled: false` and does not move stops. Turning the switch on is a separate decision. Prop 22 is unresolved, so this contract does not send offers.
+
+Disruptions:
+
+| kind | What recovery does |
+| --- | --- |
+| `driver_offline` | Remaining open stops leave that driver. Completed stops stay. |
+| `driver_late` | Starts only when the driver is more than 15 minutes behind. The current stop stays. Other open stops may move. |
+| `store_unavailable` | Cancels the open store pickup and drop. A drop stays when its pickup is already completed. |
+| `customer_reschedule` | Applies the new window the same day, or holds the stop when the customer moves to another date. |
+
+Completed stops keep their driver, status, and `completed_at`. The function does not write `stops.assigned_driver_id`. `assignments_written` is false. `offers_created` is false. `persisted` is false.
+
+Request:
+
+```json
+{
+  "service_date": "2026-12-28",
+  "now_min": 620,
+  "drivers": [{ "driverId": "drv-a", "vehicle": { "bags": 40, "parcels": 16, "shiftStartMin": 480, "shiftEndMin": 1080 }, "online": true }],
+  "stops": [],
+  "disruptions": [{ "kind": "driver_offline", "driverId": "drv-a" }]
+}
+```
+
+If `stops` is omitted, the function loads that date's stops, including completed ones. If `drivers` is omitted, it uses the assigned driver ids on those stops.
+
+Response `200` while the switch is off:
+
+```json
+{
+  "contract": "routing.v1",
+  "enabled": false,
+  "recovered": false,
+  "reason": "routing_recovery is off",
+  "offers_created": false,
+  "assignments_written": false,
+  "persisted": false
+}
+```
+
+When the switch is on, the response adds `assignments` (`driverId`, `stopIds`, `completedStopIds`, `remainingStopIds`, `plan`, `online`), `held`, `cancelledStopIds`, `rescheduledStopIds`, `movedStopIds`, `completedStopsUnchanged`, `onTimePct`, and `lateStops`.
+
+The 10x Orange County fixture `ocPilot10xDay()` is 525 fixture stops and 21 fixture drivers. Local proof: `pnpm exec vitest run packages/routing/src/recovery.stress.test.ts`. That suite requires solver time within 45 seconds and at least 95% on time. Those numbers are fixture results, not hosted stops.
+
 ## What v1 does not promise
 
 
@@ -644,3 +692,4 @@ Local path: `pnpm --filter @rapidual/routing replay -- --fixture coroute-day`.
 - Pricing is unchanged.
 - A live pickup ETA is not shown when Mapbox did not return one.
 - `schedule-washhq-intake` computes the intake plan and does not persist it.
+- `recover-route-disruptions` stays off until `routing_recovery.enabled` is true. It does not write stop assignments.

@@ -216,3 +216,8 @@ import_map = "./functions/deno.json"
 # The fixture benchmark still answers while the switch is off. Does not persist or create offers.
 [functions.plan-coroute]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Re-dispatches remaining stops and refreshes ETAs after a live
+# disruption. The routing_recovery switch stays off. Creates no offer.
+[functions.recover-route-disruptions]
+import_map = "./functions/deno.json"

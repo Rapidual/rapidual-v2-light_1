@@ -42,3 +42,15 @@ export const DRIVER_TRIP_BASE_CENTS = 250;
 export const DRIVER_CENTS_PER_MINUTE = 35;
 export const DRIVER_CENTS_PER_MILE = 40;
 export const DRIVER_TRIP_MIN_CENTS = 800;
+/** Live disruption recovery stays off until this switch is turned on. */
+export const ROUTING_RECOVERY_DEFAULT_ENABLED = false;
+/** A driver running more than this many minutes behind triggers recovery. */
+export const DRIVER_LATE_RECOVERY_MIN = 15;
+/** 10x Orange County stress day: at least this many stops. */
+export const OC_PILOT_10X_MIN_STOPS = 500;
+/** 10x Orange County stress day: at least this many drivers. */
+export const OC_PILOT_10X_MIN_DRIVERS = 20;
+/** On-time floor the 10x OC stress suite must clear. */
+export const OC_PILOT_10X_ON_TIME_PCT = 95;
+/** Wall-clock budget for planning or recovering the 10x OC day, in milliseconds. */
+export const OC_PILOT_10X_SOLVER_BUDGET_MS = 45_000;
