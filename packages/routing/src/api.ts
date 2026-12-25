@@ -20,6 +20,7 @@ import type { RouteSustainability } from "./sustainability.ts";
 import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
 import type { PickupEtaReason } from "./quote.ts";
 import type { OpsAlertKind } from "./opsAlerts.ts";
+import type { NewportDec31Plan } from "./newport.ts";
 
 export const ROUTING_API_VERSION = "routing.v1" as const;
 
@@ -57,7 +58,7 @@ export interface RankRouteInsertionResponse {
 }
 
 export interface ReplayRouteDayRequest {
-  fixture?: "oc-pilot-day";
+  fixture?: "oc-pilot-day" | "newport-dec-31";
   service_date?: string;
   /** Omit or leave empty with service_date to load that day's hosted stops. */
   stops?: RoutingStop[];
@@ -69,7 +70,11 @@ export interface ReplayRouteDayResponse extends ReplayReport {
   persisted: false;
   /** Present when service_date is sent. Fixture numbers inside are labeled fixture. */
   daily?: DailyReplayReport;
+  /** Present when fixture is newport-dec-31. Fixture numbers, not hosted bookings. */
+  newport?: NewportDec31Plan;
 }
+
+export type { NewportDec31Plan };
 
 /** Drive mode. Added in routing.v1; existing optimize fields are unchanged. */
 export interface ReoptimizeDriverRouteRequest {
