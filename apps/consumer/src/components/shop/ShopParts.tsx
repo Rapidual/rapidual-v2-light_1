@@ -6,6 +6,7 @@ import { useRouter } from "expo-router";
 import { Button, PriceText, Text, useBarEnd, useLargeText, useTheme } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
 import { CATEGORY, type ShopStore } from "@/data/shop";
+import { todayWords } from "@/shop/today";
 import { shopCartCount, useShopCart } from "@/store/shopCart";
 
 export const money = (cents: number): string => currency(cents / 100);
@@ -58,16 +59,17 @@ export function ProductRow({ id, name, priceCents, imageUrl, soldOut, note, onPr
   );
 }
 
-export function StoreRow({ store, onPress }: { store: ShopStore; onPress: () => void }) {
+export function StoreRow({ store, today, onPress }: { store: ShopStore; /** The last moment it can take an order that comes today. */ today?: string; onPress: () => void }) {
   const { colors } = useTheme();
   const large = useLargeText();
   const where = [CATEGORY[store.category] ?? CATEGORY.other, store.city, store.miles === null ? null : `${store.miles < 0.1 ? "0.1" : store.miles.toFixed(1)} mi`].filter(Boolean).join(" · ");
+  const now = today ? todayWords(today) : store.openNow ? "Open now" : "Closed";
   return (
-    <Pressable onPress={onPress} testID={`local-${store.id}`} accessible accessibilityRole="button" accessibilityLabel={`${store.name}, ${store.openNow ? "Open now" : "Closed"}, ${where.replaceAll(" · ", ", ")}`} className="flex-row items-center px-4 py-3 active:bg-surface-2" style={{ minHeight: 64 }}>
+    <Pressable onPress={onPress} testID={`local-${store.id}`} accessible accessibilityRole="button" accessibilityLabel={`${store.name}, ${now}, ${where.replaceAll(" · ", ", ")}`} className="flex-row items-center px-4 py-3 active:bg-surface-2" style={{ minHeight: 64 }}>
       <View className="flex-1">
         <Text variant="headline">{store.name}</Text>
         <Text variant="footnote" className="mt-0.5">{where}</Text>
-        <Text variant="footnote" className="mt-0.5" style={{ color: store.openNow ? colors.primary : colors.ink3, fontWeight: "600" }}>{store.openNow ? "Open now" : "Closed"}</Text>
+        <Text variant="footnote" className="mt-0.5" style={{ color: store.openNow ? colors.primary : colors.ink3, fontWeight: "600" }}>{now}</Text>
       </View>
       {large ? null : <Ionicons name="chevron-forward" size={18} color={colors.ink3} />}
     </Pressable>

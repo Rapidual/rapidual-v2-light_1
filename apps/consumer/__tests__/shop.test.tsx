@@ -3,13 +3,13 @@ import { ThemeProvider } from "@rapidual/ui";
 import type { Found, Product, ShopStore, StorePage } from "@/data/shop";
 
 const mockHome = { id: "11111111-1111-4111-8111-111111111111", label: "Home", line1: "1 Test Way", city: "Newport Beach", state: "CA", zip: "92660", lat: 33.62, lng: -117.87, routeId: "r", verifiedSource: "mapbox_search" };
-const mockPush = jest.fn(); const mockReplace = jest.fn(); let mockParams: Record<string, string> = {}; let mockFocus: (() => void) | null = null;
+const mockPush = jest.fn(); const mockReplace = jest.fn(); let mockParams: Record<string, string> = {}; const mockFocused = new Set<() => void>();
 jest.mock("expo-router", () => {
   const { useEffect } = require("react");
   return {
     useRouter: () => ({ push: mockPush, back: jest.fn(), replace: mockReplace, canGoBack: () => true }),
     useLocalSearchParams: () => mockParams,
-    useFocusEffect: (effect: () => void) => { mockFocus = effect; useEffect(effect, [effect]); },
+    useFocusEffect: (effect: () => void) => { useEffect(() => { mockFocused.add(effect); effect(); return () => { mockFocused.delete(effect); }; }, [effect]); },
   };
 });
 const mockApi = {
@@ -207,7 +207,7 @@ describe("the cart", () => {
     mockApi.byId.mockResolvedValueOnce(undefined);
     const view = await show(<ShopCart />);
     expect(await view.findByText("Couldn't load your cart")).toBeOnTheScreen();
-    await act(async () => { mockFocus?.(); });
+    await act(async () => { mockFocused.forEach((run) => run()); });
     expect(await view.findByTestId("line-p1")).toBeOnTheScreen();
     expect(shopCartCount(useShopCart.getState())).toBe(1);
   });

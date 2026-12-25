@@ -6,7 +6,9 @@ import { LoadState } from "@/components/LoadState";
 import { Checkout } from "@/components/shop/Checkout";
 import { PriceLine } from "@/components/OrderRows";
 import { ProductPhoto, ShopHeader, money } from "@/components/shop/ShopParts";
+import { ComesToday } from "@/shop/ComesToday";
 import { useShopPlus } from "@/shop/plus";
+import { cartToday, useToday } from "@/shop/today";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useCheckedCart } from "@/hooks/useShop";
 import { oneTrip, type CheckedLine } from "@/lib/shopCart";
@@ -21,6 +23,7 @@ export default function ShopCart() {
   const remove = useShopCart((s) => s.remove);
   const accept = useShopCart((s) => s.accept);
   const plus = useShopPlus();
+  const today = useToday();
   const lineOf = useShopCart((s) => s.lines);
 
   if (empty) {
@@ -67,6 +70,7 @@ export default function ShopCart() {
             {stores.map((s) => <Button key={s.store.id} title={`Keep ${s.store.name}`} variant="secondary" className="mt-3" onPress={() => remove(stores.filter((o) => o !== s).flatMap((o) => o.lines.map((l) => l.product.id)))} testID={`cart-keep-${s.store.id}`} />)}
           </Card>
         ) : null}
+        {far || gone.length > 0 ? null : <ComesToday by={cartToday(stores.map((s) => s.store.id), today)} className="mb-4" />}
         {stores.map(({ store, lines, subtotalCents: sub }) => (
           <Card key={store.id} className="mb-4" testID={`cart-store-${store.id}`}>
             <Pressable onPress={() => router.push(`/shop/${store.id}`)} accessibilityRole="link" accessibilityLabel={store.name} style={{ minHeight: 44 }} className="justify-center">

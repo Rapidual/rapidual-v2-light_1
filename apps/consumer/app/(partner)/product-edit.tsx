@@ -9,13 +9,14 @@ import { ProductPhoto, ShopHeader } from "@/components/shop/ShopParts";
 import { useGoBack } from "@/hooks/useGoBack";
 import { fetchMyProduct, saveProducts, setProductStatus, type MyProduct, type MyStore } from "@/partner/data";
 import { Problem } from "@/partner/parts";
+import { cleanBarcode } from "@/partner/plus";
 import { pickProductPhoto, uploadProductPhoto } from "@/partner/photo";
 import { currentStore, usePartner } from "@/partner/store";
 import { outcome } from "@/lib/haptics";
 
 /** One product: add it, change it, or take it off sale. */
 export default function ProductEdit() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, code, name: wanted } = useLocalSearchParams<{ id?: string; code?: string; name?: string }>();
   const goBack = useGoBack("/(partner)/store-products");
   const store = usePartner(currentStore);
   const [state, setState] = useState<{ status: "loading" | "error" | "missing" } | { status: "ready"; product: MyProduct | null }>(id ? { status: "loading" } : { status: "ready", product: null });
@@ -31,15 +32,15 @@ export default function ProductEdit() {
         <ShopHeader title={id ? "Change product" : "Add a product"} onBack={goBack} />
         {state.status === "missing" || (state.status === "ready" && !store) ? <EmptyState testID="mine-missing" title="We can't find that product" action={{ label: "See your products", onPress: goBack }} />
           : state.status !== "ready" ? <LoadState status={state.status} what="this product" onRetry={() => { setState({ status: "loading" }); void load(); }} testID="mine" />
-            : store ? <Form store={store} product={state.product} onDone={goBack} /> : null}
+            : store ? <Form store={store} product={state.product} code={code} wanted={wanted} onDone={goBack} /> : null}
       </Screen>
     </KeyboardAvoidingView>
   );
 }
 
-function Form({ store, product, onDone }: { store: MyStore; product: MyProduct | null; onDone: () => void }) {
+function Form({ store, product, code, wanted, onDone }: { store: MyStore; product: MyProduct | null; /** The barcode they just scanned. */ code?: string; /** What shoppers searched for. */ wanted?: string; onDone: () => void }) {
   const large = useLargeText();
-  const [name, setName] = useState(product?.name ?? "");
+  const [name, setName] = useState(product?.name ?? (wanted ? wanted.charAt(0).toUpperCase() + wanted.slice(1) : ""));
   const [price, setPrice] = useState(product ? (product.priceCents / 100).toFixed(2) : "");
   const [stock, setStock] = useState(product?.stock === null || !product ? "" : String(product.stock));
   const [about, setAbout] = useState(product?.description ?? "");
@@ -56,7 +57,7 @@ function Form({ store, product, onDone }: { store: MyStore; product: MyProduct |
     else if (got) setPhoto({ uri: got.uri, sent: null });
   };
   // Saving twice is one product.
-  const [externalId] = useState(() => product?.externalId ?? randomUUID());
+  const [externalId] = useState(() => product?.externalId ?? cleanBarcode(code ?? "") ?? randomUUID());
   const cents = priceCents(price);
   const badName = name.trim().length < 2, badPrice = cents === null || cents < 1 || cents > 1_000_000, badStock = stock.trim() !== "" && !/^\d{1,5}$/.test(stock.trim());
 
