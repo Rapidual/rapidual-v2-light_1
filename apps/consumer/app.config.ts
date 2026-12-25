@@ -121,7 +121,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   web: {
     bundler: "metro",
-    output: "static",
+    // The UI tests serve one page for every address.
+    output: process.env.RAPIDUAL_UI_TEST === "1" ? "single" : "static",
     favicon: "./assets/favicon.png",
   },
   runtimeVersion: { policy: "appVersion" },

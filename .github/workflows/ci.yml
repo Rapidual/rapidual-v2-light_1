@@ -493,6 +493,45 @@ jobs:
           path: e2e-results/
           if-no-files-found: error
 
+  # The app itself, driven one tap at a time: sign up, book, pick up, count, pay, shop, and more.
+  # Then every screen, in light and in dark at the largest text. docs/ui-tests.md explains it.
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.72.7
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Start Supabase
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
+      - name: Drive the app
+        run: node e2e/ui/run.mjs --pictures
+      - name: Job summary
+        if: always()
+        run: cat ui-results/summary.md >> "$GITHUB_STEP_SUMMARY" || echo "The run left no summary." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-results
+          path: |
+            ui-results/
+            !ui-results/app/
+          if-no-files-found: error
+
   # The same run against the hosted project and Stripe test mode. A pull request without
   # the secrets shows this as skipped, which isn't a pass. On main, every night, and by
   # hand, missing secrets fail it by name.

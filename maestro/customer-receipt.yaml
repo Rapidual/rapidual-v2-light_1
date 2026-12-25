@@ -1,0 +1,51 @@
+appId: com.rapidual.consumer
+name: Customer sees what they paid, and reports a problem
+# The account needs a laundry order that WashHQ has counted and charged.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-orders"
+- extendedWaitUntil:
+    visible:
+      id: "live-counted-charge"
+    timeout: 20000
+- tapOn:
+    id: "live-counted-charge"
+- extendedWaitUntil:
+    visible:
+      id: "receipt-total"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "receipt-bags"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "receipt-report"
+- tapOn:
+    id: "receipt-report"
+- extendedWaitUntil:
+    visible:
+      id: "report-issue-missing"
+    timeout: 15000
+- tapOn:
+    id: "report-issue-missing"
+- scrollUntilVisible:
+    element:
+      id: "report-details"
+- tapOn:
+    id: "report-details"
+- inputText: "One blue sock"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "report-submit"
+- tapOn:
+    id: "report-submit"
+- extendedWaitUntil:
+    visible:
+      id: "report-sent-call"
+    timeout: 20000

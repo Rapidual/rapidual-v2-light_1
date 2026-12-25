@@ -1,0 +1,53 @@
+appId: com.rapidual.consumer
+name: Someone deletes their account
+# Deletes the account for good. Run it on the one customer-sign-up.yaml made.
+env:
+  EMAIL: ${MAESTRO_NEW_EMAIL}
+  PASSWORD: ${MAESTRO_NEW_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- scrollUntilVisible:
+    element:
+      id: "account-delete"
+- tapOn:
+    id: "account-delete"
+- extendedWaitUntil:
+    visible:
+      id: "delete-account-confirm-input"
+    timeout: 20000
+- tapOn:
+    id: "delete-account-confirm-input"
+- inputText: "DELETE"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "delete-account-delete"
+- tapOn:
+    id: "delete-account-delete"
+- extendedWaitUntil:
+    visible:
+      id: "delete-account-done"
+    timeout: 60000
+- tapOn:
+    id: "delete-account-done"
+- extendedWaitUntil:
+    visible:
+      id: "welcome-login"
+    timeout: 60000
+- tapOn:
+    id: "welcome-login"
+- tapOn:
+    id: "login-email"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "login-password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "login-error"
+    timeout: 20000

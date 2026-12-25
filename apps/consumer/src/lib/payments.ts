@@ -64,27 +64,19 @@ function backendMissing(error: { name?: string; context?: { status?: number } } 
   return error.context?.status === 404;
 }
 
+const isText = (v: unknown): boolean => typeof v === "string";
+const isNumber = (v: unknown): boolean => typeof v === "number";
+const isYesNo = (v: unknown): boolean => typeof v === "boolean";
+/** One entry for every field. Leaving one out doesn't compile, so a field can't be read later and always be missing. */
+const FIELDS: Record<keyof FnBody, (v: unknown) => boolean> = {
+  ok: isYesNo, code: isText, message: isText, clientSecret: (v) => isText(v) || v === null, retailOrderId: isText, setupIntent: isText, setupIntentId: isText,
+  ephemeralKey: isText, customer: isText, amountCents: isNumber, alreadyCharged: isYesNo, pending: isYesNo, title: isText, status: isText, jobId: isText, orderId: isText, feeCents: isNumber,
+};
+
 function fnBodyFromRecord(value: unknown): FnBody | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
-  const body: FnBody = {};
-  if (typeof row.ok === "boolean") body.ok = row.ok;
-  if (typeof row.code === "string") body.code = row.code;
-  if (typeof row.message === "string") body.message = row.message;
-  if (typeof row.clientSecret === "string" || row.clientSecret === null) body.clientSecret = row.clientSecret;
-  if (typeof row.retailOrderId === "string") body.retailOrderId = row.retailOrderId;
-  if (typeof row.setupIntent === "string") body.setupIntent = row.setupIntent;
-  if (typeof row.setupIntentId === "string") body.setupIntentId = row.setupIntentId;
-  if (typeof row.ephemeralKey === "string") body.ephemeralKey = row.ephemeralKey;
-  if (typeof row.customer === "string") body.customer = row.customer;
-  if (typeof row.amountCents === "number") body.amountCents = row.amountCents;
-  if (typeof row.alreadyCharged === "boolean") body.alreadyCharged = row.alreadyCharged;
-  if (typeof row.pending === "boolean") body.pending = row.pending;
-  if (typeof row.title === "string") body.title = row.title;
-  if (typeof row.status === "string") body.status = row.status;
-  if (typeof row.jobId === "string") body.jobId = row.jobId;
-  if (typeof row.feeCents === "number") body.feeCents = row.feeCents;
-  return body;
+  return Object.fromEntries(Object.entries(FIELDS).flatMap(([key, fits]) => (fits(row[key]) ? [[key, row[key]]] : []))) as FnBody;
 }
 
 async function invokeFunction(name: string, body: Record<string, unknown>): Promise<InvokeResult> {

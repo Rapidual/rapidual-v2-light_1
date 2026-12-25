@@ -29,7 +29,7 @@ jest.mock("../src/lib/supabase", () => ({
     auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) },
   },
 }));
-jest.mock("expo-router", () => ({ useFocusEffect: jest.fn(), useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }));
+jest.mock("expo-router", () => ({ useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]), useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }));
 jest.mock("expo-constants", () => ({ __esModule: true, default: { executionEnvironment: "bare" }, ExecutionEnvironment: { StoreClient: "storeClient" } }));
 const mockSheet = { init: jest.fn(), present: jest.fn() };
 jest.mock("@stripe/stripe-react-native", () => ({
@@ -306,7 +306,8 @@ describe("P43-7 Activity screen", () => {
     const u = await renderActivity();
     const tabs = u.getAllByRole("tab");
     expect(tabs.map((t) => t.props.accessibilityLabel)).toEqual(["Now", "Upcoming", "Done", "Canceled"]);
-    expect(tabs[0]?.props.accessibilityState.selected).toBe(true);
+    // Nothing is on its way, and one is upcoming, so it opens there. An empty first look says the booking is lost.
+    expect(tabs[1]?.props.accessibilityState.selected).toBe(true);
     await fireEvent.press(u.getByLabelText("Canceled"));
     expect(u.getByLabelText(/Marketplace order, 2 items · Canceled, Thu, Dec 10/)).toBeTruthy();
     expect(u.queryByText("1 item · Pending payment")).toBeNull();
@@ -322,6 +323,13 @@ describe("P43-7 Activity screen", () => {
     await fireEvent.press(u.getByLabelText("Upcoming"));
     expect(u.getByText("1 item · Pending payment")).toBeTruthy();
     expect(u.getByText("$6.96")).toBeTruthy();
+  });
+  it("asks for the orders on every visit, so a new booking is there", async () => {
+    const hydrate = jest.fn(async () => undefined);
+    useActivity.setState({ items: [] as never, live: true, hydrate: hydrate as never });
+    const u = await render(<ThemeProvider scheme="light"><Activity /></ThemeProvider>);
+    expect(hydrate).toHaveBeenCalled();
+    expect(u.getAllByRole("tab")[0]?.props.accessibilityState.selected).toBe(true);
   });
   it("Canceled tab empty state renders", async () => {
     useActivity.setState({ items: [] as never, live: true, hydrate: jest.fn() as never });
