@@ -13,6 +13,8 @@ export interface StripeCard {
 export type SavedCardsResult = { ok: true; cards: StripeCard[] } | { ok: false };
 
 const LAST4_MAX = 4;
+/** Stripe says "visa". A card says "Visa". */
+const BRAND: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "Amex", discover: "Discover", diners: "Diners Club", jcb: "JCB", unionpay: "UnionPay" };
 
 function readCard(value: unknown): StripeCard | null {
   if (!value || typeof value !== "object") return null;
@@ -23,7 +25,7 @@ function readCard(value: unknown): StripeCard | null {
   if (typeof last4 !== "string" || last4.length === 0 || last4.length > LAST4_MAX) return null;
   if (typeof exp !== "string") return null;
   if (typeof isDefault !== "boolean") return null;
-  return { id, brand, last4, exp, isDefault };
+  return { id, brand: BRAND[brand.toLowerCase()] ?? brand, last4, exp, isDefault };
 }
 
 /** Keeps only brand, last4, and expiry. Drops any other field on the payload. */
@@ -45,8 +47,6 @@ export function savedCardsFromPayload(data: unknown): SavedCardsResult {
 /** A list that never answers becomes an error the screen can retry. */
 const LIST_TIMEOUT_MS = 15_000;
 
-let dropInFlight: (() => void) | undefined;
-
 async function invokeList(): Promise<SavedCardsResult> {
   const { data, error } = await supabase.functions.invoke("stripe-payment-methods", {
     body: { action: "list" },
@@ -55,19 +55,23 @@ async function invokeList(): Promise<SavedCardsResult> {
   return savedCardsFromPayload(data);
 }
 
+let newest: Promise<SavedCardsResult> | null = null;
+
+/**
+ * Two screens can ask at once. The older question waits for the newer one's answer, which can only be fresher.
+ * It used to be told "no answer", so booking could say a card didn't load while Payment methods showed it.
+ */
 export async function listSavedCards(): Promise<SavedCardsResult> {
-  dropInFlight?.();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (value: SavedCardsResult) => {
-      if (settled) return;
-      settled = true;
-      if (timer !== undefined) clearTimeout(timer);
-      resolve(value);
-    };
-    dropInFlight = () => finish({ ok: false });
-    timer = setTimeout(() => finish({ ok: false }), LIST_TIMEOUT_MS);
-    invokeList().then(finish, () => finish({ ok: false }));
-  });
+  const mine = Promise.race<SavedCardsResult>([
+    invokeList().catch(() => ({ ok: false })),
+    new Promise((resolve) => { timer = setTimeout(() => resolve({ ok: false }), LIST_TIMEOUT_MS); }),
+  ]).finally(() => clearTimeout(timer));
+  newest = mine;
+  let asked: Promise<SavedCardsResult> = mine;
+  for (;;) {
+    const answer = await asked;
+    if (newest === asked || newest === null) return answer;
+    asked = newest;
+  }
 }

@@ -306,7 +306,7 @@ export function BlockedBooking({
           style={{ backgroundColor: colors.surface, borderRadius: 18, borderWidth: 1, borderColor: colors.line, padding: 16 }}
         >
           <Text variant="body" style={{ color: colors.ink }}>
-            {`Unpaid order · ${dayLabel(charge.scheduledFor)} — ${bags} · ${amount}`}
+            {`Unpaid order · ${dayLabel(charge.scheduledFor)} · ${bags} · ${amount}`}
           </Text>
         </View>
       </View>

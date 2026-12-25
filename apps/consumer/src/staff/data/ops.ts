@@ -232,7 +232,8 @@ export async function submitBagCount(orderId: string, bagCount: number): Promise
       // A refusal can mean an earlier count was already charged, so its own words are all we say.
       return { status: "not_saved", message: `${NOT_SAVED} ${body.message ?? "Try again."}` };
     }
-    return { status: "charged", message: body.message ?? null };
+    // The server's note here is for engineers. The screen has its own words for a count that went through.
+    return { status: "charged", message: body.message && !/webhook/i.test(body.message) ? body.message : null };
   } catch {
     return { status: "not_saved", message: NOT_CONFIRMED };
   }

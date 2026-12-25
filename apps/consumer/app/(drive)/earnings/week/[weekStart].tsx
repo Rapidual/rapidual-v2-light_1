@@ -6,10 +6,11 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { typeScale, Text, useScrollEnd } from "@rapidual/ui";
 import { useEarningsReport } from "@/staff/data/useEarningsReport";
 import { PayRow, EarningsHeader, EarningsSkeleton, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, tipsPerStopLabel } from "@/staff/components/earnings/Chrome";
-import { heroAccessibilityLabel, routeDayAccessibilityLabel } from "@/staff/lib/earnings";
+import { heroAccessibilityLabel, routeDayAccessibilityLabel, stopsDone } from "@/staff/lib/earnings";
 import { formatUsd } from "@/staff/lib/money";
 import { dayLabel, daySpanLabel } from "@rapidual/shared";
 import { weekEndOn } from "@/staff/lib/earningsWeek";
+import { ocToday } from "@/staff/lib/ocDate";
 import { earn } from "@/staff/theme/earnings";
 import { useGoBack } from "@/hooks/useGoBack";
 
@@ -42,13 +43,13 @@ export default function PastWeekDetail() {
           contentContainerStyle={[styles.list, { paddingBottom: scrollEnd }]}
           ListHeaderComponent={
             <View>
-              <Text style={styles.kicker}>Past week</Text>
+              <Text style={styles.kicker}>{end >= ocToday() ? "This week" : "Past week"}</Text>
               <HeroCard
                 testID="tips-week-detail"
                 eyebrow="TIPS CHARGED"
                 cents={charged}
                 muted={charged === 0}
-                subhead={`${stops} stops completed${per ? ` · ${per.replace(" in tips per stop", " tips per completed stop")}` : ""}`}
+                subhead={`${stopsDone(stops)}${per ? ` · ${per.replace(" in tips per stop", " tips per completed stop")}` : ""}`}
                 label={heroAccessibilityLabel("Tips charged", charged, days.reduce((sum, day) => sum + day.tipsChargedCount, 0))}
               />
               <PayRow />
@@ -65,7 +66,7 @@ export default function PastWeekDetail() {
             >
               <View style={styles.flex}>
                 <Text style={styles.title}>{dayLabel(item.serviceDate)}</Text>
-                <Text style={styles.meta}>{item.stopsCompleted} stops completed</Text>
+                <Text style={styles.meta}>{stopsDone(item.stopsCompleted)}</Text>
                 {tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted) ? (
                   <Text style={styles.meta} maxFontSizeMultiplier={2}>{tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted)}</Text>
                 ) : null}

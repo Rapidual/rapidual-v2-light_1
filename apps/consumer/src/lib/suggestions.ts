@@ -31,13 +31,15 @@ export interface SuggestionInput {
   recurringActive: boolean;
   /** From quote-laundry. */
   offers: LaundryOffer[];
+  /** The big stores we may name, by id. */
+  stores?: readonly string[];
 }
 
 /**
  * The original's "Personalized for You", built from the customer's own orders.
  * Every number comes from their history or the real price ladder.
  */
-export function buildSuggestions({ history, items, recurringActive, offers }: SuggestionInput): Suggestion[] {
+export function buildSuggestions({ history, items, recurringActive, offers, stores = [] }: SuggestionInput): Suggestion[] {
   const out: Suggestion[] = [];
   const pred = predictPickup(history);
 
@@ -75,7 +77,7 @@ export function buildSuggestions({ history, items, recurringActive, offers }: Su
   }
   const top = [...storeOrders.entries()]
     .map(([id, n]) => ({ partner: RETAIL_PARTNERS.find((p) => p.id === id), n }))
-    .filter((x) => x.partner?.available)
+    .filter((x) => x.partner?.available && stores.includes(x.partner.id))
     .sort((a, b) => b.n - a.n)[0];
   // One order isn't a favorite.
   if (top?.partner && top.n >= 2) {

@@ -3,8 +3,8 @@ import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
-import { Button, Card, EmptyState, ListGroup, ListRow, Text, useLargeText, useScrollEnd, useTheme } from "@rapidual/ui";
-import { PARTNER_CATEGORIES, RETAIL_PARTNERS } from "@/data/retailers";
+import { Button, Card, EmptyState, ListGroup, ListRow, Text, useLargeText, usePull, useScrollEnd, useTheme } from "@rapidual/ui";
+import { refreshBigStores, useBigStores } from "@/data/bigStores";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 import { LoadState } from "@/components/LoadState";
 import { CART_BAR_SPACE, CartBar, ProductRow, StoreRow } from "@/components/shop/ShopParts";
@@ -21,7 +21,7 @@ import { shopCartCount, useShopCart } from "@/store/shopCart";
 /**
  * Shop. Local stores come first: approved partners with their own catalog, sent
  * by the server only while the marketplace is on. With none, the page says so and
- * asks who should be first. The big stores are links to their own sites.
+ * asks who should be first. Approved big stores are links to their own sites.
  */
 export default function Marketplace() {
   const scrollEnd = useScrollEnd();
@@ -36,7 +36,8 @@ export default function Marketplace() {
   const typed = query.trim();
   const plus = useShopPlus();
   const today = useToday();
-  const { stores, reload } = useStores();
+  const { stores, reload, refresh } = useStores();
+  const pull = usePull(async () => { await Promise.all([refresh(), refreshBigStores()]); });
   const [openOnly, setOpenOnly] = useState(false);
   const local = stores.status === "ready" ? stores.data : [];
   const { found, retry } = useProductSearch(query, null, local.length > 0);
@@ -49,7 +50,10 @@ export default function Marketplace() {
     ? `${s.name} ${CATEGORY[s.category] ?? ""}`.toLowerCase().includes(typed.toLowerCase())
     : (!openOnly || !someClosed || s.openNow) && (only === "all" || (s.category in CATEGORY ? s.category : "other") === only));
 
-  const results = RETAIL_PARTNERS.filter((p) => p.available && (cat === "All" || p.category === cat) && `${p.name} ${p.category}`.toLowerCase().includes(typed.toLowerCase()));
+  // Names we may use, once each store says yes. Until then, this page is only local stores.
+  const big = useBigStores();
+  const categories = ["All", ...new Set(big.map((p) => p.category))];
+  const results = big.filter((p) => (cat === "All" || p.category === cat) && `${p.name} ${p.category}`.toLowerCase().includes(typed.toLowerCase()));
   useNoteSearch(typed, found?.status === "ready" ? found.data.length + localShown.length : null);
   const suggest = (name = "") => router.push({ pathname: "/suggest-store", params: name ? { name } : {} });
   const visit = async (id: string, name: string) => {
@@ -59,7 +63,7 @@ export default function Marketplace() {
 
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="shop-screen">
-      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd + (cartCount + shopCount > 0 ? CART_BAR_SPACE : 0) }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView className="flex-1" refreshControl={pull} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd + (cartCount + shopCount > 0 ? CART_BAR_SPACE : 0) }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Text variant="title" accessibilityRole="header" className="pt-3 mb-4">Shop</Text>
         <View className="flex-row items-center rounded-2xl bg-surface border border-line px-4" style={{ minHeight: 52 }}>
           <Ionicons name="search" size={20} color={colors.ink3} />
@@ -117,15 +121,15 @@ export default function Marketplace() {
             title={`We don't have ${typed} yet`}
             body="Want it? Ask for it, and we'll know you're waiting."
             action={{ label: large ? "Suggest it" : `Suggest ${typed.length > 20 ? "it" : typed}`, onPress: () => suggest(typed), testID: "stores-suggest" }}
-            secondary={{ label: "Show all stores", onPress: () => { setQuery(""); setCat("All"); }, testID: "stores-reset" }}
+            secondary={{ label: "Clear search", onPress: () => { setQuery(""); setCat("All"); }, testID: "stores-reset" }}
           />
-        ) : (
+        ) : big.length === 0 ? null : (
           <>
             <Text variant="title2" accessibilityRole="header" className="mt-7">Big stores</Text>
             <Text variant="subhead" className="mt-1 mb-3">Each one opens on its own site, with its own delivery.</Text>
-            {typed ? null : (
+            {typed || categories.length < 3 ? null : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }} className="mb-3">
-                {PARTNER_CATEGORIES.map((c) => (
+                {categories.map((c) => (
                   <Pressable key={c} onPress={() => setCat(c)} accessibilityRole="button" accessibilityState={{ selected: c === cat }} style={{ minHeight: 44 }} className={`rounded-full px-4 items-center justify-center border ${c === cat ? "bg-primary border-primary" : "bg-surface border-line"}`}>
                     <Text variant="subhead" style={{ color: c === cat ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>{c}</Text>
                   </Pressable>

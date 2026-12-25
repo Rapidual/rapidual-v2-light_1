@@ -65,7 +65,7 @@ export default function RateOrder() {
       if (!saved) {
         setErrCode("network");
         setErr(tip > 0
-          ? "Your tip was sent, but the rating did not save. Try again — you will not be charged twice."
+          ? "Your tip was sent, but the rating didn't save. Try again. You won't be charged twice."
           : "The rating did not save. Try again.");
         return;
       }

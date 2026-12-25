@@ -167,6 +167,9 @@ function parseDay(value: unknown): EarningDay | null {
   };
 }
 
+/** "1 stop completed". */
+export const stopsDone = (n: number): string => `${n} ${n === 1 ? "stop" : "stops"} completed`;
+
 export function parseEarnings(value: unknown): EarningsReport | null {
   if (!isRecord(value)) return null;
   const attribution = textField(value, "attribution");
@@ -256,7 +259,7 @@ export function routeDayAccessibilityLabel(day: EarningDay, today: string): stri
   const pending = day.tipsPendingCents > 0 ? `, ${spokenDollars(day.tipsPendingCents)} pending` : "";
   const per = tipsPerStopSpeech(day.tipsChargedCents, day.stopsCompleted);
   const perBit = per ? `, ${per}` : "";
-  return `${when}${todayBit}, ${day.stopsCompleted} stops completed, ${spokenDollars(day.tipsChargedCents)} charged${pending}${perBit}`;
+  return `${when}${todayBit}, ${stopsDone(day.stopsCompleted)}, ${spokenDollars(day.tipsChargedCents)} charged${pending}${perBit}`;
 }
 
 export function tipsPerStopCents(chargedCents: number, stops: number): number | null {

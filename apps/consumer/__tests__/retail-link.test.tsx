@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render, fireEvent } from "@testing-library/react-native";
+import { BIG_STORES } from "@/data/bigStores";
 import { RetailLinkCard } from "@/components/retail/RetailLinkCard";
 import { HOME_LINK_ORDER } from "@/data/retailerMarks";
 import { RETAIL_PARTNERS } from "@/data/retailers";
@@ -12,7 +13,7 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({ __esM
 describe("Stores on Home", () => {
   it("keeps the original's order, each named in text", async () => {
     expect([...HOME_LINK_ORDER]).toEqual(["walmart", "target", "ulta", "costco", "homedepot", "bestbuy", "kohls", "bedbathbeyond"]);
-    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} />);
+    const view = await render(<RetailLinkCard partners={BIG_STORES} onSeeAll={() => {}} onOpenStore={() => {}} />);
     for (const id of HOME_LINK_ORDER.filter((x) => RETAIL_PARTNERS.find((p) => p.id === x)!.available)) {
       expect(view.getByTestId(`wordmark-${id}`, { includeHiddenElements: true })).toBeOnTheScreen();
     }
@@ -29,7 +30,7 @@ describe("Stores on Home", () => {
   });
 
   it("says one true thing: each store opens on its own site", async () => {
-    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} />);
+    const view = await render(<RetailLinkCard partners={BIG_STORES} onSeeAll={() => {}} onOpenStore={() => {}} />);
     expect(view.getByText("Shop your stores")).toBeOnTheScreen();
     expect(view.getByText("Each store opens on its own site, with its own delivery.")).toBeOnTheScreen();
     // Linking isn't open, and Rapidual doesn't deliver for these stores.
@@ -41,7 +42,7 @@ describe("Stores on Home", () => {
 
   it("each available store's tile opens that store's marketplace page", async () => {
     const onOpenStore = jest.fn();
-    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={onOpenStore} />);
+    const view = await render(<RetailLinkCard partners={BIG_STORES} onSeeAll={() => {}} onOpenStore={onOpenStore} />);
     await fireEvent.press(view.getByLabelText("Target"));
     await fireEvent.press(view.getByLabelText("The Home Depot"));
     await fireEvent.press(view.getByLabelText("Kohl's"));
@@ -58,13 +59,13 @@ describe("Stores on Home", () => {
   });
 
   it("doesn't show a store it can't open, or say one is coming", async () => {
-    const view = await render(<RetailLinkCard onSeeAll={() => {}} onOpenStore={() => {}} />);
+    const view = await render(<RetailLinkCard partners={BIG_STORES} onSeeAll={() => {}} onOpenStore={() => {}} />);
     for (const name of [/Costco/, /Best Buy/, /Bed Bath/, /soon/i]) expect(view.queryByLabelText(name)).toBeNull();
   });
 
   it("See all opens the full link-accounts screen", async () => {
     const onSeeAll = jest.fn();
-    const view = await render(<RetailLinkCard onSeeAll={onSeeAll} onOpenStore={() => {}} />);
+    const view = await render(<RetailLinkCard partners={BIG_STORES} onSeeAll={onSeeAll} onOpenStore={() => {}} />);
     await fireEvent.press(view.getByText("See all"));
     expect(onSeeAll).toHaveBeenCalled();
   });

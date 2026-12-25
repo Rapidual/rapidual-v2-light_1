@@ -3,6 +3,7 @@ import { render, fireEvent, act } from "@testing-library/react-native";
 import { reorderBags, reorderStores, canReorder } from "@/lib/reorder";
 import type { ActivityItem } from "@/data/activityTypes";
 import { useActivity } from "@/store/activity";
+import { rememberBigStores } from "@/data/bigStores";
 import { useCart } from "@/store/cart";
 
 const mockPush = jest.fn();
@@ -26,7 +27,8 @@ describe("Reorder helpers", () => {
     expect(reorderBags(laundry({ bags: 0 }))).toBe(1);
   });
 
-  it("reopens only stores that have their own site", () => {
+  it("reopens only approved stores that have their own site", () => {
+    rememberBigStores(["target"]);
     const past = retail([
       { productId: "tg1", retailerId: "target", qty: 2 },
       { productId: "tg2", retailerId: "target", qty: 1 },
@@ -34,6 +36,8 @@ describe("Reorder helpers", () => {
     ]);
     expect(reorderStores(past)).toEqual(["target"]);
     expect(canReorder(retail([{ productId: "co1", retailerId: "costco", qty: 1 }]))).toBe(false);
+    rememberBigStores([]);
+    expect(reorderStores(past)).toEqual([]);
   });
 });
 
@@ -60,6 +64,7 @@ describe("Activity: Reorder and Rate on past orders", () => {
   });
 
   it("retail Reorder opens the store site and does not fill the cart", async () => {
+    rememberBigStores(["target"]);
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
     const view = await render(<Activity />);
     await fireEvent.press(view.getByText("Done"));

@@ -1,7 +1,7 @@
 import { View, Pressable, type StyleProp, type ViewStyle } from "react-native";
 import { Card, Text, space, useLargeText } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
-import { RETAIL_PARTNERS, type RetailPartner } from "@/data/retailers";
+import type { RetailPartner } from "@/data/retailers";
 import { HOME_LINK_ORDER, retailerWordmark } from "@/data/retailerMarks";
 import { SectionHeader } from "@/components/home/SectionHeader";
 import { retailerSiteHint } from "@/lib/retailerSites";
@@ -37,11 +37,6 @@ export function RetailMark({ partner, small }: { partner: RetailPartner; small?:
     </Text>
   );
 }
-
-const HOME_PARTNERS: RetailPartner[] = HOME_LINK_ORDER.map((id) => RETAIL_PARTNERS.find((p) => p.id === id)).filter(
-  // A store we can't open isn't shown. We don't promise one.
-  (p): p is RetailPartner => !!p?.available,
-);
 
 /** One retailer tile: the store's name on white with a brand-tinted border. */
 export function RetailLogoTile({
@@ -90,19 +85,22 @@ export function RetailLogoTile({
 }
 
 /**
- * The stores on Home. Linking a store account isn't open, so nothing here offers it.
- * A live tile opens that retailer's website. A coming-soon store opens the
- * marketplace tab, where it is listed under Coming soon. No account is linked
- * yet, so no tile shows a linked mark.
+ * The approved big stores on Home. Linking a store account isn't open, so nothing here offers it.
+ * A tile opens that store's website. No account is linked, so no tile shows a linked mark.
  */
 export function RetailLinkCard({
+  partners,
   onSeeAll,
   onOpenStore,
 }: {
+  /** The approved ones. The card isn't there without any. */
+  partners: readonly RetailPartner[];
   onSeeAll: () => void;
   onOpenStore: (id: string) => void;
 }) {
   const colors = useColors();
+  if (partners.length === 0) return null;
+  const place = (p: RetailPartner) => { const at = HOME_LINK_ORDER.indexOf(p.id as never); return at < 0 ? HOME_LINK_ORDER.length : at; };
   return (
     <Card>
       <SectionHeader
@@ -116,7 +114,7 @@ export function RetailLinkCard({
       <Text variant="footnote" className="mt-1 mb-4">Each store opens on its own site, with its own delivery.</Text>
 
       <View className="flex-row flex-wrap">
-        {HOME_PARTNERS.map((p, i) => (
+        {[...partners].sort((a, b) => place(a) - place(b)).map((p, i) => (
           <RetailLogoTile
             key={p.id}
             partner={p}

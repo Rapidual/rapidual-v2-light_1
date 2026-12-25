@@ -123,7 +123,7 @@ export function PinConfirm({
             </View>
             {far ? (
               <Text testID="pin-state-far" style={{ color: colors.ink2, marginTop: 8 }}>
-                The pin is far from the address — is this right?
+                The pin is far from the address. Is this right?
               </Text>
             ) : null}
           </>
