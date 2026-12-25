@@ -7,6 +7,7 @@ import { storeStatus } from "@rapidual/shared";
 import { LoadState } from "@/components/LoadState";
 import { ProductPhoto, ShopHeader, money } from "@/components/shop/ShopParts";
 import type { Product } from "@/data/shop";
+import { Heart } from "@/shop/Heart";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useProduct } from "@/hooks/useShop";
 import { tick } from "@/lib/haptics";
@@ -20,6 +21,7 @@ export default function ProductPage() {
   const goBack = useGoBack("/(tabs)/marketplace");
   const { colors } = useTheme();
   const { state, reload } = useProduct(id);
+  const [problem, setProblem] = useState<string | null>(null);
 
   if (state.status !== "ready") {
     return (
@@ -35,7 +37,8 @@ export default function ProductPage() {
   const status = storeStatus(store.hours, store.closedDays);
   return (
     <Screen scroll>
-      <ShopHeader onBack={goBack} />
+      <ShopHeader onBack={goBack}><Heart kind="product" id={product.id} name={product.name} onProblem={setProblem} /></ShopHeader>
+      {problem ? <Text variant="footnote" className="text-danger mb-2" accessibilityRole="alert" testID="heart-problem">{problem}</Text> : null}
       <View testID="product-screen">
         <ProductPhoto url={product.imageUrl} size={260} wide />
         <Text variant="title" accessibilityRole="header" className="mt-5">{product.name}</Text>

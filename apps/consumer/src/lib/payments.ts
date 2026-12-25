@@ -268,7 +268,7 @@ export async function cancelPickup(jobId: string, agreedCents: number): Promise<
 }
 
 // ── Local stores (a hold, then a charge for what's coming) ────
-export interface ShopRequest { requestId: string; addressId: string; items: { productId: string; qty: number }[]; seenCents: number; instructions: string }
+export interface ShopRequest { requestId: string; addressId: string; items: { productId: string; qty: number; ifOut?: "refund" | "swap" }[]; seenCents: number; instructions: string }
 export type ShopHold = { ok: true; orderId: string } | { ok: false; orderId: string | null; code: string | null; message: string };
 
 /** Orders, and holds the total on a card. The stores hear about it on the server, once the money is held. */

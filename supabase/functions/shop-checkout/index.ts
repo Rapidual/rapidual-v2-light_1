@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
 
     const requestId = String(body.requestId ?? ""), addressId = String(body.addressId ?? "");
     const seenCents = Number(body.seenCents);
-    const items = Array.isArray(body.items) ? body.items.slice(0, 51).map((i: { productId?: unknown; qty?: unknown } | null) => ({ product_id: i?.productId, qty: i?.qty })) : [];
+    const items = Array.isArray(body.items) ? body.items.slice(0, 51).map((i: { productId?: unknown; qty?: unknown; ifOut?: unknown } | null) => ({ product_id: i?.productId, qty: i?.qty, if_out: i?.ifOut === "swap" ? "swap" : "refund" })) : [];
     if (!UUID.test(requestId) || !UUID.test(addressId) || !Number.isInteger(seenCents) || items.length === 0
       || items.some((i) => typeof i.product_id !== "string" || !UUID.test(i.product_id) || !Number.isInteger(i.qty))) {
       return json({ ok: false, code: "items", message: MESSAGES.items!("") }, 400);

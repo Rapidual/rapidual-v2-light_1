@@ -51,7 +51,7 @@ jest.mock("@/partner/photo", () => ({ pickProductPhoto: (f: string) => mockPhoto
 const show = (el: React.ReactElement) => render(<ThemeProvider scheme="light">{el}</ThemeProvider>);
 const store = (over: Partial<MyStore> = {}): MyStore => ({ id: "s1", name: "Paper & Bow", category: "gifts", about: null, phone: null, line1: "1 Test Way", city: "Newport Beach", zip: "92660", lat: 33.6, lng: -117.9, status: "live", note: null, hours: [{ weekday: 1, opens: "10:00:00", closes: "18:00:00" }], closedDays: [], ...over });
 const partner = (over: Partial<MyPartner> = {}): MyPartner => ({ id: "p1", name: "Paper & Bow", status: "approved", note: null, stores: [store()], ...over });
-const order = (over: Partial<StoreOrder> = {}): StoreOrder => ({ id: "ab12cd34-0000-4000-8000-000000000001", state: "waiting", orderState: "placed", confirmBy: new Date(Date.now() + 12 * 60_000).toISOString(), placedAt: new Date().toISOString(), pickedUpAt: null, items: [{ id: "i1", name: "Mug", priceCents: 1850, qty: 2, confirmed: null }, { id: "i2", name: "Card", priceCents: 500, qty: 1, confirmed: null }], ...over });
+const order = (over: Partial<StoreOrder> = {}): StoreOrder => ({ id: "ab12cd34-0000-4000-8000-000000000001", state: "waiting", orderState: "placed", confirmBy: new Date(Date.now() + 12 * 60_000).toISOString(), placedAt: new Date().toISOString(), pickedUpAt: null, items: [{ id: "i1", name: "Mug", priceCents: 1850, qty: 2, confirmed: null, wantsSwap: false, replaces: null }, { id: "i2", name: "Card", priceCents: 500, qty: 1, confirmed: null, wantsSwap: false, replaces: null }], ...over });
 const product = (over: Partial<MyProduct> = {}): MyProduct => ({ id: "x1", source: "csv", externalId: "mug", name: "Mug", description: null, priceCents: 1850, stock: 3, imageUrl: null, status: "draft", blocked: null, ...over });
 
 beforeEach(() => { jest.clearAllMocks(); mockParams = {}; usePartner.getState().reset(); mockApi.partner.mockResolvedValue(partner()); mockApi.open.mockResolvedValue(true); });
@@ -94,7 +94,7 @@ describe("an order to pack", () => {
     const view = await show(<Orders />);
     expect(await view.findByText("New order AB12CD")).toBeOnTheScreen();
     expect(view.getByText(/^Answer by .*, 12 min left$/)).toBeOnTheScreen();
-    mockApi.orders.mockResolvedValue([order({ state: "confirmed", items: [{ id: "i1", name: "Mug", priceCents: 1850, qty: 2, confirmed: 2 }, { id: "i2", name: "Card", priceCents: 500, qty: 1, confirmed: 0 }] })]);
+    mockApi.orders.mockResolvedValue([order({ state: "confirmed", items: [{ id: "i1", name: "Mug", priceCents: 1850, qty: 2, confirmed: 2, wantsSwap: false, replaces: null }, { id: "i2", name: "Card", priceCents: 500, qty: 1, confirmed: 0, wantsSwap: false, replaces: null }] })]);
     await fireEvent.press(view.getByText("We have these 3 items"));
     expect(mockApi.answer).toHaveBeenCalledWith(expect.any(String), "s1", { i1: 2, i2: 1 });
     expect(await view.findByText("Card, out")).toBeOnTheScreen();

@@ -9,7 +9,7 @@ export interface MyStore { id: string; name: string; category: string; about: st
 export interface MyPartner { id: string; name: string; status: PartnerStatus; note: string | null; stores: MyStore[] }
 export type ProductStatus = "draft" | "live" | "hidden";
 export interface MyProduct { id: string; source: string; externalId: string; name: string; description: string | null; priceCents: number; stock: number | null; imageUrl: string | null; status: ProductStatus; blocked: string | null }
-export interface OrderItem { id: string; name: string; priceCents: number; qty: number; confirmed: number | null }
+export interface OrderItem { id: string; name: string; priceCents: number; qty: number; confirmed: number | null; /** They said something similar is fine if this is out. */ wantsSwap: boolean; /** The item this went in place of. */ replaces: string | null }
 export interface StoreOrder { id: string; state: "waiting" | "confirmed" | "declined" | "missed"; orderState: string; confirmBy: string | null; placedAt: string; /** When the driver took it. */ pickedUpAt: string | null; items: OrderItem[] }
 
 type Row = Record<string, unknown>;
@@ -156,7 +156,7 @@ export function readStoreOrder(r: Row): StoreOrder | null {
   if (!id || !placedAt) return null;
   return {
     id, placedAt, state: one(r.state, ["waiting", "confirmed", "declined", "missed"] as const, "waiting"), orderState: text(r.order_state) ?? "placed", confirmBy: text(r.confirm_by), pickedUpAt: text(r.picked_up_at),
-    items: rows(r.items).flatMap((i) => { const iid = text(i.id), name = text(i.name), priceCents = num(i.price_cents), qty = num(i.qty); return iid && name && priceCents !== null && qty !== null ? [{ id: iid, name, priceCents, qty, confirmed: num(i.confirmed_qty) }] : []; }),
+    items: rows(r.items).flatMap((i) => { const iid = text(i.id), name = text(i.name), priceCents = num(i.price_cents), qty = num(i.qty); return iid && name && priceCents !== null && qty !== null ? [{ id: iid, name, priceCents, qty, confirmed: num(i.confirmed_qty), wantsSwap: i.if_out === "swap", replaces: text(i.replaces) }] : []; }),
   };
 }
 export async function fetchStoreOrders(storeId: string): Promise<StoreOrder[] | undefined> {
@@ -168,12 +168,26 @@ export async function fetchStoreOrders(storeId: string): Promise<StoreOrder[] | 
   }
 }
 /** What was written down: their answer, or that it's too late. */
-export async function answerOrder(orderId: string, storeId: string, have: Readonly<Record<string, number>>): Promise<{ ok: true; state: string } | { ok: false; message: string }> {
+export async function answerOrder(orderId: string, storeId: string, have: Readonly<Record<string, number>>, swaps: Readonly<Record<string, { productId: string; qty: number }>> = {}): Promise<{ ok: true; state: string } | { ok: false; message: string }> {
   try {
-    const { data, error } = await supabase.rpc("answer_shop_order", { p_order: orderId, p_store: storeId, p_items: Object.entries(have).map(([id, qty]) => ({ id, qty })) });
-    return error || typeof data !== "string" ? { ok: false, message: "That didn't send. Try again." } : { ok: true, state: data };
+    const { data, error } = await supabase.rpc("answer_shop_order", {
+      p_order: orderId, p_store: storeId,
+      p_items: Object.entries(have).map(([id, qty]) => ({ id, qty, ...(swaps[id] ? { swap: { product_id: swaps[id].productId, qty: swaps[id].qty } } : {}) })),
+    });
+    // A hint marks words written for a person.
+    return error || typeof data !== "string" ? { ok: false, message: error?.hint === "swap" ? error.message : "That didn't send. Try again." } : { ok: true, state: data };
   } catch {
     return { ok: false, message: "You're offline. That didn't send." };
+  }
+}
+export interface SwapIdea { id: string; name: string; priceCents: number; imageUrl: string | null; /** Null when the store doesn't count it. */ stock: number | null }
+/** What they could send instead, closest first. Undefined when it didn't load. */
+export async function fetchSwapIdeas(itemId: string, search: string): Promise<SwapIdea[] | undefined> {
+  try {
+    const { data, error } = await supabase.rpc("swap_ideas", { p_item: itemId, p_search: search.trim() || null });
+    return error ? undefined : rows(data).flatMap((r) => { const id = text(r.id), name = text(r.name), priceCents = num(r.price_cents); return id && name && priceCents !== null ? [{ id, name, priceCents, imageUrl: text(r.image_url), stock: num(r.stock) }] : []; });
+  } catch {
+    return undefined;
   }
 }
 /** What goes on the bag, so the driver can match it. */

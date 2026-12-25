@@ -4,7 +4,7 @@ import { supabase } from "@/lib/supabase";
 export type QuoteProblem = "off" | "address" | "area" | "closed" | "gone" | "stock" | "stores" | "far" | "store_closed" | "minimum" | "hours";
 export interface ShopQuote { problem: QuoteProblem | null; name: string | null; itemsCents: number; deliveryCents: number; taxCents: number | null; totalCents: number | null; minimumCents: number; /** When stores can be ordered from, like "09:00". */ from: string | null; until: string | null }
 export type ShopOrderState = "placing" | "placed" | "confirmed" | "canceled" | "expired";
-export interface ShopOrderItem { id: string; storeId: string; name: string; priceCents: number; qty: number; /** Null until the store answers. */ confirmed: number | null; refunded: number }
+export interface ShopOrderItem { id: string; storeId: string; name: string; priceCents: number; qty: number; /** Null until the store answers. */ confirmed: number | null; refunded: number; productId: string | null; /** The item this went in place of. */ replaces: string | null }
 export interface ShopOrder {
   id: string; state: ShopOrderState; endReason: "customer" | "stores" | "payment" | "unpaid" | null;
   line1: string | null; city: string | null; createdAt: string; confirmBy: string | null;
@@ -45,12 +45,13 @@ export function readShopOrder(r: unknown): ShopOrder | null {
     stores: rows(r.shop_order_stores).flatMap((s) => { const sid = text(s.store_id); return sid ? [{ id: sid, name: text(s.store_name) ?? "Store", state: (text(s.state) ?? "waiting") as ShopOrder["stores"][number]["state"], rating: num(s.rating) }] : []; }),
     items: rows(r.shop_order_stores).flatMap((s) => rows(s.shop_order_items)).flatMap((i) => {
       const iid = text(i.id), storeId = text(i.store_id), name = text(i.name), priceCents = num(i.price_cents), qty = num(i.qty);
-      return iid && storeId && name && priceCents !== null && qty !== null ? [{ id: iid, storeId, name, priceCents, qty, confirmed: num(i.confirmed_qty), refunded: num(i.refunded_qty) ?? 0 }] : [];
+      return iid && storeId && name && priceCents !== null && qty !== null ? [{ id: iid, storeId, name, priceCents, qty, confirmed: num(i.confirmed_qty), refunded: num(i.refunded_qty) ?? 0, productId: text(i.product_id), replaces: text(i.replaces) }] : [];
     }),
   };
 }
 
-const COLUMNS = "id, state, end_reason, line1, city, created_at, confirm_by, delivery, delivered_at, items_cents, tax_cents, delivery_cents, final_items_cents, final_tax_cents, shop_order_stores(store_id, store_name, state, rating, shop_order_items(id, store_id, name, price_cents, qty, confirmed_qty, refunded_qty))";
+// Items take every column, so a server without the newest ones still answers.
+const COLUMNS = "id, state, end_reason, line1, city, created_at, confirm_by, delivery, delivered_at, items_cents, tax_cents, delivery_cents, final_items_cents, final_tax_cents, shop_order_stores(store_id, store_name, state, rating, shop_order_items(*))";
 
 /** Null when it didn't load. */
 export async function quoteShopOrder(addressId: string, items: readonly { productId: string; qty: number }[]): Promise<ShopQuote | null> {

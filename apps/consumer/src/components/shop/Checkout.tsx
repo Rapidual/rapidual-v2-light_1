@@ -30,7 +30,7 @@ const REASONS: Partial<Record<NonNullable<ShopQuote["problem"]>, (q: ShopQuote) 
 };
 
 /** Where it goes, what it costs, and the button. The price is always the server's. */
-export function Checkout({ items, blocked }: { items: readonly { productId: string; qty: number }[]; /** Something above has to be settled first. */ blocked: boolean }) {
+export function Checkout({ items, blocked }: { items: readonly { productId: string; qty: number; ifOut?: "refund" | "swap" }[]; /** Something above has to be settled first. */ blocked: boolean }) {
   const router = useRouter();
   const { colors } = useTheme();
   const [addresses, setAddresses] = useState<Address[] | null | undefined>(undefined);
