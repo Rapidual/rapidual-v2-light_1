@@ -86,6 +86,34 @@ describe("golden OC fixtures", () => {
     expect(report.optimized.miles).toBeGreaterThan(0);
     expect(report.optimized.miles).toBeLessThanOrEqual(report.naive.miles + 0.05);
     expect(report.optimized.onTimePct).toBeGreaterThanOrEqual(report.naive.onTimePct - 0.1);
+    expect(report.optimized.lateStops).toBe(0);
+  });
+
+  it("flags a fixture return whose window closes before the van can arrive", () => {
+    const here = ZIP_POINTS["92649"]!;
+    const plan = optimizeRoute({
+      depot,
+      vehicle,
+      serviceDate: "2026-12-28",
+      stops: [stop({
+        id: "ret-closed",
+        kind: "laundry_return",
+        lat: here.lat,
+        lng: here.lng,
+        units: 2,
+        orderId: "ord-closed",
+        windowStartMin: 8 * 60,
+        windowEndMin: 8 * 60 + 1,
+        zip: "92649",
+      })],
+    });
+    expect(plan.lateStops).toBe(1);
+    expect(plan.lateWindows).toEqual([{
+      id: "ret-closed",
+      lateMin: plan.sequence.find((row) => row.id === "ret-closed")!.lateMin,
+      windowEndMin: 8 * 60 + 1,
+      infeasible: true,
+    }]);
   });
 
   it("every fixture ZIP is on the pilot day", () => {

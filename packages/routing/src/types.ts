@@ -71,6 +71,14 @@ export interface PlannedStop {
   loadParcels: number;
 }
 
+export interface LateWindow {
+  id: string;
+  lateMin: number;
+  windowEndMin: number;
+  /** True when the stop misses its window even if it is served as early as the shift allows. */
+  infeasible: boolean;
+}
+
 export interface RoutePlan {
   serviceDate: string;
   sequence: PlannedStop[];
@@ -83,6 +91,8 @@ export interface RoutePlan {
   onTimeStops: number;
   feasible: boolean;
   violations: string[];
+  /** Late stops the admin board can show. Empty when every window is met. */
+  lateWindows: LateWindow[];
   matrixSource: "mapbox" | "fallback";
   peakBags: number;
   peakParcels: number;

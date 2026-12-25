@@ -2,7 +2,7 @@ import { isDrivingDay } from "./calendar.ts";
 import { isLocked, precedenceOk } from "./constraints.ts";
 import { fallbackMatrix } from "./geo.ts";
 import { applyCustomerStop, startLoad, unloadAtDepot } from "./load.ts";
-import { DEPOT_ID, evaluateOrder } from "./optimize.ts";
+import { DEPOT_ID, evaluateOrder, lateWindowsFor } from "./optimize.ts";
 import type {
   LatLng,
   PlannedStop,
@@ -122,6 +122,9 @@ function planFromWalk(
   walked: ReturnType<typeof evaluateOrder>,
   matrix: TravelMatrix,
   prefix: PlannedStop[],
+  stops: RoutingStop[],
+  vehicle: Vehicle,
+  startMin: number,
 ): RoutePlan {
   const sequence = prefix.concat(walked.stops).map((stop, index) => ({
     ...stop,
@@ -143,6 +146,7 @@ function planFromWalk(
     onTimeStops: walked.onTimeStops,
     feasible: walked.violations.length === 0,
     violations: walked.violations,
+    lateWindows: lateWindowsFor(walked, stops, matrix, vehicle, startMin),
     matrixSource: matrix.source,
     peakBags: walked.peakBags,
     peakParcels: walked.peakParcels,
@@ -300,6 +304,7 @@ export function reoptimizeRoute(input: ReoptimizeInput): ReoptimizeResult {
       onTimeStops: 0,
       feasible: false,
       violations: ["closed date"],
+      lateWindows: [],
       matrixSource: "fallback",
       peakBags: 0,
       peakParcels: 0,
@@ -400,7 +405,7 @@ export function reoptimizeRoute(input: ReoptimizeInput): ReoptimizeResult {
     }
   }
 
-  let plan = planFromWalk(input.serviceDate, input.depot, walked, matrix, prefix);
+  let plan = planFromWalk(input.serviceDate, input.depot, walked, matrix, prefix, input.stops, input.vehicle, input.vehicle.shiftStartMin);
   const remainingIds = order.map((stop) => stop.id);
   const held = holdStableEtas(plan, input.cachedPlan, remainingIds, previousRemainingIds.length ? previousRemainingIds : remainingIds);
   plan = held.plan;
