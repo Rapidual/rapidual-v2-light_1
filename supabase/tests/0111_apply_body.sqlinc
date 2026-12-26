@@ -182,9 +182,16 @@ create trigger customer_claims_cap
   for each row execute function private.customer_claims_cap();
 
 -- ── Claim photos ───────────────────────────────────────────
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('claim-photos', 'claim-photos', false, 8388608, array['image/jpeg', 'image/png'])
+insert into storage.buckets (id, name, public) values ('claim-photos', 'claim-photos', false)
 on conflict (id) do nothing;
+-- Older copies of the storage schema don't have these columns.
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'storage' and table_name = 'buckets' and column_name = 'file_size_limit') then
+    execute $q$update storage.buckets set file_size_limit = 8388608, allowed_mime_types = array['image/jpeg', 'image/png'] where id = 'claim-photos'$q$;
+  end if;
+end;
+$$;
 
 drop policy if exists "own claim photos read" on storage.objects;
 create policy "own claim photos read" on storage.objects
