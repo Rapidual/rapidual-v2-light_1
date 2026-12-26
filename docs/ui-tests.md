@@ -16,6 +16,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `app-opens` | The app starts, and Log in and Reset your password open. It needs no server |
 | `customer-sign-up` | Someone new makes an account and can look around |
 | `customer-scheduled` | Books a pickup and saves a card. It shows under Upcoming |
+| `customer-books-again` | Books a second pickup in the same sitting, and still has the first |
 | `driver-pickup` | The driver goes online, takes the route, scans both bags, and finishes |
 | `washhq-intake` | WashHQ scans the bags in, counts them, and the card is charged |
 | `customer-address` | Removes a saved address, but never one a pickup needs |

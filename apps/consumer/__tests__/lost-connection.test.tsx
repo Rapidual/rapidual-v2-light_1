@@ -10,9 +10,10 @@ import { createLaundryOrder, removeOrder } from "@/data/repo";
 
 const mockAnswers: Record<string, unknown>[] = [];
 const mockCalls: string[] = [];
+const mockOnly: unknown[][] = [];
 const chain = (kind: string) => {
   const step: Record<string, unknown> = {};
-  for (const name of ["eq", "select", "single", "maybeSingle"]) step[name] = () => step;
+  for (const name of ["eq", "select", "single", "maybeSingle"]) step[name] = (...with_: unknown[]) => { if (name === "eq") mockOnly.push(with_); return step; };
   step.then = (done: (v: unknown) => unknown) => { mockCalls.push(kind); return Promise.resolve(mockAnswers.shift()).then(done); };
   return step;
 };
@@ -22,7 +23,7 @@ jest.mock("@/lib/live", () => ({ isLive: async () => true, currentUserId: async 
 const Watch = () => { useWatchConnection(); return null; };
 const DROPPED = { data: null, error: { message: "TypeError: Network request failed" } };
 const order = { id: "b1", bagCount: 2, perBag: 6.5, scheduledForISO: "2027-01-05T16:00:00Z", routeId: null, addressId: "a1", preferences: {} };
-beforeEach(() => { mockAnswers.length = 0; mockCalls.length = 0; useAbandoned.setState({ ids: [] }); useBooking.setState({ attempt: null }); useOnline.setState({ online: true }); });
+beforeEach(() => { mockAnswers.length = 0; mockCalls.length = 0; mockOnly.length = 0; useAbandoned.setState({ ids: [] }); useBooking.setState({ attempt: null }); useOnline.setState({ online: true }); });
 
 it("a booking whose answer got lost is found, not made twice", async () => {
   mockAnswers.push(DROPPED);
@@ -102,4 +103,13 @@ it("says Offline over any screen, and never blocks a tap", async () => {
   expect(view.root?.props.pointerEvents ?? view.toJSON()).toBeTruthy();
   await view.rerender(<ThemeProvider scheme="dark"><OfflinePill show={false} /></ThemeProvider>);
   expect(view.queryByTestId("offline-pill")).toBeNull();
+});
+
+it("tidying up after a booking that never happened can't reach one that did", async () => {
+  mockAnswers.push({ data: [], error: null }, { data: [{ id: "x" }], error: null });
+  expect(await removeOrder("x", "never booked")).toBe("none");
+  expect(mockOnly).toContainEqual(["payment_status", "unpaid"]);
+  mockOnly.length = 0;
+  expect(await removeOrder("x")).toBe("removed");
+  expect(mockOnly).not.toContainEqual(["payment_status", "unpaid"]);
 });
