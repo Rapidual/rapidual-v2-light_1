@@ -58,6 +58,7 @@ const suite = (w, db) => {
     { flow: "customer-shop", says: "Orders from a local store, then cancels it", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT: `Blue mug ${w.run}`, ...yes("ORDER") }) },
     { flow: "customer-gift", says: "Adds a gift note to an order", before: () => placedShopOrder(db, w), env: () => ({ ...shopper, MAESTRO_STORE: w.store_name }) },
     { flow: "store-stock", says: "A store counts stock by barcode", env: () => ({ ...store, MAESTRO_PRODUCT: `Candle ${w.run}`, MAESTRO_BARCODE: `00${parseInt(w.run, 16)}` }) },
+    { flow: "store-adds", web: true, says: "A store adds a product, and it's on sale", env: () => ({ ...store, MAESTRO_PRODUCT: `Tea towel ${w.run}` }), after: () => { const p = sql(db, `select status || ' ' || price_cents || ' ' || stock from products where name = 'Tea towel ${w.run}'`); if (p !== "live 1850 6") throw new Error(`The new product is "${p}"`); } },
     { flow: "store-answers", says: "A store packs an order", needs: ["customer-gift"], env: () => store },
     { flow: "admin-review", says: "An admin opens every list", env: () => admin },
     { flow: "tester-feedback", says: "A tester sends a note from any screen", env: () => shopper },

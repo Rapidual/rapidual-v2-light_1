@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, View } from "react-native";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { KeyboardAvoidingView, Platform, Pressable, View } from "react-native";
+import { useCameraPermissions } from "expo-camera";
 import { useRouter } from "expo-router";
 import { Button, Card, Input, ListGroup, ListRow, Screen, Stepper, Text } from "@rapidual/ui";
+import { ScanCamera } from "@/components/ScanCamera";
 import { ShopHeader, money } from "@/components/shop/ShopParts";
 import { useGoBack } from "@/hooks/useGoBack";
 import { failure, success, tick } from "@/lib/haptics";
@@ -21,6 +22,7 @@ export default function StockScan() {
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [looking, setLooking] = useState(false);
   const busy = useRef(false);
   const [low, setLow] = useState<MyProduct[]>([]);
   const storeId = store?.id;
@@ -33,11 +35,13 @@ export default function StockScan() {
     if (!store || busy.current) return;
     if (!code) { setProblem("That doesn't look like a barcode."); return; }
     busy.current = true;
+    setLooking(true);
     setSaved(null);
     const product = await findByBarcode(store.id, code);
     busy.current = false;
+    setLooking(false);
     if (product === undefined) { failure(); setProblem("That didn't load. Try again."); return; }
-    tick();
+    success();
     setProblem(null);
     setTyped("");
     setFound({ code, product });
@@ -54,9 +58,7 @@ export default function StockScan() {
           {!store ? null : !found ? (
             <>
               {camera ? (
-                <View className="overflow-hidden rounded-2xl mb-4" style={{ height: 260 }} accessible accessibilityLabel="Camera. Point it at a barcode.">
-                  <CameraView style={{ flex: 1 }} facing="back" barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39", "qr"] }} onBarcodeScanned={({ data }) => void look(data)} />
-                </View>
+                <View className="mb-4"><ScanCamera label="Camera. Point it at a barcode." types={["ean13", "ean8", "upc_a", "upc_e", "code128", "code39", "qr"]} looking={looking} height={300} onCode={(code) => void look(code)} testID="scan" /></View>
               ) : Platform.OS === "web" ? null : <Text variant="body" className="mb-4">Camera access is off. Type the number, or allow the camera in Settings.</Text>}
               <Input label={camera ? "Or type the number under the barcode" : "The number under the barcode"} value={typed} onChangeText={setTyped} autoCapitalize="none" autoCorrect={false} onSubmitEditing={() => void look(typed)} testID="scan-code" />
               <Button title="Find it" variant={camera ? "secondary" : "primary"} disabled={!typed.trim()} onPress={() => void look(typed)} testID="scan-find" />
@@ -93,7 +95,15 @@ function Count({ product, code = null, onDone }: { product: MyProduct; /** Set w
     <Card testID="scan-count">
       <Text variant="title2">{product.name}</Text>
       <Text variant="body" className="mt-1">{`${money(product.priceCents)}${product.status === "live" ? "" : ", not on sale"}`}</Text>
-      <View className="my-5 items-center"><Stepper value={have} min={0} max={9999} onChange={setHave} label={`How many of ${product.name} do you have`} testID="scan-have" /></View>
+      <View className="mt-5 items-center"><Stepper value={have} min={0} max={9999} onChange={setHave} label={`How many of ${product.name} do you have`} testID="scan-have" /></View>
+      {/* A case or a dozen, without tapping twelve times. */}
+      <View className="flex-row flex-wrap justify-center mt-4 mb-5" style={{ gap: 8 }}>
+        {[0, 5, 10, 12, 24].map((n) => (
+          <Pressable key={n} onPress={() => { tick(); setHave(n); }} accessibilityRole="button" accessibilityLabel={n === 0 ? "None left" : `Set to ${n}`} accessibilityState={{ selected: have === n }} testID={`scan-set-${n}`} className={`rounded-full px-4 items-center justify-center border active:opacity-70 ${have === n ? "border-primary bg-primary-soft" : "border-line bg-surface"}`} style={{ minHeight: 44, minWidth: 52 }}>
+            <Text variant="subhead" style={{ fontWeight: "600" }}>{n === 0 ? "None" : n}</Text>
+          </Pressable>
+        ))}
+      </View>
       <Problem message={problem} testID="count-problem" />
       <Button title={have === 0 ? "Save as sold out" : "Save, and scan the next one"} loading={busy} onPress={() => void save(have)} testID="scan-save" />
       <Button title="Skip" variant="ghost" size="md" className="mt-2" disabled={busy} onPress={() => onDone(null)} testID="scan-skip" />

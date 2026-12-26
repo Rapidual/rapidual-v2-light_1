@@ -8,14 +8,14 @@ import { success, tick } from "@/lib/haptics";
 import { MAX_EACH, useShopCart } from "@/store/shopCart";
 import { ProductPhoto, ProductRow, money } from "./ShopParts";
 
-/** Fewer, how many, more. At one, "fewer" is a bin, because that's what it does. */
-export function QtyPill({ qty, most, name, onChange, testID }: { qty: number; most: number; /** "Blue mug" */ name: string; onChange: (next: number) => void; testID: string }) {
+/** Fewer, how many, more. In a cart, "fewer" at one is a bin, because that's what it does. On a shelf it goes to none. */
+export function QtyPill({ qty, most, name, onChange, shelf = false, testID }: { shelf?: boolean; qty: number; most: number; /** "Blue mug" */ name: string; onChange: (next: number) => void; testID: string }) {
   const { colors } = useTheme();
   const end = (by: -1 | 1) => {
-    const off = by > 0 && qty >= most, bin = by < 0 && qty === 1;
+    const off = by > 0 ? qty >= most : qty <= 0, bin = !shelf && by < 0 && qty === 1;
     return (
       <Pressable
-        onPress={() => { tick(); onChange(qty + by); AccessibilityInfo.announceForAccessibility(qty + by === 0 ? `${name} is out of your cart` : `${name}, ${qty + by}`); }} onLongPress={by < 0 && qty > 1 ? () => { tick(); onChange(0); } : undefined} disabled={off} testID={`${testID}-${by < 0 ? "less" : "more"}`}
+        onPress={() => { tick(); onChange(qty + by); AccessibilityInfo.announceForAccessibility(qty + by === 0 && !shelf ? `${name} is out of your cart` : `${name}, ${qty + by}`); }} onLongPress={by < 0 && qty > 1 ? () => { tick(); onChange(0); } : undefined} disabled={off} testID={`${testID}-${by < 0 ? "less" : "more"}`}
         accessibilityRole="button" accessibilityState={{ disabled: off }} accessibilityLabel={bin ? `Remove ${name}` : by < 0 ? `One fewer ${name}` : `One more ${name}`} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: off ? 0.35 : 1 }}
       >
         <Ionicons name={bin ? "trash-outline" : by < 0 ? "remove" : "add"} size={bin ? 18 : 20} color={colors.ink} />

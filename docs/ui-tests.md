@@ -29,6 +29,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-gift` | Adds a gift note to a store order |
 | `customer-shop-laundry` | Adds from the grid in one tap, sends laundry with it, and both are booked |
 | `store-stock` | A store counts stock by barcode, and the app remembers a new one |
+| `store-adds` | A store adds a product in one screen, and it's on sale |
 | `store-answers` | A store packs that order |
 | `admin-review` | An admin opens every list |
 | `tester-feedback`, `admin-feedback` | A tester's note goes from any screen to the admin's Reports |

@@ -34,6 +34,7 @@ describe("customer screens follow the phone", () => {
       "src/components/BagQR.tsx": "a code has to be dark on white to scan",
       "src/components/SavingsPanel.tsx": "white on the green savings tile, and its note",
       "src/components/driver/DriverPhotos.tsx": "photos on black",
+      "src/components/ScanCamera.tsx": "drawn on the camera's picture",
     };
     const found = new Set([...files(join(root, "app")), ...files(join(root, "src"))]
       .filter((p) => !/\/staff\/|\/\((drive|washhq|admin)\)\//.test(p) && /#[0-9A-Fa-f]{6}\b/.test(readFileSync(p, "utf8").replace(/^\s*(\/\/|\*).*$/gm, "")))

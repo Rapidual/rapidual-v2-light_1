@@ -14,6 +14,7 @@ const mockApi = { ratings: jest.fn(async (_s: string): Promise<unknown> => null)
   save: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), submit: jest.fn(async (_id: string): Promise<string | null> => null), closed: jest.fn(async (..._a: unknown[]): Promise<string | null> => null),
   orders: jest.fn(async (_id: string): Promise<unknown> => []), answer: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ ok: true, state: "confirmed" })),
   products: jest.fn(async (..._a: unknown[]): Promise<unknown> => undefined), product: jest.fn(async (_id: string): Promise<unknown> => null), publish: jest.fn(async (_id: string): Promise<string | null> => null),
+  publishAdded: jest.fn(async (..._a: unknown[]): Promise<string | null> => null),
   saveProducts: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ added: 0, updated: 0, problem: null })), status: jest.fn(async (..._a: unknown[]): Promise<string | null> => null),
 };
 jest.mock("@/partner/data", () => ({
@@ -21,8 +22,11 @@ jest.mock("@/partner/data", () => ({
   fetchMyPartner: () => mockApi.partner(), fetchApplyOpen: () => mockApi.open(), applyAsPartner: (...a: unknown[]) => mockApi.apply(...a), saveStore: (...a: unknown[]) => mockApi.save(...a),
   submitStore: (id: string) => mockApi.submit(id), setClosed: (...a: unknown[]) => mockApi.closed(...a), fetchStoreOrders: (id: string) => mockApi.orders(id), answerOrder: (...a: unknown[]) => mockApi.answer(...a),
   fetchMyProducts: (...a: unknown[]) => mockApi.products(...a), fetchMyProduct: (id: string) => mockApi.product(id), publishDrafts: (id: string) => mockApi.publish(id),
-  saveProducts: (...a: unknown[]) => mockApi.saveProducts(...a), setProductStatus: (...a: unknown[]) => mockApi.status(...a),
+  publishAdded: (...a: unknown[]) => mockApi.publishAdded(...a), saveProducts: (...a: unknown[]) => mockApi.saveProducts(...a), setProductStatus: (...a: unknown[]) => mockApi.status(...a),
 }));
+const mockStock = jest.fn(async (..._a: unknown[]): Promise<string | null> => null);
+jest.mock("@/partner/plus", () => ({ ...jest.requireActual("@/partner/plus"), setStock: (...a: unknown[]) => mockStock(...a) }));
+jest.mock("@/shop/plus", () => ({ ...jest.requireActual("@/shop/plus"), useShopPlus: () => true }));
 const mockPick = jest.fn(async (): Promise<unknown> => ({ ok: false, message: null }));
 jest.mock("@/partner/pickFile", () => ({ pickSpreadsheet: () => mockPick() }));
 const mockAdmin = { down: jest.fn(async (): Promise<unknown> => []), block: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), resolve: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), orders: jest.fn(async (): Promise<unknown> => []), refund: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ cents: 2154 })), list: jest.fn(async (): Promise<unknown> => []), partner: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), store: jest.fn(async (..._a: unknown[]): Promise<string | null> => null) };
@@ -189,7 +193,7 @@ describe("products", () => {
   it("opens on what needs checking, and puts it all on sale", async () => {
     mockApi.products.mockImplementation(async (_s, status) => ({ list: status === "draft" ? [product()] : [], counts: { draft: 2, live: 0, hidden: 0 } }));
     const view = await show(<Products />);
-    expect(await view.findByText("$18.50 · 3 in stock")).toBeOnTheScreen();
+    expect(await view.findByText("$18.50 · In stock")).toBeOnTheScreen();
     await fireEvent.press(view.getByText("Put all 2 on sale"));
     expect(mockApi.publish).toHaveBeenCalledWith("s1");
   });
@@ -389,5 +393,52 @@ describe("ratings", () => {
     expect((await show(<MyStorePage />)).queryByTestId("ratings-card")).toBeNull();
     mockApi.ratings.mockResolvedValue(undefined);
     expect(await (await show(<MyStorePage />)).findByTestId("ratings-error")).toBeOnTheScreen();
+  });
+});
+
+describe("the store's shelf", () => {
+  const mug = { id: "p1", source: "manual", externalId: "m", name: "Mug", description: null, priceCents: 1850, stock: 3, imageUrl: null, status: "live" as const, blocked: null };
+
+  it("saves a count once, after the last tap", async () => {
+    jest.useFakeTimers();
+    ready();
+    mockApi.products.mockResolvedValue({ list: [mug], counts: { live: 1, draft: 0, hidden: 0 } });
+    const view = await show(<Products />);
+    await fireEvent.press(await view.findByTestId("stock-p1-more"));
+    await fireEvent.press(view.getByTestId("stock-p1-more"));
+    expect(mockStock).not.toHaveBeenCalled();
+    await act(async () => { jest.advanceTimersByTime(800); });
+    expect(mockStock).toHaveBeenCalledTimes(1);
+    expect(mockStock).toHaveBeenCalledWith("p1", 5);
+    // It didn't save, so the shelf goes back to what the server has, and says why.
+    mockStock.mockResolvedValueOnce("You're offline. That wasn't saved.");
+    await fireEvent.press(view.getByTestId("stock-p1-less"));
+    await act(async () => { jest.advanceTimersByTime(800); });
+    expect(view.getByTestId("stock-p1-value")).toHaveTextContent("5");
+    expect(view.getByText("Mug: You're offline. That wasn't saved.")).toBeOnTheScreen();
+    jest.useRealTimers();
+  });
+
+  it("leaves the count alone when a shop system keeps it", async () => {
+    ready();
+    mockApi.products.mockResolvedValue({ list: [{ ...mug, source: "shopify" }], counts: { live: 1, draft: 0, hidden: 0 } });
+    const view = await show(<Products />);
+    expect(await view.findByText("$18.50 · 3 in stock")).toBeOnTheScreen();
+    expect(view.queryByTestId("stock-p1-more")).toBeNull();
+  });
+
+  it("puts a new product on sale in one tap, and says so when only half of that worked", async () => {
+    ready();
+    mockApi.publishAdded.mockResolvedValueOnce("It's saved, but not on sale yet. Try again.");
+    const view = await show(<ProductEdit />);
+    await fireEvent.changeText(view.getByTestId("mine-name"), "Mug");
+    await fireEvent.changeText(view.getByTestId("mine-price"), "18.50");
+    await fireEvent.press(view.getByTestId("mine-sell"));
+    expect(await view.findByText("It's saved, but not on sale yet. Try again.")).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("mine-sell"));
+    // The same product both times.
+    const ids = mockApi.saveProducts.mock.calls.slice(-2).map((c: unknown[]) => (c[2] as { external_id: string }[])[0]!.external_id);
+    expect(ids[0]).toBe(ids[1]);
+    expect(mockApi.publishAdded).toHaveBeenLastCalledWith("s1", ids[0]);
   });
 });
