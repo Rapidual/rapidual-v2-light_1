@@ -5,6 +5,7 @@
     "@rapidual/routing": "../../packages/routing/src/index.ts",
     "@rapidual/subscriptions": "../../packages/subscriptions/src/index.ts",
     "@rapidual/notifications": "../../packages/notifications/src/index.ts",
-    "@rapidual/settlements": "../../packages/settlements/src/index.ts"
+    "@rapidual/settlements": "../../packages/settlements/src/index.ts",
+    "@rapidual/tracking-link": "../../packages/tracking-link/src/index.ts"
   }
 }

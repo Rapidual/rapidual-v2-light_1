@@ -390,6 +390,9 @@ importers:
       '@rapidual/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@rapidual/tracking-link':
+        specifier: workspace:*
+        version: link:../../packages/tracking-link
       '@rapidual/utils':
         specifier: workspace:*
         version: link:../../packages/utils
@@ -545,6 +548,16 @@ importers:
       '@rapidual/utils':
         specifier: workspace:*
         version: link:../utils
+    devDependencies:
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+
+  packages/tracking-link:
+    dependencies:
+      '@rapidual/shared':
+        specifier: workspace:*
+        version: link:../shared
     devDependencies:
       typescript:
         specifier: ~5.9.3
@@ -9356,7 +9369,9 @@ snapshots:
       metro-runtime: 0.84.4
     transitivePeerDependencies:
       - '@babel/core'
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   '@react-native/normalize-colors@0.74.89': {}
 

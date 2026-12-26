@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  transpilePackages: ["@rapidual/shared", "@rapidual/utils"],
+  transpilePackages: ["@rapidual/shared", "@rapidual/utils", "@rapidual/tracking-link"],
   poweredByHeader: false,
   async headers() {
     return [
