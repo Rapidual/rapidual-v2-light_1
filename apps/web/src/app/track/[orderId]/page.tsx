@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { LiveTrackPortal } from "@/components/LiveTrackPortal";
 import { TrackView } from "@/components/TrackView";
-import { isLiveTrackToken } from "@/lib/liveTrack";
 import { isOrderId } from "@/lib/track";
 
 export const metadata: Metadata = {
@@ -11,12 +10,12 @@ export const metadata: Metadata = {
 
 export default async function TrackPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = await params;
-  if (isLiveTrackToken(orderId)) {
-    return <LiveTrackPortal key={orderId} token={orderId} />;
+  if (isOrderId(orderId)) {
+    return (
+      <div className="wrap" style={{ padding: "32px 0" }}>
+        <TrackView key={orderId} orderId={orderId} />
+      </div>
+    );
   }
-  return (
-    <div className="wrap" style={{ padding: "32px 0" }}>
-      {isOrderId(orderId) ? <TrackView key={orderId} orderId={orderId} /> : <LiveTrackPortal key={orderId} token={orderId} />}
-    </div>
-  );
+  return <LiveTrackPortal key={orderId} token={orderId} />;
 }
