@@ -1,4 +1,5 @@
 import "../global.css";
+import { EDGE_BACK } from "@/lib/swipeBack";
 import { useEffect } from "react";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -113,6 +114,7 @@ function RootLayout() {
           <DriverPresenceHost />
           <Stack
           screenOptions={{
+            ...EDGE_BACK,
             headerShown: false,
             contentStyle: { backgroundColor: colors.bg },
             animation: "fade",
