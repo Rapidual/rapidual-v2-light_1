@@ -1,19 +1,14 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 jest.mock("expo-router", () => ({ useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]) }));
-const mockApi = { store: jest.fn(), products: jest.fn(), byId: jest.fn() };
-jest.mock("@/data/shop", () => ({ ...jest.requireActual("@/data/shop"), fetchStore: (id: string) => mockApi.store(id), fetchProducts: (id: string) => mockApi.products(id), fetchProductsById: (ids: string[]) => mockApi.byId(ids) }));
 const mockTrack = jest.fn();
 jest.mock("@/data/track", () => ({ ...jest.requireActual("@/data/track"), fetchTrack: (id: string) => mockTrack(id) }));
 jest.mock("@/lib/orderChannel", () => ({ watchOrder: () => () => undefined }));
 
-import { readyStore, useProduct, useStorePage } from "@/hooks/useShop";
 import { readyTrack, useTrackedOrder } from "@/hooks/useTrackedOrder";
 import { forgetSeen, see, seen } from "@/lib/seen";
 import { rememberHome, useLastHome } from "@/lib/lastHome";
 
-const store = { id: "s1", name: "Paper & Bow", hours: [], closedDays: [] };
-const mug = { id: "p1", storeId: "s1", name: "Mug", priceCents: 1000, stock: 3 };
 beforeEach(() => { jest.resetAllMocks(); forgetSeen(); });
 
 it("remembers for ten minutes, and nothing after sign-out", () => {
@@ -25,36 +20,6 @@ it("remembers for ten minutes, and nothing after sign-out", () => {
   see("b", 2); forgetSeen();
   expect(seen("b")).toBeUndefined();
   jest.useRealTimers();
-});
-
-it("opens a product at once from the store's page, then shows the server's price", async () => {
-  mockApi.store.mockResolvedValue(store); mockApi.products.mockResolvedValue([mug]);
-  const page = await renderHook(() => useStorePage("s1"));
-  await waitFor(() => expect(page.result.current.state.status).toBe("ready"));
-  mockApi.byId.mockResolvedValue([{ ...mug, priceCents: 1200 }]);
-  const seenFirst: unknown[] = [];
-  const product = await renderHook(() => { const p = useProduct("p1"); seenFirst.push(p.state.status === "ready" ? p.state.product.priceCents : p.state.status); return p; });
-  expect(seenFirst[0]).toBe(1000);
-  await waitFor(() => expect(product.result.current.state).toMatchObject({ status: "ready", product: { priceCents: 1200 } }));
-});
-
-it("a product that's gone says so, even if they just saw it", async () => {
-  mockApi.store.mockResolvedValue(store); mockApi.products.mockResolvedValue([mug]);
-  readyStore("s1");
-  await waitFor(() => expect(seen("store:s1")).toBeDefined());
-  mockApi.byId.mockResolvedValue([]);
-  const product = await renderHook(() => useProduct("p1"));
-  await waitFor(() => expect(product.result.current.state.status).toBe("missing"));
-});
-
-it("keeps what's on screen when the new answer doesn't come", async () => {
-  mockApi.store.mockResolvedValue(store); mockApi.products.mockResolvedValue([mug]);
-  readyStore("s1");
-  await waitFor(() => expect(seen("store:s1")).toBeDefined());
-  mockApi.store.mockResolvedValue(undefined); mockApi.products.mockResolvedValue(undefined);
-  const page = await renderHook(() => useStorePage("s1"));
-  await act(async () => undefined);
-  expect(page.result.current.state.status).toBe("ready");
 });
 
 it("Track opens on the order it already has, and asks for the newest", async () => {

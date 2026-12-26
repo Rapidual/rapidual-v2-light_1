@@ -41,7 +41,7 @@ jest.mock("@/staff/lib/photos", () => ({
   capturePhoto: async () => "file:///bag.jpg",
 }));
 
-import StopDetail, { bagCode } from "../../app/(drive)/stop/[id]";
+import StopDetail, { stopCodes } from "../../app/(drive)/stop/[id]";
 
 const BAG = { id: "b1", orderId: stop.orderId!, tagId: "RPL-11111111-B1", seq: 1, custody: "tagged" as const };
 const swipe = (node: Parameters<typeof fireEvent>[0]) => fireEvent(node, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
@@ -120,8 +120,10 @@ it("shows a driver the bag code at the store, and says what a miss means there",
 });
 
 it("puts the customer's words apart from the bag code, and leaves anything else alone", () => {
-  expect(bagCode("The bag says F91EC9\nGate 4411. Leave it by the blue pot.")).toEqual({ code: "F91EC9", rest: "Gate 4411. Leave it by the blue pot." });
-  expect(bagCode("2 bags. Each says F91EC9")).toEqual({ code: null, rest: "2 bags. Each says F91EC9" });
+  expect(stopCodes("The bag says F91EC9\nGate 4411. Leave it by the blue pot.", "retail_dropoff")).toEqual({ codes: [{ label: "Check the bag says", value: "F91EC9" }], rest: "Gate 4411. Leave it by the blue pot." });
+  expect(stopCodes("2 bags. Each says F91EC9", "retail_dropoff")).toEqual({ codes: [], rest: "2 bags. Each says F91EC9" });
+  expect(stopCodes("Pickup number 1187-42\nName: Rapidual\nGo to Order Pickup", "retail_store_pickup")).toEqual({ codes: [{ label: "Pickup number", value: "1187-42" }, { label: "Name on the order", value: "Rapidual" }], rest: "Go to Order Pickup" });
+  expect(stopCodes("From Target\nLeave with the doorman or front desk\nGate code 4411", "retail_dropoff")).toEqual({ codes: [{ label: "Gate code", value: "4411" }], rest: "From Target\nLeave with the doorman or front desk" });
 });
 
 it("asks for a photo at the door on a drop-off, shows it, and never makes it a condition", async () => {

@@ -20,8 +20,8 @@ const REASONS: Record<NonNullable<Quote["problem"]>, (q: Quote, shop: Shop | nul
   address: () => "Check the pin on this address first.",
   area: () => "We don't deliver to this address yet.",
   closed: (q) => `We don't deliver ${dayWord(q.deliverOn)}. We'll keep your cart.`,
-  early: (_q, s) => `Orders open at ${s ? timeLabel(s.from) : "8 AM"}. We'll keep your cart.`,
-  cutoff: (_q, s) => `Today's last order was at ${s ? timeLabel(s.cutoff) : "4 PM"}. We'll keep your cart.`,
+  early: (_q, s) => `${s ? `Orders open at ${timeLabel(s.from)}.` : "Orders aren't open yet."} We'll keep your cart.`,
+  cutoff: (_q, s) => `${s ? `Today's last order was at ${timeLabel(s.cutoff)}.` : "Today's last order has gone."} We'll keep your cart.`,
   run: () => "That laundry trip isn't coming up anymore. Choose delivery today instead.",
   gone: () => "Something here isn't for sale anymore.",
   qty: (q) => `That's more ${q.name ?? "of one item"} than we can buy at once.`,
@@ -32,4 +32,6 @@ const REASONS: Record<NonNullable<Quote["problem"]>, (q: Quote, shop: Shop | nul
 };
 export const reasonFor = (q: Quote, shop: Shop | null): string | null => (q.problem ? REASONS[q.problem](q, shop) : null);
 /** "Today", or "Tue, Dec 29, with your laundry". */
+/** The same, in the middle of a sentence. A day's name keeps its capital. */
+export const whenInside = (date: string, withLaundry: boolean, now = Date.now()): string => whenWords(date, withLaundry, now).replace(/^To/, "to");
 export const whenWords = (date: string, withLaundry: boolean, now = Date.now()): string => { const d = dayWord(date, now); return `${d === "today" || d === "tomorrow" ? d[0]!.toUpperCase() + d.slice(1) : dayLabel(date)}${withLaundry ? ", with your laundry" : ""}`; };

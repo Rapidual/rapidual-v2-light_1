@@ -1,58 +1,70 @@
 appId: com.rapidual.consumer
-name: Customer orders from a local store
-# The marketplace has to be on, with STORE_ID live and open, selling PRODUCT for at least
-# the smallest order. The saved address has to be in a ZIP with a sales tax rate.
+name: Customer orders from a same-day store
+# Same-Day Stores has to be on, with CHAIN live and selling both items for at least the smallest order. It holds a card.
 env:
   EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
   PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
-  STORE_ID: ${MAESTRO_STORE_ID}
-  PRODUCT: ${MAESTRO_PRODUCT}
+  CHAIN: ${MAESTRO_CHAIN}
+  ITEM: ${MAESTRO_ITEM}
+  ITEM_2: ${MAESTRO_ITEM_2}
 ---
 - runFlow: helpers/sign-in.yaml
 - tapOn:
     id: "tab-shop"
 - scrollUntilVisible:
     element:
-      id: "local-${STORE_ID}"
+      id: "store-${CHAIN}"
     timeout: 30000
 - tapOn:
-    id: "local-${STORE_ID}"
+    id: "store-${CHAIN}"
 - extendedWaitUntil:
     visible:
       id: "store-screen"
-    timeout: 15000
-- tapOn: "${PRODUCT}.*"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "add-${ITEM}"
+    timeout: 30000
+- takeScreenshot: store
+- tapOn:
+    id: "add-${ITEM}"
+- scrollUntilVisible:
+    element:
+      id: "item-${ITEM_2}"
+    timeout: 30000
+- tapOn:
+    id: "item-${ITEM_2}"
 - extendedWaitUntil:
     visible:
-      id: "product-add"
-    timeout: 15000
+      id: "item-add"
+    timeout: 20000
 - tapOn:
-    id: "product-add"
+    id: "item-add"
 - tapOn:
-    id: "product-view-cart"
+    id: "item-cart"
 - extendedWaitUntil:
     visible:
       id: "checkout-place"
     timeout: 20000
-# "Get it today" is on top on days stores deliver, so the price can start below the button.
+- scrollUntilVisible:
+    element:
+      id: "checkout-gate"
+    timeout: 30000
+- tapOn:
+    id: "checkout-gate"
+- inputText: "4411"
 - scrollUntilVisible:
     element:
       id: "checkout-price"
-# Placing it holds the card and tells the store, so it's a choice: -e ORDER=yes
-- runFlow:
-    when:
-      true: ${ORDER == "yes"}
-    commands:
-      - tapOn:
-          id: "checkout-place"
-      - scrollUntilVisible:
-          element:
-            id: "shop-order-cancel"
-          timeout: 60000
-      - tapOn:
-          id: "shop-order-cancel"
-      - tapOn:
-          id: "shop-cancel-yes"
-      - extendedWaitUntil:
-          visible: "Canceled"
-          timeout: 30000
+    timeout: 30000
+- takeScreenshot: cart
+- tapOn:
+    id: "checkout-place"
+- extendedWaitUntil:
+    visible:
+      id: "order-screen"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "We've got your order"
+    timeout: 30000
+- assertVisible: "Ordered"

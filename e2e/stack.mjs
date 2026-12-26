@@ -42,10 +42,10 @@ export async function startStack({ out, needed, site = null, delay = 0 }) {
   for (const name of needed) if (!functions.includes(name)) { console.error(`No function called ${name}.`); process.exit(1); }
   const ports = Object.fromEntries(needed.map((name, i) => [name, 24610 + i]));
   const secret = () => crypto.randomBytes(16).toString("hex");
-  const WEBHOOK = "whsec_" + secret(), HQ = secret();
+  const WEBHOOK = "whsec_" + secret(), HQ = secret(), JOB = secret();
   const env = {
     ...process.env, SUPABASE_URL: api, SUPABASE_ANON_KEY: anon, SUPABASE_SERVICE_ROLE_KEY: service,
-    STRIPE_SECRET_KEY: "sk_test_localdummy0000", STRIPE_WEBHOOK_SECRET: WEBHOOK, WASHHQ_FN_SECRET: HQ,
+    STRIPE_SECRET_KEY: "sk_test_localdummy0000", STRIPE_WEBHOOK_SECRET: WEBHOOK, WASHHQ_FN_SECRET: HQ, SHOP_ORDERS_SECRET: JOB,
     FAKE_STRIPE_URL: `http://127.0.0.1:${STRIPE}`, DENO_NO_PACKAGE_JSON: "1", NO_COLOR: "1",
   };
   // No Apple key, on purpose: that's how the app ships until there is one.
@@ -122,5 +122,11 @@ export async function startStack({ out, needed, site = null, delay = 0 }) {
       }
     }
   } catch (e) { stop(); throw e; }
-  return { url: `http://127.0.0.1:${GATE}`, stripeUrl: `http://127.0.0.1:${STRIPE}`, env, stripe, db, api, service, functions, asked, stop };
+  /** What the database does each minute: charges, holds to give back, refunds. */
+  const settle = async () => {
+    const raw = JSON.stringify({ requested_at: Math.floor(Date.now() / 1000) });
+    const res = await fetch(`http://127.0.0.1:${ports["settle-shop-orders"]}`, { method: "POST", headers: { "content-type": "application/json", "x-job-signature": crypto.createHmac("sha256", JOB).update(raw).digest("hex") }, body: raw });
+    if (!res.ok) throw new Error(`The charge step said ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  };
+  return { settle, url: `http://127.0.0.1:${GATE}`, stripeUrl: `http://127.0.0.1:${STRIPE}`, env, stripe, db, api, service, functions, asked, stop };
 }

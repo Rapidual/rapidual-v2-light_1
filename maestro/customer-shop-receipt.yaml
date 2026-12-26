@@ -1,0 +1,25 @@
+appId: com.rapidual.consumer
+name: Customer reads the store's receipt
+# ORDER is bought and charged.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  ORDER: ${MAESTRO_ORDER}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-orders"
+- scrollUntilVisible:
+    element:
+      id: "same-day-${ORDER}"
+    timeout: 30000
+- tapOn:
+    id: "same-day-${ORDER}"
+- extendedWaitUntil:
+    visible: "It's bought"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "order-released"
+    timeout: 30000
+- assertVisible: "Receipt"

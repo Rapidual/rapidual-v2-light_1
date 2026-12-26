@@ -49,9 +49,9 @@ export function OrderCard({ order: o, onChange }: { order: OpsOrder; onChange: (
     <Card className="mb-4" testID={`same-day-${o.id}`}>
       <Badge label={say.label} tone={say.tone} />
       {!o.liveMoney && o.state !== "canceled" ? (
-        <View className="mt-3 rounded-2xl bg-danger p-4" accessible accessibilityRole="alert" testID="test-order">
-          <Text variant="title2" style={{ color: "#FFFFFF" }}>TEST ORDER</Text>
-          <Text variant="body" style={{ color: "#FFFFFF" }}>No real money is behind this. Don&apos;t buy anything.</Text>
+        <View className="mt-3 rounded-2xl border-2 border-danger p-4" accessible accessibilityRole="alert" testID="test-order">
+          <Text variant="title2" className="text-danger">TEST ORDER</Text>
+          <Text variant="body">No real money is behind this. Don&apos;t buy anything.</Text>
         </View>
       ) : null}
       <Text variant="title2" className="mt-3">{orderCode(o.id)}</Text>

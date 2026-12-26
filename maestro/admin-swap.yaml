@@ -1,0 +1,58 @@
+appId: com.rapidual.consumer
+name: Staff start buying an order, and offer a swap
+# ORDER is paid for and nobody has started it. LINE is the item that is out. SKU is what to offer.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+  ORDER: ${MAESTRO_ORDER}
+  LINE: ${MAESTRO_LINE}
+  SKU: ${MAESTRO_SKU}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-same-day"
+    timeout: 30000
+- tapOn:
+    id: "admin-same-day"
+- scrollUntilVisible:
+    element:
+      id: "same-day-${ORDER}"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "ops-start"
+    timeout: 30000
+- tapOn:
+    id: "ops-start"
+- scrollUntilVisible:
+    element:
+      id: "ops-out-${LINE}"
+    timeout: 30000
+- tapOn:
+    id: "ops-out-${LINE}"
+- scrollUntilVisible:
+    element:
+      id: "swap-pick-${SKU}"
+    timeout: 30000
+- tapOn:
+    id: "swap-pick-${SKU}"
+- scrollUntilVisible:
+    element:
+      id: "swap-ask"
+    timeout: 30000
+- tapOn:
+    id: "swap-ask"
+- extendedWaitUntil:
+    visible: "Asked the customer"
+    timeout: 30000

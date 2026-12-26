@@ -1,8 +1,7 @@
 import { render } from "@testing-library/react-native";
 import { ListRow, Text, ThemeProvider } from "@rapidual/ui";
 import { wordFit } from "../../../packages/ui/src/Text";
-import { BIG_STORES } from "@/data/bigStores";
-import { RetailLinkCard } from "@/components/retail/RetailLinkCard";
+import { Logo } from "@/sameday/parts";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
@@ -37,11 +36,10 @@ it("changes nothing at ordinary sizes", async () => {
   expect(await growth(3.5, "Notifications")).toBeLessThan(await growth(3.5, "Hi"));
 });
 
-it("shows whole store names, one to a row", async () => {
+it("shows a retailer's whole name while there's no logo", async () => {
   at(3.5);
-  const view = await render(<ThemeProvider scheme="light"><RetailLinkCard partners={BIG_STORES} onSeeAll={jest.fn()} onOpenStore={jest.fn()} /></ThemeProvider>);
+  const view = await render(<ThemeProvider scheme="light"><Logo name="The Home Depot" url={null} width="100%" height={64} /></ThemeProvider>);
   expect(view.getByText("The Home Depot")).toBeOnTheScreen();
-  expect(view.queryByTestId("wordmark-walmart")).toBeNull();
 });
 
 it("gives a row's words the icon's space", async () => {

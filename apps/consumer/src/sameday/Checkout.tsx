@@ -16,7 +16,7 @@ import { useCart, type Handoff } from "./cart";
 import { cancelOrder, fetchQuote, type Quote, type Wanted } from "./data";
 import { money, short } from "./parts";
 import { useShop } from "./useSameDay";
-import { dayWord, reasonFor, whenWords } from "./words";
+import { dayWord, reasonFor, whenInside } from "./words";
 
 const HANDOFF: readonly { key: Handoff; title: string }[] = [{ key: "door", title: "Leave it at my door" }, { key: "doorman", title: "Leave it with the doorman" }, { key: "hand", title: "Hand it to me" }];
 
@@ -124,7 +124,7 @@ export function Checkout({ items, blocked, children }: { items: readonly Wanted[
         <View className="border-t border-line mt-2 pt-2"><PriceLine strong label="Estimated total" value={money(shown.totalCents)} /></View>
         <Text variant="footnote" className="mt-2" testID="checkout-hold">{`We'll hold ${money(shown.holdCents)} on your card. That's ${money(shown.bufferCents)} extra in case a price changed. You pay the store's receipt plus delivery, and the rest is released.`}</Text>
       </Card>
-      <Text variant="footnote" className="mt-3" testID="checkout-arrives">{`Arrives ${whenWords(shown.deliverOn, shown.withLaundry).replace(/^[TA]/, (c) => c.toLowerCase())}.`}</Text>
+      <Text variant="footnote" className="mt-3" testID="checkout-arrives">{`Arrives ${whenInside(shown.deliverOn, shown.withLaundry)}.`}</Text>
     </View>
   );
   const bar = (

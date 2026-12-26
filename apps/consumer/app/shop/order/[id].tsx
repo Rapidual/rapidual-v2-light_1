@@ -16,7 +16,7 @@ import { Progress } from "@/sameday/Progress";
 import { SwapCard } from "@/sameday/SwapCard";
 import { Tracking } from "@/sameday/Tracking";
 import { useShop } from "@/sameday/useSameDay";
-import { whenWords } from "@/sameday/words";
+import { whenInside } from "@/sameday/words";
 
 const ENDED: Record<string, string> = {
   customer: "You canceled this.", stores: "We couldn't get what you picked.", late: "We couldn't get to this in time. We're sorry.",
@@ -26,11 +26,11 @@ const ENDED: Record<string, string> = {
 const NEVER_CHARGED = "You weren't charged. If your bank shows a hold, it goes away in a few days.";
 
 export function heading(o: Order): { title: string; body: string } {
-  const day = o.deliverOn ? whenWords(o.deliverOn, o.withLaundry !== null) : null;
+  const day = o.deliverOn ? whenInside(o.deliverOn, o.withLaundry !== null) : "soon";
   if (o.state === "placing") return { title: "Finishing your order", body: "We're waiting to hear that your card went through." };
   if (o.state === "placed" && o.offers.some((f) => f.status === "asked")) return { title: "Something's out", body: "We found something close. It's your call." };
-  if (o.state === "placed" && o.startedAt) return { title: "We're buying your order", body: `We'll tell you when it's placed. Arriving ${day ? day[0]!.toLowerCase() + day.slice(1) : "soon"}.` };
-  if (o.state === "placed") return { title: "We've got your order", body: `We'll buy it at the store next. Arriving ${day ? day[0]!.toLowerCase() + day.slice(1) : "soon"}.` };
+  if (o.state === "placed" && o.startedAt) return { title: "We're buying your order", body: `We'll tell you when it's placed. Arriving ${day}.` };
+  if (o.state === "placed") return { title: "We've got your order", body: `We'll buy it at the store next. Arriving ${day}.` };
   if (o.delivery === "delivered") return { title: "Delivered", body: o.deliveredAt ? `It came ${whenLabel(o.deliveredAt)}.` : "It's at your door." };
   if (o.delivery === "on_the_way") return { title: "On its way", body: "Your driver has it." };
   if (o.delivery === "problem") return { title: "There's a problem with your delivery", body: "We're looking into it and will call you." };

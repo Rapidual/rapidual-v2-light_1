@@ -4,11 +4,27 @@
  */
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
+import zlib from "node:zlib";
 
 export const PASSWORD = "local-test-only";
 export const sql = (db, text) => execFileSync("psql", [db, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-c", text], { encoding: "utf8" }).trim();
 const uuid = () => crypto.randomUUID();
 const TODAY = "(now() at time zone 'America/Los_Angeles')::date";
+
+/** A plain square with a ring in it, for a photo or a logo nobody else owns. */
+export function picture([r, g, b], size = 320) {
+  const raw = Buffer.alloc((size * 3 + 1) * size, 255);
+  for (let y = 0; y < size; y += 1) {
+    raw[y * (size * 3 + 1)] = 0;
+    for (let x = 0; x < size; x += 1) {
+      const d = Math.hypot(x - size / 2, y - size / 2) / size;
+      if (d < 0.4 && !(d > 0.2 && d < 0.26)) raw.set([r, g, b], y * (size * 3 + 1) + 1 + x * 3);
+    }
+  }
+  const part = (type, data) => { const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(zlib.crc32(body), body.length + 4); return out; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(size, 0); head.writeUInt32BE(size, 4); head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part("IHDR", head), part("IDAT", zlib.deflateSync(raw)), part("IEND", Buffer.alloc(0))]);
+}
 
 export async function makeWorld({ db, api, service }) {
   const run = crypto.randomBytes(3).toString("hex");
@@ -29,6 +45,7 @@ export async function makeWorld({ db, api, service }) {
     begin;
     -- The clock and the calendar can't decide whether these pass.
     update app_settings set value = '[]' where key = 'closed_dates';
+    update app_settings set value = value || '{"enabled": true, "order_from": "00:00", "cutoff": "23:59", "ops_minutes": 600}' where key = 'same_day';
     update app_settings set value = jsonb_set(value, '{days}', (select jsonb_agg(distinct d) from jsonb_array_elements(value -> 'days' || to_jsonb(extract(dow from now() at time zone 'America/Los_Angeles')::int)) d)) where key = 'pickup_windows';
     update app_settings set value = value || '{"enabled": true, "order_from": "00:00", "order_until": "23:59", "tax_bps": {"92660": 775}}' where key = 'shop';
     update app_settings set value = 'true' where key = 'marketplace_open';
@@ -50,7 +67,26 @@ export async function makeWorld({ db, api, service }) {
     insert into products (id, store_id, external_id, name, price_cents, stock, status) values
       ('${mug}', '${store}', 'mug', 'Blue mug ${run}', 3000, 9, 'live'), ('${candle}', '${store}', 'candle', 'Candle ${run}', 2100, 4, 'live');
     commit`);
-  return { run, customer, shopper, driver, staff, owner, store, store_name, mug, candle };
+  // A made-up retailer, its logo and photos drawn here. Nobody's real one is in our tests.
+  const chain = `test_${run.replace(/\d/g, (d) => "ghijklmnop"[d])}`, chain_name = `Test Retailer ${run}`, towel = uuid(), lamp = uuid(), green = uuid();
+  const put = async (at, color) => {
+    const res = await fetch(`${api}/storage/v1/object/retail-assets/${at}`, { method: "POST", headers: { apikey: service, authorization: `Bearer ${service}`, "content-type": "image/png" }, body: picture(color) });
+    if (!res.ok) throw new Error(`Couldn't store ${at}: ${await res.text()}`);
+    return at;
+  };
+  const logo = await put(`logos/${chain}.png`, [90, 60, 160]);
+  const items = [[towel, "TOWEL", `Red towel ${run}`, 1800, [200, 60, 50]], [lamp, "LAMP", `Desk lamp ${run}`, 2400, [230, 170, 40]], [green, "GREEN", `Green towel ${run}`, 1900, [50, 140, 80]]];
+  const photos = await Promise.all(items.map(([, sku, , , color]) => put(`items/${chain}/${sku}.png`, color)));
+  sql(db, `
+    begin;
+    insert into chains (id, name, category, sort, logo_path) values ('${chain}', '${chain_name}', 'Everyday', 1, '${logo}');
+    with s as (insert into stores (chain_id, name, category, line1, city, zip, lat, lng, status, confirmed_at) values ('${chain}', '${chain_name} Newport Beach', 'other', '300 Test Blvd', 'Newport Beach', '92660', 33.618, -117.872, 'live', now()) returning id)
+      insert into store_hours (store_id, weekday, opens, closes) select s.id, d, '00:00', '23:59' from s, generate_series(0, 6) d;
+    insert into chain_items (id, chain_id, sku, name, category, price_cents, product_url, image_path, status) values
+      ${items.map(([id, sku, name, cents], i) => `('${id}', '${chain}', '${sku}', '${name}', 'Home', ${cents}, 'https://example.test/${sku}', '${photos[i]}', 'live')`).join(", ")};
+    update chains set status = 'live' where id = '${chain}';
+    commit`);
+  return { run, customer, shopper, driver, staff, owner, store, store_name, mug, candle, chain, chain_name, towel, lamp, green };
 }
 
 /** The pickup the customer just booked, put on the driver's route for today. Returns its two tags. */

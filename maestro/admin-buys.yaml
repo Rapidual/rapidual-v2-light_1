@@ -1,0 +1,65 @@
+appId: com.rapidual.consumer
+name: Staff check the total, buy it, and copy the receipt
+# ORDER is started, with nothing waiting on the customer. This is what charges the card.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+  ORDER: ${MAESTRO_ORDER}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-same-day"
+    timeout: 30000
+- tapOn:
+    id: "admin-same-day"
+- scrollUntilVisible:
+    element:
+      id: "same-day-${ORDER}"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "ops-total"
+    timeout: 30000
+- tapOn:
+    id: "ops-total"
+- inputText: "46.33"
+- scrollUntilVisible:
+    element:
+      id: "ops-check"
+    timeout: 30000
+- tapOn:
+    id: "ops-check"
+- scrollUntilVisible:
+    element:
+      id: "ops-tax"
+    timeout: 30000
+- tapOn:
+    id: "ops-tax"
+- inputText: "3.33"
+- scrollUntilVisible:
+    element:
+      id: "ops-number"
+    timeout: 30000
+- tapOn:
+    id: "ops-number"
+- inputText: "1187-42"
+- scrollUntilVisible:
+    element:
+      id: "ops-log"
+    timeout: 30000
+- tapOn:
+    id: "ops-log"
+- extendedWaitUntil:
+    visible: "Pickup number 1187-42, for Rapidual"
+    timeout: 30000

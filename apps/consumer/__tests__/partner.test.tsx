@@ -26,7 +26,7 @@ jest.mock("@/partner/data", () => ({
 }));
 const mockStock = jest.fn(async (..._a: unknown[]): Promise<string | null> => null);
 jest.mock("@/partner/plus", () => ({ ...jest.requireActual("@/partner/plus"), setStock: (...a: unknown[]) => mockStock(...a) }));
-jest.mock("@/shop/plus", () => ({ ...jest.requireActual("@/shop/plus"), useShopPlus: () => true }));
+jest.mock("@/partner/usePlus", () => ({ ...jest.requireActual("@/partner/usePlus"), useShopPlus: () => true }));
 const mockPick = jest.fn(async (): Promise<unknown> => ({ ok: false, message: null }));
 jest.mock("@/partner/pickFile", () => ({ pickSpreadsheet: () => mockPick() }));
 const mockAdmin = { down: jest.fn(async (): Promise<unknown> => []), block: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), resolve: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), orders: jest.fn(async (): Promise<unknown> => []), refund: jest.fn(async (..._a: unknown[]): Promise<unknown> => ({ cents: 2154 })), list: jest.fn(async (): Promise<unknown> => []), partner: jest.fn(async (..._a: unknown[]): Promise<string | null> => null), store: jest.fn(async (..._a: unknown[]): Promise<string | null> => null) };
