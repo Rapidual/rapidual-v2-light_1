@@ -305,6 +305,7 @@ export default function StopDetail() {
                 testID={`problem-${exception}`}
                 onPress={() => setProblem(exception)}
                 accessibilityRole="radio"
+                accessibilityLabel={stop.kind === "retail_store_pickup" && exception === "no_show" ? "The store is closed or doesn't have it" : STOP_EXCEPTION_LABEL[exception]}
                 accessibilityState={{ checked: problem === exception }}
                 className={`flex-row items-center rounded-2xl border px-4 mb-2 ${problem === exception ? "border-primary bg-navy-600" : "border-line bg-surface"}`}
                 style={{ minHeight: 56 }}
