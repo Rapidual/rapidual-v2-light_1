@@ -35,8 +35,10 @@ Hosted is at **0070**.
 
 ### 0071 through 0095
 
+**Deploy the database from `a675af8`, not from the newest `main`.** Later merges skipped 0097 to 0100, 0102 to 0104, and 0107 to 0109, which are reserved for other pull requests. The script refuses to go past them. `a675af8` is the last commit on `main` before the gap. It has all of 0071 through 0095, which is everything December 31 needs. The rest goes on later, once those numbers are merged or retired.
+
 ```bash
-git checkout <the merged commit>
+git checkout a675af8
 export DATABASE_URL=<in your own terminal, never in chat>
 
 supabase db dump --db-url "$DATABASE_URL" -f backup-schema.sql
@@ -62,6 +64,7 @@ To go back, run `python3 scripts/rollback-migration.py <number>`, newest first. 
 ## 2. Functions
 
 ```bash
+git checkout a675af8          # the same commit as the database. Newer functions expect newer tables
 supabase functions deploy     # all of them. Deploying one that hasn't changed does no harm
 ```
 
@@ -74,6 +77,7 @@ The other secrets are in [go-live-runbook.md](go-live-runbook.md), section 2. If
 ## 3. App
 
 ```bash
+git checkout main && git pull # the app is the newest one. It works with this server
 cd apps/consumer
 eas env:list --environment preview          # five names, and the Stripe key starts with pk_test_
 eas build --platform ios --profile testflight
