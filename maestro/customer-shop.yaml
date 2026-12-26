@@ -43,8 +43,8 @@ env:
     commands:
       - tapOn:
           id: "checkout-place"
-      - extendedWaitUntil:
-          visible:
+      - scrollUntilVisible:
+          element:
             id: "shop-order-cancel"
           timeout: 60000
       - tapOn:
