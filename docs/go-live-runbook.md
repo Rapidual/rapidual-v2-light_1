@@ -172,9 +172,20 @@ With crash reports on, App Store Connect's privacy answers need one more: **Cras
 
 **Apple Pay is off, and that's safe:** customers pay by card. To turn it on, in this order:
 
-1. Apple Developer, Identifiers, `com.rapidual.consumer`: check **Apple Pay** and pick `merchant.com.rapidual`.
-2. Stripe dashboard, Settings, Payments, Apple Pay, iOS certificates: add one, following Stripe's steps.
-3. `eas env:create --environment preview --name EXPO_PUBLIC_APPLE_PAY --value 1 --visibility plaintext`, then make a new build. Before step 1, that build won't sign.
+1. Make the merchant ID. Apple Developer, **Identifiers**, **+**, **Merchant IDs** (developer.apple.com/account/resources/identifiers/add/merchant). Description `Rapidual`, identifier `merchant.com.rapidual`. Skip this if it's already listed.
+2. Give it to the app. **Identifiers**, `com.rapidual.consumer`, check **Apple Pay Payment Processing**, **Edit**, pick `merchant.com.rapidual`, save.
+3. Give Stripe the certificate. dashboard.stripe.com/settings/ios_certificates, **Add new application**. Stripe gives you a request file. In Apple Developer, open `merchant.com.rapidual`, make an **Apple Pay Payment Processing Certificate** from that file, download it, and upload it to Stripe. Use Stripe's file, not one your Mac makes.
+4. Turn it on and build. Sign in to Apple when `eas build` asks, so it makes a new provisioning profile. The old one doesn't allow Apple Pay.
+
+   ```bash
+   cd apps/consumer
+   eas env:create --environment preview --name EXPO_PUBLIC_APPLE_PAY --value 1 --visibility plaintext
+   eas build --platform ios --profile testflight
+   ```
+
+5. Try it with a real card in Wallet. With Stripe's test keys, the card isn't charged. Stripe's test cards can't be added to Wallet.
+
+Before steps 1 and 2, that build won't sign. To turn it off, delete the variable and build again.
 
 ## 8. App Store
 
