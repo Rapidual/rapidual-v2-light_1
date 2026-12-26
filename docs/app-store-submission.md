@@ -89,6 +89,22 @@ App Store Connect, App Review Information: sign-in required, the customer's emai
 
 The server holds one Stripe key. Changing it ends test mode for everyone, TestFlight included. So do this last, on an evening with nothing in progress.
 
+Before that cutover, run the read-only preflight. It checks that TestFlight is still on test keys, that the secret key and publishable key are the same mode, that the required webhook events are listed, and that the required settings are present. It prints no secret and does not call Stripe:
+
+```bash
+node --experimental-strip-types scripts/stripe-preflight.mjs --fixture fixtures/stripe-preflight/testflight.json
+```
+
+A live cutover uses the same checker with `"mode": "live-cutover"`. The TestFlight publishable key in that check must still start with `pk_test_`.
+
+To check the real settings without printing them, put the webhook event names in a file, one per line, and run the checker in your own terminal:
+
+```bash
+node --experimental-strip-types scripts/stripe-preflight.mjs --mode testflight --events /path/to/webhook-events.txt
+```
+
+For the live cutover, use `--mode live-cutover` and set `TESTFLIGHT_STRIPE_PUBLISHABLE_KEY` to the TestFlight key, which must still start with `pk_test_`.
+
 1. In Stripe, turn off test mode. Finish activating the account for Rapidual, Inc.
 2. In Admin, finish or cancel every test pickup. A card saved in test mode can't be charged for real. This must return 0:
    ```sql
