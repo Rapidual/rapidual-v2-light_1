@@ -7,15 +7,26 @@ export default defineConfig({
       "@rapidual/shared": path.resolve(__dirname, "packages/shared/src"),
       "@rapidual/utils": path.resolve(__dirname, "packages/utils/src"),
       "@rapidual/logistics-engine": path.resolve(__dirname, "packages/logistics-engine/src"),
+      "@rapidual/growth": path.resolve(__dirname, "packages/growth/src"),
       "@rapidual/driver-offline": path.resolve(__dirname, "packages/driver-offline/src"),
+      "@": path.resolve(__dirname, "apps/web/src"),
+    },
+  },
+  oxc: {
+    jsx: {
+      runtime: "automatic",
     },
   },
   test: {
     include: [
       "packages/**/*.test.ts",
       "apps/consumer/src/staff/**/*.test.ts",
+      "apps/web/**/*.test.ts",
+      "apps/web/**/*.test.tsx",
       "supabase/functions/_shared/**/*.test.ts",
       "supabase/functions/stripe-retry-laundry/**/*.test.ts",
+      "supabase/functions/growth-referrals/**/*.test.ts",
+      "supabase/functions/claims-triage/**/*.test.ts",
     ],
     setupFiles: ["supabase/functions/_shared/vitest-deno-setup.ts"],
   },

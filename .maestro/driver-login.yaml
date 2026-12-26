@@ -1,0 +1,18 @@
+appId: com.rapidual.consumer
+name: Driver signs in and opens Drive
+env:
+  EMAIL: ${MAESTRO_DRIVER_EMAIL}
+  PASSWORD: ${MAESTRO_DRIVER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- runFlow: helpers/open-drive.yaml
+- assertVisible:
+    id: "shift-status"
+- assertVisible:
+    id: "go-live"
+- tapOn:
+    id: "tab-earnings"
+- extendedWaitUntil:
+    visible:
+      id: "earnings-screen"
+    timeout: 15000

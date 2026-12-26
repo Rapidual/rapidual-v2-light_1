@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import {
   attachStoredPickupWindows,
@@ -9,8 +10,8 @@ import {
   ROUTING_API_VERSION,
   simulateCapacity,
   simulateOcPilotVolume,
+  hubPoint,
   STORED_PICKUP_WINDOWS,
-  WASHHQ_PLACEHOLDER,
   type CapacityVolumeInput,
   type RoutingStop,
   type Vehicle,
@@ -88,11 +89,8 @@ Deno.serve(async (req) => {
     });
   }
 
-  const { data: depot } = await adminClient.from("depots").select("lat,lng,is_placeholder").eq("id", "washhq").maybeSingle();
-  const depotPoint = depot?.lat != null && depot?.lng != null
-    ? { lat: depot.lat as number, lng: depot.lng as number }
-    : WASHHQ_PLACEHOLDER;
-  const customerMetrics = depot?.is_placeholder === false ? "ready" : "coming_soon";
+  const hostedHubs = await loadHostedHubs(adminClient);
+  const customerMetrics = hostedHubs.customerMetrics;
 
   const { data: setting } = await adminClient.from("app_settings").select("value").eq("key", "routing_dispatch").maybeSingle();
   const intake = body.intake_bags
@@ -106,7 +104,7 @@ Deno.serve(async (req) => {
     const report = simulateCapacity({
       serviceDate: mode.serviceDate,
       volume: body.volume,
-      depot: depotPoint,
+      depot: hostedHubs.depotPoint,
       vehicle: body.vehicle,
       intakeBags: intake,
       windows: pickupWindows,
@@ -161,7 +159,7 @@ Deno.serve(async (req) => {
   const report = simulateCapacity({
     serviceDate: mode.serviceDate,
     stops: hostedStops,
-    depot: depotPoint,
+    depot: hubPoint(hostedHubForStops(hostedHubs, hostedStops)),
     vehicle: body.vehicle,
     intakeBags: intake,
     windows: pickupWindows,

@@ -1,12 +1,15 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { loadCoRouteSettings, prepareHostedCoRoute } from "../_shared/coRouteHosted.ts";
+import { loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import {
   DEFAULT_INTAKE_BAGS,
-  dispatchDay,
+  assignStopsToHubs,
+  dispatchWithHubs,
+  modelHubThroughput,
+  pickupsFromStops,
   ROUTING_API_VERSION,
-  WASHHQ_PLACEHOLDER,
   type CoRouteHeld,
   type DispatchDriver,
   type RoutingStop,
@@ -46,11 +49,9 @@ Deno.serve(async (req) => {
     persist?: boolean;
   };
   if (!body.service_date) return json({ error: "service_date required" }, 400);
+  const serviceDate = body.service_date;
 
-  const { data: depot } = await adminClient.from("depots").select("lat,lng,is_placeholder").eq("id", "washhq").maybeSingle();
-  const depotPoint = depot?.lat != null && depot?.lng != null
-    ? { lat: depot.lat as number, lng: depot.lng as number }
-    : WASHHQ_PLACEHOLDER;
+  const hostedHubs = await loadHostedHubs(adminClient);
 
   const { data: setting } = await adminClient.from("app_settings").select("value").eq("key", "routing_dispatch").maybeSingle();
   const intake = body.intake_bags
@@ -97,12 +98,34 @@ Deno.serve(async (req) => {
     corouteHeld = prepared.held;
   }
 
-  const result = dispatchDay({
-    serviceDate: body.service_date,
-    depot: depotPoint,
+  const stopsByHub = assignStopsToHubs(stops, hostedHubs.catalog.hubs);
+  const throughputPlans = hostedHubs.throughput.enabled
+    ? modelHubThroughput({
+      hubs: hostedHubs.catalog.hubs,
+      serviceDate,
+      pickupsByHub: Object.fromEntries(hostedHubs.catalog.hubs.map((hub) => [
+        hub.id,
+        pickupsFromStops(stopsByHub.get(hub.id) ?? [], serviceDate),
+      ])),
+      settings: hostedHubs.throughput,
+    })
+    : [];
+  const intakeBagsByHub = hostedHubs.throughput.enabled
+    ? Object.fromEntries(throughputPlans.map((plan) => [plan.hubId, Math.min(intake, plan.pacedIntakeBags)]))
+    : undefined;
+  const returnReadyByOrder = hostedHubs.throughput.enabled
+    ? Object.assign({}, ...throughputPlans.map((plan) => plan.returnReadyByOrder))
+    : undefined;
+
+  const result = dispatchWithHubs({
+    serviceDate,
     stops,
     drivers: body.drivers ?? [],
+    hubs: hostedHubs.catalog.hubs,
+    multiHub: hostedHubs.multiHubEnabled,
     intakeBags: intake,
+    intakeBagsByHub,
+    returnReadyByOrder,
   });
 
   let persisted = false;
@@ -129,8 +152,11 @@ Deno.serve(async (req) => {
     persisted,
     assignments_written: false,
     offers_created: false,
-    customer_metrics: depot?.is_placeholder === false ? "ready" : "coming_soon",
+    customer_metrics: hostedHubs.customerMetrics,
     coroute_enabled: coRoute.enabled,
     coroute_held: corouteHeld,
+    multi_hub_enabled: hostedHubs.multiHubEnabled,
+    throughput_enabled: hostedHubs.throughput.enabled,
+    hubs: result.hubs,
   });
 });
