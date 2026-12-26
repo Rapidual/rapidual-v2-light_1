@@ -62,7 +62,43 @@ async function ask(input: RequestInfo | URL, init?: RequestInit, most = Number.P
   return once(input, init, left());
 }
 
+/** Questions that change nothing, though they're sent as a POST. The same one twice at once is one question. */
+const ONLY_READS = /\/rpc\/(on_demand_status|on_demand_rules|impact_for_user|live_stores|shop_today|shop_finds|available_pickup_days|committed_bags|delight|shop_plus|big_stores|order_tracking)$/;
+const asking = new Map<string, Promise<Response>>();
+let writes = 0;
+
+/** What this question is, if it only reads. Null means send it, whatever else is on its way. */
+function readKey(input: RequestInfo | URL, init?: RequestInit): string | null {
+  if (typeof input === "object" && "url" in input) return null;
+  const url = String(input), method = (init?.method ?? "GET").toUpperCase();
+  if (init?.signal || url.includes("/storage/v1/") || url.includes("/auth/v1/")) return null;
+  if (method !== "GET" && !(method === "POST" && ONLY_READS.test(url.split("?")[0] ?? ""))) return null;
+  const headers = [...new Headers(init?.headers)].filter(([k]) => !k.startsWith("x-client")).map((h) => h.join(":")).sort().join("|");
+  return `${method} ${url} ${typeof init?.body === "string" ? init.body : ""} ${headers}`;
+}
+
+/**
+ * Several parts of a screen often ask for the same thing in the same moment. They share one answer.
+ * Only while it's on its way, and never across a change: a read that starts after a write is always a new one.
+ */
 export async function steadyFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const key = readKey(input, init);
+  if (key === null) {
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (method === "GET" || method === "HEAD") return send(input, init);
+    writes += 1;
+    try { return await send(input, init); } finally { writes += 1; }
+  }
+  const mine = `${writes} ${key}`;
+  let answer = asking.get(mine);
+  if (!answer) {
+    answer = send(input, init).finally(() => asking.delete(mine));
+    asking.set(mine, answer);
+  }
+  return (await answer).clone();
+}
+
+async function send(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers);
   if (!headers.has(KEEP)) return ask(input, init);
   // Ours alone. The server never sees it.

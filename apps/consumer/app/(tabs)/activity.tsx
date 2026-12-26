@@ -9,6 +9,7 @@ import { currency } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
 import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
 import { useBigStores } from "@/data/bigStores";
+import { readyTrack } from "@/hooks/useTrackedOrder";
 import { useActivity } from "@/store/activity";
 import { canReorder, reorderBags, reorderStores } from "@/lib/reorder";
 import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
@@ -95,6 +96,8 @@ export default function Orders() {
   const shopOrdersOn = useShopOrders();
   const status: ActivityStatus = picked ?? (items.some((a) => a.status === "in_progress") || shopOrdersOn("in_progress").length > 0 || !items.some((a) => a.status === "upcoming") ? "in_progress" : "upcoming");
   const list = useMemo(() => items.filter((a) => a.status === status && a.id !== liveItem?.id), [items, status, liveItem]);
+  const next = liveItem?.id ?? items.find((a) => a.kind === "laundry" && a.status === "upcoming")?.id;
+  useEffect(() => { if (next) void readyTrack(next); }, [next]);
   const tab = TABS.find((t) => t.key === status) ?? TABS[0]!;
   const shopOrders = shopOrdersOn(status);
   const nothing = list.length === 0 && shopOrders.length === 0 && !(status === "in_progress" && liveItem);

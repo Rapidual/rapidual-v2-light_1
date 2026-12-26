@@ -6,11 +6,12 @@ const call = jest.fn();
 beforeEach(() => { jest.useFakeTimers(); call.mockReset(); globalThis.fetch = call as unknown as typeof fetch; });
 afterEach(() => { jest.useRealTimers(); globalThis.fetch = real; });
 const dropped = () => new TypeError("Network request failed");
+const reply = (status: number, body = "") => ({ status, ok: status < 300, body, clone() { return { ...this }; } });
 const settle = async <T,>(p: Promise<T>) => { const out = p.then((v) => ({ v }), (e: Error) => ({ e })); await jest.runAllTimersAsync(); return out; };
 
 it("asks again for a read that drops", async () => {
-  call.mockRejectedValueOnce(dropped()).mockRejectedValueOnce(dropped()).mockResolvedValueOnce("here");
-  expect(await settle(steadyFetch("https://x.test/rest/v1/orders"))).toEqual({ v: "here" });
+  call.mockRejectedValueOnce(dropped()).mockRejectedValueOnce(dropped()).mockResolvedValueOnce(reply(200));
+  expect(await settle(steadyFetch("https://x.test/rest/v1/orders"))).toMatchObject({ v: { status: 200 } });
   expect(call).toHaveBeenCalledTimes(3);
 });
 
@@ -43,10 +44,10 @@ it("a read gives up in 20 seconds, however many tries it had", async () => {
 });
 
 it("asks again when the server's front door says nobody's home, and only for a read", async () => {
-  call.mockResolvedValueOnce({ status: 503 }).mockResolvedValueOnce({ status: 200 });
-  expect(await settle(steadyFetch("https://x.test/rest/v1/orders"))).toEqual({ v: { status: 200 } });
-  call.mockReset(); call.mockResolvedValue({ status: 503 });
-  expect(await settle(steadyFetch("https://x.test/rest/v1/orders", { method: "POST" }))).toEqual({ v: { status: 503 } });
+  call.mockResolvedValueOnce(reply(503)).mockResolvedValueOnce(reply(200));
+  expect(await settle(steadyFetch("https://x.test/rest/v1/orders"))).toMatchObject({ v: { status: 200 } });
+  call.mockReset(); call.mockResolvedValue(reply(503));
+  expect(await settle(steadyFetch("https://x.test/rest/v1/orders", { method: "POST" }))).toMatchObject({ v: { status: 503 } });
   expect(call).toHaveBeenCalledTimes(1);
 });
 
@@ -86,4 +87,48 @@ it.each([
   [new TypeError("object is not iterable"), "Nope."],
 ])("%j becomes words a person can use", (error, words) => {
   expect(saidWhy(error, "Nope.")).toBe(words);
+});
+
+describe("the same question twice at once", () => {
+  const orders = "https://x.test/rest/v1/orders?select=id";
+  const later = () => { let answer!: (v: unknown) => void; call.mockImplementationOnce(() => new Promise((ok) => { answer = ok; })); return (v: unknown) => answer(v); };
+  it("is asked once, and both get their own copy", async () => {
+    const answer = later();
+    const both = Promise.all([steadyFetch(orders), steadyFetch(orders)]);
+    answer(reply(200, "a"));
+    const [one, two] = await both;
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(one).not.toBe(two);
+    // Once it's answered, the next one is new.
+    call.mockResolvedValueOnce(reply(200, "b"));
+    expect(await steadyFetch(orders)).toMatchObject({ body: "b" });
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+  it("is asked again after a change, even while the first is on its way", async () => {
+    const answer = later();
+    const before = steadyFetch(orders);
+    call.mockResolvedValueOnce(reply(201)).mockResolvedValueOnce(reply(200, "new"));
+    await steadyFetch("https://x.test/rest/v1/orders", { method: "POST", body: "{}" });
+    expect(await steadyFetch(orders)).toMatchObject({ body: "new" });
+    answer(reply(200, "old"));
+    expect(await before).toMatchObject({ body: "old" });
+  });
+  it("isn't shared between two people, or for anything that changes something", async () => {
+    call.mockResolvedValue(reply(200));
+    await Promise.all([steadyFetch(orders, { headers: { authorization: "Bearer a" } }), steadyFetch(orders, { headers: { authorization: "Bearer b" } })]);
+    expect(call).toHaveBeenCalledTimes(2);
+    call.mockClear();
+    await Promise.all([1, 2].map(() => steadyFetch("https://x.test/rest/v1/rpc/book_rewash", { method: "POST", body: "{}" })));
+    expect(call).toHaveBeenCalledTimes(2);
+    call.mockClear();
+    await Promise.all([1, 2].map(() => steadyFetch("https://x.test/rest/v1/rpc/live_stores", { method: "POST", body: "{}" })));
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+  it("a failure is everyone's, and the next one starts over", async () => {
+    call.mockResolvedValue(reply(500));
+    const [a, b] = await Promise.all([steadyFetch(orders), steadyFetch(orders)]);
+    expect([a.status, b.status, call.mock.calls.length]).toEqual([500, 500, 1]);
+    await steadyFetch(orders);
+    expect(call).toHaveBeenCalledTimes(2);
+  });
 });

@@ -4,6 +4,7 @@ import { PAGE, fetchProducts, fetchProductsById, fetchStore, fetchStores, search
 import { fetchAddresses } from "@/lib/addresses";
 import { defaultSavedAddress } from "@/lib/homeAddress";
 import { checkCart, type CheckedCart } from "@/lib/shopCart";
+import { see, seen } from "@/lib/seen";
 import { useBooking } from "@/store/booking";
 import { useShopCart } from "@/store/shopCart";
 
@@ -13,7 +14,7 @@ export type Loaded<T> = { status: "loading" } | { status: "error" } | { status: 
 export function useStores(): { stores: Loaded<ShopStore[]>; reload: () => void; /** Keeps what's on screen while it asks. */ refresh: () => Promise<void> } {
   const home = useBooking((s) => s.addresses.find((a) => a.id === s.addressId));
   const lat = home?.lat, lng = home?.lng;
-  const [stores, setStores] = useState<Loaded<ShopStore[]>>({ status: "loading" });
+  const [stores, setStores] = useState<Loaded<ShopStore[]>>(() => { const was = seen<ShopStore[]>("stores"); return was ? { status: "ready", data: was } : { status: "loading" }; });
   const asked = useRef(0);
   const load = useCallback(async () => {
     const mine = (asked.current += 1);
@@ -21,6 +22,7 @@ export function useStores(): { stores: Loaded<ShopStore[]>; reload: () => void; 
     const near = typeof lat === "number" && typeof lng === "number" ? { lat, lng } : defaultSavedAddress((await fetchAddresses()) ?? []);
     const found = await fetchStores(near ? { lat: near.lat, lng: near.lng } : null);
     if (mine !== asked.current) return;
+    if (found) see("stores", found);
     // What's on screen stays when a refresh fails.
     setStores((was) => (found ? { status: "ready", data: found } : was.status === "ready" ? was : { status: "error" }));
   }, [lat, lng]);
@@ -50,8 +52,15 @@ export function useProductSearch(query: string, storeId: string | null = null, o
 
 export type StoreState = { status: "loading" } | { status: "error" } | { status: "missing" } | { status: "ready"; store: StorePage; products: Product[]; more: "yes" | "no" | "loading" | "error" };
 
+const pageOf = (store: StorePage, products: Product[]): StoreState => ({ status: "ready", store, products: products.map((p) => see(`product:${p.id}`, p)), more: products.length < PAGE ? "no" : "yes" });
+/** Starts loading a store as a finger lands on it. The page's own question shares this answer. */
+export function readyStore(id: string): void {
+  if (seen(`store:${id}`)) return;
+  void Promise.all([fetchStore(id), fetchProducts(id, 0)]).then(([store, products]) => { if (store && products) see(`store:${id}`, pageOf(store, products)); });
+}
+
 export function useStorePage(id: string): { state: StoreState; reload: () => void; loadMore: () => void } {
-  const [state, setState] = useState<StoreState>({ status: "loading" });
+  const [state, setState] = useState<StoreState>(() => seen<StoreState>(`store:${id}`) ?? { status: "loading" });
   const [tries, setTries] = useState(0);
   const page = useRef(0);
   const busy = useRef(false);
@@ -59,12 +68,13 @@ export function useStorePage(id: string): { state: StoreState; reload: () => voi
     let current = true;
     page.current = 0;
     busy.current = false;
-    setState({ status: "loading" });
+    // What they saw a minute ago shows right away. The new answer replaces it.
+    setState(seen<StoreState>(`store:${id}`) ?? { status: "loading" });
     void Promise.all([fetchStore(id), fetchProducts(id, 0)]).then(([store, products]) => {
       if (!current) return;
       if (store === null) setState({ status: "missing" });
-      else if (!store || !products) setState({ status: "error" });
-      else setState({ status: "ready", store, products, more: products.length < PAGE ? "no" : "yes" });
+      else if (!store || !products) setState((was) => (was.status === "ready" ? was : { status: "error" }));
+      else setState(see(`store:${id}`, pageOf(store, products)));
     });
     return () => { current = false; };
   }, [id, tries]);
@@ -86,20 +96,30 @@ export function useStorePage(id: string): { state: StoreState; reload: () => voi
   return { state, reload: () => setTries((n) => n + 1), loadMore: () => void loadMore() };
 }
 
+/** The product and store as they were on the page before this one. */
+function knownProduct(id: string): Extract<ProductState, { status: "ready" }> | null {
+  const product = seen<Product>(`product:${id}`);
+  const at = product ? seen<StoreState>(`store:${product.storeId}`) : undefined;
+  return product && at?.status === "ready" ? { status: "ready", product, store: at.store } : null;
+}
+
 export type ProductState = { status: "loading" } | { status: "error" } | { status: "missing" } | { status: "ready"; product: Product; store: StorePage };
 
 export function useProduct(id: string): { state: ProductState; reload: () => void } {
-  const [state, setState] = useState<ProductState>({ status: "loading" });
+  const [state, setState] = useState<ProductState>(() => knownProduct(id) ?? { status: "loading" });
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let current = true;
-    setState({ status: "loading" });
+    const known = knownProduct(id);
+    setState(known ?? { status: "loading" });
     void (async () => {
-      const found = await fetchProductsById([id]);
+      // Its store is usually known already, so both are asked for together.
+      const [found, early] = await Promise.all([fetchProductsById([id]), known ? fetchStore(known.store.id) : Promise.resolve(null)]);
       const product = found?.[0];
-      const store = product ? await fetchStore(product.storeId) : null;
+      const store = !product ? null : product.storeId === known?.store.id ? early : await fetchStore(product.storeId);
       if (!current) return;
-      if (!found || store === undefined) setState({ status: "error" });
+      if (product) see(`product:${id}`, product);
+      if (!found || store === undefined) setState((was) => (was.status === "ready" ? was : { status: "error" }));
       else setState(product && store ? { status: "ready", product, store } : { status: "missing" });
     })();
     return () => { current = false; };

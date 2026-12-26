@@ -37,6 +37,10 @@ interface BookingState {
   closedDates: ClosedDate[];
   card: StripeCard | null;
   cardLoad: CardLoad;
+  /** When all of this was last asked for. */
+  loadedAt: number;
+  /** Loads it before they open booking, so it opens on a price. */
+  warm: () => void;
   step: BookingStep;
   pendingOrderId: string | null;
   setStep: (step: BookingStep) => void;
@@ -60,6 +64,9 @@ function firstOpen(days: { isoDate: string; full: boolean }[]): string | null {
   return days.find((d) => !d.full)?.isoDate ?? null;
 }
 
+/** A pickup day can fill up. After this long, booking waits for a new answer. */
+const QUIET_MS = 5 * 60_000;
+
 export const useBooking = create<BookingState>((set, get) => ({
   load: "idle",
   addresses: [],
@@ -74,6 +81,7 @@ export const useBooking = create<BookingState>((set, get) => ({
   closedDates: [],
   card: null,
   cardLoad: "idle",
+  loadedAt: 0,
   step: "review",
   pendingOrderId: null,
   attempt: null,
@@ -83,7 +91,7 @@ export const useBooking = create<BookingState>((set, get) => ({
     if (!address || !canBookAddress(address)) return;
     const pending = get().pendingOrderId;
     if (pending) void useAbandoned.getState().drop(pending);
-    set({ addressId: id, pendingOrderId: null });
+    set({ addressId: id, pendingOrderId: null, loadedAt: 0 });
     void get().refresh();
   },
   setWhen: (dateISO, windowId) => {
@@ -122,8 +130,12 @@ export const useBooking = create<BookingState>((set, get) => ({
     set({ cardLoad, ...(saved.ok ? { card: saved.cards.find((c) => c.isDefault) ?? saved.cards[0] ?? null } : {}) });
     return cardLoad;
   },
+  warm: () => {
+    if (get().load === "idle") void get().refresh();
+  },
   refresh: async () => {
-    set({ load: "loading", cardLoad: "loading" });
+    // Loaded a few minutes ago for this address? Keep showing it, and quietly check it.
+    if (get().load !== "ready" || Date.now() - get().loadedAt > QUIET_MS) set({ load: "loading", cardLoad: "loading" });
     const [addresses, lastBags, savedCards, closedDates] = await Promise.all([
       fetchAddresses(),
       fetchLastBagCount(),
@@ -133,6 +145,7 @@ export const useBooking = create<BookingState>((set, get) => ({
     const cardLoad: CardLoad = savedCards.ok ? "ready" : "error";
     const cards = savedCards.ok ? savedCards.cards : [];
     const card = cards.find((c) => c.isDefault) ?? cards[0] ?? null;
+    if (addresses === null && get().load === "ready") { set({ cardLoad }); return; }
     if (addresses === null) {
       set({ load: "error", addresses: [], card: null, cardLoad });
       return;
@@ -179,6 +192,7 @@ export const useBooking = create<BookingState>((set, get) => ({
     const bagCount = keptBags ?? (lastBags != null ? Math.min(MAX_BAGS, lastBags) : null);
     set({
       load: "ready",
+      loadedAt: Date.now(),
       addresses,
       addressId,
       dateISO,

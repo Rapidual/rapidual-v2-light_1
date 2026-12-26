@@ -1,5 +1,6 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { ThemeProvider } from "@rapidual/ui";
+import { forgetSeen } from "@/lib/seen";
 import type { Found, Product, ShopStore, StorePage } from "@/data/shop";
 
 const mockHome = { id: "11111111-1111-4111-8111-111111111111", label: "Home", line1: "1 Test Way", city: "Newport Beach", state: "CA", zip: "92660", lat: 33.62, lng: -117.87, routeId: "r", verifiedSource: "mapbox_search" };
@@ -63,7 +64,7 @@ const cards: Product = { id: "p2", storeId: "s1", name: "Card set", description:
 const found = (p: Product): Found => ({ id: p.id, storeId: p.storeId, storeName: "Paper & Bow", name: p.name, priceCents: p.priceCents, imageUrl: null, inStock: p.stock !== 0 });
 const lines = () => useShopCart.getState().lines;
 
-beforeEach(() => {
+beforeEach(() => { forgetSeen();
   jest.clearAllMocks(); mockParams = {}; useShopCart.setState({ lines: {} });
   mockApi.stores.mockResolvedValue([near]); mockApi.store.mockResolvedValue(page); mockApi.products.mockResolvedValue([cards, mug]); mockApi.byId.mockResolvedValue([mug]); mockApi.search.mockResolvedValue([]);
   mockShop.quote.mockResolvedValue(quote());

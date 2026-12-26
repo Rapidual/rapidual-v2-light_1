@@ -6,6 +6,7 @@ import { fetchJobDriver, fetchOrderFees } from "@/data/onDemand";
 import { JOB_POLL_MS } from "@/hooks/useOnDemand";
 import { useLaundryTracking } from "@/data/laundryTracking";
 import { fetchTrack, isEnRoute, legDate, type TrackedOrder } from "@/data/track";
+import { see, seen } from "@/lib/seen";
 import { useOnReconnect } from "@/store/online";
 import { watchOrder } from "@/lib/orderChannel";
 import { authorizeRealtime } from "@/lib/realtime";
@@ -13,19 +14,32 @@ import { supabase } from "@/lib/supabase";
 
 export type TrackState = { status: "loading" | "missing" | "error"; order: null } | { status: "ready"; order: TrackedOrder };
 
+/** The order as this phone last saw it, while the new answer is on its way. */
+function known(id: string): TrackState {
+  const order = seen<TrackedOrder>(`track:${id}`);
+  return order ? { status: "ready", order } : { status: "loading", order: null };
+}
+/** Loads the order they're most likely to open next, so Track opens on it. */
+export async function readyTrack(id: string): Promise<void> {
+  if (seen(`track:${id}`)) return;
+  const read = await fetchTrack(id);
+  if (read.status === "ready") see(`track:${id}`, read.order);
+}
+
 /**
  * One order, read again on every change the server broadcasts, plus the
  * driver's live position while they are on the way. A position comes only from
  * the driver's GPS, and stops being live after two minutes without a new one.
  */
 export function useTrackedOrder(id: string) {
-  const [state, setState] = useState<TrackState>({ status: "loading", order: null });
+  const [state, setState] = useState<TrackState>(() => known(id));
   const [live, setLive] = useState<DriverLocationPayload | null>(null);
   const turn = useRef(0);
 
   const refresh = useCallback(async () => {
     const mine = ++turn.current;
     const read = await fetchTrack(id);
+    if (read.status === "ready") see(`track:${id}`, read.order);
     if (mine !== turn.current) return;
     setState((now) => {
       if (read.status === "ready") return { status: "ready", order: read.order };
@@ -36,7 +50,7 @@ export function useTrackedOrder(id: string) {
   }, [id]);
 
   useEffect(() => {
-    setState({ status: "loading", order: null });
+    setState(known(id));
     void refresh();
     const stop = watchOrder(id, () => { void refresh(); });
     return () => {

@@ -4,6 +4,7 @@ import { normalizeZip } from "@rapidual/shared";
 import { supabase } from "./supabase";
 import { currentUserId, isLive, ownerId } from "./live";
 import { saidWhy } from "@/lib/saidWhy";
+import { see } from "@/lib/seen";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -62,7 +63,8 @@ export async function fetchAddresses(): Promise<Address[] | null> {
     .order("created_at", { ascending: true })
     .setHeader(...keep);
   if (error || !data) return null;
-  return data.map((row) => fromRow(row as Parameters<typeof fromRow>[0]));
+  // Whichever screen asked, Account shows this list the moment it opens.
+  return see("addresses", data.map((row) => fromRow(row as Parameters<typeof fromRow>[0])));
 }
 
 /**
