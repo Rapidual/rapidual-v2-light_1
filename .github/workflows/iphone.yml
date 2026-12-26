@@ -149,6 +149,11 @@ jobs:
           echo "PHONE=$PHONE" >> "$GITHUB_ENV"
           xcrun simctl boot "$PHONE"
           time xcrun simctl bootstatus "$PHONE" -b
+          # iOS offers to make up or save a password over the form. That's right for people and in the way here.
+          xcrun simctl shutdown "$PHONE"
+          python3 e2e/native/no-passwords.py "$HOME/Library/Developer/CoreSimulator/Devices/$PHONE/data"
+          xcrun simctl boot "$PHONE"
+          xcrun simctl bootstatus "$PHONE" -b
           xcrun simctl location "$PHONE" set 33.6162,-117.8906
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
@@ -201,4 +206,5 @@ jobs:
         with:
           name: iphone-results
           path: ui-results/
+          include-hidden-files: true
           if-no-files-found: warn

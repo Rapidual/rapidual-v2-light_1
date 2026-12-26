@@ -106,13 +106,21 @@ try {
       child.on("error", (e) => done({ ok: false, out: `${out}\n${e.message}` }));
       child.on("close", (code) => done({ ok: code === 0, out }));
     });
+    // Its helper app goes on the phone once. Putting it there again takes most of a minute a flow.
+    const quick = /reinstall-driver/.test((await act("maestro", ["test", "--help"])).out) ? ["--no-reinstall-driver"] : [];
+    let first = true;
     play = async ({ flow }, given) => {
       const started = Date.now();
       // A picture a flow takes along the way lands where Maestro runs.
       const shots = path.join(OUT, `${flow}-shots`);
       fs.mkdirSync(shots, { recursive: true });
-      const said = await act("maestro", ["test", ...Object.entries(given).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "--debug-output", path.join(OUT, `${flow}-maestro`), path.join(ROOT, "maestro", `${flow}.yaml`)], { ms: 480_000, cwd: shots });
+      const said = await act("maestro", ["test", ...(first ? [] : quick), ...Object.entries(given).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "--debug-output", path.join(OUT, `${flow}-maestro`), path.join(ROOT, "maestro", `${flow}.yaml`)], { ms: 480_000, cwd: shots });
+      first = false;
       const ms = Date.now() - started;
+      // Pictures a flow took along the way, wherever this version of Maestro put them.
+      for (const from of [shots, path.join(OUT, `${flow}-maestro`)]) {
+        for (const file of fs.existsSync(from) ? fs.readdirSync(from, { recursive: true }) : []) if (/\.png$/.test(file)) fs.copyFileSync(path.join(from, file), path.join(OUT, `${flow}-${path.basename(file)}`));
+      }
       fs.writeFileSync(path.join(OUT, `${flow}.txt`), said.out);
       const picture = (name) => act("xcrun", ["simctl", "io", "booted", "screenshot", path.join(OUT, `${flow}-${name}.png`)]);
       await picture(said.ok ? "end" : "failed");

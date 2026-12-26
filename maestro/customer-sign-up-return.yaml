@@ -7,6 +7,8 @@ env:
 ---
 - launchApp:
     clearState: true
+    # iOS keeps a sign-in even after the app is deleted.
+    clearKeychain: true
     permissions:
       all: allow
 - extendedWaitUntil:
