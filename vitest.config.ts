@@ -10,6 +10,7 @@ export default defineConfig({
       "@rapidual/growth": path.resolve(__dirname, "packages/growth/src"),
       "@rapidual/driver-offline": path.resolve(__dirname, "packages/driver-offline/src"),
       "@rapidual/economics": path.resolve(__dirname, "packages/economics/src"),
+      "@rapidual/washhq-ops": path.resolve(__dirname, "packages/washhq-ops/src"),
       "@": path.resolve(__dirname, "apps/web/src"),
     },
   },
@@ -22,6 +23,7 @@ export default defineConfig({
     include: [
       "packages/**/*.test.ts",
       "apps/consumer/src/staff/**/*.test.ts",
+      "apps/washhq/**/*.test.ts",
       "apps/web/**/*.test.ts",
       "apps/web/**/*.test.tsx",
       "supabase/functions/_shared/**/*.test.ts",
@@ -31,6 +33,7 @@ export default defineConfig({
       "supabase/functions/driver-prop22-calc/**/*.test.ts",
       "supabase/functions/driver-checkr-webhook/**/*.test.ts",
       "supabase/functions/founder-ops-console/**/*.test.ts",
+      "supabase/functions/washhq-station/**/*.test.ts",
       "apps/ops/**/*.test.ts",
     ],
     setupFiles: ["supabase/functions/_shared/vitest-deno-setup.ts"],
