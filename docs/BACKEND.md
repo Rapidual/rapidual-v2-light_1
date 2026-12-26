@@ -91,7 +91,13 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0093 | Marketplace: "comes today" from real hours, things in stock nearby, what shoppers couldn't find, a store's week, stock by barcode, and gift notes. Part of `shop_plus`, off. |
 | 0094 | Which big stores' names may show in the app. Nobody, until an admin approves one in Admin, Stores. |
 | 0095 | Removing a saved address, unless an order is still using it. |
+| 0096 | Held by Routing 3.0. |
+| 0097 | Held by Routing 3.0. |
+| 0098 | Held by Routing 3.0. |
+| 0099 | Held by #189, carbon telemetry. |
+| 0100 | Held by Routing 3.0. |
 | 0101 | Checkout integrity: server ladder and catalog prices, atomic promo redemption, and checkout idempotency. `checkout_integrity`, off. |
+| 0102 | Founder ops KPIs and a daily digest from real orders, stops, searches, reports, and SLA rows. `founder_ops`, off. Automatic digest stays off. |
 | 0105 | Hold, capture, partial capture, and refund guardrails, the 48-hour rewash and full-refund window, a retried failed refund, refunds on an on-demand difference charge, and the $100 damage cap. `payment_lifecycle`, off. |
 | 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0096 to 0100 and 0102 to 0104 stay reserved for open pull requests. |
 

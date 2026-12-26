@@ -241,3 +241,8 @@ import_map = "./functions/deno.json"
 # or ROUTING_DENSITY is on. Creates no offer and writes nothing.
 [functions.quote-density-window]
 import_map = "./functions/deno.json"
+
+# Admin JWT. Founder KPIs and the daily digest from real rows. Off until founder_ops.enabled.
+# Automatic digest generation stays off.
+[functions.founder-ops-digest]
+import_map = "./functions/deno.json"
