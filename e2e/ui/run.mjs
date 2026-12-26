@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStack } from "../stack.mjs";
-import { PASSWORD, giveToDriver, makeWorld, placedShopOrder, returnToDriver, sql } from "./people.mjs";
+import { PASSWORD, giveToDriver, makeWorld, pickupForDriver, placedShopOrder, returnToDriver, sql } from "./people.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = path.resolve("ui-results");
@@ -95,7 +95,7 @@ try {
   const all = suite(world, stack.db).filter((f) => !IOS || !f.web);
   const wanted = new Set();
   const want = (name) => { const one = all.find((f) => f.flow === name); if (!one) throw new Error(`No flow called ${name}`); one.needs?.forEach(want); wanted.add(name); };
-  if (option("--only")) want(option("--only")); else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
+  if (option("--only")) { if (option("--only") !== "no-signal") want(option("--only")); } else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
 
   let play;
   if (IOS) {
@@ -131,6 +131,14 @@ try {
     if (result.error) failed.add(one.flow);
     results.push({ ...one, ...result });
     console.log(`${result.error ? "FAIL" : "PASS"}  ${one.says} (${one.flow}, ${(result.ms / 1000).toFixed(1)} s)${result.error ? `\n      ${result.error}` : ""}`);
+  }
+  if (browser && (!option("--only") || option("--only") === "no-signal")) {
+    const { driverWithoutSignal } = await import("./web/no-signal.mjs");
+    const started = Date.now();
+    const error = await driverWithoutSignal(browser, { url: stack.url, db: stack.db, world, ...pickupForDriver(stack.db, world) });
+    if (error) failed.add("no-signal");
+    results.push({ flow: "no-signal", says: "A driver does a whole pickup with no signal, and all of it arrives", error, ms: Date.now() - started });
+    console.log(`${error ? "FAIL" : "PASS"}  A driver does a whole pickup with no signal, and all of it arrives (no-signal, ${((Date.now() - started) / 1000).toFixed(1)} s)${error ? `\n      ${error}` : ""}`);
   }
   let screens = null;
   if (browser && !option("--only")) {

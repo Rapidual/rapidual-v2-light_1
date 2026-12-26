@@ -4,7 +4,7 @@ import type { ManifestStop } from "@rapidual/shared";
 import { optimizeManifest } from "@rapidual/logistics-engine";
 import { FallbackManifestMap } from "../../src/staff/components/map/FallbackManifestMap";
 import { fitSpan, hasCoords } from "../../src/staff/components/map/projection";
-import { NavigateButton } from "../../src/staff/components/NavigateButton";
+import { MapsButtons } from "../../src/staff/route/maps";
 import { UNVERIFIED_LOCATION, UnverifiedLocation } from "../../src/staff/components/UnverifiedLocation";
 import { liveStopPoint } from "../../src/staff/data/ops";
 
@@ -80,8 +80,8 @@ describe("stops with no coordinates", () => {
 
   it("still offers navigation by address", async () => {
     const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-    const view = await render(<NavigateButton stop={bare} />);
-    fireEvent.press(view.getByText("Navigate"));
+    const view = await render(<MapsButtons place={bare} />);
+    fireEvent.press(view.getByText("Apple Maps"));
     expect(openURL).toHaveBeenCalledTimes(1);
     const url = String(openURL.mock.calls[0]?.[0]);
     expect(url).toContain(encodeURIComponent("1 Synthetic St"));
@@ -125,8 +125,8 @@ describe("stops with no coordinates", () => {
     expect(withLegacy.sequence.some((s) => s.lat === MOCK_DEPOT.lat && s.lng === MOCK_DEPOT.lng)).toBe(false);
 
     const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-    const nav = await render(<NavigateButton stop={{ ...point, address: "Legacy Fallback Rd" }} />);
-    fireEvent.press(nav.getByText("Navigate"));
+    const nav = await render(<MapsButtons place={{ ...point, address: "Legacy Fallback Rd" }} />);
+    fireEvent.press(nav.getByText("Apple Maps"));
     const url = String(openURL.mock.calls[0]?.[0]);
     expect(url).toContain(encodeURIComponent("Legacy Fallback Rd"));
     expect(url).not.toContain(String(MOCK_DEPOT.lat));
