@@ -23,6 +23,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-receipt` | The customer reads that charge and reports a problem |
 | `washhq-clean` | WashHQ washes them and marks them clean |
 | `driver-return` | A driver scans them out, brings them back, and finishes the route |
+| `no-signal` | A driver loses signal, does a whole pickup, and all of it reaches the server once there's signal. Web build only: Maestro can't turn an iPhone's signal off |
 | `customer-delivered` | The customer sees it under Done, with Rate, Receipt, and Reorder |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop` | Orders from a local store, holds the card, and cancels it |

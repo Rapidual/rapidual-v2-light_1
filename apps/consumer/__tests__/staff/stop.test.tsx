@@ -41,7 +41,7 @@ jest.mock("@/staff/lib/photos", () => ({
   capturePhoto: async () => "file:///bag.jpg",
 }));
 
-import StopDetail from "../../app/(drive)/stop/[id]";
+import StopDetail, { bagCode } from "../../app/(drive)/stop/[id]";
 
 const BAG = { id: "b1", orderId: stop.orderId!, tagId: "RPL-11111111-B1", seq: 1, custody: "tagged" as const };
 const swipe = (node: Parameters<typeof fireEvent>[0]) => fireEvent(node, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
@@ -112,9 +112,28 @@ it("shows a driver the bag code at the store, and says what a miss means there",
   Object.assign(stop, { kind: "retail_store_pickup", customerName: "Paper & Bow", orderId: undefined, stopStatus: "enroute", notes: "The bag says F91EC9" });
   mockOps.world.stops = [{ id: stop.id, orderId: null, kind: "retail_store_pickup"}] as unknown as typeof mockOps.world.stops;
   const view = await render(<StopDetail />);
-  expect(view.getByTestId("stop-note")).toHaveTextContent("The bag says F91EC9");
-  expect(view.getByText("At the store")).toBeOnTheScreen();
+  expect(view.getByTestId("stop-code")).toHaveTextContent("Look for this on the bagF91EC9");
+  expect(view.queryByTestId("stop-note")).toBeNull();
   expect(view.getByText("Pick up 1 store bag")).toBeOnTheScreen();
   await fireEvent.press(view.getByText("Problem?"));
   expect(await view.findByText("The store is closed or doesn't have it")).toBeOnTheScreen();
+});
+
+it("puts the customer's words apart from the bag code, and leaves anything else alone", () => {
+  expect(bagCode("The bag says F91EC9\nGate 4411. Leave it by the blue pot.")).toEqual({ code: "F91EC9", rest: "Gate 4411. Leave it by the blue pot." });
+  expect(bagCode("2 bags. Each says F91EC9")).toEqual({ code: null, rest: "2 bags. Each says F91EC9" });
+});
+
+it("asks for a photo at the door on a drop-off, shows it, and never makes it a condition", async () => {
+  reset();
+  Object.assign(stop, { kind: "retail_dropoff", customerName: "Sam", orderId: undefined, stopStatus: "enroute", notes: "The bag says F91EC9\nBlue door" });
+  const view = await render(<StopDetail />);
+  expect(view.getByTestId("stop-note")).toHaveTextContent("Blue door");
+  expect(view.getByTestId("stop-confirm")).toBeOnTheScreen();
+  await fireEvent.press(view.getByTestId("stop-proof"));
+  expect(mockOps.savePhoto).toHaveBeenCalledWith("stop-priya", "file:///bag.jpg");
+  expect(await view.findByTestId("photo-saved")).toBeOnTheScreen();
+  expect(view.getByTestId("stop-retake")).toBeOnTheScreen();
+  await swipe(view.getByTestId("stop-confirm"));
+  expect(mockCompleteStop).toHaveBeenCalledTimes(1);
 });

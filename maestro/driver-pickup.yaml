@@ -58,8 +58,10 @@ env:
       id: "stop-confirm"
     direction: RIGHT
     duration: 900
+# The route isn't over while there's laundry in the car. It lists each bag to hand over.
 - extendedWaitUntil:
-    visible: "Route complete"
+    visible:
+      id: "aboard"
     timeout: 15000
 - tapOn:
     id: "go-offline"

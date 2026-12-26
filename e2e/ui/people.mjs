@@ -62,6 +62,14 @@ export function giveToDriver(db, { customer, driver }) {
   return { order, tags };
 }
 
+/** Another two-bag pickup, already booked, on the driver's route for today. */
+export function pickupForDriver(db, { shopper, driver }) {
+  const order = sql(db, `insert into orders (user_id, address_id, route_id, stage, bag_count, scheduled_for, preferences, payment_status, stripe_payment_method_id)
+    select '${shopper.id}', a.id, d.route_id, 'scheduled', 2, d.starts_at, '{"notes": "Garage level B2. The door by the elevator."}', 'method_saved', 'pm_local_ui' from addresses a, lateral available_pickup_days(a.id, 1) d where a.user_id = '${shopper.id}' limit 1 returning id`);
+  sql(db, `update stops set assigned_driver_id = '${driver.id}', service_date = ${TODAY}, seq = 3 where order_id = '${order}' and kind = 'laundry_pickup'`);
+  return { order, tags: sql(db, `select tag_id from bags where order_id = '${order}' order by seq`).split("\n").filter(Boolean) };
+}
+
 /** The clean bags, on the driver's route for today. */
 export function returnToDriver(db, { customer, driver }) {
   sql(db, `update stops set assigned_driver_id = '${driver.id}', service_date = ${TODAY}, seq = 2 where kind = 'laundry_return' and order_id = (select id from orders where user_id = '${customer.id}' order by created_at limit 1)`);

@@ -21,54 +21,11 @@ import { ocToday } from "@/staff/lib/ocDate";
 import { useOutbox } from "@/staff/store/outbox";
 import { useShift } from "@/staff/store/shift";
 import { isAccepted } from "@/staff/lib/accepted";
-import { RouteDay } from "@/staff/route/RouteDay";
+import { KindMark, kindOf, stopTitle } from "@/staff/route/kinds";
+import { NextCard, RouteDay } from "@/staff/route/RouteDay";
 import { useRouteDay } from "@/staff/route/useRouteDay";
 import { useRoutePlan } from "@/staff/store/routePlan";
 import { classifyDepot, loadWashHq, type WashHqLoad } from "@/staff/data/depot";
-
-const PARCEL_BLUE = "#85B7EB";
-
-function LoadMark({ letter, shape }: { letter: "L" | "S" | "D"; shape: "circle" | "square" | "diamond" }) {
-  const frame = {
-    width: 28,
-    height: 28,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  };
-  if (shape === "diamond") {
-    return (
-      <View accessibilityElementsHidden style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-        <View style={[frame, { transform: [{ rotate: "45deg" }] }]}>
-          <Text maxFontSizeMultiplier={1.2} style={{ color: colors.primary, fontWeight: "700", transform: [{ rotate: "-45deg" }] }}>{letter}</Text>
-        </View>
-      </View>
-    );
-  }
-  return (
-    <View accessibilityElementsHidden style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-      <View style={[frame, { borderRadius: shape === "circle" ? 14 : 8 }]}>
-        <Text maxFontSizeMultiplier={1.2} style={{ color: colors.primary, fontWeight: "700" }}>{letter}</Text>
-      </View>
-    </View>
-  );
-}
-
-function meta(s: ManifestStop) {
-  const bags = s.bagCount ?? 0;
-  const parcels = s.parcelCount ?? 1;
-  if (s.kind === "retail_store_pickup") {
-    return { letter: "S" as const, shape: "square" as const, text: `Store pickup · ${s.partner ?? "Retail"} · ${parcels}` };
-  }
-  if (s.kind === "parcel" || s.kind === "retail_dropoff") {
-    return { letter: "D" as const, shape: "diamond" as const, text: `Retail drop-off · ${parcels} parcel${parcels === 1 ? "" : "s"}` };
-  }
-  const returning = s.kind === "redeliver" || s.kind === "laundry_return";
-  const verb = returning ? "Laundry return" : "Laundry pickup";
-  return { letter: "L" as const, shape: "circle" as const, text: `${verb} · ${bags} bag${bags === 1 ? "" : "s"}` };
-}
 
 /** "3 laundry, 1 retail." The addresses come with accepting. */
 function waitingText(stops: readonly ManifestStop[]): string {
@@ -284,18 +241,25 @@ export default function Manifest() {
           <>
             {/* One thing to do next: accept, or drive. */}
             {acceptCard ? acceptCard : nextStop ? (
-              <Card elevated className="mb-4" testID="next-stop">
-                <Text variant="label">{nextStop.stopStatus === "enroute" ? "Now" : "Next"}</Text>
-                <Text variant="heading" className="mt-1">{meta(nextStop).text}</Text>
-                <Text variant="body" className="mt-1">{nextStop.customerName} · {nextStop.address}</Text>
-                <Button title={nextStop.stopStatus === "enroute" ? "Continue stop" : "Start stop"} className="mt-4" testID="open-next-stop" onPress={() => router.push(`/(drive)/stop/${nextStop.id}`)} />
-              </Card>
+              <NextCard row={{ key: nextStop.id, type: "stop", stop: nextStop, planned: null }} day={engineDay} washHq={depotPoint} onError={setMessage} />
+            ) : engineDay.aboard > 0 ? (
+              <NextCard row={{ key: "washhq", type: "washhq", planned: null }} day={engineDay} washHq={depotPoint} onError={setMessage} />
             ) : (
               <Card elevated className="mb-4" testID="route-done">
                 <Text variant="heading">Route complete</Text>
                 <Text variant="caption" className="mt-1">{done} of {stops.length} stops finished. New stops show up here.</Text>
               </Card>
             )}
+            <View className="mb-4" accessible accessibilityLabel={`${done} of ${stops.length} stops done`} testID="route-progress">
+              <View className="flex-row flex-wrap items-center justify-between" style={{ gap: 6 }}>
+                <Text variant="headline">{done} of {stops.length} stops</Text>
+                <Text variant="footnote">{[laundry > 0 ? `${laundry} laundry` : null, parcels > 0 ? `${parcels} store` : null].filter(Boolean).join(", ")}</Text>
+              </View>
+              {/* One piece for each stop, so what's left can be counted at a glance. */}
+              <View className="flex-row mt-2" style={{ gap: 4 }}>
+                {stops.map((s) => <View key={s.id} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: s.exception ? colors.danger : s.status === "done" ? colors.success : s.status === "active" ? colors.primary : colors.line }} />)}
+              </View>
+            </View>
             {liveFix || onRouteLocated.length > 0 ? (
               <ManifestMap stops={orderedStops.filter((stop) => !offRoute.has(stop.id))} driver={liveFix} height={210} />
             ) : (
@@ -308,29 +272,10 @@ export default function Manifest() {
               </Card>
             )}
 
-            <Card elevated className="mt-4">
-              <View className="flex-row flex-wrap items-center justify-between">
-                <Text variant="label">Progress</Text>
-                <Text variant="body" className="font-medium">{done} of {stops.length} stops</Text>
-              </View>
-              <View className="h-1.5 rounded-full bg-navy-900 mt-3 overflow-hidden">
-                <View className="h-full bg-primary rounded-full" style={{ width: `${stops.length ? (done / stops.length) * 100 : 0}%` }} />
-              </View>
-              <View className="flex-row flex-wrap gap-x-5 mt-3">
-                <Text variant="caption"><Text className="text-primary text-base font-medium">{laundry}</Text> laundry</Text>
-                <Text variant="caption"><Text className="text-base font-medium" style={{ color: PARCEL_BLUE }}>{parcels}</Text> parcels</Text>
-                {day?.fill == null ? null : (
-                  <View className="ml-auto">
-                    <Text variant="caption"><Text className="text-success text-base font-medium">{Math.round(day.fill * 100)}%</Text> loaded</Text>
-                  </View>
-                )}
-              </View>
-            </Card>
-
             <Text variant="heading" className="mt-6 mb-3">Stops</Text>
             <View className="gap-2.5" testID="stop-list">
               {orderedStops.map((s) => {
-                const m = meta(s);
+                const title = stopTitle(s);
                 const held = offRoute.has(s.id);
                 const isDone = s.status === "done";
                 const isActive = !held && s.status === "active";
@@ -340,15 +285,15 @@ export default function Manifest() {
                     onPress={() => router.push(`/(drive)/stop/${s.id}`)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: isActive }}
-                    accessibilityLabel={held ? `${m.text}. ${s.customerName}. ${OUTSIDE_SERVICE_AREA}` : isDone ? `Done. ${m.text}. ${s.customerName}` : `${m.text}. ${s.customerName}`}
+                    accessibilityLabel={held ? `${title}. ${s.customerName}. ${OUTSIDE_SERVICE_AREA}` : isDone ? `Done. ${title}. ${s.customerName}` : `${title}. ${s.customerName}`}
                     testID={`stop-card-${s.id}`}
                     style={{ minHeight: 56, opacity: isDone ? 0.5 : 1 }}
                   >
                     <Card className={isActive ? "border-accent" : ""}>
                       <View className="flex-row items-center">
-                        <LoadMark letter={m.letter} shape={m.shape} />
+                        <KindMark kind={kindOf(s.kind)} n={stops.indexOf(s) + 1} />
                         <View className="flex-1 ml-3">
-                          <Text variant="heading" className="text-sm">{m.text}</Text>
+                          <Text variant="headline">{title}</Text>
                           <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
                           <View className="mt-1">
                             {held && hasCoords(s) ? <Badge label={OUTSIDE_SERVICE_AREA} tone="warning" /> : <UnverifiedLocation stop={s} />}
@@ -367,7 +312,7 @@ export default function Manifest() {
                         ) : isActive ? (
                           <View className="bg-accent px-3 py-1 rounded-full"><Text className="text-on-accent text-xs font-bold">Next</Text></View>
                         ) : (
-                          <Text variant="caption">#{stops.indexOf(s) + 1}</Text>
+                          <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
                         )}
                       </View>
                     </Card>

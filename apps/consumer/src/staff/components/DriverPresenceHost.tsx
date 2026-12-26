@@ -1,5 +1,6 @@
 import { useSegments } from "expo-router";
 import { DriverPresence } from "@/staff/components/DriverPresence";
+import { OutboxHost } from "@/staff/components/OutboxHost";
 import { OfferHost } from "@/staff/components/OfferHost";
 import { RouteOfferHost } from "@/staff/route/RouteOffer";
 import { RoutePlanHost } from "@/staff/route/RoutePlanHost";
@@ -19,9 +20,11 @@ export function DriverPresenceHost() {
   const segments = useSegments();
   const isDriver = useRoles((s) => s.roles.driver);
   const online = useShift((s) => s.status === "online");
-  if (!isDriver || (!online && modeOf(segments) !== "driver")) return null;
+  if (!isDriver) return null;
+  if (!online && modeOf(segments) !== "driver") return <OutboxHost />;
   return (
     <>
+      <OutboxHost />
       <DriverPresence />
       <OfferHost />
       <RoutePlanHost />
