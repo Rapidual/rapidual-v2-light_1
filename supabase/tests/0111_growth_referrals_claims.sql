@@ -29,17 +29,30 @@ end $$;
 select is(public.growth_referrals_claims(), false, 'the switch starts off');
 select is((select value from public.app_settings where key = 'growth_referrals_claims'), '{"enabled": false}'::jsonb, 'the flag is stored off');
 
-insert into public.orders (id, user_id, address_id, stage, bag_count, scheduled_for, paid, amount_cents)
-values (
+insert into public.orders (id, user_id, address_id, stage, bag_count, scheduled_for)
+select
   'b1110000-0000-4000-8000-000000000001',
   public.g_user(1),
   'a1110000-0000-4000-8000-0000000000aa',
-  'delivered',
+  'scheduled',
   2,
-  (date '2026-12-23' + time '10:00') at time zone 'America/Los_Angeles',
-  true,
-  1300
-);
+  (min(d::date) + time '10:00') at time zone 'America/Los_Angeles'
+from generate_series(
+  (now() at time zone 'America/Los_Angeles')::date + 1,
+  (now() at time zone 'America/Los_Angeles')::date + 14,
+  interval '1 day'
+) d
+where extract(dow from d) = (
+  select r.service_day from public.service_area_zips z join public.routes r on r.id = z.route_id where z.zip = '92660'
+)
+and public.closed_date_name(d::date) is null;
+
+-- Straight to delivered. Booking a past or closed day is refused, and this test needs a finished order.
+set local session_replication_role = replica;
+update public.orders
+set stage = 'delivered', paid = true, payment_status = 'charged', amount_cents = 1300
+where id = 'b1110000-0000-4000-8000-000000000001';
+set local session_replication_role = origin;
 
 insert into public.referral_codes (user_id, code) values (public.g_user(2), 'ABC234');
 insert into public.referral_redemptions (referee_id, referrer_id, code, status)
