@@ -32,7 +32,7 @@ describe("report a problem", () => {
     mockUpload.mockResolvedValue("me/order/report-1.jpg");
     const view = await render(<Report />);
     expect(view.getByText("Order #AB12")).toBeOnTheScreen();
-    const { bag_count: counted, ...always } = REPORT_ISSUE_LABEL;
+    const { bag_count: counted, wrong_item: _store, ...always } = REPORT_ISSUE_LABEL;
     for (const label of Object.values(always)) expect(view.getByText(label)).toBeOnTheScreen();
     expect(view.queryByText(counted)).toBeNull();
     await fireEvent.press(view.getByTestId("report-issue-damage"));

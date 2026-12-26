@@ -8,6 +8,7 @@ export const REPORT_ISSUE_LABEL = {
   damage: "Damaged item",
   redo: "Needs a redo",
   late: "Late delivery",
+  wrong_item: "Wrong item",
   other: "Something else",
 } as const;
 

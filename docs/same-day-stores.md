@@ -19,7 +19,7 @@ The database enforces the order of these. There's no way to start buying before 
 
 ## Set it up
 
-1. Deploy migrations `0120` and `0121`, and the `same-day-checkout` and `copy-item-photos` functions. It goes on after every lower number is merged or retired.
+1. Deploy migrations `0120` through `0122`, and the `same-day-checkout` and `copy-item-photos` functions. It goes on after every lower number is merged or retired.
 2. Admin, Account, Same-day orders, Retailers and items, **Add branches from a file**: `docs/same-day/branches.csv`. It has 85 branches near Newport Beach: 35 for the six launch retailers, and 50 for fourteen more that stay off.
 3. **Check the branches**. Each one is three lines: address, hours, and where the driver picks up. Compare them with the store's own page, one tap away, and tick each line. Tap Change to type in hours or fix one. Then tap **Use this branch**. A driver can't be sent to one that isn't fully ticked, and a changed line has to be ticked again.
 4. **Add logos**: name each file after its retailer (`target.png`, `best-buy.png`) and pick them all at once. Without a logo, the retailer's name fills the tile.
@@ -47,6 +47,25 @@ Walmart, Costco, Kohl's, Nordstrom, Nordstrom Rack, Macy's, Ulta, Lowe's, Harbor
 - Costco needs its own membership, and most of what it sells can't be ordered for pickup.
 
 To take one retailer down, open it and tap Pause this retailer.
+
+## For people who come back
+
+Off until `saved_details` says on. It works for laundry too, so it has its own switch:
+
+```sql
+-- One person.
+update app_settings set value = value || '{"testers": ["USER-ID"]}' where key = 'saved_details';
+-- Everyone.
+update app_settings set value = value || '{"enabled": true}' where key = 'saved_details';
+```
+
+- **At the door.** Account, Addresses, At the door: gate, guard, valet, doorman, or concierge, a gate code, the best spot, and laundry choices. Every order to that address starts with them, however it was booked. A pickup already booked gets them too. The driver reads them on the stop, WashHQ on the bag. The gate code is wiped from the stop and the order when the stop is done.
+- **Order again.** Puts an earlier order back in the cart at the price they paid then. The cart says what's gone and what changed price. With a laundry trip coming, the lower delivery is chosen already, and the server still checks that the store is on the way.
+- **Favorites.** A heart on each item, and a row at the top of Shop.
+- **One receipt.** Laundry and the store's receipt on one page, with a total when both were charged. Save or send it from the phone's share sheet.
+- **How it went.** One tap. One or two stars goes on the Reports list and tells every admin. So does a problem with a store order, with the items named and a photo.
+
+Check with WashHQ that each laundry choice can really be done before turning it on: no scent, hypoallergenic, cold, warm, or hot, hang dry, and delicates apart.
 
 ## The settings
 

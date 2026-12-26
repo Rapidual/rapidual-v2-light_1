@@ -11,6 +11,9 @@ import { useGoBack } from "@/hooks/useGoBack";
 import { outcome } from "@/lib/haptics";
 import { confirmShopHold } from "@/lib/payments";
 import { cancelOrder, fetchDoorPhoto, fetchOrder, isMoving, type Order, type OrderLine, type ReceiptLine } from "@/sameday/data";
+import { OrderAgain } from "@/saved/OrderAgain";
+import { RateIt } from "@/saved/RateIt";
+import { useSavedOn } from "@/saved/data";
 import { Disclosure, Header, Photo, StoreName, money } from "@/sameday/parts";
 import { Progress } from "@/sameday/Progress";
 import { SwapCard } from "@/sameday/SwapCard";
@@ -45,6 +48,7 @@ export default function OrderPage() {
   const router = useRouter();
   const goBack = useGoBack("/(tabs)/activity");
   const { shop } = useShop();
+  const savedOn = useSavedOn();
   const [state, setState] = useState<{ status: "loading" | "error" | "missing" } | { status: "ready"; order: Order; receipt: ReceiptLine[] }>({ status: "loading" });
   const [asking, setAsking] = useState<{ busy: boolean; error: string | null } | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
@@ -105,6 +109,7 @@ export default function OrderPage() {
             <Image source={{ uri: photo }} contentFit="cover" accessibilityLabel="The photo your driver took of this delivery" style={{ width: "100%", aspectRatio: 4 / 3, borderRadius: 14, marginTop: 10 }} />
           </Card>
         ) : null}
+        {delivered && savedOn ? <Card className="mt-4"><RateIt kind="store" id={o.id} /></Card> : null}
         {o.stores.map((s) => (
           <Card key={s.id} className="mt-4" testID={`order-store-${s.id}`}>
             <StoreName name={s.name} url={chains.find((c) => c.name === s.name)?.logo ?? null} />
@@ -123,6 +128,13 @@ export default function OrderPage() {
               : paid && o.bufferCents > 0 ? <Text variant="footnote" className="mt-2" testID="order-released">{`We held ${money(o.itemsCents + o.taxCents + o.deliveryCents + o.bufferCents)}. The rest is released, and your bank may take a few days to show it.`}</Text> : null}
           </Card>
         )}
+        <OrderAgain order={o} className="mt-4" />
+        {savedOn && o.state === "confirmed" ? (
+          <View className="mt-2">
+            <Button title="See the receipt" variant="secondary" onPress={() => router.push(`/receipt/${o.withLaundry ?? o.id}`)} testID="order-receipt" />
+            <Button title="Something's wrong" variant="ghost" className="mt-2" onPress={() => router.push(`/shop/report/${o.id}`)} testID="order-help" />
+          </View>
+        ) : null}
         {cancelable ? <Button title="Cancel this order" variant="ghost" className="mt-4" onPress={() => setAsking({ busy: false, error: null })} testID="order-cancel" /> : null}
         <View className="mt-4"><SupportCall /></View>
         <Disclosure className="mt-6" />

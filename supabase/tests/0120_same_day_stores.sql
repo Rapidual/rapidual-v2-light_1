@@ -3,6 +3,7 @@
 begin;
 select no_plan();
 -- As it was before 0121 changed the catalog. 0121 has its own tests.
+\ir 0122_rollback_body.sqlinc
 \ir 0121_rollback_body.sqlinc
 \ir on_demand_fixture.sqlinc
 create function public.br(p int) returns uuid language sql immutable as $$ select ('b1200000-0000-4000-8000-00000000000' || p)::uuid $$;

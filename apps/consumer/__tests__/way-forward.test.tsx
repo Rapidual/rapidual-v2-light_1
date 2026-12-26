@@ -9,6 +9,7 @@ let mockCanGoBack = true;
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, replace: mockReplace, back: mockBack, canGoBack: () => mockCanGoBack }),
   useLocalSearchParams: () => ({ id: "0a000001-0000-4000-8000-000000000001" }),
+  useFocusEffect: jest.fn(),
 }));
 const mockSlots = jest.fn();
 const mockClosed = jest.fn(async (): Promise<unknown[]> => []);

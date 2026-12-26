@@ -13,7 +13,7 @@ export type Problem = "off" | "address" | "area" | "closed" | "early" | "cutoff"
 export interface Quote { problem: Problem | null; name: string | null; itemsCents: number; taxCents: number; deliveryCents: number; bufferCents: number; totalCents: number; holdCents: number; deliverOn: string; withLaundry: boolean; minimumCents: number; capCents: number }
 export interface LaundryRun { orderId: string; date: string; pickup: boolean; chains: string[]; feeCents: number; usualCents: number }
 
-export interface OrderLine { id: string; storeId: string; name: string; detail: string | null; image: string | null; priceCents: number; qty: number; /** Null until it's bought. */ bought: number | null; refunded: number; lineCents: number | null; replaces: string | null }
+export interface OrderLine { id: string; storeId: string; /** The item in the shop. Null when it was taken out. */ itemId: string | null; name: string; detail: string | null; image: string | null; priceCents: number; qty: number; /** Null until it's bought. */ bought: number | null; refunded: number; lineCents: number | null; replaces: string | null }
 export interface Offer { id: string; itemId: string; name: string; detail: string | null; image: string | null; priceCents: number; qty: number; status: "asked" | "approved" | "skipped" | "expired"; answerBy: string }
 export interface Order {
   id: string; state: "placing" | "placed" | "confirmed" | "canceled" | "expired"; endReason: string | null;
@@ -134,7 +134,7 @@ export async function fetchQuote(addressId: string, items: readonly Wanted[], bu
   }
 }
 
-const COLUMNS = "id, state, end_reason, delivery, delivered_at, created_at, deliver_on, ops_started_at, laundry_order_id, line1, city, items_cents, tax_cents, delivery_cents, buffer_cents, final_items_cents, final_tax_cents, shop_order_stores(store_id, store_name, state, ready_at, shop_order_items(id, store_id, name, detail, image_path, price_cents, qty, confirmed_qty, refunded_qty, line_cents, replaces)), shop_swap_offers(id, item_id, name, detail, image_path, price_cents, qty, status, answer_by)";
+const COLUMNS = "id, state, end_reason, delivery, delivered_at, created_at, deliver_on, ops_started_at, laundry_order_id, line1, city, items_cents, tax_cents, delivery_cents, buffer_cents, final_items_cents, final_tax_cents, shop_order_stores(store_id, store_name, state, ready_at, shop_order_items(id, store_id, chain_item_id, name, detail, image_path, price_cents, qty, confirmed_qty, refunded_qty, line_cents, replaces)), shop_swap_offers(id, item_id, name, detail, image_path, price_cents, qty, status, answer_by)";
 const STATES = ["placing", "placed", "confirmed", "canceled", "expired"] as const, DELIVERY = ["waiting", "on_the_way", "delivered", "problem", "closed"] as const, STORE = ["waiting", "confirmed", "declined", "missed"] as const, OFFER = ["asked", "approved", "skipped", "expired"] as const;
 export function readOrder(r: unknown): Order | null {
   if (!isRow(r)) return null;
@@ -146,7 +146,7 @@ export function readOrder(r: unknown): Order | null {
     stores: rows(r.shop_order_stores).flatMap((s) => { const sid = text(s.store_id); return sid ? [{ id: sid, name: text(s.store_name) ?? "Store", state: STORE.find((x) => x === s.state) ?? "waiting", ready: text(s.ready_at) !== null }] : []; }).sort((a, b) => a.name.localeCompare(b.name)),
     lines: rows(r.shop_order_stores).flatMap((s) => rows(s.shop_order_items)).flatMap((i) => {
       const lid = text(i.id), storeId = text(i.store_id), name = text(i.name), priceCents = num(i.price_cents), qty = num(i.qty);
-      return lid && storeId && name && priceCents !== null && qty !== null ? [{ id: lid, storeId, name, detail: text(i.detail), image: assetUrl(text(i.image_path)), priceCents, qty, bought: num(i.confirmed_qty), refunded: num(i.refunded_qty) ?? 0, lineCents: num(i.line_cents), replaces: text(i.replaces) }] : [];
+      return lid && storeId && name && priceCents !== null && qty !== null ? [{ id: lid, storeId, itemId: text(i.chain_item_id), name, detail: text(i.detail), image: assetUrl(text(i.image_path)), priceCents, qty, bought: num(i.confirmed_qty), refunded: num(i.refunded_qty) ?? 0, lineCents: num(i.line_cents), replaces: text(i.replaces) }] : [];
     }).sort((a, b) => a.name.localeCompare(b.name)),
     offers: rows(r.shop_swap_offers).flatMap((o) => {
       const oid = text(o.id), itemId = text(o.item_id), name = text(o.name), priceCents = num(o.price_cents), qty = num(o.qty), status = OFFER.find((x) => x === o.status), answerBy = text(o.answer_by);
@@ -163,6 +163,15 @@ export async function fetchOrder(id: string): Promise<{ order: Order; receipt: R
     const order = readOrder(found.data);
     if (!order) return undefined;
     return { order, receipt: rows(paid.data).flatMap((r) => { const cents = num(r.cents), status = text(r.status); return cents !== null && status && (r.kind === "payment" || r.kind === "refund") ? [{ kind: r.kind, status, cents }] : []; }) };
+  } catch {
+    return undefined;
+  }
+}
+/** What they bought from stores on the same trip as this laundry order. An older server has none. Undefined when it didn't load. */
+export async function fetchRidingWith(userId: string, laundryOrderId: string): Promise<string[] | undefined> {
+  try {
+    const { data, error, status } = await supabase.from("shop_orders").select("id").eq("user_id", userId).eq("laundry_order_id", laundryOrderId).eq("kind", "same_day").eq("state", "confirmed").order("created_at").setHeader(...keep);
+    return error ? (status === 400 || status === 404 ? [] : undefined) : rows(data).flatMap((r) => text(r.id) ?? []);
   } catch {
     return undefined;
   }

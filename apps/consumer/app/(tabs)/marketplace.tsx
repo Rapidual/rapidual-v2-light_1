@@ -12,6 +12,7 @@ import { Pharmacy } from "@/sameday/Pharmacy";
 import { CART_BAR_SPACE, CartBar, Disclosure, ItemGrid, ItemTile, Logo, short } from "@/sameday/parts";
 import { refreshShop, useItemSearch, useShop, useSome } from "@/sameday/useSameDay";
 import { hoursWords } from "@/sameday/words";
+import { useSavedItems } from "@/saved/data";
 
 /** Shop. Real stores, bought today and brought to the door. The server decides what's here. */
 export default function SameDayStores() {
@@ -68,6 +69,7 @@ export default function SameDayStores() {
             ) : (
               <>
                 {run ? <RunBanner run={run} chains={chains} className="mt-4" /> : null}
+                <Favorites className="mt-6" />
                 <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">Stores</Text>
                 <Stores chains={chains} />
                 {some.status === "ready" ? chains.map((c) => { const mine = some.data.filter((i) => i.chainId === c.id).slice(0, 10); return mine.length < 2 ? null : (
@@ -92,6 +94,23 @@ export default function SameDayStores() {
       </ScrollView>
       <CartBar inTabs />
     </SafeAreaView>
+  );
+}
+
+/** What they saved, first. Nothing shows until there's one. */
+function Favorites({ className }: { className: string }) {
+  const items = useSavedItems();
+  const large = useLargeText();
+  if (items.length === 0) return null;
+  return (
+    <View className={className} testID="shop-favorites">
+      <Text variant="title2" accessibilityRole="header" className="mb-3">Favorites</Text>
+      {large ? <ItemGrid items={items.slice(0, 6)} /> : (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 14 }}>
+          {items.map((i) => <ItemTile key={i.id} item={i} width={150} />)}
+        </ScrollView>
+      )}
+    </View>
   );
 }
 
