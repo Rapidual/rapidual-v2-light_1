@@ -267,6 +267,11 @@ import_map = "./functions/deno.json"
 [functions.watch-dispatch]
 import_map = "./functions/deno.json"
 
+# Admin JWT. Unit economics, cohort rollups, and investor CSV/JSON export.
+# Off until unit_economics_engine.enabled is true.
+[functions.economics-export]
+import_map = "./functions/deno.json"
+
 # Admin JWT. Persists co-routed versus solo-trip carbon telemetry.
 # Customer miles stay coming soon while the switch is off or WashHQ is a placeholder.
 [functions.record-carbon-telemetry]
