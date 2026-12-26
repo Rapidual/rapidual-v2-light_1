@@ -13,6 +13,7 @@ import {
   runPushSync,
   shouldRefreshPush,
   unregisterPushToken,
+  withTimeout,
   type PushPermission,
   type PushPlatform,
   type PushSyncMode,
@@ -26,6 +27,7 @@ import { useSession } from "@/store/session";
 
 const TOKEN_KEY = "rapidual.pushToken";
 const RESPONSE_KEY = "rapidual.notificationResponse";
+const TOKEN_MS = 15_000;
 const PREF_KEY = "rapidual.pushEnabled";
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
@@ -121,7 +123,8 @@ async function readExpoToken(notifications: NotificationsModule): Promise<string
   try {
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     if (typeof projectId !== "string" || projectId.length === 0) return null;
-    const token = await notifications.getExpoPushTokenAsync({ projectId });
+    // With no signal, Apple never answers. Everything else about push waits in line behind this.
+    const token = await withTimeout(notifications.getExpoPushTokenAsync({ projectId }), TOKEN_MS);
     return token.data || null;
   } catch {
     // Missing APNs/FCM credentials, or a simulator. Registration stays a no-op.
