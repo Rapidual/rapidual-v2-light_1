@@ -28,7 +28,7 @@ const IOS = flag("--ios");
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
-const FUNCTIONS = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-webhook", "stripe-payment-methods", "stripe-retry-laundry", "resolve-bag-count", "same-day-checkout", "shop-checkout", "settle-shop-orders", "request-pickup", "cancel-pickup", "quote-laundry", "delete-account", "send-push"];
+const FUNCTIONS = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-webhook", "stripe-payment-methods", "stripe-retry-laundry", "resolve-bag-count", "same-day-checkout", "copy-item-photos", "shop-checkout", "settle-shop-orders", "request-pickup", "cancel-pickup", "quote-laundry", "delete-account", "send-push"];
 
 /** Each one starts signed out. `needs` names the flows it can't run without. */
 const suite = (w, db, settle) => {
@@ -69,6 +69,7 @@ const suite = (w, db, settle) => {
     } },
     { flow: "admin-ready", says: "It's ready at the store, so a driver can go", needs: ["admin-buys"], env: () => ({ ...admin, MAESTRO_ORDER: bought(), MAESTRO_BRANCH: sql(db, `select store_id from shop_order_stores where order_id = '${bought()}'`) }), after: () => { const n = sql(db, `select string_agg(kind::text, ' ' order by seq) from stops where shop_order_id = '${bought()}'`); if (n !== "retail_store_pickup retail_dropoff") throw new Error(`The driver's stops are "${n}"`); } },
     { flow: "customer-shop-receipt", says: "The customer sees the store's receipt, not the estimate", needs: ["admin-ready"], env: () => ({ ...shopper, MAESTRO_ORDER: bought() }) },
+    { flow: "admin-branch", says: "We check a new branch line by line, then use it", env: () => ({ ...admin, MAESTRO_BRANCH: w.branch }), after: () => { const b = sql(db, `select s.status || ' ' || (select count(*) from store_hours h where h.store_id = s.id) || ' ' || s.pickup_notes from stores s where s.id = '${w.branch}'`); if (b !== "live 7 The pickup counter by the front doors") throw new Error(`The branch is "${b}"`); } },
     { flow: "customer-shop-cancels", says: "Orders from a store, then cancels it", env: () => ({ ...shopper, MAESTRO_CHAIN: w.chain, MAESTRO_ITEM: w.lamp }) },
     { flow: "store-stock", says: "A store counts stock by barcode", env: () => ({ ...store, MAESTRO_PRODUCT: `Candle ${w.run}`, MAESTRO_PRODUCT_ID: w.candle, MAESTRO_BARCODE: `00${parseInt(w.run, 16)}` }) },
     { flow: "store-adds", says: "A store adds a product, and it's on sale", env: () => ({ ...store, MAESTRO_PRODUCT: `Tea towel ${w.run}` }), after: () => { const p = sql(db, `select status || ' ' || price_cents || ' ' || stock from products where name = 'Tea towel ${w.run}'`); if (p !== "live 1850 6") throw new Error(`The new product is "${p}"`); } },
@@ -105,7 +106,7 @@ try {
   const wanted = new Set();
   const want = (name) => { const one = all.find((f) => f.flow === name); if (!one) throw new Error(`No flow called ${name}`); one.needs?.forEach(want); wanted.add(name); };
   const only = option("--only")?.split(",").filter(Boolean) ?? [];
-  if (only.length) only.filter((name) => name !== "no-signal").forEach(want); else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
+  if (only.length) only.filter((name) => !["no-signal", "import-items"].includes(name)).forEach(want); else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
 
   let play;
   if (IOS) {
@@ -170,13 +171,16 @@ try {
     results.push({ ...one, ...result });
     console.log(`${result.error ? "FAIL" : "PASS"}  ${one.says} (${one.flow}, ${(result.ms / 1000).toFixed(1)} s)${result.error ? `\n      ${result.error}` : ""}`);
   }
-  if (browser && (!option("--only") || option("--only") === "no-signal")) {
-    const { driverWithoutSignal } = await import("./web/no-signal.mjs");
-    const started = Date.now();
-    const error = await driverWithoutSignal(browser, { url: stack.url, db: stack.db, world, ...pickupForDriver(stack.db, world) });
-    if (error) failed.add("no-signal");
-    results.push({ flow: "no-signal", says: "A driver does a whole pickup with no signal, and all of it arrives", error, ms: Date.now() - started });
-    console.log(`${error ? "FAIL" : "PASS"}  A driver does a whole pickup with no signal, and all of it arrives (no-signal, ${((Date.now() - started) / 1000).toFixed(1)} s)${error ? `\n      ${error}` : ""}`);
+  /** What Maestro can't do on a phone: turn off the signal, or pick a file. */
+  const webOnly = [
+    { flow: "no-signal", says: "A driver does a whole pickup with no signal, and all of it arrives", run: async () => (await import("./web/no-signal.mjs")).driverWithoutSignal(browser, { url: stack.url, db: stack.db, world, ...pickupForDriver(stack.db, world) }) },
+    { flow: "import-items", says: "An admin takes a product feed from a file to the shelf", run: async () => (await import("./web/import-items.mjs")).importItems(browser, { url: stack.url, db: stack.db, world, shot: async (page, name) => { if (name === "failed" || flag("--pictures")) await page.screenshot({ path: path.join(OUT, `import-items-${name}.png`), fullPage: false }); } }) },
+  ];
+  for (const { flow, says, run } of browser ? webOnly.filter((f) => !option("--only") || only.includes(f.flow)) : []) {
+    const started = Date.now(), error = await run(), ms = Date.now() - started;
+    if (error) failed.add(flow);
+    results.push({ flow, says, error, ms });
+    console.log(`${error ? "FAIL" : "PASS"}  ${says} (${flow}, ${(ms / 1000).toFixed(1)} s)${error ? `\n      ${error}` : ""}`);
   }
   let screens = null;
   if (browser && !option("--only")) {

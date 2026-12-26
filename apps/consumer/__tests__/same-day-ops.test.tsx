@@ -4,7 +4,7 @@ const mockRpc = jest.fn();
 jest.mock("@/lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...a), storage: { from: () => ({ getPublicUrl: (p: string) => ({ data: { publicUrl: `https://local.test/${p}` } }) }) } } }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }), useLocalSearchParams: () => ({}), useFocusEffect: jest.fn() }));
 
-import { hoursLines } from "../app/(admin)/same-day/[chain]";
+import { hoursLines } from "@/admin/sameday/BranchCard";
 import { BuyForm, toBuy } from "@/admin/sameday/BuyForm";
 import { readQueue, type OpsOrder } from "@/admin/sameday/data";
 import { chainOf, matches } from "@/admin/sameday/images";
@@ -75,7 +75,7 @@ it("says what each order needs next", () => {
 it("finds whose logo and whose photo a file is, by its name", () => {
   const chains = [["target", "Target"], ["cvs", "CVS"], ["best_buy", "Best Buy"], ["home_depot", "The Home Depot"], ["dicks", "Dick's Sporting Goods"]].map(([id, name]) => ({ id: id!, name: name! }));
   expect(["target.png", "Best-Buy_logo.PNG", "The Home Depot.jpg", "cvs.png", "Dicks Sporting Goods.png", "logo.png", "walmart.png"].map((f) => chainOf(f, chains))).toEqual(["target", "best_buy", "home_depot", "cvs", "dicks", null, null]);
-  expect([matches("A1.png", "a1", null), matches("mug.jpg", "A1", "mug.jpg"), matches("A10.png", "A1", null)]).toEqual([true, true, false]);
+  expect([matches("A1.png", "a1"), matches("A10.png", "A1")]).toEqual([true, false]);
 });
 
 it("puts days with the same hours together", () => {

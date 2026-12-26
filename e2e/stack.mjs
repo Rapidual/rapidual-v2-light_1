@@ -60,6 +60,7 @@ export async function startStack({ out, needed, site = null, delay = 0 }) {
     return spawn(process.env.DENO ?? "deno", [
       "run", "--allow-all", "--no-lock", "--node-modules-dir=none",
       "--preload", path.join(ROOT, "qa/pr45-webhook/fake-stripe-fetch.ts"),
+      ...(name === "copy-item-photos" ? ["--preload", path.join(ROOT, "e2e/fake-photos.ts")] : []),
       "--config", path.join(ROOT, "supabase/functions/deno.json"),
       path.join(ROOT, "supabase/functions", name, "index.ts"),
     ], { env: { ...env, DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${ports[name]}` }, stdio: ["ignore", log, log] });

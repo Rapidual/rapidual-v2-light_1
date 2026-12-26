@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { readBranches, readHours, readRetailItems } from "./retailCsv.ts";
+import { readFileSync } from "node:fs";
+import { pounds, readBranches, readHours, readRetailItems } from "./retailCsv.ts";
 
 describe("a retailer's items", () => {
   it("reads our template", () => {
     const { rows, problems } = readRetailItems("sku,name,detail,category,price,url,image,max\nA1,Test mug,12 oz,Kitchen,12.50,https://example.test/a1,a1.png,2");
     expect(problems).toEqual([]);
-    expect(rows).toEqual([{ sku: "A1", name: "Test mug", detail: "12 oz", category: "Kitchen", price_cents: 1250, product_url: "https://example.test/a1", max_qty: 2, image: "a1.png" }]);
+    expect(rows).toEqual([{ sku: "A1", name: "Test mug", detail: "12 oz", category: "Kitchen", price_cents: 1250, product_url: "https://example.test/a1", max_qty: 2, image: "a1.png", path: "Kitchen", weight_lb: null }]);
   });
   it("reads an affiliate feed, takes the sale price, and leaves out what costs too much", () => {
     const { rows, tooMuch, problems } = readRetailItems('id,title,price,sale_price,link,image_link,product_type\n7,Test lamp,40.00 USD,29.99 USD,https://example.test/7,https://example.test/7.jpg,"Home > Lighting > Lamps"\n8,Test sofa,900.00 USD,,https://example.test/8,,Home');
@@ -30,9 +31,9 @@ describe("branches", () => {
     ]);
   });
   it("reads a branch, with or without its place on the map", () => {
-    const { rows, problems } = readBranches("retailer,address,city,zip,phone,lat,lng,sun,mon,sat,source\ntarget,1 Test Way,Irvine,92618,(949) 555-0100,33.65,-117.74,closed,8-22,8-22,https://example.test/s\ncvs,2 Test Way,Irvine,92618,,,,9-18,,,", ["target", "cvs"]);
+    const { rows, problems } = readBranches("retailer,address,city,zip,phone,lat,lng,sun,mon,sat,source,pickup\ntarget,1 Test Way,Irvine,92618,(949) 555-0100,33.65,-117.74,closed,8-22,8-22,https://example.test/s,Front desk\ncvs,2 Test Way,Irvine,92618,,,,9-18,,,,", ["target", "cvs"]);
     expect(problems).toEqual([]);
-    expect(rows[0]).toEqual({ chain: "target", line1: "1 Test Way", city: "Irvine", zip: "92618", phone: "9495550100", lat: 33.65, lng: -117.74, hours: [{ weekday: 1, opens: "08:00", closes: "22:00" }, { weekday: 6, opens: "08:00", closes: "22:00" }], source: "https://example.test/s" });
+    expect(rows[0]).toEqual({ chain: "target", line1: "1 Test Way", city: "Irvine", zip: "92618", phone: "9495550100", lat: 33.65, lng: -117.74, hours: [{ weekday: 1, opens: "08:00", closes: "22:00" }, { weekday: 6, opens: "08:00", closes: "22:00" }], pickup: "Front desk", source: "https://example.test/s" });
     expect(rows[1]).toMatchObject({ chain: "cvs", lat: null, lng: null, phone: null, hours: [{ weekday: 0, opens: "09:00", closes: "18:00" }] });
   });
   it("won't take a place that's somewhere else, or a retailer we don't carry", () => {
@@ -42,4 +43,23 @@ describe("branches", () => {
     expect(say("target,1 Test Way,Irvine,9261,,,8-22")).toContain("5-digit ZIP");
     expect(say("target,1 Test Way,Irvine,92618,,,8am-10pm")).toContain("isn't hours");
   });
+  it("reads our own directory, every line, and leaves missing hours for a person", () => {
+    const chains = ["target", "cvs", "sephora", "best_buy", "home_depot", "dicks", "walmart", "costco", "kohls", "nordstrom", "nordstrom_rack", "macys", "ulta", "lowes", "harbor_freight", "apple", "rei", "bass_pro", "big_five", "walgreens"];
+    const { rows, problems } = readBranches(readFileSync(new URL("../../../docs/same-day/branches.csv", import.meta.url), "utf8"), chains);
+    expect(problems).toEqual([]);
+    expect(new Set(rows.map((r) => r.chain))).toEqual(new Set(chains));
+    expect(rows.length).toBeGreaterThan(80);
+    expect(rows.every((r) => r.source && r.pickup)).toBe(true);
+    expect(rows.filter((r) => r.hours.length === 0).length).toBeGreaterThan(0);
+  });
+});
+
+it("reads weights the way feeds write them", () => {
+  expect(["3.5 lb", "56 oz", "2 kg", "900 g", "12", "heavy", ""].map(pounds)).toEqual([3.5, 3.5, 4.41, 1.98, 12, null, null]);
+});
+
+it("reads the column names affiliate networks use", () => {
+  const { rows, problems } = readRetailItems('merchant_product_id,product_name,merchant_category,search_price,merchant_deep_link,merchant_image_url\nA1,Mug,Home > Kitchen,9.00,https://example.test/a1,https://img.example.test/a1.jpg');
+  expect(problems).toEqual([]);
+  expect(rows[0]).toMatchObject({ sku: "A1", name: "Mug", category: "Kitchen", path: "Home > Kitchen", price_cents: 900, image: "https://img.example.test/a1.jpg" });
 });

@@ -68,7 +68,7 @@ export async function makeWorld({ db, api, service }) {
       ('${mug}', '${store}', 'mug', 'Blue mug ${run}', 3000, 9, 'live'), ('${candle}', '${store}', 'candle', 'Candle ${run}', 2100, 4, 'live');
     commit`);
   // A made-up retailer, its logo and photos drawn here. Nobody's real one is in our tests.
-  const chain = `test_${run.replace(/\d/g, (d) => "ghijklmnop"[d])}`, chain_name = `Test Retailer ${run}`, towel = uuid(), lamp = uuid(), green = uuid();
+  const chain = `test_${run.replace(/\d/g, (d) => "ghijklmnop"[d])}`, chain_name = `Test Retailer ${run}`, towel = uuid(), lamp = uuid(), green = uuid(), branch = uuid();
   const put = async (at, color) => {
     const res = await fetch(`${api}/storage/v1/object/retail-assets/${at}`, { method: "POST", headers: { apikey: service, authorization: `Bearer ${service}`, "content-type": "image/png" }, body: picture(color) });
     if (!res.ok) throw new Error(`Couldn't store ${at}: ${await res.text()}`);
@@ -79,14 +79,15 @@ export async function makeWorld({ db, api, service }) {
   const photos = await Promise.all(items.map(([, sku, , , color]) => put(`items/${chain}/${sku}.png`, color)));
   sql(db, `
     begin;
-    insert into chains (id, name, category, sort, logo_path) values ('${chain}', '${chain_name}', 'Everyday', 1, '${logo}');
+    insert into chains (id, name, category, sort, logo_path, launch) values ('${chain}', '${chain_name}', 'Everyday', 1, '${logo}', true);
     with s as (insert into stores (chain_id, name, category, line1, city, zip, lat, lng, status, confirmed_at) values ('${chain}', '${chain_name} Newport Beach', 'other', '300 Test Blvd', 'Newport Beach', '92660', 33.618, -117.872, 'live', now()) returning id)
       insert into store_hours (store_id, weekday, opens, closes) select s.id, d, '00:00', '23:59' from s, generate_series(0, 6) d;
+    insert into stores (id, chain_id, name, category, line1, city, zip, lat, lng, status, source_url) values ('${branch}', '${chain}', '${chain_name} Irvine', 'other', '20 Test Dr', 'Irvine', '92618', 33.65, -117.744, 'draft', 'https://example.test/irvine');
     insert into chain_items (id, chain_id, sku, name, category, price_cents, product_url, image_path, status) values
       ${items.map(([id, sku, name, cents], i) => `('${id}', '${chain}', '${sku}', '${name}', 'Home', ${cents}, 'https://example.test/${sku}', '${photos[i]}', 'live')`).join(", ")};
     update chains set status = 'live' where id = '${chain}';
     commit`);
-  return { run, customer, shopper, driver, staff, owner, store, store_name, mug, candle, chain, chain_name, towel, lamp, green };
+  return { run, customer, shopper, driver, staff, owner, store, store_name, mug, candle, chain, chain_name, branch, towel, lamp, green };
 }
 
 /** The pickup the customer just booked, put on the driver's route for today. Returns its two tags. */

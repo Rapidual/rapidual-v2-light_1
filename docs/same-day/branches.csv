@@ -1,36 +1,86 @@
-retailer,address,city,zip,phone,sun,mon,tue,wed,thu,fri,sat,source
-target,13200 Jamboree Rd,Irvine,92602,,,,,,,,,
-target,4255 Campus Dr Ste A150,Irvine,92612,,,,,,,,,
-target,900 Spectrum Center Dr,Irvine,92618,,,,,,,,,
-target,3750 Barranca Pkwy,Irvine,92606,,,,,,,,,
-target,3030 Harbor Blvd Ste A,Costa Mesa,92626,,,,,,,,,
-target,289 E 17th St,Costa Mesa,92627,,,,,,,,,
-target,9882 Adams Ave,Huntington Beach,92646,,,,,,,,,
-target,19041 Beach Blvd,Huntington Beach,92648,,,,,,,,,
-sephora,3333 Bristol St Ste 1808,Costa Mesa,92626,7144299130,,,,,,,,
-sephora,3333 Bear St Ste 213,Costa Mesa,92626,7144351001,,,,,,,,
-sephora,868 Spectrum Center Dr,Irvine,92618,9493163990,,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-22:00,10:00-22:00,
-sephora,21010 Pacific Coast Hwy,Huntington Beach,92648,,,,,,,,,
-best_buy,901 S Coast Dr,Costa Mesa,92626,7144340132,10:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,https://stores.bestbuy.com/119
-best_buy,16171 Lake Forest Dr,Irvine,92618,9497880840,10:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,https://stores.bestbuy.com/854
-best_buy,2982 El Camino Real,Tustin,92782,,10:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,https://stores.bestbuy.com/774
-home_depot,2300 Harbor Blvd Ste F,Costa Mesa,92626,9496464220,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,
-home_depot,19101 Magnolia St,Huntington Beach,92646,,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,
-home_depot,7100 Warner Ave,Huntington Beach,92647,,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,
-home_depot,6200 Irvine Blvd,Irvine,92620,,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,
-home_depot,2782 El Camino Real,Tustin,92782,,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,
-home_depot,3500 W Macarthur Blvd,Santa Ana,92704,,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,
-dicks,435 Newport Center Dr,Newport Beach,92660,,10:00-19:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,https://stores.dickssportinggoods.com/ca/newport-beach/936
-dicks,7542 Edinger Ave,Huntington Beach,92647,7148473179,10:00-19:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,
-dicks,2771 El Camino Real,Tustin,92782,7147311300,10:00-19:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,
-cvs,2521 Eastbluff Dr,Newport Beach,92660,9497176642,,,,,,,,
-cvs,1020 Irvine Ave,Newport Beach,92660,,,,,,,,,
-cvs,1835 Newport Blvd #C,Costa Mesa,92627,9497221750,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,
-cvs,175 E 17th St,Costa Mesa,92627,9496319223,,,,,,,,
-cvs,1150 Baker St,Costa Mesa,92626,7146627517,,,,,,,,
-cvs,2701 Harbor Blvd Bldg B,Costa Mesa,92626,7144381110,,,,,,,,
-cvs,15333 Culver Dr #300,Irvine,92604,,,,,,,,,
-cvs,5385 Alton Pkwy,Irvine,92604,,,,,,,,,
-cvs,3981 Irvine Blvd,Irvine,92602,,,,,,,,,
-cvs,17625 Harvard Ave,Irvine,92614,,,,,,,,,
-cvs,6775 Quail Hill Pkwy,Irvine,92603,,,,,,,,,
+retailer,address,city,zip,phone,lat,lng,sun,mon,tue,wed,thu,fri,sat,pickup,source
+target,13200 Jamboree Rd,Irvine,92602,7148381209,,,8:00-23:00,8:00-23:00,8:00-23:00,8:00-23:00,8:00-23:00,8:00-23:00,8:00-23:00,"Order Pickup desk at the front, or Drive Up in the app",https://www.storelocators.com/store-lists/target/california
+target,4255 Campus Dr Ste A150,Irvine,92612,9499886230,,,8:00-21:00,8:00-21:00,8:00-21:00,8:00-21:00,8:00-21:00,8:00-21:00,8:00-22:00,"Order Pickup desk at the front, or Drive Up in the app",https://www.storelocators.com/store-lists/target/california
+target,900 Spectrum Center Dr,Irvine,92618,9498850114,,,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,"Order Pickup desk at the front, or Drive Up in the app",https://www.storelocators.com/store-lists/target/california
+target,3750 Barranca Pkwy,Irvine,92606,9498578337,,,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,"Order Pickup desk at the front, or Drive Up in the app",https://www.storelocators.com/store-lists/target/california
+target,3030 Harbor Blvd Ste A,Costa Mesa,92626,7149790372,,,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,"Order Pickup desk at the front, or Drive Up in the app",https://www.storelocators.com/store-lists/target/california
+target,289 E 17th St,Costa Mesa,92627,9497632392,,,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,"Order Pickup desk at the front, or Drive Up in the app",https://www.storelocators.com/store-lists/target/california
+target,9882 Adams Ave,Huntington Beach,92646,7148491814,,,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,"Order Pickup desk at the front, or Drive Up in the app",https://www.storelocators.com/store-lists/target/california
+target,19041 Beach Blvd,Huntington Beach,92648,7142746902,,,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,8:00-22:00,"Order Pickup desk at the front, or Drive Up in the app",https://www.storelocators.com/store-lists/target/california
+sephora,3333 Bristol St Ste 1808,Costa Mesa,92626,7144299130,33.697066,-117.886906,,,,,,,,Curbside spots near South Parking Structure 3,https://www.sephora.com/happening/stores/costa-mesa-south-coast-plaza
+sephora,3333 Bear St Ste 213,Costa Mesa,92626,7144351001,,,11:00-19:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-21:00,10:00-21:00,Green lot off Bear St. Look for the green numbered spots,https://www.sephora.com/happening/stores/costa-mesa-south-coast-plaza-west
+sephora,868 Spectrum Center Dr,Irvine,92618,9493163990,,,,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-22:00,10:00-22:00,"In-store pickup desk, or curbside",https://www.sephora.com/happening/stores/irvine-spectrum
+sephora,21040 Pacific Coast Hwy Spc F120,Huntington Beach,92648,7145361415,33.654981,-117.998058,11:00-18:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,Curbside pickup signs next to the 1-hour spots,https://www.sephora.com/happening/stores/huntington-beach
+best_buy,901 S Coast Dr,Costa Mesa,92626,7144340132,,,10:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,"Store Pickup counter, or curbside",https://stores.bestbuy.com/119
+best_buy,16171 Lake Forest Dr,Irvine,92618,9497880840,,,10:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,"Store Pickup counter, or curbside",https://stores.bestbuy.com/854
+best_buy,2982 El Camino Real,Tustin,92782,,,,10:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,"Store Pickup counter, or curbside",https://stores.bestbuy.com/774
+home_depot,2300 Harbor Blvd Ste F,Costa Mesa,92626,9496464220,33.656173,-117.919203,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,"Pickup desk or lockers by the entrance, or curbside in the app",https://www.homedepot.com/l/6664
+home_depot,19101 Magnolia St,Huntington Beach,92646,,,,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,"Pickup desk or lockers by the entrance, or curbside in the app",https://www.homedepot.com/l/storeDirectory
+home_depot,7100 Warner Ave,Huntington Beach,92647,,,,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,"Pickup desk or lockers by the entrance, or curbside in the app",https://www.homedepot.com/l/storeDirectory
+home_depot,6200 Irvine Blvd,Irvine,92620,,,,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,"Pickup desk or lockers by the entrance, or curbside in the app",https://www.homedepot.com/l/storeDirectory
+home_depot,2782 El Camino Real,Tustin,92782,,,,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,"Pickup desk or lockers by the entrance, or curbside in the app",https://www.homedepot.com/l/storeDirectory
+home_depot,3500 W Macarthur Blvd,Santa Ana,92704,,,,7:00-20:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,"Pickup desk or lockers by the entrance, or curbside in the app",https://www.homedepot.com/l/storeDirectory
+dicks,435 Newport Center Dr,Newport Beach,92660,,,,10:00-19:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,"Pickup counter, or curbside",https://stores.dickssportinggoods.com/ca/newport-beach/936
+dicks,7542 Edinger Ave,Huntington Beach,92647,7148473179,33.7287,-117.997,10:00-19:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,"Pickup counter, or curbside",https://stores.dickssportinggoods.com
+dicks,2771 El Camino Real,Tustin,92782,7147311300,,,10:00-19:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,"Pickup counter, or curbside",https://stores.dickssportinggoods.com
+cvs,2521 Eastbluff Dr,Newport Beach,92660,9497176642,,,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/details-directions/9540
+cvs,1020 Irvine Ave,Newport Beach,92660,9496420122,,,,,,,,,,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/cvs-pharmacy-locations/California/Newport-Beach
+cvs,1835 Newport Blvd #C,Costa Mesa,92627,9497221750,,,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/details-directions/9508
+cvs,175 E 17th St,Costa Mesa,92627,9496319223,,,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/details-directions/9863
+cvs,1150 Baker St,Costa Mesa,92626,7146627517,,,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/details-directions/9484
+cvs,2701 Harbor Blvd Bldg B,Costa Mesa,92626,7144381110,,,,,,,,,,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/cvs-pharmacy-locations/California/Costa-Mesa
+cvs,15333 Culver Dr Ste 300,Irvine,92604,9496542600,,,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/details-directions/6768
+cvs,5385 Alton Pkwy,Irvine,92604,9497338226,,,0:00-24,0:00-24,0:00-24,0:00-24,0:00-24,0:00-24,0:00-24,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/details-directions/9486
+cvs,3981 Irvine Blvd,Irvine,92602,7143680991,,,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/details-directions/9562
+cvs,17625 Harvard Ave,Irvine,92614,9492615690,,,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,7:00-23:00,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/details-directions/9561
+cvs,6775 Quail Hill Pkwy,Irvine,92603,9498238915,,,,,,,,,,Front register. Ask for a store pickup order,https://www.cvs.com/store-locator/details-directions/8869
+walmart,16555 Von Karman Ave,Irvine,92606,9496237467,,,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,"Pickup spots outside, or the Pickup desk",https://www.walmart.com/store/5644
+walmart,8230 Talbert Ave,Huntington Beach,92646,7148415390,,,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,"Pickup spots outside, or the Pickup desk",https://www.walmart.com/store/2636
+walmart,3600 W McFadden Ave,Santa Ana,92704,7147751804,,,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,"Pickup spots outside, or the Pickup desk",https://www.walmart.com/store/2517
+walmart,27470 Alicia Pkwy,Laguna Niguel,92677,9493600758,,,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,"Pickup spots outside, or the Pickup desk",https://www.walmart.com/store/2206
+walmart,26502 Towne Centre Dr,Foothill Ranch,92610,9495887923,,,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,6:00-23:00,"Pickup spots outside, or the Pickup desk",https://www.walmart.com/store/2218
+costco,2700 Park Ave,Tustin,92782,7143381933,,,10:00-18:00,10:00-20:30,10:00-20:30,10:00-20:30,10:00-20:30,10:00-20:30,9:30-19:00,Needs our own Costco membership. No store pickup for most items: someone shops the warehouse,https://www.costco.com/w/-/ca/tustin/1001
+costco,2655 El Camino Real,Tustin,92782,7148384139,,,10:00-18:00,10:00-20:30,10:00-20:30,10:00-20:30,10:00-20:30,10:00-20:30,9:30-19:00,Needs our own Costco membership. No store pickup for most items: someone shops the warehouse,https://www.costco.com/w/-/ca/tustin/122
+costco,17900 Newhope St,Fountain Valley,92708,7144341315,,,10:00-18:00,10:00-20:30,10:00-20:30,10:00-20:30,10:00-20:30,10:00-20:30,9:30-19:00,Needs our own Costco membership. No store pickup for most items: someone shops the warehouse,https://www.costco.com/w/-/ca/fountain-valley/411
+costco,27972 Cabot Rd,Laguna Niguel,92677,9493640217,,,10:00-18:00,10:00-20:30,10:00-20:30,10:00-20:30,10:00-20:30,10:00-20:30,9:30-19:00,Needs our own Costco membership. No store pickup for most items: someone shops the warehouse,https://www.costco.com/w/-/ca/laguna-niguel/28
+costco,27220 Heather Ridge Rd,Laguna Niguel,92677,,,,,,,,,,,Needs our own Costco membership. No store pickup for most items: someone shops the warehouse,https://www.costco.com/w/-/ca/laguna-niguel/690
+kohls,14101 Jeffrey Rd,Irvine,92620,,,,,,,,,,,Customer service desk. Bring the confirmation email and a photo ID,https://www.kohls.com/stores/ca/irvine-598.shtml
+kohls,18182 Irvine Blvd,Tustin,92780,7145444910,,,,,,,,,,Customer service desk. Bring the confirmation email and a photo ID,https://www.kohls.com/stores/ca/tustin-1382.shtml
+kohls,9811 Adams Ave,Huntington Beach,92646,7149628917,,,9:00-20:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,9:00-21:00,Customer service desk. Bring the confirmation email and a photo ID,https://www.kohls.com/stores/ca/huntingtonbeach-1365.shtml
+kohls,7777 Edinger Ave Ste 140,Huntington Beach,92647,7143735317,,,9:00-21:00,9:00-22:00,9:00-22:00,9:00-22:00,9:00-22:00,9:00-22:00,9:00-22:00,Customer service desk. Bring the confirmation email and a photo ID,https://www.kohls.com/stores/ca/huntingtonbeach-654.shtml
+kohls,27380 Heather Ridge Rd,Laguna Niguel,92677,,,,,,,,,,,Customer service desk. Bring the confirmation email and a photo ID,https://www.kohls.com/stores/ca/lagunaniguel-618.shtml
+nordstrom,3333 Bristol St Ste 7000,Costa Mesa,92626,7145498300,33.697066,-117.886906,11:00-19:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-21:00,10:00-21:00,Curbside is outside the west entrance,https://www.nordstrom.com/store-details/united-states/ca/costamesa/nordstrom-south-coast-plaza
+nordstrom,800 Spectrum Center Dr,Irvine,92618,9492552800,,,11:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,"Order Pickup desk, or curbside",https://www.storelocators.com/store-lists/nordstrom/california
+nordstrom,901 Newport Center Dr,Newport Beach,92660,,,,,,,,,,,"Order Pickup desk, or curbside",https://www.nordstrom.com/store-details/united-states/ca/newportbeach/nordstrom-fashion-island
+nordstrom_rack,901 S Coast Dr Ste C,Costa Mesa,92626,7147515901,,,11:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,Order pickup at the registers,https://stores.nordstromrack.com/us/ca/costa-mesa/901-s-coast-dr
+nordstrom_rack,2961 El Camino Real,Tustin,92782,,33.724285,-117.794184,,,,,,,,Order pickup at the registers,https://stores.nordstromrack.com
+macys,101 Newport Center Dr,Newport Beach,92660,,,,,,,,,,,Pickup desk on floor 1,https://www.macys.com/stores/ca/newportbeach/fashion-island_528.html
+macys,3333 Bristol St Ste 6000,Costa Mesa,92626,,33.697066,-117.886906,,,,,,,,Pickup desk on floor 1,https://www.macys.com/stores/ca/costamesa/south-coast-plaza_523.html
+ulta,257 E 17th St,Costa Mesa,92627,9496500573,,,11:00-18:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,"In-store pickup counter, or curbside",https://www.ulta.com/stores/costa-mesa-ca-1118
+ulta,427 Newport Center Dr,Newport Beach,92660,,,,,,,,,,,In-store pickup counter,https://www.ulta.com/stores/newport-beach-ca-620
+ulta,13676 Jamboree Rd,Irvine,92602,7145732675,,,,,,,,,,"In-store pickup counter, or curbside",https://www.ulta.com/stores/irvine-ca-736
+ulta,10071 Adams Ave,Huntington Beach,92646,7143770921,,,11:00-18:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,"In-store pickup counter, or curbside",https://www.ulta.com/stores/huntington-beach-ca-1299
+ulta,7881 Edinger Ave Ste 130,Huntington Beach,92647,,,,11:00-18:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-21:00,10:00-21:00,10:00-21:00,"In-store pickup counter, or curbside",https://www.ulta.com/stores/huntington-beach-ca-1671
+lowes,8175 Warner Ave,Huntington Beach,92647,,,,7:00-21:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,6:00-22:00,Pickup lockers or the service desk,https://www.lowes.com/store/CA-Huntington-Beach/1753
+lowes,2500 Park Ave,Tustin,92782,,,,,,,,,,,Pickup lockers or the service desk,https://www.lowes.com/store
+harbor_freight,2150 Barranca Pkwy,Irvine,92606,,,,9:00-18:00,8:00-20:00,8:00-20:00,8:00-20:00,8:00-20:00,8:00-20:00,8:00-20:00,Ask at the register,https://go.harborfreight.com/store/harbor-freight-tools-in-irvine-ca-92606
+harbor_freight,3029 Harbor Blvd,Costa Mesa,92626,,,,9:00-18:00,8:00-20:00,8:00-20:00,8:00-20:00,8:00-20:00,8:00-20:00,8:00-20:00,Ask at the register,https://newsroom.harborfreight.com/corporate/new-store/2024/08/harbor-freight-tools-signs-deal-to-open-new-location-in-costa-mesa-ca/
+harbor_freight,811 S Tustin St,Orange,92866,7146339881,,,9:00-18:00,8:00-20:00,8:00-20:00,8:00-20:00,8:00-20:00,8:00-20:00,8:00-20:00,Ask at the register,https://go.harborfreight.com/store/harbor-freight-tools-in-orange-ca-92866
+apple,1113 Newport Center Dr,Newport Beach,92660,,,,11:00-18:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-20:00,Any specialist inside. The name on the order has to show a photo ID,https://www.apple.com/retail/fashionisland
+apple,3333 Bear St,Costa Mesa,92626,,,,11:00-19:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-20:00,10:00-21:00,10:00-21:00,Any specialist inside. The name on the order has to show a photo ID,https://www.apple.com/retail/southcoastplaza
+apple,930 Spectrum Center Dr,Irvine,92618,9492551500,33.64998,-117.743723,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-22:00,10:00-22:00,Any specialist inside. The name on the order has to show a photo ID,https://www.apple.com/retail/irvinespectrumcenter
+rei,2962 El Camino Real,Tustin,92782,7145050205,,,10:00-19:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,"Curbside Mon to Sat 10 AM to 8 PM, Sun 10 AM to 6 PM",https://www.rei.com/stores/tustin
+rei,7777 Edinger Ave Ste 138,Huntington Beach,92647,7143791938,,,10:00-19:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,Curbside until 15 minutes before closing,https://www.rei.com/stores/huntington-beach
+rei,24271 Avenida de la Carlota,Laguna Hills,92653,9497417838,,,10:00-19:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,10:00-21:00,Curbside all day,https://www.rei.com/stores/laguna-hills
+bass_pro,71 Technology Dr,Irvine,92618,9497053700,33.65888,-117.744504,10:00-19:00,9:00-22:00,9:00-22:00,9:00-22:00,9:00-22:00,9:00-22:00,9:00-22:00,Customer service desk,https://stores.basspro.com/us/ca/irvine/71-technology-drive.html
+big_five,2324 Harbor Blvd,Costa Mesa,92626,7145450047,,,,,,,,,,Ask at the register,https://www.storelocators.com/store-lists/big5/california
+big_five,14280 Culver Dr,Irvine,92604,9492714421,,,,,,,,,,Ask at the register,https://www.storelocators.com/store-lists/big5/california
+big_five,18621 Main St,Huntington Beach,92648,7148421201,,,,,,,,,,Ask at the register,https://www.storelocators.com/store-lists/big5/california
+big_five,520 E 1st St,Tustin,92780,7145449808,,,,,,,,,,Ask at the register,https://www.storelocators.com/store-lists/big5/california
+walgreens,1726 Superior Ave,Costa Mesa,92627,9496299714,,,8:00-23:00,8:00-23:00,8:00-23:00,8:00-23:00,8:00-23:00,8:00-23:00,8:00-23:00,Front register or drive-thru. Ask for a store pickup order,https://www.walgreens.com/storelocator/pharmacy/costa-mesa-ca
+walgreens,5695 Alton Pkwy,Irvine,92618,,,,,,,,,,,Front register or drive-thru. Ask for a store pickup order,https://www.walgreens.com/storelocator/pharmacy/irvine-ca
+walgreens,6316 Irvine Blvd,Irvine,92620,9494511563,,,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,Front register or drive-thru. Ask for a store pickup order,https://www.walgreens.com/storelocator/pharmacy/irvine-ca
+walgreens,19501 Beach Blvd,Huntington Beach,92648,7149691368,,,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,7:00-22:00,Front register or drive-thru. Ask for a store pickup order,https://www.walgreens.com/storelocator/pharmacy/huntington-beach-ca
+walgreens,17522 Beach Blvd,Huntington Beach,92647,7145965272,,,0:00-24,0:00-24,0:00-24,0:00-24,0:00-24,0:00-24,0:00-24,Front register or drive-thru. Ask for a store pickup order,https://www.walgreens.com/storelocator/pharmacy/huntington-beach-ca
+walgreens,19001 Brookhurst St,Huntington Beach,92646,7145931352,,,,,,,,,,Front register or drive-thru. Ask for a store pickup order,https://www.walgreens.com/storelocator/pharmacy/huntington-beach-ca
+walgreens,13052 Newport Ave,Tustin,92780,7145056021,,,0:00-24,0:00-24,0:00-24,0:00-24,0:00-24,0:00-24,0:00-24,Front register or drive-thru. Ask for a store pickup order,https://www.walgreens.com/storelocator/pharmacy/tustin-ca
