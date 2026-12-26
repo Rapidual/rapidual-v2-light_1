@@ -97,7 +97,6 @@ export function runInvariantChecks(root = DEFAULT_ROOT) {
 
   const consumerJson = read(root, "apps/consumer/app.json");
   const consumerConfig = read(root, "apps/consumer/app.config.ts");
-  const driverJson = read(root, "apps/driver/app.json");
   const eas = read(root, "apps/consumer/eas.json");
   const store = read(root, "apps/consumer/store.config.js");
   const support = read(root, "packages/shared/src/support.ts");
@@ -132,13 +131,13 @@ export function runInvariantChecks(root = DEFAULT_ROOT) {
     }
   }
 
-  if (driverJson) {
-    checks.push(check("pass", "config.driver.app_json", "apps/driver/app.json is present"));
+  // One app. Drivers use Drive mode, and a second driver app would split updates, sign-ins and pushes.
+  if (read(root, "apps/driver/package.json")) {
+    checks.push(check("fail", "config.driver.one_app", "apps/driver is back; Drive is a mode in apps/consumer"));
   } else if (modes && modes.includes('mode: "driver"') && modes.includes("Drive")) {
-    checks.push(check("warn", "config.driver.app_json", "apps/driver/app.json is absent; Drive is a mode in the consumer app"));
     checks.push(check("pass", "config.driver.mode", "consumer app exposes Drive mode"));
   } else {
-    checks.push(check("fail", "config.driver.app_json", "no driver app.json and no Drive mode in the consumer app"));
+    checks.push(check("fail", "config.driver.mode", "no Drive mode in the consumer app"));
   }
 
   if (!eas) {

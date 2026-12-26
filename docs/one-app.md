@@ -40,7 +40,7 @@ The folder is still `apps/consumer`, because the EAS project, the bundle ID `com
 
 ## Retiring the old app
 
-The code is gone from this repo. When every driver has moved:
+The code is gone from this repo, and `scripts/preflight-invariants.mjs` fails if a second driver app comes back. When every driver has moved:
 
 - App Store Connect: remove testers from Rapidual Driver (`com.rapidual.driver`) and expire its last build.
 - Expo: archive the `rapidual-driver` project. Don't delete it until the last build has expired.
