@@ -12,8 +12,6 @@
 0087  # customer delight
 0088  # laundry and WashHQ
 0089  # quality bar
-0094  # PR 187 and PR 188
-0095  # PR 187 and PR 188
 0096  # Routing 3.0
 0097  # Routing 3.0
 0098  # Routing 3.0
