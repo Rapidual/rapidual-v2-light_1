@@ -30,6 +30,8 @@ export default defineConfig({
       "supabase/functions/claims-triage/**/*.test.ts",
       "supabase/functions/driver-prop22-calc/**/*.test.ts",
       "supabase/functions/driver-checkr-webhook/**/*.test.ts",
+      "supabase/functions/founder-ops-console/**/*.test.ts",
+      "apps/ops/**/*.test.ts",
     ],
     setupFiles: ["supabase/functions/_shared/vitest-deno-setup.ts"],
   },
