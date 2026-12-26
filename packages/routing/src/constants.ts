@@ -127,3 +127,27 @@ export const GPS_DROPOUT_MINUTES = 3;
 export const STUCK_DISPATCH_SEARCH_MINUTES = 5;
 /** Shop delivery fee from migration 0064. Used only as fixture analytics revenue. */
 export const SHOP_DELIVERY_CENTS = 599;
+
+/** Live physical-capacity routing stays off until this switch is turned on. */
+export const ROUTING_CAPACITY_DEFAULT_ENABLED = false;
+/** Fixture trunk volume used only when physical capacity is on and the vehicle omits a limit. */
+export const DEFAULT_TRUNK_VOLUME_LITERS = 400;
+/** Fixture trunk payload used only when physical capacity is on and the vehicle omits a limit. */
+export const DEFAULT_TRUNK_WEIGHT_KG = 180;
+/** Fixture laundry-bag volume when a stop omits volume and physical capacity is on. */
+export const DEFAULT_BAG_VOLUME_LITERS = 40;
+/** Fixture laundry-bag weight when a stop omits weight and physical capacity is on. */
+export const DEFAULT_BAG_WEIGHT_KG = 6;
+/** Fixture retail-parcel volume when a stop omits volume and physical capacity is on. */
+export const DEFAULT_PARCEL_VOLUME_LITERS = 8;
+/** Fixture retail-parcel weight when a stop omits weight and physical capacity is on. */
+export const DEFAULT_PARCEL_WEIGHT_KG = 2;
+/** Max minutes a perishable parcel may stay in the car after store pickup. */
+export const PERISHABLE_MAX_IN_CAR_MIN = 45;
+/** Max minutes a fragile parcel may stay in the car after store pickup. */
+export const FRAGILE_MAX_IN_CAR_MIN = 90;
+/** Head-home matching starts this many minutes before shift end. */
+export const HEAD_HOME_WINDOW_MIN = 30;
+/** A last-window stop matches a home when the detour versus driving home is at most this many miles. */
+export const HEAD_HOME_MAX_DETOUR_MILES = 4;
+

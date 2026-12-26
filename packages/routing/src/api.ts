@@ -431,6 +431,30 @@ export interface PlanCorouteResponse {
   benchmark?: import("./coRoute.ts").CoRouteBenchmark;
 }
 
+export interface PlanCapacityRouteRequest {
+  fixture?: "capacity-day";
+  benchmark?: boolean;
+  service_date?: string;
+  driver_id?: string;
+  stops?: RoutingStop[];
+  vehicle?: Vehicle;
+  now_min?: number;
+}
+
+export interface PlanCapacityRouteResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  reason?: string;
+  plan?: RoutePlan | null;
+  held?: { stopId: string; reason: string }[];
+  splits?: import("./splitOrder.ts").SplitDecision[];
+  persisted: false;
+  offers_created: false;
+  customer_metrics?: CustomerMetrics;
+  fixture?: boolean;
+  benchmark?: Omit<import("./capacityRoute.ts").CapacityRouteBenchmark, "plan">;
+}
+
 export interface RecoverRouteDisruptionsRequest {
   service_date: string;
   now_min: number;
