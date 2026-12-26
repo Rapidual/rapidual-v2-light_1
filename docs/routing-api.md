@@ -28,6 +28,10 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `quote-density-window` quotes Orange County ZIP supply and demand across 15–30 minute windows, recommends green windows where a real driver is already routed nearby, and may attach a discount bounded by Prop 22 contribution margin. Surge windows get no discount. `app_settings.routing_density.enabled` and `ROUTING_DENSITY` both default off. A missing settings row is off. The fixture benchmark still answers while the switch is off. Creates no offer.
 - `compare-solver-replay` plans candidate solver configs on OC demand days and diffs on-time %, miles/order, Prop 22 net margin, and CO₂ saved. Shadow mode. Writes nothing. `routing_solver_replay.enabled` defaults off. CI fails when the production optimize solver misses a recorded gate.
 - `watch-dispatch` detects stuck dispatches, silent driver GPS dropouts, and orphaned or stale payment holds. Structured alerts. Recovery stays off until `routing_dispatch_watchdog.enabled` and `auto_recover` are true. Hold recovery calls the existing `settle-job-holds` ops path. Stripe webhook handlers are not changed. Creates no offer.
+- `record-carbon-telemetry` stores co-routed multi-stop miles versus solo-trip miles per order, then rolls those meters up per customer and platform-wide. `app_settings.routing_carbon_telemetry.enabled` defaults off. Customer reads are `carbon_home()`, `carbon_for_user()`, `carbon_for_order()`, and `carbon_network()`. Those RPCs return null miles and CO2 while the switch is off or `depots.washhq.is_placeholder` is true.
+- `plan-capacity-route` upgrades co-routing with trunk volume and weight, per-store prep windows, fragile/perishable time-in-car ceilings, multi-store split carts, last-30-minute head-home matching, and idle-driver positioning across the 21 OC pilot ZIPs. `app_settings.routing_capacity.enabled` defaults off. The fixture benchmark still answers while the switch is off.
+- Hub lookup reads every `depots` row with coordinates. `routing_multi_hub.enabled` defaults off, so routing still uses the Irvine 92614 `washhq` placeholder. A second OC WashHQ is another `depots` row plus that switch.
+- `model-washhq-throughput` models WashHQ intake queue depth and wash/dry/fold turnaround, paces laundry pickups, and returns scheduled 8 AM–6 PM or on-demand 8 AM–8 PM return windows. A Friday intake still returns Monday. `routing_washhq_throughput.enabled` defaults off. The fixture benchmark still answers while the switch is off.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -292,7 +296,7 @@ Historical stops have `completed_at` and no `arrived_at`, so they cannot teach s
 
 ## `dispatch-driver-day`
 
-Admin assigns one service date across driver shifts. Store pickup and drop stay on the same driver. A laundry return is held until wash turnaround: the next driving day, and a Friday pickup returns Monday. Pickup bags cannot exceed WashHQ intake (`routing_dispatch.intake_bags`, default 80). Work is balanced by stop count against shift length. Each driver's current stop stays on that driver and stays first. Remaining stops may move. Each driver's stops are then optimized.
+Admin assigns one service date across driver shifts. Store pickup and drop stay on the same driver. A laundry return is held until wash turnaround: the next driving day, and a Friday pickup returns Monday. Pickup bags cannot exceed WashHQ intake (`routing_dispatch.intake_bags`, default 80). When `routing_washhq_throughput.enabled` is true, that cap is further paced to remaining wash/dry/fold capacity after the intake queue, and a laundry return waits for the modeled due-back date. When `routing_multi_hub.enabled` is true, each stop and driver is assigned to a hub and routes start and end at that hub. Work is balanced by stop count against shift length. Each driver's current stop stays on that driver and stays first. Remaining stops may move. Each driver's stops are then optimized.
 
 The function does not write `stops.assigned_driver_id`. `assignments_written` is false. It does not create offers.
 
@@ -643,6 +647,30 @@ The fixture day on 2026-12-28 is 38.89 fixture combined miles, 34.77 fixture lau
 
 Local path: `pnpm --filter @rapidual/routing replay -- --fixture coroute-day`.
 
+When `routing_capacity.enabled` is true, `plan-coroute` also honors trunk volume and weight, per-store prep, perishable ceilings, and split carts. While that switch is off, co-route plans stay on bag and parcel counts.
+
+## `plan-capacity-route`
+
+Admin only. Plans one driver-day with physical trunk capacity (laundry bag volume/weight plus retail parcel volume/weight), store prep-time readiness windows, and fragile/perishable max time-in-car ceilings. A multi-retailer cart splits when one long-prep store would miss the same-day SLA: ready stores still drop the same day, and the slow store is held. In the last 30 minutes of a shift, remaining stops match a driver whose home is on the way. Idle drivers can be positioned on the 21 OC pilot ZIP centroids so predicted pickup deadhead falls.
+
+While `routing_capacity` is missing or `enabled` is not true, live planning returns `enabled: false` and `reason: "routing_capacity is off"`. Sub-switches `physical`, `store_prep`, `perishable`, `split_order`, `head_home`, and `idle_position` default on only after the master switch is true, and any one of them can be set false. No migration is required: a missing settings row is off. `optimize-driver-route`, `dispatch-driver-day`, and replay keep today's bag and parcel path. This function does not persist a plan and does not create offers.
+
+`{ "fixture": "capacity-day" }` or `{ "benchmark": true }` runs the fixture benchmark even while the switch is off. Fixture numbers use the fallback matrix and are not hosted miles.
+
+Request:
+
+```json
+{ "fixture": "capacity-day" }
+```
+
+```json
+{ "service_date": "2026-12-28", "driver_id": "uuid" }
+```
+
+The fixture day on 2026-12-28 is 41.44 fixture miles, a split that keeps the ready Westcliff store on the same-day SLA while the long-prep store is held, 1 fixture head-home match, and 10.03 fixture deadhead miles saved by positioning 3 idle drivers across the 21 pilot ZIPs. Those figures are fixture results, not hosted route miles. Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder.
+
+Local path: `pnpm --filter @rapidual/routing replay -- --fixture capacity-day`.
+
 ## `recover-route-disruptions`
 
 Admin only. Recovers a live day after a disruption: re-dispatch remaining stops and refresh ETAs. The switch is `app_settings.routing_recovery.enabled`. A missing setting is off. While the switch is off, the function returns `enabled: false` and does not move stops. Turning the switch on is a separate decision. Prop 22 is unresolved, so this contract does not send offers.
@@ -869,6 +897,58 @@ Request:
 { "fixture": "watchdog-day", "recover": false }
 ```
 
+## `record-carbon-telemetry`
+
+Admin only. Plans each real driver-day as one co-routed multi-stop trip, then plans every order on that day as its own solo trip from WashHQ and back. Miles and CO2 follow `docs/metrics.md`:
+
+- `solo_m` is the dedicated round trip for that order's stops on that service date
+- `combined_m` is the co-routed driver-day, including depot legs
+- `attributed_m` splits `combined_m` in proportion to each order's `solo_m` (`solo_share`)
+- `saved_m = solo_m - attributed_m` (a negative figure is kept)
+- `miles = saved_m / 1609.344`
+- `co2_kg = saved_miles * 400 / 1000`
+
+The stored meters reconstruct the published miles. Fixture numbers are labeled `fixture` and are never stored. Hosted admin measurements are stored in `carbon_route_days` and `carbon_order_telemetry` (migration 0096) unless `persist` is false. Rows measured while WashHQ is a placeholder keep `depot_placeholder = true` and never enter the customer rollups.
+
+`app_settings.routing_carbon_telemetry.enabled` defaults false. Home and other customer screens read `carbon_home()`, `carbon_for_user()`, `carbon_for_order()`, and `carbon_network()`. Those RPCs return `customer_metrics: "coming_soon"` and null `miles_saved` / `co2_kg` while the switch is off or `depots.washhq.is_placeholder` is true. Zero placeholder numbers leak to customers. This function does not change app screens and does not create offers.
+
+Request:
+
+```json
+{ "service_date": "2026-12-28", "persist": true }
+```
+
+`{ "fixture": "oc-pilot-day" }` returns the OC fixture beside no hosted write. When `service_date` is set, the fixture report is returned beside the hosted routes.
+
+The OC fixture day on 2026-12-28 is 124.86 fixture combined miles, 312.24 fixture solo-trip miles, 187.38 fixture miles saved, and 74.95 fixture kg CO2. Those figures use the fallback matrix and are fixture results, not hosted route miles.
+
+## `model-washhq-throughput`
+
+Admin only. Models one hub's intake queue and wash/dry/fold line so dispatch can pace laundry pickups and promise a return window the plant can meet. Default plant rates are wash 10, dry 10, and fold 8 bags/hour from 08:00 to 18:00, which is 80 bags a day. The fold stage is the default bottleneck. Queue depth is bags already waiting plus bags admitted that day, processed hour by hour.
+
+Scheduled returns use 08:00–18:00 on the due-back date. On-demand returns use 08:00–20:00. The due-back floor stays the next driving day, and a Friday intake returns Monday. If the queue cannot finish in the plant day, the due-back date slips by driving days. `pacedIntakeBags` is remaining plant capacity after the starting queue, capped by daily intake.
+
+While `routing_washhq_throughput` is missing or `enabled` is not true, live modeling returns `enabled: false` and `reason: "routing_washhq_throughput is off"`. Dispatch keeps the 80-bag intake cap and next-driving-day turnaround. `{ "fixture": "oc-pilot-day" }` or `{ "benchmark": true }` still returns the fixture benchmark. No migration is required. This function does not persist a plan and does not create offers.
+
+Request:
+
+```json
+{ "fixture": "oc-pilot-day" }
+```
+
+```json
+{
+  "service_date": "2026-12-28",
+  "queue_bags": 0,
+  "mode": "scheduled",
+  "pickups": []
+}
+```
+
+The OC fixture on 2026-12-28 is 14 fixture pickup bags, paced intake 80, queue end 0, and a Friday fixture intake that returns Monday 2026-12-21. Two fixture drivers on one Irvine hub are 143.39 fixture miles. The same day split across Irvine and a fixture coast hub at the 92660 centroid is 101.5 fixture miles, 41.89 fixture miles saved. Those figures are fixture results, not hosted miles. Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder.
+
+Local path: `pnpm --filter @rapidual/routing throughput`.
+
 ## What v1 does not promise
 
 
@@ -884,3 +964,7 @@ Request:
 - `quote-density-window` stays off until `routing_density.enabled` or `ROUTING_DENSITY` is on. It does not rewrite windows, change listed prices, or send offers.
 - `compare-solver-replay` stays off until `routing_solver_replay.enabled` is true. Fixture comparison still answers. It does not write hosted routes.
 - `watch-dispatch` stays off until `routing_dispatch_watchdog.enabled` is true. Automatic recovery stays off until `auto_recover` is true. It does not mutate Stripe webhook handlers.
+- Customer carbon RPCs stay unpublished until `routing_carbon_telemetry.enabled` is true and the real WashHQ address is set.
+- `plan-capacity-route` stays off until `routing_capacity.enabled` is true. It does not write stop assignments.
+- `model-washhq-throughput` stays off until `routing_washhq_throughput.enabled` is true. Multi-hub routing stays off until `routing_multi_hub.enabled` is true.
+- Adding a second WashHQ hub is a `depots` data change. The Irvine 92614 placeholder row stays `washhq`.
