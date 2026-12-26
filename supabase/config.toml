@@ -268,3 +268,14 @@ import_map = "./functions/deno.json"
 # while the switch is off. Does not persist or create offers.
 [functions.model-washhq-throughput]
 import_map = "./functions/deno.json"
+
+# Signed-in customer. Create, pause, skip, prepaid bags, and B2B accounts.
+# Off until app_settings.recurring_subscriptions.enabled is true.
+[functions.subscriptions-manager]
+import_map = "./functions/deno.json"
+
+# Cron or service role. Idempotent pickup drafts and B2B monthly invoice payloads.
+# SUBSCRIPTIONS_SCHEDULER_SECRET authenticates the scheduled call.
+[functions.subscriptions-scheduler]
+verify_jwt = false
+import_map = "./functions/deno.json"
