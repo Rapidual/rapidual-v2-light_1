@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@rapidual/shared": ["../../packages/shared/src"],
+      "@rapidual/ui": ["../../packages/ui/src"],
+      "@rapidual/utils": ["../../packages/utils/src"],
+      "@rapidual/driver-offline": ["../../packages/driver-offline/src"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts", "nativewind-env.d.ts"]
+}

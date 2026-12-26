@@ -22,6 +22,4 @@
 0107  # PR 199, launch security RLS
 0108  # held for parallel work above 0106
 0109  # held for parallel work above 0106
-0110  # PR 208, retailer catalog sync
-0111  # PR 209, growth referrals claims
 0112  # held for parallel work above 0111
