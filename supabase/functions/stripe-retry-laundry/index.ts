@@ -17,6 +17,7 @@ import { holdLaundryAuthentication, intentIdFromStripeError, logPayment, transit
 import { stripeIdOf } from "../_shared/stripeView.ts";
 import { collectOnDemand, isOnDemand } from "../_shared/jobPayments.ts";
 import { refuseIfCardBlocked, withGuardRecovery } from "../_shared/paymentGuard.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Customer retry after updating the card, and the scheduled retry batch.
 // The idempotency key is the order plus the claimed payment row, not the card.
@@ -28,6 +29,8 @@ import { refuseIfCardBlocked, withGuardRecovery } from "../_shared/paymentGuard.
 // the function and the secret column in private.laundry_retry. It is not in git.
 async function handleRetryRequest(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const limited = await rateLimit(req, "stripe-retry-laundry");
+  if (limited) return limited;
   try {
     if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" }, 503);
     const body = await readJson(req);

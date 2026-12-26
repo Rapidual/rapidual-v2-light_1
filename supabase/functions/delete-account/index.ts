@@ -9,6 +9,7 @@ import {
 import { appleKey, exchangeAppleCode, revokeAppleForDeletion, type AppleToken } from "../_shared/apple.ts";
 import { adminClient, stripe, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Member JWT only. A user id in the body is ignored.
 // Block first (including a delivered order that is still unpaid or failed),
@@ -121,6 +122,16 @@ async function photoPaths(userId: string): Promise<StoredPhoto[]> {
       }
     }
   }
+  const { data: shopOrders } = await adminClient.from("shop_orders").select("id").eq("user_id", userId);
+  const shopIds = (shopOrders ?? []).map((row) => row.id as string);
+  if (shopIds.length > 0) {
+    const { data: shopStops } = await adminClient.from("stops").select("proof_photo_path").in("shop_order_id", shopIds);
+    for (const stop of shopStops ?? []) {
+      if (typeof stop.proof_photo_path === "string" && stop.proof_photo_path.length > 0) {
+        files.push({ bucket: "custody-photos", path: stop.proof_photo_path });
+      }
+    }
+  }
   // driver-documents holds license and insurance photos from a driver application. feedback-photos holds what a tester sent.
   for (const bucket of ["custody-photos", "driver-documents", "feedback-photos"]) {
     for (const path of await listFolder(bucket, userId)) files.push({ bucket, path });
@@ -158,6 +169,8 @@ async function revokeApple(userId: string, code: string | null) {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "delete-account");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ ok: false, message: "POST required" }, 405);
 
@@ -172,13 +185,21 @@ Deno.serve(async (req) => {
   try {
     const user = await jwtUser(req);
     const userId = user?.id ?? "";
-    const [{ data: orders }, { data: retail }, { data: profile }] = user
+    const [{ data: orders }, { data: retail }, { data: profile }, block] = user
       ? await Promise.all([
         adminClient.from("orders").select("stage, payment_status, paid").eq("user_id", user.id),
         adminClient.from("retail_orders").select("status").eq("user_id", user.id),
         adminClient.from("profiles").select("stripe_customer_id").eq("id", user.id).maybeSingle(),
+        adminClient.rpc("account_deletion_block_reason", { p_user: user.id }),
       ])
-      : [{ data: [] }, { data: [] }, { data: null }];
+      : [{ data: [] }, { data: [] }, { data: null }, { data: null, error: null }];
+    if (block.error) throw new Error("could not check whether deletion may start");
+    const orderRows = [...(orders ?? [])];
+    // Store deliveries and on-demand pickups are not in the laundry list above.
+    // The database sentence is the same, and the handler answers with that block.
+    if (typeof block.data === "string" && block.data.length > 0) {
+      orderRows.push({ stage: "scheduled", payment_status: null, paid: null });
+    }
     let stripeCustomerId = typeof profile?.stripe_customer_id === "string" ? profile.stripe_customer_id : null;
     if (!stripeCustomerId && user) {
       const { data: saved } = await adminClient
@@ -193,7 +214,7 @@ Deno.serve(async (req) => {
     const photos = user ? await photoPaths(user.id) : [];
     let appleByHand = false;
     const result = await handleDeleteAccount({ confirm: body.confirm }, user ? { id: user.id } : null, {
-      orders: (orders ?? []).map((row) => ({
+      orders: orderRows.map((row) => ({
         stage: String(row.stage),
         paymentStatus: typeof row.payment_status === "string" ? row.payment_status : null,
         paid: row.paid === true,

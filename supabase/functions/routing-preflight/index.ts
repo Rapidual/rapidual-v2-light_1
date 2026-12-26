@@ -6,6 +6,7 @@ import {
   ROUTING_MAPBOX_FALLBACK_ENV,
   runRoutingPreflight,
 } from "../../../packages/routing/src/index.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -15,6 +16,8 @@ function blankToNull(value: string | undefined): string | null {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "routing-preflight");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 

@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { creditCents } from "../../../packages/utils/src/billing.ts";
 import { PROMO_USED, answerPromo, laundryOffers } from "../../../packages/utils/src/edge/laundryQuote.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Prices a promo code for the app. The amounts come from quoteLaundryCharge,
 // the same function stripe-record-bag-count and stripe-retry-laundry charge
@@ -19,6 +20,8 @@ async function unusedCredits(db: SupabaseClient, userId: string): Promise<string
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "quote-laundry");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const authorization = req.headers.get("Authorization") ?? "";

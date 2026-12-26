@@ -139,6 +139,8 @@ update public.shop_orders set delivery = 'waiting' where id = (select id from o3
 \set ON_ERROR_STOP on
 rollback to savepoint out_there;
 select has_column('public', 'stops', 'shop_order_id', 'rollback refuses while one is out');
+-- 0104 lets a customer read their own store-order stop. That policy has to go before the column can.
+drop policy if exists "customer reads own shop stops" on public.stops;
 \ir 0067_rollback_body.sqlinc
 select hasnt_column('public', 'stops', 'shop_order_id', 'and works when none is');
 select isnt(public.t_problem(), 'hours', 'ordering is as it was');

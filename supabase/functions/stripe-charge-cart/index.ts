@@ -17,6 +17,7 @@ import { checkoutIntegrityOn, clientMoneyFields } from "../_shared/checkoutInteg
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { refuseIfCardBlocked, refuseIfGuarded } from "../_shared/paymentGuard.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // One checkoutAttemptId, one retail order, one PaymentIntent. The id is a
 // UUID the client creates once and sends again on every retry. Build 6 omits
@@ -33,6 +34,8 @@ const checkoutFlagAtBoot = readCheckoutAttemptFlag(Deno.env.get("REQUIRE_CHECKOU
 if (!checkoutFlagAtBoot.ok) console.error(checkoutFlagAtBoot.message);
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "stripe-charge-cart");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" });

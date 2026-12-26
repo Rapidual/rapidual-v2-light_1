@@ -21,6 +21,7 @@ import {
   type TravelMatrix,
   type Vehicle,
 } from "../../../packages/routing/src/index.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -71,6 +72,8 @@ function emptyHosted(serviceDate: string): ReplayReport {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "replay-route-day");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 

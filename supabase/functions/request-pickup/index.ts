@@ -6,6 +6,7 @@ import { checkoutIntegrityOn, clientMoneyFields } from "../_shared/checkoutInteg
 import { rpc } from "../_shared/jobPayments.ts";
 import { recordCardFailure, recoveryWhenGuarded, refuseIfCardBlocked, refuseIfGuarded } from "../_shared/paymentGuard.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // "Pick up now".
 //
@@ -32,6 +33,8 @@ const MESSAGES: Record<string, string> = {
 };
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "request-pickup");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   let jobId = "";
   try {

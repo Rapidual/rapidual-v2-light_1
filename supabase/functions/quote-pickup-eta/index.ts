@@ -13,6 +13,7 @@ import {
   SCHEDULED_START,
   type PickupEtaReason,
 } from "../../../packages/routing/src/index.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,6 +61,8 @@ function onDemandBlock(coverage: Record<string, unknown> | null) {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "quote-pickup-eta");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
