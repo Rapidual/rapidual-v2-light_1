@@ -18,7 +18,7 @@ describe("a simple file", () => {
   it("reads each product, in any column order", () => {
     const { rows, problems } = readCatalog("Price,SKU,Name,Quantity\n24.00,C1,Lavender Candle,5\n6,C2,Birthday Card,-2\n18,C3,Ceramic Mug,");
     expect(problems).toEqual([]);
-    expect(rows.map((r) => [r.external_id, r.name, r.price_cents, r.stock])).toEqual([["C1", "Lavender Candle", 2400, 5], ["C2", "Birthday Card", 600, 0], ["C3", "Ceramic Mug", 1800, null]]);
+    expect(rows.map((r) => [r.external_id, r.name, r.price_cents, r.stock, r.barcode])).toEqual([["C1", "Lavender Candle", 2400, 5, null], ["C2", "Birthday Card", 600, 0, null], ["C3", "Ceramic Mug", 1800, null, null]]);
   });
   it("says which line is wrong and why, and keeps the good ones", () => {
     const { rows, problems } = readCatalog("name,price,sku,image\nCandle,24,C1,\nCard,ask,C2,\n,5,C3,\nMug,18,C1,\nWrap,5,C5,http://x.test/a.jpg\nBow,,C6,");
@@ -47,11 +47,20 @@ describe("a Shopify export", () => {
     const { rows, problems } = readCatalog(file);
     expect(problems).toEqual([]);
     expect(rows).toEqual([
-      { external_id: "T-S", name: "Beach Tee, Small", description: "Soft & light", price_cents: 2800, image_url: "https://cdn.test/tee.jpg", stock: 3 },
-      { external_id: "T-L", name: "Beach Tee, Large", description: "Soft & light", price_cents: 2800, image_url: "https://cdn.test/tee.jpg", stock: 0 },
-      { external_id: "card", name: "Card", description: null, price_cents: 500, image_url: null, stock: null },
+      { external_id: "T-S", name: "Beach Tee, Small", description: "Soft & light", price_cents: 2800, image_url: "https://cdn.test/tee.jpg", stock: 3, barcode: null },
+      { external_id: "T-L", name: "Beach Tee, Large", description: "Soft & light", price_cents: 2800, image_url: "https://cdn.test/tee.jpg", stock: 0, barcode: null },
+      { external_id: "card", name: "Card", description: null, price_cents: 500, image_url: null, stock: null, barcode: null },
     ]);
   });
+});
+
+it("reads a barcode column beside the sku, and refuses a bad or repeated code", () => {
+  const { rows, problems } = readCatalog("sku,name,price,barcode,qty\nC1,Candle,12,01234567,3\nC2,Card,4,xx,1\nC3,Mug,8,01234567,2\nC4,Bow,5,GOOD-1,");
+  expect(rows).toEqual([{ external_id: "C1", name: "Candle", description: null, price_cents: 1200, image_url: null, stock: 3, barcode: "01234567" }, { external_id: "C4", name: "Bow", description: null, price_cents: 500, image_url: null, stock: null, barcode: "GOOD-1" }]);
+  expect(problems).toEqual([
+    { line: 3, message: "Card's barcode isn't valid." },
+    { line: 4, message: "Mug has the same barcode as line 2." },
+  ]);
 });
 
 it("splits a big catalog into what the server takes", () => {

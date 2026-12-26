@@ -23,6 +23,7 @@
 | `routing-preflight` | admin | Checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. Does not write hosted data. The live timeout switch `ROUTING_MAPBOX_FALLBACK` stays off. |
 | `quote-density-window` | admin | Quotes ZIP supply/demand, green windows where a real driver is already nearby, and Prop 22-bounded discounts. `routing_density.enabled` and `ROUTING_DENSITY` default off. Creates no offer and writes nothing. |
 | `founder-ops-digest` | admin | Founder KPIs and the daily digest from real rows. Returns disabled while `founder_ops.enabled` is false. Automatic generation stays off. |
+| `retailer-ops` | admin or the store | Local OC retailer onboarding, CSV and barcode ingest, hours and holiday closures, automatic out-of-stock answers, and settlement statements. Off until `retailer_ops` is on. |
 
 Routing Matrix calls reuse a cached result for the same coordinates, stop after 25 calls in one request, and stop for the month at 100,000 elements. A missing `MAPBOX_SERVER_TOKEN`, a Mapbox failure, or either cap uses the fallback matrix. The token is not stored or logged. When `ROUTING_MAPBOX_FALLBACK` is `1` or `true`, a Mapbox call slower than 2500 ms, HTTP 429, or two consecutive failures also uses the fallback matrix.
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
