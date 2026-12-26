@@ -111,8 +111,8 @@ select throws_ok(
 select throws_ok(
   $$ insert into public.customer_claims (order_id, user_id, type, amount_cents, details, delivered_at, eligible_until, created_at)
      values ('b1110000-0000-4000-8000-000000000001', public.g_user(1), 'lost_damaged', 10001, 'A coat is torn.', now() - interval '2 hours', now() + interval '46 hours', now()) $$,
-  '23514',
-  null,
+  'P0001',
+  'Lost or damaged items are covered up to $100 an order',
   'lost or damaged cannot pass $100'
 );
 select throws_ok(
