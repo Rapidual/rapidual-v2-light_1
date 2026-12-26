@@ -1,6 +1,10 @@
 /** What to tell someone when a call to the server fails. The database's own text never shows. */
 export const OFFLINE = "You're offline. Try again when you're connected.";
 
+/** A connection that's there and too slow. Telling someone with bars that they're offline only confuses them. */
+export const TOO_SLOW = "That took too long. Check your signal and try again.";
+export const tookTooLong = (message: unknown): boolean => typeof message === "string" && /timed? ?out/i.test(message);
+
 type Failure = { message?: unknown; code?: unknown; name?: unknown };
 const read = (error: unknown): Failure => (typeof error === "object" && error !== null ? error : {});
 
@@ -18,7 +22,7 @@ const MACHINE = /relation|violates|constraint|column|permission denied|jwt|synta
 
 /** Our own sentence from the server when there is one. Otherwise the fallback. */
 export function saidWhy(error: unknown, fallback = "That didn't save. Try again."): string {
-  if (noAnswer(error)) return OFFLINE;
+  if (noAnswer(error)) return tookTooLong(read(error).message) ? TOO_SLOW : OFFLINE;
   const { message, code } = read(error);
   // Our sentences are raised in the database, so they come with a code. A crash or an outage page doesn't.
   if (typeof code !== "string" || code === "") return fallback;

@@ -10,6 +10,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { palette, setFeel, ThemeProvider } from "@rapidual/ui";
 import { tick } from "@/lib/haptics";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
+import { useSplash } from "@/lib/splash";
 import { initMonitoring, reportClientError } from "@/lib/monitoring";
 import { CrashBoundary, CrashScreen } from "@/components/CrashScreen";
 import { FeedbackHost } from "@/feedback/FeedbackHost";
@@ -102,6 +103,7 @@ function RootLayout() {
   useLiveHydration();
   useAccountRoles();
   useProtectedRoute();
+  useSplash(!useSession((s) => s.initializing), isLaunchRoute(useSegments()));
   usePushRegistration();
 
   return (

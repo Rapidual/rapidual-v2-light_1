@@ -13,7 +13,7 @@ export function StripeGate({ children }: { children: ReactNode }) {
   try {
     const { StripeProvider } = require("@stripe/stripe-react-native");
     return (
-      <StripeProvider publishableKey={env.stripeKey} merchantIdentifier="merchant.com.rapidual">
+      <StripeProvider publishableKey={env.stripeKey} merchantIdentifier="merchant.com.rapidual" urlScheme="rapidual">
         {children}
       </StripeProvider>
     );

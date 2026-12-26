@@ -16,12 +16,15 @@ const SOON_MS = 8_000;
 /** Payments wait on Stripe, and the server gives up first. */
 const FUNCTION_MS = 45_000;
 const UPLOAD_MS = 120_000;
+/** Signing in is one try, and checking a password is slow on purpose. */
+const AUTH_MS = 25_000;
 const WAITS = [400, 1200];
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 export function limitFor(url: string): number {
   if (url.includes("/storage/v1/")) return UPLOAD_MS;
+  if (url.includes("/auth/v1/")) return AUTH_MS;
   return url.includes("/functions/v1/") ? FUNCTION_MS : READ_MS;
 }
 

@@ -111,7 +111,7 @@ function Feedback({ scheme, screen, about }: { scheme: ColorScheme; screen: stri
           accessibilityLabel="Send feedback"
           accessibilityHint="Tells the Rapidual team about this screen"
           hitSlop={{ left: 14 }}
-          style={({ pressed }) => ({ width: 26, height: TAB, borderTopLeftRadius: 13, borderBottomLeftRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary, borderWidth: 1, borderRightWidth: 0, borderColor: "rgba(255, 255, 255, 0.4)", opacity: pressed ? 1 : 0.82 })}
+          style={{ width: 26, height: TAB, borderTopLeftRadius: 13, borderBottomLeftRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary, borderWidth: 1, borderRightWidth: 0, borderColor: "rgba(255, 255, 255, 0.4)", opacity: 0.85 }}
         >
           <Ionicons name="chatbubble-ellipses" size={15} color={colors.onPrimary} />
         </Pressable>

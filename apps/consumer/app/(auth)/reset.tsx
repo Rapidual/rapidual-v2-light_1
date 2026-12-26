@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform } from "react-native";
+import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, Screen, Text } from "@rapidual/ui";
 import { SupportCall } from "@/components/SupportCall";
@@ -66,15 +66,15 @@ export default function Reset() {
 
   return (
     <Screen scroll>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View>
         <Text variant="title" accessibilityRole="header" className="pt-12">{sent ? "Check your email" : "Reset your password"}</Text>
         <Text variant="body" className="mt-2 mb-6">{sent ? `If ${email.trim()} has an account, a code is on its way.` : "We'll email you a code."}</Text>
         {sent ? (
           <>
             {codeUsed ? null : <Input label="Code from the email" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={10} error={tried && badCode ? "Enter all the numbers in the code" : undefined} testID="reset-code" />}
-            <Input label={`New password (${MIN_PASSWORD} characters or more)`} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={tried && badPassword ? `Use at least ${MIN_PASSWORD} characters` : undefined} testID="reset-password" />
+            <Input returnKeyType="go" onSubmitEditing={() => { if (busy === null) void save(); }} label={`New password (${MIN_PASSWORD} characters or more)`} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={tried && badPassword ? `Use at least ${MIN_PASSWORD} characters` : undefined} testID="reset-password" />
           </>
-        ) : <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" inputMode="email" error={tried && !isEmail(email) ? "Enter your whole email address" : undefined} testID="reset-email" />}
+        ) : <Input label="Email" returnKeyType="send" onSubmitEditing={() => { if (busy === null) void send(false); }} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" inputMode="email" error={tried && !isEmail(email) ? "Enter your whole email address" : undefined} testID="reset-email" />}
         {error ? <Text accessibilityRole="alert" className="text-danger mb-3" testID="reset-error">{error}</Text> : null}
         {note ? <Text accessibilityRole="alert" className="mb-3" testID="reset-note">{note}</Text> : null}
         {sent ? (
@@ -85,7 +85,7 @@ export default function Reset() {
         ) : <Button title="Email me a code" loading={busy === "send"} onPress={() => void send(false)} testID="reset-send" />}
         <Button title="Back to log in" variant="ghost" className="mt-2" disabled={busy === "save"} onPress={() => router.replace("/(auth)/login")} testID="reset-back" />
         <SupportCall lead={sent ? "No email after a few minutes?" : "Can't get in?"} testID="reset-support" />
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

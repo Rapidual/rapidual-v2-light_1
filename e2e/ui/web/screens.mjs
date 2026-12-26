@@ -44,7 +44,7 @@ export function screenList(w, db) {
   ];
 }
 /** The component gallery is for designers. A release build never links to it. */
-const NOT_FOR_PEOPLE = ["/gallery"];
+const NOT_FOR_PEOPLE = ["/gallery", "/+native-intent"];
 
 /** Runs in the page. What a person would see as broken. */
 const problems = () => {

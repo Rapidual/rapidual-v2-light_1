@@ -37,7 +37,7 @@ import { useRoles } from "@/store/roles";
 import { Finds } from "@/shop/Finds";
 import { GiftNote } from "@/shop/GiftNote";
 import { useShopPlus } from "@/shop/plus";
-import { cartToday, forgetToday, todayWords, useNoteSearch, useToday } from "@/shop/today";
+import { cartToday, deliversToday, forgetToday, todayWords, useNoteSearch, useToday } from "@/shop/today";
 import { useShopCart } from "@/store/shopCart";
 import { Text } from "react-native";
 
@@ -68,7 +68,22 @@ describe("comes today", () => {
     expect(cartToday([], today)).toBeNull();
   });
   function Probe() { useShopPlus(); return <Text testID="probe">{JSON.stringify(useToday())}</Text>; }
+  // The tests run on Saturdays too.
+  const REAL = ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask", "nextTick", "performance", "requestAnimationFrame", "cancelAnimationFrame"] as const;
+  const itsNow = (when: string) => jest.useFakeTimers({ now: Date.parse(when), doNotFake: [...REAL] });
+  afterEach(() => jest.useRealTimers());
+  it("promises nothing on a Saturday, when no store order goes out", async () => {
+    itsNow("2026-12-26T18:00:00Z");
+    expect(deliversToday()).toBe(false);
+    answers.shop_today = [{ store_id: "s1", order_by: by(30) }];
+    await render(<Probe />);
+    await waitFor(() => expect(mockRpc).toHaveBeenCalledWith("shop_today", { p_zip: "92660" }));
+    expect(screen.getByTestId("probe")).toHaveTextContent("{}");
+    // Friday evening here is already Saturday in London.
+    expect(deliversToday(Date.parse("2026-12-26T02:00:00Z"))).toBe(true);
+  });
   it("promises nothing that has passed, and nothing while it's off", async () => {
+    itsNow("2026-12-28T18:00:00Z");
     answers.shop_today = [{ store_id: "s1", order_by: by(30) }, { store_id: "s2", order_by: by(-1) }];
     const view = await render(<Probe />);
     await waitFor(() => expect(Object.keys(JSON.parse(screen.getByTestId("probe").props.children))).toEqual(["s1"]));
