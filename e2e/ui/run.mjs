@@ -30,14 +30,14 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const FUNCTIONS = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-webhook", "stripe-payment-methods", "stripe-retry-laundry", "resolve-bag-count", "shop-checkout", "settle-shop-orders", "request-pickup", "cancel-pickup", "quote-laundry", "delete-account", "send-push"];
 
-/** Each one starts signed out. `needs` names the flows it can't run without. `web` leaves a flow out on a phone, where Stripe's own sheet can't pay the fake Stripe. */
+/** Each one starts signed out. `needs` names the flows it can't run without. */
 const suite = (w, db) => {
   const customer = { MAESTRO_CUSTOMER_EMAIL: w.customer.email, MAESTRO_CUSTOMER_PASSWORD: PASSWORD };
   const shopper = { MAESTRO_CUSTOMER_EMAIL: w.shopper.email, MAESTRO_CUSTOMER_PASSWORD: PASSWORD };
   const fresh = { MAESTRO_NEW_EMAIL: `nora.${w.run}@local.test`, MAESTRO_NEW_PASSWORD: PASSWORD };
   const store = { MAESTRO_STORE_EMAIL: w.owner.email, MAESTRO_STORE_PASSWORD: PASSWORD };
   const admin = { MAESTRO_ADMIN_EMAIL: w.staff.email, MAESTRO_ADMIN_PASSWORD: PASSWORD };
-  const yes = (name) => ({ [name]: IOS ? "no" : "yes" });
+  const yes = (name) => ({ [name]: "yes" });
   let booked = null;
   const job = () => (booked ??= giveToDriver(db, w));
   const order = () => job().order;
@@ -45,14 +45,14 @@ const suite = (w, db) => {
   return [
     { flow: "app-opens", says: "The app opens, and its first screens work", env: () => ({}) },
     { flow: "customer-sign-up", says: "Someone new makes an account", env: () => fresh },
-    { flow: "customer-scheduled", says: "Books a pickup and saves a card", env: () => ({ ...customer, ...yes("CONFIRM") }), after: () => { if (IOS) bookedByHand(db, w); } },
+    { flow: "customer-scheduled", says: "Books a pickup and saves a card", env: () => ({ ...customer, ...yes("CONFIRM") }) },
     { flow: "customer-address", says: "Removes a saved address, but not one a pickup needs", needs: ["customer-scheduled"], env: () => customer },
     { flow: "driver-pickup", says: "A driver does the pickup, bag by bag", needs: ["customer-scheduled"], env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
-    { flow: "washhq-intake", says: "WashHQ counts the bags and the card is charged", needs: ["driver-pickup"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, ...bags(), ...yes("COUNT") }), after: () => { if (IOS) paidByHand(db, w); } },
+    { flow: "washhq-intake", says: "WashHQ counts the bags and the card is charged", needs: ["driver-pickup"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, ...bags(), ...yes("COUNT") }) },
     { flow: "customer-receipt", says: "Reads the receipt and reports a problem", needs: ["washhq-intake"], env: () => customer },
-    { flow: "washhq-clean", web: true, says: "WashHQ washes them and marks them clean", needs: ["customer-receipt"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, MAESTRO_ORDER_TAG: order().slice(-4).toUpperCase() }) },
-    { flow: "driver-return", web: true, says: "A driver brings them back", needs: ["washhq-clean"], before: () => returnToDriver(db, w), env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
-    { flow: "customer-delivered", web: true, says: "The customer sees it's delivered", needs: ["driver-return"], env: () => customer },
+    { flow: "washhq-clean", says: "WashHQ washes them and marks them clean", needs: ["customer-receipt"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, MAESTRO_ORDER_TAG: order().slice(-4).toUpperCase() }) },
+    { flow: "driver-return", says: "A driver brings them back", needs: ["washhq-clean"], before: () => returnToDriver(db, w), env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
+    { flow: "customer-delivered", says: "The customer sees it's delivered", needs: ["driver-return"], env: () => customer },
     { flow: "customer-pickup-now", says: "Asks for a pickup now, then cancels it", env: () => ({ ...customer, ...yes("REQUEST") }) },
     { flow: "customer-shop", says: "Orders from a local store, then cancels it", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT: `Blue mug ${w.run}`, ...yes("ORDER") }) },
     { flow: "customer-gift", says: "Adds a gift note to an order", before: () => placedShopOrder(db, w), env: () => ({ ...shopper, MAESTRO_STORE: w.store_name }) },
@@ -64,14 +64,6 @@ const suite = (w, db) => {
     { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => fresh },
   ];
 };
-
-/** On a phone Stripe's real sheet opens, and it can't reach the fake Stripe. These stand in for what it would have done. */
-const bookedByHand = (db, w) => sql(db, `
-  insert into orders (user_id, address_id, route_id, stage, bag_count, scheduled_for, preferences, payment_status, stripe_payment_method_id)
-  select '${w.customer.id}', a.id, d.route_id, 'scheduled', 2, d.starts_at, '{}', 'method_saved', 'pm_local_ui' from addresses a, lateral available_pickup_days(a.id, 1) d where a.user_id = '${w.customer.id}' limit 1`);
-const paidByHand = (db, w) => sql(db, `
-  begin; set local session_replication_role = replica;
-  update orders set paid = true, payment_status = 'paid', amount_cents = 1300, counted_at = now(), stripe_payment_intent_id = 'pi_local_ui' where user_id = '${w.customer.id}'; commit`);
 
 function webBuild() {
   if (option("--build")) return path.resolve(option("--build"));
@@ -89,7 +81,7 @@ try {
   const site = IOS ? null : webBuild();
   stack = await startStack({ out: OUT, needed: FUNCTIONS, site });
   const world = await makeWorld(stack);
-  const all = suite(world, stack.db).filter((f) => !IOS || !f.web);
+  const all = suite(world, stack.db);
   const wanted = new Set();
   const want = (name) => { const one = all.find((f) => f.flow === name); if (!one) throw new Error(`No flow called ${name}`); one.needs?.forEach(want); wanted.add(name); };
   if (option("--only")) want(option("--only")); else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
@@ -123,7 +115,7 @@ try {
     let result;
     if (blocked) result = { error: `Didn't run, because ${blocked} failed`, ms: 0 };
     else {
-      try { one.before?.(); result = await play(one, one.env()); if (!result.error) one.after?.(); } catch (e) { result = { error: e.message.split("\n")[0], ms: 0 }; }
+      try { one.before?.(); result = await play(one, one.env()); } catch (e) { result = { error: e.message.split("\n")[0], ms: 0 }; }
     }
     if (result.error) failed.add(one.flow);
     results.push({ ...one, ...result });
@@ -157,7 +149,7 @@ try {
     else console.log(`PASS  Opening the app asks the server ${launch} questions, booking included`);
     await context.close();
   }
-  if (!IOS && stack.stripe.unknown.length) { failed.add("stripe"); console.error(`The fake Stripe was asked for something it doesn't know: ${stack.stripe.unknown.join(", ")}`); }
+  if (stack.stripe.unknown.length) { failed.add("stripe"); console.error(`The fake Stripe was asked for something it doesn't know: ${stack.stripe.unknown.join(", ")}`); }
   const seconds = results.reduce((n, r) => n + r.ms, 0) / 1000;
   fs.writeFileSync(path.join(OUT, "summary.md"), [
     `### ${IOS ? "iPhone simulator" : "Web build"}: ${results.filter((r) => !r.error).length} of ${results.length} flows passed in ${seconds.toFixed(0)} seconds`, "",

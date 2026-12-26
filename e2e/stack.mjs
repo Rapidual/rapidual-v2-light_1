@@ -21,6 +21,8 @@ const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/htm
 
 /** The local project's address and keys. It stops the run if that isn't this machine. */
 export function localSupabase() {
+  // The one without Docker, from e2e/native/start.mjs.
+  if (process.env.LOCAL_SUPABASE) return JSON.parse(fs.readFileSync(process.env.LOCAL_SUPABASE, "utf8"));
   const status = spawnSync("supabase", ["status", "-o", "env"], { encoding: "utf8", cwd: ROOT });
   const value = (name) => new RegExp(`^${name}="?([^"\\n]+)"?$`, "m").exec(status.stdout ?? "")?.[1];
   const api = value("API_URL"), anon = value("ANON_KEY"), service = value("SERVICE_ROLE_KEY"), db = value("DB_URL");
