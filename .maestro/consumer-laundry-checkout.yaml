@@ -1,0 +1,140 @@
+appId: com.rapidual.consumer
+name: On-demand laundry checkout, bag ladder, promo once
+# Saved address in a launch ZIP. Pick up now has to be on for this account.
+# PROMO is a live code this customer has not used. CONFIRM=yes books; REQUEST=yes asks for a driver.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  PROMO: ${MAESTRO_PROMO_CODE}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "home-schedule"
+- extendedWaitUntil:
+    visible:
+      id: "book-close"
+    timeout: 15000
+- runFlow:
+    when:
+      visible:
+        id: "wizard-next"
+    commands:
+      - tapOn:
+          id: "wizard-next"
+- runFlow:
+    when:
+      visible:
+        id: "book-row-bags"
+    commands:
+      - tapOn:
+          id: "book-row-bags"
+- extendedWaitUntil:
+    visible:
+      id: "bag-increment"
+    timeout: 15000
+# Ladder on the bags step: $7 / $6.50 / $6 / $5.50 / $5 for 1–5 bags.
+- assertVisible:
+    id: "price-ladder"
+- assertVisible: "$7"
+- tapOn:
+    id: "bag-increment"
+- assertVisible: "$6.50"
+- tapOn:
+    id: "bag-increment"
+- assertVisible: "$6"
+- tapOn:
+    id: "bag-increment"
+- assertVisible: "$5.50"
+- tapOn:
+    id: "bag-increment"
+- assertVisible: "$5"
+- tapOn:
+    id: "wizard-continue"
+- extendedWaitUntil:
+    visible:
+      id: "wizard-confirm"
+    timeout: 15000
+- assertVisible:
+    id: "price-ladder"
+- tapOn:
+    id: "book-close"
+- extendedWaitUntil:
+    visible:
+      id: "home-schedule"
+    timeout: 15000
+# Promo lives on Home, under the savings card.
+- scrollUntilVisible:
+    element: "Add Promo Code"
+    timeout: 15000
+- tapOn: "Add Promo Code"
+- tapOn: "Promo code"
+- inputText: ${PROMO}
+- hideKeyboard
+- tapOn: "Apply"
+- extendedWaitUntil:
+    visible: "${PROMO} applied.*"
+    timeout: 20000
+# A second apply of the same code, after a booked pickup, is refused. Booking is a choice.
+- runFlow:
+    when:
+      true: ${CONFIRM == "yes"}
+    commands:
+      - tapOn:
+          id: "home-schedule"
+      - tapOn:
+          id: "wizard-next"
+      - tapOn:
+          id: "wizard-continue"
+      - tapOn:
+          id: "wizard-confirm"
+      - extendedWaitUntil:
+          visible:
+            id: "schedule-success"
+          timeout: 60000
+      - tapOn:
+          id: "book-done"
+      - tapOn:
+          id: "tab-home"
+      - scrollUntilVisible:
+          element: "Add Promo Code"
+          timeout: 15000
+      - tapOn: "Add Promo Code"
+      - tapOn: "Promo code"
+      - inputText: ${PROMO}
+      - hideKeyboard
+      - tapOn: "Apply"
+      - extendedWaitUntil:
+          visible: "You already used that code."
+          timeout: 20000
+- tapOn:
+    id: "tab-home"
+- runFlow:
+    when:
+      visible:
+        id: "home-pickup-now"
+    commands:
+      - tapOn:
+          id: "home-pickup-now"
+      - extendedWaitUntil:
+          visible:
+            id: "now-price"
+          timeout: 15000
+      - assertVisible:
+          id: "now-request"
+      - tapOn: "Add a bag"
+      - assertVisible:
+          id: "now-price"
+      - runFlow:
+          when:
+            true: ${REQUEST == "yes"}
+          commands:
+            - tapOn:
+                id: "now-request"
+            - extendedWaitUntil:
+                visible:
+                  id: "now-title"
+                timeout: 60000
+            - tapOn:
+                id: "now-cancel"
+            - tapOn:
+                id: "now-cancel-sheet-yes"

@@ -1,0 +1,24 @@
+appId: com.rapidual.consumer
+name: Driver sees an offer and accepts it
+# Pick up now in test mode, this driver on the list, and a request from another phone.
+# The driver starts offline.
+env:
+  EMAIL: ${MAESTRO_DRIVER_EMAIL}
+  PASSWORD: ${MAESTRO_DRIVER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- runFlow: helpers/open-drive.yaml
+- tapOn:
+    id: "go-live"
+- extendedWaitUntil:
+    visible:
+      id: "offer"
+    timeout: 300000
+- assertVisible:
+    id: "offer-pay"
+- tapOn:
+    id: "offer-accept"
+- extendedWaitUntil:
+    visible:
+      id: "trip-panel"
+    timeout: 20000
