@@ -11,6 +11,13 @@ drop policy if exists "order owner reads store photo" on storage.objects;
 drop policy if exists "admins add retail files" on storage.objects;
 drop policy if exists "admins replace retail files" on storage.objects;
 drop policy if exists "admins read receipts" on storage.objects;
+-- The buckets go only when they're empty. A receipt is a record.
+do $$
+begin
+  perform set_config('storage.allow_delete_query', 'true', true);
+  delete from storage.buckets b where b.id in ('retail-assets', 'retail-receipts') and not exists (select 1 from storage.objects o where o.bucket_id = b.id);
+end;
+$$;
 drop trigger if exists shop_orders_same_day on public.shop_orders;
 drop trigger if exists shop_orders_forget_door on public.shop_orders;
 drop function if exists public.shop_door_photo(uuid), public.can_see_shop_photo(text), private.forget_same_day_door(), public.same_day_numbers(date, date), public.confirm_branch(uuid, boolean),
