@@ -168,7 +168,7 @@ describe("Home wiring", () => {
 
     mockFetchAddresses.mockResolvedValue(null);
     const failed = await renderHome();
-    expect(await failed.findByLabelText("Couldn't load your address")).toBeOnTheScreen();
+    expect(await failed.findByLabelText("Couldn't load your address. Try again")).toBeOnTheScreen();
     expect(within(failed.getByTestId("home-address")).queryByText("Home")).toBeNull();
     expect(within(failed.getByTestId("home-address")).queryByText("Add address")).toBeNull();
 

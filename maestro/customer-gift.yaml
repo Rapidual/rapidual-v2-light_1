@@ -21,7 +21,6 @@ env:
 - tapOn:
     id: "gift-text"
 - inputText: "Happy birthday"
-- hideKeyboard
 - tapOn:
     id: "gift-save"
 - extendedWaitUntil:

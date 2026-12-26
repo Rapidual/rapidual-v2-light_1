@@ -1,13 +1,16 @@
 name: iPhone
 
 # The iPhone app on Apple's simulator, driven by Maestro through the same flows as the `ui` job in ci.yml.
-# Every night, by hand, and when the "iphone" label is on a pull request. A pull request only checks that the app
-# builds and opens. Nights and by hand also play every flow. The first build takes an hour, and later ones reuse it.
-# Nothing here signs the app, sends it to Apple or Expo, or leaves this machine.
+# Every night, by hand, and when the "iphone" label is on a pull request.
+# Nothing here signs the app with an Apple account, sends it to Apple or Expo, or leaves this machine.
 on:
   schedule:
     - cron: "15 8 * * *"
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Flows to play, with commas, and whatever they need. Empty plays them all"
+        default: ""
   pull_request:
     types: [labeled, synchronize]
 
@@ -19,20 +22,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  iphone:
+  # The Mac can't run Docker, so Supabase starts here, takes every migration, and hands its empty database over.
+  database:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'iphone')
-    # Intel, because only these can run the Docker virtual machine Supabase needs.
-    runs-on: macos-26-intel
-    timeout-minutes: 200
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.72.7
+      - name: Start Supabase
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime,postgrest
+      - name: Copy the database
+        run: bash e2e/native/dump.sh database
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone-database
+          path: database
+          retention-days: 3
+
+  iphone:
+    needs: database
+    # Apple silicon. The Intel Macs could run Docker, but took ten minutes to start Maestro.
+    runs-on: macos-26
+    timeout-minutes: 210
     env:
       GH_TOKEN: ${{ github.token }}
-      # e2e/stack.mjs answers here. The key "local" works in place of the real local one, so the build doesn't wait for Supabase.
+      # e2e/stack.mjs answers here. The key "local" works in place of the real local one.
       EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:24600
       EXPO_PUBLIC_SUPABASE_ANON_KEY: local
       EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_local
       SENTRY_DISABLE_AUTO_UPLOAD: "true"
       CI: "1"
       APP: apps/consumer/ios/build/Build/Products/Release-iphonesimulator/Rapidual.app
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -44,13 +69,60 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
+      # First, because it takes a minute, and finding out it's broken after a 40-minute build is no fun.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+      - name: Supabase's servers from an earlier run
+        id: servers
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/supabase-native
+          key: supabase-native-${{ hashFiles('e2e/native/servers.sh') }}
+      - name: Build Supabase's servers
+        if: steps.servers.outputs.cache-hit != 'true'
+        run: bash e2e/native/servers.sh "$HOME/supabase-native"
+      - name: Save Supabase's servers
+        if: steps.servers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/supabase-native
+          key: supabase-native-${{ hashFiles('e2e/native/servers.sh') }}
+      - name: Postgres
+        run: |
+          brew install --quiet postgis libpq
+          # Homebrew builds PostGIS for one or two versions of Postgres, and installs neither. Take the older one.
+          SHARE=$(brew --prefix)/share
+          VERSION=$(ls -d "$SHARE"/postgresql@*/extension/postgis.control | sed -E 's/.*postgresql@([0-9]+).*/\1/' | sort -n | head -1)
+          [ -n "$VERSION" ] || { echo "::error::Homebrew's PostGIS is built for no Postgres"; exit 1; }
+          brew install --quiet "postgresql@$VERSION"
+          PG_BIN=$(brew --prefix "postgresql@$VERSION")/bin
+          "$PG_BIN/postgres" --version
+          echo "PG_BIN=$PG_BIN" >> "$GITHUB_ENV"
+          echo "$PG_BIN" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: iphone-database
+          path: database
+      - name: Start Supabase, without Docker
+        run: |
+          node e2e/native/start.mjs --dump database --bin "$HOME/supabase-native" --work "$RUNNER_TEMP/supabase"
+          echo "LOCAL_SUPABASE=$RUNNER_TEMP/supabase/supabase.json" >> "$GITHUB_ENV"
       # Only the JavaScript changes most days. The native half is the slow half.
+      - name: What the native half is made of
+        id: made
+        working-directory: apps/consumer
+        run: echo "of=$(node ../../node_modules/@expo/fingerprint/bin/cli.js fingerprint:generate --platform ios | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>console.log(JSON.parse(s).hash))')" >> "$GITHUB_OUTPUT"
       - name: Native app from an earlier run
         id: native
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.APP }}
-          key: rapidual-simulator-${{ hashFiles('pnpm-lock.yaml', 'apps/consumer/app.config.ts', 'apps/consumer/package.json', 'apps/consumer/plugins/**', 'apps/consumer/modules/**', 'apps/consumer/assets/**') }}
+          key: rapidual-simulator-arm64-signed-${{ steps.made.outputs.of }}
       - name: Build the app
         if: steps.native.outputs.cache-hit != 'true'
         working-directory: apps/consumer
@@ -58,60 +130,51 @@ jobs:
           npx expo prebuild -p ios --no-install
           cd ios && pod install
           xcodebuild -workspace Rapidual.xcworkspace -scheme Rapidual -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS=x86_64 \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > ../xcodebuild.log 2>&1 || { grep -nE "error:" ../xcodebuild.log | head -40; tail -40 ../xcodebuild.log; exit 1; }
-      # Saved now, so a flow that fails later doesn't cost another hour.
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- COMPILER_INDEX_STORE_ENABLE=NO > ../xcodebuild.log 2>&1 || { grep -nE "error:" ../xcodebuild.log | head -40; tail -40 ../xcodebuild.log; exit 1; }
+          # Signed for this Mac only, with no Apple account. Without it, iOS keeps the app out of the keychain and nobody can sign in.
+          otool -s __TEXT __entitlements "$GITHUB_WORKSPACE/$APP/Rapidual" | tail -n +3 | grep -q . || { echo "::error::The app has no entitlements, so sign-in can't work"; exit 1; }
+      # Saved now, so a flow that fails later doesn't cost another build.
       - name: Save the native app
         if: steps.native.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.APP }}
-          key: rapidual-simulator-${{ hashFiles('pnpm-lock.yaml', 'apps/consumer/app.config.ts', 'apps/consumer/package.json', 'apps/consumer/plugins/**', 'apps/consumer/modules/**', 'apps/consumer/assets/**') }}
-      - name: This commit's JavaScript, in the saved app
-        if: steps.native.outputs.cache-hit == 'true'
-        working-directory: apps/consumer
-        run: |
-          npx expo export:embed --platform ios --dev false --reset-cache --entry-file "$(node -p 'require.resolve("expo-router/entry")')" --bundle-output /tmp/main.js --assets-dest "$GITHUB_WORKSPACE/$APP"
-          HERMESC=$(find "$GITHUB_WORKSPACE/node_modules" -path "*osx-bin/hermesc" | head -1)
-          "$HERMESC" -emit-binary -O -out "$GITHUB_WORKSPACE/$APP/main.jsbundle" /tmp/main.js
+          key: rapidual-simulator-arm64-signed-${{ steps.made.outputs.of }}
       - name: Start the simulator
-        timeout-minutes: 40
+        timeout-minutes: 20
         run: |
           xcrun simctl list runtimes
           PHONE=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;const all=Object.entries(d).filter(([k])=>/iOS/.test(k)).sort(([a],[b])=>b.localeCompare(a,"en",{numeric:true})).flatMap(([,v])=>v).filter((x)=>/^iPhone/.test(x.name));console.log((all.find((x)=>/Pro$/.test(x.name))??all[0]).udid)')
           echo "PHONE=$PHONE" >> "$GITHUB_ENV"
           xcrun simctl boot "$PHONE"
           time xcrun simctl bootstatus "$PHONE" -b
-          xcrun simctl install "$PHONE" "$APP"
+          # iOS offers to make up or save a password over the form. That's right for people and in the way here.
+          xcrun simctl shutdown "$PHONE"
+          python3 e2e/native/no-passwords.py "$HOME/Library/Developer/CoreSimulator/Devices/$PHONE/data"
+          xcrun simctl boot "$PHONE"
+          xcrun simctl bootstatus "$PHONE" -b
           xcrun simctl location "$PHONE" set 33.6162,-117.8906
-          mkdir -p ui-results
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-      # The part nothing else checks: the real app starts on an iPhone and is still running two minutes later.
+      - name: This commit's JavaScript
+        run: bash e2e/ui/ios-js.sh "$APP"
+      # The real app, with the real Stripe and map code, starts on an iPhone and is still running a minute later.
       # It needs no server, and no test tool that could be slow to start.
       - name: The app opens
-        timeout-minutes: 20
+        timeout-minutes: 15
         run: |
           mkdir -p "$RUNNER_TEMP/opens"
+          xcrun simctl install "$PHONE" "$APP"
           for look in light dark; do
             xcrun simctl ui "$PHONE" appearance $look
             xcrun simctl launch --terminate-running-process "$PHONE" com.rapidual.consumer
-            sleep 120
+            sleep 45
             xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/opens/opens-$look.png"
             xcrun simctl spawn "$PHONE" launchctl list | grep com.rapidual.consumer || { echo "::error::The app stopped by itself"; find ~/Library/Logs/DiagnosticReports -name 'Rapidual*' -exec cp {} "$RUNNER_TEMP/opens/" \;; exit 1; }
           done
           xcrun simctl ui "$PHONE" appearance light
           echo "### The app opens on an iPhone simulator, in light and dark" >> "$GITHUB_STEP_SUMMARY"
-      - name: Its first screens work
-        timeout-minutes: 70
-        env:
-          MAESTRO_CLI_NO_ANALYTICS: "1"
-          # Maestro's helper can take over ten minutes to start on these machines. Once it has, the second try is quick.
-          MAESTRO_DRIVER_STARTUP_TIMEOUT: "1500000"
-        run: |
-          play() { maestro test maestro/app-opens.yaml --debug-output "$RUNNER_TEMP/opens/$1"; }
-          play first || play second || { xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/opens/failed.png"; exit 1; }
-          echo "### Its first screens work" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload what it looked like
         if: always()
         uses: actions/upload-artifact@v4
@@ -119,49 +182,29 @@ jobs:
           name: iphone-opens
           path: ${{ runner.temp }}/opens
           if-no-files-found: warn
-      # Everything below needs Supabase in a virtual machine, which takes half an hour here. Nights and by hand only.
-      - name: Docker on a Mac
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: |
-          mkdir -p "$HOME/vm/bin" && cd "$HOME/vm"
-          gh release download -R lima-vm/lima -p 'lima-[0-9]*-Darwin-x86_64.tar.gz' -O lima.tgz && sudo tar xzf lima.tgz -C /usr/local
-          gh release download -R abiosoft/colima -p 'colima-Darwin-x86_64' -O bin/colima && chmod +x bin/colima
-          curl -fsSL https://download.docker.com/mac/static/stable/x86_64/docker-28.5.1.tgz | tar xz && cp docker/docker bin/
-          export PATH="$HOME/vm/bin:$PATH"
-          echo "$HOME/vm/bin" >> "$GITHUB_PATH"
-          echo "DOCKER_HOST=unix://$HOME/.colima/default/docker.sock" >> "$GITHUB_ENV"
-          colima start --vm-type vz --cpu 3 --memory 5 --disk 30 --mount-type virtiofs
-      - uses: supabase/setup-cli@v1
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        with:
-          version: 2.72.7
-      - uses: denoland/setup-deno@v2
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        with:
-          deno-version: v2.9.9
-      - name: Start Supabase
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        # Live updates start slowly in a virtual machine, and the check gives up first. The flows find out if they never do.
-        run: supabase start --ignore-health-check -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
-      - name: The database's own psql
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: |
-          # Homebrew would build one from source.
-          printf '#!/bin/bash\nshift\nexec docker exec -i supabase_db_rapidual psql -U postgres -d postgres "$@"\n' > "$HOME/vm/bin/psql" && chmod +x "$HOME/vm/bin/psql"
-          "$HOME/vm/bin/psql" url -X -qAt -c "select 'psql works'"
-      - name: Drive the app
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      # The same app, with a stand-in for Stripe's card sheet. The real one only talks to Stripe.
+      - name: This commit's JavaScript, for the flows
         env:
-          MAESTRO_CLI_NO_ANALYTICS: "1"
-          MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"
-        run: node e2e/ui/run.mjs --ios
+          RAPIDUAL_UI_TEST: "1"
+        run: |
+          bash e2e/ui/ios-js.sh "$APP"
+          xcrun simctl install "$PHONE" "$APP"
+      - name: Drive the app
+        timeout-minutes: 100
+        env:
+          ONLY: ${{ inputs.only }}
+        run: node e2e/ui/run.mjs --ios --pictures ${ONLY:+--only "$ONLY"}
       - name: Job summary
-        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: always()
         run: cat ui-results/summary.md >> "$GITHUB_STEP_SUMMARY" || echo "The run left no summary." >> "$GITHUB_STEP_SUMMARY"
+      - name: Supabase's own logs
+        if: failure()
+        run: mkdir -p ui-results/supabase && cp "$RUNNER_TEMP"/supabase/*.log ui-results/supabase/ || true
       - name: Upload pictures and logs
-        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: iphone-results
           path: ui-results/
+          include-hidden-files: true
           if-no-files-found: warn

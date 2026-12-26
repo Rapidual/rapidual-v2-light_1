@@ -15,7 +15,7 @@ import { KindMark, KINDS, kindOf, stopLoad, stopTitle } from "@/staff/route/kind
 import { MapsButtons } from "@/staff/route/maps";
 import { etaLabel, type RouteRow } from "@/staff/route/plan";
 import { pinsOf, RouteMap } from "@/staff/route/RouteMap";
-import type { RouteDay as Day } from "@/staff/route/useRouteDay";
+import { bagsInCar, type RouteDay as Day } from "@/staff/route/useRouteDay";
 
 /** How long "Route updated" stays up. */
 export const NOTICE_MS = 6000;
@@ -30,7 +30,8 @@ const rowWhere = (row: RouteRow, washHq: WashHqPoint | null) =>
   row.type === "stop" ? row.stop.address : washHq && !washHq.placeholder && washHq.addressLine ? washHq.addressLine : "Ask dispatch where. The address isn't set yet.";
 export const rowEta = (row: RouteRow, times: boolean) => (times && row.planned ? etaLabel(row.planned.etaMin) : null);
 
-function NextCard({ row, day, washHq, onError }: { row: RouteRow; day: Day; washHq: WashHqPoint | null; onError: (message: string | null) => void }) {
+/** The one thing to do now, big enough to read from a phone mount. */
+export function NextCard({ row, day, washHq, onError }: { row: RouteRow; day: Day; washHq: WashHqPoint | null; onError: (message: string | null) => void }) {
   const router = useRouter();
   const large = useLargeText();
   const startStop = useOps((s) => s.startStop);
@@ -71,12 +72,40 @@ function NextCard({ row, day, washHq, onError }: { row: RouteRow; day: Day; wash
           {/* Asking for directions is setting off. The customer sees the driver coming. */}
           <MapsButtons place={row.stop} className="mt-2.5" onOpen={() => void start()} />
         </>
-      ) : washHq && !washHq.placeholder ? (
-        <MapsButtons place={{ lat: washHq.lat, lng: washHq.lng, address: washHq.addressLine ?? "" }} className="mt-4" />
-      ) : null}
+      ) : (
+        <>
+          <Aboard />
+          {washHq && !washHq.placeholder ? <MapsButtons place={{ lat: washHq.lat, lng: washHq.lng, address: washHq.addressLine ?? "" }} className="mt-4" /> : null}
+        </>
+      )}
     </Card>
   );
 }
+
+/** The bags to hand over, by tag. Each one leaves this list as WashHQ scans it in, so an empty car is an empty list. */
+function Aboard() {
+  const world = useOps((s) => s.world);
+  const hydrate = useOps((s) => s.hydrate);
+  const stops = useOps((s) => s.manifest.stops);
+  const bags = bagsInCar(world, stops);
+  const some = bags.length > 0;
+  // WashHQ is scanning while the driver stands there.
+  useEffect(() => {
+    if (!some) return;
+    const every = setInterval(() => void hydrate(), HANDOFF_MS);
+    return () => clearInterval(every);
+  }, [some, hydrate]);
+  if (!some) return null;
+  return (
+    <View className="mt-4 pt-3 border-t border-line" testID="aboard" accessibilityLiveRegion="polite">
+      <Text variant="label">{`Hand over ${bags.length} ${bags.length === 1 ? "bag" : "bags"}`}</Text>
+      {bags.map((b) => <View key={b.id} className="flex-row items-center mt-2"><Ionicons name="qr-code" size={18} color={colors.inkMuted} /><Text variant="body" className="ml-3 text-ink">{b.tagId}</Text></View>)}
+      <Text variant="footnote" className="mt-3">WashHQ scans each one. It leaves this list when they do.</Text>
+    </View>
+  );
+}
+/** How often the list is asked for at WashHQ's door. */
+const HANDOFF_MS = 12_000;
 
 function Row({ row, n, day, washHq }: { row: RouteRow; n: number; day: Day; washHq: WashHqPoint | null }) {
   const router = useRouter();

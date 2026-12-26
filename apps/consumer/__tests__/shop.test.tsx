@@ -40,7 +40,7 @@ jest.mock("@/data/shopOrder", () => ({
   ...jest.requireActual("@/data/shopOrder"),
   rateStore: (...a: unknown[]) => mockShop.rate(...a), quoteShopOrder: (a: string, i: unknown) => mockShop.quote(a, i), cancelShopOrder: (id: string) => mockShop.cancel(id), fetchShopOrder: (id: string) => mockShop.order(id), fetchShopOrders: (u: string) => mockShop.list(u),
 }));
-jest.mock("@/lib/payments", () => ({ holdForShopOrder: (i: never) => mockShop.hold(i), confirmShopHold: (id: string) => mockShop.confirm(id) }));
+jest.mock("@/lib/payments", () => ({ listSavedCards: async () => ({ ok: true, cards: [] }), holdForShopOrder: (i: never) => mockShop.hold(i), confirmShopHold: (id: string) => mockShop.confirm(id) }));
 
 jest.mock("@/lib/live", () => ({ ...jest.requireActual("@/lib/live"), currentUserId: async () => "u1" }));
 
@@ -53,6 +53,8 @@ import ShopOrderPage from "../app/shop/order/[id]";
 import { useActivity } from "@/store/activity";
 import { readProduct } from "@/data/shop";
 import { readQuote, readShopOrder } from "@/data/shopOrder";
+import { supabase } from "@/lib/supabase";
+import { forgetDays } from "@/shop/today";
 import { checkCart, milesBetween, oneTrip } from "@/lib/shopCart";
 import { shopCartCount, useShopCart } from "@/store/shopCart";
 
@@ -177,7 +179,7 @@ describe("the cart", () => {
     await fireEvent.press(view.getByTestId("cart-gone-remove"));
     expect(view.queryByTestId("cart-changed")).toBeNull();
     expect(Object.keys(lines())).toEqual(["p1"]);
-    await fireEvent.press(view.getByTestId("remove-p1"));
+    await fireEvent(view.getByTestId("qty-p1-less"), "longPress");
     expect(view.getByText("Your cart is empty")).toBeOnTheScreen();
   });
 
@@ -248,6 +250,21 @@ describe("ordering", () => {
     expect(await view.findByText(says)).toBeOnTheScreen();
     await fireEvent.press(view.getByTestId("checkout-place"));
     expect(mockShop.hold).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [[1, 2, 3, 4, 5], "Store orders go out Monday to Friday. We'll keep your cart."],
+    [[1, 2, 3, 4, 5, 6], "Store orders go out Monday to Saturday. We'll keep your cart."],
+    [[0, 1, 2, 3, 4, 5, 6], "We're closed today. We'll keep your cart."],
+  ])("on a closed Sunday, says the days stores deliver: %j", async (days, says) => {
+    jest.useFakeTimers({ now: Date.parse("2026-12-27T20:00:00Z"), doNotFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask", "nextTick", "performance"] });
+    forgetDays();
+    Object.assign(supabase, { rpc: async (name: string) => ({ data: name === "shop_days" ? days : null, error: null, status: 200 }) });
+    mockShop.quote.mockResolvedValue(quote({ problem: "closed" }));
+    const view = await show(<ShopCart />);
+    expect(await view.findByText(says)).toBeOnTheScreen();
+    Reflect.deleteProperty(supabase, "rpc");
+    jest.useRealTimers();
   });
 
   it("offers no button at all while ordering is off", async () => {

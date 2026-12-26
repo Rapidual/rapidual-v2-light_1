@@ -6,6 +6,9 @@ env:
   PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
 ---
 - runFlow: helpers/sign-in.yaml
+- scrollUntilVisible:
+    element:
+      id: "home-schedule"
 - tapOn:
     id: "home-schedule"
 - extendedWaitUntil:

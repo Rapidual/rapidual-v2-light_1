@@ -1,0 +1,8 @@
+# The first time the camera opens, iOS asks.
+appId: com.rapidual.consumer
+---
+- runFlow:
+    when:
+      visible: "Don.t Allow"
+    commands:
+      - tapOn: "Allow"
