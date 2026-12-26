@@ -7,7 +7,7 @@ const run = promisify(execFile);
 const ENV = { ...process.env, PGHOST: "127.0.0.1", PGPORT: process.env.PGPORT ?? "54428", PGUSER: "postgres" };
 export const faults = { readTables: new Set(), rpcFail: new Set() , log: [] };
 // Functions that return rows, not one value.
-const SETOF = new Set(["claim_job_holds", "claim_due_laundry_retry", "decide_bag_count", "start_order_refund", "payout_accounts_due", "claim_driver_payouts", "claim_shop_payments", "partner_accounts_due", "claim_partner_payouts"]);
+const SETOF = new Set(["claim_job_holds", "claim_due_laundry_retry", "decide_bag_count", "start_order_refund", "payout_accounts_due", "claim_driver_payouts", "claim_shop_payments", "partner_accounts_due", "claim_partner_payouts", "same_day_branches"]);
 const q = (v) => v === null || v === undefined ? "NULL" : typeof v === "number" || typeof v === "boolean" ? String(v) : "'" + (typeof v === "object" ? JSON.stringify(v) : String(v)).replaceAll("'", "''") + "'";
 async function sql(text) {
   const { stdout } = await run("psql", ["-X", "-At", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", text], { env: ENV, maxBuffer: 1 << 24 });
@@ -20,9 +20,10 @@ function whereText(params) {
   const parts = [];
   for (const [k, v] of params) {
     if (["select", "order", "limit", "columns"].includes(k)) continue;
-    const m = /^(eq|neq|is)\.(.*)$/.exec(v);
+    const m = /^(eq|neq|is|in)\.(.*)$/.exec(v);
     if (!m) throw new Error("unsupported filter " + k + "=" + v);
-    if (m[1] === "is") parts.push(ident(k) + " is " + (m[2] === "null" ? "null" : m[2]));
+    if (m[1] === "in") parts.push(ident(k) + "::text in (" + m[2].slice(1, -1).split(",").map((x) => q(x.replace(/^"|"$/g, ""))).join(", ") + ")");
+    else if (m[1] === "is") parts.push(ident(k) + " is " + (m[2] === "null" ? "null" : m[2]));
     else parts.push(ident(k) + "::text " + (m[1] === "eq" ? "=" : "<>") + " " + q(m[2]));
   }
   return parts.length ? " where " + parts.join(" and ") : "";
@@ -53,7 +54,7 @@ if (SETOF.has(fn)) return send(200, JSON.parse(await sql("select coalesce(json_a
         return send(200, JSON.parse(out));
       }
       const table = target;
-      if (!["orders", "retail_orders", "profiles", "payments", "jobs", "job_charges", "stops"].includes(table)) return send(404, { message: "table " + table });
+      if (!["orders", "retail_orders", "profiles", "payments", "jobs", "job_charges", "stops", "depots", "app_settings"].includes(table)) return send(404, { message: "table " + table });
       if (req.method === "GET") {
         if (faults.readTables.has(table)) return send(500, { message: "injected read failure", code: "XX000" });
         const cols = (url.searchParams.get("select") ?? "*").replace(/\s+/g, "");
