@@ -1,3 +1,4 @@
+import { EDGE_BACK } from "@/lib/swipeBack";
 import { useEffect, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
@@ -74,7 +75,7 @@ export function StaffShell({ mode, screens }: { mode: StaffMode; screens: readon
     <ThemeProvider scheme="dark" roomy>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+        <Stack screenOptions={{ ...EDGE_BACK, headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
           <Stack.Screen name="(tabs)" />
           {screens.map((s) => <Stack.Screen key={s.name} name={s.name} options={{ animation: s.fade ? "fade" : "slide_from_right" }} />)}
         </Stack>
