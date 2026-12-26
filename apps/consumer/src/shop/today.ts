@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { create } from "zustand";
-import { clockLabel } from "@rapidual/shared";
+import { clockLabel, isServiceWeekday, pacificDate, weekdayOf } from "@rapidual/shared";
 import type { Found } from "@/data/shop";
 import { fetchAddresses } from "@/lib/addresses";
 import { defaultSavedAddress } from "@/lib/homeAddress";
@@ -27,6 +27,9 @@ export async function fetchToday(zip: string): Promise<Record<string, string> | 
 const useTodayStore = create<{ by: Record<string, string>; at: number; zip: string | null }>(() => ({ by: {}, at: 0, zip: null }));
 export const forgetToday = (): void => useTodayStore.setState({ by: {}, at: 0, zip: null });
 
+/** Stores' orders go out Monday to Friday. The server's list doesn't check the weekday, and checkout does, so a Saturday promised a delivery and then refused it. */
+export const deliversToday = (now = Date.now()): boolean => isServiceWeekday(weekdayOf(pacificDate(new Date(now))));
+
 /** Every Shop screen asks. The server is asked every two minutes at most, or when the address changes. */
 export function useToday(): Record<string, string> {
   const on = useShopPlus();
@@ -45,7 +48,7 @@ export function useToday(): Record<string, string> {
   // A promise that runs out while they're looking comes off the screen.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const every = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(every); }, []);
-  return on ? Object.fromEntries(Object.entries(by).filter(([, t]) => Date.parse(t) > now)) : NONE;
+  return on && deliversToday(now) ? Object.fromEntries(Object.entries(by).filter(([, t]) => Date.parse(t) > now)) : NONE;
 }
 const NONE: Record<string, string> = {};
 

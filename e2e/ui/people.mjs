@@ -29,6 +29,7 @@ export async function makeWorld({ db, api, service }) {
     begin;
     -- The clock and the calendar can't decide whether these pass.
     update app_settings set value = '[]' where key = 'closed_dates';
+    update app_settings set value = jsonb_set(value, '{days}', (select jsonb_agg(distinct d) from jsonb_array_elements(value -> 'days' || to_jsonb(extract(dow from now() at time zone 'America/Los_Angeles')::int)) d)) where key = 'pickup_windows';
     update app_settings set value = value || '{"enabled": true, "order_from": "00:00", "order_until": "23:59", "tax_bps": {"92660": 775}}' where key = 'shop';
     update app_settings set value = 'true' where key = 'marketplace_open';
     update app_settings set value = value || '{"enabled": true}' where key in ('laundry_care', 'admin_console', 'shop_plus', 'beta_feedback');
