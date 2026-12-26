@@ -125,7 +125,7 @@ export function CartBar({ inTabs = false }: { inTabs?: boolean }) {
   }, [shown, reduce, rise]);
   if (!shown) return null;
   return (
-    <Animated.View className="absolute left-5 right-5" style={{ bottom: inTabs ? 16 : end, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [90, 0] }) }] }}>
+    <Animated.View style={{ position: "absolute", left: 20, right: 20, bottom: inTabs ? 16 : end, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [90, 0] }) }] }}>
       <Pressable
         onPress={() => { tick(); router.push("/shop/cart"); }} testID="shop-cart-bar" accessibilityRole="button" accessibilityLabel={`View cart, ${count} ${count === 1 ? "item" : "items"}, ${money(cents)}`}
         className="flex-row items-center px-3 active:opacity-90" style={{ minHeight: 56, borderRadius: 28, backgroundColor: colors.primary, shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } }}

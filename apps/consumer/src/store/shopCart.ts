@@ -43,3 +43,5 @@ export const useShopCart = create<ShopCart>()(persist((set) => ({
 }), { name: "rapidual-shop-cart", storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ lines: s.lines }) }));
 
 export const shopCartCount = (s: { lines: Record<string, CartLine> }): number => Object.values(s.lines).reduce((n, l) => n + l.qty, 0);
+/** What it came to when each thing was added. The cart itself asks the stores again. */
+export const shopCartCents = (s: { lines: Record<string, CartLine> }): number => Object.values(s.lines).reduce((n, l) => n + l.qty * l.seenCents, 0);

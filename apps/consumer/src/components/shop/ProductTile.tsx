@@ -8,6 +8,29 @@ import { success, tick } from "@/lib/haptics";
 import { MAX_EACH, useShopCart } from "@/store/shopCart";
 import { ProductPhoto, ProductRow, money } from "./ShopParts";
 
+/** Fewer, how many, more. At one, "fewer" is a bin, because that's what it does. */
+export function QtyPill({ qty, most, name, onChange, testID }: { qty: number; most: number; /** "Blue mug" */ name: string; onChange: (next: number) => void; testID: string }) {
+  const { colors } = useTheme();
+  const end = (by: -1 | 1) => {
+    const off = by > 0 && qty >= most, bin = by < 0 && qty === 1;
+    return (
+      <Pressable
+        onPress={() => { tick(); onChange(qty + by); AccessibilityInfo.announceForAccessibility(qty + by === 0 ? `${name} is out of your cart` : `${name}, ${qty + by}`); }} onLongPress={by < 0 && qty > 1 ? () => { tick(); onChange(0); } : undefined} disabled={off} testID={`${testID}-${by < 0 ? "less" : "more"}`}
+        accessibilityRole="button" accessibilityState={{ disabled: off }} accessibilityLabel={bin ? `Remove ${name}` : by < 0 ? `One fewer ${name}` : `One more ${name}`} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: off ? 0.35 : 1 }}
+      >
+        <Ionicons name={bin ? "trash-outline" : by < 0 ? "remove" : "add"} size={bin ? 18 : 20} color={colors.ink} />
+      </Pressable>
+    );
+  };
+  return (
+    <View className="flex-row items-center self-start rounded-full bg-surface-2" testID={testID}>
+      {end(-1)}
+      <Text variant="headline" maxFontSizeMultiplier={1.6} style={{ minWidth: 24, textAlign: "center" }} testID={`${testID}-value`}>{qty}</Text>
+      {end(1)}
+    </View>
+  );
+}
+
 /** What a tile needs. `stock` is null when the store doesn't count it, or this list doesn't know. */
 export type TileItem = Pick<Found, "id" | "storeId" | "name" | "priceCents" | "imageUrl" | "inStock"> & { storeName?: string; stock?: number | null; kind?: string };
 

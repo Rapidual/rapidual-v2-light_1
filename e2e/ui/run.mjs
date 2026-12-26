@@ -46,6 +46,7 @@ const suite = (w, db) => {
     { flow: "app-opens", says: "The app opens, and its first screens work", env: () => ({}) },
     { flow: "customer-sign-up", says: "Someone new makes an account", env: () => fresh },
     { flow: "customer-scheduled", says: "Books a pickup and saves a card", env: () => ({ ...customer, ...yes("CONFIRM") }), after: () => { if (IOS) bookedByHand(db, w); } },
+    { flow: "customer-books-again", web: true, says: "Books a second pickup, and keeps the first", needs: ["customer-scheduled"], env: () => customer, after: () => { const n = sql(db, `select count(*) from orders where user_id = '${w.customer.id}' and payment_status = 'method_saved'`); if (n !== "2") throw new Error(`They booked 2 pickups and have ${n}`); } },
     { flow: "customer-address", says: "Removes a saved address, but not one a pickup needs", needs: ["customer-scheduled"], env: () => customer },
     { flow: "driver-pickup", says: "A driver does the pickup, bag by bag", needs: ["customer-scheduled"], env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
     { flow: "washhq-intake", says: "WashHQ counts the bags and the card is charged", needs: ["driver-pickup"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, ...bags(), ...yes("COUNT") }), after: () => { if (IOS) paidByHand(db, w); } },
@@ -61,6 +62,7 @@ const suite = (w, db) => {
     { flow: "admin-review", says: "An admin opens every list", env: () => admin },
     { flow: "tester-feedback", says: "A tester sends a note from any screen", env: () => shopper },
     { flow: "admin-feedback", says: "The note reaches the admin", needs: ["tester-feedback"], env: () => admin },
+    { flow: "customer-shop-laundry", web: true, says: "Sends laundry along with a store order", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT_ID: w.mug }), after: () => { const n = sql(db, `select count(*) from orders where user_id = '${w.shopper.id}' and payment_status = 'method_saved' and bag_count = 2`); if (n !== "1") throw new Error(`One pickup of 2 bags should be booked, and there are ${n}`); } },
     { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => fresh },
   ];
 };

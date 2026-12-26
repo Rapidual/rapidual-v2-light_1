@@ -16,6 +16,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `app-opens` | The app starts, and Log in and Reset your password open. It needs no server |
 | `customer-sign-up` | Someone new makes an account and can look around |
 | `customer-scheduled` | Books a pickup and saves a card. It shows under Upcoming |
+| `customer-books-again` | Books a second pickup in the same sitting, and still has the first |
 | `driver-pickup` | The driver goes online, takes the route, scans both bags, and finishes |
 | `washhq-intake` | WashHQ scans the bags in, counts them, and the card is charged |
 | `customer-address` | Removes a saved address, but never one a pickup needs |
@@ -26,6 +27,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop` | Orders from a local store, holds the card, and cancels it |
 | `customer-gift` | Adds a gift note to a store order |
+| `customer-shop-laundry` | Adds from the grid in one tap, sends laundry with it, and both are booked |
 | `store-stock` | A store counts stock by barcode, and the app remembers a new one |
 | `store-answers` | A store packs that order |
 | `admin-review` | An admin opens every list |

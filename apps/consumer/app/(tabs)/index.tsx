@@ -212,14 +212,15 @@ export default function Home() {
 
         {/* ── Search bar ── */}
         <Pressable
-          onPress={() => router.push("/marketplace")}
-          accessibilityRole="button"
-          accessibilityLabel="Search stores and laundry"
+          onPress={() => router.navigate({ pathname: "/marketplace", params: { search: "1" } })}
+          accessibilityRole="search"
+          accessibilityLabel="Search stores and products"
+          testID="home-search"
           className={`flex-row items-center ${large ? "rounded-3xl" : "rounded-full"} bg-navy-600 active:opacity-80`}
           style={{ marginHorizontal: GUTTER, marginBottom: space[4], paddingHorizontal: space[4], paddingVertical: space[3] }}
         >
           <Ionicons name="search" size={18} color={colors.inkMuted} />
-          <Text variant="body" numberOfLines={large ? undefined : 1} style={{ marginLeft: space[2], flex: 1 }}>Search stores and laundry</Text>
+          <Text variant="body" numberOfLines={large ? undefined : 1} style={{ marginLeft: space[2], flex: 1 }}>Search stores and products</Text>
         </Pressable>
 
         {/* ── Service chips ── */}

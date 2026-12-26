@@ -20,9 +20,9 @@ const BIG: Record<string, number> = {
   "apps/consumer/src/components/driver/DriverPhotos.tsx": 2,
   "apps/consumer/src/components/retail/RetailLinkCard.tsx": 1,
   "apps/consumer/src/partner/SwapPicker.tsx": 1,
-  "apps/consumer/src/shop/Rails.tsx": 1,
   "apps/consumer/src/staff/components/DriverHome.tsx": 1,
   "apps/consumer/src/staff/route/RouteDay.tsx": 2,
+  "packages/ui/src/Stepper.tsx": 1,
 };
 const TALL = /minHeight: ?(4[4-9]|[5-9]\d|\d{3})|height: ?(4[4-9]|[5-9]\d)\b|\bpy-[3-9]|\bh-1[1-9]|\bp-[3-9]|styles\./;
 

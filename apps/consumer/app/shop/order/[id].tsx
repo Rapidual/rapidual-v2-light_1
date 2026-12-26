@@ -10,6 +10,8 @@ import { SupportCall } from "@/components/SupportCall";
 import { RateStore } from "@/components/shop/RateStore";
 import { cancelShopOrder, fetchShopOrder, orderTotalCents, type ShopOrder, type ShopReceiptLine } from "@/data/shopOrder";
 import { orderAgain } from "@/shop/again";
+import { LaundryAfter } from "@/shop/LaundryToo";
+import { ShopProgress } from "@/shop/ShopProgress";
 import { OrderTracking } from "@/shop/OrderTracking";
 import { GiftNote } from "@/shop/GiftNote";
 import { useShopPlus } from "@/shop/plus";
@@ -94,6 +96,8 @@ export default function ShopOrderPage() {
       <View testID="shop-order-screen">
         <Text variant="title" accessibilityRole="header" testID="shop-order-title">{title}</Text>
         <Text variant="body" className="mt-2">{body}</Text>
+        <ShopProgress order={order} />
+        <LaundryAfter orderId={order.id} />
         <OrderTracking orderId={order.id} moving={order.state === "confirmed" && (order.delivery === "waiting" || order.delivery === "on_the_way")} />
         {order.stores.map((s) => (
           <Card key={s.id} className="mt-4" testID={`shop-order-store-${s.id}`}>

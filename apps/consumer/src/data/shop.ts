@@ -61,11 +61,12 @@ export async function fetchStore(id: string): Promise<StorePage | null | undefin
   }
 }
 
-/** One page of a store's products, by name. Undefined when it didn't load. */
-export async function fetchProducts(storeId: string, page: number): Promise<Product[] | undefined> {
+export type ShopSort = "name" | "low" | "high";
+/** One page of a store's products, by name unless they ask otherwise. Undefined when it didn't load. */
+export async function fetchProducts(storeId: string, page: number, sort: ShopSort = "name"): Promise<Product[] | undefined> {
   try {
-    const { data, error } = await supabase.from("products").select(PRODUCT)
-      .eq("store_id", storeId).eq("status", "live").is("blocked_reason", null).order("name").order("id").range(page * PAGE, page * PAGE + PAGE - 1);
+    const all = supabase.from("products").select(PRODUCT).eq("store_id", storeId).eq("status", "live").is("blocked_reason", null);
+    const { data, error } = await (sort === "name" ? all : all.order("price_cents", { ascending: sort === "low" })).order("name").order("id").range(page * PAGE, page * PAGE + PAGE - 1);
     return error ? undefined : rows(data).flatMap((r) => readProduct(r) ?? []);
   } catch {
     return undefined;

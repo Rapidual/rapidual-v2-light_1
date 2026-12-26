@@ -68,11 +68,18 @@ export async function bookPickup({ address, slot, bagCount }: { address: Address
       ? { ok: false, title: "Card wasn't saved", body: "You canceled card setup. This pickup isn't booked." }
       : { ok: false, title: "Couldn't save your card", body: /isn't booked/i.test(pay.message) ? pay.message : `${pay.message} This pickup isn't booked.` };
   }
-  // The order carries the code now. The next booking starts without it.
-  usePromo.getState().clear();
-  void useImpact.getState().hydrate();
-  // The new pickup is in Orders, and the offer they used is gone, before they look.
-  void useActivity.getState().hydrate();
-  void usePromo.getState().hydrateOffers();
+  // It's theirs now. Left here, the next booking would take it for one they gave up on, and remove it.
+  useBooking.getState().setPendingOrderId(null);
+  // It's booked. Nothing that only freshens a screen may say otherwise.
+  try {
+    // The order carries the code now. The next booking starts without it.
+    usePromo.getState().clear();
+    void useImpact.getState().hydrate();
+    // The new pickup is in Orders, and the offer they used is gone, before they look.
+    void useActivity.getState().hydrate();
+    void usePromo.getState().hydrateOffers();
+  } catch {
+    // They load again the next time they're opened.
+  }
   return { ok: true, orderId };
 }

@@ -54,7 +54,7 @@ export async function makeWorld({ db, api, service }) {
 
 /** The pickup the customer just booked, put on the driver's route for today. Returns its two tags. */
 export function giveToDriver(db, { customer, driver }) {
-  const order = sql(db, `select id from orders where user_id = '${customer.id}' order by created_at desc limit 1`);
+  const order = sql(db, `select id from orders where user_id = '${customer.id}' order by created_at limit 1`);
   if (!order) throw new Error("The customer's booking isn't in the database.");
   sql(db, `update stops set assigned_driver_id = '${driver.id}', service_date = ${TODAY}, seq = 1 where order_id = '${order}' and kind = 'laundry_pickup'`);
   const tags = sql(db, `select tag_id from bags where order_id = '${order}' order by seq`).split("\n").filter(Boolean);

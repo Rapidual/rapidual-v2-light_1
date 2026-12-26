@@ -1,5 +1,5 @@
 import { PushAsk } from "@/components/PushAsk";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { View, Pressable, ScrollView, AccessibilityInfo, Platform } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
@@ -53,7 +53,11 @@ export function BookingFlow({
   const { colors } = useTheme();
   const load = useBooking((s) => s.load);
   const refresh = useBooking((s) => s.refresh);
-  const step = useBooking((s) => s.step);
+  // Booking always opens on the pickup itself, not on "You're booked" from the last one.
+  const [fresh, setFresh] = useState(false);
+  useLayoutEffect(() => { if (useBooking.getState().step === "done") useBooking.getState().setStep("review"); setFresh(true); }, []);
+  const lastStep = useBooking((s) => s.step);
+  const step = lastStep === "done" && !fresh ? "review" : lastStep;
   const setStep = useBooking((s) => s.setStep);
   const addresses = useBooking((s) => s.addresses);
   const addressId = useBooking((s) => s.addressId);
