@@ -29,7 +29,7 @@ jobs:
         with:
           version: 2.72.7
       - name: Start Supabase
-        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime,kong,postgrest
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime,postgrest
       - name: Copy the database
         run: bash e2e/native/dump.sh database
       - uses: actions/upload-artifact@v4
