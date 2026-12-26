@@ -143,7 +143,7 @@ function ProductLine({ product: p, kind, onOpen, onProblem }: { product: MyProdu
     else { saved.current = n; onProblem(null); }
   }, [p.id, p.name, onProblem]);
   const latest = useRef(have);
-  latest.current = have;
+  useEffect(() => { latest.current = have; }, [have]);
   // Leaving the screen sends it now.
   useEffect(() => () => { if (waiting.current) { clearTimeout(waiting.current); if (latest.current !== null) void send(latest.current); } }, [send]);
   const change = (n: number) => { setHave(n); if (waiting.current) clearTimeout(waiting.current); waiting.current = setTimeout(() => void send(n), SAVE_MS); };
