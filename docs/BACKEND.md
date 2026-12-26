@@ -95,6 +95,13 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0101 | Checkout integrity: server ladder and catalog prices, atomic promo redemption, and checkout idempotency. `checkout_integrity`, off. |
 | 0105 | Hold, capture, partial capture, and refund guardrails, the 48-hour rewash and full-refund window, a retried failed refund, refunds on an on-demand difference charge, and the $100 damage cap. `payment_lifecycle`, off. |
 | 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0097 to 0100 and 0102 to 0104 stay reserved for open pull requests. |
+| 0110 | Retailer catalog sync for Shopify, Square, and CSV. `retailer_catalog_sync`, off. |
+| 0111 | Growth, referrals, and 48-hour claims. |
+| 0112 | WashHQ plant station and per-bag tracking. |
+| 0113 | Driver onboarding and California Prop 22 compliance. |
+| 0114 | Real-data unit economics and investor metrics. |
+| 0115 | Customer notifications and live communications: preferences, device tokens, an idempotent outbox, and delivery receipts. `comms_engine`, off. |
+| 0116 | Recurring laundry subscriptions, prepaid bag bundles, B2B commercial accounts, and pickup drafts. `recurring_subscriptions`, off. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
