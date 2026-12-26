@@ -15,6 +15,8 @@ export default defineConfig({
       "apps/consumer/src/staff/**/*.test.ts",
       "supabase/functions/_shared/**/*.test.ts",
       "supabase/functions/stripe-retry-laundry/**/*.test.ts",
+      "supabase/functions/founder-ops-console/**/*.test.ts",
+      "apps/ops/**/*.test.ts",
     ],
     setupFiles: ["supabase/functions/_shared/vitest-deno-setup.ts"],
   },
