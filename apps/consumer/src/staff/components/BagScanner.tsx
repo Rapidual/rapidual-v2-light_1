@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Platform, View } from "react-native";
+import { Keyboard, Platform, View } from "react-native";
 import { useCameraPermissions } from "expo-camera";
 import { BAG_TAG_EXAMPLE, cleanBagTag } from "@rapidual/shared";
-import { Button, Input, Text } from "@rapidual/ui";
+import { Button, Input, Text, useLargeText } from "@rapidual/ui";
 import { ScanCamera } from "@/components/ScanCamera";
 
 /** The camera reads the same code many times a second. */
@@ -16,6 +16,7 @@ const SAME_CODE_MS = 5000;
  */
 export function BagScanner({ onScan }: { onScan: (code: string) => void }) {
   const [permission, requestPermission] = useCameraPermissions();
+  const large = useLargeText();
   const [manual, setManual] = useState("");
   const [typing, setTyping] = useState(false);
   const last = useRef<{ code: string; at: number }>({ code: "", at: 0 });
@@ -39,6 +40,8 @@ export function BagScanner({ onScan }: { onScan: (code: string) => void }) {
     const code = cleanBagTag(manual);
     if (!code) return;
     setManual("");
+    // What to do next is under the keyboard.
+    Keyboard.dismiss();
     onScan(code);
   };
 
@@ -54,17 +57,22 @@ export function BagScanner({ onScan }: { onScan: (code: string) => void }) {
           {cameraOk || Platform.OS === "web" ? null : (
             <Text variant="caption" className="mb-2">Camera access is off. Type the tag, or allow the camera in Settings.</Text>
           )}
-          <Input
-            testID="bag-tag-input"
-            label="Bag tag"
-            value={manual}
-            onChangeText={setManual}
-            onSubmitEditing={submit}
-            placeholder={BAG_TAG_EXAMPLE}
-            autoCapitalize="characters"
-            autoCorrect={false}
-          />
-          <Button title="Add bag" testID="bag-tag-submit" variant="secondary" disabled={!manual.trim()} onPress={submit} />
+          {/* Side by side, because the keyboard covers whatever is under the field. */}
+          <View className={large ? "" : "flex-row items-end"}>
+            <Input
+              testID="bag-tag-input"
+              label="Bag tag"
+              className={large ? "" : "flex-1 mr-2"}
+              value={manual}
+              onChangeText={setManual}
+              onSubmitEditing={submit}
+              returnKeyType="done"
+              placeholder={BAG_TAG_EXAMPLE}
+              autoCapitalize="characters"
+              autoCorrect={false}
+            />
+            <Button title={large ? "Add bag" : "Add"} accessibilityLabel="Add bag" testID="bag-tag-submit" variant="secondary" className="mb-4" disabled={!manual.trim()} onPress={submit} />
+          </View>
         </View>
       )}
     </View>
