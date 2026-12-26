@@ -18,6 +18,7 @@ import type {
 import type { ReoptTrigger } from "./reoptimize.ts";
 import type { EtaErrorReport, EtaModel } from "./eta.ts";
 import type { RouteSustainability } from "./sustainability.ts";
+import type { CarbonTelemetry } from "./carbon.ts";
 import type { DispatchDriver, DispatchResult } from "./dispatch.ts";
 import type { PickupEtaReason } from "./quote.ts";
 import type { OpsAlertKind } from "./opsAlerts.ts";
@@ -229,6 +230,43 @@ export interface RouteSustainabilityResponse {
   gap?: string;
 }
 
+export interface CarbonTelemetryRequest {
+  service_date?: string;
+  fixture?: string;
+  persist?: boolean;
+  vehicle?: Vehicle;
+}
+
+export interface CarbonHomeSnapshot {
+  customer_metrics: CustomerMetrics;
+  enabled: boolean;
+  depot_configured: boolean;
+  miles_saved: number | null;
+  co2_kg: number | null;
+  orders_measured: number;
+  as_of: string | null;
+  factor: { key: string; value: number; unit: string; source: string; source_url: string };
+}
+
+export interface CarbonTelemetryResponse {
+  contract: typeof ROUTING_API_VERSION;
+  serviceDate?: string;
+  source: "hosted" | "fixture";
+  fixture: boolean;
+  persisted: boolean;
+  enabled: boolean;
+  customer_metrics: CustomerMetrics;
+  customerMilesSaved: number | null;
+  customerCo2Kg: number | null;
+  combinedMiles?: number | null;
+  soloMiles?: number | null;
+  milesSaved?: number | null;
+  co2Kg?: number | null;
+  routes: CarbonTelemetry[];
+  fixtureReport: CarbonTelemetry;
+  gap?: string;
+}
+
 export interface QuotePickupEtaRequest {
   /** Signed-in customer's own address. Required unless an admin sends zip, lat, and lng. */
   address_id?: string;
@@ -393,6 +431,30 @@ export interface PlanCorouteResponse {
   benchmark?: import("./coRoute.ts").CoRouteBenchmark;
 }
 
+export interface PlanCapacityRouteRequest {
+  fixture?: "capacity-day";
+  benchmark?: boolean;
+  service_date?: string;
+  driver_id?: string;
+  stops?: RoutingStop[];
+  vehicle?: Vehicle;
+  now_min?: number;
+}
+
+export interface PlanCapacityRouteResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  reason?: string;
+  plan?: RoutePlan | null;
+  held?: { stopId: string; reason: string }[];
+  splits?: import("./splitOrder.ts").SplitDecision[];
+  persisted: false;
+  offers_created: false;
+  customer_metrics?: CustomerMetrics;
+  fixture?: boolean;
+  benchmark?: Omit<import("./capacityRoute.ts").CapacityRouteBenchmark, "plan">;
+}
+
 export interface RecoverRouteDisruptionsRequest {
   service_date: string;
   now_min: number;
@@ -501,8 +563,84 @@ export interface RoutingPreflightRequest {
 
 export type RoutingPreflightResponse = RoutingPreflightReport;
 
+export interface CompareSolverReplayRequest {
+  fixture?: "oc-demand-days" | "oc-pilot-day" | "oc-volume-day" | "oc-coast-day" | "oc-inland-day";
+  service_date?: string;
+  stops?: RoutingStop[];
+  baseline?: "naive" | "optimize" | "dispatch-2" | "dispatch-3";
+  candidates?: Array<"naive" | "optimize" | "dispatch-2" | "dispatch-3">;
+}
+
+export interface CompareSolverReplayResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  reason: string;
+  persisted: false;
+  offers_created: false;
+  assignments_written: false;
+  fixture: boolean;
+  passed: boolean;
+  baselineConfig: string;
+  candidateConfigs: string[];
+  days: import("./solverReplay.ts").SolverDayResult[];
+  comparisons: import("./solverReplay.ts").SolverComparison[];
+  gates: import("./solverReplay.ts").RegressionGate[];
+}
+
+export interface WatchDispatchRequest {
+  now?: string;
+  service_date?: string;
+  recover?: boolean;
+  already_applied?: string[];
+  jobs?: import("./watchdog.ts").WatchdogJobSnapshot[];
+  stops?: import("./watchdog.ts").WatchdogStopSnapshot[];
+  drivers?: import("./watchdog.ts").WatchdogDriverSnapshot[];
+  holds?: import("./watchdog.ts").WatchdogHoldSnapshot[];
+  fixture?: "watchdog-day";
+}
+
+export interface WatchDispatchResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  autoRecover: boolean;
+  autoScan: false;
+  persisted: false;
+  offers_created: false;
+  assignments_written: false;
+  stripe_webhook_mutated: false;
+  alerts: import("./watchdog.ts").WatchdogAlert[];
+  recoveries: import("./watchdog.ts").WatchdogRecoveryPlan[];
+  hold_recovery: "skipped" | "settled" | "not_configured" | "failed";
+  holds_settled: number;
+}
+
+export interface ModelWashhqThroughputRequest {
+  fixture?: "oc-pilot-day";
+  benchmark?: boolean;
+  service_date?: string;
+  pickups?: IntakePickup[];
+  stops?: RoutingStop[];
+  queue_bags?: number;
+  queue_bags_by_hub?: Record<string, number>;
+  mode?: "scheduled" | "on_demand";
+}
+
+export interface ModelWashhqThroughputResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  multi_hub_enabled: boolean;
+  reason?: string;
+  persisted: false;
+  offers_created: false;
+  customer_metrics?: CustomerMetrics;
+  fixture?: boolean;
+  benchmark?: import("./throughput.ts").ThroughputBenchmark;
+  plans?: import("./throughput.ts").ThroughputPlan[];
+}
+
 export interface RoutingApiError {
   error: string;
 }
 
+export type { CarbonOrderShare, CarbonTelemetry } from "./carbon.ts";
 export type { DayScore, DueBackItem };

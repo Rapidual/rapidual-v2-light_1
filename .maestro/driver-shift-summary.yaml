@@ -1,0 +1,30 @@
+appId: com.rapidual.consumer
+name: Driver shift summary after going offline
+# Run after a completed route. Earnings is the shift summary.
+env:
+  EMAIL: ${MAESTRO_DRIVER_EMAIL}
+  PASSWORD: ${MAESTRO_DRIVER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- runFlow: helpers/open-drive.yaml
+- runFlow:
+    when:
+      visible:
+        id: "go-offline"
+    commands:
+      - tapOn:
+          id: "go-offline"
+- tapOn:
+    id: "tab-earnings"
+- extendedWaitUntil:
+    visible:
+      id: "earnings-screen"
+    timeout: 15000
+- assertVisible:
+    id: "tips-today"
+- assertVisible: "TIPS CHARGED TODAY"
+- tapOn: "This week"
+- extendedWaitUntil:
+    visible:
+      id: "earnings-screen"
+    timeout: 10000

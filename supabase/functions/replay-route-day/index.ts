@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
@@ -10,9 +11,9 @@ import {
   planNewportDec31,
   replayDay,
   replayMode,
+  hubPoint,
   replayOcPilot,
   ROUTING_API_VERSION,
-  WASHHQ_PLACEHOLDER,
   type DailyReplayReport,
   type EtaModel,
   type HostedReplayStop,
@@ -120,10 +121,7 @@ Deno.serve(async (req) => {
     });
   }
 
-  const { data: depot } = await adminClient.from("depots").select("lat,lng").eq("id", "washhq").maybeSingle();
-  const depotPoint = depot?.lat != null && depot?.lng != null
-    ? { lat: depot.lat as number, lng: depot.lng as number }
-    : WASHHQ_PLACEHOLDER;
+  const hostedHubs = await loadHostedHubs(adminClient);
   const vehicle = body.vehicle;
   const { data: modelRows } = await adminClient.from("routing_eta_model").select("kind,zip,tod,service_min,drive_factor,samples,source");
   const sampleCount = modelRows?.reduce((sum, row) => sum + Number(row.samples), 0) ?? 0;
@@ -145,12 +143,14 @@ Deno.serve(async (req) => {
   const gate = createMatrixGate(adminClient);
 
   async function matrixFor(stops: RoutingStop[]): Promise<TravelMatrix> {
+    const depotPoint = hubPoint(hostedHubForStops(hostedHubs, stops));
     const points = [{ id: "__depot__", ...depotPoint }, ...stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng }))];
     return gate.matrixFor(points, token);
   }
 
   if (mode.mode === "supplied") {
     const stops = body.stops ?? [];
+    const depotPoint = hubPoint(hostedHubForStops(hostedHubs, stops));
     const report = replayDay({
       serviceDate: mode.serviceDate,
       stops,
@@ -218,7 +218,7 @@ Deno.serve(async (req) => {
   const daily: DailyReplayReport = dailyReplayReport({
     serviceDate: mode.serviceDate,
     hostedStops,
-    depot: depotPoint,
+    depot: hubPoint(hostedHubForStops(hostedHubs, hostedStops)),
     vehicle,
     etaModel,
     matrices,

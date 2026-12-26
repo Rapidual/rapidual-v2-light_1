@@ -1,5 +1,6 @@
 import { settleShopOrders, type ShopLedger, type ShopStep, type ShopStripe } from "../../../packages/utils/src/shopSettle.ts";
 import { stripe } from "./clients.ts";
+import { paymentLifecycleOn, refuseCaptureOutsideHold } from "./paymentLifecycle.ts";
 import { rpc } from "./jobPayments.ts";
 
 interface RawIntent { id: string; status: string; amount_received?: number | null }
@@ -7,7 +8,13 @@ const view = (pi: RawIntent) => ({ id: pi.id, status: pi.status, amountReceived:
 
 const shopStripe: ShopStripe = {
   retrieve: async (id) => view(await stripe.paymentIntents.retrieve(id)),
-  capture: async (id, cents, idempotencyKey) => view(await stripe.paymentIntents.capture(id, { amount_to_capture: cents }, { idempotencyKey })),
+  capture: async (id, cents, idempotencyKey) => {
+    if (await paymentLifecycleOn()) {
+      const current = await stripe.paymentIntents.retrieve(id);
+      await refuseCaptureOutsideHold(current.amount, cents);
+    }
+    return view(await stripe.paymentIntents.capture(id, { amount_to_capture: cents }, { idempotencyKey }));
+  },
   cancel: async (id, idempotencyKey) => {
     try {
       return view(await stripe.paymentIntents.cancel(id, {}, { idempotencyKey }));
