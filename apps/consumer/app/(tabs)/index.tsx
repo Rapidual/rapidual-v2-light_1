@@ -210,13 +210,7 @@ export default function Home() {
           </Pressable>
         </View>
 
-        {/* ── A driver now, first. Only where one can really come, or while one is coming. ── */}
-        {now.job ? <ActiveHero job={now.job} driver={now.driver} door={homeAddress.status === "ready" && now.job.addressId === homeAddress.id ? homeAddress : null} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
-          : now.terms && homeAddress.status === "ready" ? <NowHero addressId={homeAddress.id} bags={bags} terms={now.terms} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} /> : null}
-
-        <ShopOnHome style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
-
-        {/* ── Search bar ── */}
+        {/* ── Search bar. Above everything that arrives later, so it never moves under a finger. ── */}
         <Pressable
           onPress={() => router.navigate({ pathname: "/marketplace", params: { search: "1" } })}
           accessibilityRole="search"
@@ -228,6 +222,13 @@ export default function Home() {
           <Ionicons name="search" size={18} color={colors.inkMuted} />
           <Text variant="body" numberOfLines={large ? undefined : 1} style={{ marginLeft: space[2], flex: 1 }}>Search stores and products</Text>
         </Pressable>
+
+        {/* ── A driver now, first. Only where one can really come, or while one is coming. ── */}
+        {now.job ? <ActiveHero job={now.job} driver={now.driver} door={homeAddress.status === "ready" && now.job.addressId === homeAddress.id ? homeAddress : null} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
+          : now.terms && homeAddress.status === "ready" ? <NowHero addressId={homeAddress.id} bags={bags} terms={now.terms} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
+          : now.hold !== null ? <View testID="home-now-hold" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="bg-surface-2" style={{ height: now.hold, borderRadius: 24, marginHorizontal: GUTTER, marginBottom: space[4] }} /> : null}
+
+        <ShopOnHome style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
 
         {/* ── Service chips ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[5] }}>
