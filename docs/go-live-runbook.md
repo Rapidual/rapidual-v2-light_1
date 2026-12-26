@@ -170,6 +170,12 @@ With crash reports on, App Store Connect's privacy answers need one more: **Cras
 2. Add the build. Paste the notes from `apps/consumer/store.config.js`. The first external build waits for Apple's beta review.
 3. Test on a real iPhone. **None of this has run on one yet:** cold launch, Apple Pay, the camera, bag scans, push, background location while online, and dark mode.
 
+**Apple Pay is off, and that's safe:** customers pay by card. To turn it on, in this order:
+
+1. Apple Developer, Identifiers, `com.rapidual.consumer`: check **Apple Pay** and pick `merchant.com.rapidual`.
+2. Stripe dashboard, Settings, Payments, Apple Pay, iOS certificates: add one, following Stripe's steps.
+3. `eas env:create --environment preview --name EXPO_PUBLIC_APPLE_PAY --value 1 --visibility plaintext`, then make a new build. Before step 1, that build won't sign.
+
 ## 8. App Store
 
 Follow [app-store-submission.md](app-store-submission.md), start to finish. It covers the review accounts, the privacy answers, moving from test cards to real ones, and the submit button.
