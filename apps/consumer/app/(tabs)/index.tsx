@@ -38,6 +38,7 @@ import { ActiveHero, NowHero } from "@/components/onDemand/NowHero";
 import { ImpactLine } from "@/components/home/ImpactLine";
 import { LocalStores } from "@/components/home/LocalStores";
 import { useHomeNow } from "@/hooks/useHomeNow";
+import { ShopOnHome } from "@/shop/ShopOnHome";
 import { HomeMap } from "@/components/home/HomeMap";
 
 /** Service categories — the DoorDash-style icon row. */
@@ -209,6 +210,8 @@ export default function Home() {
         {/* ── A driver now, first. Only where one can really come, or while one is coming. ── */}
         {now.job ? <ActiveHero job={now.job} driver={now.driver} door={homeAddress.status === "ready" && now.job.addressId === homeAddress.id ? homeAddress : null} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
           : now.terms && homeAddress.status === "ready" ? <NowHero addressId={homeAddress.id} bags={bags} terms={now.terms} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} /> : null}
+
+        <ShopOnHome style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
 
         {/* ── Search bar ── */}
         <Pressable

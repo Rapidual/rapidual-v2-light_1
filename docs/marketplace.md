@@ -37,6 +37,13 @@ Slices 2 to 5 stay behind a flag until a real partner is approved.
 
 **Not built, and why.** A link or QR code a store can put on its door needs rapidual.com to open the app, which needs a file on that site. It's worth doing before the first store goes live.
 
+## One cart, one checkout
+
+- **Add from anywhere.** Every product has the same button: in the shop, in a store, in search, in favorites. One tap adds it. The same spot then adds another or takes one out.
+- **Laundry goes with it.** The cart offers a pickup at the same address, on the first open day, and only when one is really open. The store order is placed first. Its page then books the laundry and says how that went. If the card for the laundry doesn't go through, the store order is untouched and one button tries again.
+- **Two amounts, never added together.** The store order is held now. The laundry is an estimate, paid after we count the bags.
+- **What they searched for** stays on the phone, six at most, with a Clear button. Signing out removes it.
+
 ## How a store goes live
 
 1. The owner applies, adds the store and its hours, and uploads a file of products. They can add a photo to each one from their phone. A new file with no photo keeps the one they added.
