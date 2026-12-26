@@ -1,5 +1,5 @@
 import { useLastSeen } from "@/lib/lastSeen";
-import { useOnline } from "@/store/online";
+import { useOnline, useTryAgain } from "@/store/online";
 import { View, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, Button } from "@rapidual/ui";
@@ -173,27 +173,24 @@ export function ChargeAttentionLoading() {
   );
 }
 
+/** Nothing's wrong with their card, so it isn't red. The check runs again by itself. */
 export function ChargeAttentionError({ onRetry }: { onRetry: () => void }) {
   const colors = useColors();
+  useTryAgain(true, onRetry);
   return (
     <View
       testID="charge-attention-error"
       accessibilityRole="alert"
-      accessibilityLabel="Couldn't check your payment. Check your connection and try again."
-      style={{ backgroundColor: colors.owedSoft, borderColor: colors.owed, borderWidth: 1.5, borderRadius: 18, padding: 16 }}
+      accessibilityLabel="Some things didn't load. We can't reach Rapidual right now. We'll keep trying."
+      className="flex-row items-center"
+      style={{ backgroundColor: colors.surface2, borderRadius: 18, paddingLeft: 16, paddingRight: 8, paddingVertical: 8 }}
     >
-      <Text variant="heading" style={{ color: colors.owed }}>Couldn't check your payment</Text>
-      <Text variant="body" className="mt-2" style={{ color: colors.ink }}>
-        Check your connection and try again.
-      </Text>
-      <Button
-        testID="charge-attention-retry"
-        title="Try again"
-        accessibilityLabel="Try again"
-        className="mt-3"
-        style={{ minHeight: 44 }}
-        onPress={onRetry}
-      />
+      <Ionicons name="cloud-offline-outline" size={22} color={colors.ink3} />
+      <View className="flex-1 mx-3">
+        <Text variant="body" style={{ color: colors.ink, fontWeight: "600" }}>Some things didn't load</Text>
+        <Text variant="caption">We'll keep trying.</Text>
+      </View>
+      <Button testID="charge-attention-retry" title="Try now" variant="ghost" accessibilityLabel="Try now" style={{ minHeight: 44 }} onPress={onRetry} />
     </View>
   );
 }

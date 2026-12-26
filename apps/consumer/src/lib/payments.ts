@@ -13,6 +13,7 @@ import { applyPaymentSheetError, chargeCart, type CartChargeLine, type SheetErro
 import { commitPaidCheckout } from "./checkoutAttempt";
 import { supabase } from "./supabase";
 import { OFFLINE, saidWhy } from "./saidWhy";
+import { paySheet, saveSheet } from "./cardSheet";
 
 export type { LaundryVerifyResult };
 
@@ -161,12 +162,7 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
-    const init = await Stripe.initPaymentSheet({
-      setupIntentClientSecret: setupIntent,
-      customerId,
-      customerEphemeralKeySecret: ephemeralKey,
-      merchantDisplayName: "Rapidual",
-    });
+    const init = await Stripe.initPaymentSheet({ ...saveSheet(setupIntent), customerId, customerEphemeralKeySecret: ephemeralKey });
     if (init.error) {
       return { ok: false, message: sheetCanceled(init.error) ? "Card save was canceled." : init.error.message };
     }
@@ -220,9 +216,7 @@ async function holdOnSheet(pay: { clientSecret?: string | null; customer?: strin
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
-    const init = await Stripe.initPaymentSheet({
-      paymentIntentClientSecret: pay.clientSecret, customerId: pay.customer, customerEphemeralKeySecret: pay.ephemeralKey, merchantDisplayName: "Rapidual",
-    });
+    const init = await Stripe.initPaymentSheet({ ...paySheet(pay.clientSecret), customerId: pay.customer, customerEphemeralKeySecret: pay.ephemeralKey });
     if (init.error) return { ok: false, canceled: false, message: null };
     const shown = await Stripe.presentPaymentSheet();
     if (shown.error) return { ok: false, canceled: sheetCanceled(shown.error), message: shown.error.message ?? null };
@@ -286,7 +280,7 @@ export async function confirmShopHold(orderId: string): Promise<boolean> {
 export type { CartChargeLine };
 
 interface PaymentSheetApi {
-  initPaymentSheet: (params: { paymentIntentClientSecret: string; merchantDisplayName: string }) => Promise<{ error?: SheetError }>;
+  initPaymentSheet: (params: ReturnType<typeof paySheet>) => Promise<{ error?: SheetError }>;
   presentPaymentSheet: () => Promise<{ error?: SheetError }>;
 }
 
@@ -312,7 +306,7 @@ export async function presentCartPayment(
   if (!res.ok) return { ok: false, message: res.message, retailOrderId: res.retailOrderId, checkoutCode: res.code };
   if (res.kind === "already_paid") return { ok: true, message: res.message, retailOrderId: res.retailOrderId };
   try {
-    const init = await Stripe.initPaymentSheet({ paymentIntentClientSecret: res.clientSecret, merchantDisplayName: "Rapidual" });
+    const init = await Stripe.initPaymentSheet(paySheet(res.clientSecret));
     if (init.error) {
       return { ok: false, message: applyPaymentSheetError(init.error).message, retailOrderId: res.retailOrderId };
     }
@@ -463,12 +457,7 @@ export async function presentAddCard(): Promise<PayResult> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
-    const init = await Stripe.initPaymentSheet({
-      setupIntentClientSecret: params.setupIntent,
-      customerId: params.customer,
-      customerEphemeralKeySecret: params.ephemeralKey,
-      merchantDisplayName: "Rapidual",
-    });
+    const init = await Stripe.initPaymentSheet({ ...saveSheet(params.setupIntent), customerId: params.customer, customerEphemeralKeySecret: params.ephemeralKey });
     if (init.error) return { ok: false, message: init.error.message };
     const presented = await Stripe.presentPaymentSheet();
     if (presented.error) return { ok: false, message: presented.error.message };

@@ -9,6 +9,7 @@ import { useColors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
 import { refreshBigStores, useBigStores } from "@/data/bigStores";
 import { useLoyalty } from "@/store/loyalty";
+import { useTryAgain } from "@/store/online";
 import { useRecurring } from "@/store/recurring";
 import { useNotifications } from "@/store/notifications";
 import { useActivity } from "@/store/activity";
@@ -141,11 +142,13 @@ export default function Home() {
     ? homeAddress.label
     : homeAddress.status === "empty"
       ? "Add address"
-      : null;
+      : homeAddress.status === "error" ? "Tap to try again" : null;
+  // Home fills itself in once the server answers. Nobody should have to pull it down.
+  useTryAgain(homeAddress.status === "error", () => { loadAddress(); void useActivity.getState().hydrate(); });
   const addressA11y = homeAddress.status === "loading"
     ? "Loading pickup address"
     : homeAddress.status === "error"
-      ? "Couldn't load your address"
+      ? "Couldn't load your address. Try again"
       : homeAddress.status === "empty"
         ? "Add address"
         : `Pickup at ${homeAddress.label}`;

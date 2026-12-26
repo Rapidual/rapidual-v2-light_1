@@ -206,17 +206,21 @@ export async function submitClaim(orderId: string | null, issue: string, details
 }
 
 // ── Standing pickup ─────────────────────────────────────────
-export async function fetchStanding(): Promise<{ active: boolean; weekday: number; bags: number } | null> {
+export interface Standing { active: boolean; weekday: number; bags: number }
+
+/** "none" is an answer: they never saved one. Null means nobody knows, so nothing may be saved over it. */
+export async function fetchStanding(): Promise<Standing | "none" | null> {
   if (!(await isLive())) return null;
   const { data, error } = await supabase.from("standing_pickups").select("active, weekday, bags").maybeSingle();
-  if (error || !data) return null;
-  return { active: data.active as boolean, weekday: data.weekday as number, bags: data.bags as number };
+  if (error) return null;
+  return data ? { active: data.active as boolean, weekday: data.weekday as number, bags: data.bags as number } : "none";
 }
 
-export async function saveStanding(s: { active: boolean; weekday: number; bags: number }): Promise<void> {
+export async function saveStanding(s: Standing): Promise<boolean> {
   const uid = await currentUserId();
-  if (!uid || !(await isLive())) return;
-  await supabase.from("standing_pickups").upsert({ user_id: uid, ...s, updated_at: new Date().toISOString() });
+  if (!uid || !(await isLive())) return false;
+  const { error } = await supabase.from("standing_pickups").upsert({ user_id: uid, ...s, updated_at: new Date().toISOString() });
+  return !error;
 }
 
 // ── Notifications inbox + push tokens ───────────────────────
