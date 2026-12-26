@@ -37,7 +37,7 @@ import { useRoles } from "@/store/roles";
 import { Finds } from "@/shop/Finds";
 import { GiftNote } from "@/shop/GiftNote";
 import { useShopPlus } from "@/shop/plus";
-import { cartToday, deliversToday, forgetToday, todayWords, useNoteSearch, useToday } from "@/shop/today";
+import { cartToday, daysWords, deliversToday, fetchDays, forgetDays, forgetToday, todayWords, useNoteSearch, useToday } from "@/shop/today";
 import { useShopCart } from "@/store/shopCart";
 import { Text } from "react-native";
 
@@ -48,6 +48,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockParams = {};
   forgetToday();
+  forgetDays();
   useShopCart.getState().clear();
   for (const k of Object.keys(answers)) delete answers[k];
   Object.assign(answers, { shop_plus: true });
@@ -74,13 +75,38 @@ describe("comes today", () => {
   afterEach(() => jest.useRealTimers());
   it("promises nothing on a Saturday, when no store order goes out", async () => {
     itsNow("2026-12-26T18:00:00Z");
-    expect(deliversToday()).toBe(false);
+    expect(deliversToday([1, 2, 3, 4, 5])).toBe(false);
     answers.shop_today = [{ store_id: "s1", order_by: by(30) }];
     await render(<Probe />);
     await waitFor(() => expect(mockRpc).toHaveBeenCalledWith("shop_today", { p_zip: "92660" }));
     expect(screen.getByTestId("probe")).toHaveTextContent("{}");
     // Friday evening here is already Saturday in London.
-    expect(deliversToday(Date.parse("2026-12-26T02:00:00Z"))).toBe(true);
+    expect(deliversToday([1, 2, 3, 4, 5], Date.parse("2026-12-26T02:00:00Z"))).toBe(true);
+  });
+  it("promises a Saturday once stores deliver on Saturdays", async () => {
+    itsNow("2026-12-26T18:00:00Z");
+    answers.shop_today = [{ store_id: "s1", order_by: by(30) }];
+    answers.shop_days = [0, 1, 2, 3, 4, 5, 6];
+    await render(<Probe />);
+    await waitFor(() => expect(Object.keys(JSON.parse(screen.getByTestId("probe").props.children))).toEqual(["s1"]));
+    expect(mockRpc.mock.calls.filter(([name]) => name === "shop_days")).toHaveLength(1);
+  });
+  it("stays Monday to Friday on an older server, or when nothing answers", async () => {
+    mockRpc.mockResolvedValueOnce({ data: null, error: { message: "no function" }, status: 404 });
+    expect(await fetchDays()).toEqual([1, 2, 3, 4, 5]);
+    mockRpc.mockResolvedValueOnce({ data: null, error: { message: "busy" }, status: 503 });
+    expect(await fetchDays()).toBeUndefined();
+    mockRpc.mockRejectedValueOnce(new Error("offline"));
+    expect(await fetchDays()).toBeUndefined();
+  });
+  it("says the days as a person would", () => {
+    expect(daysWords([1, 2, 3, 4, 5])).toBe("Monday to Friday");
+    expect(daysWords([6, 1, 2, 3, 4, 5])).toBe("Monday to Saturday");
+    expect(daysWords([0, 5, 6])).toBe("Friday to Sunday");
+    expect(daysWords([1, 3, 5])).toBe("Monday, Wednesday and Friday");
+    expect(daysWords([0, 6])).toBe("Saturday and Sunday");
+    expect(daysWords([2])).toBe("Tuesday");
+    expect(daysWords([])).toBe("");
   });
   it("promises nothing that has passed, and nothing while it's off", async () => {
     itsNow("2026-12-28T18:00:00Z");

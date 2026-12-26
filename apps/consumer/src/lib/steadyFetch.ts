@@ -66,7 +66,7 @@ async function ask(input: RequestInfo | URL, init?: RequestInit, most = Number.P
 }
 
 /** Questions that change nothing, though they're sent as a POST. The same one twice at once is one question. */
-const ONLY_READS = /\/rpc\/(on_demand_status|on_demand_rules|impact_for_user|live_stores|shop_today|shop_finds|available_pickup_days|committed_bags|delight|shop_plus|big_stores|order_tracking)$/;
+const ONLY_READS = /\/rpc\/(on_demand_status|on_demand_rules|impact_for_user|live_stores|shop_today|shop_days|shop_finds|available_pickup_days|committed_bags|delight|shop_plus|big_stores|order_tracking)$/;
 const asking = new Map<string, Promise<Response>>();
 let writes = 0;
 

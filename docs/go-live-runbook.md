@@ -238,8 +238,12 @@ Two switches, both off. `marketplace_open` shows stores. `shop.enabled` lets peo
 
 Apply 0067 after 0066. A paid order lands on the Assign tab as one stop per store and one at the door. Pick a driver on any of them and all of them move.
 
-- **Ordering hours.** Orders are taken 9 AM to 5 PM on pickup days. Change them with
+- **Ordering hours.** Orders are taken 9 AM to 5 PM, Monday to Friday. Change the hours with
   `update public.app_settings set value = value || '{"order_from":"09:00","order_until":"17:00"}' where key = 'shop';`
+- **Weekends (0119).** Off to start. Stores can deliver on days laundry doesn't. 0 is Sunday, and 6 is Saturday. Turn it on once a driver works both days, because an order that's paid on a Saturday goes out that Saturday.
+  `update public.app_settings set value = value || '{"days":[0,1,2,3,4,5,6]}' where key = 'shop';`
+  Back to weekdays: `update public.app_settings set value = value - 'days' where key = 'shop';`
+  Checkout, "get it today," and the driver's stops all follow it. A store that's closed that day in its own hours still can't be ordered from. Closed dates are closed for both.
 - **Let the app pick the driver.** Off to start. When it's on, an order goes by itself to the online driver it adds the least driving for, up to 40 minutes. Otherwise it waits for you.
   `update public.app_settings set value = value || '{"auto_assign":true}' where key = 'shop';`
 - **The minutes are an estimate** from straight-line distance, not live traffic. "Location unknown" means the driver has no stops today and hasn't shared where they are.
