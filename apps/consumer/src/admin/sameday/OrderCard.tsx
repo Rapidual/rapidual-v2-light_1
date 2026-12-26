@@ -8,7 +8,7 @@ import { outcome } from "@/lib/haptics";
 import { resolveDelivery } from "@/partner/admin";
 import { orderCode } from "@/partner/data";
 import { Done, Problem } from "@/partner/parts";
-import { Logo, Photo, money } from "@/sameday/parts";
+import { Photo, StoreName, money } from "@/sameday/parts";
 import { cancelForThem, markReady, startOrder, type OpsItem, type OpsOrder, type OpsStore } from "./data";
 import { BuyForm } from "./BuyForm";
 import { RefundForm } from "./RefundForm";
@@ -96,8 +96,8 @@ function StoreBlock({ order: o, store: s, open, busy, onReady, onChange }: { ord
       <View className="flex-row items-center" style={{ gap: 12 }}>
         <Photo url={i.image} size={56} radius={12} />
         <View className="flex-1">
-          <Text variant="headline">{`${i.bought ?? i.qty} × ${i.name}`}</Text>
-          <Text variant="footnote">{[i.detail, i.sku ? `SKU ${i.sku}` : null, money(i.lineCents ?? i.priceCents * i.qty)].filter(Boolean).join(" · ")}</Text>
+          <Text variant="headline">{`${i.bought || i.qty} × ${i.name}`}</Text>
+          <Text variant="footnote">{[i.detail, i.sku ? `SKU ${i.sku}` : null, money(i.lineCents || i.priceCents * i.qty)].filter(Boolean).join(" · ")}</Text>
           {i.replaces ? <Text variant="footnote">Swapped in</Text> : i.bought === 0 ? <Text variant="footnote">Not bought</Text> : i.offer ? <Text variant="footnote">{SAID[i.offer]}</Text> : null}
           {i.refunded > 0 ? <Text variant="footnote">{`${i.refunded} refunded`}</Text> : null}
         </View>
@@ -113,7 +113,7 @@ function StoreBlock({ order: o, store: s, open, busy, onReady, onChange }: { ord
   );
   return (
     <View className="mt-4 pt-4 border-t border-line" testID={`ops-store-${s.id}`}>
-      <Logo name={s.name} url={s.logo} width={92} height={48} radius={10} />
+      <StoreName name={s.name} url={s.logo} />
       <Text variant="footnote" className="mt-2">{`Pickup at ${s.branch}`}</Text>
       {s.items.map(line)}
       {waiting && swapping === null ? <BuyForm order={o} store={s} onDone={onChange} /> : null}

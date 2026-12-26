@@ -46,7 +46,7 @@ Founder decisions a redesign has to keep:
 
 - The Home layout, the bag picker, and the savings figures with their ⓘ notes
 - Bag prices: $7, $6.50, $6, $5.50, and $5
-- Store names as text. No logos until there's a partnership.
+- A retailer's logo shows in Same-Day Stores, on white, once an admin loads it. Without one, its name fills the tile in our own type. Never a stand-in, a redraw, or a near copy. No retailer's file goes in this repo. The name in local stores is text.
 - A real map, centered on Newport Beach until we know where someone is
 
 ## Checking a screen

@@ -6,7 +6,7 @@ import { LoadState } from "@/components/LoadState";
 import { useGoBack } from "@/hooks/useGoBack";
 import { Checkout } from "@/sameday/Checkout";
 import { useCart } from "@/sameday/cart";
-import { AddPill, Disclosure, Header, Logo, Photo, money } from "@/sameday/parts";
+import { AddPill, Disclosure, Header, Photo, StoreName, money } from "@/sameday/parts";
 import { useCheckedCart, useShop, type CheckedLine } from "@/sameday/useSameDay";
 
 /** Everything they picked, at today's prices, and the button that orders it. */
@@ -43,7 +43,7 @@ export default function CartPage() {
           return (
             <Card key={id} className="mb-4" testID={`cart-store-${id}`}>
               <Pressable onPress={() => router.push(`/shop/${id}`)} accessibilityRole="link" accessibilityLabel={`${name}. Add more`} className="flex-row flex-wrap items-center justify-between" style={{ minHeight: 44, gap: 8 }}>
-                <Logo name={name} url={chain?.logo ?? null} width={92} height={48} radius={10} />
+                <StoreName name={name} url={chain?.logo ?? null} />
                 <Text variant="label" className="text-primary">Add more</Text>
               </Pressable>
               {lines.filter((l) => l.item.chainId === id).map((l) => <Line key={l.item.id} line={l} />)}

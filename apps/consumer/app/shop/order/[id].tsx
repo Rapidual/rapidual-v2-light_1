@@ -11,7 +11,7 @@ import { useGoBack } from "@/hooks/useGoBack";
 import { outcome } from "@/lib/haptics";
 import { confirmShopHold } from "@/lib/payments";
 import { cancelOrder, fetchDoorPhoto, fetchOrder, isMoving, type Order, type OrderLine, type ReceiptLine } from "@/sameday/data";
-import { Disclosure, Header, Logo, Photo, money } from "@/sameday/parts";
+import { Disclosure, Header, Photo, StoreName, money } from "@/sameday/parts";
 import { Progress } from "@/sameday/Progress";
 import { SwapCard } from "@/sameday/SwapCard";
 import { Tracking } from "@/sameday/Tracking";
@@ -107,7 +107,7 @@ export default function OrderPage() {
         ) : null}
         {o.stores.map((s) => (
           <Card key={s.id} className="mt-4" testID={`order-store-${s.id}`}>
-            <Logo name={s.name} url={chains.find((c) => c.name === s.name)?.logo ?? null} width={92} height={48} radius={10} />
+            <StoreName name={s.name} url={chains.find((c) => c.name === s.name)?.logo ?? null} />
             {o.lines.filter((l) => l.storeId === s.id && l.replaces === null).map((l) => <Bought key={l.id} line={l} swap={o.lines.find((x) => x.replaces === l.id) ?? null} skipped={o.offers.some((f) => f.itemId === l.id && (f.status === "skipped" || f.status === "expired"))} ended={ended} />)}
           </Card>
         ))}

@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { readBranches } from "@rapidual/shared";
-import { Button, Card, Screen, Text, useTheme } from "@rapidual/ui";
+import { Button, Card, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";
 import { fetchChains, saveBranch, setChain, type AdminChain } from "@/admin/sameday/data";
 import { chainOf, pickImages, uploadLogo } from "@/admin/sameday/images";
 import { LoadState } from "@/components/LoadState";
@@ -20,6 +20,7 @@ export default function SameDayStores() {
   const router = useRouter();
   const goBack = useGoBack("/(admin)/same-day");
   const { colors } = useTheme();
+  const large = useLargeText();
   const [chains, setChains] = useState<AdminChain[] | null | undefined>(undefined);
   const [busy, setBusy] = useState<"logos" | "branches" | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -53,17 +54,16 @@ export default function SameDayStores() {
     const read = readBranches(file.text, chains.map((c) => c.id));
     const wrong = read.problems.map((p) => `Line ${p.line}: ${p.message}`);
     let added = 0;
-    if (wrong.length === 0) {
-      for (const b of read.rows) {
-        let at = b.lat !== null && b.lng !== null ? { lat: b.lat, lng: b.lng } : null;
-        if (!at) {
-          const found = await forwardGeocode(`${b.line1}, ${b.city}, CA ${b.zip}`, new AbortController().signal);
-          if (found.ok) at = { lat: found.lat, lng: found.lng };
-        }
-        if (!at) { wrong.push(`${b.line1}, ${b.city} isn't on the map. Add its lat and lng to the file.`); continue; }
-        const problem = await saveBranch(b, at);
-        if (problem) wrong.push(`${b.line1}: ${problem}`); else added += 1;
+    // One bad line doesn't hold up the rest. It's listed, to fix and add again.
+    for (const b of read.rows) {
+      let at = b.lat !== null && b.lng !== null ? { lat: b.lat, lng: b.lng } : null;
+      if (!at) {
+        const found = await forwardGeocode(`${b.line1}, ${b.city}, CA ${b.zip}`, new AbortController().signal);
+        if (found.ok) at = { lat: found.lat, lng: found.lng };
       }
+      if (!at) { wrong.push(`${b.line1}, ${b.city} isn't on the map. Add its lat and lng to the file.`); continue; }
+      const problem = await saveBranch(b, at);
+      if (problem) wrong.push(`${b.line1}: ${problem}`); else added += 1;
     }
     setSaid(added > 0 ? `${added} ${added === 1 ? "branch" : "branches"} added. Open each retailer to confirm them.` : null);
     setProblems(wrong);
@@ -81,13 +81,14 @@ export default function SameDayStores() {
           <View className="mt-3">{said ? <Done>{said}</Done> : null}{problems.slice(0, 8).map((p) => <Problem key={p} message={p} testID="retailers-problem" />)}{problems.length > 8 ? <Text variant="footnote">{`And ${problems.length - 8} more.`}</Text> : null}</View>
           {chains.map((c) => (
             <Pressable key={c.id} onPress={() => router.push(`/same-day/${c.id}`)} accessibilityRole="button" accessibilityLabel={`${c.name}, ${STATUS[c.status]}`} testID={`retailer-${c.id}`} className="active:opacity-80">
-              <Card className="mt-3 flex-row items-center">
+              <Card className={large ? "mt-3" : "mt-3 flex-row items-center"}>
                 <Logo name={c.name} url={c.logo} width={92} height={56} />
-                <View className="flex-1 ml-3">
-                  <Text variant="headline">{STATUS[c.status]}</Text>
+                <View className={large ? "mt-2" : "flex-1 ml-3"}>
+                  {c.logo ? <Text variant="headline">{c.name}</Text> : null}
+                  <Text variant={c.logo ? "footnote" : "headline"}>{STATUS[c.status]}</Text>
                   <Text variant="footnote" className="mt-0.5">{[c.logo ? null : "No logo", `${c.itemsLive} of ${c.items} items`, `${c.branchesLive} of ${c.branches} branches`].filter(Boolean).join(" · ")}</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
+                {large ? null : <Ionicons name="chevron-forward" size={18} color={colors.ink3} />}
               </Card>
             </Pressable>
           ))}

@@ -4,7 +4,7 @@ import { Button, EmptyState, PriceText, Screen, Text } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useCart } from "@/sameday/cart";
-import { AddPill, Disclosure, Header, Logo, Photo, money } from "@/sameday/parts";
+import { AddPill, Disclosure, Header, StoreName, Photo, money } from "@/sameday/parts";
 import { useItem, useShop } from "@/sameday/useSameDay";
 
 export default function ItemPage() {
@@ -26,7 +26,7 @@ export default function ItemPage() {
       <Header onBack={goBack} />
       <View testID="item-screen">
         <View className="items-center"><Photo url={item.image} size={Math.min(width - 40, 360)} radius={22} /></View>
-        {chain ? <View className="mt-4"><Logo name={chain.name} url={chain.logo} width={84} height={44} radius={10} /></View> : null}
+        {chain ? <View className="mt-4"><StoreName name={chain.name} url={chain.logo} /></View> : null}
         <Text variant="title" accessibilityRole="header" className="mt-3">{item.name}</Text>
         {item.detail ? <Text variant="body" className="mt-1">{item.detail}</Text> : null}
         <PriceText variant="title2" className="mt-2">{money(item.priceCents)}</PriceText>

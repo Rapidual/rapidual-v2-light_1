@@ -36,7 +36,7 @@ export default function ChainPage() {
         <Header onBack={goBack} />
         <View testID="store-screen" style={{ paddingBottom: count > 0 ? CART_BAR_SPACE : 0 }}>
           <View className={large ? "" : "flex-row items-center"} style={{ gap: 14 }}>
-            <Logo name={chain.name} url={chain.logo} width={112} height={72} radius={18} testID="store-logo" />
+            {chain.logo ? <Logo name={chain.name} url={chain.logo} width={112} height={72} radius={18} testID="store-logo" /> : null}
             <View style={{ flexShrink: 1 }}>
               <Text variant="title" accessibilityRole="header">{chain.name}</Text>
               <Text variant="footnote" className="mt-0.5">{along ? "On your laundry run" : hoursWords(shop.data)}</Text>

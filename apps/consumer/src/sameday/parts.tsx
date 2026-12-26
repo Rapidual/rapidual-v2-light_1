@@ -14,15 +14,24 @@ export const money = (cents: number): string => currency(cents / 100);
 export const short = (cents: number): string => money(cents).replace(/\.00$/, "");
 export const NOT_AFFILIATED = "Independent same-day delivery concierge. Not affiliated with or endorsed by participating retailers.";
 
-/** The retailer's logo on white, since that's what logos are drawn for. Its name in plain words when logos are off, or while the file is on its way. */
+/** The retailer's logo on white, since that's what logos are drawn for. With no logo, its name fills the tile in our own type and color. */
 export function Logo({ name, url, width, height, radius = 14, testID }: { name: string; url: string | null; width: number | "100%"; height: number; radius?: number; testID?: string }) {
   const { colors, scheme } = useTheme();
   const [ready, setReady] = useState<string | null>(null);
-  const shown = url !== null && ready === url;
+  const shown = url !== null && ready === url, big = height >= 90;
   return (
-    <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={name} style={{ width, height, borderRadius: radius, overflow: "hidden", alignItems: "center", justifyContent: "center", padding: Math.round(height * 0.14), backgroundColor: url ? "#FFFFFF" : colors.surface2, borderWidth: scheme === "dark" ? 0 : 1, borderColor: colors.line }}>
-      {shown ? null : <Text variant={height > 60 ? "headline" : "caption"} maxFontSizeMultiplier={1.2} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.5} style={{ textAlign: "center", color: url ? "#101828" : colors.ink }}>{name}</Text>}
-      {url ? <Image source={{ uri: url }} cachePolicy="disk" contentFit="contain" onLoad={() => setReady(url)} onError={() => setReady(null)} style={{ position: "absolute", top: Math.round(height * 0.16), bottom: Math.round(height * 0.16), left: 10, right: 10 }} testID="retailer-logo" /> : null}
+    <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={name} style={{ width, height, borderRadius: radius, overflow: "hidden", alignItems: "center", justifyContent: "center", paddingHorizontal: big ? 14 : 8, backgroundColor: url ? "#FFFFFF" : colors.primary, borderWidth: scheme === "dark" || !url ? 0 : 1, borderColor: colors.line }}>
+      {shown ? null : <Text variant={big ? "title2" : height > 56 ? "subhead" : "caption"} maxFontSizeMultiplier={big ? 1.8 : 1.3} numberOfLines={big ? 3 : 2} adjustsFontSizeToFit minimumFontScale={0.6} style={{ textAlign: "center", fontWeight: "700", color: url ? "#101828" : colors.onPrimary }}>{name}</Text>}
+      {url ? <Image source={{ uri: url }} cachePolicy="disk" contentFit="contain" onLoad={() => setReady(url)} onError={() => setReady(null)} style={{ position: "absolute", top: Math.round(height * 0.12), bottom: Math.round(height * 0.12), left: 8, right: 8 }} testID="retailer-logo" /> : null}
+    </View>
+  );
+}
+/** Who it's from, at the top of their things: the logo with its name, or the name on its own. */
+export function StoreName({ name, url }: { name: string; url: string | null }) {
+  return (
+    <View className="flex-row items-center" style={{ gap: 10, flexShrink: 1, minHeight: 44 }}>
+      {url ? <Logo name={name} url={url} width={64} height={44} radius={10} /> : null}
+      <Text variant="headline" style={{ flexShrink: 1 }}>{name}</Text>
     </View>
   );
 }

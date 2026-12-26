@@ -103,8 +103,8 @@ function Stores({ chains }: { chains: readonly Chain[] }) {
       {chains.map((c) => (
         <Pressable key={c.id} testID={`store-${c.id}`} onPress={() => router.push(`/shop/${c.id}`)} accessibilityRole="button" accessibilityLabel={`${c.name}, ${c.category}, ${c.items} ${c.items === 1 ? "item" : "items"}`} className="active:opacity-80" style={{ width: large ? "100%" : "48%" }}>
           <Logo name={c.name} url={c.logo} width="100%" height={96} radius={18} />
-          <Text variant="headline" className="mt-2">{c.name}</Text>
-          <Text variant="footnote">{c.category}</Text>
+          {c.logo ? <Text variant="headline" className="mt-2">{c.name}</Text> : null}
+          <Text variant="footnote" className={c.logo ? "" : "mt-2"}>{c.category}</Text>
         </Pressable>
       ))}
     </View>
