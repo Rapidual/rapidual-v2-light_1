@@ -208,6 +208,16 @@ importers:
         specifier: ~5.9.3
         version: 5.9.3
 
+  packages/growth:
+    dependencies:
+      '@rapidual/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+
   packages/logistics-engine:
     dependencies:
       '@rapidual/shared':
