@@ -387,6 +387,19 @@ importers:
         specifier: ~5.9.3
         version: 5.9.3
 
+  packages/economics:
+    dependencies:
+      '@rapidual/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@rapidual/utils':
+        specifier: workspace:*
+        version: link:../utils
+    devDependencies:
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+
   packages/growth:
     dependencies:
       '@rapidual/shared':

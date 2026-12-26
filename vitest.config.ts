@@ -9,6 +9,7 @@ export default defineConfig({
       "@rapidual/logistics-engine": path.resolve(__dirname, "packages/logistics-engine/src"),
       "@rapidual/growth": path.resolve(__dirname, "packages/growth/src"),
       "@rapidual/driver-offline": path.resolve(__dirname, "packages/driver-offline/src"),
+      "@rapidual/economics": path.resolve(__dirname, "packages/economics/src"),
       "@rapidual/settlements": path.resolve(__dirname, "packages/settlements/src"),
       "@": path.resolve(__dirname, "apps/web/src"),
     },
