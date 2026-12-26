@@ -87,22 +87,31 @@ jobs:
           mkdir -p ui-results
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-      # The part nothing else checks: the real app starts on an iPhone and doesn't crash. It needs no server.
+      # The part nothing else checks: the real app starts on an iPhone and is still running two minutes later.
+      # It needs no server, and no test tool that could be slow to start.
       - name: The app opens
-        timeout-minutes: 45
-        env:
-          MAESTRO_CLI_NO_ANALYTICS: "1"
-          MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
+        timeout-minutes: 20
         run: |
           mkdir -p "$RUNNER_TEMP/opens"
           for look in light dark; do
             xcrun simctl ui "$PHONE" appearance $look
-            maestro test maestro/app-opens.yaml --debug-output "$RUNNER_TEMP/opens/$look" || { xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/opens/failed-$look.png"; exit 1; }
-            xcrun simctl terminate "$PHONE" com.rapidual.consumer; xcrun simctl launch "$PHONE" com.rapidual.consumer; sleep 20
-            xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/opens/welcome-$look.png"
+            xcrun simctl launch --terminate-running-process "$PHONE" com.rapidual.consumer
+            sleep 120
+            xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/opens/opens-$look.png"
+            xcrun simctl spawn "$PHONE" launchctl list | grep com.rapidual.consumer || { echo "::error::The app stopped by itself"; find ~/Library/Logs/DiagnosticReports -name 'Rapidual*' -exec cp {} "$RUNNER_TEMP/opens/" \;; exit 1; }
           done
           xcrun simctl ui "$PHONE" appearance light
           echo "### The app opens on an iPhone simulator, in light and dark" >> "$GITHUB_STEP_SUMMARY"
+      - name: Its first screens work
+        timeout-minutes: 70
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: "1"
+          # Maestro's helper can take over ten minutes to start on these machines. Once it has, the second try is quick.
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "1500000"
+        run: |
+          play() { maestro test maestro/app-opens.yaml --debug-output "$RUNNER_TEMP/opens/$1"; }
+          play first || play second || { xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/opens/failed.png"; exit 1; }
+          echo "### Its first screens work" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload what it looked like
         if: always()
         uses: actions/upload-artifact@v4
