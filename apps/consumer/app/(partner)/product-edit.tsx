@@ -5,7 +5,7 @@ import { randomUUID } from "expo-crypto";
 import { priceCents } from "@rapidual/shared";
 import { Button, Card, EmptyState, Input, Screen, Text, useLargeText } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
-import { ProductPhoto, ShopHeader } from "@/components/shop/ShopParts";
+import { ProductPhoto, ShopHeader } from "@/partner/ui";
 import { useGoBack } from "@/hooks/useGoBack";
 import { fetchMyProduct, publishAdded, saveProducts, setProductStatus, type MyProduct, type MyStore } from "@/partner/data";
 import { Problem } from "@/partner/parts";

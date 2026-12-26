@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, View } from "react-native";
 import { Button, Input, Screen, Text } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
-import { ShopHeader } from "@/components/shop/ShopParts";
+import { Header } from "@/sameday/parts";
 import { useGoBack } from "@/hooks/useGoBack";
 import { fetchDetails, saveDetails, type Details } from "@/lib/details";
 import { phoneDigits, showPhone } from "@/lib/driverApplication";
@@ -22,7 +22,7 @@ export default function MyDetails() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Screen scroll>
-        <ShopHeader title="Your details" onBack={goBack} />
+        <Header title="Your details" onBack={goBack} />
         {typeof state === "string" || !id ? <LoadState status={state === "error" ? "error" : "loading"} what="your details" onRetry={() => { setState("loading"); void load(); }} testID="details" />
           : <Form userId={id} email={user?.email ?? null} was={state} onDone={goBack} />}
       </Screen>

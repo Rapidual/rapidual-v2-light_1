@@ -7,7 +7,6 @@ import { Text, Card, space, useLargeText, usePull, useTheme } from "@rapidual/ui
 import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
-import { refreshBigStores, useBigStores } from "@/data/bigStores";
 import { useLoyalty } from "@/store/loyalty";
 import { useTryAgain } from "@/store/online";
 import { useRecurring } from "@/store/recurring";
@@ -27,9 +26,7 @@ import { SavingsCard } from "@/components/SavingsPanel";
 import { PromoCodeEntry } from "@/components/PromoCodeEntry";
 import { PersonalSuggestions } from "@/components/PersonalSuggestions";
 import { buildSuggestions, type SuggestionAction } from "@/lib/suggestions";
-import { RetailLinkCard, RetailMark, retailTileLabel } from "@/components/retail/RetailLinkCard";
 import { SectionHeader } from "@/components/home/SectionHeader";
-import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 import { ChargeAttention } from "@/components/PaymentNeeded";
 import { useChargeAttention } from "@/hooks/useChargeAttention";
 import { useCountedCharge } from "@/hooks/useCountedCharge";
@@ -37,9 +34,10 @@ import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useSeenCharges } from "@/store/seenCharges";
 import { ActiveHero, NowHero } from "@/components/onDemand/NowHero";
 import { ImpactLine } from "@/components/home/ImpactLine";
-import { LocalStores } from "@/components/home/LocalStores";
 import { useHomeNow } from "@/hooks/useHomeNow";
-import { ShopOnHome } from "@/shop/ShopOnHome";
+import { OrderOnHome } from "@/sameday/Orders";
+import { StoresOnHome } from "@/sameday/StoresOnHome";
+import { refreshShop } from "@/sameday/useSameDay";
 import { HomeMap } from "@/components/home/HomeMap";
 
 /** Service categories — the DoorDash-style icon row. */
@@ -79,7 +77,7 @@ export default function Home() {
   const recurringDay = useRecurring((s) => s.weekday);
   const activity = useActivity((s) => s.items);
   const inFlight = activity.find((a) => a.status === "in_progress");
-  const lastLaundry = activity.find((a) => a.kind === "laundry" && a.status === "completed");
+  const lastLaundry = activity.find((a) => a.status === "completed");
 
   const [history, setHistory] = useState<{ weekday: number; bags: number }[]>([]);
   useEffect(() => {
@@ -99,14 +97,12 @@ export default function Home() {
   const applyPromo = usePromo((s) => s.apply);
   const clearPromo = usePromo((s) => s.clear);
   const offers = usePromo((s) => s.offers);
-  const big = useBigStores();
   const charge = pickupPrice(bags, promo);
-  const suggestions = buildSuggestions({ history, items: activity, recurringActive, offers, stores: big.map((b) => b.id) });
+  const suggestions = buildSuggestions({ history, recurringActive, offers });
   const onSuggestion = (a: SuggestionAction) => {
     if (a.kind === "bags") setBags(a.bags);
     else if (a.kind === "promo") void applyPromo(a.code);
     else if (a.kind === "schedule") router.push({ pathname: "/schedule", params: scheduleRouteParams(a.bags, null) });
-    else if (a.kind === "store") void openRetailerSite(a.retailerId);
     else router.push("/recurring");
   };
   const orderNow = () =>
@@ -133,7 +129,7 @@ export default function Home() {
   // A driver now is the main way to order, so it's first wherever one can really come. It shows nothing while it's off.
   const now = useHomeNow(true, homeAddress.status === "ready" ? homeAddress.id : null);
   const attention = useChargeAttention();
-  const counted = useCountedCharge(undefined, inFlight?.kind === "laundry" ? inFlight.id : undefined);
+  const counted = useCountedCharge(undefined, inFlight?.id);
   const seenCharges = useSeenCharges((s) => s.ids);
   const markSeen = useSeenCharges((s) => s.markSeen);
   const newCharge = counted && !seenCharges.includes(counted.orderId) ? counted : null;
@@ -166,7 +162,7 @@ export default function Home() {
   };
 
   const pull = usePull(async () => {
-    await Promise.all([useActivity.getState().hydrate(), useNotifications.getState().hydrate(), usePromo.getState().hydrateOffers(), refreshBigStores(), fetchAddresses().then((rows) => { if (rows) setHomeAddress(toHomeAddress(rows)); })]);
+    await Promise.all([useActivity.getState().hydrate(), useNotifications.getState().hydrate(), usePromo.getState().hydrateOffers(), refreshShop(), fetchAddresses().then((rows) => { if (rows) setHomeAddress(toHomeAddress(rows)); })]);
   });
   const { width: screenWidth } = useWindowDimensions();
   const promoWidth = screenWidth - GUTTER * 2 - space[8];
@@ -228,7 +224,7 @@ export default function Home() {
           : now.terms && homeAddress.status === "ready" ? <NowHero addressId={homeAddress.id} bags={bags} terms={now.terms} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
           : now.hold !== null ? <View testID="home-now-hold" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="bg-surface-2" style={{ height: now.hold, borderRadius: 24, marginHorizontal: GUTTER, marginBottom: space[4] }} /> : null}
 
-        <ShopOnHome style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
+        <OrderOnHome style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
 
         {/* ── Service chips ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[5] }}>
@@ -284,6 +280,8 @@ export default function Home() {
           />
         </View>
 
+        <StoresOnHome style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
+
         <Pressable
           onPress={orderNow}
           accessibilityRole="button"
@@ -317,31 +315,21 @@ export default function Home() {
 
         <ImpactLine style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
 
-        {/* ── Link retail accounts (from the original web app) ── */}
-        <LocalStores style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
-        {big.length === 0 ? null : <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
-          <RetailLinkCard
-            partners={big}
-            onSeeAll={() => router.push("/link-accounts")}
-            onOpenStore={(id) => void openRetailerSite(id)}
-          />
-        </View>}
-
         {/* ── In-flight order banner ── */}
         {inFlight ? (
           <Pressable
-            onPress={() => router.push(inFlight.kind === "laundry" ? `/track?id=${inFlight.id}` : "/activity")}
+            onPress={() => router.push(`/track?id=${inFlight.id}`)}
             accessibilityRole="button"
-            accessibilityLabel={`${inFlight.kind === "laundry" ? "Your laundry" : inFlight.title} is in progress. Track it`}
+            accessibilityLabel="Your laundry is in progress. Track it"
             className="active:opacity-90"
             style={{ marginHorizontal: GUTTER, marginTop: SECTION }}
           >
             <Card className="flex-row items-center border-orange-500/40">
               <View className="rounded-full bg-orange-500 items-center justify-center" style={{ width: space[10] + space[1], height: space[10] + space[1] }}>
-                <Ionicons name={inFlight.kind === "laundry" ? "shirt" : "cube"} size={20} color={colors.onPrimary} />
+                <Ionicons name="shirt" size={20} color={colors.onPrimary} />
               </View>
               <View style={{ flex: 1, marginLeft: space[3] }}>
-                <Text variant="headline">{inFlight.kind === "laundry" ? "Your laundry is in progress" : `${inFlight.title} is on the way`}</Text>
+                <Text variant="headline">Your laundry is in progress</Text>
                 <Text variant="caption" style={{ marginTop: space[1] }}>{inFlight.subtitle} · {inFlight.date}</Text>
               </View>
               <View className="flex-row items-center">

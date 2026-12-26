@@ -29,6 +29,8 @@ end;
 $$;
 do $$
 begin
+  execute replace(pg_get_functiondef('public.shop_tracking(uuid)'::regprocedure), 'if (o.kind <> ''same_day'' and not public.shop_plus()) or', 'if not public.shop_plus() or');
+  execute replace(pg_get_functiondef('public.admin_shop_orders(integer)'::regprocedure), 'where o.kind = ''local'' and o.placed_at', 'where o.placed_at');
   execute replace(pg_get_functiondef('public.shop_orders_tick()'::regprocedure), 'where o.kind = ''local'' and o.state = ''placed''', 'where o.state = ''placed''');
 end;
 $$;

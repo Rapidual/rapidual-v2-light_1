@@ -1,0 +1,38 @@
+import { View, useWindowDimensions } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Button, EmptyState, PriceText, Screen, Text } from "@rapidual/ui";
+import { LoadState } from "@/components/LoadState";
+import { useGoBack } from "@/hooks/useGoBack";
+import { useCart } from "@/sameday/cart";
+import { AddPill, Disclosure, Header, Logo, Photo, money } from "@/sameday/parts";
+import { useItem, useShop } from "@/sameday/useSameDay";
+
+export default function ItemPage() {
+  const { id = "" } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const goBack = useGoBack("/(tabs)/marketplace");
+  const { width } = useWindowDimensions();
+  const { state, retry } = useItem(id);
+  const { shop } = useShop();
+  const qty = useCart((s) => s.lines[id]?.qty ?? 0);
+  if (state.status !== "ready") return <Screen><Header onBack={goBack} /><LoadState status={state.status} what="this item" onRetry={retry} testID="item" rows={4} /></Screen>;
+  const item = state.data;
+  if (!item) return <Screen><Header onBack={goBack} /><EmptyState testID="item-gone" title="This isn't for sale anymore" action={{ label: "See stores", onPress: () => router.replace("/(tabs)/marketplace") }} /></Screen>;
+  const chain = shop.status === "ready" ? shop.data?.chains.find((c) => c.id === item.chainId) : undefined;
+  return (
+    <Screen scroll footer={qty > 0
+      ? <View className="flex-row items-center" style={{ gap: 12 }}><AddPill item={item} testID="item-qty" plain /><View className="flex-1"><Button title="View cart" onPress={() => router.push("/shop/cart")} testID="item-cart" /></View></View>
+      : <Button title={`Add, ${money(item.priceCents)}`} priceOrEta onPress={() => useCart.getState().set(item, 1)} testID="item-add" />}>
+      <Header onBack={goBack} />
+      <View testID="item-screen">
+        <View className="items-center"><Photo url={item.image} size={Math.min(width - 40, 360)} radius={22} /></View>
+        {chain ? <View className="mt-4"><Logo name={chain.name} url={chain.logo} width={84} height={44} radius={10} /></View> : null}
+        <Text variant="title" accessibilityRole="header" className="mt-3">{item.name}</Text>
+        {item.detail ? <Text variant="body" className="mt-1">{item.detail}</Text> : null}
+        <PriceText variant="title2" className="mt-2">{money(item.priceCents)}</PriceText>
+        <Text variant="footnote" className="mt-3">Prices can change at the store. You pay what the receipt says.</Text>
+        <Disclosure className="mt-6" />
+      </View>
+    </Screen>
+  );
+}

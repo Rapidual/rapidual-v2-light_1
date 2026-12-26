@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { PayPage, type PayCopy } from "@/components/pay/PayPage";
-import { ShopHeader } from "@/components/shop/ShopParts";
+import { ShopHeader } from "@/partner/ui";
 import { useGoBack } from "@/hooks/useGoBack";
 
 const COPY: PayCopy = {

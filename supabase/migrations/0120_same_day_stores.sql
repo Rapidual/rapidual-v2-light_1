@@ -47,13 +47,12 @@ create table if not exists public.chains (
   category text not null check (length(category) between 2 and 40),
   sort integer not null default 100,
   status text not null default 'draft' check (status in ('draft', 'live', 'paused')),
-  -- A file in the retail-assets bucket, and where the right to use it comes from. Never one without the other.
+  -- A file in the retail-assets bucket, and where it came from. The founder put logos on for the MVP (Dec 26, 2026); the note is there for when Apple or a retailer asks.
   logo_path text check (logo_path ~ '^logos/[a-z0-9_-]+[.](png|jpg|webp)$'),
   logo_rights text check (length(logo_rights) between 5 and 300),
   -- What the driver does at pickup.
   pickup_help text check (length(pickup_help) <= 300),
-  created_at timestamptz not null default now(),
-  constraint chains_logo_rights check (logo_path is null or logo_rights is not null)
+  created_at timestamptz not null default now()
 );
 insert into public.chains (id, name, category, sort) values
   ('target', 'Target', 'Everyday', 1), ('cvs', 'CVS', 'Health', 2), ('sephora', 'Sephora', 'Beauty', 3),
@@ -93,9 +92,8 @@ create table if not exists public.chain_items (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (chain_id, sku),
-  -- No photo we may use, no sale. This is why a customer never sees an empty tile.
-  constraint chain_items_photo check (status <> 'live' or (image_path is not null and image_rights is not null)),
-  constraint chain_items_rights check (image_path is null or image_rights is not null)
+  -- No photo, no sale. This is why a customer never sees an empty tile.
+  constraint chain_items_photo check (status <> 'live' or image_path is not null)
 );
 create index if not exists chain_items_live on public.chain_items (chain_id, category) where status = 'live';
 create index if not exists chain_items_search on public.chain_items using gin (lower(name) extensions.gin_trgm_ops) where status = 'live';
@@ -109,7 +107,6 @@ create or replace function private.chain_shown(p_chain text)
 returns boolean language sql stable security definer set search_path = public
 as $$
   select exists (select 1 from public.chains c where c.id = p_chain and c.status = 'live'
-    and (c.logo_path is not null or not coalesce((private.same_day('show_retailer_logos'))::boolean, true))
     and exists (select 1 from public.stores s where s.chain_id = c.id and s.status = 'live')
     and exists (select 1 from public.chain_items i where i.chain_id = c.id and i.status = 'live'));
 $$;
@@ -840,8 +837,8 @@ returns void language plpgsql security definer set search_path = public
 as $$
 begin
   if not public.is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
-  if p_status = 'live' and not exists (select 1 from public.chain_items where id = p_item and coalesce(p_image_path, image_path) is not null and coalesce(p_image_rights, image_rights) is not null) then
-    raise exception 'Add its photo, and say where we got the right to use it.' using errcode = '22023', hint = 'said';
+  if p_status = 'live' and not exists (select 1 from public.chain_items where id = p_item and coalesce(p_image_path, image_path) is not null) then
+    raise exception 'Add its photo first.' using errcode = '22023', hint = 'said';
   end if;
   update public.chain_items set status = p_status, image_path = coalesce(p_image_path, image_path), image_rights = coalesce(nullif(btrim(p_image_rights), ''), image_rights), updated_at = now() where id = p_item;
 end;
@@ -852,9 +849,6 @@ as $$
 begin
   if not public.is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
   if p_status = 'live' then
-    if coalesce((private.same_day('show_retailer_logos'))::boolean, true) and not exists (select 1 from public.chains where id = p_chain and coalesce(p_logo_path, logo_path) is not null and coalesce(p_logo_rights, logo_rights) is not null) then
-      raise exception 'Add its logo, and say who let us use it.' using errcode = '22023', hint = 'said';
-    end if;
     if not exists (select 1 from public.stores where chain_id = p_chain and status = 'live') then raise exception 'Confirm at least one branch first.' using errcode = '22023', hint = 'said'; end if;
     if not exists (select 1 from public.chain_items where chain_id = p_chain and status = 'live') then raise exception 'Put at least one item on sale first.' using errcode = '22023', hint = 'said'; end if;
   end if;
@@ -929,6 +923,29 @@ begin
     'by_chain', (select jsonb_agg(jsonb_build_object('id', q.chain_id, 'orders', q.n, 'cents', q.cents, 'out', q.out) order by q.n desc) from (select l.chain_id, count(distinct l.order_id) as n, sum(coalesce(l.line_cents, 0)) as cents, count(*) filter (where l.confirmed_qty = 0) as out from lines l group by 1) q))
   into v;
   return v;
+end;
+$$;
+
+-- ── Live tracking ──────────────────────────────────────────
+-- 0086's switch is for local stores. A same-day order is always tracked.
+do $$
+declare
+  v_src text := pg_get_functiondef('public.shop_tracking(uuid)'::regprocedure);
+begin
+  if position('o.kind <> ''same_day''' in v_src) > 0 then return; end if;
+  if position('if not public.shop_plus() or' in v_src) = 0 then raise exception 'shop_tracking() is not the version this migration knows'; end if;
+  execute replace(v_src, 'if not public.shop_plus() or', 'if (o.kind <> ''same_day'' and not public.shop_plus()) or');
+end;
+$$;
+
+-- The local stores' order list stays theirs. Ours is same_day_queue().
+do $$
+declare
+  v_src text := pg_get_functiondef('public.admin_shop_orders(integer)'::regprocedure);
+begin
+  if position('o.kind = ''local''' in v_src) > 0 then return; end if;
+  if position('where o.placed_at is not null order by' in v_src) = 0 then raise exception 'admin_shop_orders() is not the version this migration knows'; end if;
+  execute replace(v_src, 'where o.placed_at is not null order by', 'where o.kind = ''local'' and o.placed_at is not null order by');
 end;
 $$;
 

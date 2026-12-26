@@ -14,8 +14,8 @@ select is((select value ->> 'enabled' from public.app_settings where key = 'same
 select is((select count(*)::int from public.chains where status <> 'draft'), 0, 'no retailer is live');
 select is((select count(*)::int from public.chain_items) + (select count(*)::int from public.stores where chain_id is not null), 0, 'and nothing is made up');
 select throws_ok($$ insert into public.chain_items (chain_id, sku, name, price_cents, product_url, status) values ('target', 'x', 'No photo', 500, 'https://example.test/x', 'live') $$, '23514', null, 'nothing goes on sale without a photo');
-select throws_ok($$ insert into public.chain_items (chain_id, sku, name, price_cents, product_url, image_path) values ('target', 'x', 'No right', 500, 'https://example.test/x', 'items/target/x.png') $$, '23514', null, 'or a photo we can''t say we may use');
-select throws_ok($$ update public.chains set logo_path = 'logos/target.png' where id = 'target' $$, '23514', null, 'the same goes for a logo');
+select throws_ok($$ insert into public.chain_items (chain_id, sku, name, price_cents, product_url, image_path) values ('target', 'x', 'Elsewhere', 500, 'https://example.test/x', 'https://example.test/x.png') $$, '23514', null, 'or with a photo on someone else''s site');
+select throws_ok($$ update public.chains set logo_path = 'https://example.test/logo.png' where id = 'target' $$, '23514', null, 'the same goes for a logo');
 
 -- ── The catalog ──
 select public.t_as(1);
@@ -36,8 +36,8 @@ select public.set_chain_item(id, 'live', 'items/target/' || sku || '.png', 'Test
 create temporary table branch as select public.save_branch('target', '1 Test Way', 'Newport Beach', '92660', 33.625, -117.905, (select jsonb_agg(jsonb_build_object('weekday', d, 'opens', '00:00', 'closes', '23:59:59')) from generate_series(0, 6) d), '9495550100', 'https://example.test/store') as id;
 select throws_like($$ select public.set_chain('target', 'live', 'logos/target.png', 'Test file, made here') $$, 'Confirm at least one branch%', 'a branch has to be confirmed');
 select public.confirm_branch((select id from branch), true);
-select throws_like($$ select public.set_chain('target', 'live') $$, 'Add its logo%', 'and there has to be a logo');
-select lives_ok($$ select public.set_chain('target', 'live', 'logos/target.png', 'Test file, made here') $$, 'then it''s live');
+select lives_ok($$ select public.set_chain('target', 'live') $$, 'then it''s live, logo or not');
+select lives_ok($$ select public.set_chain('target', 'live', 'logos/target.png') $$, 'and a logo goes on in one step');
 select public.save_branch('target', '1 Test Way', 'Newport Beach', '92660', 33.625, -117.905, (select jsonb_agg(jsonb_build_object('weekday', d, 'opens', '00:00', 'closes', '23:59:59')) from generate_series(0, 6) d));
 select is((select status || coalesce(confirmed_at::text, ' unconfirmed') from public.stores where id = (select id from branch)), 'draft unconfirmed', 'changing a branch takes it down until it''s confirmed again');
 select public.confirm_branch((select id from branch), true);
@@ -61,14 +61,14 @@ select is(public.same_day_shop() ->> 'waiting_for_pharmacy', 'true', 'on the pha
 reset role;
 update public.chains set logo_path = null where id = 'target';
 set local role authenticated;
-select is(public.same_day_shop() -> 'chains', '[]'::jsonb, 'a retailer with no logo isn''t shown');
+select is(public.same_day_shop() #>> '{chains,0,name}', 'Target', 'a retailer whose logo isn''t in yet still shows, by name');
 reset role;
 select public.sd('{"show_retailer_logos": false}');
+update public.chains set logo_path = 'logos/target.png' where id = 'target';
 set local role authenticated;
-select is(jsonb_array_length(public.same_day_shop() -> 'chains'), 1, 'unless logos are off');
+select is(public.same_day_shop() ->> 'logos', 'false', 'and logos can go off in one switch');
 reset role;
 select public.sd('{"show_retailer_logos": true}');
-update public.chains set logo_path = 'logos/target.png' where id = 'target';
 
 -- ── The price ──
 select public.t_server();

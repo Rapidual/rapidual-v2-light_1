@@ -40,10 +40,20 @@ function headline(stop: ManifestStop, bagCount: number): string {
     : `Drop off ${parcels} store ${parcels === 1 ? "bag" : "bags"}`;
 }
 
-/** The server writes "The bag says 2CDC1E" first, then whatever the customer added. The code gets its own big line. */
-export function bagCode(note: string): { code: string | null; rest: string } {
-  const found = /^The bag says ([0-9A-Z]{6})\n?/.exec(note);
-  return found ? { code: found[1]!, rest: note.slice(found[0].length).trim() } : { code: null, rest: note };
+const CODES: readonly (readonly [RegExp, (kind: string) => string])[] = [
+  [/^The bag says ([0-9A-Z]{6})$/, (kind) => (kind === "retail_store_pickup" ? "Look for this on the bag" : "Check the bag says")],
+  [/^Pickup number (.+)$/, () => "Pickup number"],
+  [/^Name: (.+)$/, () => "Name on the order"],
+  [/^Gate code (.+)$/, () => "Gate code"],
+];
+/** The server writes what the driver has to read out or type in on its own line. Each gets its own big one. The rest is a note. */
+export function stopCodes(note: string, kind: string): { codes: { label: string; value: string }[]; rest: string } {
+  const codes: { label: string; value: string }[] = [], rest: string[] = [];
+  for (const line of note.split("\n")) {
+    const hit = CODES.map(([shape, label]) => ({ value: shape.exec(line.trim())?.[1], label })).find((x) => x.value);
+    if (hit) codes.push({ label: hit.label(kind), value: hit.value! }); else rest.push(line);
+  }
+  return { codes, rest: rest.join("\n").trim() };
 }
 
 export default function StopDetail() {
@@ -108,7 +118,7 @@ export default function StopDetail() {
   const bags = laundry && stop.orderId ? allBags.filter((b) => b.orderId === stop.orderId) : NO_BAGS;
   const prefs = labelOfPrefs(stop.preferences ?? {});
   const note = [stop.preferences?.notes, stop.notes].map((n) => n?.trim()).filter(Boolean).join("\n");
-  const { code, rest: doorNote } = laundry ? { code: null, rest: note } : bagCode(note);
+  const { codes, rest: doorNote } = laundry ? { codes: [], rest: note } : stopCodes(note, stop.kind);
   const dropping = returning(stop) || kindOf(stop.kind) === "retail_dropoff";
   const left = unscanned(stop, bags);
   // On an on-demand pickup there's one more step before scanning: being there.
@@ -197,17 +207,17 @@ export default function StopDetail() {
             {large ? null : <Ionicons name="navigate-circle" size={32} color={colors.primary} />}
           </Pressable>
           <View className="mt-2"><UnverifiedLocation stop={stop} /></View>
-          {code ? (
-            <View className="mt-3 rounded-2xl bg-surface border border-line px-4 py-3" testID="stop-code" accessible accessibilityLabel={`The bag says ${code.split("").join(" ")}`}>
-              <Text variant="label">{stop.kind === "retail_store_pickup" ? "Look for this on the bag" : "Check the bag says"}</Text>
-              <Text variant="metric" className="mt-1" style={{ letterSpacing: 3 }}>{code}</Text>
+          {codes.map((c) => (
+            <View key={c.label} className="mt-3 rounded-2xl bg-surface border border-line px-4 py-3" testID="stop-code" accessible accessibilityLabel={`${c.label} ${/^[0-9A-Z-]+$/.test(c.value) ? c.value.split("").join(" ") : c.value}`}>
+              <Text variant="label">{c.label}</Text>
+              <Text variant={c.value.length > 14 ? "title2" : "metric"} className="mt-1" style={/^[0-9A-Z-]+$/.test(c.value) && c.value.length <= 14 ? { letterSpacing: 2 } : undefined}>{c.value}</Text>
             </View>
-          ) : null}
+          ))}
           {doorNote ? (
             <View className="mt-3 rounded-2xl bg-surface-2 border border-line px-4 py-3 flex-row" testID="stop-door-note">
               <Ionicons name="chatbubble-ellipses" size={20} color={colors.accent} style={{ marginTop: 1 }} />
               <View className="flex-1 ml-3">
-                <Text variant="label">{stop.kind === "retail_store_pickup" ? "At the store" : "Note from the customer"}</Text>
+                <Text variant="label">{stop.kind === "retail_store_pickup" ? "At the store" : "At the door"}</Text>
                 <Text variant="headline" className="mt-0.5" testID="stop-note">{doorNote}</Text>
               </View>
             </View>

@@ -8,19 +8,17 @@ import { Badge, Card, ConfirmSheet, EmptyState, Screen, Text, useLargeText } fro
 import { currency } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
 import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
-import { useBigStores } from "@/data/bigStores";
 import { readyTrack } from "@/hooks/useTrackedOrder";
 import { useActivity } from "@/store/activity";
-import { canReorder, reorderBags, reorderStores } from "@/lib/reorder";
+import { reorderBags } from "@/lib/reorder";
 import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
-import { ShopOrders, useShopOrders } from "@/components/shop/ShopOrders";
+import { SameDayOrders, useSameDayOrders } from "@/sameday/Orders";
 import { PersonalSuggestions } from "@/components/PersonalSuggestions";
 import { buildSuggestions, type SuggestionAction } from "@/lib/suggestions";
 import { useRecurring } from "@/store/recurring";
 import { usePromo } from "@/store/promo";
 import { fetchPickupHistory } from "@/data/repo";
 import { LoadState } from "@/components/LoadState";
-import { openRetailerSite } from "@/lib/retailerSites";
 
 const TABS: { key: ActivityStatus; label: string; empty: string }[] = [
   { key: "in_progress", label: "Now", empty: "Nothing on the way" },
@@ -67,36 +65,27 @@ export default function Orders() {
     setCanceling(ok ? null : { ...canceling, busy: false, failed: true });
   };
 
-  // Laundry reorder presets the bag count. Retail reorder opens the store site.
-  const reorder = (a: ActivityItem) => {
-    if (a.kind === "laundry") {
-      router.push({ pathname: "/schedule", params: { bags: String(reorderBags(a)) } });
-      return;
-    }
-    for (const id of reorderStores(a)) void openRetailerSite(id);
-  };
+  const reorder = (a: ActivityItem) => router.push({ pathname: "/schedule", params: { bags: String(reorderBags(a)) } });
 
   const recurringActive = useRecurring((s) => s.active);
   const offers = usePromo((s) => s.offers);
-  const big = useBigStores();
   const [history, setHistory] = useState<{ weekday: number; bags: number }[]>([]);
   useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
   // Before the orders load, "no orders" is unknown, so nothing is suggested from it.
-  const suggestions = useMemo(() => (live ? buildSuggestions({ history, items, recurringActive, offers, stores: big.map((s) => s.id) }) : []), [history, items, recurringActive, live, offers, big]);
+  const suggestions = useMemo(() => (live ? buildSuggestions({ history, recurringActive, offers }) : []), [history, recurringActive, live, offers]);
   const onSuggestion = (a: SuggestionAction) => {
     if (a.kind === "bags" || a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
     else if (a.kind === "promo") router.push({ pathname: "/schedule", params: { bags: "1", promo: a.code } });
-    else if (a.kind === "store") void openRetailerSite(a.retailerId);
     else router.push("/recurring");
   };
 
   // The laundry order on its way gets the live card, so the list below doesn't repeat it.
-  const liveItem = useMemo(() => items.find((a) => a.kind === "laundry" && a.status === "in_progress") ?? null, [items]);
+  const liveItem = useMemo(() => items.find((a) => a.status === "in_progress") ?? null, [items]);
   // Until they pick a tab, it opens on what's happening now, or what's next.
-  const shopOrdersOn = useShopOrders();
+  const shopOrdersOn = useSameDayOrders();
   const status: ActivityStatus = picked ?? (items.some((a) => a.status === "in_progress") || shopOrdersOn("in_progress").length > 0 || !items.some((a) => a.status === "upcoming") ? "in_progress" : "upcoming");
   const list = useMemo(() => items.filter((a) => a.status === status && a.id !== liveItem?.id), [items, status, liveItem]);
-  const next = liveItem?.id ?? items.find((a) => a.kind === "laundry" && a.status === "upcoming")?.id;
+  const next = liveItem?.id ?? items.find((a) => a.status === "upcoming")?.id;
   useEffect(() => { if (next) void readyTrack(next); }, [next]);
   const tab = TABS.find((t) => t.key === status) ?? TABS[0]!;
   const shopOrders = shopOrdersOn(status);
@@ -126,7 +115,7 @@ export default function Orders() {
         })}
       </View>
 
-      <ShopOrders list={shopOrders} />
+      <SameDayOrders list={shopOrders} />
 
       {status === "in_progress" && liveItem ? <LiveOrderCard item={liveItem} /> : null}
 
@@ -161,18 +150,17 @@ export default function Orders() {
 
           {a.status === "canceled" ? null : (
             <View className="flex-row flex-wrap items-center mt-3 pt-3 border-t border-line" style={{ gap: 8 }}>
-              {a.kind === "laundry" && (a.status === "in_progress" || a.status === "upcoming") ? (
+              {a.status === "in_progress" || a.status === "upcoming" ? (
                 <Action icon="navigate" label={a.status === "upcoming" ? "Details" : "Track"} tone="primary" onPress={() => router.push(`/track?id=${a.id}`)} />
               ) : null}
-              {a.kind === "retail" && a.status === "in_progress" ? <Badge label="Out for delivery" tone="navy" /> : null}
-              {a.kind === "laundry" && a.status === "upcoming" ? (
+              {a.status === "upcoming" ? (
                 <Action icon="close" label="Cancel" tone="danger" testID={`cancel-${a.id}`} onPress={() => void askToCancel(a)} />
               ) : null}
               {a.status === "completed" ? (
                 <>
-                  {a.kind === "laundry" || canReorder(a) ? <Action icon="refresh" label="Reorder" tone="primary" onPress={() => reorder(a)} /> : null}
-                  {a.kind === "laundry" && !a.rated ? <Action icon="star-outline" label="Rate" onPress={() => router.push(`/rate/${a.id}`)} /> : null}
-                  <Action icon="receipt" label="Receipt" onPress={() => router.push(a.kind === "laundry" ? `/receipt/${a.id}` : `/orders/${a.id}`)} />
+                  <Action icon="refresh" label="Reorder" tone="primary" onPress={() => reorder(a)} />
+                  {!a.rated ? <Action icon="star-outline" label="Rate" onPress={() => router.push(`/rate/${a.id}`)} /> : null}
+                  <Action icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}`)} />
                   <Action icon="alert-circle" label="Get help" onPress={() => router.push(`/report/${a.id}`)} />
                 </>
               ) : null}

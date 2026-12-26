@@ -140,14 +140,10 @@ function RootLayout() {
           <Stack.Screen name="orders/[orderId]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="rewards" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="refer" options={{ animation: "slide_from_right" }} />
-          <Stack.Screen name="link-accounts" options={{ animation: "slide_from_right" }} />
-          <Stack.Screen name="retailer/[id]" options={{ animation: "slide_from_right" }} />
-          <Stack.Screen name="suggest-store" options={{ animation: "slide_from_right" }} />
-          <Stack.Screen name="shop/[store]" options={{ animation: "slide_from_right" }} />
-          <Stack.Screen name="shop/product/[id]" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="shop/[chain]" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="shop/item/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="shop/order/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="shop/cart" options={{ animation: "slide_from_right" }} />
-          <Stack.Screen name="cart" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="recurring" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="notifications" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="payment-methods" options={{ animation: "slide_from_right" }} />

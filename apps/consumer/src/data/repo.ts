@@ -18,11 +18,9 @@ import {
   type UnpaidChargeRow,
 } from "@/data/unpaidCharge";
 import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
-import { retailerName } from "@/data/retailers";
 import { dayLabel, isServiceWeekday, type OrderStage } from "@rapidual/shared";
 import { stepTimesFromBags, type BagEventRow, type LiveOrder } from "@/lib/liveOrder";
 
-import { retailActivityItem } from "@/lib/retailActivity";
 
 export type { UnpaidCharge, UnpaidChargeKind } from "@/data/unpaidCharge";
 
@@ -48,14 +46,9 @@ const hasRating = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v != null);
 export async function fetchActivity(): Promise<ActivityItem[] | null> {
   const uid = await ownerId();
   if (!uid) return null;
-  const [laundry, retail] = await Promise.all([
-    supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at, counted_at, promo_code, ratings(id)")
-      .eq("user_id", uid).order("created_at", { ascending: false }).limit(30).setHeader(...keep),
-    supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty, product_id, retailer_id)")
-      .eq("user_id", uid).order("created_at", { ascending: false }).limit(30).setHeader(...keep),
-  ]);
-  // One failed half would silently hide orders, so either failure is a failure.
-  if (laundry.error || retail.error) return null;
+  const laundry = await supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at, counted_at, promo_code, ratings(id)")
+    .eq("user_id", uid).order("created_at", { ascending: false }).limit(30).setHeader(...keep);
+  if (laundry.error) return null;
 
   const items: ActivityItem[] = [];
   for (const o of laundry.data ?? []) {
@@ -73,7 +66,7 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
         : null;
     items.push({
       // Only a rewash is paid at zero.
-      id: o.id as string, kind: "laundry", title: charged && o.amount_cents === 0 ? "Free rewash" : "Wash · Dry · Fold",
+      id: o.id as string, title: charged && o.amount_cents === 0 ? "Free rewash" : "Wash · Dry · Fold",
       subtitle: laundryActivitySubtitle({
         bagCount: bags,
         activityStatus: status,
@@ -86,18 +79,6 @@ export async function fetchActivity(): Promise<ActivityItem[] | null> {
       bags, stage: o.stage as string,
       rated: hasRating(o.ratings),
     });
-  }
-  for (const r of retail.data ?? []) {
-    const rows = (r.retail_order_items as { qty: number; product_id: string; retailer_id: string }[] | null) ?? [];
-    const stores = [...new Set(rows.map((i) => i.retailer_id))];
-    items.push(retailActivityItem({
-      id: r.id as string,
-      status: r.status as string,
-      subtotalCents: r.subtotal_cents as number,
-      createdAt: r.created_at as string,
-      storeName: stores.length === 1 ? retailerName(stores[0] ?? "") ?? null : null,
-      lines: rows.map((i) => ({ productId: i.product_id, retailerId: i.retailer_id, qty: i.qty })),
-    }));
   }
   return items;
 }

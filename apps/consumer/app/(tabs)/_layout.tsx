@@ -1,8 +1,8 @@
 import { AppTabs } from "@/components/AppTabs";
-import { shopCartCount, useShopCart } from "@/store/shopCart";
+import { cartCount, useCart } from "@/sameday/cart";
 
 export default function CustomerTabs() {
-  const inCart = useShopCart(shopCartCount);
+  const inCart = useCart(cartCount);
   return (
     <AppTabs
       tabs={[

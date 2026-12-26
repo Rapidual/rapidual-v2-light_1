@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button, Card, ListGroup, ListRow, Text, useLargeText } from "@rapidual/ui";
-import { money } from "@/components/shop/ShopParts";
+import { money } from "@/partner/ui";
 import { fetchDemand, fetchPulse, type Pulse } from "./plus";
 
 const versus = (now: number, before: number, said: (n: number) => string): string => (before === 0 && now === 0 ? "None yet" : before === 0 ? "None last week" : `${said(before)} last week`);

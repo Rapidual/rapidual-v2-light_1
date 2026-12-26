@@ -1,6 +1,4 @@
 import { bagTierPrice, currency, predictPickup } from "@rapidual/utils";
-import type { ActivityItem } from "@/data/activityTypes";
-import { RETAIL_PARTNERS } from "@/data/retailers";
 import type { LaundryOffer } from "@/lib/promo";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -8,13 +6,12 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 export type SuggestionAction =
   | { kind: "bags"; bags: number }
   | { kind: "schedule"; bags: number }
-  | { kind: "store"; retailerId: string }
   | { kind: "recurring" }
   | { kind: "promo"; code: string };
 
 export interface Suggestion {
   id: string;
-  icon: "bag-handle" | "calendar" | "storefront" | "repeat" | "pricetag";
+  icon: "bag-handle" | "calendar" | "repeat" | "pricetag";
   title: string;
   reason: string;
   /** Extra line, such as what it saves. */
@@ -26,20 +23,16 @@ export interface Suggestion {
 export interface SuggestionInput {
   /** Weekday and bag count of past laundry pickups. */
   history: { weekday: number; bags: number }[];
-  /** The Activity feed: laundry and retail orders. */
-  items: ActivityItem[];
   recurringActive: boolean;
   /** From quote-laundry. */
   offers: LaundryOffer[];
-  /** The big stores we may name, by id. */
-  stores?: readonly string[];
 }
 
 /**
  * The original's "Personalized for You", built from the customer's own orders.
  * Every number comes from their history or the real price ladder.
  */
-export function buildSuggestions({ history, items, recurringActive, offers, stores = [] }: SuggestionInput): Suggestion[] {
+export function buildSuggestions({ history, recurringActive, offers }: SuggestionInput): Suggestion[] {
   const out: Suggestion[] = [];
   const pred = predictPickup(history);
 
@@ -64,30 +57,6 @@ export function buildSuggestions({ history, items, recurringActive, offers, stor
       reason: "Your usual pickup day",
       cta: `Schedule for ${DAYS[pred.weekday]}`,
       action: { kind: "schedule", bags: pred.typicalBags },
-    });
-  }
-
-  // Most-used store, counted by retail orders that bought from it.
-  const storeOrders = new Map<string, number>();
-  let retailOrders = 0;
-  for (const it of items) {
-    if (it.kind !== "retail" || !it.lines?.length) continue;
-    retailOrders += 1;
-    for (const id of new Set(it.lines.map((l) => l.retailerId))) storeOrders.set(id, (storeOrders.get(id) ?? 0) + 1);
-  }
-  const top = [...storeOrders.entries()]
-    .map(([id, n]) => ({ partner: RETAIL_PARTNERS.find((p) => p.id === id), n }))
-    .filter((x) => x.partner?.available && stores.includes(x.partner.id))
-    .sort((a, b) => b.n - a.n)[0];
-  // One order isn't a favorite.
-  if (top?.partner && top.n >= 2) {
-    out.push({
-      id: "store",
-      icon: "storefront",
-      title: `Shop ${top.partner.name}`,
-      reason: "Your most used store",
-      cta: `Open ${top.partner.name}`,
-      action: { kind: "store", retailerId: top.partner.id },
     });
   }
 

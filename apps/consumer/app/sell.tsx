@@ -4,7 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { Button, EmptyState, Input, Screen, Text, useTheme } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
-import { ShopHeader } from "@/components/shop/ShopParts";
+import { ShopHeader } from "@/partner/ui";
 import { useGoBack } from "@/hooks/useGoBack";
 import { phoneDigits } from "@/lib/driverApplication";
 import { applyAsPartner, fetchApplyOpen, fetchMyPartner } from "@/partner/data";
@@ -60,7 +60,7 @@ export default function Sell() {
         <ShopHeader title="Sell with Rapidual" onBack={goBack} />
         {state === "loading" || state === "error" ? <LoadState status={state} what="this page" onRetry={() => { setState("loading"); void load(); }} testID="sell" />
           : state === "member" ? <EmptyState testID="sell-member" title="You already have a store account" action={{ label: "Open my store", onPress: () => void enter(), testID: "sell-enter" }} />
-            : state === "closed" ? <EmptyState testID="sell-closed" title="We aren't taking new stores yet" body="Tell us about yours, and we'll reach out when we are." action={{ label: "Suggest a store", onPress: () => router.replace("/suggest-store"), testID: "sell-suggest" }} />
+            : state === "closed" ? <EmptyState testID="sell-closed" title="We aren't taking new stores yet" action={{ label: "Go back", onPress: goBack, testID: "sell-back" }} />
               : (
                 <View testID="sell-screen">
                   <Text variant="body" className="mb-4">Your customers order here, and our driver brings it to them.</Text>

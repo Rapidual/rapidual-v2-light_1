@@ -3,11 +3,9 @@ import { supabase } from "./supabase";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const RETAIL_STATUS = new Set(["pending_payment", "paid", "out_for_delivery", "delivered", "canceled"]);
-
 export type OrderDestination =
   | { kind: "laundry" }
-  | { kind: "retail"; status: string }
+  | { kind: "store" }
   | { kind: "missing" }
   | { kind: "error"; message: string };
 
@@ -41,10 +39,9 @@ export async function resolveOrderDestination(id: string): Promise<OrderDestinat
     if (laundry.error) return { kind: "error", message: "Couldn't open this order." };
     if (laundry.data) return { kind: "laundry" };
 
-    const retail = await supabase.from("retail_orders").select("status").eq("id", id).eq("user_id", uid).maybeSingle();
-    if (retail.error) return { kind: "error", message: "Couldn't open this order." };
-    const status = retail.data && typeof retail.data.status === "string" ? retail.data.status : null;
-    if (status && RETAIL_STATUS.has(status)) return { kind: "retail", status };
+    const store = await supabase.from("shop_orders").select("id").eq("id", id).eq("user_id", uid).maybeSingle();
+    if (store.error) return { kind: "error", message: "Couldn't open this order." };
+    if (store.data) return { kind: "store" };
     return { kind: "missing" };
   } catch {
     return { kind: "error", message: "Couldn't open this order." };

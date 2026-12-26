@@ -7,7 +7,6 @@ import {
   VERIFY_COPY,
   type LaundryVerifyResult,
 } from "@/lib/verifyCardMachine";
-import type { CartChargeLine } from "./cartCharge";
 import { supabase } from "./supabase";
 
 export type { LaundryVerifyResult };
@@ -90,18 +89,6 @@ export async function presentBagPayment(_bags: number, orderId?: string): Promis
   return presentSavePaymentMethod(orderId);
 }
 
-export type { CartChargeLine };
-
-export async function presentCartPayment(
-  items: CartChargeLine[],
-): Promise<PayResult & { retailOrderId?: string; checkoutCode?: "route_invalid" }> {
-  void items;
-  return {
-    ok: false,
-    message: "Checkout needs the Rapidual app.",
-  };
-}
-
 export async function presentTipPayment(orderId: string, tipCents: number): Promise<PayResult> {
   if (tipCents < 50) return { ok: true, message: "No tip." };
   try {
@@ -150,10 +137,10 @@ export async function setDefaultCard(paymentMethodId: string): Promise<boolean> 
   } catch { return false; }
 }
 
-export type { PickupHold, PickupRequest, ShopHold, ShopRequest } from "./payments";
+export type { PickupHold, PickupRequest, ShopHold, SameDayRequest } from "./payments";
 
 /** Web has no PaymentSheet, so nothing is ordered. */
-export async function holdForShopOrder(): Promise<{ ok: false; orderId: null; code: string; message: string }> {
+export async function holdForSameDay(): Promise<{ ok: false; orderId: null; code: string; message: string }> {
   return { ok: false, orderId: null, code: "app", message: "Ordering needs the Rapidual app. Nothing was ordered." };
 }
 

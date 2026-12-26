@@ -1,23 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { View, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Screen, Text, Card, Button, EmptyState } from "@rapidual/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useColors } from "@/theme/tokens";
-import { laundryTrackPath, resolveOrderDestination, type OrderDestination } from "@/lib/orders";
+import { laundryTrackPath, resolveOrderDestination } from "@/lib/orders";
 import { useGoBack } from "@/hooks/useGoBack";
-
-const RETAIL_LABEL: Record<string, string> = {
-  pending_payment: "Payment pending",
-  paid: "Paid",
-  out_for_delivery: "Out for delivery",
-  delivered: "Delivered",
-  canceled: "Canceled",
-};
 
 type ViewState =
   | { phase: "loading" }
-  | { phase: "retail"; status: string }
   | { phase: "missing" }
   | { phase: "error"; message: string };
 
@@ -29,23 +20,19 @@ export default function OrderLink() {
   const id = typeof orderId === "string" ? orderId : "";
   const [state, setState] = useState<ViewState>({ phase: "loading" });
 
-  useEffect(() => {
-    let cancelled = false;
+  const open = useCallback(async (still: () => boolean) => {
     setState({ phase: "loading" });
-    void resolveOrderDestination(id).then((found: OrderDestination) => {
-      if (cancelled) return;
-      if (found.kind === "laundry") {
-        router.replace(laundryTrackPath(id));
-        return;
-      }
-      if (found.kind === "retail") setState({ phase: "retail", status: found.status });
-      else if (found.kind === "error") setState({ phase: "error", message: found.message });
-      else setState({ phase: "missing" });
-    });
-    return () => {
-      cancelled = true;
-    };
+    const found = await resolveOrderDestination(id);
+    if (!still()) return;
+    if (found.kind === "laundry") router.replace(laundryTrackPath(id));
+    else if (found.kind === "store") router.replace(`/shop/order/${id}`);
+    else setState(found.kind === "error" ? { phase: "error", message: found.message } : { phase: "missing" });
   }, [id, router]);
+  useEffect(() => {
+    let here = true;
+    void open(() => here);
+    return () => { here = false; };
+  }, [open]);
 
   return (
     <Screen>
@@ -69,16 +56,6 @@ export default function OrderLink() {
         </Card>
       ) : null}
 
-      {state.phase === "retail" ? (
-        <Card testID="order-status">
-          <Text variant="label">Marketplace order</Text>
-          <Text variant="title" className="mt-2">
-            {RETAIL_LABEL[state.status] ?? "Update"}
-          </Text>
-          <Button title="Report a problem" variant="secondary" className="mt-5" onPress={() => router.push(`/report/${id}`)} testID="order-report" />
-        </Card>
-      ) : null}
-
       {state.phase === "missing" ? (
         <EmptyState
           testID="order-empty"
@@ -97,15 +74,7 @@ export default function OrderLink() {
             className="mt-4"
             testID="order-retry"
             accessibilityLabel="Try again"
-            onPress={() => {
-              setState({ phase: "loading" });
-              void resolveOrderDestination(id).then((found) => {
-                if (found.kind === "laundry") router.replace(laundryTrackPath(id));
-                else if (found.kind === "retail") setState({ phase: "retail", status: found.status });
-                else if (found.kind === "error") setState({ phase: "error", message: found.message });
-                else setState({ phase: "missing" });
-              });
-            }}
+            onPress={() => void open(() => true)}
           />
         </Card>
       ) : null}
