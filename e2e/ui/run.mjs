@@ -62,6 +62,7 @@ const suite = (w, db) => {
     { flow: "admin-review", says: "An admin opens every list", env: () => admin },
     { flow: "tester-feedback", says: "A tester sends a note from any screen", env: () => shopper },
     { flow: "admin-feedback", says: "The note reaches the admin", needs: ["tester-feedback"], env: () => admin },
+    { flow: "customer-shop-laundry", web: true, says: "Sends laundry along with a store order", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT_ID: w.mug }), after: () => { const n = sql(db, `select count(*) from orders where user_id = '${w.shopper.id}' and payment_status = 'method_saved' and bag_count = 2`); if (n !== "1") throw new Error(`One pickup of 2 bags should be booked, and there are ${n}`); } },
     { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => fresh },
   ];
 };

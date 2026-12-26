@@ -27,6 +27,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop` | Orders from a local store, holds the card, and cancels it |
 | `customer-gift` | Adds a gift note to a store order |
+| `customer-shop-laundry` | Adds from the grid in one tap, sends laundry with it, and both are booked |
 | `store-stock` | A store counts stock by barcode, and the app remembers a new one |
 | `store-answers` | A store packs that order |
 | `admin-review` | An admin opens every list |

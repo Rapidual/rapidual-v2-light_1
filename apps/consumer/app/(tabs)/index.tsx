@@ -38,6 +38,7 @@ import { ActiveHero, NowHero } from "@/components/onDemand/NowHero";
 import { ImpactLine } from "@/components/home/ImpactLine";
 import { LocalStores } from "@/components/home/LocalStores";
 import { useHomeNow } from "@/hooks/useHomeNow";
+import { ShopOnHome } from "@/shop/ShopOnHome";
 import { HomeMap } from "@/components/home/HomeMap";
 
 /** Service categories — the DoorDash-style icon row. */
@@ -210,16 +211,19 @@ export default function Home() {
         {now.job ? <ActiveHero job={now.job} driver={now.driver} door={homeAddress.status === "ready" && now.job.addressId === homeAddress.id ? homeAddress : null} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
           : now.terms && homeAddress.status === "ready" ? <NowHero addressId={homeAddress.id} bags={bags} terms={now.terms} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} /> : null}
 
+        <ShopOnHome style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
+
         {/* ── Search bar ── */}
         <Pressable
-          onPress={() => router.push("/marketplace")}
-          accessibilityRole="button"
-          accessibilityLabel="Search stores and laundry"
+          onPress={() => router.navigate({ pathname: "/marketplace", params: { search: "1" } })}
+          accessibilityRole="search"
+          accessibilityLabel="Search stores and products"
+          testID="home-search"
           className={`flex-row items-center ${large ? "rounded-3xl" : "rounded-full"} bg-navy-600 active:opacity-80`}
           style={{ marginHorizontal: GUTTER, marginBottom: space[4], paddingHorizontal: space[4], paddingVertical: space[3] }}
         >
           <Ionicons name="search" size={18} color={colors.inkMuted} />
-          <Text variant="body" numberOfLines={large ? undefined : 1} style={{ marginLeft: space[2], flex: 1 }}>Search stores and laundry</Text>
+          <Text variant="body" numberOfLines={large ? undefined : 1} style={{ marginLeft: space[2], flex: 1 }}>Search stores and products</Text>
         </Pressable>
 
         {/* ── Service chips ── */}

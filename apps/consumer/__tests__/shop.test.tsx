@@ -40,7 +40,7 @@ jest.mock("@/data/shopOrder", () => ({
   ...jest.requireActual("@/data/shopOrder"),
   rateStore: (...a: unknown[]) => mockShop.rate(...a), quoteShopOrder: (a: string, i: unknown) => mockShop.quote(a, i), cancelShopOrder: (id: string) => mockShop.cancel(id), fetchShopOrder: (id: string) => mockShop.order(id), fetchShopOrders: (u: string) => mockShop.list(u),
 }));
-jest.mock("@/lib/payments", () => ({ holdForShopOrder: (i: never) => mockShop.hold(i), confirmShopHold: (id: string) => mockShop.confirm(id) }));
+jest.mock("@/lib/payments", () => ({ listSavedCards: async () => ({ ok: true, cards: [] }), holdForShopOrder: (i: never) => mockShop.hold(i), confirmShopHold: (id: string) => mockShop.confirm(id) }));
 
 jest.mock("@/lib/live", () => ({ ...jest.requireActual("@/lib/live"), currentUserId: async () => "u1" }));
 
@@ -177,7 +177,7 @@ describe("the cart", () => {
     await fireEvent.press(view.getByTestId("cart-gone-remove"));
     expect(view.queryByTestId("cart-changed")).toBeNull();
     expect(Object.keys(lines())).toEqual(["p1"]);
-    await fireEvent.press(view.getByTestId("remove-p1"));
+    await fireEvent(view.getByTestId("qty-p1-less"), "longPress");
     expect(view.getByText("Your cart is empty")).toBeOnTheScreen();
   });
 
