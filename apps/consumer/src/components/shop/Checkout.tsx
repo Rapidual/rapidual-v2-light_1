@@ -15,6 +15,7 @@ import { success } from "@/lib/haptics";
 import { holdForShopOrder } from "@/lib/payments";
 import { pickupPrice } from "@/lib/promo";
 import { LaundryInCart } from "@/shop/LaundryToo";
+import { deliversToday } from "@/shop/today";
 import { useLaundryToo } from "@/shop/laundry";
 import { usePromo } from "@/store/promo";
 import { useShopCart } from "@/store/shopCart";
@@ -24,7 +25,7 @@ const REASONS: Partial<Record<NonNullable<ShopQuote["problem"]>, (q: ShopQuote) 
   off: () => "You can't order from local stores yet. We'll keep your cart.",
   address: () => "Check the pin on this address first.",
   area: () => "We don't deliver store orders to this address yet.",
-  closed: () => "We're closed today. We'll keep your cart.",
+  closed: () => `${deliversToday() ? "We're closed today." : "Store orders go out Monday to Friday."} We'll keep your cart.`,
   gone: () => "Something here isn't for sale anymore.",
   stock: (q) => `There aren't enough of ${q.name ?? "one item"} left.`,
   stores: () => "That's too many stores for one trip. Take one out.",
