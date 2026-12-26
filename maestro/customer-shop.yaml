@@ -32,10 +32,12 @@ env:
     id: "product-view-cart"
 - extendedWaitUntil:
     visible:
-      id: "checkout-price"
+      id: "checkout-place"
     timeout: 20000
-- assertVisible:
-    id: "checkout-place"
+# "Get it today" is on top on days stores deliver, so the price can start below the button.
+- scrollUntilVisible:
+    element:
+      id: "checkout-price"
 # Placing it holds the card and tells the store, so it's a choice: -e ORDER=yes
 - runFlow:
     when:
