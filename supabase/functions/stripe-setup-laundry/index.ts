@@ -1,6 +1,7 @@
 import { decideSetupIntent } from "../../../packages/utils/src/billing.ts";
 import { cardSaveKeepsPaymentStatus } from "../../../packages/utils/src/charges.ts";
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured, customerErrorResponse } from "../_shared/clients.ts";
+import { checkoutIntegrityOn, clientMoneyFields, laundrySetupIdempotencyKey } from "../_shared/checkoutIntegrity.ts";
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { setupView } from "../_shared/stripeView.ts";
@@ -17,6 +18,10 @@ Deno.serve(async (req) => {
     if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" });
 
     const body = await req.json() as { orderId?: string; action?: string; setupIntentId?: string };
+    if (await checkoutIntegrityOn()) {
+      const money = clientMoneyFields(body as Record<string, unknown>);
+      if (money.length > 0) return json({ ok: false, code: "client_price_rejected", message: "The server sets the price." }, 400);
+    }
     const orderId = body.orderId;
     if (!orderId) return json({ ok: false, message: "Missing orderId" }, 400);
 
@@ -64,12 +69,21 @@ Deno.serve(async (req) => {
     }
 
     const key = await stripe.ephemeralKeys.create({ customer }, { apiVersion: "2024-06-20" });
-    const intent = await stripe.setupIntents.create({
+    const setupBody = {
       customer,
-      usage: "off_session",
+      usage: "off_session" as const,
       automatic_payment_methods: { enabled: true },
       metadata: { kind: "laundry_setup", order_id: order.id as string, user_id: user.id },
-    });
+    };
+    const intent = await checkoutIntegrityOn()
+      ? await stripe.setupIntents.create(setupBody, {
+        idempotencyKey: laundrySetupIdempotencyKey({
+          orderId: order.id as string,
+          userId: user.id,
+          paymentStatus: String(order.payment_status ?? "unpaid"),
+        }),
+      })
+      : await stripe.setupIntents.create(setupBody);
     return json({
       ok: true,
       setupIntentId: intent.id,

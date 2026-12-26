@@ -32,6 +32,12 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => null) as { action?: unknown; promoCode?: unknown } | null;
     if (body?.action === "promo") {
+      // Counted only while payment_guard is on. A failed count leaves the quote as it was.
+      const noted = await db.rpc("note_promo_attempt", { p_code: typeof body.promoCode === "string" ? body.promoCode : "" });
+      const note = noted.data as { ok?: unknown; code?: unknown } | null;
+      if (!noted.error && note && note.ok === false && note.code === "promo_velocity") {
+        return json({ ok: false, code: "promo_velocity", message: "That promo was tried too many times. Wait and try again." }, 429);
+      }
       const answer = answerPromo(body.promoCode);
       if (!answer.ok) return json(answer);
       // A credit has to be theirs. Their own rows are all they can read, so not found means no.

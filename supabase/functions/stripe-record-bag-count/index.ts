@@ -9,9 +9,11 @@ import {
   resolveInFlightClaim,
 } from "../../../packages/utils/src/laundryLedger.ts";
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { checkoutIntegrityOn, laundryAmountUpdateIdempotencyKey } from "../_shared/checkoutIntegrity.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { holdsEnabledForOrderCustomer } from "../_shared/holds.ts";
+import { refuseIfCardBlocked, withGuardRecovery } from "../_shared/paymentGuard.ts";
 import { holdLaundryAuthentication, intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
 import { authorizeWashhq } from "../_shared/staff.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
@@ -86,6 +88,9 @@ Deno.serve(async (req) => {
       return json({ ok: false, message: "Computed charge is below the minimum" }, 400);
     }
 
+    const blocked = await refuseIfCardBlocked(order.user_id as string);
+    if (blocked) return json({ ok: false, code: blocked.code, message: blocked.message, countSaved: true }, 429);
+
     const holdsEnabled = await holdsEnabledForOrderCustomer(order.user_id as string);
     const { data: profile } = await adminClient.from("profiles")
       .select("stripe_customer_id")
@@ -135,7 +140,15 @@ Deno.serve(async (req) => {
     if (plan.action === "reject_recount") return json({ ok: false, message: plan.message }, 409);
     if (plan.action === "authenticate") {
       if (existing && existing.amount !== quote.amountCents) {
-        await stripe.paymentIntents.update(plan.paymentIntentId, { amount: quote.amountCents });
+        if (await checkoutIntegrityOn()) {
+          await stripe.paymentIntents.update(
+            plan.paymentIntentId,
+            { amount: quote.amountCents },
+            { idempotencyKey: laundryAmountUpdateIdempotencyKey({ orderId: order.id as string, intentId: plan.paymentIntentId, amountCents: quote.amountCents }) },
+          );
+        } else {
+          await stripe.paymentIntents.update(plan.paymentIntentId, { amount: quote.amountCents });
+        }
       }
       const { error: saveError } = await adminClient.from("orders").update({
         bag_count: count,
@@ -156,18 +169,21 @@ Deno.serve(async (req) => {
         intentId: plan.paymentIntentId,
       });
       logPayment("stripe-record-bag-count", "exit", { orderId, intentId: plan.paymentIntentId, outcome: "authentication_required" });
-      return json(bagCountAuthenticationBody({
+      return json(await withGuardRecovery(bagCountAuthenticationBody({
         paymentIntentId: plan.paymentIntentId,
         countSaved: true,
         amountCents: quote.amountCents,
         bagCount: count,
-      }), 402);
+      }), "requires_action"), 402);
     }
 
     let claim = await claimLaundryPayment(order.id as string, quote.amountCents, count);
     if (!claim) {
       await recordBackendError("stripe-record-bag-count", "Could not claim the charge", { orderId });
       return json(laundryClientHold("payment_provider_unavailable"), 503);
+    }
+    if (claim.action === "price_mismatch") {
+      return json({ ok: false, code: "price_mismatch", message: "The counted charge does not match the server price." }, 409);
     }
     if (claim.action === "missing") return json({ ok: false, message: "Order not found" }, 404);
     if (claim.action === "already_paid") {
@@ -191,10 +207,10 @@ Deno.serve(async (req) => {
         holdsEnabled,
       });
       if (resolved.action === "needs_authentication") {
-        return json(bagCountAuthenticationBody({
+        return json(await withGuardRecovery(bagCountAuthenticationBody({
           paymentIntentId: resolved.paymentIntentId,
           countSaved: true,
-        }), 402);
+        }), "requires_action"), 402);
       }
       if (resolved.action === "already_paid") {
         return json({
@@ -222,6 +238,9 @@ Deno.serve(async (req) => {
       }
       if (claim.action === "already_paid") {
         return json({ ok: true, alreadyCharged: true, paymentIntentId: claim.paymentIntentId, message: "Order is already charged." });
+      }
+      if (claim.action === "price_mismatch") {
+        return json({ ok: false, code: "price_mismatch", message: "The counted charge does not match the server price." }, 409);
       }
       if (claim.action === "missing" || !claim.paymentId) {
         return json({ ok: false, message: "Order not found" }, 404);
@@ -391,10 +410,10 @@ Deno.serve(async (req) => {
               intentId,
             });
             logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
-            return json(bagCountAuthenticationBody({
+            return json(await withGuardRecovery(bagCountAuthenticationBody({
               paymentIntentId: intentId,
               countSaved: true,
-            }), 402);
+            }), "requires_action"), 402);
           }
           if (decision.status === "processing") {
             await close("processing", decision.reason);
@@ -412,13 +431,13 @@ Deno.serve(async (req) => {
           await close(decision.status, decision.reason);
           await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents, paymentMethodId);
           logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
-          return json({
+          return json(await withGuardRecovery({
             ok: false,
             code: "payment_needed",
             countSaved: true,
             message: "Count saved. The card was not charged. Bags can still be returned.",
             paymentIntentId: intentId,
-          }, 402);
+          }, "requires_payment_method"), 402);
         }
       }
 
@@ -441,10 +460,10 @@ Deno.serve(async (req) => {
             intentId,
           });
           logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
-          return json(bagCountAuthenticationBody({
+          return json(await withGuardRecovery(bagCountAuthenticationBody({
             paymentIntentId: intentId,
             countSaved: true,
-          }), 402);
+          }), "requires_action"), 402);
         }
         if (decision.status === "processing") {
           await close("processing", decision.reason);
@@ -462,14 +481,14 @@ Deno.serve(async (req) => {
         await close(decision.status, decision.reason);
         await notifyPaymentNeeded(order.user_id as string, order.id as string, quote.amountCents, paymentMethodId);
         logPayment("stripe-record-bag-count", "exit", { orderId, paymentId, intentId, outcome: decision.reason });
-        return json({
+        return json(await withGuardRecovery({
           ok: false,
           code: "payment_needed",
           countSaved: true,
           message: "Count saved. The card was not charged. Bags can still be returned.",
           status: confirmed?.status,
           paymentIntentId: intentId,
-        }, 402);
+        }, "requires_payment_method"), 402);
       }
 
       if (confirmed.status === "processing") {
@@ -586,7 +605,7 @@ async function loadCard(paymentMethodId: string): Promise<{ brand: string; last4
 }
 
 interface LaundryPaymentClaim {
-  action: "claimed" | "in_flight" | "already_paid" | "missing";
+  action: "claimed" | "in_flight" | "already_paid" | "missing" | "price_mismatch";
   paymentId: string | null;
   paymentIntentId: string | null;
 }
@@ -595,7 +614,7 @@ function readLaundryPaymentClaim(data: unknown): LaundryPaymentClaim | null {
   if (!data || typeof data !== "object") return null;
   const row = data as Record<string, unknown>;
   const action = row.action;
-  if (action !== "claimed" && action !== "in_flight" && action !== "already_paid" && action !== "missing") return null;
+  if (action !== "claimed" && action !== "in_flight" && action !== "already_paid" && action !== "missing" && action !== "price_mismatch") return null;
   return {
     action,
     paymentId: typeof row.payment_id === "string" ? row.payment_id : null,
