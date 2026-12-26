@@ -7,6 +7,7 @@ export default defineConfig({
       "@rapidual/shared": path.resolve(__dirname, "packages/shared/src"),
       "@rapidual/utils": path.resolve(__dirname, "packages/utils/src"),
       "@rapidual/logistics-engine": path.resolve(__dirname, "packages/logistics-engine/src"),
+      "@rapidual/settlements": path.resolve(__dirname, "packages/settlements/src"),
       "@": path.resolve(__dirname, "apps/web/src"),
     },
   },
