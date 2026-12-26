@@ -12,13 +12,13 @@ env:
 - extendedWaitUntil:
     visible: "Old · 9 Old Rd"
     timeout: 20000
-- tapOn: "Remove"
+- tapOn: "Remove Old.*"
 - tapOn:
     id: "address-remove-yes"
 - extendedWaitUntil:
     notVisible: "Old · 9 Old Rd"
     timeout: 15000
-- tapOn: "Remove"
+- tapOn: "Remove Home.*"
 - tapOn:
     id: "address-remove-yes"
 - extendedWaitUntil:

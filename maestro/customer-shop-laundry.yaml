@@ -5,6 +5,7 @@ env:
   EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
   PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
   STORE: ${MAESTRO_STORE}
+  STORE_ID: ${MAESTRO_STORE_ID}
   PRODUCT_ID: ${MAESTRO_PRODUCT_ID}
 ---
 - runFlow: helpers/sign-in.yaml
@@ -19,9 +20,11 @@ env:
 - inputText: ${STORE}
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "${STORE}.*"
+    visible:
+      id: "local-${STORE_ID}"
     timeout: 20000
-- tapOn: "${STORE}.*"
+- tapOn:
+    id: "local-${STORE_ID}"
 # One tap in the grid, without opening it.
 - extendedWaitUntil:
     visible:

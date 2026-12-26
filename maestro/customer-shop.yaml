@@ -1,21 +1,22 @@
 appId: com.rapidual.consumer
 name: Customer orders from a local store
-# The marketplace has to be on, with STORE live and open, selling PRODUCT for at least
+# The marketplace has to be on, with STORE_ID live and open, selling PRODUCT for at least
 # the smallest order. The saved address has to be in a ZIP with a sales tax rate.
 env:
   EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
   PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
-  STORE: ${MAESTRO_STORE}
+  STORE_ID: ${MAESTRO_STORE_ID}
   PRODUCT: ${MAESTRO_PRODUCT}
 ---
 - runFlow: helpers/sign-in.yaml
 - tapOn:
     id: "tab-shop"
-- extendedWaitUntil:
-    visible:
-      id: "shop-local-stores"
-    timeout: 20000
-- tapOn: "${STORE}.*"
+- scrollUntilVisible:
+    element:
+      id: "local-${STORE_ID}"
+    timeout: 30000
+- tapOn:
+    id: "local-${STORE_ID}"
 - extendedWaitUntil:
     visible:
       id: "store-screen"

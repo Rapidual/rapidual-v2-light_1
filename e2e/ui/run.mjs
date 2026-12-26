@@ -57,9 +57,9 @@ const suite = (w, db) => {
     { flow: "driver-return", says: "A driver brings them back", needs: ["washhq-clean"], before: () => returnToDriver(db, w), env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
     { flow: "customer-delivered", says: "The customer sees it's delivered", needs: ["driver-return"], env: () => customer },
     { flow: "customer-pickup-now", says: "Asks for a pickup now, then cancels it", env: () => ({ ...customer, ...yes("REQUEST") }) },
-    { flow: "customer-shop", says: "Orders from a local store, then cancels it", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT: `Blue mug ${w.run}`, ...yes("ORDER") }) },
+    { flow: "customer-shop", says: "Orders from a local store, then cancels it", env: () => ({ ...shopper, MAESTRO_STORE_ID: w.store, MAESTRO_PRODUCT: `Blue mug ${w.run}`, ...yes("ORDER") }) },
     { flow: "customer-gift", says: "Adds a gift note to an order", before: () => placedShopOrder(db, w), env: () => ({ ...shopper, MAESTRO_STORE: w.store_name }) },
-    { flow: "store-stock", says: "A store counts stock by barcode", env: () => ({ ...store, MAESTRO_PRODUCT: `Candle ${w.run}`, MAESTRO_BARCODE: `00${parseInt(w.run, 16)}` }) },
+    { flow: "store-stock", says: "A store counts stock by barcode", env: () => ({ ...store, MAESTRO_PRODUCT: `Candle ${w.run}`, MAESTRO_PRODUCT_ID: w.candle, MAESTRO_BARCODE: `00${parseInt(w.run, 16)}` }) },
     { flow: "store-adds", says: "A store adds a product, and it's on sale", env: () => ({ ...store, MAESTRO_PRODUCT: `Tea towel ${w.run}` }), after: () => { const p = sql(db, `select status || ' ' || price_cents || ' ' || stock from products where name = 'Tea towel ${w.run}'`); if (p !== "live 1850 6") throw new Error(`The new product is "${p}"`); } },
     { flow: "store-answers", says: "A store packs an order", needs: ["customer-gift"], env: () => store },
     { flow: "admin-review", says: "An admin opens every list", env: () => admin },
@@ -70,7 +70,7 @@ const suite = (w, db) => {
       if (IOS && !got.startsWith("true true")) throw new Error(`The note arrived without its picture: ${got}`);
     } },
     { flow: "admin-feedback", says: "The note reaches the admin", needs: ["tester-feedback"], env: () => admin },
-    { flow: "customer-shop-laundry", says: "Sends laundry along with a store order", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT_ID: w.mug }), after: () => { const n = sql(db, `select count(*) from orders where user_id = '${w.shopper.id}' and payment_status = 'method_saved' and bag_count = 2`); if (n !== "1") throw new Error(`One pickup of 2 bags should be booked, and there are ${n}`); } },
+    { flow: "customer-shop-laundry", says: "Sends laundry along with a store order", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_STORE_ID: w.store, MAESTRO_PRODUCT_ID: w.mug }), after: () => { const n = sql(db, `select count(*) from orders where user_id = '${w.shopper.id}' and payment_status = 'method_saved' and bag_count = 2`); if (n !== "1") throw new Error(`One pickup of 2 bags should be booked, and there are ${n}`); } },
     { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => fresh },
   ];
 };

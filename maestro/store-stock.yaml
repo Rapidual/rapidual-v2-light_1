@@ -5,6 +5,7 @@ env:
   EMAIL: ${MAESTRO_STORE_EMAIL}
   PASSWORD: ${MAESTRO_STORE_PASSWORD}
   PRODUCT: ${MAESTRO_PRODUCT}
+  PRODUCT_ID: ${MAESTRO_PRODUCT_ID}
   BARCODE: ${MAESTRO_BARCODE}
 ---
 - runFlow: helpers/sign-in.yaml
@@ -37,9 +38,11 @@ env:
 - inputText: ${PRODUCT}
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "${PRODUCT}"
+    visible:
+      id: "scan-pick-${PRODUCT_ID}"
     timeout: 15000
-- tapOn: "${PRODUCT}"
+- tapOn:
+    id: "scan-pick-${PRODUCT_ID}"
 - tapOn:
     id: "scan-have-more"
 - tapOn:
