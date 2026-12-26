@@ -4,6 +4,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 import { adminClient, customerErrorResponse, ensureCustomer, stripe, stripeConfigured, userClient } from "../_shared/clients.ts";
 import { checkoutIntegrityOn, clientMoneyFields } from "../_shared/checkoutIntegrity.ts";
 import { rpc } from "../_shared/jobPayments.ts";
+import { recordCardFailure, recoveryWhenGuarded, refuseIfCardBlocked, refuseIfGuarded } from "../_shared/paymentGuard.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 
 // "Pick up now".
@@ -53,7 +54,14 @@ Deno.serve(async (req) => {
       const { data: hold } = await adminClient.from("job_charges").select("stripe_payment_intent_id, status").eq("job_id", jobId).eq("kind", "hold").maybeSingle();
       if (typeof hold?.stripe_payment_intent_id !== "string") return json({ ok: false, code: "no_hold", message: "Your card isn't confirmed yet" }, 409);
       const placed = await placeHold(hold.stripe_payment_intent_id);
-      return placed ? json({ ok: true, jobId, state: placed }) : json({ ok: false, code: "no_hold", message: "Your card isn't confirmed yet" }, 409);
+      if (placed) return json({ ok: true, jobId, state: placed });
+      const pi = await stripe.paymentIntents.retrieve(hold.stripe_payment_intent_id);
+      const recovery = await recoveryWhenGuarded(pi.status, pi.last_payment_error?.code ?? null);
+      if (recovery) {
+        if (recovery.recover === "use_another_card") await recordCardFailure(user.id, pi.id);
+        return json({ ok: false, code: recovery.code, recover: recovery.recover, retryable: recovery.retryable, message: recovery.recover === "complete_authentication" ? "Finish the bank check to hold your card." : "Your card isn't confirmed yet" }, 409);
+      }
+      return json({ ok: false, code: "no_hold", message: "Your card isn't confirmed yet" }, 409);
     }
 
     if (body.action !== "request") return json({ ok: false, message: "action must be request or confirm" }, 400);
@@ -64,6 +72,9 @@ Deno.serve(async (req) => {
     if (!UUID.test(requestId) || !UUID.test(addressId) || !Number.isInteger(bags) || !Number.isInteger(seenCents)) {
       return json({ ok: false, message: "requestId, addressId, bags, and seenCents are required" }, 400);
     }
+
+    const blocked = await refuseIfCardBlocked(user.id) ?? await refuseIfGuarded(user.id, "order", requestId);
+    if (blocked) return json({ ok: false, code: blocked.code, message: blocked.message }, 429);
 
     const job = await rpc<{ id: string; state: string }>("open_job", {
       p_user: user.id,

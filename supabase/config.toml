@@ -128,6 +128,11 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# The database signs its body. Releases abandoned card holds while payment_guard is on.
+[functions.reconcile-stale-holds]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.resolve-bag-count]
 import_map = "./functions/deno.json"
 

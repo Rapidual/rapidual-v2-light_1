@@ -15,6 +15,7 @@ import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured, customerErrorResponse } from "../_shared/clients.ts";
 import { checkoutIntegrityOn, clientMoneyFields } from "../_shared/checkoutIntegrity.ts";
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
+import { refuseIfCardBlocked, refuseIfGuarded } from "../_shared/paymentGuard.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
 // One checkoutAttemptId, one retail order, one PaymentIntent. The id is a
@@ -79,6 +80,10 @@ Deno.serve(async (req) => {
 
     const pending = await refuseIfDeletionPending(user.id);
     if (pending) return pending;
+
+    const attemptDetail = decision.mode === "client" ? decision.id : `cart:${user.id}:${[...ids].sort().join(",")}`;
+    const blocked = await refuseIfCardBlocked(user.id) ?? await refuseIfGuarded(user.id, "order", attemptDetail);
+    if (blocked) return json({ ok: false, code: blocked.code, message: blocked.message }, 429);
 
     const customer = await ensureCustomer(user.id, user.email ?? undefined);
     const routeId = typeof body.routeId === "string" ? body.routeId : null;
