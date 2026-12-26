@@ -12,3 +12,8 @@
 0087  # customer delight
 0088  # laundry and WashHQ
 0089  # quality bar
+0096  # Routing 3.0
+0097  # Routing 3.0
+0098  # Routing 3.0
+0099  # PR 189, carbon telemetry
+0100  # Routing 3.0

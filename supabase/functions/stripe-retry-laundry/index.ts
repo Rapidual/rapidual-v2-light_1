@@ -10,6 +10,7 @@ import {
   resolveInFlightClaim,
 } from "../../../packages/utils/src/laundryLedger.ts";
 import { stripe, userClient, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { checkoutIntegrityOn } from "../_shared/checkoutIntegrity.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { holdLaundryAuthentication, intentIdFromStripeError, logPayment, transitionLaundryPayment } from "../_shared/ledger.ts";
@@ -290,6 +291,12 @@ export async function retryOrder(
   const count = order.bag_count as number;
   if (!Number.isInteger(amountCents) || !Number.isInteger(count)) {
     return { status: 409, body: { ok: false, message: "This order has no counted charge." }, attempted: false };
+  }
+  if (await checkoutIntegrityOn()) {
+    const fresh = quoteLaundryCharge(count, (order.promo_code as string | null) ?? null);
+    if (fresh.amountCents !== amountCents) {
+      return { status: 409, body: { ok: false, code: "price_mismatch", message: "The counted charge does not match the server price." }, attempted: false };
+    }
   }
 
   const { data: profile } = await adminClient.from("profiles").select("stripe_customer_id").eq("id", order.user_id as string).maybeSingle();
@@ -928,6 +935,10 @@ async function claimOnSessionRetry(orderId: string, amountCents: number, bagCoun
     return stopped(409, laundryClientHold("payment_in_progress"), null);
   }
   const claim = await claimLaundryPayment(orderId, amountCents, bagCount);
+  if (claim?.action === "price_mismatch") {
+    await releaseCharge(orderId, gate.token);
+    return stopped(409, { ok: false, code: "price_mismatch", message: "The counted charge does not match the server price." }, null);
+  }
   if (!claim || claim.action !== "claimed" || !claim.paymentId) {
     await releaseCharge(orderId, gate.token);
     return stopped(409, laundryClientHold("payment_in_progress"), null);
@@ -936,7 +947,7 @@ async function claimOnSessionRetry(orderId: string, amountCents: number, bagCoun
 }
 
 async function claimLaundryPayment(orderId: string, amountCents: number, bagCount: number): Promise<{
-  action: "claimed" | "in_flight" | "already_paid" | "missing";
+  action: "claimed" | "in_flight" | "already_paid" | "missing" | "price_mismatch";
   paymentId: string | null;
   paymentIntentId: string | null;
 } | null> {
@@ -948,7 +959,7 @@ async function claimLaundryPayment(orderId: string, amountCents: number, bagCoun
   if (error || !data || typeof data !== "object") return null;
   const row = data as Record<string, unknown>;
   const action = row.action;
-  if (action !== "claimed" && action !== "in_flight" && action !== "already_paid" && action !== "missing") return null;
+  if (action !== "claimed" && action !== "in_flight" && action !== "already_paid" && action !== "missing" && action !== "price_mismatch") return null;
   return {
     action,
     paymentId: typeof row.payment_id === "string" ? row.payment_id : null,

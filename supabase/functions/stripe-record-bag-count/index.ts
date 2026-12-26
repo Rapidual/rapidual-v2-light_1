@@ -9,6 +9,7 @@ import {
   resolveInFlightClaim,
 } from "../../../packages/utils/src/laundryLedger.ts";
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
+import { checkoutIntegrityOn, laundryAmountUpdateIdempotencyKey } from "../_shared/checkoutIntegrity.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { holdsEnabledForOrderCustomer } from "../_shared/holds.ts";
@@ -135,7 +136,15 @@ Deno.serve(async (req) => {
     if (plan.action === "reject_recount") return json({ ok: false, message: plan.message }, 409);
     if (plan.action === "authenticate") {
       if (existing && existing.amount !== quote.amountCents) {
-        await stripe.paymentIntents.update(plan.paymentIntentId, { amount: quote.amountCents });
+        if (await checkoutIntegrityOn()) {
+          await stripe.paymentIntents.update(
+            plan.paymentIntentId,
+            { amount: quote.amountCents },
+            { idempotencyKey: laundryAmountUpdateIdempotencyKey({ orderId: order.id as string, intentId: plan.paymentIntentId, amountCents: quote.amountCents }) },
+          );
+        } else {
+          await stripe.paymentIntents.update(plan.paymentIntentId, { amount: quote.amountCents });
+        }
       }
       const { error: saveError } = await adminClient.from("orders").update({
         bag_count: count,
@@ -168,6 +177,9 @@ Deno.serve(async (req) => {
     if (!claim) {
       await recordBackendError("stripe-record-bag-count", "Could not claim the charge", { orderId });
       return json(laundryClientHold("payment_provider_unavailable"), 503);
+    }
+    if (claim.action === "price_mismatch") {
+      return json({ ok: false, code: "price_mismatch", message: "The counted charge does not match the server price." }, 409);
     }
     if (claim.action === "missing") return json({ ok: false, message: "Order not found" }, 404);
     if (claim.action === "already_paid") {
@@ -222,6 +234,9 @@ Deno.serve(async (req) => {
       }
       if (claim.action === "already_paid") {
         return json({ ok: true, alreadyCharged: true, paymentIntentId: claim.paymentIntentId, message: "Order is already charged." });
+      }
+      if (claim.action === "price_mismatch") {
+        return json({ ok: false, code: "price_mismatch", message: "The counted charge does not match the server price." }, 409);
       }
       if (claim.action === "missing" || !claim.paymentId) {
         return json({ ok: false, message: "Order not found" }, 404);
@@ -586,7 +601,7 @@ async function loadCard(paymentMethodId: string): Promise<{ brand: string; last4
 }
 
 interface LaundryPaymentClaim {
-  action: "claimed" | "in_flight" | "already_paid" | "missing";
+  action: "claimed" | "in_flight" | "already_paid" | "missing" | "price_mismatch";
   paymentId: string | null;
   paymentIntentId: string | null;
 }
@@ -595,7 +610,7 @@ function readLaundryPaymentClaim(data: unknown): LaundryPaymentClaim | null {
   if (!data || typeof data !== "object") return null;
   const row = data as Record<string, unknown>;
   const action = row.action;
-  if (action !== "claimed" && action !== "in_flight" && action !== "already_paid" && action !== "missing") return null;
+  if (action !== "claimed" && action !== "in_flight" && action !== "already_paid" && action !== "missing" && action !== "price_mismatch") return null;
   return {
     action,
     paymentId: typeof row.payment_id === "string" ? row.payment_id : null,
