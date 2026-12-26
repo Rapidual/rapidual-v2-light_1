@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStack } from "../stack.mjs";
-import { PASSWORD, giveToDriver, makeWorld, placedShopOrder, returnToDriver, sql } from "./people.mjs";
+import { PASSWORD, giveToDriver, makeWorld, pickupForDriver, placedShopOrder, returnToDriver, sql } from "./people.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = path.resolve("ui-results");
@@ -46,6 +46,7 @@ const suite = (w, db) => {
     { flow: "app-opens", says: "The app opens, and its first screens work", env: () => ({}) },
     { flow: "customer-sign-up", says: "Someone new makes an account", env: () => fresh },
     { flow: "customer-scheduled", says: "Books a pickup and saves a card", env: () => ({ ...customer, ...yes("CONFIRM") }) },
+    { flow: "customer-books-again", says: "Books a second pickup, and keeps the first", needs: ["customer-scheduled"], env: () => customer, after: () => { const n = sql(db, `select count(*) from orders where user_id = '${w.customer.id}' and payment_status = 'method_saved'`); if (n !== "2") throw new Error(`They booked 2 pickups and have ${n}`); } },
     { flow: "customer-address", says: "Removes a saved address, but not one a pickup needs", needs: ["customer-scheduled"], env: () => customer },
     { flow: "driver-pickup", says: "A driver does the pickup, bag by bag", needs: ["customer-scheduled"], env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
     { flow: "washhq-intake", says: "WashHQ counts the bags and the card is charged", needs: ["driver-pickup"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, ...bags(), ...yes("COUNT") }) },
@@ -57,10 +58,12 @@ const suite = (w, db) => {
     { flow: "customer-shop", says: "Orders from a local store, then cancels it", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT: `Blue mug ${w.run}`, ...yes("ORDER") }) },
     { flow: "customer-gift", says: "Adds a gift note to an order", before: () => placedShopOrder(db, w), env: () => ({ ...shopper, MAESTRO_STORE: w.store_name }) },
     { flow: "store-stock", says: "A store counts stock by barcode", env: () => ({ ...store, MAESTRO_PRODUCT: `Candle ${w.run}`, MAESTRO_BARCODE: `00${parseInt(w.run, 16)}` }) },
+    { flow: "store-adds", says: "A store adds a product, and it's on sale", env: () => ({ ...store, MAESTRO_PRODUCT: `Tea towel ${w.run}` }), after: () => { const p = sql(db, `select status || ' ' || price_cents || ' ' || stock from products where name = 'Tea towel ${w.run}'`); if (p !== "live 1850 6") throw new Error(`The new product is "${p}"`); } },
     { flow: "store-answers", says: "A store packs an order", needs: ["customer-gift"], env: () => store },
     { flow: "admin-review", says: "An admin opens every list", env: () => admin },
     { flow: "tester-feedback", says: "A tester sends a note from any screen", env: () => shopper },
     { flow: "admin-feedback", says: "The note reaches the admin", needs: ["tester-feedback"], env: () => admin },
+    { flow: "customer-shop-laundry", says: "Sends laundry along with a store order", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT_ID: w.mug }), after: () => { const n = sql(db, `select count(*) from orders where user_id = '${w.shopper.id}' and payment_status = 'method_saved' and bag_count = 2`); if (n !== "1") throw new Error(`One pickup of 2 bags should be booked, and there are ${n}`); } },
     { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => fresh },
   ];
 };
@@ -84,15 +87,23 @@ try {
   const all = suite(world, stack.db);
   const wanted = new Set();
   const want = (name) => { const one = all.find((f) => f.flow === name); if (!one) throw new Error(`No flow called ${name}`); one.needs?.forEach(want); wanted.add(name); };
-  if (option("--only")) want(option("--only")); else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
+  if (option("--only")) { if (option("--only") !== "no-signal") want(option("--only")); } else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
 
   let play;
   if (IOS) {
     play = ({ flow }, given) => {
       const started = Date.now();
-      const said = spawnSync("maestro", ["test", ...Object.entries(given).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "--debug-output", path.join(OUT, `${flow}-maestro`), path.join(ROOT, "maestro", `${flow}.yaml`)], { encoding: "utf8", timeout: 900_000 });
+      // A picture a flow takes along the way lands where Maestro runs.
+      const shots = path.join(OUT, `${flow}-shots`);
+      fs.mkdirSync(shots, { recursive: true });
+      const said = spawnSync("maestro", ["test", ...Object.entries(given).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "--debug-output", path.join(OUT, `${flow}-maestro`), path.join(ROOT, "maestro", `${flow}.yaml`)], { encoding: "utf8", timeout: 900_000, cwd: shots });
       fs.writeFileSync(path.join(OUT, `${flow}.txt`), `${said.stdout}\n${said.stderr}`);
-      spawnSync("xcrun", ["simctl", "io", "booted", "screenshot", path.join(OUT, `${flow}-${said.status === 0 ? "end" : "failed"}.png`)]);
+      const picture = (name) => spawnSync("xcrun", ["simctl", "io", "booted", "screenshot", path.join(OUT, `${flow}-${name}.png`)]);
+      picture(said.status === 0 ? "end" : "failed");
+      if (said.status === 0 && flag("--pictures")) {
+        // The app follows the phone's setting while it's open.
+        for (const look of ["dark", "light"]) { spawnSync("xcrun", ["simctl", "ui", "booted", "appearance", look]); spawnSync("sleep", ["2"]); if (look === "dark") picture("end-dark"); }
+      }
       return { error: said.status === 0 ? null : (/^.*(?:FAILED|Error|not visible|not found).*$/m.exec(said.stdout)?.[0]?.trim() ?? "Maestro stopped it"), ms: Date.now() - started };
     };
   } else {
@@ -115,11 +126,19 @@ try {
     let result;
     if (blocked) result = { error: `Didn't run, because ${blocked} failed`, ms: 0 };
     else {
-      try { one.before?.(); result = await play(one, one.env()); } catch (e) { result = { error: e.message.split("\n")[0], ms: 0 }; }
+      try { one.before?.(); result = await play(one, one.env()); if (!result.error) one.after?.(); } catch (e) { result = { error: e.message.split("\n")[0], ms: 0 }; }
     }
     if (result.error) failed.add(one.flow);
     results.push({ ...one, ...result });
     console.log(`${result.error ? "FAIL" : "PASS"}  ${one.says} (${one.flow}, ${(result.ms / 1000).toFixed(1)} s)${result.error ? `\n      ${result.error}` : ""}`);
+  }
+  if (browser && (!option("--only") || option("--only") === "no-signal")) {
+    const { driverWithoutSignal } = await import("./web/no-signal.mjs");
+    const started = Date.now();
+    const error = await driverWithoutSignal(browser, { url: stack.url, db: stack.db, world, ...pickupForDriver(stack.db, world) });
+    if (error) failed.add("no-signal");
+    results.push({ flow: "no-signal", says: "A driver does a whole pickup with no signal, and all of it arrives", error, ms: Date.now() - started });
+    console.log(`${error ? "FAIL" : "PASS"}  A driver does a whole pickup with no signal, and all of it arrives (no-signal, ${((Date.now() - started) / 1000).toFixed(1)} s)${error ? `\n      ${error}` : ""}`);
   }
   let screens = null;
   if (browser && !option("--only")) {

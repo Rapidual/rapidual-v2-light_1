@@ -22,7 +22,7 @@ export const useAbandoned = create<Abandoned>()(persist((set, get) => ({
   },
   flush: async () => {
     for (const id of get().ids) {
-      if ((await removeOrder(id)) !== "unknown") set((s) => ({ ids: s.ids.filter((i) => i !== id) }));
+      if ((await removeOrder(id, "never booked")) !== "unknown") set((s) => ({ ids: s.ids.filter((i) => i !== id) }));
     }
   },
 }), { name: "rapidual.abandoned", storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ ids: s.ids }) }));

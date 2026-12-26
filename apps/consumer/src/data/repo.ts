@@ -132,11 +132,13 @@ export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
 }
 
 /** "none": the server answered, and there's no booking of theirs left to remove. "unknown": no answer. */
-export async function removeOrder(id: string): Promise<"removed" | "none" | "unknown"> {
+export async function removeOrder(id: string, only?: "never booked"): Promise<"removed" | "none" | "unknown"> {
   if (!(await isLive())) return "unknown";
   try {
     // RLS and the stage filter can match nothing without an error, so ask for the row back.
-    const { data, error } = await supabase.from("orders").delete().eq("id", id).eq("stage", "scheduled").select("id");
+    const gone = supabase.from("orders").delete().eq("id", id).eq("stage", "scheduled");
+    // A pickup with a card on it is booked. Tidying up after one that wasn't must never reach it.
+    const { data, error } = await (only ? gone.eq("payment_status", "unpaid") : gone).select("id");
     if (error || !Array.isArray(data)) return "unknown";
     return data.length === 1 ? "removed" : "none";
   } catch {

@@ -1,0 +1,51 @@
+appId: com.rapidual.consumer
+name: A store adds a product and it's on sale
+# The account runs a live store. PRODUCT is a name it doesn't sell yet.
+env:
+  EMAIL: ${MAESTRO_STORE_EMAIL}
+  PASSWORD: ${MAESTRO_STORE_PASSWORD}
+  PRODUCT: ${MAESTRO_PRODUCT}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-partner"
+- extendedWaitUntil:
+    visible:
+      id: "tab-store-products"
+    timeout: 30000
+- tapOn:
+    id: "tab-store-products"
+- extendedWaitUntil:
+    visible:
+      id: "products-add"
+    timeout: 15000
+- tapOn:
+    id: "products-add"
+- tapOn:
+    id: "mine-name"
+- inputText: ${PRODUCT}
+- tapOn:
+    id: "mine-price"
+- inputText: "18.50"
+- tapOn:
+    id: "mine-stock"
+- inputText: "6"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "mine-sell"
+- tapOn:
+    id: "mine-sell"
+- extendedWaitUntil:
+    visible:
+      id: "products-find"
+    timeout: 20000
+- tapOn:
+    id: "products-find"
+- inputText: ${PRODUCT}
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "${PRODUCT}.*"
+    timeout: 15000

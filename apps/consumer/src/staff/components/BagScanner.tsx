@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { useCameraPermissions } from "expo-camera";
 import { BAG_TAG_EXAMPLE, cleanBagTag } from "@rapidual/shared";
 import { Button, Input, Text } from "@rapidual/ui";
+import { ScanCamera } from "@/components/ScanCamera";
 
 /** The camera reads the same code many times a second. */
 const LOCK_MS = 1200;
@@ -44,14 +45,7 @@ export function BagScanner({ onScan }: { onScan: (code: string) => void }) {
   return (
     <View>
       {cameraOk ? (
-        <View className="overflow-hidden rounded-2xl" style={{ height: 240 }} accessible accessibilityLabel="Camera. Point it at the tag on the bag.">
-          <CameraView
-            style={{ flex: 1 }}
-            facing="back"
-            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-            onBarcodeScanned={({ data }) => fromCamera(data)}
-          />
-        </View>
+        <ScanCamera label="Camera. Point it at the tag on the bag." types={["qr"]} onCode={fromCamera} testID="bag-camera" />
       ) : null}
       {cameraOk && !typing ? (
         <Button title="Tag won't scan? Type it" testID="bag-tag-type" variant="ghost" onPress={() => setTyping(true)} />

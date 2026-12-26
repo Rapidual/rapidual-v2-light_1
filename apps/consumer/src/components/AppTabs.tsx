@@ -1,11 +1,12 @@
 import { useMemo, type ComponentProps, type ReactNode } from "react";
-import { useWindowDimensions } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router";
+import { tick } from "@/lib/haptics";
 import { Text, TAB_LABEL_MAX_FONT_SIZE, useTheme } from "@rapidual/ui";
 
-export interface AppTab { name: string; title: string; icon: ComponentProps<typeof Ionicons>["name"]; testID?: string }
+export interface AppTab { name: string; title: string; icon: ComponentProps<typeof Ionicons>["name"]; testID?: string; /** How many things are waiting behind it. */ badge?: number }
 
 const ICON = 25;
 /** The library draws the icon in a 28-point box, and the label's line is 16. */
@@ -53,13 +54,23 @@ export function AppTabs({ tabs }: { tabs: readonly AppTab[] }) {
           name={tab.name}
           options={{
             title: tab.title,
-            tabBarAccessibilityLabel: tab.title,
+            tabBarAccessibilityLabel: tab.badge ? `${tab.title}, ${tab.badge}` : tab.title,
             tabBarButtonTestID: tab.testID ?? `tab-${tab.name}`,
-            tabBarIcon: ({ color }) => <Ionicons name={tab.icon} size={ICON} color={color} />,
+            tabBarIcon: ({ color }) => (
+              <View>
+                <Ionicons name={tab.icon} size={ICON} color={color} />
+                {tab.badge ? (
+                  <View testID={`badge-${tab.name}`} style={{ position: "absolute", top: -4, left: ICON - 9, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: colors.danger, borderWidth: 1.5, borderColor: colors.surface }}>
+                    <Text variant="caption" maxFontSizeMultiplier={1} style={{ color: colors.surface, fontSize: 10, lineHeight: 13, fontWeight: "700" }}>{tab.badge > 9 ? "9+" : tab.badge}</Text>
+                  </View>
+                ) : null}
+              </View>
+            ),
             tabBarLabel: ({ color, focused }) => (
               <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={labelGrowth(tabs.length)} style={{ color, fontWeight: focused ? "700" : "600"}}>{tab.title}</Text>
             ),
           }}
+          listeners={{ tabPress: tick }}
         />
       ))}
     </Tabs>

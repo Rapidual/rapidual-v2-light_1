@@ -29,6 +29,7 @@ env:
     visible:
       id: "open-next-stop"
     timeout: 15000
+- takeScreenshot: route
 - tapOn:
     id: "open-next-stop"
 - tapOn:
@@ -37,6 +38,7 @@ env:
     visible:
       id: "stop-scan"
     timeout: 15000
+- takeScreenshot: stop
 - runFlow:
     file: helpers/scan-bag.yaml
     env:
@@ -58,8 +60,10 @@ env:
       id: "stop-confirm"
     direction: RIGHT
     duration: 900
+# The route isn't over while there's laundry in the car. It lists each bag to hand over.
 - extendedWaitUntil:
-    visible: "Route complete"
+    visible:
+      id: "aboard"
     timeout: 15000
 - tapOn:
     id: "go-offline"

@@ -1,0 +1,54 @@
+appId: com.rapidual.consumer
+name: Customer sends laundry along with a store order
+# Same needs as customer-shop.yaml, and a pickup day open at the saved address. It places a real order and books a real pickup.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  STORE: ${MAESTRO_STORE}
+  PRODUCT_ID: ${MAESTRO_PRODUCT_ID}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "home-search"
+- extendedWaitUntil:
+    visible:
+      id: "store-search"
+    timeout: 20000
+- tapOn:
+    id: "store-search"
+- inputText: ${STORE}
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "${STORE}.*"
+    timeout: 20000
+- tapOn: "${STORE}.*"
+# One tap in the grid, without opening it.
+- extendedWaitUntil:
+    visible:
+      id: "add-${PRODUCT_ID}"
+    timeout: 15000
+- takeScreenshot: store
+- tapOn:
+    id: "add-${PRODUCT_ID}"
+- tapOn:
+    id: "shop-cart-bar"
+- extendedWaitUntil:
+    visible:
+      id: "laundry-add"
+    timeout: 20000
+- tapOn:
+    id: "laundry-add"
+- tapOn:
+    id: "laundry-bags-more"
+- extendedWaitUntil:
+    visible:
+      id: "checkout-place"
+    timeout: 20000
+- takeScreenshot: cart
+- tapOn:
+    id: "checkout-place"
+- extendedWaitUntil:
+    visible:
+      id: "laundry-booked"
+    timeout: 60000
+- assertVisible: "Laundry pickup booked"

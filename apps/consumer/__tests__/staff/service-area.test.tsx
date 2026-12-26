@@ -5,7 +5,7 @@ import { optimizeManifest } from "@rapidual/logistics-engine";
 import { FallbackManifestMap } from "../../src/staff/components/map/FallbackManifestMap";
 import { fitSpan, hasCoords, mapFramePoints } from "../../src/staff/components/map/projection";
 import { driverServiceArea } from "../../src/staff/lib/serviceArea";
-import { NavigateButton } from "../../src/staff/components/NavigateButton";
+import { MapsButtons } from "../../src/staff/route/maps";
 import { OUTSIDE_SERVICE_AREA, UNVERIFIED_LOCATION, UnverifiedLocation } from "../../src/staff/components/UnverifiedLocation";
 
 /**
@@ -61,8 +61,8 @@ describe("stops outside Orange County", () => {
     expect(map.getByTestId("address-only-la").props.children).toBe("1 Synthetic Los Angeles Ave");
 
     const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-    const nav = await render(<NavigateButton stop={outside} />);
-    fireEvent.press(nav.getByText("Navigate"));
+    const nav = await render(<MapsButtons place={outside} />);
+    fireEvent.press(nav.getByText("Apple Maps"));
     const url = String(openURL.mock.calls[0]?.[0]);
     expect(url).toContain(encodeURIComponent("1 Synthetic Los Angeles Ave"));
     expect(url).not.toContain(String(LOS_ANGELES.lat));

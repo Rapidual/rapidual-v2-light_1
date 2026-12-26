@@ -52,7 +52,6 @@ jobs:
       SENTRY_DISABLE_AUTO_UPLOAD: "true"
       CI: "1"
       APP: apps/consumer/ios/build/Build/Products/Release-iphonesimulator/Rapidual.app
-      PG_BIN: /opt/homebrew/opt/postgresql@17/bin
       MAESTRO_CLI_NO_ANALYTICS: "1"
       MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000"
     steps:
@@ -135,15 +134,28 @@ jobs:
           cache: false
       - name: Supabase's servers from an earlier run
         id: servers
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/supabase-native
           key: supabase-native-${{ hashFiles('e2e/native/servers.sh') }}
-      - name: Supabase's servers, for a Mac
+      - name: Build Supabase's servers
+        if: steps.servers.outputs.cache-hit != 'true'
+        run: bash e2e/native/servers.sh "$HOME/supabase-native"
+      - name: Save Supabase's servers
+        if: steps.servers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/supabase-native
+          key: supabase-native-${{ hashFiles('e2e/native/servers.sh') }}
+      - name: Postgres
         run: |
-          brew install --quiet postgresql@17 postgis
+          brew install --quiet postgis libpq
+          # Homebrew builds PostGIS for some versions of Postgres and not others. Use one it did.
+          PG_BIN=$(for c in $(brew --prefix)/opt/postgresql@*/bin/pg_config; do [ -f "$("$c" --sharedir)/extension/postgis.control" ] && dirname "$c"; done | tail -1)
+          [ -n "$PG_BIN" ] || { find "$(brew --prefix)" -name postgis.control; echo "::error::No Postgres here has PostGIS"; exit 1; }
+          "$PG_BIN/postgres" --version
+          echo "PG_BIN=$PG_BIN" >> "$GITHUB_ENV"
           echo "$PG_BIN" >> "$GITHUB_PATH"
-          [ -x "$HOME/supabase-native/postgrest" ] || bash e2e/native/servers.sh "$HOME/supabase-native"
       - uses: actions/download-artifact@v4
         with:
           name: iphone-database
