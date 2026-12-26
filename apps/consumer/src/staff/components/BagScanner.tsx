@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, Platform, View } from "react-native";
+import { Keyboard, Linking, Platform, View } from "react-native";
 import { useCameraPermissions } from "expo-camera";
 import { BAG_TAG_EXAMPLE, cleanBagTag } from "@rapidual/shared";
 import { Button, Input, Text, useLargeText } from "@rapidual/ui";
@@ -20,7 +20,8 @@ export function BagScanner({ onScan }: { onScan: (code: string) => void }) {
   const [manual, setManual] = useState("");
   const [typing, setTyping] = useState(false);
   const last = useRef<{ code: string; at: number }>({ code: "", at: 0 });
-  const cameraOk = Platform.OS !== "web" && permission?.granted === true;
+  const [broken, setBroken] = useState(false);
+  const cameraOk = Platform.OS !== "web" && permission?.granted === true && !broken;
 
   useEffect(() => {
     if (Platform.OS !== "web" && permission && !permission.granted && permission.canAskAgain) {
@@ -48,14 +49,17 @@ export function BagScanner({ onScan }: { onScan: (code: string) => void }) {
   return (
     <View>
       {cameraOk ? (
-        <ScanCamera label="Camera. Point it at the tag on the bag." types={["qr"]} onCode={fromCamera} testID="bag-camera" />
+        <ScanCamera label="Camera. Point it at the tag on the bag." types={["qr"]} onCode={fromCamera} onBroken={() => setBroken(true)} testID="bag-camera" />
       ) : null}
       {cameraOk && !typing ? (
         <Button title="Tag won't scan? Type it" testID="bag-tag-type" variant="ghost" onPress={() => setTyping(true)} />
       ) : (
         <View className={cameraOk ? "mt-3" : ""}>
           {cameraOk || Platform.OS === "web" ? null : (
-            <Text variant="caption" className="mb-2">Camera access is off. Type the tag, or allow the camera in Settings.</Text>
+            <View className="mb-2" testID="bag-camera-off">
+              <Text variant="caption">{broken ? "The camera didn't start. Type the tag, or try the camera again." : "Camera access is off. Type the tag, or allow the camera in Settings."}</Text>
+              <Button title={broken ? "Try the camera again" : "Open Settings"} size="md" variant="ghost" className="mt-1" onPress={() => { if (broken) setBroken(false); else Linking.openSettings().catch(() => undefined); }} testID="bag-camera-fix" />
+            </View>
           )}
           {/* Side by side, because the keyboard covers whatever is under the field. */}
           <View className={large ? "" : "flex-row items-end"}>

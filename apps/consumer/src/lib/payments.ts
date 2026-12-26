@@ -233,6 +233,8 @@ export async function holdForPickup(input: PickupRequest): Promise<PickupHold> {
   // A retry after the hold went through has nothing left to pay.
   if (!res.data.clientSecret) return { ok: true, jobId };
   const held = await holdOnSheet(res.data);
+  // Signal can drop after the bank said yes and before the sheet heard. Ask before calling it a failure.
+  if (!held.ok && !held.canceled && (await confirmPickupHold(jobId))) return { ok: true, jobId };
   if (!held.ok) return { ok: false, jobId, code: held.canceled ? "canceled" : null, message: held.canceled ? "No card was held. Tap Request when you're ready." : held.message ?? PICKUP_FAILED };
   // Stripe tells the server too. If this one is lost, the screen asks again.
   await confirmPickupHold(jobId);
@@ -263,6 +265,7 @@ export async function holdForSameDay(input: SameDayRequest): Promise<ShopHold> {
   if (!res.data?.ok || !orderId) return { ok: false, orderId, code: res.data?.code ?? null, message: res.data?.message ?? PICKUP_FAILED };
   if (!res.data.clientSecret) return { ok: true, orderId };
   const held = await holdOnSheet(res.data);
+  if (!held.ok && !held.canceled && (await confirmShopHold(orderId))) return { ok: true, orderId };
   if (!held.ok) return { ok: false, orderId, code: held.canceled ? "canceled" : null, message: held.canceled ? "Nothing was ordered. Your cart is still here." : held.message ?? PICKUP_FAILED };
   // Stripe tells the server too. If this one is lost, the order's screen asks again.
   await confirmShopHold(orderId);

@@ -32,6 +32,34 @@ The script:
 
 Hosted is at **0070**. Apply pending files with the existing deploy tools after this check is green. Do not apply migrations from this script.
 
+## Is the pilot ready?
+
+The command above checks this code. This one checks **what's really deployed**, too. Run it before the TestFlight build, and again the morning of the pickup.
+
+```bash
+pnpm pilot-preflight --ref a675af8 --day 2026-12-31
+```
+
+It prints a green or red line for each part, then READY or NOT READY:
+
+- **This build**: Expo settings, test keys, the 21 ZIPs, the phone number, no retailer files, no keys in the code
+- **Database**: every migration in that commit is applied
+- **Functions**: every one is deployed and starts
+- **Server jobs**: each one is on, ran in the last hour, and doesn't fail every time
+- **Switches**: what's on that ships off
+- **Pickup day**: open, with a route, and its stops on the map with a driver
+- **People**: at least one admin, driver, and WashHQ person, and phones that get notifications
+- **Stripe**: test keys on both sides, and no store payment with real money, so every one shows the red TEST ORDER box
+- **Mapbox**: both tokens are good
+
+Add `--same-day` for each store's branches, hours, items, and logo. Leave out `--ref` to compare with the code you have open.
+
+**It only reads.** Each question to the database is in a read-only transaction. Functions are asked OPTIONS, which does none of their work. It never calls Stripe and never prints a key. Set these in your own terminal. Anything missing is "not checked", and not checked is not ready:
+
+`SUPABASE_DB_URL`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `EXPO_PUBLIC_MAPBOX_TOKEN`, `MAPBOX_SERVER_TOKEN`
+
+It can't see the server's own copy of its keys, only that the ones you set are right. Use the same ones.
+
 ## 2. Maestro on a simulator
 
 ```bash
@@ -56,6 +84,12 @@ Do these on the TestFlight build, Stripe test mode, Wednesday December 30 if you
 | Push | Account, Notifications, Allow. Assign a stop | The phone shows the notification |
 | Background GPS | Drive, Go online, open Maps, come back | Still online. Customer map still moves |
 | Cold start | Kill the app, open it | Home in a couple of seconds |
+| Camera, back from Maps | With the scanner open, go to Maps for a minute, come back | The picture moves. It isn't frozen, and the light is off |
+| Swipe twice | At a stop, swipe to confirm and swipe again right away | One pickup, not two |
+| No signal | Airplane mode at a stop. Scan, swipe, turn it off | "Saved on this phone", then it sends by itself |
+| Card sheet, lost signal | Test card. Turn on airplane mode as you tap Pay | It never says an order failed when the hold went through |
+| Tap a notification with the app closed | Kill the app, then tap a swap, an arrival, and a delivery photo | Each opens its own order |
+| Map, back from a locked phone | Lock the phone for two minutes while a driver moves | The dot and the minutes are current right away |
 
 Then run the same Maestro folder against the phone:
 

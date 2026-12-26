@@ -29,7 +29,9 @@ export function Tracking({ orderId, moving }: { orderId: string; moving: boolean
     const look = () => void fetchTracking(orderId).then((next) => { if (current && next !== undefined) setHeard({ t: next, at: Date.now() }); });
     look();
     const timer = setInterval(() => { if (AppState.currentState === "active") look(); }, TRACK_MS);
-    return () => { current = false; clearInterval(timer); };
+    // Back from a locked phone: ask now, not at the next turn.
+    const back = AppState.addEventListener("change", (s) => { if (s === "active") look(); });
+    return () => { current = false; clearInterval(timer); back.remove(); };
   }, [moving, orderId]);
   if (!t) return null;
   const next = t.ahead === 0 && t.pickedUp;

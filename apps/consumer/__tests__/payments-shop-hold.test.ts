@@ -20,3 +20,11 @@ it("keeps the order's id when they close the card sheet, so it can be let go", a
   mockSheet.presentPaymentSheet.mockResolvedValueOnce({ error: { code: "Canceled" } });
   expect(await holdForSameDay(order)).toEqual({ ok: false, orderId: "o1", code: "canceled", message: "Nothing was ordered. Your cart is still here." });
 });
+
+it("asks the server before calling it a failure, since the bank may have said yes", async () => {
+  mockSheet.presentPaymentSheet.mockResolvedValueOnce({ error: { code: "Failed" } });
+  expect(await holdForSameDay(order)).toEqual({ ok: true, orderId: "o1" });
+  mockSheet.presentPaymentSheet.mockResolvedValueOnce({ error: { code: "Failed" } });
+  mockInvoke.mockResolvedValueOnce({ data: reply, error: null }).mockResolvedValueOnce({ data: { ok: false, code: "no_hold" }, error: null });
+  expect(await holdForSameDay(order)).toMatchObject({ ok: false, orderId: "o1", code: null });
+});

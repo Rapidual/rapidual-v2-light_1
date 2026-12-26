@@ -32,7 +32,9 @@ export function useLaundryTracking(orderId: string | null): { on: boolean; track
     const look = () => void fetchLaundryTracking(orderId).then((t) => { if (current && t !== undefined) setFound({ id: orderId, tracking: t, at: Date.now() }); });
     look();
     const timer = setInterval(() => { if (AppState.currentState === "active") look(); }, TRACK_MS);
-    return () => { current = false; clearInterval(timer); };
+    // Back from a locked phone: ask now, not at the next turn.
+    const back = AppState.addEventListener("change", (s) => { if (s === "active") look(); });
+    return () => { current = false; clearInterval(timer); back.remove(); };
   }, [on, orderId]);
   const mine = on && orderId && found?.id === orderId ? found : null;
   return { on, tracking: mine?.tracking ?? null, heardAt: mine?.at ?? null };
