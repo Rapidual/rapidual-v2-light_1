@@ -13,6 +13,7 @@ export default defineConfig({
       "@rapidual/economics": path.resolve(__dirname, "packages/economics/src"),
       "@rapidual/washhq-ops": path.resolve(__dirname, "packages/washhq-ops/src"),
       "@rapidual/notifications": path.resolve(__dirname, "packages/notifications/src"),
+      "@rapidual/settlements": path.resolve(__dirname, "packages/settlements/src"),
       "@": path.resolve(__dirname, "apps/web/src"),
     },
   },

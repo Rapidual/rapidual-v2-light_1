@@ -304,3 +304,15 @@ import_map = "./functions/deno.json"
 [functions.comms-webhook]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+# Admin JWT, service role, or x-settlements-secret. Builds payout batches.
+# Off until settlements_engine.enabled is true.
+[functions.settlements-payout]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# Admin JWT, service role, or x-settlements-secret. Daily reconciliation,
+# statements, sales-tax liability, and 1099-NEC summaries.
+[functions.settlements-reconcile]
+verify_jwt = false
+import_map = "./functions/deno.json"
