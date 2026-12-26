@@ -18,6 +18,7 @@ export * from "./windows.ts";
 export * from "./quote.ts";
 export * from "./intake.ts";
 export * from "./sustainability.ts";
+export * from "./carbon.ts";
 export * from "./capacity.ts";
 export * from "./fixtures/ocPilot.ts";
 export * from "./fixtures/ocPilot10x.ts";

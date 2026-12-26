@@ -28,6 +28,7 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `quote-density-window` quotes Orange County ZIP supply and demand across 15–30 minute windows, recommends green windows where a real driver is already routed nearby, and may attach a discount bounded by Prop 22 contribution margin. Surge windows get no discount. `app_settings.routing_density.enabled` and `ROUTING_DENSITY` both default off. A missing settings row is off. The fixture benchmark still answers while the switch is off. Creates no offer.
 - `compare-solver-replay` plans candidate solver configs on OC demand days and diffs on-time %, miles/order, Prop 22 net margin, and CO₂ saved. Shadow mode. Writes nothing. `routing_solver_replay.enabled` defaults off. CI fails when the production optimize solver misses a recorded gate.
 - `watch-dispatch` detects stuck dispatches, silent driver GPS dropouts, and orphaned or stale payment holds. Structured alerts. Recovery stays off until `routing_dispatch_watchdog.enabled` and `auto_recover` are true. Hold recovery calls the existing `settle-job-holds` ops path. Stripe webhook handlers are not changed. Creates no offer.
+- `record-carbon-telemetry` stores co-routed multi-stop miles versus solo-trip miles per order, then rolls those meters up per customer and platform-wide. `app_settings.routing_carbon_telemetry.enabled` defaults off. Customer reads are `carbon_home()`, `carbon_for_user()`, `carbon_for_order()`, and `carbon_network()`. Those RPCs return null miles and CO2 while the switch is off or `depots.washhq.is_placeholder` is true.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -869,6 +870,31 @@ Request:
 { "fixture": "watchdog-day", "recover": false }
 ```
 
+## `record-carbon-telemetry`
+
+Admin only. Plans each real driver-day as one co-routed multi-stop trip, then plans every order on that day as its own solo trip from WashHQ and back. Miles and CO2 follow `docs/metrics.md`:
+
+- `solo_m` is the dedicated round trip for that order's stops on that service date
+- `combined_m` is the co-routed driver-day, including depot legs
+- `attributed_m` splits `combined_m` in proportion to each order's `solo_m` (`solo_share`)
+- `saved_m = solo_m - attributed_m` (a negative figure is kept)
+- `miles = saved_m / 1609.344`
+- `co2_kg = saved_miles * 400 / 1000`
+
+The stored meters reconstruct the published miles. Fixture numbers are labeled `fixture` and are never stored. Hosted admin measurements are stored in `carbon_route_days` and `carbon_order_telemetry` (migration 0096) unless `persist` is false. Rows measured while WashHQ is a placeholder keep `depot_placeholder = true` and never enter the customer rollups.
+
+`app_settings.routing_carbon_telemetry.enabled` defaults false. Home and other customer screens read `carbon_home()`, `carbon_for_user()`, `carbon_for_order()`, and `carbon_network()`. Those RPCs return `customer_metrics: "coming_soon"` and null `miles_saved` / `co2_kg` while the switch is off or `depots.washhq.is_placeholder` is true. Zero placeholder numbers leak to customers. This function does not change app screens and does not create offers.
+
+Request:
+
+```json
+{ "service_date": "2026-12-28", "persist": true }
+```
+
+`{ "fixture": "oc-pilot-day" }` returns the OC fixture beside no hosted write. When `service_date` is set, the fixture report is returned beside the hosted routes.
+
+The OC fixture day on 2026-12-28 is 124.86 fixture combined miles, 312.24 fixture solo-trip miles, 187.38 fixture miles saved, and 74.95 fixture kg CO2. Those figures use the fallback matrix and are fixture results, not hosted route miles.
+
 ## What v1 does not promise
 
 
@@ -884,3 +910,4 @@ Request:
 - `quote-density-window` stays off until `routing_density.enabled` or `ROUTING_DENSITY` is on. It does not rewrite windows, change listed prices, or send offers.
 - `compare-solver-replay` stays off until `routing_solver_replay.enabled` is true. Fixture comparison still answers. It does not write hosted routes.
 - `watch-dispatch` stays off until `routing_dispatch_watchdog.enabled` is true. Automatic recovery stays off until `auto_recover` is true. It does not mutate Stripe webhook handlers.
+- Customer carbon RPCs stay unpublished until `routing_carbon_telemetry.enabled` is true and the real WashHQ address is set.

@@ -91,4 +91,6 @@ These formulas are what a planned driver-day stores. They do not change the Admi
 
 `route-sustainability` measures those figures from the planned combined route and the same stops planned as a laundry-only trip and a store-only trip. Admin measurements are stored per route. A service date with no hosted stops is a gap, not zero miles.
 
-WashHQ is still the Irvine, CA 92614 placeholder (`depots.washhq.is_placeholder = true`). Routing and ETAs may use that point. **Customer-facing miles saved and CO2 stay "coming soon"** until the real address is set and `washhq_confirmed()` is true. The API contract is `docs/routing-api.md`.
+`record-carbon-telemetry` uses a second, auditable counterfactual: the same orders driven as solo trips. Combined co-routed meters are compared with the sum of those solo-trip meters. Each order stores `solo_m`, `attributed_m`, and `saved_m = solo_m - attributed_m`. Customer and platform rollups sum only rows measured after WashHQ is confirmed. Home reads `carbon_home()`.
+
+WashHQ is still the Irvine, CA 92614 placeholder (`depots.washhq.is_placeholder = true`). Routing and ETAs may use that point. **Customer-facing miles saved and CO2 stay "coming soon"** until the real address is set and `washhq_confirmed()` is true. Carbon telemetry also stays unpublished while `routing_carbon_telemetry.enabled` is false. The API contract is `docs/routing-api.md`.
