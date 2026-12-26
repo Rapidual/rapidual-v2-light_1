@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
@@ -11,8 +12,8 @@ import {
   optimizeRoute,
   rankInsertion,
   ROUTING_API_VERSION,
+  hubPoint,
   SCHEDULED_SHIFT_END_MIN,
-  WASHHQ_PLACEHOLDER,
   type EtaModel,
   type InsertionCandidate,
   type LiveRoute,
@@ -111,18 +112,20 @@ Deno.serve(async (req) => {
     : null;
 
   let routes = body.routes ?? [];
-  const depot = WASHHQ_PLACEHOLDER;
+  const hostedHubs = await loadHostedHubs(adminClient);
   const vehicle: Vehicle = {
     bags: DEFAULT_BAGS,
     parcels: DEFAULT_PARCELS,
     shiftStartMin: DEFAULT_SHIFT_START_MIN,
     shiftEndMin: SCHEDULED_SHIFT_END_MIN,
   };
+  if (routes.length > 0) {
+    routes = routes.map((route) => ({
+      ...route,
+      depot: hubPoint(hostedHubForStops(hostedHubs, route.stops)),
+    }));
+  }
   if (routes.length === 0 && body.service_date) {
-    const { data: depotRow } = await adminClient.from("depots").select("lat,lng").eq("id", "washhq").maybeSingle();
-    const depotPoint = depotRow?.lat != null && depotRow?.lng != null
-      ? { lat: depotRow.lat as number, lng: depotRow.lng as number }
-      : depot;
     const { data: rows } = await adminClient
       .from("stops")
       .select("id,kind,lat,lng,seq,status,order_id,retail_order_id,shop_order_id,retailer_id,store_id,expected_bag_count,parcel_count,assigned_driver_id,zip")
@@ -137,14 +140,17 @@ Deno.serve(async (req) => {
       list.push(stop);
       byDriver.set(driverId, list);
     }
-    routes = [...byDriver.entries()].map(([driverId, stops]) => ({
-      driverId,
-      stops,
-      vehicle,
-      depot: depotPoint,
-      serviceDate: body.service_date!,
-      plan: optimizeRoute({ depot: depotPoint, stops, vehicle, serviceDate: body.service_date!, etaModel }),
-    }));
+    routes = [...byDriver.entries()].map(([driverId, stops]) => {
+      const depotPoint = hubPoint(hostedHubForStops(hostedHubs, stops));
+      return {
+        driverId,
+        stops,
+        vehicle,
+        depot: depotPoint,
+        serviceDate: body.service_date!,
+        plan: optimizeRoute({ depot: depotPoint, stops, vehicle, serviceDate: body.service_date!, etaModel }),
+      };
+    });
   }
 
   const token = blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN"));

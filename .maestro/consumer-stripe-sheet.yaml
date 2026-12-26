@@ -1,0 +1,44 @@
+appId: com.rapidual.consumer
+name: Stripe test-mode card sheet boundary
+# Opens Stripe's own sheet and stops. Never types a live card. SHEET=yes types the
+# Stripe test card 4242… only when EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY is pk_test_.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn: "Payment methods"
+- extendedWaitUntil:
+    visible: "Payment methods"
+    timeout: 20000
+- assertVisible: "Stripe keeps your card. Rapidual never sees the number."
+- tapOn: "Add payment method"
+- extendedWaitUntil:
+    visible: "Card number"
+    timeout: 30000
+# The sheet is Stripe's. Rapidual's screens sit behind it.
+- assertNotVisible:
+    id: "tab-account"
+- runFlow:
+    when:
+      true: ${SHEET == "yes"}
+    commands:
+      - tapOn: "Card number"
+      - inputText: "4242424242424242"
+      - inputText: "1234"
+      - inputText: "123"
+- runFlow:
+    when:
+      visible: "Close"
+    commands:
+      - tapOn: "Close"
+- runFlow:
+    when:
+      visible: "Cancel"
+    commands:
+      - tapOn: "Cancel"
+- extendedWaitUntil:
+    visible: "Payment methods"
+    timeout: 15000

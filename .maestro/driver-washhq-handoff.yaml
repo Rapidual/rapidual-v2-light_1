@@ -1,0 +1,46 @@
+appId: com.rapidual.consumer
+name: WashHQ intake and handoff
+# Both bags are on their way in. Run after driver-bag-scan.yaml. COUNT=yes swipes the charge.
+env:
+  EMAIL: ${MAESTRO_WASHHQ_EMAIL}
+  PASSWORD: ${MAESTRO_WASHHQ_PASSWORD}
+  BAG_TAG_1: ${MAESTRO_BAG_TAG_1}
+  BAG_TAG_2: ${MAESTRO_BAG_TAG_2}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-washhq"
+- extendedWaitUntil:
+    visible:
+      id: "tab-washhq"
+    timeout: 30000
+- runFlow:
+    file: helpers/scan-bag.yaml
+    env:
+      BAG_TAG: ${BAG_TAG_1}
+- extendedWaitUntil:
+    visible: ".*is in.*"
+    timeout: 10000
+- runFlow:
+    file: helpers/scan-bag.yaml
+    env:
+      BAG_TAG: ${BAG_TAG_2}
+- extendedWaitUntil:
+    visible:
+      id: "bag-count-submit"
+    timeout: 10000
+- runFlow:
+    when:
+      true: ${COUNT == "yes"}
+    commands:
+      - swipe:
+          from:
+            id: "bag-count-submit"
+          direction: RIGHT
+          duration: 900
+      - extendedWaitUntil:
+          visible:
+            id: "start-wash"
+          timeout: 30000

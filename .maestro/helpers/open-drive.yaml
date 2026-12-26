@@ -1,0 +1,11 @@
+# Signed-in driver switches from Account into Drive.
+appId: com.rapidual.consumer
+---
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-driver"
+- extendedWaitUntil:
+    visible:
+      id: "driver-home"
+    timeout: 30000
