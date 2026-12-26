@@ -15,13 +15,12 @@ env:
     visible:
       id: "tab-washhq"
     timeout: 30000
-- extendedWaitUntil:
-    visible: ".*#${ORDER_TAG}"
-    timeout: 20000
+# The list reads "Casey Test, #1A2B, 2 bags" as one thing.
 - scrollUntilVisible:
     element:
-      text: ".*#${ORDER_TAG}"
-- tapOn: ".*#${ORDER_TAG}"
+      text: ".*#${ORDER_TAG}.*"
+    timeout: 30000
+- tapOn: ".*#${ORDER_TAG}.*"
 - extendedWaitUntil:
     visible:
       id: "start-wash"

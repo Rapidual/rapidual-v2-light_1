@@ -3,6 +3,8 @@ appId: com.rapidual.consumer
 ---
 - launchApp:
     clearState: true
+    # iOS keeps a sign-in even after the app is deleted.
+    clearKeychain: true
     permissions:
       all: allow
 - extendedWaitUntil:
@@ -17,9 +19,7 @@ appId: com.rapidual.consumer
 - tapOn:
     id: "login-password"
 - inputText: ${PASSWORD}
-- hideKeyboard
-- tapOn:
-    id: "login-submit"
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
       id: "tab-account"

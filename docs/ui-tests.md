@@ -5,7 +5,7 @@ The app, driven one tap at a time, against a real local Supabase, our real Edge 
 | | Where it runs | When | How long |
 |---|---|---|---|
 | `ui` in `ci.yml` | The web build, in Chrome | Every pull request | About 8 minutes |
-| `iphone.yml` | The iPhone app, on Apple's simulator, with Maestro | Every night, by hand, or when a pull request has the `iphone` label. A pull request checks only that the app builds and opens | Over an hour the first time, less after |
+| `iphone.yml` | The iPhone app, on Apple's simulator, with Maestro | Every night, by hand, or when a pull request has the `iphone` label | About an hour and a half. Add 40 minutes when something native changes |
 
 Both play the same files in `maestro/`. A flow that passes in one says the same thing in the other.
 
@@ -15,6 +15,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 |---|---|
 | `app-opens` | The app starts, and Log in and Reset your password open. It needs no server |
 | `customer-sign-up` | Someone new makes an account and can look around |
+| `customer-sign-up-return` | The same, using only the keyboard's own buttons. On an iPhone, Return, not a mouse, is what people use |
 | `customer-scheduled` | Books a pickup and saves a card. It shows under Upcoming |
 | `customer-books-again` | Books a second pickup in the same sitting, and still has the first |
 | `driver-pickup` | The driver goes online, takes the route, scans both bags, and finishes |
@@ -24,6 +25,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `washhq-clean` | WashHQ washes them and marks them clean |
 | `driver-return` | A driver scans them out, brings them back, and finishes the route |
 | `no-signal` | A driver loses signal, does a whole pickup, and all of it reaches the server once there's signal. Web build only: Maestro can't turn an iPhone's signal off |
+| `customer-tracks` | The customer sees the driver live on the map, one stop away |
 | `customer-delivered` | The customer sees it under Done, with Rate, Receipt, and Reorder |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop` | Orders from a local store, holds the card, and cancels it |
@@ -48,6 +50,30 @@ node e2e/ui/run.mjs --screens --pictures     # every screen, with pictures
 
 It needs Chrome, `psql`, and `deno`. Results, logs, and a picture of whatever failed go in `ui-results/`. In CI they're the `ui-results` download on the run's page.
 
+## What a phone sees
+
+The web run holds each flow to what an iPhone could do, so most mistakes show up in eight minutes and not ninety:
+
+- **A tap needs the thing on the screen.** A browser scrolls by itself. A phone doesn't, so the flow scrolls first.
+- **A button and everything in it is one thing with one label.** Find the button, not the words inside it.
+- **A field's own words count as text.** After typing a store's name in search, tap the store by its id.
+- **A swipe starts in the middle of what it's given.** So "Swipe to confirm" starts from its knob.
+
+It still can't show everything. The camera closing the app, "Swipe to confirm" going back, and a button with no color were all fine in a browser.
+
+## Without Docker
+
+GitHub's Apple silicon Macs run the simulator well and can't run Docker. So `iphone.yml` starts Supabase on Linux, applies every migration, and copies the empty database over. On the Mac, `e2e/native/start.mjs` runs plain Postgres with Supabase's own sign-in, data, and storage servers beside it. It's up in about five seconds.
+
+What's different there: scheduled jobs are listed and never run, the database's web requests are written down and never sent, and live updates aren't there, so the app relies on asking.
+
+```bash
+bash e2e/native/dump.sh /tmp/dump                 # with `supabase start` running
+bash e2e/native/servers.sh ~/supabase-native      # on a Mac, once
+node e2e/native/start.mjs --dump /tmp/dump --bin ~/supabase-native --work /tmp/supabase
+LOCAL_SUPABASE=/tmp/supabase/supabase.json node e2e/ui/run.mjs --ios
+```
+
 ## Add one
 
 1. Write the flow in `maestro/`. Use only the commands in `e2e/ui/web/run-flow.mjs`. Another one stops the run and names itself.
@@ -56,6 +82,6 @@ It needs Chrome, `psql`, and `deno`. Results, logs, and a picture of whatever fa
 
 ## What they don't prove
 
-- **Stripe's own card sheet.** The web run uses a stand-in that pays the fake Stripe. The iPhone run stops before the sheet.
+- **Stripe's own card sheet.** Both runs use a stand-in that pays the fake Stripe, because the real sheet talks to Stripe and nobody else. The iPhone run also opens the app once with the real one inside.
 - **The camera, Apple Pay, Sign in with Apple, push notifications, and background location.** Those need a real iPhone. `docs/app-store-submission.md` has the list.
 - **The map.** The web build draws a plain panel.

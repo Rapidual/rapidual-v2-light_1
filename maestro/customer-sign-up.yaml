@@ -7,6 +7,8 @@ env:
 ---
 - launchApp:
     clearState: true
+    # iOS keeps a sign-in even after the app is deleted.
+    clearKeychain: true
     permissions:
       all: allow
 - extendedWaitUntil:
@@ -24,7 +26,7 @@ env:
 - tapOn:
     id: "signup-password"
 - inputText: ${PASSWORD}
-- hideKeyboard
+- takeScreenshot: typed
 - tapOn:
     id: "signup-submit"
 - extendedWaitUntil:

@@ -75,6 +75,21 @@ export function returnToDriver(db, { customer, driver }) {
   sql(db, `update stops set assigned_driver_id = '${driver.id}', service_date = ${TODAY}, seq = 2 where kind = 'laundry_return' and order_id = (select id from orders where user_id = '${customer.id}' order by created_at limit 1)`);
 }
 
+/** The driver took the return and is next at this customer's door, with live tracking on. `stop` puts it back. */
+export function driverNear(db, { customer, driver }) {
+  returnToDriver(db, { customer, driver });
+  const mine = `kind = 'laundry_return' and order_id = (select id from orders where user_id = '${customer.id}' order by created_at limit 1)`;
+  const before = sql(db, `select coalesce((select value::text from app_settings where key = 'delight'), '')`);
+  sql(db, `begin;
+    insert into app_settings (key, value) values ('delight', '{"eta": true}') on conflict (key) do update set value = app_settings.value || '{"eta": true}';
+    -- Only the driver's own tap may set this, so it's set as they would.
+    select set_config('request.jwt.claims', '{"sub":"${driver.id}","role":"authenticated"}', true);
+    update stops set accepted_at = now() where ${mine};
+    insert into driver_locations (driver_id, spot, lat, lng, seen_at) values ('${driver.id}', extensions.st_setsrid(extensions.st_makepoint(-117.879, 33.618), 4326)::extensions.geography, 33.618, -117.879, now() + interval '5 minutes') on conflict (driver_id) do update set spot = excluded.spot, lat = excluded.lat, lng = excluded.lng, seen_at = excluded.seen_at;
+    commit`);
+  return () => sql(db, `begin; update stops set assigned_driver_id = null where ${mine}; delete from driver_locations where driver_id = '${driver.id}'; ${before ? `update app_settings set value = '${before}' where key = 'delight'` : `delete from app_settings where key = 'delight'`}; commit`);
+}
+
 /** A shop order whose money is already held, waiting for the store to say what it has. */
 export function placedShopOrder(db, w) {
   const id = uuid();

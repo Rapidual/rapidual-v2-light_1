@@ -10,13 +10,10 @@ env:
     id: "tab-account"
 - tapOn:
     id: "mode-partner"
-- extendedWaitUntil:
-    visible:
-      id: "answer-send"
-    timeout: 30000
 - scrollUntilVisible:
     element:
       id: "answer-send"
+    timeout: 30000
 - tapOn:
     id: "answer-send"
 - extendedWaitUntil:

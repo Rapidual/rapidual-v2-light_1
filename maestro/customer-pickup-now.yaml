@@ -15,8 +15,11 @@ env:
     id: "home-pickup-now"
 - extendedWaitUntil:
     visible:
-      id: "now-price"
+      id: "now-request"
     timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "now-price"
 - assertVisible:
     id: "now-request"
 # Asking holds the card and calls a driver, so it's a choice: -e REQUEST=yes

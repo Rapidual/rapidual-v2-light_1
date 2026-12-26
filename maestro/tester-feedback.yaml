@@ -21,7 +21,6 @@ env:
 - tapOn:
     id: "feedback-message"
 - inputText: "The price is hard to read here"
-- hideKeyboard
 - tapOn:
     id: "feedback-send"
 - extendedWaitUntil:
