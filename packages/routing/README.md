@@ -9,6 +9,7 @@ pnpm exec vitest run packages/routing
 pnpm --filter @rapidual/routing replay
 pnpm --filter @rapidual/routing capacity
 pnpm --filter @rapidual/routing preflight
+pnpm --filter @rapidual/routing density
 ```
 
 ## Algorithm
@@ -97,6 +98,7 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `recover-route-disruptions` | admin | Re-dispatches remaining stops and refreshes ETAs after a driver goes offline, runs more than 15 minutes late, a store cancels, or a customer reschedules. Completed stops stay. The `routing_recovery` switch stays off. Creates no offer. |
 | `score-unit-economics` | admin | Scores per-order margin, Prop 22 engaged time and miles, and Orange County shift schedules from route outputs. Analytics only. The switch defaults off. Creates no offer. |
 | `routing-preflight` | admin | Checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. Does not write hosted data. The live timeout switch stays off. |
+| `quote-density-window` | admin | Quotes ZIP supply/demand pressure, green windows where a real driver is already nearby, and Prop 22-bounded discounts. Off until `routing_density.enabled` or `ROUTING_DENSITY` is on. Creates no offer. |
 
 10x Orange County stress day: `ocPilot10xDay()` is 525 fixture stops and 21 fixture drivers. `pnpm exec vitest run packages/routing/src/recovery.stress.test.ts` requires the solver to finish within 45 seconds and stay at or above 95% on time, including a mid-route chaos recovery. Fixture numbers, not hosted stops.
 
@@ -107,6 +109,8 @@ Newport Beach one-time pickup, Thursday 2026-12-31: `pnpm --filter @rapidual/rou
 Local capacity fixture: `pnpm --filter @rapidual/routing capacity`
 
 Co-route benchmark, Monday 2026-12-28: `pnpm --filter @rapidual/routing replay -- --fixture coroute-day`. Combined fixture miles 38.89 versus 54.11 on separate laundry and store trips, 15.22 fixture miles saved, 7794 fixture cents saved. The live switch stays off.
+
+Density nudge benchmark, Monday 2026-12-28: `pnpm --filter @rapidual/routing density`. Fixture windows are 20 minutes. Baseline: 91.67 fixture miles, 6.548 fixture miles/order, −351.14 fixture cents contribution margin per stop. Nudged onto green windows: 62.56 fixture miles, 4.469 fixture miles/order, −106.57 fixture cents per stop, after 750 fixture cents of Prop 22-bounded discounts. Those numbers are fixture results. The live switches `app_settings.routing_density.enabled` and `ROUTING_DENSITY` stay off. A missing settings row is off.
 
 ## Mapbox cost (list price, after the free tier)
 

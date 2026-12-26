@@ -28,4 +28,7 @@ export * from "./coRoute.ts";
 export * from "./fixtures/coRouteDay.ts";
 export * from "./recovery.ts";
 export * from "./economics.ts";
+export * from "./density.ts";
+export { OC_DENSITY_DATE, ocDensityDay, densityBaselineStops, densityIncomingStops } from "./fixtures/ocDensityDay.ts";
+export type { DensityIncoming, OcDensityDay } from "./fixtures/ocDensityDay.ts";
 export * from "./api.ts";

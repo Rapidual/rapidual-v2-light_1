@@ -231,3 +231,8 @@ import_map = "./functions/deno.json"
 # Does not write hosted data. The live timeout switch stays off.
 [functions.routing-preflight]
 import_map = "./functions/deno.json"
+
+# Admin JWT. ZIP density quote and window nudges. Off unless routing_density.enabled
+# or ROUTING_DENSITY is on. Creates no offer and writes nothing.
+[functions.quote-density-window]
+import_map = "./functions/deno.json"
