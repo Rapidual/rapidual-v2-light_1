@@ -27,9 +27,7 @@ env:
 - tapOn:
     id: "scan-code"
 - inputText: ${BARCODE}
-- hideKeyboard
-- tapOn:
-    id: "scan-find"
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
       id: "scan-unknown"
@@ -37,7 +35,7 @@ env:
 - tapOn:
     id: "scan-name"
 - inputText: ${PRODUCT}
-- hideKeyboard
+- pressKey: Enter
 - extendedWaitUntil:
     visible: "${PRODUCT}"
     timeout: 15000
@@ -53,9 +51,7 @@ env:
 - tapOn:
     id: "scan-code"
 - inputText: ${BARCODE}
-- hideKeyboard
-- tapOn:
-    id: "scan-find"
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
       id: "scan-count"

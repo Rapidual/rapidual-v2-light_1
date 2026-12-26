@@ -39,7 +39,7 @@ env:
 - tapOn:
     id: "report-details"
 - inputText: "One blue sock"
-- hideKeyboard
+- tapOn: "Report a problem"
 - scrollUntilVisible:
     element:
       id: "report-submit"

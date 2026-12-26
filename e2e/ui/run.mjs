@@ -102,7 +102,7 @@ try {
       // A picture a flow takes along the way lands where Maestro runs.
       const shots = path.join(OUT, `${flow}-shots`);
       fs.mkdirSync(shots, { recursive: true });
-      const said = spawnSync("maestro", ["test", ...Object.entries(given).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "--debug-output", path.join(OUT, `${flow}-maestro`), path.join(ROOT, "maestro", `${flow}.yaml`)], { encoding: "utf8", timeout: 900_000, cwd: shots });
+      const said = spawnSync("maestro", ["test", ...Object.entries(given).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "--debug-output", path.join(OUT, `${flow}-maestro`), path.join(ROOT, "maestro", `${flow}.yaml`)], { encoding: "utf8", timeout: 480_000, cwd: shots });
       fs.writeFileSync(path.join(OUT, `${flow}.txt`), `${said.stdout}\n${said.stderr}`);
       const picture = (name) => spawnSync("xcrun", ["simctl", "io", "booted", "screenshot", path.join(OUT, `${flow}-${name}.png`)]);
       picture(said.status === 0 ? "end" : "failed");

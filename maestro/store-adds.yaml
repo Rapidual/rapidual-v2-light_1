@@ -32,7 +32,8 @@ env:
 - tapOn:
     id: "mine-stock"
 - inputText: "6"
-- hideKeyboard
+# The number pad has no Return. A tap beside the field puts it away.
+- tapOn: "How many do you have.*"
 - scrollUntilVisible:
     element:
       id: "mine-sell"
@@ -45,7 +46,7 @@ env:
 - tapOn:
     id: "products-find"
 - inputText: ${PRODUCT}
-- hideKeyboard
+- pressKey: Enter
 - extendedWaitUntil:
     visible: "${PRODUCT}.*"
     timeout: 15000

@@ -17,7 +17,7 @@ env:
 - tapOn:
     id: "store-search"
 - inputText: ${STORE}
-- hideKeyboard
+- pressKey: Enter
 - extendedWaitUntil:
     visible: "${STORE}.*"
     timeout: 20000

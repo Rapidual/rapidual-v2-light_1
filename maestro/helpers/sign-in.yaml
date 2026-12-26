@@ -17,9 +17,7 @@ appId: com.rapidual.consumer
 - tapOn:
     id: "login-password"
 - inputText: ${PASSWORD}
-- hideKeyboard
-- tapOn:
-    id: "login-submit"
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
       id: "tab-account"

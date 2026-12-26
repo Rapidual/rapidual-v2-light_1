@@ -42,7 +42,7 @@ jobs:
     needs: database
     # Apple silicon. The Intel Macs could run Docker, but took ten minutes to start Maestro.
     runs-on: macos-26
-    timeout-minutes: 150
+    timeout-minutes: 210
     env:
       GH_TOKEN: ${{ github.token }}
       # e2e/stack.mjs answers here. The key "local" works in place of the real local one.
@@ -118,7 +118,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.APP }}
-          key: rapidual-simulator-arm64-${{ steps.made.outputs.of }}
+          key: rapidual-simulator-arm64-signed-${{ steps.made.outputs.of }}
       - name: Build the app
         if: steps.native.outputs.cache-hit != 'true'
         working-directory: apps/consumer
@@ -127,14 +127,16 @@ jobs:
           cd ios && pod install
           xcodebuild -workspace Rapidual.xcworkspace -scheme Rapidual -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS=arm64 \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > ../xcodebuild.log 2>&1 || { grep -nE "error:" ../xcodebuild.log | head -40; tail -40 ../xcodebuild.log; exit 1; }
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- COMPILER_INDEX_STORE_ENABLE=NO > ../xcodebuild.log 2>&1 || { grep -nE "error:" ../xcodebuild.log | head -40; tail -40 ../xcodebuild.log; exit 1; }
+          # Signed for this Mac only, with no Apple account. Without it, iOS keeps the app out of the keychain and nobody can sign in.
+          otool -s __TEXT __entitlements "$GITHUB_WORKSPACE/$APP/Rapidual" | tail -n +3 | grep -q . || { echo "::error::The app has no entitlements, so sign-in can't work"; exit 1; }
       # Saved now, so a flow that fails later doesn't cost another build.
       - name: Save the native app
         if: steps.native.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.APP }}
-          key: rapidual-simulator-arm64-${{ steps.made.outputs.of }}
+          key: rapidual-simulator-arm64-signed-${{ steps.made.outputs.of }}
       - name: Start the simulator
         timeout-minutes: 20
         run: |
@@ -179,7 +181,7 @@ jobs:
           bash e2e/ui/ios-js.sh "$APP"
           xcrun simctl install "$PHONE" "$APP"
       - name: Drive the app
-        timeout-minutes: 75
+        timeout-minutes: 100
         run: node e2e/ui/run.mjs --ios --pictures
       - name: Job summary
         if: always()
