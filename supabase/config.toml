@@ -251,3 +251,8 @@ import_map = "./functions/deno.json"
 [functions.notify-transactional]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+# Admin or store JWT. Local OC retailer onboarding, catalog ingest, hours, out-of-stock, and statements.
+# The retailer_ops switch stays off.
+[functions.retailer-ops]
+import_map = "./functions/deno.json"
