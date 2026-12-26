@@ -282,3 +282,14 @@ import_map = "./functions/deno.json"
 # while the switch is off. Does not persist or create offers.
 [functions.model-washhq-throughput]
 import_map = "./functions/deno.json"
+
+# The database signs its body. The function checks the signature.
+# comms_engine stays off until the flag is turned on.
+[functions.comms-dispatcher]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# Twilio and Resend sign their callbacks. The function checks the signature.
+[functions.comms-webhook]
+verify_jwt = false
+import_map = "./functions/deno.json"
