@@ -131,9 +131,11 @@ select is((select count(*)::int from public.live_stores()) + (select count(*)::i
 reset role;
 
 drop function public.test_id(text), public.test_save(uuid, text);
+\ir 0104_rollback_body.sqlinc
 \ir 0103_rollback_body.sqlinc
 \ir 0093_rollback_body.sqlinc
 \ir 0086_rollback_body.sqlinc
+drop policy if exists "customer reads own shop stops" on public.stops;
 \ir 0067_rollback_body.sqlinc
 \ir 0066_rollback_body.sqlinc
 \ir 0065_rollback_body.sqlinc
@@ -146,6 +148,7 @@ select hasnt_table('public', 'products', 'rollback removes it');
 \ir 0066_apply_body.sqlinc
 \ir 0067_apply_body.sqlinc
 \ir 0086_apply_body.sqlinc
+\ir 0104_apply_body.sqlinc
 select has_table('public', 'products', 'and it applies again');
 select * from finish();
 rollback;

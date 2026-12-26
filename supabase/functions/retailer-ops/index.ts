@@ -1,9 +1,12 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleRetailerOps } from "./handler.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
-Deno.serve((req) => {
+Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "retailer-ops");
+  if (limited) return limited;
   const authorization = req.headers.get("Authorization") ?? "";
   const client = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: authorization } },

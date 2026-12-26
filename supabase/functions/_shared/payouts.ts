@@ -2,6 +2,7 @@ import { accountState, runPayouts, type AccountState, type DuePayout } from "../
 import { recordOpenBackendError } from "./backendErrors.ts";
 import { adminClient, stripe, stripeConfigured, userClient } from "./clients.ts";
 import { corsHeaders, json } from "./cors.ts";
+import { rateLimit } from "./rateLimit.ts";
 import { signedByJob } from "./signedJob.ts";
 
 // Drivers and stores are paid the same way: Stripe Connect Express. What differs is
@@ -59,6 +60,8 @@ async function saveAccount(payee: Payee, owner: string, account: string, state: 
  */
 export async function setUpPay(req: Request, payee: Payee): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const limited = await rateLimit(req, payee.path);
+  if (limited) return limited;
   // Stripe's setup page sends them here at the end. It's plain text, because that's all it needs to be.
   if (req.method === "GET") return new Response("All set. Close this page to go back to Rapidual.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   try {
@@ -116,6 +119,8 @@ export async function setUpPay(req: Request, payee: Payee): Promise<Response> {
  * unless its switch agrees with this Stripe key.
  */
 export async function payEveryone(req: Request, payee: Payee): Promise<Response> {
+  const limited = await rateLimit(req, payee.path);
+  if (limited) return limited;
   const body = await req.text();
   if (!(await signedByJob(body, req.headers.get("x-job-signature"), Deno.env.get(payee.secret) ?? null, new Date()))) {
     return json({ ok: false, message: "Forbidden" }, 403);

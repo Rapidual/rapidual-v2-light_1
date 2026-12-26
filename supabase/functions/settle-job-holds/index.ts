@@ -3,11 +3,14 @@ import { stripeConfigured } from "../_shared/clients.ts";
 import { json } from "../_shared/cors.ts";
 import { settleEndedHolds } from "../_shared/jobPayments.ts";
 import { signedByJob } from "../_shared/signedJob.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Called by job_holds_tick() in the database, once a minute at most, when a pickup
 // ended and its card hold is still there. It gives the money back, or keeps the
 // cancel fee the customer agreed to. The caller signs the body. Nobody else gets in.
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "settle-job-holds");
+  if (limited) return limited;
   const body = await req.text();
   if (!(await signedByJob(body, req.headers.get("x-job-signature"), Deno.env.get("JOB_HOLDS_SECRET") ?? null, new Date()))) {
     return json({ ok: false, message: "Forbidden" }, 403);

@@ -3,6 +3,7 @@ import { authorize } from "./auth.ts";
 import { createDistanceStore } from "./db.ts";
 import { handleRequest } from "./http.ts";
 import { requestDirections } from "./mapbox.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -14,7 +15,10 @@ function blankToNull(value: string | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-Deno.serve((req) => handleRequest(req, {
+Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "compute-route-distances");
+  if (limited) return limited;
+  return handleRequest(req, {
   authorize: (request, body) => authorize({
     authorization: request.headers.get("Authorization"),
     signature: request.headers.get("x-route-signature"),
@@ -40,4 +44,5 @@ Deno.serve((req) => handleRequest(req, {
   mapboxToken: blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN")),
   now: () => new Date(),
   directions: (coords, token) => requestDirections(coords, token),
-}));
+});
+});
