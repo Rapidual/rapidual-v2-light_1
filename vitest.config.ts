@@ -28,6 +28,8 @@ export default defineConfig({
       "supabase/functions/stripe-retry-laundry/**/*.test.ts",
       "supabase/functions/growth-referrals/**/*.test.ts",
       "supabase/functions/claims-triage/**/*.test.ts",
+      "supabase/functions/driver-prop22-calc/**/*.test.ts",
+      "supabase/functions/driver-checkr-webhook/**/*.test.ts",
       "supabase/functions/comms-dispatcher/**/*.test.ts",
       "supabase/functions/comms-webhook/**/*.test.ts",
     ],

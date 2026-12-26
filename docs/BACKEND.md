@@ -97,7 +97,8 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0097 to 0100 and 0102 to 0104 stay reserved for open pull requests. |
 | 0110 | Retailer catalog sync for Shopify, Square, and CSV. `retailer_catalog_sync`, off. |
 | 0111 | Growth, referrals, and 48-hour claims. |
-| 0115 | Customer notifications and live communications: preferences, device tokens, an idempotent outbox, and delivery receipts. `comms_engine`, off. Numbers 0112 to 0114 stay reserved for open pull requests. |
+| 0113 | Driver onboarding and California Prop 22 compliance. |
+| 0115 | Customer notifications and live communications: preferences, device tokens, an idempotent outbox, and delivery receipts. `comms_engine`, off. Numbers 0112 and 0114 stay reserved for open pull requests. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 

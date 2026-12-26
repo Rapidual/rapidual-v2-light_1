@@ -1,6 +1,6 @@
 -- Customer notifications and live communications. Off until comms_engine.enabled is true.
 --
--- Main ends at 0111. Open pull requests hold 0112 through 0114. This file is 0115.
+-- Main ends at 0113. Open pull requests hold 0112 and 0114. This file is 0115.
 --
 -- While the switch is off, existing send-push and inbox paths stay unchanged.
 -- Outbox rows can still be written; the dispatcher does not send them.
