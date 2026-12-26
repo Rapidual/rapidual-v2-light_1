@@ -109,4 +109,4 @@ Investor JSON is the data-room snapshot: assumptions, order lines, daily rollups
 
 ## Tables
 
-`economics_cost_assumptions` and `economics_daily_rollups` are admin-read, service-role-write. Customers cannot see them. Migration `0114` adds both tables and the off-by-default switch. Numbers `0102`–`0113` stay reserved for open pull requests.
+`economics_cost_assumptions` and `economics_daily_rollups` are admin-read, service-role-write. Customers cannot see them. Migration `0114` adds both tables and the off-by-default switch. Numbers `0102`–`0104`, `0107`–`0109`, and `0112` stay reserved for open pull requests.

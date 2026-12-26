@@ -1,0 +1,45 @@
+appId: com.rapidual.consumer
+name: Beta feedback tab and screenshot capture
+# beta_feedback has to be on. The sheet attaches a picture of the current screen.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-shop"
+- extendedWaitUntil:
+    visible:
+      id: "feedback-tab"
+    timeout: 15000
+- tapOn:
+    id: "feedback-tab"
+- extendedWaitUntil:
+    visible:
+      id: "feedback-sheet"
+    timeout: 15000
+- tapOn:
+    id: "feedback-problem"
+- tapOn:
+    id: "feedback-message"
+- inputText: "TestFlight preflight: Shop tab note"
+- hideKeyboard
+- runFlow:
+    when:
+      visible:
+        id: "feedback-photo"
+    commands:
+      - assertVisible: "Send a picture of this screen"
+      - tapOn:
+          id: "feedback-photo"
+      - tapOn:
+          id: "feedback-photo"
+- takeScreenshot: beta-feedback-sheet
+- tapOn:
+    id: "feedback-send"
+- extendedWaitUntil:
+    visible:
+      id: "feedback-done"
+    timeout: 30000
+- tapOn:
+    id: "feedback-close"

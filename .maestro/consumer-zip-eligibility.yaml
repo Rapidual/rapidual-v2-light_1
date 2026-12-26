@@ -1,0 +1,76 @@
+appId: com.rapidual.consumer
+name: Pilot ZIP eligibility, in area and waitlist
+# Address search needs Mapbox. IN_AREA_ADDRESS is a street in one of the 21 pilot ZIPs.
+# OUT_AREA_ADDRESS is a street outside that list, such as a Santa Ana ZIP.
+# The 21 ZIPs themselves are checked by scripts/preflight-release.sh.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  IN_AREA_ADDRESS: ${MAESTRO_IN_AREA_ADDRESS}
+  OUT_AREA_ADDRESS: ${MAESTRO_OUT_AREA_ADDRESS}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn: "Addresses"
+- extendedWaitUntil:
+    visible:
+      id: "address-add"
+    timeout: 15000
+- tapOn:
+    id: "address-add"
+- extendedWaitUntil:
+    visible:
+      id: "address-street"
+    timeout: 15000
+- tapOn:
+    id: "address-street"
+- inputText: ${IN_AREA_ADDRESS}
+- extendedWaitUntil:
+    visible:
+      id: "address-suggestion-0"
+    timeout: 20000
+- tapOn:
+    id: "address-suggestion-0"
+- extendedWaitUntil:
+    visible:
+      id: "pin-confirm"
+    timeout: 15000
+- tapOn:
+    id: "pin-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "pin-state-in-area"
+    timeout: 20000
+- assertVisible: "IN SERVICE AREA"
+- tapOn:
+    id: "pin-back"
+- tapOn:
+    id: "address-back"
+- tapOn:
+    id: "address-add"
+- extendedWaitUntil:
+    visible:
+      id: "address-street"
+    timeout: 15000
+- tapOn:
+    id: "address-street"
+- inputText: ${OUT_AREA_ADDRESS}
+- extendedWaitUntil:
+    visible:
+      id: "address-suggestion-0"
+    timeout: 20000
+- tapOn:
+    id: "address-suggestion-0"
+- extendedWaitUntil:
+    visible:
+      id: "pin-confirm"
+    timeout: 15000
+- tapOn:
+    id: "pin-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "pin-state-out"
+    timeout: 20000
+- assertVisible:
+    id: "pin-waitlist"

@@ -117,6 +117,15 @@ import_map = "./functions/deno.json"
 [functions.driver-check]
 import_map = "./functions/deno.json"
 
+# Checkr signs its events. The function checks the signature.
+[functions.driver-checkr-webhook]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# Driver or admin JWT. Calculates a 14-day Prop 22 period while the switch is on.
+[functions.driver-prop22-calc]
+import_map = "./functions/deno.json"
+
 [functions.request-pickup]
 import_map = "./functions/deno.json"
 

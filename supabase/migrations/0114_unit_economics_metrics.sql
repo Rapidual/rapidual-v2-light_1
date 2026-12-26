@@ -1,6 +1,6 @@
 -- Real-data unit economics: configurable cost assumptions and idempotent daily rollups.
 --
--- Main ends at 0106. Open pull requests hold 0102 through 0113. This file is 0114.
+-- Main ends at 0113. Open pull requests still hold 0102–0104, 0107–0109, and 0112. This file is 0114.
 --
 -- Wash cost per bag, Stripe fee rate, and CAC start unset. The engine flags a
 -- missing cost instead of inventing a number. Daily rollups store null margin
