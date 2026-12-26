@@ -1,0 +1,58 @@
+appId: com.rapidual.consumer
+name: Driver completes proof of delivery
+# Return of a counted order assigned to this driver today. Photo is optional on a simulator.
+env:
+  EMAIL: ${MAESTRO_DRIVER_EMAIL}
+  PASSWORD: ${MAESTRO_DRIVER_PASSWORD}
+  BAG_TAG_1: ${MAESTRO_BAG_TAG_1}
+  BAG_TAG_2: ${MAESTRO_BAG_TAG_2}
+---
+- runFlow: helpers/sign-in.yaml
+- runFlow: helpers/open-drive.yaml
+- tapOn:
+    id: "go-live"
+- extendedWaitUntil:
+    visible:
+      id: "accept-route-button"
+    timeout: 15000
+- tapOn:
+    id: "accept-route-button"
+- extendedWaitUntil:
+    visible:
+      id: "open-next-stop"
+    timeout: 15000
+- tapOn:
+    id: "open-next-stop"
+- tapOn:
+    id: "stop-here"
+- extendedWaitUntil:
+    visible:
+      id: "stop-scan"
+    timeout: 15000
+- runFlow:
+    file: helpers/scan-bag.yaml
+    env:
+      BAG_TAG: ${BAG_TAG_1}
+- runFlow:
+    file: helpers/scan-bag.yaml
+    env:
+      BAG_TAG: ${BAG_TAG_2}
+- runFlow:
+    when:
+      visible:
+        id: "stop-photo"
+    commands:
+      - tapOn:
+          id: "stop-photo"
+- extendedWaitUntil:
+    visible:
+      id: "stop-confirm"
+    timeout: 10000
+- swipe:
+    from:
+      id: "stop-confirm"
+    direction: RIGHT
+    duration: 900
+- extendedWaitUntil:
+    visible: "Route complete"
+    timeout: 15000
