@@ -36,7 +36,7 @@ values (
   'a1110000-0000-4000-8000-0000000000aa',
   'delivered',
   2,
-  now() - interval '3 hours',
+  (date '2026-12-23' + time '10:00') at time zone 'America/Los_Angeles',
   true,
   1300
 );
