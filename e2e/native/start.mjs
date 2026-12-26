@@ -69,6 +69,8 @@ const run = (name, command, args, env, cwd) => {
 const api = `http://127.0.0.1:${PORT.api}`, anon = key("anon"), service = key("service_role");
 run("auth", path.join(bin, "auth"), [], {
   GOTRUE_API_HOST: "127.0.0.1", PORT: String(PORT.auth), GOTRUE_API_PORT: String(PORT.auth), API_EXTERNAL_URL: api, GOTRUE_SITE_URL: "rapidual://", GOTRUE_URI_ALLOW_LIST: "rapidual://",
+  // GitHub's Mac is slow enough that a new connection can take longer than the usual ten seconds.
+  GOTRUE_API_MAX_REQUEST_DURATION: "24s", GOTRUE_DB_MAX_IDLE_POOL_SIZE: "5", GOTRUE_DB_CONN_MAX_IDLE_TIME: "0s",
   GOTRUE_DB_DRIVER: "postgres", GOTRUE_DB_DATABASE_URL: `${url("supabase_auth_admin")}?sslmode=disable`, GOTRUE_DB_MIGRATIONS_PATH: path.join(bin, "auth-migrations"),
   GOTRUE_JWT_SECRET: secret, GOTRUE_JWT_EXP: "3600", GOTRUE_JWT_AUD: "authenticated", GOTRUE_JWT_DEFAULT_GROUP_NAME: "authenticated", GOTRUE_JWT_ADMIN_ROLES: "service_role", GOTRUE_JWT_ISSUER: `${api}/auth/v1`,
   GOTRUE_EXTERNAL_EMAIL_ENABLED: "true", GOTRUE_MAILER_AUTOCONFIRM: "true", GOTRUE_DISABLE_SIGNUP: "false", GOTRUE_PASSWORD_MIN_LENGTH: "6", GOTRUE_RATE_LIMIT_EMAIL_SENT: "360000",
