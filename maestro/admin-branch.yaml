@@ -98,6 +98,6 @@ env:
 - tapOn:
     id: "branch-confirm-${BRANCH}"
 - extendedWaitUntil:
-    visible:
-      id: "branches-none"
+    notVisible:
+      id: "branch-${BRANCH}"
     timeout: 30000
