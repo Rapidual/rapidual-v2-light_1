@@ -1,0 +1,26 @@
+# Opens the app fresh and signs in with EMAIL and PASSWORD.
+appId: com.rapidual.consumer
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible:
+      id: "welcome-login"
+    timeout: 60000
+- tapOn:
+    id: "welcome-login"
+- tapOn:
+    id: "login-email"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "login-password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "tab-account"
+    timeout: 30000
