@@ -614,6 +614,30 @@ export interface WatchDispatchResponse {
   holds_settled: number;
 }
 
+export interface ModelWashhqThroughputRequest {
+  fixture?: "oc-pilot-day";
+  benchmark?: boolean;
+  service_date?: string;
+  pickups?: IntakePickup[];
+  stops?: RoutingStop[];
+  queue_bags?: number;
+  queue_bags_by_hub?: Record<string, number>;
+  mode?: "scheduled" | "on_demand";
+}
+
+export interface ModelWashhqThroughputResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  multi_hub_enabled: boolean;
+  reason?: string;
+  persisted: false;
+  offers_created: false;
+  customer_metrics?: CustomerMetrics;
+  fixture?: boolean;
+  benchmark?: import("./throughput.ts").ThroughputBenchmark;
+  plans?: import("./throughput.ts").ThroughputPlan[];
+}
+
 export interface RoutingApiError {
   error: string;
 }

@@ -30,6 +30,8 @@ This is the promise for Drive mode, on-demand offer cards, the Admin route board
 - `watch-dispatch` detects stuck dispatches, silent driver GPS dropouts, and orphaned or stale payment holds. Structured alerts. Recovery stays off until `routing_dispatch_watchdog.enabled` and `auto_recover` are true. Hold recovery calls the existing `settle-job-holds` ops path. Stripe webhook handlers are not changed. Creates no offer.
 - `record-carbon-telemetry` stores co-routed multi-stop miles versus solo-trip miles per order, then rolls those meters up per customer and platform-wide. `app_settings.routing_carbon_telemetry.enabled` defaults off. Customer reads are `carbon_home()`, `carbon_for_user()`, `carbon_for_order()`, and `carbon_network()`. Those RPCs return null miles and CO2 while the switch is off or `depots.washhq.is_placeholder` is true.
 - `plan-capacity-route` upgrades co-routing with trunk volume and weight, per-store prep windows, fragile/perishable time-in-car ceilings, multi-store split carts, last-30-minute head-home matching, and idle-driver positioning across the 21 OC pilot ZIPs. `app_settings.routing_capacity.enabled` defaults off. The fixture benchmark still answers while the switch is off.
+- Hub lookup reads every `depots` row with coordinates. `routing_multi_hub.enabled` defaults off, so routing still uses the Irvine 92614 `washhq` placeholder. A second OC WashHQ is another `depots` row plus that switch.
+- `model-washhq-throughput` models WashHQ intake queue depth and wash/dry/fold turnaround, paces laundry pickups, and returns scheduled 8 AM–6 PM or on-demand 8 AM–8 PM return windows. A Friday intake still returns Monday. `routing_washhq_throughput.enabled` defaults off. The fixture benchmark still answers while the switch is off.
 
 TypeScript types: `packages/routing/src/api.ts`, exported from `@rapidual/routing`.
 
@@ -294,7 +296,7 @@ Historical stops have `completed_at` and no `arrived_at`, so they cannot teach s
 
 ## `dispatch-driver-day`
 
-Admin assigns one service date across driver shifts. Store pickup and drop stay on the same driver. A laundry return is held until wash turnaround: the next driving day, and a Friday pickup returns Monday. Pickup bags cannot exceed WashHQ intake (`routing_dispatch.intake_bags`, default 80). Work is balanced by stop count against shift length. Each driver's current stop stays on that driver and stays first. Remaining stops may move. Each driver's stops are then optimized.
+Admin assigns one service date across driver shifts. Store pickup and drop stay on the same driver. A laundry return is held until wash turnaround: the next driving day, and a Friday pickup returns Monday. Pickup bags cannot exceed WashHQ intake (`routing_dispatch.intake_bags`, default 80). When `routing_washhq_throughput.enabled` is true, that cap is further paced to remaining wash/dry/fold capacity after the intake queue, and a laundry return waits for the modeled due-back date. When `routing_multi_hub.enabled` is true, each stop and driver is assigned to a hub and routes start and end at that hub. Work is balanced by stop count against shift length. Each driver's current stop stays on that driver and stays first. Remaining stops may move. Each driver's stops are then optimized.
 
 The function does not write `stops.assigned_driver_id`. `assignments_written` is false. It does not create offers.
 
@@ -920,6 +922,33 @@ Request:
 
 The OC fixture day on 2026-12-28 is 124.86 fixture combined miles, 312.24 fixture solo-trip miles, 187.38 fixture miles saved, and 74.95 fixture kg CO2. Those figures use the fallback matrix and are fixture results, not hosted route miles.
 
+## `model-washhq-throughput`
+
+Admin only. Models one hub's intake queue and wash/dry/fold line so dispatch can pace laundry pickups and promise a return window the plant can meet. Default plant rates are wash 10, dry 10, and fold 8 bags/hour from 08:00 to 18:00, which is 80 bags a day. The fold stage is the default bottleneck. Queue depth is bags already waiting plus bags admitted that day, processed hour by hour.
+
+Scheduled returns use 08:00–18:00 on the due-back date. On-demand returns use 08:00–20:00. The due-back floor stays the next driving day, and a Friday intake returns Monday. If the queue cannot finish in the plant day, the due-back date slips by driving days. `pacedIntakeBags` is remaining plant capacity after the starting queue, capped by daily intake.
+
+While `routing_washhq_throughput` is missing or `enabled` is not true, live modeling returns `enabled: false` and `reason: "routing_washhq_throughput is off"`. Dispatch keeps the 80-bag intake cap and next-driving-day turnaround. `{ "fixture": "oc-pilot-day" }` or `{ "benchmark": true }` still returns the fixture benchmark. No migration is required. This function does not persist a plan and does not create offers.
+
+Request:
+
+```json
+{ "fixture": "oc-pilot-day" }
+```
+
+```json
+{
+  "service_date": "2026-12-28",
+  "queue_bags": 0,
+  "mode": "scheduled",
+  "pickups": []
+}
+```
+
+The OC fixture on 2026-12-28 is 14 fixture pickup bags, paced intake 80, queue end 0, and a Friday fixture intake that returns Monday 2026-12-21. Two fixture drivers on one Irvine hub are 143.39 fixture miles. The same day split across Irvine and a fixture coast hub at the 92660 centroid is 101.5 fixture miles, 41.89 fixture miles saved. Those figures are fixture results, not hosted miles. Customer miles and CO2 stay `coming_soon` while WashHQ is the Irvine placeholder.
+
+Local path: `pnpm --filter @rapidual/routing throughput`.
+
 ## What v1 does not promise
 
 
@@ -937,3 +966,5 @@ The OC fixture day on 2026-12-28 is 124.86 fixture combined miles, 312.24 fixtur
 - `watch-dispatch` stays off until `routing_dispatch_watchdog.enabled` is true. Automatic recovery stays off until `auto_recover` is true. It does not mutate Stripe webhook handlers.
 - Customer carbon RPCs stay unpublished until `routing_carbon_telemetry.enabled` is true and the real WashHQ address is set.
 - `plan-capacity-route` stays off until `routing_capacity.enabled` is true. It does not write stop assignments.
+- `model-washhq-throughput` stays off until `routing_washhq_throughput.enabled` is true. Multi-hub routing stays off until `routing_multi_hub.enabled` is true.
+- Adding a second WashHQ hub is a `depots` data change. The Irvine 92614 placeholder row stays `washhq`.
