@@ -19,8 +19,6 @@
 0102  # PR 195, founder ops
 0103  # PR 197, retailer ops
 0104  # PR 199, launch security
-0107  # PR 199, launch security
-0108  # held by an open pull request
-0109  # held by an open pull request
-0110  # PR 208, retailer catalog sync
-0111  # PR 209, growth referrals and claims
+0107  # PR 199, launch security RLS
+0108  # held for parallel work above 0106
+0109  # held for parallel work above 0106

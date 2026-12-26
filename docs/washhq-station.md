@@ -19,7 +19,7 @@ The SLA clock uses Monday to Friday, 8 AM to 6 PM Pacific. Saturday is closed. F
 
 ## Setup
 
-1. Apply migration `0112` with the rest of the database. Do not skip reserved numbers `0102`–`0111`.
+1. Apply migration `0112` with the rest of the database. Keep reserved numbers `0102`–`0104` and `0107`–`0109` until those pull requests land. `0110`, `0111`, `0113`, and `0114` are already on main.
 2. Deploy the function:
 
 ```bash

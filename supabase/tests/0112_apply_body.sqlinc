@@ -1,6 +1,6 @@
 -- WashHQ plant bag tracking: scan log, current stage, staging bins.
 --
--- Main ends at 0106. Open pull requests hold 0102–0104 and 0107–0111.
+-- Main holds 0110, 0111, 0113, and 0114. Open pull requests hold 0102–0104 and 0107–0109.
 -- This file is 0112.
 --
 -- Off until app_settings.washhq_station.enabled is true. While it is off,
