@@ -16,6 +16,7 @@ env:
     visible:
       id: "tab-washhq"
     timeout: 30000
+- runFlow: helpers/allow-camera.yaml
 - runFlow:
     file: helpers/scan-bag.yaml
     env:

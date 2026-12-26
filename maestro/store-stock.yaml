@@ -25,6 +25,7 @@ env:
     timeout: 15000
 - tapOn:
     id: "products-scan"
+- runFlow: helpers/allow-camera.yaml
 - tapOn:
     id: "scan-code"
 - inputText: ${BARCODE}
