@@ -70,7 +70,7 @@ export default function Intake() {
     const scanned = bags.filter((b) => b.custody !== "picked_up").length;
     const says = step !== "scan" ? STEP_LABEL[step] : scanned === 0 ? "In a driver's car" : `${scanned} of ${bags.length} scanned in`;
     return (
-      <Pressable key={orderId} testID={`washhq-order-${orderId}`} accessibilityRole="button" accessibilityLabel={`${nameOf(orderId)}, ${bags.length} ${bags.length === 1 ? "bag" : "bags"}, ${says}`} onPress={() => router.push(`/(washhq)/washhq/${orderId}`)} className="active:opacity-80">
+      <Pressable key={orderId} testID={`washhq-order-${orderId}`} accessibilityRole="button" accessibilityLabel={`${nameOf(orderId)}, ${orderTag(orderId)}, ${bags.length} ${bags.length === 1 ? "bag" : "bags"}, ${says}`} onPress={() => router.push(`/(washhq)/washhq/${orderId}`)} className="active:opacity-80">
         <Card className="mb-3 flex-row items-center">
           <View className="flex-1">
             <Text variant="heading" className="text-base">{nameOf(orderId)} · {orderTag(orderId)}</Text>
