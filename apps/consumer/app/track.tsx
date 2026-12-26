@@ -139,7 +139,7 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
           testID="track-eta"
           accessible
           accessibilityLiveRegion="polite"
-          accessibilityLabel={[headline.label, headline.value, headline.detail].filter(Boolean).join(". ")}
+          accessibilityLabel={[headline.label, headline.live ? "Live" : null, headline.value, headline.detail].filter(Boolean).join(". ")}
         >
           <View className="flex-row items-center justify-between">
             <Text variant="label">{headline.label}</Text>
