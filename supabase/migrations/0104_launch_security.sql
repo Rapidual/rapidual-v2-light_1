@@ -33,6 +33,9 @@ alter table if exists private.dispatch_log enable row level security;
 alter table if exists private.driver_checks enable row level security;
 alter table if exists private.driver_grants enable row level security;
 alter table if exists private.on_demand_orders enable row level security;
+alter table if exists private.promo_redemptions enable row level security;
+alter table if exists private.payment_lifecycle_events enable row level security;
+alter table if exists private.job_charge_refunds enable row level security;
 
 -- ── Deletion waits for an open store delivery or pickup ───
 create or replace function public.account_deletion_block_reason(p_user uuid)

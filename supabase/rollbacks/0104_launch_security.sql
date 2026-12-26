@@ -1,6 +1,6 @@
 -- Undoes 0104. Search rows, rate-limit counters, and the customer stop policy go away.
 -- Deletion goes back to the functions that were live after 0093.
--- The six private tables go back to row security off, which is how they were.
+-- The private tables this migration locked go back to row security off, which is how they were.
 -- They stay revoked from anon and signed-in roles.
 
 drop policy if exists "customer reads own shop stops" on public.stops;
@@ -11,6 +11,9 @@ alter table if exists private.dispatch_log disable row level security;
 alter table if exists private.driver_checks disable row level security;
 alter table if exists private.driver_grants disable row level security;
 alter table if exists private.on_demand_orders disable row level security;
+alter table if exists private.promo_redemptions disable row level security;
+alter table if exists private.payment_lifecycle_events disable row level security;
+alter table if exists private.job_charge_refunds disable row level security;
 
 do $$
 begin
