@@ -12,7 +12,7 @@ import { cartCents, cartCount, useCart } from "./cart";
 export const money = (cents: number): string => currency(cents / 100);
 /** "$5.99", and "$4" for a round one. */
 export const short = (cents: number): string => money(cents).replace(/\.00$/, "");
-export const NOT_AFFILIATED = "Independent same-day delivery concierge. Not affiliated with or endorsed by participating retailers.";
+export const NOT_AFFILIATED = "Independent delivery service";
 
 /** The retailer's logo on white, since that's what logos are drawn for. With no logo, its name fills the tile in our own type and color. */
 export function Logo({ name, url, width, height, radius = 14, testID }: { name: string; url: string | null; width: number | "100%"; height: number; radius?: number; testID?: string }) {
@@ -21,7 +21,7 @@ export function Logo({ name, url, width, height, radius = 14, testID }: { name: 
   const shown = url !== null && ready === url, big = height >= 90;
   return (
     <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={name} style={{ width, height, borderRadius: radius, overflow: "hidden", alignItems: "center", justifyContent: "center", paddingHorizontal: big ? 14 : 8, backgroundColor: url ? "#FFFFFF" : colors.primary, borderWidth: scheme === "dark" || !url ? 0 : 1, borderColor: colors.line }}>
-      {shown ? null : <Text variant={big ? "title2" : height > 56 ? "subhead" : "caption"} maxFontSizeMultiplier={big ? 1.8 : 1.3} numberOfLines={big ? 3 : 2} adjustsFontSizeToFit minimumFontScale={0.6} style={{ textAlign: "center", fontWeight: "700", color: url ? "#101828" : colors.onPrimary }}>{name}</Text>}
+      {shown ? null : <Text variant={big ? "title2" : height > 56 ? "subhead" : "caption"} maxFontSizeMultiplier={big ? 1.8 : 1} numberOfLines={big ? 3 : 2} adjustsFontSizeToFit minimumFontScale={0.6} style={{ textAlign: "center", fontWeight: "700", color: url ? "#101828" : colors.onPrimary }}>{name}</Text>}
       {url ? <Image source={{ uri: url }} cachePolicy="disk" contentFit="contain" onLoad={() => setReady(url)} onError={() => setReady(null)} style={{ position: "absolute", top: Math.round(height * 0.12), bottom: Math.round(height * 0.12), left: 8, right: 8 }} testID="retailer-logo" /> : null}
     </View>
   );

@@ -1,5 +1,7 @@
 # Marketplace: local stores, delivered today
 
+**Customers don't see this anymore.** Same-Day Stores took over the Shop tab ([same-day-stores.md](same-day-stores.md)). The store portal, its tables, and its functions are still here, switched off, for when local stores come back.
+
 Updated December 25, 2026. Nothing here has been offered to a store. No store below has been contacted.
 
 ## What a shopper sees

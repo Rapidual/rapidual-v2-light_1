@@ -92,7 +92,7 @@ describe("Shop", () => {
     mockTables.chain_items = [];
     await render(<Shop />);
     expect(await screen.findByTestId("store-target")).toBeOnTheScreen();
-    expect(screen.getByTestId("not-affiliated")).toHaveTextContent(/Not affiliated with or endorsed by/);
+    expect(screen.getByTestId("not-affiliated")).toHaveTextContent("Independent delivery service");
     expect(screen.getByTestId("pharmacy")).toBeOnTheScreen();
   });
   it("says stores are coming when there are none", async () => {
