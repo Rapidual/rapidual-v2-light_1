@@ -54,7 +54,7 @@ const suite = (w, db) => {
     { flow: "customer-receipt", says: "Reads the receipt and reports a problem", needs: ["washhq-intake"], env: () => customer },
     { flow: "washhq-clean", says: "WashHQ washes them and marks them clean", needs: ["customer-receipt"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, MAESTRO_ORDER_TAG: order().slice(-4).toUpperCase() }) },
     { flow: "customer-tracks", says: "The customer watches the driver come, live", needs: ["washhq-clean"], before: () => { far = driverNear(db, w); }, env: () => customer, after: () => far() },
-    { flow: "driver-return", says: "A driver brings them back", needs: ["washhq-clean"], before: () => returnToDriver(db, w), env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
+    { flow: "driver-return", says: "A driver brings them back", needs: ["washhq-clean"], before: () => { far(); returnToDriver(db, w); }, env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
     { flow: "customer-delivered", says: "The customer sees it's delivered", needs: ["driver-return"], env: () => customer },
     { flow: "customer-pickup-now", says: "Asks for a pickup now, then cancels it", env: () => ({ ...customer, ...yes("REQUEST") }) },
     { flow: "customer-shop", says: "Orders from a local store, then cancels it", env: () => ({ ...shopper, MAESTRO_STORE_ID: w.store, MAESTRO_PRODUCT: `Blue mug ${w.run}`, ...yes("ORDER") }) },

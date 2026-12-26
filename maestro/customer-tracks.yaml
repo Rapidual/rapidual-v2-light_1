@@ -17,7 +17,7 @@ env:
       id: "track-map"
     timeout: 20000
 - extendedWaitUntil:
-    visible: "Live"
+    visible: "Your laundry arrives. Live.*"
     timeout: 20000
 - assertVisible:
     id: "track-driver"
