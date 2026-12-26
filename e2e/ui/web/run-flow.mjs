@@ -81,9 +81,10 @@ export async function runFlow(browser, { url, file, given, log = () => undefined
       await from.scrollIntoViewIfNeeded();
       const box = await from.boundingBox();
       const y = box.y + box.height / 2;
-      await page.mouse.move(box.x + 30, y);
+      await page.mouse.move(box.x + box.width / 2, y);
       await page.mouse.down();
-      await page.mouse.move(box.x + box.width - 5, y, { steps: 20 });
+      // Where Maestro lets go, whatever it started from.
+      await page.mouse.move(page.viewportSize().width * 0.9, y, { steps: 20 });
       await page.mouse.up();
     },
     takeScreenshot: async (step) => shot(page, step),

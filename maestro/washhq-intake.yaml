@@ -39,7 +39,7 @@ env:
     commands:
       - swipe:
           from:
-            id: "bag-count-submit"
+            id: "bag-count-submit-knob"
           direction: RIGHT
           duration: 900
       - extendedWaitUntil:

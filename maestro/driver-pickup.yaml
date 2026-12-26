@@ -55,10 +55,9 @@ env:
     visible:
       id: "stop-confirm"
     timeout: 10000
-# The knob is the left end of the track.
 - swipe:
     from:
-      id: "stop-confirm"
+      id: "stop-confirm-knob"
     direction: RIGHT
     duration: 900
 # The route isn't over while there's laundry in the car. It lists each bag to hand over.
