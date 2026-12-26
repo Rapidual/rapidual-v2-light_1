@@ -46,6 +46,7 @@ import { laundryCancelIdempotencyKey } from "../../../packages/utils/src/laundry
 import { settleAuthenticationFailure } from "../_shared/authenticationFailure.ts";
 import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
+import { recordRefundWebhook } from "../_shared/paymentLifecycle.ts";
 import { chargeView, setupView, stripeIdOf } from "../_shared/stripeView.ts";
 
 // Built on the webhook idempotency in PR #6. The signature is checked first,
@@ -277,11 +278,15 @@ async function applyEvent(event: { id: string; type: string; created?: number; d
   ) {
     const noted = await applyRefundEvent(event.type, event.data.object, event.created);
     if (!noted.ok) return noted;
-    return applyPaidOrderRefund(event);
+    const paid = await applyPaidOrderRefund(event);
+    if (!paid.ok) return paid;
+    return recordRefundWebhook(event.id, event.type, event.data.object);
   }
 
   if (event.type === "charge.refunded") {
-    return applyPaidOrderRefund(event);
+    const paid = await applyPaidOrderRefund(event);
+    if (!paid.ok) return paid;
+    return recordRefundWebhook(event.id, event.type, event.data.object);
   }
 
   if (event.type === "payment_intent.succeeded") {

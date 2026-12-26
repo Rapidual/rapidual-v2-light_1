@@ -24,6 +24,7 @@
 
 Routing Matrix calls reuse a cached result for the same coordinates, stop after 25 calls in one request, and stop for the month at 100,000 elements. A missing `MAPBOX_SERVER_TOKEN`, a Mapbox failure, or either cap uses the fallback matrix. The token is not stored or logged. When `ROUTING_MAPBOX_FALLBACK` is `1` or `true`, a Mapbox call slower than 2500 ms, HTTP 429, or two consecutive failures also uses the fallback matrix.
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
+| `stripe-webhook` | Stripe | Existing refund handlers stay. While `payment_lifecycle` is on, each `charge.refunded`, `refund.updated`, `refund.failed`, and `charge.refund.updated` is also recorded once per event id. The switch stays off. |
 | `request-pickup` | consumer Pick up now | Makes the job and a card hold for exactly the price shown. The search for a driver starts only when Stripe says the money is held. |
 | `cancel-pickup` | consumer Pick up now, and admin | Cancels before pickup. Keeps only the fee the customer agreed to. |
 | `settle-job-holds` | the database, once a minute when needed | Gives back holds on pickups that ended. The body is signed with `JOB_HOLDS_SECRET`. |
