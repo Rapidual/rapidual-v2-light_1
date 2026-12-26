@@ -78,7 +78,7 @@ curl -I https://rapidual.com/.well-known/apple-app-site-association
 
 See `.env.example`. Tracking never invents an order. If the keys are missing, the page says tracking is not connected. If the keys are set and the database returns no row the public site is allowed to read, the page says the order was not found.
 
-Retailer inquiries POST to `/api/retailer-inquiry`. With no webhook, the API answers `delivered: false` and the page offers `mailto:thomas@rapidual.com`.
+Retailer inquiries POST to `/api/retailer-inquiry`. With no webhook, the API answers `delivered: false` and the page offers a mailto link built from `SUPPORT_EMAIL` in `packages/shared`.
 
 ## Checks
 
