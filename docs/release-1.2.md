@@ -4,7 +4,7 @@ Database, then functions, then the app. The app already on phones keeps working 
 
 ## The short version, for the Newport Beach pickup on Thursday, December 31
 
-1. Database: apply every file from 0071 through 0091. 0079, 0084, and 0085 are retired, so they have no files.
+1. Database: apply every file from 0071 through 0095. 0079, 0084, and 0085 are retired, so they have no files.
 2. Functions: deploy all of them.
 3. App: one TestFlight build, with Stripe's test key. Nobody's card is really charged.
 4. Switches: none. Leave everything off.
@@ -25,11 +25,15 @@ Hosted is at **0070**.
 | 0084, 0085 | Retired. #166 uses 0090, and #158 closed | Retired here and in #177 |
 | 0086 to 0089 | Marketplace extras, customer extras, laundry care, quality | Yes |
 | 0090 | Refunds sent from Stripe's dashboard (#166) | Yes |
-| 0091 | Arrival times only from Mapbox | In this release |
+| 0091 | Arrival times only from Mapbox | Yes |
+| 0092 | Feedback from testers (#180) | Once #180 is merged |
+| 0093 | "Get it today," stock by barcode, a store's week, gift notes (#181) | Once #181 is merged |
+| 0094 | Which big stores' names may show | In this pull request |
+| 0095 | Removing a saved address | In this pull request |
 
-**Numbers go on in order, and a number can't be filled in later.** This checkout retires 0084 and 0085, the same as #177, so apply can run 0071 through 0091 once this release is merged.
+**Numbers go on in order, and a number can't be filled in later.** Merge #180, #181, and this one before you deploy, in that order, and one run covers 0071 through 0095. Deploying sooner is fine too: it stops at the last number on `main`, and the rest go on later.
 
-### 0071 through 0091
+### 0071 through 0095
 
 ```bash
 git checkout <the merged commit>
@@ -38,12 +42,12 @@ export DATABASE_URL=<in your own terminal, never in chat>
 supabase db dump --db-url "$DATABASE_URL" -f backup-schema.sql
 supabase db dump --db-url "$DATABASE_URL" --data-only -f backup-data.sql
 
-python3 scripts/apply_migs.py --mode apply --check-only     # expect every file from 0071 through 0091
+python3 scripts/apply_migs.py --mode apply --check-only     # expect every file from 0071 through 0095
 python3 scripts/apply_migs.py --fail-on-warning
 python3 scripts/apply_migs.py --mode verify                 # expect "verify: checksums match"
 ```
 
-- The first command should list 0071, 0072, 0073, 0074, 0075, 0076, 0077, 0078, 0080, 0081, 0082, 0083, 0086, 0087, 0088, 0089, 0090, and 0091. Anything else means hosted isn't at 0070. Stop, and ask.
+- The first command should list 0071, 0072, 0073, 0074, 0075, 0076, 0077, 0078, 0080, 0081, 0082, 0083, 0086, 0087, 0088, 0089, 0090, 0091, 0092, 0093, 0094, and 0095. Anything else means hosted isn't at 0070. Stop, and ask.
 - `verify` says "has no sha256" for a number at or below 0070? That file was applied without this script, so nobody recorded it. It isn't a failure of what you just did. Send me the list.
 - Don't set `ALLOW_RESERVED_GAP` to get past a missing number. Merge or retire that number first.
 
@@ -92,15 +96,18 @@ The server's `STRIPE_SECRET_KEY` must be the test key too. A test app with a liv
 | **Drive mode:** the planned route and arrival times | 0082 | `update app_settings set value = value \|\| '{"enabled": true}' where key = 'drive_routing';` | One driver is ready to try it for a day |
 | **A message at each step** | 0087 | `update app_settings set value = value \|\| '{"stages": true}' where key = 'delight';` | A push has arrived on a real phone |
 | **Arrival times and the moving driver, one customer at a time** | 0087, 0091 | `update app_settings set value = value \|\| '{"eta": true}' where key = 'delight';` | Drive mode has been on for a week, and its times were right |
-| **"Pick up now" first on Home** | 0087 | `update app_settings set value = value \|\| '{"home": true}' where key = 'delight';` | The day on-demand opens |
-| **Favorites, order again, swaps, store tracking** | 0086 | `update app_settings set value = value \|\| '{"enabled": true}' where key = 'shop_plus';` | The day local stores open |
+| **Feedback** from testers, on every screen | 0092 | `update app_settings set value = '{"enabled": true}' where key = 'beta_feedback';` | Right away. It's for TestFlight |
+| **Favorites, order again, swaps, store tracking,** "get it today," gift notes, and a store's week | 0086, 0093 | `update app_settings set value = value \|\| '{"enabled": true}' where key = 'shop_plus';` | The day local stores open |
 | **Bring a friend,** $5 each | 0087 | `update app_settings set value = value \|\| '{"enabled": true, "friend_cents": 500, "credit_cents": 500}' where key = 'referrals';` | You've settled on the amounts |
 | **Offer several stops at once** | 0082 | `update app_settings set value = value \|\| '{"offers": true}' where key = 'drive_routing';` | Prop 22 is settled, and you've set what it pays |
 | **On-demand pickup,** and its offers to drivers | 0055 | Admin, Account, Pick up now | Prop 22 is settled, and drivers are scheduled |
 | **Driver pay** and **store pay** | 0063, 0066 | [go-live-runbook.md](go-live-runbook.md), "Driver payouts" and "Paying stores" | Same, and Stripe Connect |
+| **A big store's name** on Home and in Shop | 0094 | Admin, Stores, Selling, Big stores | That store has said yes in writing |
 | **Local stores** and **store checkout** | 0053, 0064 | [go-live-runbook.md](go-live-runbook.md), "Store orders" | A store, a sales tax rate, and seller terms |
 | **Applications** from drivers and stores | 0050, 0065 | [go-live-runbook.md](go-live-runbook.md), section 9 | The privacy page covers their photos |
 | **Background checks** | 0051 | [driver-checks.md](driver-checks.md) | A Checkr account |
+
+"Pick up now" isn't a separate switch on Home anymore. It's first wherever on-demand is open.
 
 Miles and CO₂ aren't a switch. They say "coming soon" until the real WashHQ address is set, then count from measured routes only.
 

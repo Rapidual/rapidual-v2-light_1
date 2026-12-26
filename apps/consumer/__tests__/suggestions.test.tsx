@@ -25,11 +25,16 @@ describe("Personal suggestions from real history", () => {
 
   it("picks the most used store and skips weekly pickup when already set", () => {
     const s = buildSuggestions({
-      history, recurringActive: true, offers: [],
+      history, recurringActive: true, offers: [], stores: ["target", "costco"],
       items: [laundry(2), retail("a", "target"), retail("b", "target"), retail("c", "costco")],
     });
     expect(s.find((x) => x.id === "store")).toMatchObject({ title: "Shop Target", action: { kind: "store", retailerId: "target" } });
     expect(s.find((x) => x.id === "recurring")).toBeUndefined();
+  });
+
+  it("names a store only once it's approved", () => {
+    const items = [retail("a", "target"), retail("b", "target")];
+    expect(buildSuggestions({ history: [], items, recurringActive: true, offers: [] })).toEqual([]);
   });
 
   it("doesn't call one order a habit", () => {
@@ -57,7 +62,7 @@ describe("Personal suggestions from real history", () => {
     const onAction = jest.fn();
     const items = [laundry(3), retail("a", "target"), retail("b", "target")];
     const view = await render(
-      <PersonalSuggestions suggestions={buildSuggestions({ history, items, recurringActive: false, offers: [] })} onAction={onAction} />,
+      <PersonalSuggestions suggestions={buildSuggestions({ history, items, recurringActive: false, offers: [], stores: ["target"] })} onAction={onAction} />,
     );
     expect(view.getByText("For you")).toBeOnTheScreen();
     expect(view.queryByText(/match|%|avg/i)).toBeNull();

@@ -4,7 +4,7 @@ Updated December 25, 2026. Nothing here has been offered to a store. No store be
 
 ## What a shopper sees
 
-A local store shows in Shop only when it's an approved partner with its own catalog. Until the first one signs, Shop says stores are coming and asks which one people want. Big stores stay as links to their own sites. Nothing is ever seeded.
+A local store shows in Shop only when it's an approved partner with its own catalog. Until the first one signs, Shop says stores are coming and asks which one people want. A big store's name shows only after an admin approves it in Admin, Stores, Selling. It links to that store's own site. Nobody is approved to start. Nothing is ever seeded.
 
 ## What gets built, in order
 
@@ -16,7 +16,7 @@ A local store shows in Shop only when it's an approved partner with its own cata
 | 4. Checkout | A hold when they order, a charge after the store confirms, refunds for what's missing. Off, and no ZIP can order until its tax rate is set. | #134 |
 | 5a. The store's side | Apply, hours, days off, products by file or by hand, answering orders, and an admin review. It's a mode in the same app, on phones and the web. | #135 |
 | 5b. Paying stores | What each store earned after commission, refunds that say whose fault it was, and weekly payouts through Stripe Connect. Off. | #136 |
-| 5c. Beating Amazon on the same day | See the next section. Part of the `shop_plus` switch, off | This PR |
+| 5c. Beating Amazon on the same day | See the next section. Part of the `shop_plus` switch, off | #181 |
 | 6. Catalog sync | Shopify and Square first, then WooCommerce and Clover. The store signs in and allows it. | Needs developer accounts |
 
 Slices 2 to 5 stay behind a flag until a real partner is approved.

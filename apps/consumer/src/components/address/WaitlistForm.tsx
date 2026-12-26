@@ -147,7 +147,7 @@ export function WaitlistForm({
           We're not on your street yet
         </Text>
         <Text style={[styles.body, { color: colors.ink2, textAlign: "center" }]}>
-          Rapidual is starting in a few Orange County neighborhoods. Join the waitlist and we'll let you know as soon as we reach {zip}.
+          Rapidual is starting in a few Orange County neighborhoods. Join the waitlist and we'll let you know as soon as we reach {zip || "you"}.
         </Text>
         <View style={styles.zipRow}>
           <Text style={{ color: colors.ink2 }}>Waitlist for</Text>

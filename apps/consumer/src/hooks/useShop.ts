@@ -10,7 +10,7 @@ import { useShopCart } from "@/store/shopCart";
 export type Loaded<T> = { status: "loading" } | { status: "error" } | { status: "ready"; data: T };
 
 /** Live stores near where they get picked up. Loaded again each time Shop is opened, since stores open and close. */
-export function useStores(): { stores: Loaded<ShopStore[]>; reload: () => void } {
+export function useStores(): { stores: Loaded<ShopStore[]>; reload: () => void; /** Keeps what's on screen while it asks. */ refresh: () => Promise<void> } {
   const home = useBooking((s) => s.addresses.find((a) => a.id === s.addressId));
   const lat = home?.lat, lng = home?.lng;
   const [stores, setStores] = useState<Loaded<ShopStore[]>>({ status: "loading" });
@@ -25,7 +25,7 @@ export function useStores(): { stores: Loaded<ShopStore[]>; reload: () => void }
     setStores((was) => (found ? { status: "ready", data: found } : was.status === "ready" ? was : { status: "error" }));
   }, [lat, lng]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
-  return { stores, reload: () => { setStores({ status: "loading" }); void load(); } };
+  return { stores, refresh: load, reload: () => { setStores({ status: "loading" }); void load(); } };
 }
 
 /** Results for what they've typed, once they pause. */

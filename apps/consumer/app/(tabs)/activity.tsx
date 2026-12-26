@@ -8,6 +8,7 @@ import { Badge, Card, ConfirmSheet, EmptyState, Screen, Text, useLargeText } fro
 import { currency } from "@rapidual/utils";
 import { useColors } from "@/theme/tokens";
 import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
+import { useBigStores } from "@/data/bigStores";
 import { useActivity } from "@/store/activity";
 import { canReorder, reorderBags, reorderStores } from "@/lib/reorder";
 import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
@@ -76,10 +77,11 @@ export default function Orders() {
 
   const recurringActive = useRecurring((s) => s.active);
   const offers = usePromo((s) => s.offers);
+  const big = useBigStores();
   const [history, setHistory] = useState<{ weekday: number; bags: number }[]>([]);
   useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
   // Before the orders load, "no orders" is unknown, so nothing is suggested from it.
-  const suggestions = useMemo(() => (live ? buildSuggestions({ history, items, recurringActive, offers }) : []), [history, items, recurringActive, live, offers]);
+  const suggestions = useMemo(() => (live ? buildSuggestions({ history, items, recurringActive, offers, stores: big.map((s) => s.id) }) : []), [history, items, recurringActive, live, offers, big]);
   const onSuggestion = (a: SuggestionAction) => {
     if (a.kind === "bags" || a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
     else if (a.kind === "promo") router.push({ pathname: "/schedule", params: { bags: "1", promo: a.code } });
@@ -98,7 +100,7 @@ export default function Orders() {
   const nothing = list.length === 0 && shopOrders.length === 0 && !(status === "in_progress" && liveItem);
 
   return (
-    <Screen scroll>
+    <Screen scroll onRefresh={hydrate}>
       <Text variant="title" accessibilityRole="header" className="pt-2 mb-4">Orders</Text>
 
       <View className={`${large ? "" : "flex-row"} rounded-2xl bg-surface-2 p-1 mb-4`} accessibilityRole="tablist">

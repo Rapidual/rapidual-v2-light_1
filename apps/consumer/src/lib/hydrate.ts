@@ -2,6 +2,7 @@ import { usePartner } from "@/partner/store";
 import { forgetLastSeen } from "@/lib/lastSeen";
 import { forgetCare } from "@/lib/care";
 import { forgetDelight } from "@/lib/delight";
+import { forgetBigStores } from "@/data/bigStores";
 import { useFavorites } from "@/shop/plus";
 import { useShopCart } from "@/store/shopCart";
 import { useEffect } from "react";
@@ -36,6 +37,7 @@ export function resetAll(): void {
   useShopCart.getState().clear();
   useFavorites.getState().forget();
   forgetDelight();
+  forgetBigStores();
   forgetCare();
   void forgetLastSeen();
   usePartner.getState().reset();

@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View, ScrollView, Pressable, AccessibilityInfo } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -104,6 +104,8 @@ export default function Cart() {
     })();
   };
 
+  // Nothing fills this cart anymore. An old link lands on the one that's used.
+  if (!placed && !hasItems && !paying) return <Redirect href="/shop/cart" />;
   if (placed) {
     return (
       <SafeAreaView className="flex-1 bg-navy-900">
@@ -112,7 +114,7 @@ export default function Cart() {
             <Ionicons name="checkmark-circle" size={56} color={colors.success} />
           </View>
           <Text variant="title" className="mt-4 text-center">Order placed!</Text>
-          <Text variant="label" className="mt-1 text-center">It'll ride your next laundry route — no extra trip.</Text>
+          <Text variant="label" className="mt-1 text-center">It comes with your next laundry stop.</Text>
           <Button
             title="Done"
             testID="cart-done"

@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { View, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useRouter } from "expo-router";
-import { Button, EmptyState, Screen, Text } from "@rapidual/ui";
+import { useFocusEffect, useRouter } from "expo-router";
+import { Button, ConfirmSheet, EmptyState, Screen, Text } from "@rapidual/ui";
 import type { Address } from "@rapidual/shared";
 import { useColors } from "@/theme/tokens";
 import { LoadState } from "@/components/LoadState";
-import { fetchAddresses } from "@/lib/addresses";
+import { success } from "@/lib/haptics";
+import { fetchAddresses, removeAddress } from "@/lib/addresses";
+import { useAddressDraft } from "@/store/addressDraft";
 import { addressInArea } from "@/components/booking/model";
 import { useGoBack } from "@/hooks/useGoBack";
 
@@ -20,22 +22,29 @@ export default function Addresses() {
   const router = useRouter();
   const [rows, setRows] = useState<Address[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [removing, setRemoving] = useState<{ item: Address; busy: boolean; error: string | null } | null>(null);
 
-  const load = async () => {
-    setFailed(false);
+  const load = useCallback(async () => {
     const next = await fetchAddresses();
-    if (next === null) {
-      setFailed(true);
-      setRows(null);
-      return;
-    }
-    setRows(next);
+    // What's on screen stays when a refresh fails.
+    if (next) setRows(next);
+    setFailed(next === null);
+  }, []);
+  // Again after adding one, so it's in the list.
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  const add = () => { useAddressDraft.getState().begin("home"); router.push("/address/search"); };
+  const remove = async () => {
+    if (!removing || removing.busy) return;
+    setRemoving({ ...removing, busy: true, error: null });
+    const error = await removeAddress(removing.item.id);
+    if (error) { setRemoving({ ...removing, busy: false, error }); return; }
+    success();
+    setRows((r) => r?.filter((x) => x.id !== removing.item.id) ?? null);
+    setRemoving(null);
   };
 
-  useEffect(() => { void load(); }, []);
-
   return (
-    <Screen scroll>
+    <Screen scroll onRefresh={load}>
       <View className="flex-row items-center pt-2 mb-4">
         <Pressable
           onPress={goBack}
@@ -47,16 +56,19 @@ export default function Addresses() {
         >
           <Ionicons name="chevron-back" size={26} color={colors.ink} />
         </Pressable>
-        <Text variant="title">Pickup address</Text>
+        <Text variant="title">Addresses</Text>
       </View>
-      {failed ? (
-        <LoadState status="error" what="your addresses" testID="addresses" onRetry={() => void load()} />
+      {failed && rows === null ? (
+        <LoadState status="error" what="your addresses" testID="addresses" onRetry={() => { setFailed(false); void load(); }} />
       ) : rows === null ? <LoadState status="loading" what="your addresses" testID="addresses" onRetry={() => void load()} /> : null}
       {(rows ?? []).map((item) => (
         <View key={item.id} className="mb-3 p-4 rounded-2xl border border-line bg-surface">
           <Text variant="headline">{item.label} · {item.line1}</Text>
           <Text variant="footnote">{item.city}, {item.state} {item.zip}</Text>
           <Text variant="eyebrow" className="mt-1 text-primary">{addressInArea(item) ? "In service area" : "Outside service area"}</Text>
+          <Pressable onPress={() => setRemoving({ item, busy: false, error: null })} accessibilityRole="button" accessibilityLabel={`Remove ${item.label}, ${item.line1}`} testID={`address-remove-${item.id}`} className="self-start justify-center active:opacity-70" style={{ minHeight: 44, marginBottom: -12 }}>
+            <Text variant="label" className="text-danger">Remove</Text>
+          </Pressable>
         </View>
       ))}
       {rows && rows.length === 0 ? (
@@ -64,11 +76,16 @@ export default function Addresses() {
           testID="addresses-empty"
           title="No address yet"
           body="Add one, and booking takes a tap."
-          action={{ label: "Add an address", onPress: () => router.push("/address/search"), testID: "address-add" }}
+          action={{ label: "Add an address", onPress: add, testID: "address-add" }}
         />
       ) : rows ? (
-        <Button title="Add another address" variant="secondary" testID="address-add" onPress={() => router.push("/address/search")} />
+        <Button title="Add another address" variant="secondary" testID="address-add" onPress={add} />
       ) : null}
+      <ConfirmSheet
+        testID="address-remove" open={removing !== null} title="Remove this address?" body={removing ? `${removing.item.line1}, ${removing.item.city}` : ""}
+        confirmLabel="Remove it" cancelLabel="Keep it" destructive busy={removing?.busy ?? false} error={removing?.error ?? undefined}
+        onConfirm={() => void remove()} onCancel={() => setRemoving(null)}
+      />
     </Screen>
   );
 }

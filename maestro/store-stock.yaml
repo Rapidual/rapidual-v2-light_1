@@ -1,0 +1,62 @@
+appId: com.rapidual.consumer
+name: A store counts stock by barcode
+# The store sells PRODUCT, and no product has this barcode yet. `shop_plus` has to be on.
+env:
+  EMAIL: ${MAESTRO_STORE_EMAIL}
+  PASSWORD: ${MAESTRO_STORE_PASSWORD}
+  PRODUCT: ${MAESTRO_PRODUCT}
+  BARCODE: ${MAESTRO_BARCODE}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-partner"
+- extendedWaitUntil:
+    visible:
+      id: "tab-store-products"
+    timeout: 30000
+- tapOn:
+    id: "tab-store-products"
+- extendedWaitUntil:
+    visible:
+      id: "products-scan"
+    timeout: 15000
+- tapOn:
+    id: "products-scan"
+- tapOn:
+    id: "scan-code"
+- inputText: ${BARCODE}
+- hideKeyboard
+- tapOn:
+    id: "scan-find"
+- extendedWaitUntil:
+    visible:
+      id: "scan-unknown"
+    timeout: 15000
+- tapOn:
+    id: "scan-name"
+- inputText: ${PRODUCT}
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "${PRODUCT}"
+    timeout: 15000
+- tapOn: "${PRODUCT}"
+- tapOn:
+    id: "scan-have-more"
+- tapOn:
+    id: "scan-save"
+- extendedWaitUntil:
+    visible: "${PRODUCT}: .* in stock.*"
+    timeout: 15000
+# It knows the barcode now.
+- tapOn:
+    id: "scan-code"
+- inputText: ${BARCODE}
+- hideKeyboard
+- tapOn:
+    id: "scan-find"
+- extendedWaitUntil:
+    visible:
+      id: "scan-count"
+    timeout: 15000

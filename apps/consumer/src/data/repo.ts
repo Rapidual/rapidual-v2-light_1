@@ -124,7 +124,8 @@ export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
     scheduledFor: (data.scheduled_for as string | null) ?? null,
     address: addr?.line1 ? [addr.line1, addr.city].filter(Boolean).join(", ") : null,
     driver: d && typeof d.name === "string"
-      ? { name: d.name, vehicle: typeof d.vehicle === "string" ? d.vehicle : undefined }
+      ? { name: d.name, // The database fills in "Route car" when it doesn't know the car. That isn't one.
+        vehicle: typeof d.vehicle === "string" && d.vehicle !== "Route car" ? d.vehicle : undefined }
       : null,
     stepTimes: stepTimesFromBags(data.created_at as string, (data.bags ?? []) as { bag_events?: BagEventRow[] | null }[]),
   };

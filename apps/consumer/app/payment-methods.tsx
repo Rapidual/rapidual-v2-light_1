@@ -112,7 +112,7 @@ export default function PaymentMethods() {
       ) : null}
       {loaded ? (
         <Text variant="caption" className="mt-3 text-center text-ink-faint">
-          Cards are stored by Stripe — Rapidual never sees the numbers.
+          Stripe keeps your card. Rapidual never sees the number.
         </Text>
       ) : null}
     </Screen>

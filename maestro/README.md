@@ -13,6 +13,7 @@ Point the build at a test database. These flows sign in, book, and move real row
 
 | Flow | What it does | Needs |
 |---|---|---|
+| `app-opens.yaml` | Opens the app and its first screens | Nothing |
 | `customer-scheduled.yaml` | Opens booking, picks bags, gets to the confirm button. `-e CONFIRM=yes` books it | A saved address in the service area |
 | `customer-pickup-now.yaml` | Opens "Pick up now" and checks the price. `-e REQUEST=yes` asks for a driver, then cancels | The account on the testers list, and an address in a launch ZIP |
 | `customer-shop.yaml` | Opens a local store, adds a product, and checks the total. `-e ORDER=yes` places the order, then cancels it | The marketplace on, a store open, and `MAESTRO_STORE` and `MAESTRO_PRODUCT` set to its name and a product's |
@@ -20,9 +21,14 @@ Point the build at a test database. These flows sign in, book, and move real row
 | `driver-offer.yaml` | Goes online, waits up to 5 minutes for an offer, accepts it, starts driving | "Pick up now" in test mode with this driver listed, and a request from another phone |
 | `washhq-intake.yaml` | Scans both bags in and stops before the swipe that charges the card. `-e COUNT=yes` swipes it | Run it after `driver-pickup.yaml` |
 | `customer-sign-up.yaml` | Makes an account and looks around | An email nobody has used, and a project that doesn't ask people to confirm it |
+| `customer-address.yaml` | Removes one saved address, and is refused the one a pickup needs | A booked pickup and a second address |
 | `customer-receipt.yaml` | Reads the charge and reports a problem | An order WashHQ has counted |
 | `store-answers.yaml` | Says the store has everything in an order | A store account with an order waiting |
+| `customer-gift.yaml` | Adds a gift note | A store order that isn't packed yet |
+| `store-stock.yaml` | Matches a new barcode to a product and counts it | `MAESTRO_PRODUCT`, and a `MAESTRO_BARCODE` nothing has |
+| `tester-feedback.yaml`, `admin-feedback.yaml` | Sends a note, then finds it in Reports | `beta_feedback` on. Run them in that order |
 | `customer-delete-account.yaml` | Deletes the account for good | The account `customer-sign-up.yaml` made |
+| `washhq-clean.yaml`, `driver-return.yaml`, `customer-delivered.yaml` | Washes the bags, brings them back, and checks the customer sees it | Run them in that order after `washhq-intake.yaml` with `COUNT=yes`. `MAESTRO_ORDER_TAG`, and the return assigned to the driver today |
 | `admin-review.yaml` | Opens Assign, Drivers, Stores, and Reports. Changes nothing | An admin account |
 
 Accounts and tags come from the environment: `MAESTRO_CUSTOMER_EMAIL`, `MAESTRO_DRIVER_EMAIL`, `MAESTRO_WASHHQ_EMAIL`, `MAESTRO_ADMIN_EMAIL`, `MAESTRO_NEW_EMAIL`, `MAESTRO_STORE_EMAIL`, the matching `_PASSWORD` for each, `MAESTRO_BAG_TAG_1`, and `MAESTRO_BAG_TAG_2`.

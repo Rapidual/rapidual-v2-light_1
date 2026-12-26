@@ -7,6 +7,7 @@ import { whenLabel } from "@rapidual/shared";
 import { Badge, Button, Card, EmptyState, Text, useLargeText, useScrollEnd, useTheme, Skeleton } from "@rapidual/ui";
 import { fetchPartners, needsReview } from "@/partner/admin";
 import { PartnerReviews } from "@/partner/PartnerReviews";
+import { BigStoreSwitches } from "@/staff/components/BigStoreSwitches";
 import { fetchStoreRequests, setStoreRequest, type LeadStatus, type StoreRequest } from "@/lib/storeRequests";
 import { outcome } from "@/lib/haptics";
 
@@ -68,7 +69,7 @@ export default function Stores() {
             </Pressable>
           ))}
         </View>
-        {tab === "selling" ? <PartnerReviews /> : state.status === "loading" ? (
+        {tab === "selling" ? <><PartnerReviews /><BigStoreSwitches /></> : state.status === "loading" ? (
           <Skeleton label="Loading stores" testID="stores-loading" />
         ) : state.status === "error" ? (
           <EmptyState testID="stores-error" tone="problem" title="Store requests didn't load" body="Check your connection and try again." action={{ label: "Try again", onPress: () => void refresh(), loading: refreshing }} />

@@ -15,5 +15,7 @@ it("every id in the Maestro flows is still in the app", () => {
   const flows = read(join(root, "maestro"), /\.yaml$/);
   expect(flows.length).toBeGreaterThan(6);
   const ids = [...new Set(flows.join("\n").match(/(?<=id: ")[^"]+/g) ?? [])];
-  expect(ids.filter((id) => !source.includes(`"${id}"`) && !patterns.some((p) => p.test(id)))).toEqual([]);
+  // A stepper named "x" makes its own buttons, "x-less" and "x-more".
+  const known = (id: string) => source.includes(`"${id}"`) || patterns.some((p) => p.test(id));
+  expect(ids.filter((id) => !known(id) && !known(id.replace(/-(less|more)$/, "")))).toEqual([]);
 });

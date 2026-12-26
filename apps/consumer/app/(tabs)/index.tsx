@@ -3,12 +3,11 @@ import { View, Pressable, ScrollView, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter, type Href } from "expo-router";
-import { Text, Card, space, useLargeText, useTheme } from "@rapidual/ui";
+import { Text, Card, space, useLargeText, usePull, useTheme } from "@rapidual/ui";
 import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
-import { useDelight } from "@/lib/delight";
 import { useColors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
-import { RETAIL_PARTNERS } from "@/data/retailers";
+import { refreshBigStores, useBigStores } from "@/data/bigStores";
 import { useLoyalty } from "@/store/loyalty";
 import { useRecurring } from "@/store/recurring";
 import { useNotifications } from "@/store/notifications";
@@ -18,6 +17,7 @@ import { fetchAddresses } from "@/lib/addresses";
 import { toHomeAddress, type HomeAddressView } from "@/lib/homeAddress";
 import { scheduleRouteParams } from "@/lib/scheduleParams";
 import { pickupPrice } from "@/lib/promo";
+import { reorderBags } from "@/lib/reorder";
 import { usePromo } from "@/store/promo";
 import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
 import { SavingsCard } from "@/components/SavingsPanel";
@@ -32,9 +32,9 @@ import { useChargeAttention } from "@/hooks/useChargeAttention";
 import { useCountedCharge } from "@/hooks/useCountedCharge";
 import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useSeenCharges } from "@/store/seenCharges";
-import { PickUpNowCard } from "@/components/onDemand/PickUpNowCard";
 import { ActiveHero, NowHero } from "@/components/onDemand/NowHero";
 import { ImpactLine } from "@/components/home/ImpactLine";
+import { LocalStores } from "@/components/home/LocalStores";
 import { useHomeNow } from "@/hooks/useHomeNow";
 import { HomeMap } from "@/components/home/HomeMap";
 
@@ -95,8 +95,9 @@ export default function Home() {
   const applyPromo = usePromo((s) => s.apply);
   const clearPromo = usePromo((s) => s.clear);
   const offers = usePromo((s) => s.offers);
+  const big = useBigStores();
   const charge = pickupPrice(bags, promo);
-  const suggestions = buildSuggestions({ history, items: activity, recurringActive, offers });
+  const suggestions = buildSuggestions({ history, items: activity, recurringActive, offers, stores: big.map((b) => b.id) });
   const onSuggestion = (a: SuggestionAction) => {
     if (a.kind === "bags") setBags(a.bags);
     else if (a.kind === "promo") void applyPromo(a.code);
@@ -119,8 +120,8 @@ export default function Home() {
     });
     return () => { live = false; };
   }, []);
-  const nowFirst = useDelight("home");
-  const now = useHomeNow(nowFirst, homeAddress.status === "ready" ? homeAddress.id : null);
+  // A driver now is the main way to order, so it's first wherever one can really come. It shows nothing while it's off.
+  const now = useHomeNow(true, homeAddress.status === "ready" ? homeAddress.id : null);
   const attention = useChargeAttention();
   const counted = useCountedCharge(undefined, inFlight?.kind === "laundry" ? inFlight.id : undefined);
   const seenCharges = useSeenCharges((s) => s.ids);
@@ -152,6 +153,9 @@ export default function Home() {
     orderNow();
   };
 
+  const pull = usePull(async () => {
+    await Promise.all([useActivity.getState().hydrate(), useNotifications.getState().hydrate(), usePromo.getState().hydrateOffers(), refreshBigStores(), fetchAddresses().then((rows) => { if (rows) setHomeAddress(toHomeAddress(rows)); })]);
+  });
   const { width: screenWidth } = useWindowDimensions();
   const promoWidth = screenWidth - GUTTER * 2 - space[8];
 
@@ -160,6 +164,7 @@ export default function Home() {
       <ScrollView
         className="flex-1"
         showsVerticalScrollIndicator={false}
+        refreshControl={pull}
         contentContainerStyle={{ paddingBottom: space[8] }}
       >
         {/* ── Deliver-to pill + bell (the Uber Eats header) ── */}
@@ -187,7 +192,7 @@ export default function Home() {
             <Ionicons name="notifications-outline" size={20} color={colors.ink} />
             {unread > 0 ? (
               <View className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-orange-500 items-center justify-center">
-                <Text variant="caption" style={{ color: colors.onPrimary }}>{unread}</Text>
+                <Text variant="caption" maxFontSizeMultiplier={1} style={{ color: colors.onPrimary }}>{unread > 9 ? "9+" : unread}</Text>
               </View>
             ) : null}
           </Pressable>
@@ -212,7 +217,7 @@ export default function Home() {
         {/* ── Service chips ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[5] }}>
           {SERVICES.filter((s) => s.label !== "Rewards" || Boolean(points)).map((s) => (
-            <Pressable key={s.label} onPress={() => router.push(s.href)} accessibilityRole="button" accessibilityLabel={s.label} className="items-center active:opacity-70" style={large ? { minWidth: CHIP } : { width: CHIP }}>
+            <Pressable key={s.label} onPress={() => (s.label === "Laundry" && (now.terms || now.job) ? router.push({ pathname: "/pickup-now", params: { bags: String(bags) } }) : router.push(s.href))} accessibilityRole="button" accessibilityLabel={s.label} className="items-center active:opacity-70" style={large ? { minWidth: CHIP } : { width: CHIP }}>
               <View className="rounded-full items-center justify-center" style={{ width: space[14], height: space[14], backgroundColor: `${tintOf(s)}${scheme === "dark" ? "24" : "14"}` }}>
                 <Ionicons name={s.icon} size={24} color={tintOf(s)} />
               </View>
@@ -255,8 +260,6 @@ export default function Home() {
           </View>
         ) : null}
 
-        {nowFirst ? null : <PickUpNowCard addressId={homeAddress.status === "ready" ? homeAddress.id : null} bags={bags} style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />}
-
         <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
           <QuickOrderCard
             bags={bags}
@@ -296,15 +299,17 @@ export default function Home() {
           />
         </View>
 
-        {nowFirst ? <ImpactLine style={{ marginHorizontal: GUTTER, marginTop: SECTION }} /> : null}
+        <ImpactLine style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
 
         {/* ── Link retail accounts (from the original web app) ── */}
-        <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
+        <LocalStores style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
+        {big.length === 0 ? null : <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
           <RetailLinkCard
+            partners={big}
             onSeeAll={() => router.push("/link-accounts")}
             onOpenStore={(id) => void openRetailerSite(id)}
           />
-        </View>
+        </View>}
 
         {/* ── In-flight order banner ── */}
         {inFlight ? (
@@ -386,7 +391,7 @@ export default function Home() {
         {lastLaundry ? (
           <View style={{ paddingHorizontal: GUTTER, marginTop: SECTION }}>
             <SectionHeader title="Order again" />
-            <Pressable onPress={() => router.push("/schedule")} accessibilityRole="button" accessibilityLabel="Order again" className="active:opacity-90">
+            <Pressable onPress={() => router.push({ pathname: "/schedule", params: scheduleRouteParams(reorderBags(lastLaundry), null) })} accessibilityRole="button" accessibilityLabel="Order again" className="active:opacity-90">
               <Card className="flex-row items-center">
                 <View className="rounded-2xl bg-navy-600 items-center justify-center" style={{ width: space[10] + space[1], height: space[10] + space[1] }}>
                   <Ionicons name="refresh" size={20} color={colors.ink} />

@@ -19,17 +19,18 @@ jest.mock("@/data/shop", () => ({ ...jest.requireActual("@/data/shop"), fetchSto
 import Stores from "../app/(admin)/(tabs)/stores";
 import Marketplace from "../app/(tabs)/marketplace";
 import SuggestStore from "../app/suggest-store";
+import { rememberBigStores } from "@/data/bigStores";
 import { readStoreRequest } from "@/lib/storeRequests";
 
 const show = (screen: React.ReactElement) => render(<ThemeProvider scheme="light">{screen}</ThemeProvider>);
-beforeEach(() => { jest.clearAllMocks(); mockParams = {}; });
+beforeEach(() => { jest.clearAllMocks(); mockParams = {}; rememberBigStores([]); });
 
 describe("Shop", () => {
   it("says local stores aren't here yet, and never names one that isn't", async () => {
     const view = await show(<Marketplace />);
     expect(await view.findByText("New local stores are coming to your area")).toBeOnTheScreen();
     // No partnership, no link: not on the page.
-    for (const name of ["Costco", "Best Buy", "Bed Bath & Beyond", "Coming soon"]) expect(view.queryByText(name)).toBeNull();
+    for (const name of ["Costco", "Best Buy", "Bed Bath & Beyond", "Coming soon", "Target", "Walmart", "Big stores"]) expect(view.queryByText(name)).toBeNull();
     await fireEvent.press(view.getByTestId("shop-suggest"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/suggest-store", params: {} });
   });
@@ -42,7 +43,8 @@ describe("Shop", () => {
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/suggest-store", params: { name: "Corner Books" } });
   });
 
-  it("opens a big store's own site, and says so when it can't", async () => {
+  it("opens an approved big store's own site, and says so when it can't", async () => {
+    rememberBigStores(["target"]);
     const open = jest.spyOn(Linking, "openURL").mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("no"));
     const view = await show(<Marketplace />);
     await fireEvent.press(view.getByTestId("store-target"));

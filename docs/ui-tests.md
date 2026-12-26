@@ -5,7 +5,7 @@ The app, driven one tap at a time, against a real local Supabase, our real Edge 
 | | Where it runs | When | How long |
 |---|---|---|---|
 | `ui` in `ci.yml` | The web build, in Chrome | Every pull request | About 8 minutes |
-| `iphone.yml` | The iPhone app, on Apple's simulator, with Maestro | Every night, by hand, or when a pull request has the `iphone` label | Over an hour the first time, less after |
+| `iphone.yml` | The iPhone app, on Apple's simulator, with Maestro | Every night, by hand, or when a pull request has the `iphone` label. A pull request checks only that the app builds and opens | Over an hour the first time, less after |
 
 Both play the same files in `maestro/`. A flow that passes in one says the same thing in the other.
 
@@ -13,15 +13,23 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 
 | Flow | What it proves |
 |---|---|
+| `app-opens` | The app starts, and Log in and Reset your password open. It needs no server |
 | `customer-sign-up` | Someone new makes an account and can look around |
 | `customer-scheduled` | Books a pickup and saves a card. It shows under Upcoming |
 | `driver-pickup` | The driver goes online, takes the route, scans both bags, and finishes |
 | `washhq-intake` | WashHQ scans the bags in, counts them, and the card is charged |
+| `customer-address` | Removes a saved address, but never one a pickup needs |
 | `customer-receipt` | The customer reads that charge and reports a problem |
+| `washhq-clean` | WashHQ washes them and marks them clean |
+| `driver-return` | A driver scans them out, brings them back, and finishes the route |
+| `customer-delivered` | The customer sees it under Done, with Rate, Receipt, and Reorder |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop` | Orders from a local store, holds the card, and cancels it |
-| `store-answers` | A store packs an order |
+| `customer-gift` | Adds a gift note to a store order |
+| `store-stock` | A store counts stock by barcode, and the app remembers a new one |
+| `store-answers` | A store packs that order |
 | `admin-review` | An admin opens every list |
+| `tester-feedback`, `admin-feedback` | A tester's note goes from any screen to the admin's Reports |
 | `customer-delete-account` | Deletes the account, and that email can't sign in again |
 | Every screen | Opens all of them twice: light, then dark at iOS's largest text. It fails on a crash, a screen that never loads, a broken word, or text that's cut off or runs past the edge. A new screen fails until it's in the list |
 

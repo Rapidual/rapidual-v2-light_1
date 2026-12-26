@@ -53,7 +53,7 @@ describe("Live order card on Activity", () => {
   it("shows the feed's stage until the record loads, with no made-up driver", async () => {
     mockFetchLiveOrder.mockResolvedValue(null);
     const view = await render(<LiveOrderCard item={item} />);
-    expect(view.getByText("Laundry Pickup")).toBeOnTheScreen();
+    expect(view.getByText("Your laundry")).toBeOnTheScreen();
     expect(view.getAllByText("Picked up").length).toBeGreaterThan(0);
     expect(view.getByText("2 bags")).toBeOnTheScreen();
     expect(view.queryByText(/Driver:/)).toBeNull();

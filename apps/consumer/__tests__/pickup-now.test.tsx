@@ -49,7 +49,8 @@ jest.mock("@/lib/supabase", () => ({
 }));
 
 import PickupNow from "../app/pickup-now";
-import { PickUpNowCard } from "@/components/onDemand/PickUpNowCard";
+import { ActiveHero, NowHero } from "@/components/onDemand/NowHero";
+import { useHomeNow } from "@/hooks/useHomeNow";
 
 const job = (state: JobState, over: object = {}) => ({ id: "j1", state, mode: "on_demand", order_id: null, address_id: HOME.id, bags: 2, bag_cents: 1300, trip_fee_cents: 1499, night_fee_cents: 0, cancel_fee_cents: null, return_mode: "scheduled", ...over });
 const ALEX = { first_name: "Alex", vehicle: "White Toyota Prius", plate: "8ABC123", lat: 33.631, lng: -117.879, heading: null, seen_at: "" };
@@ -77,21 +78,27 @@ describe("the price", () => {
   });
 });
 
+/** The top of Home, the way Home puts it together. */
+function HomeTop() {
+  const now = useHomeNow(true, HOME.id);
+  return now.job ? <ActiveHero job={now.job} driver={now.driver} door={null} /> : now.terms ? <NowHero addressId={HOME.id} bags={1} terms={now.terms} /> : null;
+}
+
 describe("Home", () => {
   it("shows nothing at all until it's open for that address", async () => {
     mockStatus = { open: false, reason: "off" };
-    const view = await render(<PickUpNowCard addressId={HOME.id} bags={1} />);
+    const view = await render(<HomeTop />);
     await waitFor(() => expect(mockRpcs).toContain("on_demand_status"));
     expect(view.toJSON()).toBeNull();
   });
 
   it("offers it with a real price, and keeps a pickup in progress one tap away", async () => {
-    const view = await render(<PickUpNowCard addressId={HOME.id} bags={1} />);
-    expect(await view.findByText("A driver comes to you. From $27.99.")).toBeTruthy();
+    const view = await render(<HomeTop />);
+    expect(await view.findByText("A driver comes to your door. From $27.99.")).toBeTruthy();
     await fireEvent.press(view.getByTestId("home-pickup-now"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/pickup-now", params: { bags: "2" } });
     mockJob = job("offering");
-    const busy = await render(<PickUpNowCard addressId={HOME.id} bags={1} />);
+    const busy = await render(<HomeTop />);
     expect(await busy.findByText("Finding your driver")).toBeTruthy();
   });
 });

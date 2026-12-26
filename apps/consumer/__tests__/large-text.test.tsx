@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react-native";
 import { ListRow, Text, ThemeProvider } from "@rapidual/ui";
 import { wordFit } from "../../../packages/ui/src/Text";
+import { BIG_STORES } from "@/data/bigStores";
 import { RetailLinkCard } from "@/components/retail/RetailLinkCard";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
@@ -38,7 +39,7 @@ it("changes nothing at ordinary sizes", async () => {
 
 it("shows whole store names, one to a row", async () => {
   at(3.5);
-  const view = await render(<ThemeProvider scheme="light"><RetailLinkCard onSeeAll={jest.fn()} onOpenStore={jest.fn()} /></ThemeProvider>);
+  const view = await render(<ThemeProvider scheme="light"><RetailLinkCard partners={BIG_STORES} onSeeAll={jest.fn()} onOpenStore={jest.fn()} /></ThemeProvider>);
   expect(view.getByText("The Home Depot")).toBeOnTheScreen();
   expect(view.queryByTestId("wordmark-walmart")).toBeNull();
 });

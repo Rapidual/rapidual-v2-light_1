@@ -1,15 +1,23 @@
 import { View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Screen, Text, Button, Badge, Divider } from "@rapidual/ui";
+import { Screen, Text, Button, Badge, Divider, useTheme } from "@rapidual/ui";
 import { bagTierPrice, currency } from "@rapidual/utils";
 import { LegalNote } from "@/components/LegalNote";
 import { SocialButtons } from "@/components/SocialButtons";
 
 const dollars = (bags: number) => currency(bagTierPrice(bags)).replace(".00", "");
 
+const PROMISES: { icon: keyof typeof Ionicons.glyphMap; title: string; detail: string }[] = [
+  { icon: "pricetag", title: `${dollars(5)} to ${dollars(1)} a bag`, detail: "More bags, less for each. No subscription." },
+  { icon: "card", title: "Pay after we count", detail: "Only for the bags you send." },
+  { icon: "navigate", title: "See every step", detail: "From your door and back to it." },
+];
+
 export default function Welcome() {
   const router = useRouter();
+  const { colors } = useTheme();
   const [error, setError] = useState<string | null>(null);
 
   return (
@@ -22,23 +30,15 @@ export default function Welcome() {
             same route.
           </Text>
         </Text>
-        <Text variant="label" className="mt-3 leading-6">
-          Per-bag wash, dry, and fold with live tracking and chain-of-custody photos.
-          You save a card when you schedule, and you are charged after WashHQ counts the bags.
-          No subscription.
-        </Text>
-
-        <View className="flex-row gap-3 mt-8">
-          {[
-            { k: "Per bag", v: `${dollars(5)} to ${dollars(1)}` },
-            { k: "Charge", v: "After count" },
-            { k: "Tracking", v: "Live" },
-          ].map((s) => (
-            <View key={s.k} className="flex-1 rounded-2xl bg-navy-700 border border-navy-600/60 p-4">
-              <Text variant="caption">{s.k.toUpperCase()}</Text>
-              <Text variant="heading" className="text-primary mt-1">
-                {s.v}
-              </Text>
+        <Text variant="body" className="mt-3">Leave your bags at the door. We wash, fold, and bring them back.</Text>
+        <View className="mt-7" style={{ gap: 18 }}>
+          {PROMISES.map((p) => (
+            <View key={p.title} className="flex-row items-center" accessible accessibilityLabel={`${p.title}. ${p.detail}`}>
+              <View className="items-center justify-center rounded-2xl bg-primary-soft" style={{ width: 48, height: 48 }}><Ionicons name={p.icon} size={24} color={colors.primary} /></View>
+              <View className="flex-1 ml-4">
+                <Text variant="headline">{p.title}</Text>
+                <Text variant="footnote" className="mt-0.5">{p.detail}</Text>
+              </View>
             </View>
           ))}
         </View>

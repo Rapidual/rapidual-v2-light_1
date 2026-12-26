@@ -5,7 +5,7 @@ import { useLocalSearchParams } from "expo-router";
 import { typeScale, Text, useScrollEnd } from "@rapidual/ui";
 import { useEarningsReport } from "@/staff/data/useEarningsReport";
 import { EarningsHeader, EarningsSkeleton, EmptyEarnings, ErrorCard, HeroCard, OfflineBanner, PendingStrip, StopRow, TipRow } from "@/staff/components/earnings/Chrome";
-import { heroAccessibilityLabel, tipsInReport } from "@/staff/lib/earnings";
+import { heroAccessibilityLabel, tipsInReport, stopsDone } from "@/staff/lib/earnings";
 import { dayLabel } from "@rapidual/shared";
 import { ocToday } from "@/staff/lib/ocDate";
 import { earn } from "@/staff/theme/earnings";
@@ -47,7 +47,7 @@ export default function RouteDayDetail() {
                 eyebrow="TIPS CHARGED THIS ROUTE DAY"
                 cents={charged}
                 muted={charged === 0}
-                subhead={`${day?.stopsCompleted ?? 0} stops completed · ${serviceDate ? dayLabel(serviceDate) : ""}`}
+                subhead={`${stopsDone(day?.stopsCompleted ?? 0)} · ${serviceDate ? dayLabel(serviceDate) : ""}`}
                 label={heroAccessibilityLabel("Tips charged this route day", charged, day?.tipsChargedCount ?? 0)}
               />
               <PendingStrip cents={day?.tipsPendingCents ?? 0} count={day?.tipsPendingCount ?? 0} />

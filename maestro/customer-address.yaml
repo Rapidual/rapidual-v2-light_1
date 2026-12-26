@@ -1,0 +1,29 @@
+appId: com.rapidual.consumer
+name: Customer removes a saved address
+# The account needs a pickup booked at "412 Test St" and a second address, "9 Old Rd," that nothing uses.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn: "Addresses"
+- extendedWaitUntil:
+    visible: "Old · 9 Old Rd"
+    timeout: 20000
+- tapOn: "Remove"
+- tapOn:
+    id: "address-remove-yes"
+- extendedWaitUntil:
+    notVisible: "Old · 9 Old Rd"
+    timeout: 15000
+- tapOn: "Remove"
+- tapOn:
+    id: "address-remove-yes"
+- extendedWaitUntil:
+    visible: "An order is still using this address.*"
+    timeout: 15000
+- tapOn:
+    id: "address-remove-no"
+- assertVisible: "Home · 412 Test St"

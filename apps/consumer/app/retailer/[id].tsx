@@ -5,7 +5,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, EmptyState } from "@rapidual/ui";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useColors } from "@/theme/tokens";
-import { RETAIL_PARTNERS } from "@/data/retailers";
+import { useBigStores } from "@/data/bigStores";
 import { openRetailerSite, retailerSite, retailerSiteHint } from "@/lib/retailerSites";
 import { useGoBack } from "@/hooks/useGoBack";
 
@@ -15,7 +15,7 @@ export default function Retailer() {
   const router = useRouter();
   const goBack = useGoBack("/(tabs)/marketplace");
   const { id } = useLocalSearchParams<{ id: string }>();
-  const partner = RETAIL_PARTNERS.find((p) => p.id === id);
+  const partner = useBigStores().find((p) => p.id === id);
   const site = partner ? retailerSite(partner.id) : null;
 
   useEffect(() => {

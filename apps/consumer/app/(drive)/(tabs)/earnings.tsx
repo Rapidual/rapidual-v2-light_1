@@ -19,7 +19,7 @@ import {
   TipRow,
   tipsPerStopLabel,
 } from "@/staff/components/earnings/Chrome";
-import { heroAccessibilityLabel, routeDayAccessibilityLabel, sumCharged, sumPending, sumStops, tipsInReport, type EarningDay } from "@/staff/lib/earnings";
+import { heroAccessibilityLabel, routeDayAccessibilityLabel, sumCharged, sumPending, sumStops, tipsInReport, type EarningDay, stopsDone } from "@/staff/lib/earnings";
 import { formatUsd } from "@/staff/lib/money";
 import { ocToday } from "@/staff/lib/ocDate";
 import { addDays, dayLabel, daySpanLabel } from "@rapidual/shared";
@@ -102,13 +102,13 @@ function TodayList({ today, days, refresh }: { today: string; days: EarningDay[]
             cents={charged}
             muted={charged === 0}
             subhead={`${chargedCount === 1 ? "1 tip charged" : `${chargedCount} tips charged`} · ${dayLabel(today)}`}
-            label={`${heroAccessibilityLabel("Tips charged today", charged, chargedCount)}. ${stops} stops completed`}
+            label={`${heroAccessibilityLabel("Tips charged today", charged, chargedCount)}. ${stopsDone(stops)}`}
           />
           <PendingStrip cents={pending} count={pendingCount} />
           <PayRow />
           <View style={styles.section}>
             <Text style={styles.sectionLabel}>TIPS</Text>
-            <Text style={styles.sectionMeta}>{stops} stops completed today</Text>
+            <Text style={styles.sectionMeta}>{stopsDone(stops)} today</Text>
           </View>
         </View>
       }
@@ -148,7 +148,7 @@ function WeekList({ today, days, refresh }: { today: string; days: EarningDay[];
               <Text style={styles.rowTitle}>{dayLabel(item.serviceDate)}</Text>
               {item.serviceDate === today ? <Text style={styles.todayTag}>TODAY</Text> : null}
             </View>
-            <Text style={styles.rowMeta}>{item.stopsCompleted} stops completed</Text>
+            <Text style={styles.rowMeta}>{stopsDone(item.stopsCompleted)}</Text>
             {tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted) ? (
               <Text style={styles.rowMeta} maxFontSizeMultiplier={2}>{tipsPerStopLabel(item.tipsChargedCents, item.stopsCompleted)}</Text>
             ) : null}
@@ -170,8 +170,8 @@ function WeekList({ today, days, refresh }: { today: string; days: EarningDay[];
             eyebrow="TIPS CHARGED THIS WEEK"
             cents={charged}
             muted={charged === 0}
-            subhead={`${daySpanLabel(start, weekEndOn(start))} · ${stops} stops completed`}
-            label={`${heroAccessibilityLabel("Tips charged this week", charged, days.reduce((sum, day) => sum + day.tipsChargedCount, 0))}. ${stops} stops completed`}
+            subhead={`${daySpanLabel(start, weekEndOn(start))} · ${stopsDone(stops)}`}
+            label={`${heroAccessibilityLabel("Tips charged this week", charged, days.reduce((sum, day) => sum + day.tipsChargedCount, 0))}. ${stopsDone(stops)}`}
           />
           <PendingStrip cents={pending} count={pendingCount} />
           <PayRow />
@@ -213,13 +213,13 @@ function PastList({ days, refresh }: { days: EarningDay[]; refresh: ReactElement
         <Pressable
           testID={`past-week-${item.start}`}
           accessibilityRole="button"
-          accessibilityLabel={`${daySpanLabel(item.start, item.end)}, ${item.stops} stops completed, ${formatUsd(item.charged)} charged`}
+          accessibilityLabel={`${daySpanLabel(item.start, item.end)}, ${stopsDone(item.stops)}, ${formatUsd(item.charged)} charged`}
           onPress={() => router.push(`/(drive)/earnings/week/${item.start}`)}
           style={styles.weekRow}
         >
           <View style={styles.flex}>
             <Text style={styles.rowTitle}>{daySpanLabel(item.start, item.end)}</Text>
-            <Text style={styles.rowMeta}>{item.stops} stops completed</Text>
+            <Text style={styles.rowMeta}>{stopsDone(item.stops)}</Text>
           </View>
           <View style={styles.amountCol}>
             <Text style={styles.amount} maxFontSizeMultiplier={2}>{formatUsd(item.charged)}</Text>

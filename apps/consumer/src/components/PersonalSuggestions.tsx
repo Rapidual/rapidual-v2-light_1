@@ -35,7 +35,7 @@ export function PersonalSuggestions({
                 className="self-start rounded-full bg-navy-600 border border-navy-500 active:opacity-80"
                 style={{ minHeight: 44, justifyContent: "center", marginTop: space[2], paddingHorizontal: space[4], paddingVertical: space[2] }}
               >
-                <Text variant="subhead" style={{ color: colors.primary, fontWeight: "600" }}>{s.cta}</Text>
+                <Text variant="subhead" maxFontSizeMultiplier={2.4} style={{ color: colors.primary, fontWeight: "600" }}>{s.cta}</Text>
               </Pressable>
             </View>
           </View>
