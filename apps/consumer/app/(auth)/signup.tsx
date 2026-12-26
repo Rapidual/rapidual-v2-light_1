@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { View, KeyboardAvoidingView, Platform } from "react-native";
+import { useRef, useState } from "react";
+import { View, type TextInput } from "react-native";
 import { useRouter } from "expo-router";
 import { Screen, Text, Button, Input, Divider } from "@rapidual/ui";
 import { LegalNote } from "@/components/LegalNote";
@@ -15,6 +15,7 @@ export default function Signup() {
   const [password, setPassword] = useState("");
   const [tried, setTried] = useState(false);
   const [loading, setLoading] = useState(false);
+  const mail = useRef<TextInput>(null), secret = useRef<TextInput>(null);
   const [error, setError] = useState<string | null>(null);
   /** The server wants the email confirmed first. */
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -71,11 +72,11 @@ export default function Signup() {
   }
   return (
     <Screen scroll>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View>
         <Text variant="title" accessibilityRole="header" className="pt-12 pb-6">Create your account</Text>
-        <Input label="Full name" value={fullName} onChangeText={setFullName} autoCapitalize="words" autoComplete="name" textContentType="name" error={tried && badName ? "Enter your name" : undefined} testID="signup-name" />
-        <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" inputMode="email" error={tried && badEmail ? "Enter your whole email address" : undefined} testID="signup-email" />
-        <Input label={`Password (${MIN_PASSWORD} characters or more)`} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={tried && badPassword ? `Use at least ${MIN_PASSWORD} characters` : undefined} testID="signup-password" />
+        <Input label="Full name" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => mail.current?.focus()} value={fullName} onChangeText={setFullName} autoCapitalize="words" autoComplete="name" textContentType="name" error={tried && badName ? "Enter your name" : undefined} testID="signup-name" />
+        <Input ref={mail} label="Email" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => secret.current?.focus()} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" inputMode="email" error={tried && badEmail ? "Enter your whole email address" : undefined} testID="signup-email" />
+        <Input ref={secret} returnKeyType="go" onSubmitEditing={() => { if (!loading) void onSubmit(); }} label={`Password (${MIN_PASSWORD} characters or more)`} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={tried && badPassword ? `Use at least ${MIN_PASSWORD} characters` : undefined} testID="signup-password" />
         {error ? <Text accessibilityRole="alert" className="text-danger mb-3" testID="signup-error">{error}</Text> : null}
         {callUs ? <SupportCall lead="Need a hand?" testID="signup-call" /> : null}
         <Button title="Create account" loading={loading} onPress={() => void onSubmit()} testID="signup-submit" />
@@ -83,7 +84,7 @@ export default function Signup() {
         <Divider label="or" />
         <SocialButtons onError={setError} />
         <LegalNote />
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { View, KeyboardAvoidingView, Platform } from "react-native";
+import { useRef, useState } from "react";
+import { View, type TextInput } from "react-native";
 import { useRouter } from "expo-router";
 import { Screen, Text, Button, Input, Divider } from "@rapidual/ui";
 import { SocialButtons } from "@/components/SocialButtons";
@@ -13,6 +13,8 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const secret = useRef<TextInput>(null);
 
   const onSubmit = async () => {
     setError(null);
@@ -33,7 +35,7 @@ export default function Login() {
 
   return (
     <Screen scroll>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <View>
         <View className="pt-12 pb-6">
           <Text variant="title">Welcome back</Text>
           <Text variant="label" className="mt-2">
@@ -52,8 +54,12 @@ export default function Login() {
           keyboardType="email-address"
           inputMode="email"
           accessibilityLabel="Email"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => secret.current?.focus()}
         />
         <Input
+          ref={secret}
           label="Password"
           testID="login-password"
           value={password}
@@ -62,6 +68,8 @@ export default function Login() {
           secureTextEntry
           autoComplete="current-password"
           accessibilityLabel="Password"
+          returnKeyType="go"
+          onSubmitEditing={() => { if (!loading) void onSubmit(); }}
         />
 
         {error ? <Text testID="login-error" accessibilityRole="alert" className="text-danger mb-3">{error}</Text> : null}
@@ -78,7 +86,7 @@ export default function Login() {
         <Divider label="or" />
         <SocialButtons onError={setError} />
         <SupportCall lead="Can't get in?" testID="login-support" />
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }
