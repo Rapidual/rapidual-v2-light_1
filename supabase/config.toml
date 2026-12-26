@@ -117,6 +117,15 @@ import_map = "./functions/deno.json"
 [functions.driver-check]
 import_map = "./functions/deno.json"
 
+# Checkr signs its events. The function checks the signature.
+[functions.driver-checkr-webhook]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# Driver or admin JWT. Calculates a 14-day Prop 22 period while the switch is on.
+[functions.driver-prop22-calc]
+import_map = "./functions/deno.json"
+
 [functions.request-pickup]
 import_map = "./functions/deno.json"
 
@@ -258,6 +267,11 @@ import_map = "./functions/deno.json"
 [functions.watch-dispatch]
 import_map = "./functions/deno.json"
 
+# Admin JWT. Unit economics, cohort rollups, and investor CSV/JSON export.
+# Off until unit_economics_engine.enabled is true.
+[functions.economics-export]
+import_map = "./functions/deno.json"
+
 # Admin JWT. Persists co-routed versus solo-trip carbon telemetry.
 # Customer miles stay coming soon while the switch is off or WashHQ is a placeholder.
 [functions.record-carbon-telemetry]
@@ -277,5 +291,16 @@ import_map = "./functions/deno.json"
 # Cron or service role. Idempotent pickup drafts and B2B monthly invoice payloads.
 # SUBSCRIPTIONS_SCHEDULER_SECRET authenticates the scheduled call.
 [functions.subscriptions-scheduler]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# The database signs its body. The function checks the signature.
+# comms_engine stays off until the flag is turned on.
+[functions.comms-dispatcher]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# Twilio and Resend sign their callbacks. The function checks the signature.
+[functions.comms-webhook]
 verify_jwt = false
 import_map = "./functions/deno.json"
