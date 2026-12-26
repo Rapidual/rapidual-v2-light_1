@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import * as Network from "expo-network";
 import { create } from "zustand";
 import { useLastSeen } from "@/lib/lastSeen";
@@ -33,4 +34,23 @@ export function useOnReconnect(run: () => void): void {
     was.current = online;
     seen.current = back;
   }, [online, back]);
+}
+
+const AGAIN_MS = [10_000, 20_000, 40_000, 60_000];
+
+/**
+ * Tries again by itself while something hasn't loaded, a little less often each time. A phone can have
+ * a fine connection while our server is having a bad minute, and then no "connection's back" ever comes.
+ */
+export function useTryAgain(failed: boolean, run: () => void): void {
+  const online = useOnline((s) => s.online);
+  const tries = useRef(0);
+  const latest = useRef(run);
+  useEffect(() => { latest.current = run; });
+  useEffect(() => {
+    if (!failed || !online) return;
+    const wait = AGAIN_MS[Math.min(tries.current, AGAIN_MS.length - 1)];
+    const timer = setTimeout(() => { tries.current += 1; if (AppState.currentState !== "background") latest.current(); }, wait);
+    return () => clearTimeout(timer);
+  }, [failed, online]);
 }

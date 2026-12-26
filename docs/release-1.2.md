@@ -147,6 +147,17 @@ Everything in Stripe **test mode**. Do it **Wednesday, December 30**, so there's
 
 Then book Newport: add an address in 92660. The first day offered is **Thu, Dec 31**, back **Mon, Jan 4**. December 25 and January 1 aren't offered. Cancel it.
 
+**Five more minutes, for what's new**
+
+| Do this | You should see |
+|---|---|
+| Store, tap **+** on two products, open the cart, and add laundry | One checkout, and two confirmations: the store order and the pickup |
+| In that checkout, pay with `4000 0025 0000 3155` | A bank page. Tap Complete, and you're back in the cart screen, finished, by itself |
+| Book a second pickup right after the first | Both are in Orders |
+| Drive mode, airplane mode on, scan a bag and finish the stop. Airplane mode off | It sends within 15 seconds, photo included |
+| Close the app. Send yourself an order update, and tap the notification | It opens that order, and Back goes Home |
+| Store mode, **Products**, scan a barcode in a dim room | The light button works, and the count goes up |
+
 **Stop and tell me if** the app closes by itself, a card won't save, the count doesn't match the charge, or no push arrives.
 
 ## 6. Thursday, December 31

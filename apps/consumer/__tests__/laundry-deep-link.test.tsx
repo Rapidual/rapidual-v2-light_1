@@ -82,7 +82,7 @@ describe("laundry 3DS deep link", () => {
       <ChargeAttention load="error" charge={null} onVerify={jest.fn()} onUpdateCard={jest.fn()} onRetry={onRetry} />,
     );
     expect(error.getByTestId("charge-attention-error")).toBeOnTheScreen();
-    expect(error.getByLabelText("Couldn't check your payment. Check your connection and try again.")).toBeOnTheScreen();
+    expect(error.getByLabelText("Some things didn't load. We can't reach Rapidual right now. We'll keep trying.")).toBeOnTheScreen();
     fireEvent.press(error.getByTestId("charge-attention-retry"));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

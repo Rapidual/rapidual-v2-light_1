@@ -237,7 +237,7 @@ describe("5 real retry contract through verifyLaundryCard (supabase.functions.in
     invoke.mockResolvedValue(http(402, { ok: false, code: "authentication_required", clientSecret: SECRET }));
     const r = await real({ orderId: ORDER });
     expect(r.ok).toBe(true);
-    expect((jest.requireMock("@stripe/stripe-react-native") as { handleNextAction: jest.Mock }).handleNextAction).toHaveBeenCalledWith(SECRET);
+    expect((jest.requireMock("@stripe/stripe-react-native") as { handleNextAction: jest.Mock }).handleNextAction).toHaveBeenCalledWith(SECRET, "rapidual://stripe-redirect");
   });
   it("200 ok:true (already charged or settled) counts as verified without opening the sheet", async () => {
     invoke.mockResolvedValue({ data: { ok: true, alreadyCharged: true }, error: null });
@@ -266,7 +266,7 @@ describe("5 real retry contract through verifyLaundryCard (supabase.functions.in
   it("HTTP 200 { ok:true, code:'authentication_required', clientSecret } runs the sheet (Backend's stated contract)", async () => {
     invoke.mockResolvedValue({ data: { ok: true, code: "authentication_required", clientSecret: SECRET, paymentIntentId: "pi_1" }, error: null });
     expect(await real({ orderId: ORDER })).toMatchObject({ ok: true });
-    expect(sheet().handleNextAction).toHaveBeenCalledWith(SECRET);
+    expect(sheet().handleNextAction).toHaveBeenCalledWith(SECRET, "rapidual://stripe-redirect");
   });
   it("HTTP 200 { ok:true, code:'authentication_required' } with NO secret does not claim success; falls to Update card", async () => {
     invoke.mockResolvedValue({ data: { ok: true, code: "authentication_required", clientSecret: null }, error: null });
@@ -291,7 +291,7 @@ describe("3 the client secret is never logged or put in copy (real verifyLaundry
       (supabase.functions.invoke as jest.Mock).mockResolvedValue({ data: null, error: { name: "FunctionsHttpError", message: "non-2xx", context: { status: 402, json: async () => ({ ok: false, code: "authentication_required", clientSecret: SECRET }) } } });
       stripe.handleNextAction = jest.fn(async () => o);
       results.push(await real({ orderId: ORDER }));
-      expect(stripe.handleNextAction).toHaveBeenCalledWith(SECRET); // control: the sheet does get it
+      expect(stripe.handleNextAction).toHaveBeenCalledWith(SECRET, "rapidual://stripe-redirect"); // control: the sheet does get it
     }
     expect(JSON.stringify(results)).not.toContain(SECRET);
     const view = await render(<ChargeAttention load="ready" charge={base} message={(results[1] as { message: string }).message} onVerify={jest.fn()} onUpdateCard={jest.fn()} onRetry={jest.fn()} />);
