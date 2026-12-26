@@ -122,6 +122,11 @@ jobs:
         env:
           DENO_NO_PACKAGE_JSON: "1"
         run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/email-problem-report
+      - name: Transactional notification tests
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+          NOTIFY_DRY_RUN: "1"
+        run: deno test --no-lock --node-modules-dir=none --config supabase/functions/deno.json supabase/functions/notify-transactional
       - name: Bundle every edge function
         env:
           DENO_NO_PACKAGE_JSON: "1"

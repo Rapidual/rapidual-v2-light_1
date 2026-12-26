@@ -246,3 +246,8 @@ import_map = "./functions/deno.json"
 # Automatic digest generation stays off.
 [functions.founder-ops-digest]
 import_map = "./functions/deno.json"
+
+# Admin JWT, or a signed job. Push and email stay off until txn_notify is on.
+[functions.notify-transactional]
+verify_jwt = false
+import_map = "./functions/deno.json"
