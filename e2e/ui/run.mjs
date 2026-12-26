@@ -94,7 +94,8 @@ try {
   const all = suite(world, stack.db);
   const wanted = new Set();
   const want = (name) => { const one = all.find((f) => f.flow === name); if (!one) throw new Error(`No flow called ${name}`); one.needs?.forEach(want); wanted.add(name); };
-  if (option("--only")) { if (option("--only") !== "no-signal") want(option("--only")); } else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
+  const only = option("--only")?.split(",").filter(Boolean) ?? [];
+  if (only.length) only.filter((name) => name !== "no-signal").forEach(want); else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
 
   let play;
   if (IOS) {

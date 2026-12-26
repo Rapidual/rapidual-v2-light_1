@@ -39,7 +39,8 @@ env:
 - tapOn:
     id: "report-details"
 - inputText: "One blue sock"
-- tapOn: "Report a problem"
+# A tap beside the field puts the keyboard away.
+- tapOn: "Details .optional."
 - scrollUntilVisible:
     element:
       id: "report-submit"
