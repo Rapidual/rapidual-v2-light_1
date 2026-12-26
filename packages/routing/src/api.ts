@@ -501,6 +501,57 @@ export interface RoutingPreflightRequest {
 
 export type RoutingPreflightResponse = RoutingPreflightReport;
 
+export interface CompareSolverReplayRequest {
+  fixture?: "oc-demand-days" | "oc-pilot-day" | "oc-volume-day" | "oc-coast-day" | "oc-inland-day";
+  service_date?: string;
+  stops?: RoutingStop[];
+  baseline?: "naive" | "optimize" | "dispatch-2" | "dispatch-3";
+  candidates?: Array<"naive" | "optimize" | "dispatch-2" | "dispatch-3">;
+}
+
+export interface CompareSolverReplayResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  reason: string;
+  persisted: false;
+  offers_created: false;
+  assignments_written: false;
+  fixture: boolean;
+  passed: boolean;
+  baselineConfig: string;
+  candidateConfigs: string[];
+  days: import("./solverReplay.ts").SolverDayResult[];
+  comparisons: import("./solverReplay.ts").SolverComparison[];
+  gates: import("./solverReplay.ts").RegressionGate[];
+}
+
+export interface WatchDispatchRequest {
+  now?: string;
+  service_date?: string;
+  recover?: boolean;
+  already_applied?: string[];
+  jobs?: import("./watchdog.ts").WatchdogJobSnapshot[];
+  stops?: import("./watchdog.ts").WatchdogStopSnapshot[];
+  drivers?: import("./watchdog.ts").WatchdogDriverSnapshot[];
+  holds?: import("./watchdog.ts").WatchdogHoldSnapshot[];
+  fixture?: "watchdog-day";
+}
+
+export interface WatchDispatchResponse {
+  contract: typeof ROUTING_API_VERSION;
+  enabled: boolean;
+  autoRecover: boolean;
+  autoScan: false;
+  persisted: false;
+  offers_created: false;
+  assignments_written: false;
+  stripe_webhook_mutated: false;
+  alerts: import("./watchdog.ts").WatchdogAlert[];
+  recoveries: import("./watchdog.ts").WatchdogRecoveryPlan[];
+  hold_recovery: "skipped" | "settled" | "not_configured" | "failed";
+  holds_settled: number;
+}
+
 export interface RoutingApiError {
   error: string;
 }

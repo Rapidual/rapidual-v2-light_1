@@ -99,10 +99,14 @@ The versioned contract is `docs/routing-api.md` (`routing.v1`).
 | `score-unit-economics` | admin | Scores per-order margin, Prop 22 engaged time and miles, and Orange County shift schedules from route outputs. Analytics only. The switch defaults off. Creates no offer. |
 | `routing-preflight` | admin | Checks that routing still plans when Mapbox is slow, rate-limited, or unavailable. Does not write hosted data. The live timeout switch stays off. |
 | `quote-density-window` | admin | Quotes ZIP supply/demand pressure, green windows where a real driver is already nearby, and Prop 22-bounded discounts. Off until `routing_density.enabled` or `ROUTING_DENSITY` is on. Creates no offer. |
+| `compare-solver-replay` | admin | Shadow-mode replay of candidate solver configs on OC demand days. KPI diff: on-time %, miles/order, Prop 22 net margin, CO₂ saved. CI regression gates. The switch defaults off. Writes nothing. |
+| `watch-dispatch` | admin | Stuck dispatches, silent GPS dropouts, and orphaned or stale payment holds. Structured alerts. Recovery stays off. Hold recovery uses `settle-job-holds`. Does not change Stripe webhook handlers. |
 
 10x Orange County stress day: `ocPilot10xDay()` is 525 fixture stops and 21 fixture drivers. `pnpm exec vitest run packages/routing/src/recovery.stress.test.ts` requires the solver to finish within 45 seconds and stay at or above 95% on time, including a mid-route chaos recovery. Fixture numbers, not hosted stops.
 
 Local replay: `pnpm --filter @rapidual/routing replay -- --fixture oc-pilot-day`
+
+Shadow-mode solver comparison and CI gates: `pnpm --filter @rapidual/routing replay-compare`
 
 Newport Beach one-time pickup, Thursday 2026-12-31: `pnpm --filter @rapidual/routing replay -- --fixture newport-dec-31`. The same plan is `planNewportDec31()`. Fixture ZIP centroids, not booked orders. That laundry returns Monday 2027-01-04. Closed dates stay 2026-12-25 and 2027-01-01.
 
