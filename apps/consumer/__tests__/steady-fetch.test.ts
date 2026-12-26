@@ -1,6 +1,8 @@
 import { limitFor, steadyFetch } from "@/lib/steadyFetch";
 import { noAnswer, OFFLINE, saidWhy } from "@/lib/saidWhy";
 
+jest.mock("@/lib/env", () => ({ env: { supabaseUrl: "https://x.test", supabaseAnonKey: "k", mapboxToken: "", stripeKey: "" } }));
+
 const real = globalThis.fetch;
 const call = jest.fn();
 beforeEach(() => { jest.useFakeTimers(); call.mockReset(); globalThis.fetch = call as unknown as typeof fetch; });
@@ -52,7 +54,6 @@ it("asks again when the server's front door says nobody's home, and only for a r
 });
 
 it("the database library doesn't add its own tries on top of ours", async () => {
-  process.env.EXPO_PUBLIC_SUPABASE_URL ??= "https://x.test"; process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ??= "k";
   const { supabase } = jest.requireActual("@/lib/supabase") as typeof import("@/lib/supabase");
   call.mockRejectedValue(dropped());
   const out = Promise.resolve(supabase.from("orders").select("id"));

@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as Network from "expo-network";
+import { useOnline } from "@/store/online";
 import { supabaseConfigured } from "@/staff/data/ops";
 import { supabase } from "@/lib/supabase";
 import { parseEarnings, type EarningsReport } from "@/staff/lib/earnings";
@@ -37,13 +37,9 @@ async function writeCache(key: string, payload: unknown, fetchedAt: string): Pro
   }
 }
 
-export async function deviceOffline(): Promise<boolean> {
-  try {
-    const state = await Network.getNetworkStateAsync();
-    return state.isConnected === false;
-  } catch {
-    return false;
-  }
+/** The one answer the whole app uses. Asking iOS again here could take five seconds and be wrong. */
+export function deviceOffline(): boolean {
+  return !useOnline.getState().online;
 }
 
 /** Drop this driver's saved earnings. Sign-out passes null and clears every driver. */
@@ -57,7 +53,7 @@ export async function loadEarnings(from: string, to: string): Promise<EarningsLo
   const userId = auth.user?.id ?? null;
   const key = userId ? earningsCacheKey(userId, from, to) : null;
   const cached = key ? await readCache(key) : null;
-  const offline = await deviceOffline();
+  const offline = deviceOffline();
   if (!supabaseConfigured()) {
     return { ok: false, message: "Supabase isn't configured.", offline: true, cached };
   }
