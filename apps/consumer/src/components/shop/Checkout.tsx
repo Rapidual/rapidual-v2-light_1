@@ -15,17 +15,17 @@ import { success } from "@/lib/haptics";
 import { holdForShopOrder } from "@/lib/payments";
 import { pickupPrice } from "@/lib/promo";
 import { LaundryInCart } from "@/shop/LaundryToo";
-import { deliversToday } from "@/shop/today";
+import { daysWords, deliversToday, useShopDays } from "@/shop/today";
 import { useLaundryToo } from "@/shop/laundry";
 import { usePromo } from "@/store/promo";
 import { useShopCart } from "@/store/shopCart";
 import { money } from "./ShopParts";
 
-const REASONS: Partial<Record<NonNullable<ShopQuote["problem"]>, (q: ShopQuote) => string>> = {
+const REASONS: Partial<Record<NonNullable<ShopQuote["problem"]>, (q: ShopQuote, days: readonly number[]) => string>> = {
   off: () => "You can't order from local stores yet. We'll keep your cart.",
   address: () => "Check the pin on this address first.",
   area: () => "We don't deliver store orders to this address yet.",
-  closed: () => `${deliversToday() ? "We're closed today." : "Store orders go out Monday to Friday."} We'll keep your cart.`,
+  closed: (_q, days) => `${days.length === 0 || deliversToday(days) ? "We're closed today." : `Store orders go out ${daysWords(days)}.`} We'll keep your cart.`,
   gone: () => "Something here isn't for sale anymore.",
   stock: (q) => `There aren't enough of ${q.name ?? "one item"} left.`,
   stores: () => "That's too many stores for one trip. Take one out.",
@@ -41,6 +41,7 @@ const REASONS: Partial<Record<NonNullable<ShopQuote["problem"]>, (q: ShopQuote) 
 export function Checkout({ items, blocked, children }: { children: (parts: { body: ReactNode; bar: ReactNode }) => ReactNode; items: readonly { productId: string; qty: number; ifOut?: "refund" | "swap" }[]; /** Something above has to be settled first. */ blocked: boolean }) {
   const router = useRouter();
   const { colors } = useTheme();
+  const days = useShopDays();
   const [addresses, setAddresses] = useState<Address[] | null | undefined>(undefined);
   const [chosen, setChosen] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -107,9 +108,9 @@ export function Checkout({ items, blocked, children }: { children: (parts: { bod
   }
   if (quote?.for === key && !fresh) return only(<LoadState status="error" what="the total" onRetry={() => setTries((n) => n + 1)} testID="checkout" />);
   if (!shown) return only(<LoadState status="loading" what="the total" onRetry={() => undefined} testID="checkout" />);
-  if (shown.problem === "off") return only(<Card testID="checkout-off"><PriceLine label="Items" value={money(shown.itemsCents)} strong /><Text variant="body" className="mt-2">{REASONS.off!(shown)}</Text></Card>);
+  if (shown.problem === "off") return only(<Card testID="checkout-off"><PriceLine label="Items" value={money(shown.itemsCents)} strong /><Text variant="body" className="mt-2">{REASONS.off!(shown, days)}</Text></Card>);
   // The cart already says what to do about stores that are too far apart, or something that's gone.
-  const reason = shown.problem && !blocked ? REASONS[shown.problem]?.(shown) ?? null : null;
+  const reason = shown.problem && !blocked ? REASONS[shown.problem]?.(shown, days) ?? null : null;
   const body = (
     <View>
       <LaundryInCart addressId={usable} />

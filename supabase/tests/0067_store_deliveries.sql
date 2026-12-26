@@ -132,6 +132,8 @@ select public.t_server();
 update public.shop_orders set user_id = null;
 select is((select count(*)::int from public.stops where shop_order_id is not null and kind = 'retail_dropoff' and (address_line <> 'Removed' or lat is not null or notes is not null)), 0, 'their address is gone from the stops too');
 
+-- 0119 changed two of its functions.
+\ir 0119_rollback_body.sqlinc
 savepoint out_there;
 update public.shop_orders set delivery = 'waiting' where id = (select id from o3);
 \set ON_ERROR_STOP off

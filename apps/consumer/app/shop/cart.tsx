@@ -27,6 +27,7 @@ export default function ShopCart() {
   const accept = useShopCart((s) => s.accept);
   const plus = useShopPlus();
   const today = useToday();
+  const large = useLargeText();
   const lineOf = useShopCart((s) => s.lines);
 
   // Laundry goes with an order. With nothing left to order, it's back to being its own pickup.
@@ -79,8 +80,8 @@ export default function ShopCart() {
         {far || gone.length > 0 ? null : <ComesToday by={cartToday(stores.map((s) => s.store.id), today)} className="mb-4" />}
         {stores.map(({ store, lines, subtotalCents: sub }) => (
           <Card key={store.id} className="mb-4" testID={`cart-store-${store.id}`}>
-            <Pressable onPress={() => router.push(`/shop/${store.id}`)} accessibilityRole="link" accessibilityLabel={`${store.name}. Add more`} style={{ minHeight: 44 }} className="flex-row items-center">
-              <View className="flex-1">
+            <Pressable onPress={() => router.push(`/shop/${store.id}`)} accessibilityRole="link" accessibilityLabel={`${store.name}. Add more`} style={{ minHeight: 44 }} className={large ? "" : "flex-row items-center"}>
+              <View className={large ? "" : "flex-1"}>
                 <Text variant="headline">{store.name}</Text>
                 <Text variant="footnote" className="mt-0.5">{storeStatus(store.hours, store.closedDays).label}</Text>
               </View>
