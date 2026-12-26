@@ -6,6 +6,7 @@ export default defineConfig({
     alias: {
       "@rapidual/shared": path.resolve(__dirname, "packages/shared/src"),
       "@rapidual/utils": path.resolve(__dirname, "packages/utils/src"),
+      "@rapidual/tracking-link": path.resolve(__dirname, "packages/tracking-link/src"),
       "@rapidual/logistics-engine": path.resolve(__dirname, "packages/logistics-engine/src"),
       "@rapidual/subscriptions": path.resolve(__dirname, "packages/subscriptions/src"),
       "@rapidual/growth": path.resolve(__dirname, "packages/growth/src"),
@@ -29,6 +30,7 @@ export default defineConfig({
       "apps/web/**/*.test.ts",
       "apps/web/**/*.test.tsx",
       "supabase/functions/_shared/**/*.test.ts",
+      "supabase/functions/public-tracking/**/*.test.ts",
       "supabase/functions/stripe-retry-laundry/**/*.test.ts",
       "supabase/functions/growth-referrals/**/*.test.ts",
       "supabase/functions/claims-triage/**/*.test.ts",

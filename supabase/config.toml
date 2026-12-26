@@ -316,3 +316,8 @@ import_map = "./functions/deno.json"
 [functions.settlements-reconcile]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+# Public tracking links. The function checks the HMAC token itself. There is no user JWT.
+[functions.public-tracking]
+verify_jwt = false
+import_map = "./functions/deno.json"
