@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Linking, Modal, Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Input, Text } from "@rapidual/ui";
-import { SUPPORT_MAIL_URL, SUPPORT_TEL_URL } from "@rapidual/shared";
+import { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE, SUPPORT_TEL_URL } from "@rapidual/shared";
 import { useColors } from "@/theme/tokens";
 import { useGrowthFlag } from "./flag";
 import { submitPostDeliveryReview } from "./api";
@@ -97,7 +97,7 @@ export function PostDeliveryFeedbackModal({
           />
           {unhappy ? (
             <Text variant="footnote" testID="feedback-private">
-              We'll send this privately to Thomas at thomas@rapidual.com or (714) 321-1421.
+              We'll send this privately to Thomas at {SUPPORT_EMAIL} or {SUPPORT_PHONE}.
             </Text>
           ) : null}
           {problem ? <Text variant="footnote" className="mt-2">{problem}</Text> : null}
@@ -108,7 +108,7 @@ export function PostDeliveryFeedbackModal({
             <View className="mt-3" testID="feedback-support">
               <Text variant="body">Thomas will look at this himself.</Text>
               <Button className="mt-2" variant="secondary" title="Email Thomas" onPress={() => { void Linking.openURL(SUPPORT_MAIL_URL); }} />
-              <Button className="mt-2" variant="ghost" title="Call (714) 321-1421" onPress={() => { void Linking.openURL(SUPPORT_TEL_URL); }} />
+              <Button className="mt-2" variant="ghost" title={`Call ${SUPPORT_PHONE}`} onPress={() => { void Linking.openURL(SUPPORT_TEL_URL); }} />
             </View>
           ) : null}
           {!done ? (
