@@ -185,6 +185,7 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
           <Pressable
             onPress={() => router.push(`/bag-tags/${order.id}`)}
             accessibilityRole="button"
+            accessibilityLabel="Bag tags"
             className="flex-1 flex-row items-center justify-center rounded-2xl bg-navy-700 border border-navy-600/60 py-3 active:opacity-80"
           >
             <Ionicons name="qr-code" size={18} color={colors.orange} />

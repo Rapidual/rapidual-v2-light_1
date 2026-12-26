@@ -38,6 +38,7 @@ export function QuickOrderCard({
       {showSuggestion ? (
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={`You usually send ${suggestedBags}. Set ${suggestedBags} bags`}
           hitSlop={8}
           onPress={() => onBagsChange(suggestedBags!)}
           className="self-center flex-row items-center rounded-full bg-navy-600 px-3 py-1.5 mt-3 active:opacity-80"
