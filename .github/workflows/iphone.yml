@@ -2,11 +2,15 @@ name: iPhone
 
 # The iPhone app on Apple's simulator, driven by Maestro through the same flows as the `ui` job in ci.yml.
 # Every night, by hand, and when the "iphone" label is on a pull request.
-# Nothing here signs the app, sends it to Apple or Expo, or leaves this machine.
+# Nothing here signs the app with an Apple account, sends it to Apple or Expo, or leaves this machine.
 on:
   schedule:
     - cron: "15 8 * * *"
   workflow_dispatch:
+    inputs:
+      only:
+        description: "One flow, and whatever it needs. Empty plays them all"
+        default: ""
   pull_request:
     types: [labeled, synchronize]
 
@@ -182,7 +186,9 @@ jobs:
           xcrun simctl install "$PHONE" "$APP"
       - name: Drive the app
         timeout-minutes: 100
-        run: node e2e/ui/run.mjs --ios --pictures
+        env:
+          ONLY: ${{ inputs.only }}
+        run: node e2e/ui/run.mjs --ios --pictures ${ONLY:+--only "$ONLY"}
       - name: Job summary
         if: always()
         run: cat ui-results/summary.md >> "$GITHUB_STEP_SUMMARY" || echo "The run left no summary." >> "$GITHUB_STEP_SUMMARY"

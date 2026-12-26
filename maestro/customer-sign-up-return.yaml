@@ -1,0 +1,45 @@
+appId: com.rapidual.consumer
+name: Someone new makes an account from the keyboard
+# EMAIL has to be one nobody has used. The project has to let people in without confirming it first.
+env:
+  EMAIL: ${MAESTRO_NEW_EMAIL}
+  PASSWORD: ${MAESTRO_NEW_PASSWORD}
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible:
+      id: "welcome-signup"
+    timeout: 30000
+- tapOn:
+    id: "welcome-signup"
+- tapOn:
+    id: "signup-name"
+- inputText: "Nora Test"
+- tapOn:
+    id: "signup-email"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "signup-password"
+- inputText: ${PASSWORD}
+- takeScreenshot: typed
+- pressKey: Enter
+- takeScreenshot: returned
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-screen"
+    timeout: 30000
+- tapOn:
+    id: "onboarding-skip"
+- extendedWaitUntil:
+    visible:
+      id: "tab-account"
+    timeout: 20000
+- tapOn:
+    id: "tab-orders"
+- extendedWaitUntil:
+    visible:
+      id: "orders-empty"
+    timeout: 20000

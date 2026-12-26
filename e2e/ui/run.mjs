@@ -12,7 +12,7 @@
  *
  * Results, pictures, and logs go in ui-results/. docs/ui-tests.md explains it.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,6 +45,7 @@ const suite = (w, db) => {
   return [
     { flow: "app-opens", says: "The app opens, and its first screens work", env: () => ({}) },
     { flow: "customer-sign-up", says: "Someone new makes an account", env: () => fresh },
+    { flow: "customer-sign-up-return", says: "Someone new makes an account from the keyboard", env: () => ({ MAESTRO_NEW_EMAIL: `remy.${w.run}@local.test`, MAESTRO_NEW_PASSWORD: PASSWORD }) },
     { flow: "customer-scheduled", says: "Books a pickup and saves a card", env: () => ({ ...customer, ...yes("CONFIRM") }) },
     { flow: "customer-books-again", says: "Books a second pickup, and keeps the first", needs: ["customer-scheduled"], env: () => customer, after: () => { const n = sql(db, `select count(*) from orders where user_id = '${w.customer.id}' and payment_status = 'method_saved'`); if (n !== "2") throw new Error(`They booked 2 pickups and have ${n}`); } },
     { flow: "customer-address", says: "Removes a saved address, but not one a pickup needs", needs: ["customer-scheduled"], env: () => customer },
@@ -97,20 +98,32 @@ try {
 
   let play;
   if (IOS) {
-    play = ({ flow }, given) => {
+    /** The app's server answers from this same program, so nothing here may stop to wait. */
+    const act = (command, args, { ms = 60_000, cwd } = {}) => new Promise((done) => {
+      const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"], timeout: ms });
+      let out = "";
+      for (const from of [child.stdout, child.stderr]) from.on("data", (d) => { out += d; });
+      child.on("error", (e) => done({ ok: false, out: `${out}\n${e.message}` }));
+      child.on("close", (code) => done({ ok: code === 0, out }));
+    });
+    play = async ({ flow }, given) => {
       const started = Date.now();
       // A picture a flow takes along the way lands where Maestro runs.
       const shots = path.join(OUT, `${flow}-shots`);
       fs.mkdirSync(shots, { recursive: true });
-      const said = spawnSync("maestro", ["test", ...Object.entries(given).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "--debug-output", path.join(OUT, `${flow}-maestro`), path.join(ROOT, "maestro", `${flow}.yaml`)], { encoding: "utf8", timeout: 480_000, cwd: shots });
-      fs.writeFileSync(path.join(OUT, `${flow}.txt`), `${said.stdout}\n${said.stderr}`);
-      const picture = (name) => spawnSync("xcrun", ["simctl", "io", "booted", "screenshot", path.join(OUT, `${flow}-${name}.png`)]);
-      picture(said.status === 0 ? "end" : "failed");
-      if (said.status === 0 && flag("--pictures")) {
+      const said = await act("maestro", ["test", ...Object.entries(given).flatMap(([k, v]) => ["-e", `${k}=${v}`]), "--debug-output", path.join(OUT, `${flow}-maestro`), path.join(ROOT, "maestro", `${flow}.yaml`)], { ms: 480_000, cwd: shots });
+      const ms = Date.now() - started;
+      fs.writeFileSync(path.join(OUT, `${flow}.txt`), said.out);
+      const picture = (name) => act("xcrun", ["simctl", "io", "booted", "screenshot", path.join(OUT, `${flow}-${name}.png`)]);
+      await picture(said.ok ? "end" : "failed");
+      if (!said.ok) {
+        const log = await act("xcrun", ["simctl", "spawn", "booted", "log", "show", "--last", "4m", "--style", "compact", "--predicate", 'process == "Rapidual" AND (messageType == error OR messageType == fault OR subsystem == "com.facebook.react.log")']);
+        fs.writeFileSync(path.join(OUT, `${flow}-phone.log`), log.out.slice(-200_000));
+      } else if (flag("--pictures")) {
         // The app follows the phone's setting while it's open.
-        for (const look of ["dark", "light"]) { spawnSync("xcrun", ["simctl", "ui", "booted", "appearance", look]); spawnSync("sleep", ["2"]); if (look === "dark") picture("end-dark"); }
+        for (const look of ["dark", "light"]) { await act("xcrun", ["simctl", "ui", "booted", "appearance", look]); await new Promise((r) => setTimeout(r, 2000)); if (look === "dark") await picture("end-dark"); }
       }
-      return { error: said.status === 0 ? null : (/^.*(?:FAILED|Error|not visible|not found).*$/m.exec(said.stdout)?.[0]?.trim() ?? "Maestro stopped it"), ms: Date.now() - started };
+      return { error: said.ok ? null : (/^.*(?:FAILED|Error|not visible|not found).*$/m.exec(said.out)?.[0]?.trim() ?? "Maestro stopped it"), ms };
     };
   } else {
     const { chromium } = await import("playwright-core");

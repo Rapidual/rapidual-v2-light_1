@@ -24,7 +24,9 @@ env:
 - tapOn:
     id: "signup-password"
 - inputText: ${PASSWORD}
-- pressKey: Enter
+- takeScreenshot: typed
+- tapOn:
+    id: "signup-submit"
 - extendedWaitUntil:
     visible:
       id: "onboarding-screen"
