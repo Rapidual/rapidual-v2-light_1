@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStack } from "../stack.mjs";
-import { PASSWORD, giveToDriver, makeWorld, pickupForDriver, placedShopOrder, returnToDriver, sql } from "./people.mjs";
+import { PASSWORD, giveToDriver, makeWorld, pickupForDriver, placedShopOrder, driverNear, returnToDriver, sql } from "./people.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = path.resolve("ui-results");
@@ -38,7 +38,7 @@ const suite = (w, db) => {
   const store = { MAESTRO_STORE_EMAIL: w.owner.email, MAESTRO_STORE_PASSWORD: PASSWORD };
   const admin = { MAESTRO_ADMIN_EMAIL: w.staff.email, MAESTRO_ADMIN_PASSWORD: PASSWORD };
   const yes = (name) => ({ [name]: "yes" });
-  let booked = null;
+  let booked = null, far = () => undefined;
   const job = () => (booked ??= giveToDriver(db, w));
   const order = () => job().order;
   const bags = () => ({ MAESTRO_BAG_TAG_1: job().tags[0], MAESTRO_BAG_TAG_2: job().tags[1] });
@@ -52,6 +52,7 @@ const suite = (w, db) => {
     { flow: "washhq-intake", says: "WashHQ counts the bags and the card is charged", needs: ["driver-pickup"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, ...bags(), ...yes("COUNT") }) },
     { flow: "customer-receipt", says: "Reads the receipt and reports a problem", needs: ["washhq-intake"], env: () => customer },
     { flow: "washhq-clean", says: "WashHQ washes them and marks them clean", needs: ["customer-receipt"], env: () => ({ MAESTRO_WASHHQ_EMAIL: w.staff.email, MAESTRO_WASHHQ_PASSWORD: PASSWORD, MAESTRO_ORDER_TAG: order().slice(-4).toUpperCase() }) },
+    { flow: "customer-tracks", says: "The customer watches the driver come, live", needs: ["washhq-clean"], before: () => { far = driverNear(db, w); }, env: () => customer, after: () => far() },
     { flow: "driver-return", says: "A driver brings them back", needs: ["washhq-clean"], before: () => returnToDriver(db, w), env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
     { flow: "customer-delivered", says: "The customer sees it's delivered", needs: ["driver-return"], env: () => customer },
     { flow: "customer-pickup-now", says: "Asks for a pickup now, then cancels it", env: () => ({ ...customer, ...yes("REQUEST") }) },
@@ -61,7 +62,12 @@ const suite = (w, db) => {
     { flow: "store-adds", says: "A store adds a product, and it's on sale", env: () => ({ ...store, MAESTRO_PRODUCT: `Tea towel ${w.run}` }), after: () => { const p = sql(db, `select status || ' ' || price_cents || ' ' || stock from products where name = 'Tea towel ${w.run}'`); if (p !== "live 1850 6") throw new Error(`The new product is "${p}"`); } },
     { flow: "store-answers", says: "A store packs an order", needs: ["customer-gift"], env: () => store },
     { flow: "admin-review", says: "An admin opens every list", env: () => admin },
-    { flow: "tester-feedback", says: "A tester sends a note from any screen", env: () => shopper },
+    { flow: "tester-feedback", says: "A tester sends a note from any screen, with a picture of it", env: () => shopper, after: () => {
+      const got = sql(db, `select (photo_path is not null) || ' ' || exists (select 1 from storage.objects o where o.name = f.photo_path) || ' ' || screen from feedback f order by created_at desc limit 1`);
+      // A browser can't take a picture of itself. A phone has to.
+      if (!got.endsWith("marketplace") && !got.endsWith("/marketplace")) throw new Error(`The note says it came from: ${got}`);
+      if (IOS && !got.startsWith("true true")) throw new Error(`The note arrived without its picture: ${got}`);
+    } },
     { flow: "admin-feedback", says: "The note reaches the admin", needs: ["tester-feedback"], env: () => admin },
     { flow: "customer-shop-laundry", says: "Sends laundry along with a store order", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_PRODUCT_ID: w.mug }), after: () => { const n = sql(db, `select count(*) from orders where user_id = '${w.shopper.id}' and payment_status = 'method_saved' and bag_count = 2`); if (n !== "1") throw new Error(`One pickup of 2 bags should be booked, and there are ${n}`); } },
     { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => fresh },

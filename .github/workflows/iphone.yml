@@ -65,13 +65,60 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
+      # First, because it takes a minute, and finding out it's broken after a 40-minute build is no fun.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.9
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+      - name: Supabase's servers from an earlier run
+        id: servers
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/supabase-native
+          key: supabase-native-${{ hashFiles('e2e/native/servers.sh') }}
+      - name: Build Supabase's servers
+        if: steps.servers.outputs.cache-hit != 'true'
+        run: bash e2e/native/servers.sh "$HOME/supabase-native"
+      - name: Save Supabase's servers
+        if: steps.servers.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/supabase-native
+          key: supabase-native-${{ hashFiles('e2e/native/servers.sh') }}
+      - name: Postgres
+        run: |
+          brew install --quiet postgis libpq
+          # Homebrew builds PostGIS for one or two versions of Postgres, and installs neither. Take the older one.
+          SHARE=$(brew --prefix)/share
+          VERSION=$(ls -d "$SHARE"/postgresql@*/extension/postgis.control | sed -E 's/.*postgresql@([0-9]+).*/\1/' | sort -n | head -1)
+          [ -n "$VERSION" ] || { echo "::error::Homebrew's PostGIS is built for no Postgres"; exit 1; }
+          brew install --quiet "postgresql@$VERSION"
+          PG_BIN=$(brew --prefix "postgresql@$VERSION")/bin
+          "$PG_BIN/postgres" --version
+          echo "PG_BIN=$PG_BIN" >> "$GITHUB_ENV"
+          echo "$PG_BIN" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: iphone-database
+          path: database
+      - name: Start Supabase, without Docker
+        run: |
+          node e2e/native/start.mjs --dump database --bin "$HOME/supabase-native" --work "$RUNNER_TEMP/supabase"
+          echo "LOCAL_SUPABASE=$RUNNER_TEMP/supabase/supabase.json" >> "$GITHUB_ENV"
       # Only the JavaScript changes most days. The native half is the slow half.
+      - name: What the native half is made of
+        id: made
+        working-directory: apps/consumer
+        run: echo "of=$(node ../../node_modules/@expo/fingerprint/bin/cli.js fingerprint:generate --platform ios | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>console.log(JSON.parse(s).hash))')" >> "$GITHUB_OUTPUT"
       - name: Native app from an earlier run
         id: native
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.APP }}
-          key: rapidual-simulator-arm64-${{ hashFiles('pnpm-lock.yaml', 'apps/consumer/app.config.ts', 'apps/consumer/package.json', 'apps/consumer/plugins/**', 'apps/consumer/modules/**', 'apps/consumer/assets/**') }}
+          key: rapidual-simulator-arm64-${{ steps.made.outputs.of }}
       - name: Build the app
         if: steps.native.outputs.cache-hit != 'true'
         working-directory: apps/consumer
@@ -87,7 +134,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ env.APP }}
-          key: rapidual-simulator-arm64-${{ hashFiles('pnpm-lock.yaml', 'apps/consumer/app.config.ts', 'apps/consumer/package.json', 'apps/consumer/plugins/**', 'apps/consumer/modules/**', 'apps/consumer/assets/**') }}
+          key: rapidual-simulator-arm64-${{ steps.made.outputs.of }}
       - name: Start the simulator
         timeout-minutes: 20
         run: |
@@ -124,46 +171,6 @@ jobs:
           name: iphone-opens
           path: ${{ runner.temp }}/opens
           if-no-files-found: warn
-
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.9.9
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.25"
-          cache: false
-      - name: Supabase's servers from an earlier run
-        id: servers
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/supabase-native
-          key: supabase-native-${{ hashFiles('e2e/native/servers.sh') }}
-      - name: Build Supabase's servers
-        if: steps.servers.outputs.cache-hit != 'true'
-        run: bash e2e/native/servers.sh "$HOME/supabase-native"
-      - name: Save Supabase's servers
-        if: steps.servers.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/supabase-native
-          key: supabase-native-${{ hashFiles('e2e/native/servers.sh') }}
-      - name: Postgres
-        run: |
-          brew install --quiet postgis libpq
-          # Homebrew builds PostGIS for some versions of Postgres and not others. Use one it did.
-          PG_BIN=$(for c in $(brew --prefix)/opt/postgresql@*/bin/pg_config; do [ -f "$("$c" --sharedir)/extension/postgis.control" ] && dirname "$c"; done | tail -1)
-          [ -n "$PG_BIN" ] || { find "$(brew --prefix)" -name postgis.control; echo "::error::No Postgres here has PostGIS"; exit 1; }
-          "$PG_BIN/postgres" --version
-          echo "PG_BIN=$PG_BIN" >> "$GITHUB_ENV"
-          echo "$PG_BIN" >> "$GITHUB_PATH"
-      - uses: actions/download-artifact@v4
-        with:
-          name: iphone-database
-          path: database
-      - name: Start Supabase, without Docker
-        run: |
-          node e2e/native/start.mjs --dump database --bin "$HOME/supabase-native" --work "$RUNNER_TEMP/supabase"
-          echo "LOCAL_SUPABASE=$RUNNER_TEMP/supabase/supabase.json" >> "$GITHUB_ENV"
       # The same app, with a stand-in for Stripe's card sheet. The real one only talks to Stripe.
       - name: This commit's JavaScript, for the flows
         env:
