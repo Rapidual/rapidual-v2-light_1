@@ -94,7 +94,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0096 | Carbon telemetry: co-routed miles versus solo-trip miles per order, with customer and platform rollups. `routing_carbon_telemetry` stays off. Customer miles stay unpublished while WashHQ is a placeholder. |
 | 0101 | Checkout integrity: server ladder and catalog prices, atomic promo redemption, and checkout idempotency. `checkout_integrity`, off. |
 | 0105 | Hold, capture, partial capture, and refund guardrails, the 48-hour rewash and full-refund window, a retried failed refund, refunds on an on-demand difference charge, and the $100 damage cap. `payment_lifecycle`, off. |
-| 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0096 to 0100 and 0102 to 0104 stay reserved for open pull requests. |
+| 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0097 to 0100 and 0102 to 0104 stay reserved for open pull requests. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
