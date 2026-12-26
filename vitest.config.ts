@@ -7,6 +7,7 @@ export default defineConfig({
       "@rapidual/shared": path.resolve(__dirname, "packages/shared/src"),
       "@rapidual/utils": path.resolve(__dirname, "packages/utils/src"),
       "@rapidual/logistics-engine": path.resolve(__dirname, "packages/logistics-engine/src"),
+      "@rapidual/subscriptions": path.resolve(__dirname, "packages/subscriptions/src"),
       "@rapidual/growth": path.resolve(__dirname, "packages/growth/src"),
       "@rapidual/driver-offline": path.resolve(__dirname, "packages/driver-offline/src"),
       "@rapidual/economics": path.resolve(__dirname, "packages/economics/src"),

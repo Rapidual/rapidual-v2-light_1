@@ -101,6 +101,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0113 | Driver onboarding and California Prop 22 compliance. |
 | 0114 | Real-data unit economics and investor metrics. |
 | 0115 | Customer notifications and live communications: preferences, device tokens, an idempotent outbox, and delivery receipts. `comms_engine`, off. |
+| 0116 | Recurring laundry subscriptions, prepaid bag bundles, B2B commercial accounts, and pickup drafts. `recurring_subscriptions`, off. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 

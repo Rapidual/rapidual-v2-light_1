@@ -26,6 +26,8 @@
 | `watch-dispatch` | admin | Detects stuck dispatches, silent GPS dropouts, and orphaned or stale payment holds. Structured alerts. Recovery stays off until `routing_dispatch_watchdog.enabled` and `auto_recover` are true. Hold recovery uses the existing settle-job-holds ops path. Does not change Stripe webhook handlers. |
 | `record-carbon-telemetry` | admin | Plans each real driver-day against solo-trip counterfactuals and stores per-order, per-customer, and platform carbon telemetry. Customer RPCs `carbon_home()`, `carbon_for_user()`, `carbon_for_order()`, and `carbon_network()` return null miles while the switch is off or WashHQ is a placeholder. Fixture numbers are labeled fixture and are not stored. |
 | `model-washhq-throughput` | admin | Models WashHQ intake queue depth and wash/dry/fold turnaround. Paces laundry pickups and returns scheduled or on-demand return windows. Off until `routing_washhq_throughput.enabled` is true. The fixture benchmark still answers while the switch is off. Does not persist or create offers. |
+| `subscriptions-manager` | signed-in customer | Creates, pauses, resumes, and skips consumer laundry plans, redeems prepaid bag credits, and manages B2B accounts and locations. Off until `recurring_subscriptions.enabled` is true. |
+| `subscriptions-scheduler` | cron or service role | Idempotent horizon generator for upcoming consumer and B2B pickup drafts, plus monthly B2B usage statements and Stripe invoice payloads. Off until `recurring_subscriptions.enabled` is true. |
 
 Routing Matrix calls reuse a cached result for the same coordinates, stop after 25 calls in one request, and stop for the month at 100,000 elements. A missing `MAPBOX_SERVER_TOKEN`, a Mapbox failure, or either cap uses the fallback matrix. The token is not stored or logged. When `ROUTING_MAPBOX_FALLBACK` is `1` or `true`, a Mapbox call slower than 2500 ms, HTTP 429, or two consecutive failures also uses the fallback matrix.
 | `stripe-retry-laundry` | consumer Update card, and pg_cron via pg_net | Retries a counted charge. A new card cancels the open PaymentIntent before creating another. `runDue: true` with `x-retry-secret` claims the 1h / 24h / 72h slots. |
@@ -76,6 +78,8 @@ supabase secrets set CHECKR_API_KEY=... CHECKR_PACKAGE=...   # Checkr. Test serv
 # Leave unset. Density quotes and window nudges stay off until this is 1 or true,
 # or until app_settings.routing_density.enabled is true. A missing settings row is off.
 # supabase secrets set ROUTING_DENSITY=true
+# Cron caller for subscriptions-scheduler. The function also accepts the service role.
+# supabase secrets set SUBSCRIPTIONS_SCHEDULER_SECRET=...
 ```
 
 Schema changes are not applied by `functions deploy`. Hosted schema changes go through `scripts/apply_migs.py`, which records a sha256 for each file from 0013 on. `supabase db push`, the SQL editor, and the Management API SQL endpoint skip that record. See the hosted apply runbook in `docs/BACKEND.md`.

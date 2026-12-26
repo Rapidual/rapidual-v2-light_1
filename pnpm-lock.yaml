@@ -527,6 +527,19 @@ importers:
         specifier: ~5.9.3
         version: 5.9.3
 
+  packages/subscriptions:
+    dependencies:
+      '@rapidual/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@rapidual/utils':
+        specifier: workspace:*
+        version: link:../utils
+    devDependencies:
+      typescript:
+        specifier: ~5.9.3
+        version: 5.9.3
+
   packages/ui:
     devDependencies:
       '@types/react':
@@ -9333,9 +9346,7 @@ snapshots:
       metro-runtime: 0.84.4
     transitivePeerDependencies:
       - '@babel/core'
-      - bufferutil
       - supports-color
-      - utf-8-validate
 
   '@react-native/normalize-colors@0.74.89': {}
 
