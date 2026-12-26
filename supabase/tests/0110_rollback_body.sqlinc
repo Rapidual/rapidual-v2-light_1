@@ -10,10 +10,16 @@ drop table if exists public.retailer_catalog_external_map;
 drop table if exists public.retailer_sync_runs;
 drop table if exists public.retailer_sync_connections;
 
-alter table public.products drop column if exists bag_fit;
-alter table public.products drop column if exists height_mm;
-alter table public.products drop column if exists width_mm;
-alter table public.products drop column if exists length_mm;
-alter table public.products drop column if exists weight_grams;
+do $$
+begin
+  if to_regclass('public.products') is not null then
+    alter table public.products drop column if exists bag_fit;
+    alter table public.products drop column if exists height_mm;
+    alter table public.products drop column if exists width_mm;
+    alter table public.products drop column if exists length_mm;
+    alter table public.products drop column if exists weight_grams;
+  end if;
+end;
+$$;
 
 delete from public.app_settings where key = 'retailer_catalog_sync';

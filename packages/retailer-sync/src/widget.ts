@@ -49,7 +49,7 @@ export function isDeliveryHour(now: Date = new Date()): boolean {
   return hour >= DELIVERY_OPENS_HOUR && hour < DELIVERY_CLOSES_HOUR;
 }
 
-/** Honest same-day window. Never says 24/7. */
+/** Honest same-day window: 8 AM–8 PM, closed December 25 and January 1. */
 export function deliveryWindowCopy(now: Date = new Date()): string {
   if (isClosedDeliveryDay(now)) {
     const { month } = pacificParts(now);
