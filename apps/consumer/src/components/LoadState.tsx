@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { EmptyState, Skeleton } from "@rapidual/ui";
 import { useOnReconnect } from "@/store/online";
@@ -9,17 +10,22 @@ export function LoadState({
   what,
   onRetry,
   testID,
+  shape,
+  rows,
 }: {
   status: "loading" | "error";
   /** Plural noun, as in "your orders". */
   what: string;
   onRetry: () => void;
   testID: string;
+  /** What's coming, so the page doesn't jump when it arrives. */
+  shape?: ComponentProps<typeof Skeleton>["shape"];
+  rows?: number;
 }) {
   const colors = useColors();
   useOnReconnect(() => { if (status === "error") onRetry(); });
   if (status === "loading") {
-    return <Skeleton testID={`${testID}-loading`} label={`Loading ${what}`} />;
+    return <Skeleton testID={`${testID}-loading`} label={`Loading ${what}`} shape={shape} rows={rows} />;
   }
   return (
     <EmptyState

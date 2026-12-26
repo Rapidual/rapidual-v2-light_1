@@ -4,22 +4,19 @@ import { View, Pressable, ScrollView, AccessibilityInfo, Platform } from "react-
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import * as Calendar from "expo-calendar";
-import * as Haptics from "expo-haptics";
 import { dayLabel, longDayLabel, SERVICE_HOURS, shortDayLabel } from "@rapidual/shared";
 import { Button, EmptyState, EtaText, PriceText, Text, useTheme, useBarEnd, useLargeText } from "@rapidual/ui";
-import { PROMO_USED, pickupPrice } from "@/lib/promo";
+import { bookPickup } from "@/lib/bookPickup";
+import { success } from "@/lib/haptics";
+import { pickupPrice } from "@/lib/promo";
 import { usePromo } from "@/store/promo";
 import { useBooking } from "@/store/booking";
 import { useAbandoned } from "@/store/abandoned";
-import { createLaundryOrder, cancelOrder, fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
-import { presentAddCard, presentSavePaymentMethod, saveKnownCard, fixUnpaidCharge } from "@/lib/payments";
+import { fetchUnpaidCharge, type UnpaidCharge } from "@/data/repo";
+import { presentAddCard, fixUnpaidCharge } from "@/lib/payments";
 import { SupportCall } from "@/components/SupportCall";
 import { BlockedBooking } from "@/components/PaymentNeeded";
-import { DEFAULT_PREFERENCES } from "@/lib/defaults";
-import { checkServiceArea } from "@/lib/serviceAreaCheck";
 import { useAddressDraft } from "@/store/addressDraft";
-import { useActivity } from "@/store/activity";
-import { useImpact } from "@/store/impact";
 import {
   addressInArea,
   canBookAddress,
@@ -154,112 +151,18 @@ export function BookingFlow({
   };
   const book = async () => {
     if (!address || !dateISO || !window || !bagCount || !isSavedAddressId(address.id) || !canBookAddress(address) || !chosenSlot) return;
-    if (cardLoad === "error") {
-      // Ask again before stopping them. Most of the time this is all it takes.
-      setSubmitting(true);
-      const again = await refreshCard();
-      setSubmitting(false);
-      if (again === "error") {
-        setConfirmError({
-          title: "Couldn't load your card",
-          body: "Nothing was booked. Check your connection and try again.",
-        });
-        return;
-      }
-    }
     setSubmitting(true);
-    const held = await fetchUnpaidCharge();
-    if (held?.blockBooking) {
-      setSubmitting(false);
-      setUnpaid(held);
-      setConfirmError({
-        title: "Payment needed",
-        body: "Payment needed before another pickup can be scheduled.",
-      });
-      return;
-    }
     setConfirmError(null);
-    const area = await checkServiceArea(address.zip, address.lat, address.lng);
-    if (!area.ok || !area.inServiceArea) {
-      setConfirmError({
-        title: "We couldn't book that pickup",
-        body: area.ok ? "This address isn't in our service area yet." : "We couldn't check your area. Try again.",
-      });
-      setSubmitting(false);
-      return;
-    }
-    const quote = pickupPrice(bagCount, promo);
-    const when = chosenSlot.startsAt;
-    let orderId = pendingOrderId;
-    if (!orderId) {
-      const { bookingId, settle } = useBooking.getState();
-      const booked = await createLaundryOrder({
-        id: bookingId(JSON.stringify([address.id, when, bagCount, quote.promo?.code ?? null])),
-        bagCount,
-        perBag: quote.tierCents / 100,
-        scheduledForISO: when,
-        routeId: chosenSlot.routeId ?? address.routeId ?? null,
-        addressId: address.id,
-        preferences: { ...DEFAULT_PREFERENCES },
-        promoCode: quote.promo?.code ?? null,
-      });
-      settle(booked.unsure === true);
-      if (!booked.id) {
-        // Used on another pickup since it was applied here. Take it off, so the price on screen is the one they'd pay.
-        const used = booked.message === PROMO_USED;
-        if (used) usePromo.getState().clear();
-        setConfirmError({
-          title: "We couldn't book that pickup",
-          body: used ? `${PROMO_USED} We took it off. Check the new price and try again.` : booked.message ?? "Nothing was booked. Try again.",
-        });
-        setSubmitting(false);
-        AccessibilityInfo.announceForAccessibility("We couldn't book that pickup");
-        return;
-      }
-      orderId = booked.id;
-      setPendingOrderId(orderId);
-    }
-    // Read it now: the card may have loaded a moment ago.
-    const saved = useBooking.getState().card;
-    const pay = saved
-      ? await saveKnownCard(orderId, saved.id)
-      : await presentSavePaymentMethod(orderId);
-    if (!pay.ok) {
-      let removed = false;
-      try {
-        removed = await cancelOrder(orderId);
-      } catch {
-        removed = false;
-      }
-      if (!removed) {
-        setConfirmError({
-          title: "This pickup is still in Upcoming",
-          body: "Your card wasn't saved, and we couldn't remove the pickup. Try again.",
-        });
-        setSubmitting(false);
-        AccessibilityInfo.announceForAccessibility("This pickup is still in Upcoming. Try again.");
-        return;
-      }
-      setPendingOrderId(null);
-      const canceled = /cancel/i.test(pay.message);
-      const title = canceled ? "Card wasn't saved" : "Couldn't save your card";
-      const body = canceled
-        ? "You canceled card setup. This pickup isn't booked."
-        : /isn't booked/i.test(pay.message) ? pay.message : `${pay.message} This pickup isn't booked.`;
-      setConfirmError({ title, body });
-      setSubmitting(false);
-      AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
-      return;
-    }
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const booked = await bookPickup({ address, slot: chosenSlot, bagCount });
     setSubmitting(false);
+    if (!booked.ok) {
+      if (booked.unpaid) setUnpaid(booked.unpaid);
+      setConfirmError({ title: booked.title, body: booked.body });
+      AccessibilityInfo.announceForAccessibility(booked.say ?? `${booked.title}. ${booked.body}`);
+      return;
+    }
+    success();
     setStep("done");
-    // The order carries the code now. The next booking starts without it.
-    usePromo.getState().clear();
-    void useImpact.getState().hydrate();
-    // The new pickup is in Orders, and the offer they used is gone, before they look.
-    void useActivity.getState().hydrate();
-    void usePromo.getState().hydrateOffers();
   };
 
   const addToCalendar = async () => {
@@ -764,7 +667,7 @@ function PriceCard({ bags }: { bags: number }) {
   );
 }
 
-function WindowEditor({
+export function WindowEditor({
   dateISO, windowId, onDate, onWindow, onAddress,
 }: {
   onAddress: () => void;

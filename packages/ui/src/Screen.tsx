@@ -1,6 +1,7 @@
 import { RefreshControl, ScrollView, View, type RefreshControlProps } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useState, type ReactElement, type ReactNode } from "react";
+import { felt } from "./feel";
 import { space } from "./theme/tokens";
 import { useTheme } from "./theme/ThemeProvider";
 
@@ -19,7 +20,7 @@ export function usePull(onRefresh?: () => Promise<unknown>): ReactElement<Refres
   const { colors } = useTheme();
   const [busy, setBusy] = useState(false);
   if (!onRefresh) return undefined;
-  return <RefreshControl refreshing={busy} tintColor={colors.ink3} onRefresh={() => { setBusy(true); void onRefresh().catch(() => undefined).finally(() => setBusy(false)); }} />;
+  return <RefreshControl refreshing={busy} tintColor={colors.ink3} onRefresh={() => { felt(); setBusy(true); void onRefresh().catch(() => undefined).finally(() => setBusy(false)); }} />;
 }
 
 export function Screen({
