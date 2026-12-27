@@ -34,7 +34,7 @@ export function screenList(w, db) {
     { who: w.shopper, routes: { "/": "/", "/activity": "/activity", "/shop/order/[id]": `/shop/order/${shopOrder}`, "/shop/report/[id]": `/shop/report/${shopOrder}` } },
     { who: w.driver, routes: {
       "/manifest": "/manifest", "/earnings": "/earnings", "/earnings/pay": "/earnings/pay", "/earnings/day/[serviceDate]": `/earnings/day/${today}`, "/earnings/week/[weekStart]": `/earnings/week/${one("select date_trunc('week', now() at time zone 'America/Los_Angeles')::date")}`,
-      "/stop/[id]": `/stop/${stop}`, "/stops/[stopId]": `/stops/${stop}`, "/route-map": "/route-map", "/drive-account": "/drive-account", "/papers": "/papers", "/benefits": "/benefits", "/incident": "/incident",
+      "/stop/[id]": `/stop/${stop}`, "/stops/[stopId]": `/stops/${stop}`, "/route-map": "/route-map", "/load": "/load", "/drive-account": "/drive-account", "/papers": "/papers", "/benefits": "/benefits", "/incident": "/incident",
     } },
     { who: w.staff, routes: {
       "/washhq": "/washhq", "/washhq/[orderId]": `/washhq/${order}`, "/washhq-account": "/washhq-account", "/dispatch": "/dispatch", "/approvals": "/approvals", "/stores": "/stores", "/reports": "/reports", "/numbers": "/numbers", "/impact-proof": "/impact-proof", "/updates": "/updates", "/codes": "/codes", "/books": "/books", "/driver-records/[tab]": "/driver-records/health",
