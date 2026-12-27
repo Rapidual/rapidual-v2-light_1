@@ -18,6 +18,7 @@ export default function Account() {
   return <AccountScreen mode="admin" rows={[
     ...(on ? CONSOLE : []),
     ...(room ? [{ icon: "pulse", label: "War room", href: "/room", testID: "admin-room" } as const] : []),
+    { icon: "paper-plane", label: "Messages to customers", href: "/updates", testID: "admin-updates" },
     { icon: "bag-check", label: "Same-day orders", href: "/same-day", testID: "admin-same-day" },
     { icon: "stats-chart", label: "Numbers", href: "/numbers", testID: "admin-numbers" },
     { icon: "wallet", label: "Driver pay", href: "/driver-pay", testID: "admin-driver-pay" },

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { useUpdatesOn } from "@/updates/data";
 import { isMuted, MUTABLE_EVENTS } from "@rapidual/shared";
 import { refreshDelight, forgetDelight } from "@/lib/delight";
 import { useSession } from "@/store/session";
@@ -6,7 +7,7 @@ import { useSession } from "@/store/session";
 const mockDb = { row: null as { muted: string[] } | null, readFails: false, writeFails: false, writes: [] as string[][], delight: null as unknown };
 const mockOpen = jest.fn(async () => undefined);
 jest.mock("@/lib/supabase", () => ({
-  supabase: { rpc: async () => ({ data: mockDb.delight, error: null, status: 200 }), from: () => ({
+  supabase: { rpc: async (name: string) => ({ data: name === "order_updates" ? true : mockDb.delight, error: null, status: 200 }), from: () => ({
     select: () => ({ eq: () => ({ maybeSingle: async () => (mockDb.readFails ? { data: null, error: { message: "down" } } : { data: mockDb.row, error: null }) }) }),
     upsert: async (row: { muted: string[] }) => {
       if (mockDb.writeFails) return { error: { message: "down" } };
@@ -32,11 +33,12 @@ beforeEach(() => {
 });
 
 it("everything is on until someone turns it off", async () => {
+  useUpdatesOn.setState({ on: true });
   const view = await render(<Notifications />);
   await waitFor(() => expect(view.getByTestId("notification-choices")).toBeTruthy());
   for (const c of CHOICES.filter((x) => !x.stage)) expect(on(view, c.events[0]!)).toBe(true);
   expect(view.queryByTestId("choice-shop.on_way")).toBeNull();
-  expect(view.getByText("Charges and anything that needs you always come through.")).toBeTruthy();
+  expect(view.getByText("Charges and anything that needs you always come through. From 9 PM to 7 AM, anything that can wait does.")).toBeTruthy();
 });
 
 it("saves a change, and two quick ones both stick", async () => {

@@ -82,6 +82,12 @@ function copyFor(milestone: Milestone, facts: MilestoneFacts): { title: string; 
         sms: `Rapidual: ${from} is out. Approve ${to}? Open the app to answer.`,
       };
     }
+    case "order_confirmed":
+      return { title: "We have your order", body: "You're all set. We'll tell you at each step.", sms: "Rapidual: We have your order. We'll tell you at each step." };
+    case "store_purchased":
+      return { title: "It's bought", body: "We bought your order. A driver picks it up next.", sms: "Rapidual: We bought your order. A driver picks it up next." };
+    case "ready_for_return":
+      return { title: "Your laundry is clean", body: "It's folded and ready to come home. We'll tell you when a driver has it.", sms: "Rapidual: Your laundry is clean. We'll tell you when a driver has it." };
     case "post_delivery_48h_check":
       return {
         title: "How did we do?",

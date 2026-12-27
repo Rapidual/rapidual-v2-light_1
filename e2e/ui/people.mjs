@@ -49,7 +49,7 @@ export async function makeWorld({ db, api, service }) {
     update app_settings set value = jsonb_set(value, '{days}', (select jsonb_agg(distinct d) from jsonb_array_elements(value -> 'days' || to_jsonb(extract(dow from now() at time zone 'America/Los_Angeles')::int)) d)) where key = 'pickup_windows';
     update app_settings set value = value || '{"enabled": true, "order_from": "00:00", "order_until": "23:59", "tax_bps": {"92660": 775}}' where key = 'shop';
     update app_settings set value = 'true' where key = 'marketplace_open';
-    update app_settings set value = value || '{"enabled": true}' where key in ('saved_details', 'laundry_care', 'admin_console', 'shop_plus', 'beta_feedback', 'plant_station', 'laundry_add_on', 'driver_pay', 'autopilot', 'ops_room', 'health_stipend', 'driver_incidents', 'impact_card');
+    update app_settings set value = value || '{"enabled": true}' where key in ('saved_details', 'laundry_care', 'admin_console', 'shop_plus', 'beta_feedback', 'plant_station', 'laundry_add_on', 'driver_pay', 'autopilot', 'ops_room', 'health_stipend', 'driver_incidents', 'impact_card', 'order_updates');
     update app_settings set value = value || '{"enabled": true, "friend_cents": 500, "credit_cents": 500}' where key = 'referrals';
     update app_settings set value = value || '{"enabled": true, "driver_offers": "off", "search_seconds": 600}' where key = 'on_demand';
     update app_settings set value = value || '{"enabled": false}' where key = 'drive_routing';

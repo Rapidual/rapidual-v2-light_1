@@ -1,6 +1,6 @@
 import { adminClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
-import { isMuted, pushExtras, renderPush } from "../../../packages/shared/src/pushCopy.ts";
+import { isMuted, isOrderUpdate, pushExtras, renderPush } from "../../../packages/shared/src/pushCopy.ts";
 import {
   countDeliveredTickets,
   credentialsMissing,
@@ -399,8 +399,10 @@ Deno.serve(async (req) => {
     });
     if (plan.action === "deduped") return json({ ok: true, deduped: true, delivered: 0 });
     if (plan.action === "no_devices") {
+      // Someone who said no to notifications still finds each step of their order in the app.
+      const listed = isOrderUpdate(parsed.event) && dispatch.inbox_at == null ? await insertInbox(parsed) : null;
       await adminClient.from("push_dispatches").update({ not_before: null }).eq("dedupe_key", parsed.dedupeKey);
-      return json({ ok: true, delivered: 0, inbox: false, note: "No registered devices" });
+      return json({ ok: true, delivered: 0, inbox: listed !== null && "ok" in listed, note: "No registered devices" });
     }
 
     const staleBefore = new Date(Date.now() - STALE_ATTEMPT_MS).toISOString();
