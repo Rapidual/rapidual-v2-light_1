@@ -6,6 +6,7 @@ import { PriceLine } from "@/components/OrderRows";
 import { outcome } from "@/lib/haptics";
 import { Done, Problem } from "@/partner/parts";
 import { money } from "@/sameday/parts";
+import { capturePhoto } from "@/staff/lib/photos";
 import { clearTotal, logReceipt, type OpsItem, type OpsOrder, type OpsStore } from "./data";
 import { pickImages, uploadReceipt } from "./images";
 import { variance } from "./runs";
@@ -66,7 +67,7 @@ export function BuyForm({ order: o, store: s, onDone, twice = false }: { order: 
       </View>
     );
   }
-  const picture = <Button title={receipt ? "Receipt added" : "Add a picture of the receipt"} variant="secondary" size="md" onPress={() => void pickImages(twice).then((p) => { if (p?.[0]) setReceipt(p[0].uri); })} testID="ops-receipt" />;
+  const picture = <Button title={receipt ? "Receipt added" : twice ? "Choose a file" : "Add a picture of the receipt"} variant="secondary" size="md" onPress={() => void pickImages(false).then((p) => { if (p?.[0]) setReceipt(p[0].uri); })} testID="ops-receipt" />;
   return (
     <View className="mt-5" testID="ops-buy">
       {!cleared ? (
@@ -81,7 +82,7 @@ export function BuyForm({ order: o, store: s, onDone, twice = false }: { order: 
         <>
           <Done>{`${money(s.clearedCents ?? 0)} fits. Buy it now, then copy the receipt here.`}</Done>
           <Text variant="headline" className="mt-2">2. Copy the receipt</Text>
-          {twice ? <View className="mt-3">{picture}</View> : null}
+          {twice ? <View className="flex-row flex-wrap mt-3" style={{ gap: 8 }}><Button title={receipt ? "Take it again" : "Take a photo of it"} size="md" variant={receipt ? "secondary" : "primary"} onPress={() => void capturePhoto().then((uri) => { if (uri) setReceipt(uri); })} testID="ops-camera" />{picture}</View> : null}
           {buying.map((i) => (
             <View key={i.id} className="mt-3 pt-3 border-t border-line">
               <Text variant="body" className="mb-2">{i.name}</Text>
