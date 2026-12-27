@@ -35,7 +35,7 @@ Hosted is at **0070**.
 
 ### 0071 through 0095
 
-**Deploy the database from `a675af8`, not from the newest `main`.** Later merges skipped 0097 to 0100, 0102 to 0104, and 0107 to 0109, which are reserved for other pull requests. The script refuses to go past them. `a675af8` is the last commit on `main` before the gap. It has all of 0071 through 0095, which is everything December 31 needs. The rest goes on later, once those numbers are merged or retired.
+**Deploy the database from `a675af8`, not from the newest `main`.** Later merges skipped 0102 to 0104 and 0107, which are reserved for #195, #197, and #199, and 0118, for #221. The script refuses to go past them. `a675af8` is the last commit on `main` before the gap. It has all of 0071 through 0095, which is everything December 31 needs. The rest goes on later, once those numbers are merged or retired.
 
 ```bash
 git checkout a675af8
