@@ -87,3 +87,4 @@ begin
   return new;
 end;
 $$;
+alter table if exists private.tracking_link_hits disable row level security;
