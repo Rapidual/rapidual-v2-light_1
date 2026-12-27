@@ -242,8 +242,11 @@ reset role;
 select set_config('request.jwt.claim.sub', '', true);
 select set_config('request.jwt.claim.role', 'anon', true);
 set local role anon;
+-- Refused outright since 0133. Before it, the update found no row of theirs.
+savepoint anon_write;
 update public.orders set refund_status = 'none', amount_refunded = 0
   where id = 'b8400000-0000-4000-8000-000000000001';
+rollback to anon_write;
 reset role;
 select is(
   (select amount_refunded || ':' || refund_status from public.orders where id = 'b8400000-0000-4000-8000-000000000001'),
