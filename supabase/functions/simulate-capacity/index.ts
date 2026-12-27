@@ -16,6 +16,7 @@ import {
   type RoutingStop,
   type Vehicle,
 } from "../../../packages/routing/src/index.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -38,6 +39,8 @@ function stopFromRow(row: Record<string, unknown>): RoutingStop | null {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "simulate-capacity");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
