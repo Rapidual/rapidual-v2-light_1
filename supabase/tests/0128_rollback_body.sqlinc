@@ -122,3 +122,10 @@ alter table public.autopilots drop column if exists price_cents, drop column if 
 alter table private.driver_ledger drop constraint if exists driver_ledger_kind_check;
 alter table private.driver_ledger add constraint driver_ledger_kind_check check (kind in ('trip', 'tip', 'cancel_fee', 'laundry', 'store', 'bundle', 'miles', 'top_up'));
 delete from public.app_settings where key in ('document_gate', 'health_stipend', 'driver_incidents');
+-- Photos stay if there are any. An empty folder goes.
+do $$
+begin
+  perform set_config('storage.allow_delete_query', 'true', true);
+  delete from storage.buckets b where b.id in ('driver-health', 'driver-incidents') and not exists (select 1 from storage.objects o where o.bucket_id = b.id);
+end;
+$$;
