@@ -37,7 +37,7 @@ The driver account shows background location. Its sign-in is in the attachment. 
 
 Payments use Stripe because Rapidual sells a physical service, not digital content.
 
-To delete an account, open Account and tap Delete account at the bottom.`;
+To delete an account, open Account and tap Delete account at the bottom. The customer account has a pickup booked, so the app asks it to wait until the bags are home. To see a deletion, sign up with a new email and delete that account.`;
 
 const env = process.env;
 /** @type {import("eas-cli/build/metadata/config/schema").ConfigSchema} */

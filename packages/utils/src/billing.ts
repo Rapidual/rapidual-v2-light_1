@@ -34,6 +34,16 @@ export function creditCents(code: string): number | null {
   return cents >= 100 && cents <= 2500 ? cents : null;
 }
 
+/**
+ * A partner's code as the order keeps it, with its terms in it: P15-COAST is 15% off, D1000-DESK is $10. The customer
+ * types only the word. The database writes the rest, and refuses one it didn't write (0131, private.partner_code_check).
+ */
+export function partnerTerms(code: string): { percent: number } | { cents: number } | null {
+  const [, kind, n] = /^(?:(P)(?=\d{2}-)|(D)(?=\d{4}-))(\d+)-[A-Z0-9]{3,16}$/.exec(code)?.filter((x) => x !== undefined) ?? [], amount = Number(n);
+  if (kind === "P") return amount >= 5 && amount <= 50 ? { percent: amount } : null;
+  return kind === "D" && amount >= 100 && amount <= 2500 ? { cents: amount } : null;
+}
+
 export interface LaundryQuote {
   bags: number;
   tierCents: number;
@@ -56,8 +66,9 @@ export function quoteLaundryCharge(bags: number, promoCode?: string | null): Lau
   const tierCents = n > 0 ? bagTierCents(n) : 0;
   const subtotalCents = n * tierCents;
   const code = (promoCode ?? "").trim().toUpperCase();
-  const promo = code ? LAUNDRY_PROMOS[code] : undefined;
-  const credit = creditCents(code);
+  const terms = partnerTerms(code);
+  const promo = terms && "percent" in terms ? { kind: "percent" as const, percent: terms.percent } : code ? LAUNDRY_PROMOS[code] : undefined;
+  const credit = terms && "cents" in terms ? terms.cents : creditCents(code);
   if (credit !== null) {
     // Never under the smallest charge a card can take. Fewer bags than booked must not leave an order nobody can pay for.
     const off = Math.min(credit, Math.max(0, subtotalCents - MIN_CHARGE_CENTS));

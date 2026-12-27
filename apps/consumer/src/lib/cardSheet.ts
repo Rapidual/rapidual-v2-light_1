@@ -4,9 +4,6 @@ import { palette, type ColorScheme } from "@rapidual/ui";
 export const STRIPE_RETURN = "rapidual://stripe-redirect";
 export const isStripeReturn = (url: string): boolean => /^(rapidual:\/{2,3}|\/)?stripe-redirect([/?#]|$)/.test(url);
 
-/** Apple Pay needs the merchant linked to the app in Apple's portal and a build that says so. Off until both. */
-export const APPLE_PAY = process.env.EXPO_PUBLIC_APPLE_PAY === "1";
-
 const look = (scheme: ColorScheme) => {
   const c = palette[scheme];
   return {
@@ -21,7 +18,6 @@ const EVERY_SHEET = {
   merchantDisplayName: "Rapidual",
   // The server charges cards. A Link wallet would save fine here, then fail after the wash.
   link: { display: "never" as const },
-  ...(APPLE_PAY ? { applePay: { merchantCountryCode: "US" } } : {}),
   appearance: {
     colors: { light: look("light"), dark: look("dark") },
     shapes: { borderRadius: 14 },

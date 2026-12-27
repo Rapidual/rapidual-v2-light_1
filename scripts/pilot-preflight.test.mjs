@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkBranches, checkFlags, checkFunctions, checkJobs, checkMapbox, checkMigrations, checkPeople, checkStripe, connection, expected, parseArgs, summary } from "./pilot-preflight.mjs";
+import { checkApplePay, checkBranches, checkFlags, checkFunctions, checkJobs, checkMapbox, checkMigrations, checkPeople, checkStripe, connection, expected, parseArgs, summary } from "./pilot-preflight.mjs";
 
 const said = (checks) => checks.map((c) => c.status).join(" ");
 const answer = (status, body = {}) => ({ status, body: null, json: async () => body });
@@ -21,6 +21,21 @@ describe("pilot preflight", () => {
     expect(now.migrations).toContain("0121");
     expect(now.functions).toContain("same-day-checkout");
     expect(now.functions).not.toContain("_shared");
+  });
+  it("checks each half of Apple Pay, and never fails a build that's just cards", () => {
+    const config = 'bundleIdentifier: "com.x.app", ...(process.env.EXPO_PUBLIC_APPLE_PAY === "1" ? { merchantIdentifier: "merchant.com.x" } : {})', profiles = ["production", "testflight"];
+    expect(said(checkApplePay({ config, profiles, flag: false }))).toBe("ok ok");
+    expect(checkApplePay({ config, profiles })[1].detail).toBe("Off in the build. People pay by card.");
+    // On in one place only: cards still work, so it's something to look at.
+    expect(said(checkApplePay({ config, profiles, flag: true }))).toBe("ok look look look");
+    expect(said(checkApplePay({ build: "1", config, profiles, flag: false }))).toBe("ok look look look");
+    expect(said(checkApplePay({ build: "1", config, profiles, flag: true }))).toBe("ok ok look look");
+    expect(said(checkApplePay({ build: "1", config, profiles }))).toBe("ok skip look look");
+    expect(said(checkApplePay({ build: "true", config, profiles, flag: false }))).toBe("ok fail");
+    // The entitlement in every build, or missing.
+    expect(said(checkApplePay({ config: '{ merchantIdentifier: "merchant.com.x" }', profiles, flag: false }))).toBe("fail ok");
+    expect(said(checkApplePay({ config: "", profiles, flag: false }))).toBe("fail ok");
+    expect(said(checkApplePay({ build: "1", config, profiles: [], flag: true }))).toBe("ok ok fail look");
   });
   it("stops at a live key anywhere, and at a pair that doesn't match", () => {
     expect(said(checkStripe({ publishable: "pk_test_a", secret: "sk_test_a", live: 0 }))).toBe("ok ok ok ok");

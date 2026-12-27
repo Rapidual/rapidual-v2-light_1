@@ -146,7 +146,7 @@ Apple needs builds made with Xcode 26 or later. Expo's default for this version 
 | Background use has a reason (2.5.4) | Location only, only for a driver, and only after they tap Go online. The reason is on the screen above the button. It ends at Go offline |
 | Physical services don't use Apple's in-app purchase (3.1.3(e)) | Stripe |
 | Sign in with Apple beside other sign-ins (4.8) | Yes |
-| Delete your account in the app (5.1.1(v)) | Account, at the bottom. No call or email needed |
+| Delete your account in the app (5.1.1(v)) | Account, at the bottom. No call or email needed. What it deletes and keeps is in [app-store-review.md](app-store-review.md) |
 | Ask only for what's needed, when it's needed (5.1.1) | Notifications after someone books. Camera and photos on tap. Calendar on tap. Location never for customers |
 | The privacy answers match the app (5.1.1) | One list, checked by a test |
 | Largest text and VoiceOver | Every screen checked at the largest text for cut-off words |

@@ -67,9 +67,27 @@ export function checkStripe({ publishable, secret, live }) {
   return out;
 }
 
+/**
+ * Apple Pay needs four things that live in four places: the build's switch, the merchant in the app, the server's switch, and
+ * Apple's certificate in Stripe. The last can't be read from here. Wrong, people still pay by card, so most of it is a look, not a fail.
+ */
+export function checkApplePay({ build, config, profiles, flag }) {
+  const out = [], id = /merchantIdentifier:\s*"([^"]+)"/.exec(config)?.[1] ?? null, gate = /EXPO_PUBLIC_APPLE_PAY\s*===\s*"1"\s*\?\s*\{\s*merchantIdentifier/.test(config);
+  const bundle = /bundleIdentifier:\s*"([^"]+)"/.exec(config)?.[1] ?? null;
+  out.push(id && /^merchant\.[a-z0-9.-]+$/i.test(id) && gate ? ok("Apple Pay", "Merchant in the app", `${id}, in builds made with EXPO_PUBLIC_APPLE_PAY=1.`) : fail("Apple Pay", "Merchant in the app", id ? "The entitlement would be in every build, and one made before Apple knows the merchant won't sign." : "app.config.ts has no merchantIdentifier, so the button can't show."));
+  if (build === undefined || build === "") out.push(flag ? look("Apple Pay", "Switches", "apple_pay is on, but EXPO_PUBLIC_APPLE_PAY isn't set here. A build made without it shows cards only.") : ok("Apple Pay", "Switches", `Off in the build${flag === false ? " and on the server" : ""}. People pay by card.`));
+  else if (build !== "1") out.push(fail("Apple Pay", "Switches", `EXPO_PUBLIC_APPLE_PAY is "${build}". Only 1 turns it on.`));
+  else out.push(flag === undefined ? skip("Apple Pay", "Switches", "The build has it. Set SUPABASE_DB_URL to check the server's switch.") : flag ? ok("Apple Pay", "Switches", "On in the build and on the server.") : look("Apple Pay", "Switches", "The build has it, and apple_pay is off, so nobody sees it yet."));
+  if (build === "1" || flag) {
+    out.push(profiles.length ? look("Apple Pay", "Signing", `${list(profiles)} must have a profile made after ${id ?? "the merchant"} was added to ${bundle ?? "the app"} at Apple. Sign in when eas build asks.`) : fail("Apple Pay", "Signing", "eas.json has no build for the App Store or TestFlight."));
+    out.push(look("Apple Pay", "Certificate", "Check it by hand: dashboard.stripe.com/settings/ios_certificates lists the merchant, and it hasn't expired."));
+  }
+  return out;
+}
+
 const on = (v) => v === true || (v && typeof v === "object" && (v.enabled === true || (typeof v.mode === "string" && v.mode !== "off")));
 /** What's on. The pilot ships with these off, so each one that's on has to be on purpose. */
-const SHIPS_OFF = ["same_day", "saved_details", "shop", "marketplace_open", "comms_engine", "driver_payouts", "partner_payouts", "driver_applications_open", "partner_applications_open", "drive_routing", "routing_insertion", "routing_quote", "retailer_catalog_sync", "referrals", "recurring_subscriptions", "settlements_engine", "payment_lifecycle", "growth_referrals_claims", "washhq_station", "plant_station", "laundry_add_on", "driver_pay", "autopilot", "ops_room", "document_gate", "health_stipend", "driver_incidents", "impact_card", "order_updates"];
+const SHIPS_OFF = ["same_day", "saved_details", "shop", "marketplace_open", "comms_engine", "driver_payouts", "partner_payouts", "driver_applications_open", "partner_applications_open", "drive_routing", "routing_insertion", "routing_quote", "retailer_catalog_sync", "referrals", "recurring_subscriptions", "settlements_engine", "payment_lifecycle", "growth_referrals_claims", "washhq_station", "plant_station", "laundry_add_on", "driver_pay", "autopilot", "ops_room", "document_gate", "health_stipend", "driver_incidents", "impact_card", "order_updates", "partner_codes", "apple_pay"];
 export function checkFlags(settings, { day, sameDay }) {
   const out = [], up = SHIPS_OFF.filter((k) => on(settings[k]) && !(sameDay && k === "same_day")), some = Object.entries(settings).filter(([, v]) => v && typeof v === "object" && !Array.isArray(v) && v.enabled !== true && Array.isArray(v.testers) && v.testers.length > 0).map(([k, v]) => `${k} (${v.testers.length})`);
   out.push(up.length ? look("Switches", "On", `${list(up, 20)}. They ship off. Leave them on only if you meant to.`) : ok("Switches", "Off", "Everything that ships off is off."));
@@ -117,6 +135,8 @@ function database(url, want, opts) {
   try { ask(url, "select 1"); } catch (e) { return { checks: [fail("Database", "Connect", e.message)], live: undefined }; }
   part("Database", "Migrations", () => checkMigrations(want.migrations, ask(url, "select coalesce(json_agg(version order by version), '[]') from supabase_migrations.schema_migrations")));
   part("Switches", "Read", () => checkFlags(ask(url, "select json_object_agg(key, value) from public.app_settings"), opts));
+  let applePay;
+  try { applePay = on(ask(url, "select value from public.app_settings where key = 'apple_pay'")) || ask(url, "select to_json(exists (select 1 from public.app_settings where key = 'apple_pay' and jsonb_array_length(value -> 'testers') > 0))"); } catch { applePay = false; }
   part("Pickup day", "Windows", () => {
     const n = ask(url, `select count(*) from public.routes r where r.service_day = extract(dow from date '${opts.day}') or exists (select 1 from public.app_settings s, jsonb_array_elements(case when jsonb_typeof(s.value) = 'array' then s.value else '[]' end) x where s.key = 'extra_pickup_days' and x ->> 'date' = '${opts.day}' and x ->> 'route' = r.id)`);
     const booked = ask(url, `select json_build_object('stops', count(*), 'open', count(*) filter (where assigned_driver_id is null and status = 'pending'), 'lost', count(*) filter (where lat is null)) from public.stops where service_date = date '${opts.day}'`);
@@ -129,7 +149,7 @@ function database(url, want, opts) {
   if (opts.sameDay) part("Same-Day Stores", "Read", () => checkBranches(has ? ask(url, `select coalesce(json_agg(json_build_object('name', c.name, 'live', c.status = 'live', 'logo', c.logo_path is not null, 'all', (select count(*) from public.stores s where s.chain_id = c.id), 'branches', (select count(*) from public.stores s where s.chain_id = c.id and s.status = 'live'), 'hours', (select count(*) from public.stores s where s.chain_id = c.id and s.status = 'live' and exists (select 1 from public.store_hours h where h.store_id = s.id)), 'items', (select count(*) from public.chain_items i where i.chain_id = c.id and i.status = 'live')) order by c.sort, c.name), '[]') from public.chains c ${launch ? "where c.launch" : ""}`) : null));
   let live;
   try { live = has ? ask(url, "select count(*) from private.shop_payments where live_money") : null; } catch { live = undefined; }
-  return { checks: out, live };
+  return { checks: out, live, applePay };
 }
 
 /** Each function answers OPTIONS without doing anything. 404 means it was never deployed. */
@@ -161,7 +181,7 @@ export function summary(checks) {
   const n = (s) => checks.filter((c) => c.status === s).length;
   return { ready: n("fail") === 0 && n("skip") === 0, failed: n("fail"), unchecked: n("skip"), look: n("look"), passed: n("ok") };
 }
-const ORDER = ["This build", "Database", "Functions", "Server jobs", "Switches", "Pickup day", "People", "Stripe", "Mapbox", "Same-Day Stores"];
+const ORDER = ["This build", "Database", "Functions", "Server jobs", "Switches", "Pickup day", "People", "Stripe", "Apple Pay", "Mapbox", "Same-Day Stores"];
 function print(all) {
   const checks = ORDER.flatMap((g) => all.filter((c) => c.group === g));
   const color = process.stdout.isTTY && !process.env.NO_COLOR, paint = (code, s) => (color ? `\u001b[${code}m${s}\u001b[0m` : s);
@@ -190,11 +210,14 @@ async function main() {
     const wrong = found?.checks?.filter((c) => c.status === "fail") ?? null;
     checks.push(wrong === null ? fail("This build", "App settings", "The check itself didn't run.") : wrong.length ? fail("This build", "App settings", wrong.map((c) => `${c.id}: ${c.detail}`).join("; ").slice(0, 400)) : ok("This build", "App settings", `${found.checks.length} checks: Expo, test keys, ZIPs, phone number, no retailer files, no keys in the code.`));
   }
-  let live;
-  if (env.SUPABASE_DB_URL) { const db = database(env.SUPABASE_DB_URL, want, opts); checks.push(...db.checks); live = db.live; } else checks.push(skip("Database", "Everything in it", "Set SUPABASE_DB_URL."));
+  let live, applePay;
+  if (env.SUPABASE_DB_URL) { const db = database(env.SUPABASE_DB_URL, want, opts); checks.push(...db.checks); live = db.live; applePay = db.applePay; } else checks.push(skip("Database", "Everything in it", "Set SUPABASE_DB_URL."));
   const base = env.EXPO_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
   checks.push(...(base ? await checkFunctions(base, want.functions) : [skip("Functions", "Deployed", "Set EXPO_PUBLIC_SUPABASE_URL.")]));
   checks.push(...checkStripe({ publishable: env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY, secret: env.STRIPE_SECRET_KEY, live }));
+  const read = (at) => { try { return readFileSync(join(ROOT, at), "utf8"); } catch { return ""; } };
+  const builds = (() => { try { return Object.keys(JSON.parse(read("apps/consumer/eas.json")).build).filter((b) => ["production", "testflight"].includes(b)); } catch { return []; } })();
+  checks.push(...checkApplePay({ build: env.EXPO_PUBLIC_APPLE_PAY, config: read("apps/consumer/app.config.ts"), profiles: builds, flag: applePay }));
   checks.push(await checkMapbox("The app's token", "EXPO_PUBLIC_MAPBOX_TOKEN", env.EXPO_PUBLIC_MAPBOX_TOKEN, "pk"), await checkMapbox("The server's token", "MAPBOX_SERVER_TOKEN", env.MAPBOX_SERVER_TOKEN, "any"));
   if (opts.json) console.log(JSON.stringify({ ...summary(checks), checks }, null, 2)); else print(checks);
   return summary(checks).ready ? 0 : 1;

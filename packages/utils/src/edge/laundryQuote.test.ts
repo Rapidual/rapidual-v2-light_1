@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { LAUNDRY_PROMOS, MIN_CHARGE_CENTS, quoteLaundryCharge } from "../billing.ts";
+import { LAUNDRY_PROMOS, MIN_CHARGE_CENTS, partnerTerms, quoteLaundryCharge } from "../billing.ts";
 import { planBagCharge } from "../charges.ts";
 import { bagSubtotalCents } from "../ladder.ts";
-import { PROMO_USED, answerPromo, laundryOffers, MAX_QUOTE_BAGS } from "./laundryQuote.ts";
+import { PROMO_USED, answerPartner, answerPromo, laundryOffers, MAX_QUOTE_BAGS, mayBePartner } from "./laundryQuote.ts";
 
 const ROOT = resolve(__dirname, "../../../..");
 const COUNTS = Array.from({ length: MAX_QUOTE_BAGS }, (_, i) => i + 1);
 
 describe("the amount shown is the amount charged", () => {
-  it.each([null, ...Object.keys(LAUNDRY_PROMOS), "CR500-ABC234", "CR2500-ABC234"])("promo %s, every bag count", (code) => {
+  it.each([null, ...Object.keys(LAUNDRY_PROMOS), "CR500-ABC234", "CR2500-ABC234", "P05-COAST", "P50-COAST", "D0100-DESK", "D2500-DESK"])("promo %s, every bag count", (code) => {
     const answer = code ? answerPromo(code) : null;
     for (const bags of COUNTS) {
       // What the app shows: the server's row, or the plain ladder with no code.
@@ -88,5 +88,35 @@ describe("credit from bringing a friend", () => {
     expect(laundryOffers(3, ["CR500-ABC234", "nonsense"])).toEqual([{ code: "CR500-ABC234", title: "Your credit", reason: "$5.00 off your bags" }]);
     expect(laundryOffers(0, ["CR500-ABC234"]).map((o) => o.code)).toEqual(["CR500-ABC234", "WELCOME15"]);
     expect(laundryOffers(3)).toEqual([]);
+  });
+});
+
+describe("a partner's code", () => {
+  it("has its terms in it, inside our limits", () => {
+    expect(partnerTerms("P15-COAST")).toEqual({ percent: 15 });
+    expect(partnerTerms("D1000-DESK10")).toEqual({ cents: 1000 });
+    for (const no of ["COAST", "P99-COAST", "P04-COAST", "P1-COAST", "P150-COAST", "D9999-COAST", "D0099-COAST", "D100-COAST", "P15-", "P15-c", "P15-COAST-X", "X15-COAST", "CR500-ABC234"]) expect(partnerTerms(no)).toBeNull();
+  });
+  it("prices the same as the database, which supabase/tests/0131_launch_kit.sql checks too", () => {
+    expect([1, 2, 3, 4, 5, 6].map((n) => quoteLaundryCharge(n, "P15-COAST").discountCents)).toEqual([105, 195, 270, 330, 375, 450]);
+    expect([1, 2, 3].map((n) => quoteLaundryCharge(n, "D1000-DESK10").discountCents)).toEqual([650, 1000, 1000]);
+    expect(quoteLaundryCharge(2, "P99-COAST")).toMatchObject({ discountCents: 0, promoCode: null });
+  });
+  it("comes back as the word they typed, only when the database says yes", () => {
+    const yes = answerPartner("coast", { code: "COAST", priced: "P15-COAST" });
+    expect(yes).toMatchObject({ ok: true, code: "COAST", label: "15% off your bags" });
+    expect(yes.ok && yes.rows[1]).toEqual({ bags: 2, discountCents: 195, amountCents: 1105 });
+    expect(answerPartner("coast", { code: "COAST", priced: "P15-COAST", say: "That code has ended." })).toEqual({ ok: false, code: "promo_no", message: "That code has ended." });
+    expect(answerPartner("coast", { say: "You already used that code." })).toEqual(PROMO_USED);
+    // Someone who types the priced form, with the database saying nothing.
+    for (const nothing of [null, {}, "yes", { priced: "P15-COAST" }]) expect(answerPartner("P50-COAST", nothing)).toMatchObject({ ok: false, code: "promo_invalid" });
+  });
+  it("asks the database only about codes that aren't ours", () => {
+    for (const ask of ["coast", " COAST ", "P50-COAST", "NOPE"]) expect(mayBePartner(ask)).toBe(true);
+    for (const no of ["WELCOME15", "freedel", "CR500-ABC234", "", "a b", null, 5]) expect(mayBePartner(no)).toBe(false);
+    const source = readFileSync(resolve(ROOT, "supabase/functions/quote-laundry/index.ts"), "utf8");
+    // The priced form can't slip past to the price list.
+    expect(source.indexOf("mayBePartner(body.promoCode)")).toBeLessThan(source.indexOf("answerPromo(body.promoCode)"));
+    expect(source.indexOf("mayBePartner(body.promoCode)")).toBeGreaterThan(0);
   });
 });

@@ -121,6 +121,12 @@ async function photoPaths(userId: string): Promise<StoredPhoto[]> {
       }
     }
   }
+  // A store order's delivery photo is on its stop.
+  const { data: shop } = await adminClient.from("shop_orders").select("id").eq("user_id", userId);
+  if (shop && shop.length > 0) {
+    const { data: drops } = await adminClient.from("stops").select("proof_photo_path").in("shop_order_id", shop.map((row) => row.id as string));
+    for (const drop of drops ?? []) if (typeof drop.proof_photo_path === "string" && drop.proof_photo_path) files.push({ bucket: "custody-photos", path: drop.proof_photo_path });
+  }
   // driver-documents holds license and insurance photos from a driver application. driver-health holds proof of a health plan. Accident photos stay with the report, which the law has us keep. feedback-photos holds what a tester sent.
   for (const bucket of ["custody-photos", "driver-documents", "driver-health", "feedback-photos"]) {
     for (const path of await listFolder(bucket, userId)) files.push({ bucket, path });

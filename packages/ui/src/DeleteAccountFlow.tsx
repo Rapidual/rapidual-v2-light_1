@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
-  ACTIVE_ORDER_MESSAGE,
   DELETE_ERROR_BODY,
   DELETE_ERROR_TITLE,
   activeDeletionBody,
+  activeDeletionTitle,
+  type DeletionBlock,
 } from "../../utils/src/accountDeletion";
 
 /** Reasons nothing was deleted that the customer can act on. */
@@ -21,10 +22,14 @@ export interface ActiveDeletion {
   /** Already formatted, for example "Friday, May 1". The return day, or the pickup day while it's only booked. Null when there isn't one. */
   returnOn: string | null;
   /** Where the bags really are. */
-  where?: "washhq" | "booked" | "moving" | "store";
+  where?: DeletionBlock;
+  /** Empty when there's nothing to track. */
   orderId: string;
   label: string;
 }
+
+/** What ends with the account, so nobody loses something they didn't know about. */
+export interface EndsWithAccount { weekly: boolean; /** Credit they haven't used, like "$5.00". */ credit: string | null; driver: boolean }
 
 export type DeletePhase = "ready" | "active" | "loading" | "checking" | "error" | "success";
 
@@ -123,6 +128,7 @@ function FooterButton({
 export function DeleteAccountFlow({
   appearance,
   loadActive,
+  loadEnds,
   submit,
   clearLocal,
   onTrack,
@@ -134,6 +140,7 @@ export function DeleteAccountFlow({
 }: {
   appearance: Appearance;
   loadActive: () => Promise<ActiveDeletion | null>;
+  loadEnds?: () => Promise<EndsWithAccount | null>;
   submit: () => Promise<{ ok: boolean; code?: string; nothingDeleted?: boolean; appleByHand?: boolean }>;
   clearLocal: () => Promise<void>;
   onTrack: (orderId: string) => void;
@@ -152,6 +159,7 @@ export function DeleteAccountFlow({
   const [checked, setChecked] = useState(false);
   const [phrase, setPhrase] = useState("");
   /** We couldn't take Rapidual off their Apple account for them. */
+  const [ends, setEnds] = useState<EndsWithAccount | null>(null);
   const [appleStep, setAppleStep] = useState(false);
 
   const go = (next: DeletePhase) => {
@@ -161,6 +169,7 @@ export function DeleteAccountFlow({
 
   useEffect(() => {
     let live = true;
+    void loadEnds?.().then((found) => { if (live) setEnds(found); }).catch(() => undefined);
     void loadActive().then((row) => {
       if (!live) return;
       setActive(row);
@@ -276,7 +285,7 @@ export function DeleteAccountFlow({
           <View style={{ marginTop: 20 }}>
             <View testID="delete-account-active" style={{ backgroundColor: ink.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.line }}>
               <Text testID="delete-account-active-title" style={{ color: ink.text, fontSize: 22, fontWeight: "700" }}>
-                {ACTIVE_ORDER_MESSAGE}
+                {activeDeletionTitle(active.where)}
               </Text>
               <Text style={{ color: ink.muted, marginTop: 8, lineHeight: 22 }}>
                 {activeDeletionBody(active.bags, active.returnOn, active.where)}
@@ -284,8 +293,8 @@ export function DeleteAccountFlow({
             </View>
             <View style={{ marginTop: 12, backgroundColor: ink.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.line }}>
               <Text style={{ color: ink.text, fontWeight: "700" }}>{active.label}</Text>
-              <Text style={{ color: ink.muted, marginTop: 4 }}>{active.where === "store" ? "On its way" : `${active.bags} ${active.bags === 1 ? "bag" : "bags"}`}{active.returnOn && active.where !== "store" ? ` · ${active.where === "booked" ? "pickup" : "back"} ${active.returnOn}` : ""}</Text>
-              <Pressable
+              <Text style={{ color: ink.muted, marginTop: 4 }}>{active.where === "store" ? "On its way" : active.where === "hold" || active.where === "driving" ? "Still open" : `${active.bags} ${active.bags === 1 ? "bag" : "bags"}`}{active.returnOn && active.where !== "store" ? ` · ${active.where === "booked" ? "pickup" : "back"} ${active.returnOn}` : ""}</Text>
+              {active.orderId ? <Pressable
                 testID="delete-account-track"
                 accessibilityRole="button"
                 accessibilityLabel="Track order"
@@ -293,7 +302,7 @@ export function DeleteAccountFlow({
                 style={{ marginTop: 12, minHeight: 44, justifyContent: "center" }}
               >
                 <Text style={{ color: ink.link, fontWeight: "700", fontSize: 16 }}>Track</Text>
-              </Pressable>
+              </Pressable> : null}
             </View>
           </View>
         ) : null}
@@ -307,10 +316,18 @@ export function DeleteAccountFlow({
             {DELETED.map((item) => (
               <Text key={item} style={{ color: ink.muted, marginTop: 8 }}>{`• ${item}`}</Text>
             ))}
+            {ends && (ends.weekly || ends.credit) ? (
+              <View testID="delete-account-ends">
+                <Text style={{ color: ink.text, fontWeight: "700", marginTop: 20 }}>What ends today</Text>
+                {ends.weekly ? <Text testID="delete-account-weekly" style={{ color: ink.muted, marginTop: 8 }}>• Your weekly pickups. Nothing else is booked or charged</Text> : null}
+                {ends.credit ? <Text testID="delete-account-credit" style={{ color: ink.muted, marginTop: 8 }}>{`• ${ends.credit} of credit you haven't used`}</Text> : null}
+              </View>
+            ) : null}
             <Text style={{ color: ink.text, fontWeight: "700", marginTop: 20 }}>What we keep</Text>
             <Text style={{ color: ink.muted, marginTop: 8, lineHeight: 22 }}>
               Anonymized order and tax records, with name, contact details and address removed, kept only as long as the law requires.
             </Text>
+            {ends?.driver ? <Text testID="delete-account-driver" style={{ color: ink.muted, marginTop: 8, lineHeight: 22 }}>Your driving pay, hours, and any accident report. California has us keep those, and an accident report has your name on it.</Text> : null}
             <Text style={{ color: ink.text, fontWeight: "700", marginTop: 20 }}>Type DELETE to confirm</Text>
             <TextInput
               testID="delete-account-confirm-input"

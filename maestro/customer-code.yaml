@@ -1,0 +1,45 @@
+appId: com.rapidual.consumer
+name: A first pickup with a building's code
+# Needs partner_codes on, a code for first pickups, and an account with a saved address and no pickups. It books a real one.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  CODE: ${MAESTRO_CODE}
+---
+- runFlow: helpers/sign-in.yaml
+- scrollUntilVisible:
+    element:
+      text: "Add Promo Code"
+- tapOn: "Add Promo Code"
+- tapOn: "Promo code"
+- inputText: ${CODE}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "${CODE} applied: 15% off your bags.*"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "home-schedule"
+    direction: UP
+- tapOn:
+    id: "home-schedule"
+- extendedWaitUntil:
+    visible:
+      id: "wizard-next"
+    timeout: 15000
+- tapOn:
+    id: "wizard-next"
+- tapOn:
+    id: "bag-increment"
+- tapOn:
+    id: "wizard-continue"
+- extendedWaitUntil:
+    visible:
+      id: "wizard-confirm"
+    timeout: 15000
+- tapOn:
+    id: "wizard-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "schedule-success"
+    timeout: 60000

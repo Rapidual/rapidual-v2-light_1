@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { creditCents } from "../../../packages/utils/src/billing.ts";
-import { PROMO_USED, answerPromo, laundryOffers } from "../../../packages/utils/src/edge/laundryQuote.ts";
+import { PROMO_USED, answerPartner, answerPromo, laundryOffers, mayBePartner } from "../../../packages/utils/src/edge/laundryQuote.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 
 // Prices a promo code for the app. The amounts come from quoteLaundryCharge,
@@ -37,6 +37,12 @@ Deno.serve(async (req) => {
       const note = noted.data as { ok?: unknown; code?: unknown } | null;
       if (!noted.error && note && note.ok === false && note.code === "promo_velocity") {
         return json({ ok: false, code: "promo_velocity", message: "That promo was tried too many times. Wait and try again." }, 429);
+      }
+      // A building's or a partner's code. The database says whether this person can use it. Missing before 0131, which means no.
+      if (mayBePartner(body.promoCode)) {
+        const checked = await db.rpc("check_partner_code", { p_code: String(body.promoCode) });
+        if (checked.error && checked.status !== 404) return json({ ok: false, code: "unavailable", message: "Could not check that right now" }, 500);
+        return json(answerPartner(body.promoCode, checked.data));
       }
       const answer = answerPromo(body.promoCode);
       if (!answer.ok) return json(answer);

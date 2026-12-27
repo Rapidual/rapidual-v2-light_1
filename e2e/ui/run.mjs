@@ -99,6 +99,11 @@ const suite = (w, db, settle) => {
     { flow: "store-adds", says: "A store adds a product, and it's on sale", env: () => ({ ...store, MAESTRO_PRODUCT: `Tea towel ${w.run}` }), after: () => { const p = sql(db, `select status || ' ' || price_cents || ' ' || stock from products where name = 'Tea towel ${w.run}'`); if (p !== "live 1850 6") throw new Error(`The new product is "${p}"`); } },
     { flow: "store-answers", says: "A store packs an order", before: () => placedShopOrder(db, w), env: () => store },
     { flow: "admin-review", says: "An admin opens every list", env: () => admin },
+    { flow: "admin-codes", says: "We make a code for a building", env: () => ({ ...admin, MAESTRO_CODE: `COAST${w.run.toUpperCase()}` }), after: () => { const c = sql(db, `select priced || ' ' || first_only || ' ' || max_uses || ' ' || kind from private.partner_codes where code = 'COAST${w.run.toUpperCase()}'`); if (c !== `P15-COAST${w.run.toUpperCase()} true 50 building`) throw new Error(`The code is "${c}"`); } },
+    { flow: "customer-code", says: "Someone from that building books their first pickup with it", needs: ["admin-codes", "customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'; insert into addresses (user_id, label, line1, city, state, zip, lat, lng, verified_source, geocoded_lat, geocoded_lng, mapbox_id) select id, 'Home', '412 Test St', 'Newport Beach', 'CA', '92660', 33.6155, -117.875, 'mapbox_search', 33.6155, -117.875, 'local-test' from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => ({ MAESTRO_CUSTOMER_EMAIL: fresh.MAESTRO_NEW_EMAIL, MAESTRO_CUSTOMER_PASSWORD: PASSWORD, MAESTRO_CODE: `COAST${w.run.toUpperCase()}` }), after: () => {
+      const got = sql(db, `select o.promo_code || ' ' || u.first_order || ' ' || (quote_laundry_charge(2, o.promo_code) ->> 'amount_cents') from orders o join private.partner_uses u on u.order_id = o.id join auth.users a on a.id = o.user_id where a.email = '${fresh.MAESTRO_NEW_EMAIL}'`);
+      if (got !== `P15-COAST${w.run.toUpperCase()} true 1105`) throw new Error(`Two bags with 15% off is $11.05, and it's "${got}"`);
+    } },
     { flow: "tester-feedback", says: "A tester sends a note from any screen, with a picture of it", env: () => shopper, after: () => {
       const got = sql(db, `select (photo_path is not null) || ' ' || exists (select 1 from storage.objects o where o.name = f.photo_path) || ' ' || screen from feedback f order by created_at desc limit 1`);
       // A browser can't take a picture of itself. A phone has to.
@@ -106,7 +111,13 @@ const suite = (w, db, settle) => {
       if (IOS && !got.startsWith("true true")) throw new Error(`The note arrived without its picture: ${got}`);
     } },
     { flow: "admin-feedback", says: "The note reaches the admin", needs: ["tester-feedback"], env: () => admin },
-    { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => fresh },
+    { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-code"], before: () => {
+      // With a pickup booked, the app says no. That's canceled here, and a weekly pickup is left on for the deletion to end.
+      sql(db, `delete from orders where user_id = (select id from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}'); insert into autopilots (user_id, address_id, weekday, starts, bags, card, agreed_to) select a.user_id, a.id, 2, '10:00', 2, 'pm_local_ui', 'Every Tuesday' from addresses a join auth.users u on u.id = a.user_id where u.email = '${fresh.MAESTRO_NEW_EMAIL}'; insert into private.autopilot_agreements (user_id, words, bags, price_cents) select id, 'Every Tuesday ${w.run}', 2, 1300 from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}'`);
+    }, env: () => fresh, after: () => {
+      const got = sql(db, `select (select count(*) from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}') || ' ' || (select ended_by from private.autopilot_agreements where words = 'Every Tuesday ${w.run}')`);
+      if (got !== "0 deleted") throw new Error(`The login should be gone and weekly pickups ended, and it's "${got}"`);
+    } },
   ];
 };
 
