@@ -14,7 +14,10 @@ select has_table('public', 'shop_orders', 'rollback refuses while money is held'
 delete from private.shop_payments;
 \ir 0121_rollback_body.sqlinc
 \ir 0120_rollback_body.sqlinc
+\ir 0104_rollback_body.sqlinc
+\ir 0103_rollback_body.sqlinc
 \ir 0093_rollback_body.sqlinc
+drop policy if exists "customer reads own shop stops" on public.stops;
 \ir 0067_rollback_body.sqlinc
 \ir 0066_rollback_body.sqlinc
 \ir 0065_rollback_body.sqlinc
@@ -27,6 +30,7 @@ select unalike(pg_get_functiondef('public.account_deletion_block_reason(uuid)'::
 \ir 0065_apply_body.sqlinc
 \ir 0066_apply_body.sqlinc
 \ir 0067_apply_body.sqlinc
+\ir 0104_apply_body.sqlinc
 select is(pg_get_functiondef('public.account_deletion_block_reason(uuid)'::regprocedure), (select src from before), 'and it applies again');
 select * from finish();
 rollback;

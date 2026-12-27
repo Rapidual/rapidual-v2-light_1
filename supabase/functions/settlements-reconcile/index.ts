@@ -14,12 +14,15 @@ import {
   type PayeeKind,
   type StripeBalanceTxn,
 } from "../../../packages/settlements/src/index.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Daily Stripe balance reconciliation, payout statements, sales-tax liability,
 // and 1099-NEC summaries. Off until app_settings.settlements_engine.enabled is true.
 // Callers: an admin JWT, the service role, or x-settlements-secret.
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "settlements-reconcile");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ ok: false, message: "POST only" }, 405);
   if (!(await settlementsCallerOk(req))) return json({ ok: false, message: "Forbidden" }, 403);
