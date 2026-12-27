@@ -5,6 +5,7 @@ import { checkoutIntegrityOn, clientMoneyFields, laundrySetupIdempotencyKey } fr
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { setupView } from "../_shared/stripeView.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Saves a card for a laundry order without charging it. The PaymentIntent is
 // created later, after WashHQ counts the bags (stripe-record-bag-count).
@@ -13,6 +14,8 @@ import { setupView } from "../_shared/stripeView.ts";
 // more than 7 days after scheduling, and the amount is unknown until then.
 // Card authorizations expire; a saved off-session card does not.
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "stripe-setup-laundry");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" });

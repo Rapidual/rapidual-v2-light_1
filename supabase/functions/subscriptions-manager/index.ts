@@ -9,6 +9,7 @@ import {
   type SubscriptionSkip,
 } from "../../../packages/subscriptions/src/index.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -219,6 +220,8 @@ function supabaseStore(db: SupabaseClient): ManagerStore {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "subscriptions-manager");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ ok: false, message: "POST only" }, 405);
   try {
