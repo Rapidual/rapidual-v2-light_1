@@ -18,6 +18,7 @@ import { holdLaundryAuthentication, intentIdFromStripeError, logPayment, transit
 import { authorizeWashhq } from "../_shared/staff.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 import { collectOnDemand, isOnDemand } from "../_shared/jobPayments.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // WashHQ records the bags that actually went out and charges the saved card
 // for the server-side ladder (plus an allow-listed promo). Does not mark the
@@ -34,6 +35,8 @@ interface IntentSnapshot {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "stripe-record-bag-count");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   let orderId = "";
   try {

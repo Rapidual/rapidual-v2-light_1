@@ -48,6 +48,7 @@ import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { recordRefundWebhook } from "../_shared/paymentLifecycle.ts";
 import { chargeView, setupView, stripeIdOf } from "../_shared/stripeView.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Built on the webhook idempotency in PR #6. The signature is checked first,
 // then the event id is claimed. A database error releases the claim and
@@ -69,6 +70,8 @@ import { chargeView, setupView, stripeIdOf } from "../_shared/stripeView.ts";
 // A card update does not clear payment_needed. Only a succeeded bag charge does.
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "stripe-webhook");
+  if (limited) return limited;
   const signature = req.headers.get("stripe-signature");
   const secret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
   if (!signature || !secret) return new Response("Missing signature", { status: 400 });
