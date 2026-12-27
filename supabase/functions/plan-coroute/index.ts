@@ -1,6 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { loadCapacityRouteSettings } from "../_shared/capacityHosted.ts";
 import { loadCoRouteSettings, prepareHostedCoRoute } from "../_shared/coRouteHosted.ts";
+import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
@@ -8,10 +10,10 @@ import {
   DEFAULT_BAGS,
   DEFAULT_PARCELS,
   DEFAULT_SHIFT_START_MIN,
+  hubPoint,
   planCoRoute,
   ROUTING_API_VERSION,
   SCHEDULED_SHIFT_END_MIN,
-  WASHHQ_PLACEHOLDER,
   type RoutingStop,
   type StoreSchedule,
   type Vehicle,
@@ -59,6 +61,7 @@ Deno.serve(async (req) => {
   };
 
   const settings = await loadCoRouteSettings(adminClient);
+  const capacity = await loadCapacityRouteSettings(adminClient);
   const fixtureBenchmark = body.fixture === "coroute-day" || body.benchmark === true;
 
   if (fixtureBenchmark) {
@@ -88,10 +91,7 @@ Deno.serve(async (req) => {
 
   if (!body.service_date) return json({ error: "service_date required" }, 400);
 
-  const { data: depot } = await adminClient.from("depots").select("lat,lng,is_placeholder").eq("id", "washhq").maybeSingle();
-  const depotPoint = depot?.lat != null && depot?.lng != null
-    ? { lat: depot.lat as number, lng: depot.lng as number }
-    : WASHHQ_PLACEHOLDER;
+  const hostedHubs = await loadHostedHubs(adminClient);
 
   let stops = body.stops ?? [];
   if (stops.length === 0) {
@@ -131,6 +131,8 @@ Deno.serve(async (req) => {
     shiftStartMin: DEFAULT_SHIFT_START_MIN,
     shiftEndMin: SCHEDULED_SHIFT_END_MIN,
   };
+  const hub = hostedHubForStops(hostedHubs, prepared.stops);
+  const depotPoint = hubPoint(hub);
   const points = [{ id: "__depot__", ...depotPoint }, ...prepared.stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng }))];
   const matrix = await createMatrixGate(adminClient).matrixFor(points, blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN")));
   const planned = planCoRoute({
@@ -142,6 +144,14 @@ Deno.serve(async (req) => {
     stores: body.stores,
     settings,
     matrix,
+    capacity: capacity.enabled
+      ? {
+        physical: capacity.physical,
+        storePrep: capacity.storePrep,
+        perishable: capacity.perishable,
+        splitOrder: capacity.splitOrder,
+      }
+      : null,
   });
 
   return json({
@@ -152,6 +162,6 @@ Deno.serve(async (req) => {
     held: [...prepared.held, ...planned.held],
     persisted: false,
     offers_created: false,
-    customer_metrics: depot?.is_placeholder === false ? "ready" : "coming_soon",
+    customer_metrics: hostedHubs.customerMetrics,
   });
 });

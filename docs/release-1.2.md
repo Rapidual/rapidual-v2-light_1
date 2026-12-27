@@ -35,8 +35,10 @@ Hosted is at **0070**.
 
 ### 0071 through 0095
 
+**Deploy the database from `a675af8`, not from the newest `main`.** Later merges skipped 0097 to 0100, 0102 to 0104, and 0107 to 0109, which are reserved for other pull requests. The script refuses to go past them. `a675af8` is the last commit on `main` before the gap. It has all of 0071 through 0095, which is everything December 31 needs. The rest goes on later, once those numbers are merged or retired.
+
 ```bash
-git checkout <the merged commit>
+git checkout a675af8
 export DATABASE_URL=<in your own terminal, never in chat>
 
 supabase db dump --db-url "$DATABASE_URL" -f backup-schema.sql
@@ -62,6 +64,7 @@ To go back, run `python3 scripts/rollback-migration.py <number>`, newest first. 
 ## 2. Functions
 
 ```bash
+git checkout a675af8          # the same commit as the database. Newer functions expect newer tables
 supabase functions deploy     # all of them. Deploying one that hasn't changed does no harm
 ```
 
@@ -74,6 +77,7 @@ The other secrets are in [go-live-runbook.md](go-live-runbook.md), section 2. If
 ## 3. App
 
 ```bash
+git checkout main && git pull # the app is the newest one. It works with this server
 cd apps/consumer
 eas env:list --environment preview          # five names, and the Stripe key starts with pk_test_
 eas build --platform ios --profile testflight
@@ -102,6 +106,7 @@ The server's `STRIPE_SECRET_KEY` must be the test key too. A test app with a liv
 | **Offer several stops at once** | 0082 | `update app_settings set value = value \|\| '{"offers": true}' where key = 'drive_routing';` | Prop 22 is settled, and you've set what it pays |
 | **On-demand pickup,** and its offers to drivers | 0055 | Admin, Account, Pick up now | Prop 22 is settled, and drivers are scheduled |
 | **Driver pay** and **store pay** | 0063, 0066 | [go-live-runbook.md](go-live-runbook.md), "Driver payouts" and "Paying stores" | Same, and Stripe Connect |
+| **Store delivery on weekends.** Laundry stays Monday to Friday | 0119 | `update app_settings set value = value \|\| '{"days": [0, 1, 2, 3, 4, 5, 6]}' where key = 'shop';` Back to weekdays: `update app_settings set value = value - 'days' where key = 'shop';` | A driver works Saturdays and Sundays |
 | **A big store's name** on Home and in Shop | 0094 | Admin, Stores, Selling, Big stores | That store has said yes in writing |
 | **Local stores** and **store checkout** | 0053, 0064 | [go-live-runbook.md](go-live-runbook.md), "Store orders" | A store, a sales tax rate, and seller terms |
 | **Applications** from drivers and stores | 0050, 0065 | [go-live-runbook.md](go-live-runbook.md), section 9 | The privacy page covers their photos |
@@ -146,6 +151,17 @@ Everything in Stripe **test mode**. Do it **Wednesday, December 30**, so there's
 | 10 | In Settings, set the largest text. Look at Home and Track. Then dark mode | Nothing is cut off |
 
 Then book Newport: add an address in 92660. The first day offered is **Thu, Dec 31**, back **Mon, Jan 4**. December 25 and January 1 aren't offered. Cancel it.
+
+**Five more minutes, for what's new**
+
+| Do this | You should see |
+|---|---|
+| Store, tap **+** on two products, open the cart, and add laundry | One checkout, and two confirmations: the store order and the pickup |
+| In that checkout, pay with `4000 0025 0000 3155` | A bank page. Tap Complete, and you're back in the cart screen, finished, by itself |
+| Book a second pickup right after the first | Both are in Orders |
+| Drive mode, airplane mode on, scan a bag and finish the stop. Airplane mode off | It sends within 15 seconds, photo included |
+| Close the app. Send yourself an order update, and tap the notification | It opens that order, and Back goes Home |
+| Store mode, **Products**, scan a barcode in a dim room | The light button works, and the count goes up |
 
 **Stop and tell me if** the app closes by itself, a card won't save, the count doesn't match the charge, or no push arrives.
 

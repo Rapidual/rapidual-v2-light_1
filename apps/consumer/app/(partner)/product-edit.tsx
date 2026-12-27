@@ -7,12 +7,12 @@ import { Button, Card, EmptyState, Input, Screen, Text, useLargeText } from "@ra
 import { LoadState } from "@/components/LoadState";
 import { ProductPhoto, ShopHeader } from "@/components/shop/ShopParts";
 import { useGoBack } from "@/hooks/useGoBack";
-import { fetchMyProduct, saveProducts, setProductStatus, type MyProduct, type MyStore } from "@/partner/data";
+import { fetchMyProduct, publishAdded, saveProducts, setProductStatus, type MyProduct, type MyStore } from "@/partner/data";
 import { Problem } from "@/partner/parts";
 import { cleanBarcode } from "@/partner/plus";
 import { pickProductPhoto, uploadProductPhoto } from "@/partner/photo";
 import { currentStore, usePartner } from "@/partner/store";
-import { outcome } from "@/lib/haptics";
+import { failure, outcome, success } from "@/lib/haptics";
 
 /** One product: add it, change it, or take it off sale. */
 export default function ProductEdit() {
@@ -45,7 +45,7 @@ function Form({ store, product, code, wanted, onDone }: { store: MyStore; produc
   const [stock, setStock] = useState(product?.stock === null || !product ? "" : String(product.stock));
   const [about, setAbout] = useState(product?.description ?? "");
   const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState<"save" | "status" | null>(null);
+  const [busy, setBusy] = useState<"save" | "sell" | "status" | null>(null);
   const [error, setError] = useState<string | null>(null);
   // `sent` is where a picked photo already went, so trying again doesn't send it twice.
   const [photo, setPhoto] = useState<{ uri: string | null; sent: string | null }>({ uri: product?.imageUrl ?? null, sent: product?.imageUrl ?? null });
@@ -61,11 +61,11 @@ function Form({ store, product, code, wanted, onDone }: { store: MyStore; produc
   const cents = priceCents(price);
   const badName = name.trim().length < 2, badPrice = cents === null || cents < 1 || cents > 1_000_000, badStock = stock.trim() !== "" && !/^\d{1,5}$/.test(stock.trim());
 
-  const save = async () => {
+  const save = async (sell: boolean) => {
     setTried(true);
     setError(null);
     if (badName || badPrice || badStock || cents === null) return;
-    setBusy("save");
+    setBusy(sell ? "sell" : "save");
     let image = photo.sent;
     if (photo.uri && !image) {
       const put = await uploadProductPhoto(store.id, photo.uri);
@@ -80,9 +80,11 @@ function Form({ store, product, code, wanted, onDone }: { store: MyStore; produc
     // Shop systems write their own rows. Here it's a file or typed in.
     const source = product?.source === "csv" ? "csv" : "manual";
     const { problem } = await saveProducts(store.id, source, [{ external_id: externalId, name: name.trim(), description: about.trim() || null, price_cents: cents, image_url: image ?? (product?.imageUrl ? "" : null), stock: stock.trim() === "" ? null : Number(stock) }]);
+    // Saved. If putting it on sale fails, trying again saves the same product and sells it.
+    const unsold = !problem && sell ? await publishAdded(store.id, externalId) : null;
     setBusy(null);
-    if (problem) setError("That didn't save. Try again.");
-    else onDone();
+    if (problem || unsold) { failure(); setError(problem ? "That didn't save. Try again." : unsold); }
+    else { success(); onDone(); }
   };
   const flip = async (status: "live" | "hidden") => {
     if (!product) return;
@@ -96,7 +98,7 @@ function Form({ store, product, code, wanted, onDone }: { store: MyStore; produc
   const synced = product !== null && product.source !== "manual" && product.source !== "csv";
   return (
     <View testID="product-edit-screen">
-      {photo.uri ? <View className="mb-3"><ProductPhoto url={photo.uri} size={200} wide /></View> : null}
+      {photo.uri ? <View className="mb-3"><ProductPhoto url={photo.uri} size={200} wide kind={store.category} /></View> : null}
       {product?.blocked ? <Card className="mb-5" testID="mine-blocked"><Text variant="headline">We took this down</Text><Text variant="body" className="mt-1">{product.blocked}</Text></Card> : null}
       {synced ? <Text variant="body" className="mb-5" testID="mine-synced">This comes from your shop system. Change it there, and it updates here.</Text> : (
         <>
@@ -106,7 +108,7 @@ function Form({ store, product, code, wanted, onDone }: { store: MyStore; produc
             {photo.uri ? <Button title="Remove photo" variant="ghost" size="md" disabled={busy !== null} onPress={() => { setPhoto({ uri: null, sent: null }); setPhotoError(null); }} testID="mine-photo-remove" /> : null}
           </View>
           <Problem message={photoError} testID="mine-photo-error" />
-          <Input label="Name" value={name} onChangeText={setName} maxLength={120} error={tried && badName ? "Enter a name" : undefined} testID="mine-name" />
+          <Input label="Name" value={name} onChangeText={setName} maxLength={120} autoFocus={!product && !name} returnKeyType="next" error={tried && badName ? "Enter a name" : undefined} testID="mine-name" />
           <Input label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="12.50" maxLength={12} error={tried && badPrice ? "Enter a price, like 12.50" : undefined} testID="mine-price" />
           <Input label="How many do you have? (optional)" value={stock} onChangeText={setStock} keyboardType="number-pad" maxLength={5} error={tried && badStock ? "Enter a whole number, or leave it empty" : undefined} testID="mine-stock" />
           <Text variant="footnote" className="-mt-2 mb-4">Leave it empty if you don't count it. 0 shows as sold out.</Text>
@@ -114,8 +116,10 @@ function Form({ store, product, code, wanted, onDone }: { store: MyStore; produc
         </>
       )}
       <Problem message={error} testID="mine-error" />
-      {synced ? null : <Button title={product ? "Save" : "Add product"} loading={busy === "save"} disabled={busy === "status"} onPress={() => void save()} testID="mine-save" />}
-      {!product ? <Text variant="footnote" className="mt-3">It waits under "To check" until you put it on sale.</Text> : product.blocked ? null : product.status === "live"
+      {synced ? null : product
+        ? <Button title="Save" loading={busy === "save"} disabled={busy === "status"} onPress={() => void save(false)} testID="mine-save" />
+        : <Button title="Add and put on sale" loading={busy === "sell"} disabled={busy === "save"} onPress={() => void save(true)} testID="mine-sell" />}
+      {!product ? <Button title="Save for later" variant="secondary" className="mt-3" loading={busy === "save"} disabled={busy === "sell"} onPress={() => void save(false)} testID="mine-save" /> : product.blocked ? null : product.status === "live"
         ? <Button title="Take it off sale" variant="secondary" className="mt-3" loading={busy === "status"} disabled={busy === "save"} onPress={() => void flip("hidden")} testID="mine-hide" />
         : <Button title="Put it on sale" variant="secondary" className="mt-3" loading={busy === "status"} disabled={busy === "save"} onPress={() => void flip("live")} testID="mine-publish" />}
     </View>

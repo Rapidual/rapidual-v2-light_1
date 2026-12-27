@@ -17,6 +17,8 @@ insert into public.stores (id, partner_id, name, category, line1, city, zip, lat
 -- Open all day, every day, so the hour this runs doesn't matter.
 insert into public.store_hours (store_id, weekday, opens, closes) select s, d, '00:00', '23:59' from unnest(array[public.st(1), public.st(2), public.st(3)]) s, generate_series(0, 6) d;
 update public.app_settings set value = 'true' where key = 'marketplace_open';
+-- Nor the weekday, which 0119 checks.
+update public.app_settings set value = value || '{"days": [0, 1, 2, 3, 4, 5, 6]}' where key = 'pickup_windows';
 insert into public.products (id, store_id, external_id, name, price_cents, stock, status, created_at) values
   (public.pr(1), public.st(1), 'a', 'Blue mug', 2000, 5, 'live', now()), (public.pr(2), public.st(1), 'b', 'Green mug', 2400, null, 'live', now() - interval '1 day'), (public.pr(3), public.st(1), 'c', 'Red mug', 1500, 0, 'live', now()),
   (public.pr(4), public.st(2), 'd', 'Tide tables', 1200, 2, 'live', now() - interval '9 days'), (public.pr(5), public.st(1), 'e', 'Hidden mug', 2000, 9, 'hidden', now()), (public.pr(6), public.st(3), 'f', 'Far book', 2000, 9, 'live', now());

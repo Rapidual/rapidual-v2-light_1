@@ -32,6 +32,7 @@ env:
     id: "open-next-stop"
 - tapOn:
     id: "stop-here"
+- runFlow: helpers/allow-camera.yaml
 - extendedWaitUntil:
     visible:
       id: "stop-scan"
@@ -51,10 +52,9 @@ env:
     visible:
       id: "stop-confirm"
     timeout: 10000
-# The knob is the left end of the track.
 - swipe:
     from:
-      id: "stop-confirm"
+      id: "stop-confirm-knob"
     direction: RIGHT
     duration: 900
 - extendedWaitUntil:

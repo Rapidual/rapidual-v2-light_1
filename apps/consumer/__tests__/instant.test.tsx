@@ -70,7 +70,7 @@ it("Track opens on the order it already has, and asks for the newest", async () 
 it("keeps one person's address, and lets go of it when there isn't one", () => {
   const home = { status: "ready" as const, id: "a", label: "Home", line1: "1 Test Way", lat: 1, lng: 2 };
   rememberHome("u1", home);
-  expect(useLastHome.getState()).toEqual({ userId: "u1", home });
+  expect(useLastHome.getState()).toMatchObject({ userId: "u1", home });
   rememberHome("u1", { status: "error" });
   expect(useLastHome.getState().home).toEqual(home);
   rememberHome("u1", { status: "empty" });

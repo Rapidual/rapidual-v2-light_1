@@ -79,47 +79,51 @@ export function SwipeToConfirm({
 
   const travel = Math.max(0, width - KNOB - PAD * 2);
   return (
-    <View
-      testID={testID}
-      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint="Swipe right to confirm"
-      accessibilityState={{ disabled: off, busy }}
-      accessibilityActions={[{ name: "activate", label }]}
-      onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "activate" && !off) onConfirm(); }}
-      style={{
-        minHeight: KNOB + PAD * 2, borderRadius: (KNOB + PAD * 2) / 2, padding: PAD, justifyContent: "center",
-        backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line, opacity: disabled ? 0.45 : 1,
-      }}
-      {...swipe.panHandlers}
-    >
-      <Animated.View
-        pointerEvents="none"
+    <View>
+      <View
+        testID={testID}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint="Swipe right to confirm"
+        accessibilityState={{ disabled: off, busy }}
+        accessibilityActions={[{ name: "activate", label }]}
+        onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "activate" && !off) onConfirm(); }}
         style={{
-          position: "absolute", left: PAD, top: PAD, bottom: PAD, borderRadius: KNOB / 2, backgroundColor: colors.primarySoft,
-          width: x.interpolate({ inputRange: [0, 1], outputRange: [KNOB, KNOB + travel] }),
+          minHeight: KNOB + PAD * 2, borderRadius: (KNOB + PAD * 2) / 2, padding: PAD, justifyContent: "center",
+          backgroundColor: colors.surface2, borderWidth: 1, borderColor: colors.line, opacity: disabled ? 0.45 : 1,
         }}
-      />
-      <Text
-        pointerEvents="none"
-        // It wraps, and the track grows with it. Past this it would fill the screen.
-        maxFontSizeMultiplier={2}
-        style={{ textAlign: "center", color: colors.ink, fontWeight: "700", fontSize: 16, paddingLeft: KNOB + 8, paddingRight: 16, paddingVertical: 8 }}
+        {...swipe.panHandlers}
       >
-        {busy ? "Saving…" : label}
-      </Text>
-      <Animated.View
-        pointerEvents="none"
-        style={{
-          position: "absolute", left: PAD, width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: colors.primary,
-          alignItems: "center", justifyContent: "center",
-          transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, travel] }) }],
-        }}
-      >
-        {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Ionicons name="chevron-forward" size={26} color={colors.onPrimary} />}
-      </Animated.View>
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: "absolute", left: PAD, top: PAD, bottom: PAD, borderRadius: KNOB / 2, backgroundColor: colors.primarySoft,
+            width: x.interpolate({ inputRange: [0, 1], outputRange: [KNOB, KNOB + travel] }),
+          }}
+        />
+        <Text
+          pointerEvents="none"
+          // It wraps, and the track grows with it. Past this it would fill the screen.
+          maxFontSizeMultiplier={2}
+          style={{ textAlign: "center", color: colors.ink, fontWeight: "700", fontSize: 16, paddingLeft: KNOB + 8, paddingRight: 16, paddingVertical: 8 }}
+        >
+          {busy ? "Saving…" : label}
+        </Text>
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: "absolute", left: PAD, width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: colors.primary,
+            alignItems: "center", justifyContent: "center",
+            transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, travel] }) }],
+          }}
+        >
+          {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Ionicons name="chevron-forward" size={26} color={colors.onPrimary} />}
+        </Animated.View>
+      </View>
+      {/* A phone sees the whole track as one button. This is only where the knob rests, for the tests to start from. */}
+      {testID ? <View testID={`${testID}-knob`} collapsable={false} pointerEvents="none" style={{ position: "absolute", left: PAD, top: PAD, bottom: PAD, width: KNOB }} /> : null}
     </View>
   );
 }

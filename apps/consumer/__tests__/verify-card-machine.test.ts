@@ -145,7 +145,7 @@ describe("stripe-retry-laundry contract", () => {
     });
     const result = await verifyLaundryCard({ orderId: "ord_1" });
     expect(supabase.functions.invoke).toHaveBeenCalledWith("stripe-retry-laundry", { body: { orderId: "ord_1" } });
-    expect(stripeMock().handleNextAction).toHaveBeenCalledWith(SECRET);
+    expect(stripeMock().handleNextAction).toHaveBeenCalledWith(SECRET, "rapidual://stripe-redirect");
     expect(result).toEqual({ ok: true, message: VERIFY_COPY.success });
   });
 
@@ -155,7 +155,7 @@ describe("stripe-retry-laundry contract", () => {
       error: null,
     });
     const result = await verifyLaundryCard({ orderId: "ord_1" });
-    expect(stripeMock().handleNextAction).toHaveBeenCalledWith(SECRET);
+    expect(stripeMock().handleNextAction).toHaveBeenCalledWith(SECRET, "rapidual://stripe-redirect");
     expect(result.ok).toBe(true);
   });
 

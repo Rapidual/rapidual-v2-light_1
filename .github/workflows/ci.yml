@@ -36,6 +36,8 @@ jobs:
         run: |
           node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/stripe-preflight.mjs --fixture fixtures/stripe-preflight/testflight.json
           node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/stripe-preflight.mjs --fixture fixtures/stripe-preflight/live-cutover.json
+      - name: Solver replay regression gates
+        run: pnpm --filter @rapidual/routing replay-compare
       - name: Laundry 3DS flag cases
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON e2e/laundry-3ds-flag.mjs
       - name: Consumer smoke tests

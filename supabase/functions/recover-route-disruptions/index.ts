@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import {
   DEFAULT_BAGS,
@@ -7,9 +8,9 @@ import {
   DEFAULT_SHIFT_START_MIN,
   recoverDisruptions,
   ROUTING_API_VERSION,
+  hubPoint,
   routingRecoveryEnabled,
   SCHEDULED_SHIFT_END_MIN,
-  WASHHQ_PLACEHOLDER,
   type Disruption,
   type RecoveryDriver,
   type RecoveryStop,
@@ -104,10 +105,7 @@ Deno.serve(async (req) => {
   if (!body.service_date) return json({ error: "service_date required" }, 400);
   if (typeof body.now_min !== "number") return json({ error: "now_min required" }, 400);
 
-  const { data: depot } = await adminClient.from("depots").select("lat,lng,is_placeholder").eq("id", "washhq").maybeSingle();
-  const depotPoint = depot?.lat != null && depot?.lng != null
-    ? { lat: depot.lat as number, lng: depot.lng as number }
-    : WASHHQ_PLACEHOLDER;
+  const hostedHubs = await loadHostedHubs(adminClient);
 
   let stops = body.stops ?? [];
   let drivers = body.drivers ?? [];
@@ -135,6 +133,7 @@ Deno.serve(async (req) => {
     });
   }
 
+  const depotPoint = hubPoint(hostedHubForStops(hostedHubs, stops));
   const result = recoverDisruptions({
     enabled: true,
     serviceDate: body.service_date,
@@ -151,6 +150,6 @@ Deno.serve(async (req) => {
     contract: ROUTING_API_VERSION,
     ...result,
     persisted: false,
-    customer_metrics: depot?.is_placeholder === false ? "ready" : "coming_soon",
+    customer_metrics: hostedHubs.customerMetrics,
   });
 });
