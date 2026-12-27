@@ -6,6 +6,8 @@ import { clockLabel, momentLabel } from "@rapidual/shared";
 import { Button, Card, EmptyState, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";
 import { refundOrder } from "@/admin/data";
 import { MoneyBack } from "@/admin/MoneyBack";
+import { MoneyTab } from "@/admin/MoneyTab";
+import { fetchMoney, type MoneyWatch } from "@/admin/moneyWatch";
 import { REASONS, REFUND_STATUS, money, most, reasonOf } from "@/admin/orderWords";
 import { Call, Figure, Figures, Segments } from "@/admin/parts";
 import { byRisk, clockOf, fetchRoom, refundStore, type Report, type Risk, type Room, type RoomStop, type ToBuy } from "@/admin/room";
@@ -22,15 +24,18 @@ import { useOps } from "@/staff/store/manifest";
 import { useOnReconnect } from "@/store/online";
 
 export const ROOM_MS = 20_000;
-type Tab = "orders" | "reports";
+type Tab = "orders" | "reports" | "money";
 
 /** Ops on a live day: what's due and when, who has it, and what someone told us. */
 export default function OpsRoom() {
   const goBack = useGoBack("/(admin)/admin-account");
   const [room, setRoom] = useState<Room | "old" | null | undefined>(undefined);
   const [stale, setStale] = useState(false), [tab, setTab] = useState<Tab>("orders"), [now, setNow] = useState(() => Date.now());
+  // Null when it didn't load, and the tab says so. Money nobody can see is worse than an error.
+  const [watch, setWatch] = useState<MoneyWatch | "old" | null | undefined>(undefined);
   const load = useCallback(async () => {
-    const found = await fetchRoom();
+    const [found, cash] = await Promise.all([fetchRoom(), fetchMoney()]);
+    setWatch((was) => cash ?? (was && was !== "old" ? was : null));
     setStale(found === null);
     setRoom((was) => found ?? (was && was !== "old" ? was : null));
     setNow(Date.now());
@@ -56,6 +61,7 @@ export default function OpsRoom() {
   }
   const at = now + room.skew, list = byRisk<RoomStop | ToBuy>([...room.stops, ...room.toBuy], at, room.amberMinutes);
   const all = list.map((x) => clockOf(x, at, room.amberMinutes).risk), many = (r: Risk) => all.filter((x) => x === r).length;
+  const cash = watch === undefined || watch === "old" || watch?.on === false ? undefined : watch;
   return (
     <Screen scroll onRefresh={load}>
       <Header title="War room" onBack={goBack} />
@@ -68,8 +74,8 @@ export default function OpsRoom() {
           </Figures>
           <Text variant="footnote" className="mt-3" testID="room-updated">{`Updated ${clockLabel(new Date(now))}${stale ? ". Couldn't refresh." : ""}`}</Text>
         </Card>
-        <Segments label="What to see" options={[{ id: "orders", label: `Orders, ${all.length}` }, { id: "reports", label: `Reports, ${room.reports.length}` }]} value={tab} onChange={setTab} />
-        {tab === "orders" ? (
+        <Segments label="What to see" options={[{ id: "orders", label: `Orders, ${all.length}` }, { id: "reports", label: `Reports, ${room.reports.length}` }, ...(cash === undefined ? [] : [{ id: "money" as const, label: cash ? `Money, ${cash.problems.length}` : "Money" }])]} value={tab} onChange={setTab} />
+        {tab === "money" && cash !== undefined ? (cash ? <MoneyTab watch={cash} onChange={load} /> : <LoadState status="error" what="the money checks" testID="money" onRetry={() => void load()} />) : tab === "orders" ? (
           all.length === 0 ? <EmptyState testID="room-clear" title="Nothing is open right now" action={{ label: "Check again", onPress: () => void load() }} /> : (
             list.map((x) => ("stores" in x ? <Buy key={x.id} o={x} at={at} amber={room.amberMinutes} /> : <Stop key={x.id} s={x} at={at} amber={room.amberMinutes} onChange={load} />))
           )

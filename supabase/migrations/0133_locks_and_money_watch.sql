@@ -57,9 +57,22 @@ revoke all on function public.is_my_stop(uuid, public.stop_status, timestamptz, 
 grant execute on function public.is_my_stop(uuid, public.stop_status, timestamptz, date) to anon, authenticated;
 drop policy if exists "read stops" on public.stops;
 create policy "read stops" on public.stops for select using (
-  public.is_admin() or public.is_my_stop(assigned_driver_id, status, completed_at, service_date) or (public.is_washhq() and order_id is not null and service_date > (now() at time zone 'America/Los_Angeles')::date - 14)
+  public.is_admin() or public.is_my_stop(assigned_driver_id, status, completed_at, service_date)
   or (order_id is not null and exists (select 1 from public.orders o where o.id = stops.order_id and o.user_id = auth.uid()))
   or (retail_order_id is not null and exists (select 1 from public.retail_orders r where r.id = stops.retail_order_id and r.user_id = auth.uid())));
+
+/* WashHQ reads a name off a bag, not the stop. A stop has the address and the gate code in its note. */
+create or replace function public.plant_names()
+returns table (order_id uuid, name text) language plpgsql stable security definer set search_path = public
+as $$
+begin
+  if not (public.is_washhq() or public.is_admin()) then raise exception 'WashHQ only' using errcode = '42501'; end if;
+  return query select o.id, p.full_name from public.orders o join public.profiles p on p.id = o.user_id
+    where nullif(btrim(p.full_name), '') is not null and (exists (select 1 from public.bags b where b.order_id = o.id and b.custody not in ('delivered')) or exists (select 1 from public.stops s where s.order_id = o.id and s.service_date > (now() at time zone 'America/Los_Angeles')::date - 14));
+end;
+$$;
+revoke all on function public.plant_names() from public, anon;
+grant execute on function public.plant_names() to authenticated;
 
 -- ── Orders, bags, and ratings ──────────────────────────────
 create or replace function private.keep_order_facts()

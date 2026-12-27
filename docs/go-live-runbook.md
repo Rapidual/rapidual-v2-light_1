@@ -227,6 +227,18 @@ Off until you change a switch. While it's off, the app still records trips, tips
 
 It runs every morning at 9 (10 in summer). Stripe needs enough in your balance. If it doesn't have enough, the payout fails, you get a backend alert, and it tries again the next morning.
 
+## Money watch (0133)
+
+1. In the same terminal as step 2 of this runbook:
+
+   ```bash
+   WATCH=$(openssl rand -hex 32)
+   supabase secrets set STRIPE_WATCH_SECRET="$WATCH"
+   vault stripe_watch_secret "$WATCH"; vault stripe_watch_url "$FN/stripe-watch"
+   ```
+2. Deploy `stripe-watch`. No webhook changes.
+3. Turn on `ops_room` and `money_watch`. The war room has a **Money** tab.
+
 ## Store orders (0064)
 
 Two switches, both off. `marketplace_open` shows stores. `shop.enabled` lets people order. **Leave both off until a store is live and a driver is working.**

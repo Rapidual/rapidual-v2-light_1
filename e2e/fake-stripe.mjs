@@ -42,6 +42,12 @@ export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
     intent.status = "succeeded"; intent.amount_received = intent.amount; intent.latest_charge = id("ch"); later.push(() => deliver("payment_intent.succeeded", intent));
   };
 
+  // What Stripe adds when asked for the charge itself: its fee, what went back, and when a hold ends.
+  const whole = (i, form, query) => {
+    if (![...form, ...query].some(([k, v]) => k.startsWith("expand[") && v.startsWith("latest_charge")) || !i.latest_charge) return i;
+    const back = [...made.refunds.values()].filter((r) => r.payment_intent === i.id).reduce((s, r) => s + r.amount, 0), paid = i.status === "succeeded";
+    return { ...i, latest_charge: { id: i.latest_charge, object: "charge", amount_refunded: back, balance_transaction: paid ? { object: "balance_transaction", fee: Math.round(i.amount_received * 0.029) + 30 } : null, payment_method_details: { card: paid ? {} : { capture_before: Math.floor(Date.now() / 1000) + 6 * 86_400 } } } };
+  };
   function answer(method, path, form, query) {
     const parts = path.split("/").slice(2);
     const [kind, key, verb] = parts;
@@ -97,7 +103,7 @@ export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
         i.status = "succeeded"; i.amount_received = taking; i.amount_capturable = 0; later.push(() => deliver("payment_intent.succeeded", i));
       }
       if (verb === "confirm") { if (i.status === "succeeded" || i.status === "requires_capture") return refuse("Already succeeded.", "payment_intent_unexpected_state"); if (form.get("payment_method")) i.payment_method = form.get("payment_method"); pay(i); }
-      return [200, i];
+      return [200, whole(i, form, query)];
     }
     if (kind === "refunds") {
       if (method === "GET") return [200, { object: "list", data: [...made.refunds.values()].filter((r) => r.payment_intent === query.get("payment_intent")) }];

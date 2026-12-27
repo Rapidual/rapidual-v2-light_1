@@ -28,17 +28,17 @@ const IOS = flag("--ios");
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
-const FUNCTIONS = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-webhook", "stripe-payment-methods", "stripe-retry-laundry", "resolve-bag-count", "same-day-checkout", "copy-item-photos", "shop-checkout", "settle-shop-orders", "request-pickup", "cancel-pickup", "quote-laundry", "delete-account", "send-push"];
+const FUNCTIONS = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-webhook", "stripe-payment-methods", "stripe-retry-laundry", "resolve-bag-count", "same-day-checkout", "copy-item-photos", "shop-checkout", "settle-shop-orders", "request-pickup", "cancel-pickup", "quote-laundry", "delete-account", "send-push", "stripe-watch"];
 
 /** Each one starts signed out. `needs` names the flows it can't run without. */
-const suite = (w, db, settle) => {
+const suite = (w, db, settle, stripe) => {
   const customer = { MAESTRO_CUSTOMER_EMAIL: w.customer.email, MAESTRO_CUSTOMER_PASSWORD: PASSWORD };
   const shopper = { MAESTRO_CUSTOMER_EMAIL: w.shopper.email, MAESTRO_CUSTOMER_PASSWORD: PASSWORD };
   const fresh = { MAESTRO_NEW_EMAIL: `nora.${w.run}@local.test`, MAESTRO_NEW_PASSWORD: PASSWORD };
   const store = { MAESTRO_STORE_EMAIL: w.owner.email, MAESTRO_STORE_PASSWORD: PASSWORD };
   const admin = { MAESTRO_ADMIN_EMAIL: w.staff.email, MAESTRO_ADMIN_PASSWORD: PASSWORD };
   const yes = (name) => ({ [name]: "yes" });
-  let booked = null, far = () => undefined;
+  let left = "", booked = null, far = () => undefined;
   const bought = () => sql(db, `select id from shop_orders where user_id = '${w.shopper.id}' and kind = 'same_day' order by created_at limit 1`);
   const line = (name) => sql(db, `select id from shop_order_items where order_id = '${bought()}' and name like '${name}%' limit 1`).split("\n")[0];
   const job = () => (booked ??= giveToDriver(db, w));
@@ -93,6 +93,16 @@ const suite = (w, db, settle) => {
       const got = sql(db, `select (select string_agg(cents || ' ' || reason || ' ' || status, ',') from private.shop_refunds where order_id = '${bought()}') || ' / ' || (select status from claims where shop_order_id = '${bought()}')`);
       if (got !== "500 missing succeeded / resolved") throw new Error(`The refund and the report are "${got}"`);
     } },
+    { flow: "admin-money", says: "A hold is left on a card after the pickup was canceled, and we let it go", needs: ["customer-pickup-now", "admin-room"], before: () => {
+      // As if Stripe never heard us let it go.
+      left = sql(db, `update job_charges set status = 'held', hold_confirmed_at = now() - interval '2 hours' where job_id = (select id from jobs where state = 'canceled' order by created_at desc limit 1) returning stripe_payment_intent_id`).split("\n")[0];
+      const intent = stripe.made.intents.get(left);
+      if (!intent) throw new Error("The canceled pickup had no hold");
+      intent.status = "requires_capture";
+    }, env: () => ({ ...admin, MAESTRO_HOLD: left }), after: () => {
+      const got = sql(db, `select c.status || ' ' || f.status || ' ' || f.live from job_charges c join private.stripe_facts f on f.intent_id = c.stripe_payment_intent_id where c.stripe_payment_intent_id = '${left}'`), theirs = stripe.made.intents.get(left).status;
+      if (got !== "released canceled false" || theirs !== "canceled") throw new Error(`We say "${got}", and Stripe says "${theirs}"`);
+    } },
     { flow: "customer-favorite", says: "Saves an item, and it's first in Shop", env: () => ({ ...shopper, MAESTRO_CHAIN: w.chain, MAESTRO_ITEM: w.lamp }) },
     { flow: "admin-branch", says: "We check a new branch line by line, then use it", env: () => ({ ...admin, MAESTRO_BRANCH: w.branch }), after: () => { const b = sql(db, `select s.status || ' ' || (select count(*) from store_hours h where h.store_id = s.id) || ' ' || s.pickup_notes from stores s where s.id = '${w.branch}'`); if (b !== "live 7 The pickup counter by the front doors") throw new Error(`The branch is "${b}"`); } },
     { flow: "customer-shop-cancels", says: "Orders from a store, then cancels it", env: () => ({ ...shopper, MAESTRO_CHAIN: w.chain, MAESTRO_ITEM: w.lamp }) },
@@ -138,7 +148,7 @@ try {
   const site = IOS ? null : webBuild();
   stack = await startStack({ out: OUT, needed: FUNCTIONS, site });
   const world = await makeWorld(stack);
-  const all = suite(world, stack.db, stack.settle);
+  const all = suite(world, stack.db, stack.settle, stack.stripe);
   const wanted = new Set();
   const want = (name) => { const one = all.find((f) => f.flow === name); if (!one) throw new Error(`No flow called ${name}`); one.needs?.forEach(want); wanted.add(name); };
   const only = option("--only")?.split(",").filter(Boolean) ?? [];

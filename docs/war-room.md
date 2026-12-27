@@ -2,6 +2,10 @@
 
 Admin, Account, **War room**. One screen for a live day. Migration 0127. Off until `ops_room` says on.
 
+## Money
+
+With `money_watch` on there is a third tab. See [money-watch.md](money-watch.md).
+
 ## Orders
 
 Everything still open, laundry and stores together. What needs someone first is at the top.

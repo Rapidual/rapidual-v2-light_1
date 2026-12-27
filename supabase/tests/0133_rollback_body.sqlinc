@@ -39,7 +39,7 @@ as $$
     where s.retail_order_id = p_retail and s.assigned_driver_id = auth.uid()
   )
 $$;
-drop function if exists private.keep_stop_facts(), private.keep_order_facts(), private.keep_bag_facts(), private.rated_by_owner(), public.is_my_stop(uuid, public.stop_status, timestamptz, date), private.stop_is_fresh(public.stop_status, timestamptz, date);
+drop function if exists public.plant_names(), private.keep_stop_facts(), private.keep_order_facts(), private.keep_bag_facts(), private.rated_by_owner(), public.is_my_stop(uuid, public.stop_status, timestamptz, date), private.stop_is_fresh(public.stop_status, timestamptz, date);
 drop policy if exists "read what the app needs" on public.app_settings;
 drop policy if exists "read app settings" on public.app_settings;
 drop policy if exists "read laundry payment settings" on public.app_settings;

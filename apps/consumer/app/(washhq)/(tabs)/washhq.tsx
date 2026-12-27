@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppState, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -12,6 +12,7 @@ import { Segments } from "@/admin/parts";
 import { useCare } from "@/lib/care";
 import { failure, success } from "@/staff/lib/haptics";
 import { useBench, useBenchRefresh } from "@/staff/store/bench";
+import { fetchPlantNames } from "@/staff/data/plantNames";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 
@@ -60,7 +61,11 @@ export default function Intake() {
   const [way, setWay] = useState<"in" | "out">("in");
 
   const orders = ordersInPlant(world.bags);
-  const nameOf = (orderId: string) => world.stops.find((s) => s.orderId === orderId)?.customerName ?? "Laundry order";
+  // Names only. WashHQ can't open a stop, because its note has the gate code.
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const waiting = world.bags.length;
+  useEffect(() => { let on = true; void fetchPlantNames().then((found) => { if (on && found) setNames(found); }); return () => { on = false; }; }, [waiting]);
+  const nameOf = (orderId: string) => names.get(orderId) ?? world.stops.find((s) => s.orderId === orderId)?.customerName ?? "Laundry order";
   const others = orders.filter((o) => o.orderId !== current);
 
   // Still in a driver's car, every bag of it.

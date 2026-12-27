@@ -97,7 +97,7 @@ end $$;
 /* WashHQ needs a bag's order. Its own tables are left out for them. */
 insert into found select w, 'reads', c.oid::regclass::text, x.v from unnest(array['visitor', 'customer2', 'driver5', 'washhq6']) w cross join pg_class c cross join lateral (select public.peek(w, c.oid::regclass) as v) x
   where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind in ('r', 'p', 'v', 'm') and x.v is not null
-    and not (w = 'washhq6' and c.relname in ('stops', 'bags', 'bag_events', 'custody_photos', 'stop_scans', 'plant_flags', 'return_handoffs', 'washhq_bag_events', 'washhq_bag_state'));
+    and not (w = 'washhq6' and c.relname in ('bags', 'bag_events', 'custody_photos', 'stop_scans', 'plant_flags', 'return_handoffs', 'washhq_bag_events', 'washhq_bag_state'));
 create function public.opens(p_who text, p_bucket text, p_name text) returns boolean language plpgsql as $$
 declare
   v boolean;
@@ -170,7 +170,7 @@ create temp table fns as select p.oid, p.oid::regprocedure::text as name from pg
   and p.proname not in ('be', 'peek', 'wreck', 'theirs', 'arg', 'probe', 'tod') and p.proname !~ '^t_' and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e');
 insert into found select w, 'calls', f.name, x.v from unnest(array['visitor', 'customer2', 'driver5', 'washhq6']) w cross join fns f cross join lateral (select public.probe(w, f.oid) as v) x where x.v is not null
   -- WashHQ counts the bags, and reads how to wash them.
-  and not (w = 'washhq6' and f.name in ('ensure_bag_count(uuid,integer)', 'plant_board()', 'staff_orders(uuid[])'));
+  and not (w = 'washhq6' and f.name in ('ensure_bag_count(uuid,integer)', 'plant_board()', 'plant_names()', 'staff_orders(uuid[])'));
 select is((select string_agg(who || ' ' || what || ': ' || says, E'\n' order by who, what) from found), null, 'or gets any of it from a function, with any id');
 select cmp_ok((select count(*)::int from fns), '>', 250, 'and that was every function there is');
 -- The same questions from the people they're about, so a test that can't see anything doesn't pass.
