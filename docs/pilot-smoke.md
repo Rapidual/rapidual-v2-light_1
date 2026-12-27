@@ -22,7 +22,7 @@ From your own terminal, by name: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_
 
 ## What it leaves
 
-Nothing about anyone. It deletes the pickup, both customers, and the Stripe test customer, then looks to be sure. One spent bag code stays, because a code is never used twice. A run that was cut off is cleaned up by the next one, ten minutes later or more.
+Nothing about anyone. It deletes the pickup, both customers, and the Stripe test customer, then looks to be sure. One spent bag code stays, because a code is never used twice. So does the count of its calls, which the rate limit keeps. A run that was cut off is cleaned up by the next one, ten minutes later or more.
 
 It books the last day that's open, so it's never on the board of a day you're planning. It never changes a webhook, a setting, or a row that isn't its own.
 
