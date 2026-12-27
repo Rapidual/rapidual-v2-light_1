@@ -11,9 +11,11 @@ One person, about 45 minutes. It takes the hosted database from **0070 to 0095**
 | Database and functions | commit `a675af8` |
 | The app | commit `952158c` |
 
+**"Stop" means:** leave everything as it is, copy what the screen says, and ask Claude in the Rapidual chat. Nothing on this page gets worse by waiting.
+
 Use these two commits, even if `main` has moved on. `a675af8` is the last commit before some numbers were held for other pull requests, and the script won't go past those. The app at `952158c` was run against this exact server: all 25 test flows passed.
 
-**Don't merge the big train (#226 to #245) before this is done.** It isn't needed for Thursday.
+**Don't merge the big train (#195 to #246) before this is done.** It isn't needed for Thursday.
 
 ## 0. Before you start (10 minutes)
 
@@ -132,11 +134,11 @@ psql "$DATABASE_URL" -X -q -f /tmp/gonogo.sql
 | 3, 4 | Go back. Newport's day, or a closed day, is wrong |
 | 5 | A switch is on that shouldn't be. Turn it off: `update app_settings set value = value || '{"enabled": false}' where key = 'THE-KEY';` |
 | 6, 7 | **Go back now.** 6 means a table is open to people it shouldn't be. 7 means nobody new can sign up |
-| 8 | A timer is off. `select jobname, active from cron.job order by 1;` and send me the list |
+| 8 | A timer is off. `select jobname, active from cron.job order by 1;` and stop |
 | 9, 10 | A secret from the last release is missing. Section 2 of [go-live-runbook.md](go-live-runbook.md). Nothing was broken tonight |
 | 11, 12 | A Thursday order isn't on a route right. Admin, Orders: open it and book it again. Don't go back |
 | 13 | Nobody is marked as a driver, WashHQ, or admin. The Wednesday check below has the line for it |
-| 14 | Read the message. One about a missing secret is 9 or 10. Anything else: stop and send it to me |
+| 14 | Read the message. One about a missing secret is 9 or 10. Anything else: stop |
 
 **Then try it from the outside.** These two tools are newer than `a675af8`, so fetch them first:
 
@@ -155,7 +157,7 @@ node scripts/pilot-smoke.mjs --write iqnmpvxgdwoixfxmqhba
 
 It books a pickup as a made-up customer, tries to break in, and takes it all back out. Expect it to pass, **except these two, which are fine on this version:**
 
-- **"Visitors can't write."** This version still has a loose permission underneath. The row locks above it hold: a visitor changed and deleted nothing when I tried. #241 closes it.
+- **"Visitors can't write."** This version still has a loose permission underneath. The row locks above it hold: a visitor changed and deleted nothing in the rehearsal. #241 closes it.
 - **The webhook check**, if it names only `payment_intent.amount_capturable_updated`. That event is for Pick up now and stores, and both are off. Leave the webhook alone.
 
 Anything else that fails is a no-go. When you're done: `git checkout scripts/ && git clean -f scripts/`.
@@ -185,7 +187,7 @@ Pick the smallest one that fixes it.
 | A function | Put back the old functions, below. Leave the database |
 | Something the database does | Old functions first, **then** the database |
 | The app | In TestFlight, expire the new build. The last one still works |
-| Rows are missing or wrong | Touch nothing. Use the dashboard's backup, and call me |
+| Rows are missing or wrong | Touch nothing. Use the dashboard's backup, and stop |
 
 **The old functions.** Not rehearsed: it needs the hosted project.
 
@@ -206,13 +208,13 @@ undo() {
 for v in 0095 0094 0093 0092 0091 0090 0089 0088 0087 0086 0083 0082 0081 0080 0078 0077 0076 0075 0074 0073 0072 0071; do undo $v || break; done
 ```
 
-- It stops at the first file that fails, and that file is left as it was. A file refuses if it would delete a record of money. **Don't force it.** Call me.
+- It stops at the first file that fails, and that file is left as it was. A file refuses if it would delete a record of money. **Don't force it.** Stop there.
 - To undo only some, shorten the list. Always start at the newest, and never skip one.
 - What the new features stored is deleted. With every switch off, that's nothing.
 - `scripts/rollback-migration.py` is in the older notes. It only knows 0015, 0016, and 0017, and refuses the rest.
 - Afterward, step 1's command lists the same 22 files again.
 
-**The two backup files are for looking things up, or for a new project. Don't load them into the hosted one.** I tried it: `schema.sql` alone doesn't bring back sign-ups, photo rules, or timers. What works is a new project built from the migrations up to 0070, its tables emptied, then `data.sql` in one transaction. Every row came back the same. Photos aren't in either file.
+**The two backup files are for looking things up, or for a new project. Don't load them into the hosted one.** It was tried: `schema.sql` alone doesn't bring back sign-ups, photo rules, or timers. What works is a new project built from the migrations up to 0070, its tables emptied, then `data.sql` in one transaction. Every row came back the same. Photos aren't in either file.
 
 ## 8. Before Thursday
 
@@ -223,4 +225,4 @@ for v in 0095 0094 0093 0092 0091 0090 0089 0088 0087 0086 0083 0082 0081 0080 0
 
 **Thursday:** Newport's windows start at 8, 11, and 2. The driver goes online at 8. Friday is closed, and everything goes back **Monday, January 4**.
 
-This is Stripe test mode, so **nobody's card is charged**, and Thursday's pickups are free. Real money needs live keys, and I don't recommend rushing that for one day.
+This is Stripe test mode, so **nobody's card is charged**, and Thursday's pickups are free. Real money needs live keys, and one day isn't worth rushing them.
