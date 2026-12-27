@@ -45,7 +45,13 @@ drop policy if exists "read app settings" on public.app_settings;
 drop policy if exists "read laundry payment settings" on public.app_settings;
 create policy "read app settings" on public.app_settings for select to authenticated using (true);
 create policy "read laundry payment settings" on public.app_settings for select to authenticated using (key = 'laundry_payment');
-update storage.buckets set file_size_limit = null, allowed_mime_types = null where id = 'custody-photos';
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'storage' and table_name = 'buckets' and column_name = 'file_size_limit') then
+    update storage.buckets set file_size_limit = null, allowed_mime_types = null where id = 'custody-photos';
+  end if;
+end;
+$$;
 do $$
 declare
   r record;
