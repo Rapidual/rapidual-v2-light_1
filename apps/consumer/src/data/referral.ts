@@ -27,6 +27,16 @@ export async function fetchReferral(): Promise<Referral | null | undefined> {
   }
 }
 
+/** Their own page to send. Null when there isn't one, and the code is enough. */
+export async function fetchNeighborLink(): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.rpc("neighbor_link");
+    return !error && typeof data === "string" && data.startsWith("https://") ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What it was worth, or what to say. The database writes the reason. */
 export async function sendFriendCode(code: string): Promise<{ ok: true; cents: number } | { ok: false; message: string }> {
   try {

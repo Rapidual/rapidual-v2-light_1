@@ -37,6 +37,7 @@ import { ImpactLine } from "@/components/home/ImpactLine";
 import { useHomeNow } from "@/hooks/useHomeNow";
 import { OrderOnHome } from "@/sameday/Orders";
 import { StoresOnHome } from "@/sameday/StoresOnHome";
+import { fetchAutopilot, useAutopilotOn } from "@/autopilot/data";
 import { AddOnCard } from "@/addon/AddOnCard";
 import { refreshAddOn } from "@/addon/data";
 import { refreshShop } from "@/sameday/useSameDay";
@@ -75,6 +76,9 @@ export default function Home() {
 
   const unread = useNotifications((s) => s.items.filter((n) => !n.read).length);
   const points = useLoyalty((s) => s.points);
+  const weekly = useAutopilotOn((s) => s.on);
+  useEffect(() => { void fetchAutopilot(); }, []);
+  const nameOf = (s: { label: string; href: unknown }) => (weekly && s.href === "/recurring" ? "Weekly" : s.label);
   const recurringActive = useRecurring((s) => s.active);
   const recurringDay = useRecurring((s) => s.weekday);
   const activity = useActivity((s) => s.items);
@@ -232,11 +236,11 @@ export default function Home() {
         {/* ── Service chips ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[5] }}>
           {SERVICES.filter((s) => s.label !== "Rewards" || Boolean(points)).map((s) => (
-            <Pressable key={s.label} onPress={() => (s.label === "Laundry" && (now.terms || now.job) ? router.push({ pathname: "/pickup-now", params: { bags: String(bags) } }) : router.push(s.href))} accessibilityRole="button" accessibilityLabel={s.label} className="items-center active:opacity-70" style={large ? { minWidth: CHIP } : { width: CHIP }}>
+            <Pressable key={s.label} onPress={() => (s.label === "Laundry" && (now.terms || now.job) ? router.push({ pathname: "/pickup-now", params: { bags: String(bags) } }) : router.push(s.href))} accessibilityRole="button" accessibilityLabel={nameOf(s)} className="items-center active:opacity-70" style={large ? { minWidth: CHIP } : { width: CHIP }}>
               <View className="rounded-full items-center justify-center" style={{ width: space[14], height: space[14], backgroundColor: `${tintOf(s)}${scheme === "dark" ? "24" : "14"}` }}>
                 <Ionicons name={s.icon} size={24} color={tintOf(s)} />
               </View>
-              <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit={!large} style={{ marginTop: space[2], textAlign: "center" }}>{s.label}</Text>
+              <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit={!large} style={{ marginTop: space[2], textAlign: "center" }}>{nameOf(s)}</Text>
             </Pressable>
           ))}
         </ScrollView>

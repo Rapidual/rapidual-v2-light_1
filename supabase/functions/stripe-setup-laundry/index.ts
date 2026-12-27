@@ -6,6 +6,16 @@ import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { setupView } from "../_shared/stripeView.ts";
 
+/** So one card on two accounts can't pay for a neighbor credit. A card that can't be looked up is still saved: the credit waits for a person instead. */
+async function notePrint(userId: string, paymentMethodId: string): Promise<void> {
+  try {
+    const print = (await stripe.paymentMethods.retrieve(paymentMethodId)).card?.fingerprint;
+    if (print) await adminClient.rpc("note_card_print", { p_user: userId, p_print: print });
+  } catch (e) {
+    console.warn("card fingerprint not noted", e instanceof Error ? e.message : "error");
+  }
+}
+
 // Saves a card for a laundry order without charging it. The PaymentIntent is
 // created later, after WashHQ counts the bags (stripe-record-bag-count).
 //
@@ -58,6 +68,7 @@ Deno.serve(async (req) => {
         ...(keepStatus ? {} : { payment_status: "method_saved" }),
       }).eq("id", order.id).eq("user_id", user.id);
       if (error) return json({ ok: false, message: error.message }, 500);
+      await notePrint(user.id, decision.paymentMethodId);
       return json({
         ok: true,
         message: order.payment_status === "authentication_required"

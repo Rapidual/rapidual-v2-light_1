@@ -30,7 +30,7 @@ export default function PrivacyPage() {
         <li>Account details: name, email, phone number, and pickup address.</li>
         <li>Order details: bag counts, wash preferences, delivery notes, ratings, and problem reports.</li>
         <li>Photos of bags, reported problems, proof of delivery, driver documents, and store products.</li>
-        <li>Payment: Stripe collects the card. Rapidual keeps the brand, last four digits, and Stripe references.</li>
+        <li>Payment: Stripe collects the card. Rapidual keeps the brand, last four digits, and Stripe references, including one that shows when two accounts use the same card.</li>
         <li>Precise location: a confirmed pickup pin, and an online driver&apos;s position while they are on a route. Customers are not asked for location to order.</li>
         <li>Device ID: the push token used to send order notifications through Expo.</li>
         <li>Search History: words typed in Shop. See the retention notice below.</li>

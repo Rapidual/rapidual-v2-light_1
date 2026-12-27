@@ -1,11 +1,11 @@
 import { useCallback, useState } from "react";
 import { Pressable, Share, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Card, EmptyState, Input, Screen, Text, useTheme } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
 import { PriceLine } from "@/components/OrderRows";
-import { fetchReferral, sendFriendCode, type Referral } from "@/data/referral";
+import { fetchNeighborLink, fetchReferral, sendFriendCode, type Referral } from "@/data/referral";
 import { useGoBack } from "@/hooks/useGoBack";
 import { success } from "@/lib/haptics";
 import { usePromo } from "@/store/promo";
@@ -19,12 +19,15 @@ export default function Refer() {
   const goBack = useGoBack("/(tabs)/profile");
   const [r, setR] = useState<Referral | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
-  const [typed, setTyped] = useState("");
+  // A neighbor's link can bring the code with it.
+  const { code: sent } = useLocalSearchParams<{ code?: string }>();
+  const [typed, setTyped] = useState(typeof sent === "string" ? sent.slice(0, 12).toUpperCase() : "");
+  const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(() => {
     setFailed(false);
-    void fetchReferral().then((next) => { if (next === undefined) setFailed(true); else setR(next); });
+    void fetchReferral().then((next) => { if (next === undefined) return setFailed(true); setR(next); if (next) void fetchNeighborLink().then(setLink); });
   }, []);
   useFocusEffect(load);
 
@@ -44,24 +47,24 @@ export default function Refer() {
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
         <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
-        <Text variant="title" accessibilityRole="header" className="flex-1">Bring a friend</Text>
+        <Text variant="title" accessibilityRole="header" className="flex-1">Share with a neighbor</Text>
       </View>
       {r === undefined ? <LoadState status={failed ? "error" : "loading"} what="your code" onRetry={load} testID="refer" /> : r === null ? (
-        <EmptyState testID="refer-off" icon={<Ionicons name="gift-outline" size={32} color={colors.ink3} />} title="Friend codes aren't open yet" body="Yours will show here when friends can use it." action={{ label: "Done", onPress: goBack }} />
+        <EmptyState testID="refer-off" icon={<Ionicons name="gift-outline" size={32} color={colors.ink3} />} title="Neighbor codes aren't open yet" body="Yours will show here when neighbors can use it." action={{ label: "Done", onPress: goBack }} />
       ) : (
         <View testID="refer-screen">
           <Card elevated>
             <Text variant="title2">Give {money(r.friendCents)}, get {money(r.creditCents)}</Text>
-            <Text variant="body" className="mt-2">They get {money(r.friendCents)} off their first pickup. You get {money(r.creditCents)} once their laundry is home and paid for.</Text>
+            <Text variant="body" className="mt-2">They get {money(r.friendCents)} off their first pickup. You get {money(r.creditCents)} once their first laundry is home and paid for. The more of your street we pick up, the less we drive.</Text>
             <View className="mt-4 rounded-2xl bg-surface-2 items-center py-4 px-3">
               <Text variant="footnote">Your code</Text>
               <Text variant="title" selectable testID="refer-code" accessibilityLabel={`Your code, ${r.code.split("").join(" ")}`} style={{ letterSpacing: 4, fontVariant: ["tabular-nums"] }}>{r.code}</Text>
             </View>
-            <Button title="Send it" className="mt-4" testID="refer-share" onPress={() => { void Share.share({ message: `Try Rapidual for laundry pickup. Use my code ${r.code} for ${money(r.friendCents)} off your first pickup.` }).catch(() => undefined); }} />
+            <Button title="Send it" className="mt-4" testID="refer-share" onPress={() => { void Share.share({ message: `Try Rapidual for laundry pickup. Use my code ${r.code} for ${money(r.friendCents)} off your first pickup.${link ? ` ${link}` : ""}` }).catch(() => undefined); }} />
           </Card>
           {r.joined > 0 ? (
             <Card className="mt-4" testID="refer-progress">
-              <PriceLine label={r.joined === 1 ? "1 friend joined" : `${r.joined} friends joined`} value={`${money(r.earnedCents)} earned`} />
+              <PriceLine label={r.joined === 1 ? "1 neighbor joined" : `${r.joined} neighbors joined`} value={`${money(r.earnedCents)} earned`} />
             </Card>
           ) : null}
           {ready.length > 0 ? (
@@ -73,7 +76,7 @@ export default function Refer() {
           ) : null}
           {r.canUseCode || said?.ok ? (
             <Card className="mt-4" testID="refer-enter">
-              <Text variant="headline">Have a friend's code?</Text>
+              <Text variant="headline">Have a neighbor's code?</Text>
               {said?.ok ? null : (
                 <>
                   <Input className="mt-3" label="Their code" value={typed} onChangeText={(v) => { setTyped(v); setSaid(null); }} autoCapitalize="characters" autoCorrect={false} maxLength={12} testID="refer-typed" />

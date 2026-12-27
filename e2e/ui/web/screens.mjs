@@ -38,7 +38,7 @@ export function screenList(w, db) {
     } },
     { who: w.staff, routes: {
       "/washhq": "/washhq", "/washhq/[orderId]": `/washhq/${order}`, "/washhq-account": "/washhq-account", "/dispatch": "/dispatch", "/approvals": "/approvals", "/stores": "/stores", "/reports": "/reports", "/numbers": "/numbers",
-      "/pickup-days": "/pickup-days", "/on-demand": "/on-demand", "/shop-orders": "/shop-orders", "/same-day": "/same-day", "/same-day/stores": "/same-day/stores", "/same-day/branches": "/same-day/branches", "/same-day/import": `/same-day/import?chain=${w.chain}`, "/same-day/[chain]": `/same-day/${w.chain}`, "/driver-pay": "/driver-pay", "/laundry-orders": "/laundry-orders", "/laundry-order/[id]": `/laundry-order/${order}`, "/live": "/live", "/replay": "/replay", "/admin-account": "/admin-account",
+      "/pickup-days": "/pickup-days", "/on-demand": "/on-demand", "/shop-orders": "/shop-orders", "/same-day": "/same-day", "/same-day/stores": "/same-day/stores", "/same-day/branches": "/same-day/branches", "/same-day/import": `/same-day/import?chain=${w.chain}`, "/same-day/[chain]": `/same-day/${w.chain}`, "/driver-pay": "/driver-pay", "/neighbors": "/neighbors", "/laundry-orders": "/laundry-orders", "/laundry-order/[id]": `/laundry-order/${order}`, "/live": "/live", "/replay": "/replay", "/admin-account": "/admin-account",
     } },
     { who: w.owner, routes: { "/store-orders": "/store-orders", "/store-products": "/store-products", "/my-store": "/my-store", "/store-account": "/store-account", "/product-edit": `/product-edit?id=${w.mug}`, "/store-edit": "/store-edit", "/store-pay": "/store-pay", "/store-upload": "/store-upload", "/stock-scan": "/stock-scan" } },
   ];
