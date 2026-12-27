@@ -87,7 +87,7 @@ export {
   rollup1099Nec,
   necThresholdCrossed,
   expectedTaxCents,
-  NEC_THRESHOLD_CENTS,
+  necThresholdCents,
 } from "./tax.ts";
 export {
   PILOT_JURISDICTIONS,

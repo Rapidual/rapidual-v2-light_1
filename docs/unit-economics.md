@@ -1,5 +1,7 @@
 # Unit economics and investor metrics
 
+**For the numbers you run the business on, use Books: [books.md](books.md).** It reads driver pay from the real ledger, keeps store purchases apart, and uses Stripe's own fees. This page is the older investor export.
+
 Admin-only engine for per-order contribution margin, combined-route density, customer cohorts, and ZIP density. Every figure is read from hosted orders, stops, shifts, payouts, claims, and configured costs. A missing input stays missing. The engine does not invent a wash cost, a Stripe fee, a driver payout, or a CO₂ number.
 
 The switch is `app_settings.unit_economics_engine`. It ships as `{"enabled": false}`. The export function answers only when that switch is on and the caller is a signed-in admin.

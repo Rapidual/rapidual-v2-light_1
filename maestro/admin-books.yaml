@@ -1,0 +1,62 @@
+appId: com.rapidual.consumer
+name: What the month made
+# Needs books on, and at least one finished order this month.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-books"
+- tapOn:
+    id: "admin-books"
+- extendedWaitUntil:
+    visible:
+      id: "books-screen"
+    timeout: 15000
+- tapOn:
+    id: "books-tab-costs"
+- tapOn:
+    id: "cost-wash"
+- inputText: "2.10"
+- tapOn:
+    id: "cost-rate"
+- inputText: "2.9"
+- tapOn:
+    id: "cost-fixed"
+- inputText: "0.30"
+- tapOn:
+    id: "cost-note"
+- inputText: "Test invoice"
+- scrollUntilVisible:
+    element:
+      id: "cost-save"
+- tapOn:
+    id: "cost-save"
+- extendedWaitUntil:
+    visible:
+      id: "cost-said"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "books-tab-month"
+    direction: UP
+- tapOn:
+    id: "books-tab-month"
+- extendedWaitUntil:
+    visible:
+      id: "books-service"
+    timeout: 15000
+- assertVisible:
+    id: "books-test"
