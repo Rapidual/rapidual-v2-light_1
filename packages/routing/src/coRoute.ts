@@ -11,6 +11,9 @@ import { storeOrderKey } from "./constraints.ts";
 import { coRouteDay, CO_ROUTE_DEPOT, CO_ROUTE_VEHICLE } from "./fixtures/coRouteDay.ts";
 import { metersToMiles } from "./metrics.ts";
 import { optimizeRoute } from "./optimize.ts";
+import { applyInCarCeilings, withPhysicalVehicle } from "./physical.ts";
+import { splitMultiStoreCarts } from "./splitOrder.ts";
+import { applyStorePrepWindows } from "./storePrep.ts";
 import type { OptimizeInput, RoutePlan, RoutingStop, TravelMatrix, Vehicle } from "./types.ts";
 
 const PACIFIC = "America/Los_Angeles";
@@ -27,6 +30,8 @@ export interface StoreSchedule {
   storeId: string;
   hours: StoreHoursDay[];
   closedDays?: string[];
+  /** Prep minutes after confirm. Used only when store-prep routing is on. */
+  prepMinutes?: number;
 }
 
 export interface CoRouteSettings {
@@ -50,6 +55,16 @@ export interface CoRouteInput {
   settings?: Partial<CoRouteSettings> | null;
   matrix?: TravelMatrix;
   etaModel?: OptimizeInput["etaModel"];
+  /**
+   * Optional Routing 3.0 capacity upgrades. All default off so existing
+   * co-route plans stay unchanged unless a caller turns a flag on.
+   */
+  capacity?: {
+    physical?: boolean;
+    storePrep?: boolean;
+    perishable?: boolean;
+    splitOrder?: boolean;
+  } | null;
 }
 
 export interface CoRouteResult {
@@ -337,34 +352,51 @@ export function planCoRoute(input: CoRouteInput): CoRouteResult {
       persisted: false,
     };
   }
-  const prepared = applyCoRouteWindows(input.stops, {
-    serviceDate: input.serviceDate,
-    settings,
-    stores: input.stores,
-  });
-  if (prepared.stops.length === 0) {
+  const capacity = input.capacity ?? null;
+  const prepared = capacity?.storePrep
+    ? applyStorePrepWindows(input.stops, {
+      serviceDate: input.serviceDate,
+      stores: input.stores,
+      defaultPrepMinutes: settings.packLeadMinutes,
+      eveningCutoffMin: settings.eveningCutoffMin,
+    })
+    : applyCoRouteWindows(input.stops, {
+      serviceDate: input.serviceDate,
+      settings,
+      stores: input.stores,
+    });
+  let stops = prepared.stops;
+  const held = prepared.held.slice();
+  if (capacity?.splitOrder) {
+    const split = splitMultiStoreCarts(stops, { eveningCutoffMin: settings.eveningCutoffMin });
+    stops = split.stops;
+    held.push(...split.held);
+  }
+  if (capacity?.perishable) stops = applyInCarCeilings(stops, true);
+  const vehicle = withPhysicalVehicle(input.vehicle, capacity?.physical === true);
+  if (stops.length === 0) {
     return {
       enabled: true,
-      reason: prepared.held.length > 0 ? "every store order is held" : "no stops",
+      reason: held.length > 0 ? "every store order is held" : "no stops",
       plan: null,
-      held: prepared.held,
+      held,
       offers_created: false,
       persisted: false,
     };
   }
   const plan = withStoreChecks(optimizeRoute({
     depot: input.depot,
-    stops: prepared.stops,
-    vehicle: input.vehicle,
+    stops,
+    vehicle,
     serviceDate: input.serviceDate,
     matrix: input.matrix,
     etaModel: input.etaModel,
-  }), prepared.stops);
+  }), stops);
   return {
     enabled: true,
     reason: plan.feasible ? "co-routed" : "co-routed with violations",
     plan,
-    held: prepared.held,
+    held,
     offers_created: false,
     persisted: false,
   };

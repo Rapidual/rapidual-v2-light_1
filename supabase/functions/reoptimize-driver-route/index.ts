@@ -1,16 +1,17 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { applyHostedCoRouteWindows, loadCoRouteSettings } from "../_shared/coRouteHosted.ts";
+import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { returnOrderIds, withHostedPickupDates } from "../_shared/pickupDates.ts";
 import { authorizeReoptimize, DEFAULT_REOPT_VEHICLE } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
   attachStoredPickupWindows,
   fallbackMatrix,
+  hubPoint,
   pickupWindowsFromSettings,
   reoptimizeRoute,
   ROUTING_API_VERSION,
-  WASHHQ_PLACEHOLDER,
   type ReoptTrigger,
   type RoutePlan,
   type RoutingStop,
@@ -71,10 +72,7 @@ Deno.serve(async (req) => {
 
   const driverCaller = caller.role === "driver";
 
-  const { data: depot } = await adminClient.from("depots").select("lat,lng,is_placeholder").eq("id", "washhq").maybeSingle();
-  const depotPoint = depot?.lat != null && depot?.lng != null
-    ? { lat: depot.lat as number, lng: depot.lng as number }
-    : WASHHQ_PLACEHOLDER;
+  const hostedHubs = await loadHostedHubs(adminClient);
 
   let stops = driverCaller ? [] : (body.stops ?? []);
   if (stops.length === 0) {
@@ -153,6 +151,8 @@ Deno.serve(async (req) => {
     : (body.vehicle ?? { ...DEFAULT_REOPT_VEHICLE });
 
   const offline = body.offline === true;
+  const hub = hostedHubForStops(hostedHubs, stops);
+  const depotPoint = hubPoint(hub);
   const points = [
     { id: "__depot__", ...depotPoint },
     ...(body.origin ? [{ id: "__origin__", lat: body.origin.lat, lng: body.origin.lng }] : []),
@@ -184,7 +184,7 @@ Deno.serve(async (req) => {
       service_date: body.service_date,
       depot_lat: depotPoint.lat,
       depot_lng: depotPoint.lng,
-      depot_placeholder: depot?.is_placeholder !== false,
+      depot_placeholder: hub.placeholder,
       matrix_source: plan.matrixSource,
       distance_m: Math.round(plan.distanceMeters),
       duration_s: Math.round(plan.durationSeconds),
@@ -220,7 +220,7 @@ Deno.serve(async (req) => {
     contract: ROUTING_API_VERSION,
     plan: result.plan,
     persisted,
-    customer_metrics: depot?.is_placeholder === false ? "ready" : "coming_soon",
+    customer_metrics: hostedHubs.customerMetrics,
     trigger: result.trigger,
     kept_current: result.keptCurrent,
     reordered: result.reordered,

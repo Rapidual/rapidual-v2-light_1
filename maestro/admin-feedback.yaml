@@ -22,6 +22,6 @@ env:
     timeout: 15000
 - tapOn:
     id: "reports-from-testers"
-- extendedWaitUntil:
-    visible: "The price is hard to read here.*"
-    timeout: 20000
+- scrollUntilVisible:
+    element: "The price is hard to read here.*"
+    timeout: 30000

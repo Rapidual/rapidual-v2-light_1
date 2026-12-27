@@ -27,7 +27,7 @@ export function StaffPhoto({ path, label = "See photo", alt = "Photo the custome
     );
   }
   return (
-    <Pressable onPress={() => void open()} disabled={state === "loading"} accessibilityRole="button" testID="report-photo-open" style={{ minHeight: 44 }} className="flex-row items-center mt-2">
+    <Pressable onPress={() => void open()} disabled={state === "loading"} accessibilityRole="button" accessibilityLabel={state === "loading" ? "Loading photo" : state === "failed" ? "Photo didn't load. Try again" : label} testID="report-photo-open" style={{ minHeight: 44 }} className="flex-row items-center mt-2">
       <Ionicons name="image" size={18} color={colors.primary} />
       <Text variant="body" className="ml-2 text-primary">
         {state === "loading" ? "Loading photo…" : state === "failed" ? "Photo didn't load. Try again" : label}

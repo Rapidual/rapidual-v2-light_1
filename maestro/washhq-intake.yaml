@@ -16,6 +16,7 @@ env:
     visible:
       id: "tab-washhq"
     timeout: 30000
+- runFlow: helpers/allow-camera.yaml
 - runFlow:
     file: helpers/scan-bag.yaml
     env:
@@ -38,7 +39,7 @@ env:
     commands:
       - swipe:
           from:
-            id: "bag-count-submit"
+            id: "bag-count-submit-knob"
           direction: RIGHT
           duration: 900
       - extendedWaitUntil:

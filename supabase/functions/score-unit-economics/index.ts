@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import { bagSubtotalCents } from "../../../packages/utils/src/ladder.ts";
@@ -18,8 +19,8 @@ import {
   pickupWindowsFromSettings,
   ROUTING_API_VERSION,
   SCHEDULED_SHIFT_END_MIN,
+  hubPoint,
   scoreUnitEconomics,
-  WASHHQ_PLACEHOLDER,
   type EtaModel,
   type HostedReplayStop,
   type OnDemandPayRates,
@@ -164,10 +165,7 @@ Deno.serve(async (req) => {
   }
 
   const serviceDate = body.service_date ?? fixture.serviceDate;
-  const { data: depot } = await adminClient.from("depots").select("lat,lng").eq("id", "washhq").maybeSingle();
-  const depotPoint = depot?.lat != null && depot?.lng != null
-    ? { lat: depot.lat as number, lng: depot.lng as number }
-    : WASHHQ_PLACEHOLDER;
+  const hostedHubs = await loadHostedHubs(adminClient);
   const vehicle: Vehicle = body.vehicle ?? {
     bags: DEFAULT_BAGS,
     parcels: DEFAULT_PARCELS,
@@ -194,6 +192,7 @@ Deno.serve(async (req) => {
   const gate = createMatrixGate(adminClient);
 
   async function matrixFor(stops: RoutingStop[]): Promise<TravelMatrix> {
+    const depotPoint = hubPoint(hostedHubForStops(hostedHubs, stops));
     const points = [{ id: "__depot__", ...depotPoint }, ...stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng }))];
     return gate.matrixFor(points, token);
   }
@@ -243,7 +242,7 @@ Deno.serve(async (req) => {
   const report = scoreUnitEconomics({
     serviceDate,
     stops: hostedStops,
-    depot: depotPoint,
+    depot: hubPoint(hostedHubForStops(hostedHubs, hostedStops)),
     vehicle,
     orders,
     washCostPerBagCents: wash,

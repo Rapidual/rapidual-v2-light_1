@@ -1,17 +1,18 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { loadCoRouteSettings, prepareHostedCoRoute } from "../_shared/coRouteHosted.ts";
+import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { returnOrderIds, withHostedPickupDates } from "../_shared/pickupDates.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
   attachStoredPickupWindows,
+  hubPoint,
   MIN_ETA_SAMPLES,
   optimizeRoute,
   pickupWindowsFromSettings,
   planCoRoute,
   ROUTING_API_VERSION,
-  WASHHQ_PLACEHOLDER,
   type CoRouteHeld,
   type EtaModel,
   type RoutingStop,
@@ -58,10 +59,7 @@ Deno.serve(async (req) => {
   };
   if (!body.driver_id || !body.service_date) return json({ error: "driver_id and service_date required" }, 400);
 
-  const { data: depot } = await adminClient.from("depots").select("lat,lng,is_placeholder").eq("id", "washhq").maybeSingle();
-  const depotPoint = depot?.lat != null && depot?.lng != null
-    ? { lat: depot.lat as number, lng: depot.lng as number }
-    : WASHHQ_PLACEHOLDER;
+  const hostedHubs = await loadHostedHubs(adminClient);
 
   let stops = body.stops ?? [];
   if (stops.length === 0) {
@@ -144,6 +142,8 @@ Deno.serve(async (req) => {
     stops = prepared.stops;
     held = prepared.held;
   }
+  const hub = hostedHubForStops(hostedHubs, stops);
+  const depotPoint = hubPoint(hub);
   const points = [{ id: "__depot__", ...depotPoint }, ...stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng }))];
   const matrix = await createMatrixGate(adminClient).matrixFor(points, blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN")));
   const { data: modelRows } = await adminClient.from("routing_eta_model").select("kind,zip,tod,service_min,drive_factor,samples,source");
@@ -196,7 +196,7 @@ Deno.serve(async (req) => {
       service_date: body.service_date,
       depot_lat: depotPoint.lat,
       depot_lng: depotPoint.lng,
-      depot_placeholder: depot?.is_placeholder !== false,
+      depot_placeholder: hub.placeholder,
       matrix_source: plan.matrixSource,
       distance_m: Math.round(plan.distanceMeters),
       duration_s: Math.round(plan.durationSeconds),
@@ -232,7 +232,7 @@ Deno.serve(async (req) => {
     contract: ROUTING_API_VERSION,
     plan,
     persisted,
-    customer_metrics: depot?.is_placeholder === false ? "ready" : "coming_soon",
+    customer_metrics: hostedHubs.customerMetrics,
     coroute_enabled: coRoute.enabled,
     held,
   });

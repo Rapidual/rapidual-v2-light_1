@@ -14,7 +14,7 @@ const patterns = [...source.matchAll(/`([\w-]*\$\{[^`]*)`/g)].map((m) => m[1]!.s
 it("every id in the Maestro flows is still in the app", () => {
   const flows = read(join(root, "maestro"), /\.yaml$/);
   expect(flows.length).toBeGreaterThan(6);
-  const ids = [...new Set(flows.join("\n").match(/(?<=id: ")[^"]+/g) ?? [])];
+  const ids = [...new Set(flows.join("\n").match(/(?<=id: ")[^"]+/g) ?? [])].map((id) => id.replace(/\$\{\w+\}/, "x1"));
   // A stepper named "x" makes its own buttons, "x-less" and "x-more".
   const known = (id: string) => source.includes(`"${id}"`) || patterns.some((p) => p.test(id));
   expect(ids.filter((id) => !known(id) && !known(id.replace(/-(less|more)$/, "")))).toEqual([]);

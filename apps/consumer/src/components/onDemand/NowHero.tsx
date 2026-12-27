@@ -1,3 +1,4 @@
+import { rememberNow } from "@/lib/lastHome";
 import { useCallback, useState } from "react";
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -23,7 +24,7 @@ export function NowHero({ addressId, bags, terms, style }: { addressId: string; 
   const count = Math.min(terms.maxBags, Math.max(terms.minBags, bags));
   const minutes = live && eta?.for === addressId ? eta.min : null;
   return (
-    <Card elevated style={style} testID="home-now">
+    <Card elevated style={style} testID="home-now" onLayout={(e) => rememberNow(Math.round(e.nativeEvent.layout.height))}>
       <Text variant="title2" accessibilityRole="header">Laundry, picked up now</Text>
       <Text variant="body" className="mt-1" testID="home-now-detail">
         {minutes ? `A driver can be there in about ${minutes} min.` : "A driver comes to your door."} From {usd(onDemandPrice(terms.minBags, terms, "scheduled").totalCents)}.

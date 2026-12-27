@@ -1,3 +1,4 @@
+import { EDGE_BACK } from "@/lib/swipeBack";
 import { useEffect, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
@@ -5,8 +6,7 @@ import { Stack, useRouter } from "expo-router";
 import { Button, Text, ThemeProvider, Skeleton } from "@rapidual/ui";
 import { gateFor, homeOf, launchMode, type Mode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
-import { RETRY_MS, useOps } from "@/staff/store/manifest";
-import { useOutbox } from "@/staff/store/outbox";
+import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 
 /** Leaving takes an instant. The explanation is only for when it doesn't happen. */
@@ -38,15 +38,6 @@ export function StaffShell({ mode, screens }: { mode: StaffMode; screens: readon
     return () => sub.remove();
   }, [hydrate]);
 
-  // Work saved on this phone goes as soon as there's signal, without the driver thinking about it.
-  const waiting = useOutbox((s) => s.items.length > 0);
-  const sendPending = useOps((s) => s.sendPending);
-  useEffect(() => {
-    if (mode !== "driver" || !waiting) return;
-    const timer = setInterval(() => void sendPending(), RETRY_MS);
-    return () => clearInterval(timer);
-  }, [mode, waiting, sendPending]);
-
   useEffect(() => { if (gate === "open") remember(mode); }, [gate, mode, remember]);
 
   // Only jobs the server gave this account are ever offered. An old link or
@@ -74,7 +65,7 @@ export function StaffShell({ mode, screens }: { mode: StaffMode; screens: readon
     <ThemeProvider scheme="dark" roomy>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+        <Stack screenOptions={{ ...EDGE_BACK, headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
           <Stack.Screen name="(tabs)" />
           {screens.map((s) => <Stack.Screen key={s.name} name={s.name} options={{ animation: s.fade ? "fade" : "slide_from_right" }} />)}
         </Stack>

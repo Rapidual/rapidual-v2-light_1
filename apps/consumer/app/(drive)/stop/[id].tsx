@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Text, Card, Button, Badge, useBarEnd, useLargeText, EmptyState, Skeleton } from "@rapidual/ui";
-import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, stopKindLabel, type BagRow } from "@rapidual/utils";
-import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
+import { Text, Card, Button, useBarEnd, useLargeText, EmptyState, Skeleton } from "@rapidual/ui";
+import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, type BagRow } from "@rapidual/utils";
+import { cleanBagTag, SUPPORT_TEL_URL, type ManifestStop, type StopException } from "@rapidual/shared";
 import { labelOfPrefs } from "@/staff/lib/prefs";
 import { colors } from "@/staff/theme/tokens";
 import { isAccepted } from "@/staff/lib/accepted";
@@ -15,10 +15,8 @@ import { useOffers } from "@/staff/store/offers";
 import { useShift } from "@/staff/store/shift";
 import { capturePhoto } from "@/staff/lib/photos";
 import { failure, success } from "@/staff/lib/haptics";
-import { navigationUrl } from "@/staff/lib/navigation";
 import { confirmLabel, stopStep, unscanned } from "@/staff/lib/stopStep";
 import { BagScanner } from "@/staff/components/BagScanner";
-import { NavigateButton } from "@/staff/components/NavigateButton";
 import { PendingNotice } from "@/staff/components/PendingNotice";
 import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { ArriveButton, needsArrival, TripPanel } from "@/staff/components/TripPanel";
@@ -40,6 +38,12 @@ function headline(stop: ManifestStop, bagCount: number): string {
   return stop.kind === "retail_store_pickup"
     ? `Pick up ${parcels} store ${parcels === 1 ? "bag" : "bags"}`
     : `Drop off ${parcels} store ${parcels === 1 ? "bag" : "bags"}`;
+}
+
+/** The server writes "The bag says 2CDC1E" first, then whatever the customer added. The code gets its own big line. */
+export function bagCode(note: string): { code: string | null; rest: string } {
+  const found = /^The bag says ([0-9A-Z]{6})\n?/.exec(note);
+  return found ? { code: found[1]!, rest: note.slice(found[0].length).trim() } : { code: null, rest: note };
 }
 
 export default function StopDetail() {
@@ -104,6 +108,8 @@ export default function StopDetail() {
   const bags = laundry && stop.orderId ? allBags.filter((b) => b.orderId === stop.orderId) : NO_BAGS;
   const prefs = labelOfPrefs(stop.preferences ?? {});
   const note = [stop.preferences?.notes, stop.notes].map((n) => n?.trim()).filter(Boolean).join("\n");
+  const { code, rest: doorNote } = laundry ? { code: null, rest: note } : bagCode(note);
+  const dropping = returning(stop) || kindOf(stop.kind) === "retail_dropoff";
   const left = unscanned(stop, bags);
   // On an on-demand pickup there's one more step before scanning: being there.
   const arriving = needsArrival(trip) && stop.stopStatus === "enroute";
@@ -124,8 +130,7 @@ export default function StopDetail() {
     if (!err && trip) void refreshTrips();
     if (err) return;
     if (!openMaps) here();
-    else if (planned) openDirections(stop);
-    else void Linking.openURL(navigationUrl(stop));
+    else openDirections(stop);
   };
 
   const onScan = async (code: string) => {
@@ -165,23 +170,48 @@ export default function StopDetail() {
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <View className="px-5 pt-2 flex-row items-center justify-between">
-        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12}>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" className="-ml-2 items-center justify-center" style={{ width: 44, height: 44 }}>
           <Ionicons name="chevron-back" size={26} color={colors.ink} />
         </Pressable>
         <Text variant="label">Stop {position} of {total}</Text>
-        <View style={{ width: 26 }} />
+        <Pressable onPress={() => { Linking.openURL(SUPPORT_TEL_URL).catch(() => undefined); }} accessibilityRole="button" accessibilityLabel="Call support" testID="stop-support" className="-mr-2 items-center justify-center" style={{ width: 44, height: 44 }}>
+          <Ionicons name="call-outline" size={22} color={colors.ink} />
+        </Pressable>
       </View>
 
-      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-4" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView className="flex-1 px-5" contentContainerClassName="pb-4" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <View className="pt-3">
           <PendingNotice stopId={stop.id} />
-          {planned ? (
-            <View className="flex-row items-center" style={{ gap: 12 }}><KindMark kind={kindOf(stop.kind)} /><Text variant="headline">{KINDS[kindOf(stop.kind)].name}</Text></View>
-          ) : <Badge label={stopKindLabel(stop.kind)} tone={laundry ? "orange" : "navy"} />}
-          <Text variant="title" className="mt-3">{headline(stop, bags.length)}</Text>
-          <Text variant="body" className="mt-1">{stop.customerName}</Text>
-          <Text variant="label" className="mt-0.5">{stop.address}</Text>
+          <View className={large ? "" : "flex-row items-center"} style={{ gap: 14 }}>
+            <KindMark kind={kindOf(stop.kind)} size={56} />
+            <View className={large ? "" : "flex-1"}>
+              <Text variant="label">{KINDS[kindOf(stop.kind)].name}</Text>
+              <Text variant="title">{headline(stop, bags.length)}</Text>
+            </View>
+          </View>
+          <Pressable onPress={() => openDirections(stop)} accessibilityRole="link" accessibilityLabel={`${stop.customerName}, ${stop.address}. Get directions`} testID="stop-address" className="mt-4 rounded-2xl bg-surface border border-line px-4 py-3 flex-row items-center active:opacity-80" style={{ minHeight: 64 }}>
+            <View className="flex-1">
+              <Text variant="headline">{stop.customerName}</Text>
+              <Text variant="body" className="mt-0.5">{stop.address}</Text>
+            </View>
+            {large ? null : <Ionicons name="navigate-circle" size={32} color={colors.primary} />}
+          </Pressable>
           <View className="mt-2"><UnverifiedLocation stop={stop} /></View>
+          {code ? (
+            <View className="mt-3 rounded-2xl bg-surface border border-line px-4 py-3" testID="stop-code" accessible accessibilityLabel={`The bag says ${code.split("").join(" ")}`}>
+              <Text variant="label">{stop.kind === "retail_store_pickup" ? "Look for this on the bag" : "Check the bag says"}</Text>
+              <Text variant="metric" className="mt-1" style={{ letterSpacing: 3 }}>{code}</Text>
+            </View>
+          ) : null}
+          {doorNote ? (
+            <View className="mt-3 rounded-2xl bg-surface-2 border border-line px-4 py-3 flex-row" testID="stop-door-note">
+              <Ionicons name="chatbubble-ellipses" size={20} color={colors.accent} style={{ marginTop: 1 }} />
+              <View className="flex-1 ml-3">
+                <Text variant="label">{stop.kind === "retail_store_pickup" ? "At the store" : "Note from the customer"}</Text>
+                <Text variant="headline" className="mt-0.5" testID="stop-note">{doorNote}</Text>
+              </View>
+            </View>
+          ) : null}
         </View>
 
         {message ? (
@@ -195,6 +225,23 @@ export default function StopDetail() {
             <Text variant="heading" className="mb-3">Scan {left.length === bags.length ? "every bag" : `${left.length} more`}</Text>
             <BagScanner onScan={(code) => void onScan(code)} />
           </View>
+        ) : null}
+
+        {photo ? (
+          <Card className="mt-4" testID="photo-saved">
+            <Image source={{ uri: photo.uri }} style={{ width: "100%", height: 180, borderRadius: 14 }} contentFit="cover" accessibilityLabel="The photo you took" />
+            <View className="flex-row items-center mt-3">
+              <Ionicons name="checkmark-circle" size={22} color={colors.success} />
+              <Text variant="headline" className="ml-2 flex-1">Photo saved</Text>
+              {step === "done" ? null : <Button title="Retake" size="md" variant="ghost" loading={busy === "photo"} onPress={() => void onPhoto()} testID="stop-retake" />}
+            </View>
+          </Card>
+        ) : dropping && step === "confirm" && !problemOpen ? (
+          <Pressable onPress={() => void onPhoto()} disabled={busy !== null} accessibilityRole="button" accessibilityLabel="Take a photo at the door" accessibilityState={{ busy: busy === "photo" }} testID="stop-proof" className="mt-4 rounded-2xl items-center justify-center active:opacity-80" style={{ minHeight: 160, padding: 16, borderWidth: 2, borderStyle: "dashed", borderColor: colors.primary, backgroundColor: colors.primarySoft }}>
+            {busy === "photo" ? <ActivityIndicator color={colors.primary} /> : <Ionicons name="camera" size={38} color={colors.primary} />}
+            <Text variant="heading" className="mt-2 text-center">Take a photo at the door</Text>
+            <Text variant="footnote" className="mt-1 text-center">It shows where you left it.</Text>
+          </Pressable>
         ) : null}
 
         {bags.length > 0 ? (
@@ -222,21 +269,8 @@ export default function StopDetail() {
           </Card>
         ) : null}
 
-        {!laundry && note ? (
-          <Card className="mt-4" testID="stop-prefs">
-            <Text variant="label">{stop.kind === "retail_store_pickup" ? "At the store" : "Note"}</Text>
-            <Text variant="heading" className="mt-1" testID="stop-note">{note}</Text>
-          </Card>
-        ) : null}
-
         {laundry ? (
           <Card className="mt-4" testID="stop-prefs">
-            {note ? (
-              <View className="mb-4">
-                <Text variant="label">Note from the customer</Text>
-                <Text variant="body" className="mt-1" testID="stop-note">{note}</Text>
-              </View>
-            ) : null}
             <Text variant="label">Wash preferences</Text>
             {prefs.length > 0 ? (
               <View className="flex-row flex-wrap gap-2 mt-3">
@@ -248,17 +282,9 @@ export default function StopDetail() {
           </Card>
         ) : null}
 
-        {photo ? (
-          <Card className="mt-4 flex-row items-center" testID="photo-saved">
-            <Image source={{ uri: photo.uri }} style={{ width: 56, height: 56, borderRadius: 12 }} contentFit="cover" />
-            <Text variant="body" className="ml-3 flex-1 text-sm">Photo saved</Text>
-            <Ionicons name="checkmark-circle" size={22} color={colors.success} />
-          </Card>
-        ) : null}
-
         {step !== "done" && step !== "start" && !arriving ? (
           <View className={`${large ? "" : "flex-row "}gap-2.5 mt-4`}>
-            <Button title="Add photo" testID="stop-photo" variant="secondary" size="md" loading={busy === "photo"} onPress={() => void onPhoto()} className={large ? "" : "flex-1"} />
+            {photo || (dropping && step === "confirm") ? null : <Button title="Add photo" testID="stop-photo" variant="secondary" size="md" loading={busy === "photo"} onPress={() => void onPhoto()} className={large ? "" : "flex-1"} />}
             <Button
               title={problemOpen ? "Never mind" : "Problem?"}
               testID="stop-problem"
@@ -279,6 +305,7 @@ export default function StopDetail() {
                 testID={`problem-${exception}`}
                 onPress={() => setProblem(exception)}
                 accessibilityRole="radio"
+                accessibilityLabel={stop.kind === "retail_store_pickup" && exception === "no_show" ? "The store is closed or doesn't have it" : STOP_EXCEPTION_LABEL[exception]}
                 accessibilityState={{ checked: problem === exception }}
                 className={`flex-row items-center rounded-2xl border px-4 mb-2 ${problem === exception ? "border-primary bg-navy-600" : "border-line bg-surface"}`}
                 style={{ minHeight: 56 }}
@@ -309,10 +336,10 @@ export default function StopDetail() {
           ) : arriving && trip ? (
             <>
               <ArriveButton trip={trip} onError={say} />
-              <View className="mt-2">{planned ? <MapsButtons place={stop} /> : <NavigateButton stop={stop} />}</View>
+              <View className="mt-2"><MapsButtons place={stop} /></View>
             </>
           ) : step === "scan" ? (
-            planned ? <MapsButtons place={stop} /> : <NavigateButton stop={stop} />
+            <MapsButtons place={stop} />
           ) : (
             <SwipeToConfirm testID="stop-confirm" label={confirmLabel(stop)} busy={busy === "confirm"} onConfirm={() => void onConfirm()} />
           )}

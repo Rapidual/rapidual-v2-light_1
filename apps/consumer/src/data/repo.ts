@@ -132,11 +132,13 @@ export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
 }
 
 /** "none": the server answered, and there's no booking of theirs left to remove. "unknown": no answer. */
-export async function removeOrder(id: string): Promise<"removed" | "none" | "unknown"> {
+export async function removeOrder(id: string, only?: "never booked"): Promise<"removed" | "none" | "unknown"> {
   if (!(await isLive())) return "unknown";
   try {
     // RLS and the stage filter can match nothing without an error, so ask for the row back.
-    const { data, error } = await supabase.from("orders").delete().eq("id", id).eq("stage", "scheduled").select("id");
+    const gone = supabase.from("orders").delete().eq("id", id).eq("stage", "scheduled");
+    // A pickup with a card on it is booked. Tidying up after one that wasn't must never reach it.
+    const { data, error } = await (only ? gone.eq("payment_status", "unpaid") : gone).select("id");
     if (error || !Array.isArray(data)) return "unknown";
     return data.length === 1 ? "removed" : "none";
   } catch {
@@ -204,17 +206,21 @@ export async function submitClaim(orderId: string | null, issue: string, details
 }
 
 // ── Standing pickup ─────────────────────────────────────────
-export async function fetchStanding(): Promise<{ active: boolean; weekday: number; bags: number } | null> {
+export interface Standing { active: boolean; weekday: number; bags: number }
+
+/** "none" is an answer: they never saved one. Null means nobody knows, so nothing may be saved over it. */
+export async function fetchStanding(): Promise<Standing | "none" | null> {
   if (!(await isLive())) return null;
   const { data, error } = await supabase.from("standing_pickups").select("active, weekday, bags").maybeSingle();
-  if (error || !data) return null;
-  return { active: data.active as boolean, weekday: data.weekday as number, bags: data.bags as number };
+  if (error) return null;
+  return data ? { active: data.active as boolean, weekday: data.weekday as number, bags: data.bags as number } : "none";
 }
 
-export async function saveStanding(s: { active: boolean; weekday: number; bags: number }): Promise<void> {
+export async function saveStanding(s: Standing): Promise<boolean> {
   const uid = await currentUserId();
-  if (!uid || !(await isLive())) return;
-  await supabase.from("standing_pickups").upsert({ user_id: uid, ...s, updated_at: new Date().toISOString() });
+  if (!uid || !(await isLive())) return false;
+  const { error } = await supabase.from("standing_pickups").upsert({ user_id: uid, ...s, updated_at: new Date().toISOString() });
+  return !error;
 }
 
 // ── Notifications inbox + push tokens ───────────────────────

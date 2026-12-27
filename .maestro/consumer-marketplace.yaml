@@ -1,0 +1,66 @@
+appId: com.rapidual.consumer
+name: Marketplace browse, store names as text
+# Local stores show when the marketplace is on. Big-store names show only after admin approval.
+# STORE is optional: a live local store name. Big-store names are text; logos are not shipped.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  STORE: ${MAESTRO_STORE}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-shop"
+- extendedWaitUntil:
+    visible:
+      id: "shop-screen"
+    timeout: 20000
+- assertVisible: "Shop"
+- assertVisible:
+    id: "store-search"
+- runFlow:
+    when:
+      visible:
+        id: "shop-local"
+    commands:
+      - assertVisible: "New local stores are coming to your area"
+- runFlow:
+    when:
+      visible:
+        id: "shop-local-stores"
+    commands:
+      - assertVisible:
+          id: "shop-local-stores"
+      - runFlow:
+          when:
+            true: ${STORE != ""}
+          commands:
+            - tapOn: "${STORE}.*"
+            - extendedWaitUntil:
+                visible:
+                  id: "store-screen"
+                timeout: 15000
+            - tapOn:
+                id: "nav-back"
+- runFlow:
+    when:
+      visible: "Big stores"
+    commands:
+      - assertVisible: "Each one opens on its own site, with its own delivery."
+      - runFlow:
+          when:
+            visible:
+              id: "store-walmart"
+          commands:
+            - assertVisible: "Walmart"
+      - runFlow:
+          when:
+            visible:
+              id: "store-target"
+          commands:
+            - assertVisible: "Target"
+      - runFlow:
+          when:
+            visible:
+              id: "store-costco"
+          commands:
+            - assertVisible: "Costco"

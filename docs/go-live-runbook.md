@@ -170,6 +170,23 @@ With crash reports on, App Store Connect's privacy answers need one more: **Cras
 2. Add the build. Paste the notes from `apps/consumer/store.config.js`. The first external build waits for Apple's beta review.
 3. Test on a real iPhone. **None of this has run on one yet:** cold launch, Apple Pay, the camera, bag scans, push, background location while online, and dark mode.
 
+**Apple Pay is off, and that's safe:** customers pay by card. To turn it on, in this order:
+
+1. Make the merchant ID. Apple Developer, **Identifiers**, **+**, **Merchant IDs** (developer.apple.com/account/resources/identifiers/add/merchant). Description `Rapidual`, identifier `merchant.com.rapidual`. Skip this if it's already listed.
+2. Give it to the app. **Identifiers**, `com.rapidual.consumer`, check **Apple Pay Payment Processing**, **Edit**, pick `merchant.com.rapidual`, save.
+3. Give Stripe the certificate. dashboard.stripe.com/settings/ios_certificates, **Add new application**. Stripe gives you a request file. In Apple Developer, open `merchant.com.rapidual`, make an **Apple Pay Payment Processing Certificate** from that file, download it, and upload it to Stripe. Use Stripe's file, not one your Mac makes.
+4. Turn it on and build. Sign in to Apple when `eas build` asks, so it makes a new provisioning profile. The old one doesn't allow Apple Pay.
+
+   ```bash
+   cd apps/consumer
+   eas env:create --environment preview --name EXPO_PUBLIC_APPLE_PAY --value 1 --visibility plaintext
+   eas build --platform ios --profile testflight
+   ```
+
+5. Try it with a real card in Wallet. With Stripe's test keys, the card isn't charged. Stripe's test cards can't be added to Wallet.
+
+Before steps 1 and 2, that build won't sign. To turn it off, delete the variable and build again.
+
 ## 8. App Store
 
 Follow [app-store-submission.md](app-store-submission.md), start to finish. It covers the review accounts, the privacy answers, moving from test cards to real ones, and the submit button.
@@ -232,8 +249,12 @@ Two switches, both off. `marketplace_open` shows stores. `shop.enabled` lets peo
 
 Apply 0067 after 0066. A paid order lands on the Assign tab as one stop per store and one at the door. Pick a driver on any of them and all of them move.
 
-- **Ordering hours.** Orders are taken 9 AM to 5 PM on pickup days. Change them with
+- **Ordering hours.** Orders are taken 9 AM to 5 PM, Monday to Friday. Change the hours with
   `update public.app_settings set value = value || '{"order_from":"09:00","order_until":"17:00"}' where key = 'shop';`
+- **Weekends (0119).** Off to start. Stores can deliver on days laundry doesn't. 0 is Sunday, and 6 is Saturday. Turn it on once a driver works both days, because an order that's paid on a Saturday goes out that Saturday.
+  `update public.app_settings set value = value || '{"days":[0,1,2,3,4,5,6]}' where key = 'shop';`
+  Back to weekdays: `update public.app_settings set value = value - 'days' where key = 'shop';`
+  Checkout, "get it today," and the driver's stops all follow it. A store that's closed that day in its own hours still can't be ordered from. Closed dates are closed for both.
 - **Let the app pick the driver.** Off to start. When it's on, an order goes by itself to the online driver it adds the least driving for, up to 40 minutes. Otherwise it waits for you.
   `update public.app_settings set value = value || '{"auto_assign":true}' where key = 'shop';`
 - **The minutes are an estimate** from straight-line distance, not live traffic. "Location unknown" means the driver has no stops today and hasn't shared where they are.

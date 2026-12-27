@@ -91,15 +91,18 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0093 | Marketplace: "comes today" from real hours, things in stock nearby, what shoppers couldn't find, a store's week, stock by barcode, and gift notes. Part of `shop_plus`, off. |
 | 0094 | Which big stores' names may show in the app. Nobody, until an admin approves one in Admin, Stores. |
 | 0095 | Removing a saved address, unless an order is still using it. |
-| 0096 | Held by Routing 3.0. |
-| 0097 | Held by Routing 3.0. |
-| 0098 | Held by Routing 3.0. |
-| 0099 | Held by #189, carbon telemetry. |
-| 0100 | Held by Routing 3.0. |
+| 0096 | Carbon telemetry: co-routed miles versus solo-trip miles per order, with customer and platform rollups. `routing_carbon_telemetry` stays off. Customer miles stay unpublished while WashHQ is a placeholder. |
 | 0101 | Checkout integrity: server ladder and catalog prices, atomic promo redemption, and checkout idempotency. `checkout_integrity`, off. |
 | 0102 | Founder ops KPIs and a daily digest from real orders, stops, searches, reports, and SLA rows. `founder_ops`, off. Automatic digest stays off. |
 | 0105 | Hold, capture, partial capture, and refund guardrails, the 48-hour rewash and full-refund window, a retried failed refund, refunds on an on-demand difference charge, and the $100 damage cap. `payment_lifecycle`, off. |
-| 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0096 to 0100 and 0102 to 0104 stay reserved for open pull requests. |
+| 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0097 to 0100, 0103, and 0104 stay reserved for open pull requests. |
+| 0110 | Retailer catalog sync for Shopify, Square, and CSV. `retailer_catalog_sync`, off. |
+| 0111 | Growth, referrals, and 48-hour claims. |
+| 0112 | WashHQ plant station and per-bag tracking. |
+| 0113 | Driver onboarding and California Prop 22 compliance. |
+| 0114 | Real-data unit economics and investor metrics. |
+| 0115 | Customer notifications and live communications: preferences, device tokens, an idempotent outbox, and delivery receipts. `comms_engine`, off. |
+| 0116 | Recurring laundry subscriptions, prepaid bag bundles, B2B commercial accounts, and pickup drafts. `recurring_subscriptions`, off. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 

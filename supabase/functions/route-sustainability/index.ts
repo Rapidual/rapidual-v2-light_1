@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { loadCoRouteSettings, prepareHostedCoRoute } from "../_shared/coRouteHosted.ts";
+import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import {
@@ -11,8 +12,8 @@ import {
   PILOT_VEHICLE,
   pickupWindowsFromSettings,
   routeSustainability,
+  hubPoint,
   ROUTING_API_VERSION,
-  WASHHQ_PLACEHOLDER,
   type EtaModel,
   type HostedReplayStop,
   type RouteSustainability,
@@ -115,12 +116,9 @@ Deno.serve(async (req) => {
   }
 
   const serviceDate = body.service_date!;
-  const { data: depot } = await adminClient.from("depots").select("lat,lng,is_placeholder").eq("id", "washhq").maybeSingle();
-  const depotPoint = depot?.lat != null && depot?.lng != null
-    ? { lat: depot.lat as number, lng: depot.lng as number }
-    : WASHHQ_PLACEHOLDER;
-  const placeholder = depot?.is_placeholder !== false;
-  const customerMetrics = placeholder ? "coming_soon" : "ready";
+  const hostedHubs = await loadHostedHubs(adminClient);
+  const placeholder = hostedHubs.customerMetrics !== "ready";
+  const customerMetrics = hostedHubs.customerMetrics;
   const vehicle: Vehicle = body.vehicle ?? {
     bags: 40,
     parcels: 16,
@@ -147,6 +145,7 @@ Deno.serve(async (req) => {
   const gate = createMatrixGate(adminClient);
 
   async function matrixFor(stops: RoutingStop[]): Promise<TravelMatrix> {
+    const depotPoint = hubPoint(hostedHubForStops(hostedHubs, stops));
     const points = [{ id: "__depot__", ...depotPoint }, ...stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng }))];
     return gate.matrixFor(points, token);
   }
@@ -228,7 +227,7 @@ Deno.serve(async (req) => {
       driverId: key.length > 0 ? key : null,
       serviceDate,
       stops,
-      depot: depotPoint,
+      depot: hubPoint(hostedHubForStops(hostedHubs, stops)),
       vehicle,
       placeholder,
       fixture: false,

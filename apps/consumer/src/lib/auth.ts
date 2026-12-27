@@ -32,7 +32,12 @@ export async function resendSignupEmail(email: string) {
 }
 
 export async function signInWithEmail(email: string, password: string) {
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  let { error } = await supabase.auth.signInWithPassword({ email, password });
+  // A busy minute on the server. Asking once more is safe, and saves them reading about it.
+  if (error && (error.status === 502 || error.status === 503 || error.status === 504)) {
+    await new Promise((r) => setTimeout(r, 800));
+    ({ error } = await supabase.auth.signInWithPassword({ email, password }));
+  }
   if (error) throw error;
 }
 

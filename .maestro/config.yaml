@@ -1,0 +1,4 @@
+# Maestro workspace for the TestFlight checklist. Helpers are run from other flows.
+flows:
+  - "consumer-*.yaml"
+  - "driver-*.yaml"
