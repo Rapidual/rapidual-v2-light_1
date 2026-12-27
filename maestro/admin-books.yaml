@@ -44,8 +44,8 @@ env:
       id: "cost-save"
 - tapOn:
     id: "cost-save"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "cost-said"
     timeout: 15000
 - scrollUntilVisible:
