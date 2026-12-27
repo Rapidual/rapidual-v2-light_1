@@ -502,6 +502,12 @@ jobs:
         run: node e2e/local.mjs
       - name: The smoke test after a deploy works, cleans up, and catches an unlocked table
         run: node e2e/smoke-local.mjs
+      # Last, because it resets the database. It can go once December 28 is done.
+      - name: The December 28 deploy, start to finish, and back
+        run: |
+          git fetch -q --depth=1 origin 952158cfadc963313b5021d5e3c7b0b4c4a8ff78
+          git fetch -q --depth=1 origin a675af89d340e6934cef47dc5a2c5bba77dc6008
+          node e2e/pilot-day-local.mjs
       - name: Job summary
         if: always()
         run: cat e2e-results/summary.md >> "$GITHUB_STEP_SUMMARY"
