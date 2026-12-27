@@ -2,6 +2,7 @@ import { sendRefunds, type RefundToSend } from "../../../packages/utils/src/bagC
 import { adminClient, stripeConfigured, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { refundSender } from "../_shared/orderRefunds.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // An admin sends money back on a laundry order.
 //   { orderId, cents, reason, note, requestId }
@@ -12,6 +13,8 @@ const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const text = (v: unknown) => (typeof v === "string" ? v : null);
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "refund-order");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const { data: { user } } = await userClient(req).auth.getUser();

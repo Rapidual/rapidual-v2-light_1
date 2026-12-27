@@ -10,7 +10,7 @@ This app is the public Orange County site and the retailer door-QR portal. It li
 | `/retailers` | Store pitch, door-QR onboarding, inquiry form |
 | `/store/[slug]` | Mobile storefront after a shopper scans a door QR |
 | `/store/[slug]/qr` | Printable QR poster. The code opens `https://rapidual.com/store/[slug]` |
-| `/track/[orderId]` | Safari tracking. Live lookup only when public Supabase keys are set |
+| `/track/[orderId]` | Safari tracking. UUID lookup when public Supabase keys are set. Shareable `rdl1.` tokens open the live tracking portal |
 | `/privacy`, `/terms`, `/support` | App Store legal and help pages |
 | `/.well-known/apple-app-site-association` | Universal Links for `/store/*` and `/track/*` |
 
