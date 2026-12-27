@@ -196,6 +196,9 @@ select is(public.tries('customer2', $$ insert into public.ratings (order_id, use
 select is(public.tries('customer1', $$ insert into public.ratings (order_id, user_id, timeliness, quality) values ('b1330000-0000-4000-8000-000000000002', 'a5500000-0000-4000-8000-000000000001', 5, 5) $$), 'You can rate an order once it''s home.', 'or their own before it''s home');
 select is(public.tries('customer1', $$ update public.orders set created_at = '2020-01-01', zip = '00000', driver = '{"name": "x"}', rush = true, scheduled_for = now() + interval '20 days' where id = 'b1330000-0000-4000-8000-000000000002' $$), '1', 'a customer can try to rewrite an order');
 select is((select (created_at > '2026-01-01') || ' ' || coalesce(zip, '-') || ' ' || (driver is null) || ' ' || rush || ' ' || (scheduled_for < now() + interval '1 day') from public.orders where id = 'b1330000-0000-4000-8000-000000000002'), 'true - true false true', 'and none of it sticks');
+select public.t_as(6); set local role authenticated;
+select is((select count(*)::int from public.stops) || ' ' || (select bool_or(name = 'Quill Feather') from public.plant_names()), '0 true', 'WashHQ gets a name for the bag, and no stop');
+reset role;
 select public.t_as(2); set local role authenticated;
 select is((select string_agg(key, ' ') from public.app_settings), 'pickup_windows', 'of the settings, only the pickup hours');
 reset role;

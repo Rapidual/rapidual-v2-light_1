@@ -11,7 +11,7 @@ A new table, bucket, or function is in the test without anyone adding it.
 
 | | Visitor | Another customer | Another driver | WashHQ | Admin |
 |---|---|---|---|---|---|
-| Orders, addresses, gate codes | No | No | Only their own open stops, and 48 hours after | Which orders, names, and how to wash them. No addresses or gate codes | Yes |
+| Orders, addresses, gate codes | No | No | Only their own open stops, and 48 hours after | Names, return days, and how to wash them. No addresses or gate codes | Yes |
 | Driver license and insurance photos | No | No | No | No | Yes |
 | Health plan proof (Prop 22) | No | No | No | No | Yes |
 | Store receipts | No | No | No | No | Yes, and the customer whose order it is |
@@ -28,7 +28,7 @@ None of these showed a stranger someone's data. They let someone do more than th
 | A driver could point their stop at any store order | Those fields can't change from the app |
 | A driver could type their own accepted, arrived, and done times, which set the pay guarantee | The server writes them |
 | A driver kept each customer's name, address, photos, and chat for good | Finished stops close after 48 hours |
-| WashHQ could open every stop, with the address and gate code | They get names only |
+| WashHQ could open every stop, with the address and gate code | They get a name and a return day |
 | A door photo could name someone else's file | It has to be from their own folder |
 | Anyone signed in could rate anyone's order | Only the owner, only once it's delivered |
 | A customer could backdate an order, or change its ZIP or driver | Those fields can't change from the app |

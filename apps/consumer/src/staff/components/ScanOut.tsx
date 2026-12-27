@@ -7,6 +7,7 @@ import type { BagRow } from "@rapidual/utils";
 import { BagScanner } from "@/staff/components/BagScanner";
 import { orderTag } from "@/staff/components/IntakeOrder";
 import { failure, success } from "@/staff/lib/haptics";
+import { usePlant } from "@/staff/data/plantNames";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 
@@ -30,12 +31,14 @@ export function ScanOut() {
   const [current, setCurrent] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
   const orders = packing(world.bags);
-  const nameOf = (orderId: string) => world.stops.find((s) => s.orderId === orderId)?.customerName ?? "Laundry order";
+  const plant = usePlant((s) => s.orders);
+  const nameOf = (orderId: string) => plant.get(orderId)?.name ?? world.stops.find((s) => s.orderId === orderId)?.customerName ?? "Laundry order";
   const goesBack = (orderId: string) => {
     const stop = world.stops.find((s) => s.orderId === orderId && s.kind === "laundry_return");
-    if (!stop) return null;
-    const driver = drivers.find((d) => d.id === stop.assignedDriverId)?.name.split(" ")[0];
-    return `${relativeDayLabel(stop.serviceDate)}${driver ? `, with ${driver}` : ". No driver yet"}`;
+    const day = plant.get(orderId)?.backOn ?? stop?.serviceDate;
+    if (!day) return null;
+    const driver = plant.get(orderId)?.backWith ?? drivers.find((d) => d.id === stop?.assignedDriverId)?.name.split(" ")[0];
+    return `${relativeDayLabel(day)}${driver ? `, with ${driver}` : ". No driver yet"}`;
   };
   const onScan = async (code: string) => {
     const tag = code.trim().toUpperCase();

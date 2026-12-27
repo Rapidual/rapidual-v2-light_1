@@ -61,13 +61,14 @@ create policy "read stops" on public.stops for select using (
   or (order_id is not null and exists (select 1 from public.orders o where o.id = stops.order_id and o.user_id = auth.uid()))
   or (retail_order_id is not null and exists (select 1 from public.retail_orders r where r.id = stops.retail_order_id and r.user_id = auth.uid())));
 
-/* WashHQ reads a name off a bag, not the stop. A stop has the address and the gate code in its note. */
+/* WashHQ needs whose bag it is and when it goes back, not the stop. A stop has the address and the gate code in its note. */
 create or replace function public.plant_names()
-returns table (order_id uuid, name text) language plpgsql stable security definer set search_path = public
+returns table (order_id uuid, name text, back_on date, back_with text) language plpgsql stable security definer set search_path = public
 as $$
 begin
   if not (public.is_washhq() or public.is_admin()) then raise exception 'WashHQ only' using errcode = '42501'; end if;
-  return query select o.id, p.full_name from public.orders o join public.profiles p on p.id = o.user_id
+  return query select o.id, p.full_name, r.service_date, r.driver from public.orders o join public.profiles p on p.id = o.user_id
+      left join lateral (select s.service_date, split_part(d.full_name, ' ', 1) as driver from public.stops s left join public.profiles d on d.id = s.assigned_driver_id where s.order_id = o.id and s.kind = 'laundry_return' order by s.service_date desc limit 1) r on true
     where nullif(btrim(p.full_name), '') is not null and (exists (select 1 from public.bags b where b.order_id = o.id and b.custody not in ('delivered')) or exists (select 1 from public.stops s where s.order_id = o.id and s.service_date > (now() at time zone 'America/Los_Angeles')::date - 14));
 end;
 $$;
