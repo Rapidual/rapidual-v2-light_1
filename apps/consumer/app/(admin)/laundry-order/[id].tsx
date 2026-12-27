@@ -81,7 +81,7 @@ export default function LaundryOrder() {
           {o.bagsBooked !== null && o.countedAt && o.bags !== null && o.bagsBooked !== o.bags ? <Text variant="footnote" className="mt-1">Booked {o.bagsBooked}. WashHQ counted {o.bags}.</Text> : null}
           {o.bagList.map((b) => (
             <View key={b.tag} className="mt-3 pt-3 border-t border-line flex-row flex-wrap justify-between" style={{ columnGap: 12 }} accessible>
-              <Text variant="body" className="text-ink">{b.tag}</Text>
+              <Text variant="body" className="text-ink" style={{ flexShrink: 1 }}>{b.tag}</Text>
               <Text variant="footnote">{[BAG_CUSTODY_LABEL[b.custody as BagCustody] ?? b.custody, b.at ? momentLabel(b.at) : null].filter(Boolean).join(" · ")}</Text>
             </View>
           ))}

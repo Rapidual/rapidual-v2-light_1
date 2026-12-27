@@ -79,7 +79,7 @@ export function FlagProblem({ orderId }: { orderId: string }) {
       <Text variant="headline" className={o.flags.length > 0 ? "mt-3 mb-2" : "mb-2"}>{o.flags.length > 0 ? "Anything else wrong?" : "Something wrong?"}</Text>
       <View className="flex-row flex-wrap" style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="What's wrong">
         {PROBLEMS.map((p) => (
-          <Pressable key={p.key} testID={`flag-${p.key}`} onPress={() => { setSaid(null); setKind(kind === p.key ? null : p.key); }} accessibilityRole="radio" accessibilityState={{ selected: kind === p.key }} accessibilityLabel={p.label} className={`justify-center rounded-2xl px-4 active:opacity-80 ${kind === p.key ? "bg-primary" : "bg-navy-600"}`} style={{ minHeight: 48 }}>
+          <Pressable key={p.key} testID={`flag-${p.key}`} onPress={() => { setSaid(null); setKind(kind === p.key ? null : p.key); }} accessibilityRole="radio" accessibilityState={{ selected: kind === p.key }} accessibilityLabel={p.label} className={`justify-center rounded-2xl px-4 active:opacity-80 ${kind === p.key ? "bg-primary" : "bg-navy-600"}`} style={{ minHeight: 48, maxWidth: "100%" }}>
             <Text variant="body" style={{ fontWeight: "600", ...(kind === p.key ? { color: colors.onPrimary } : {}) }}>{p.label}</Text>
           </Pressable>
         ))}
