@@ -186,6 +186,7 @@ select public.t_as(3);
 select is((select decided_by from private.referral_results where friend_id = public.t_user(7)), public.t_user(3), 'and we know who');
 
 -- ── Undo, and again ──
+\ir 0127_rollback_body.sqlinc
 \ir 0126_rollback_body.sqlinc
 select hasnt_table('public', 'autopilots', 'the rollback takes it all out');
 select doesnt_match(pg_get_functiondef('private.earn_referral()'::regprocedure), 'card_prints', 'and a friend''s credit works as it did');

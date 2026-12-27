@@ -28,6 +28,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-door` | A customer saves a gate code, a spot, and laundry choices. The driver already booked and WashHQ get them |
 | `customer-again` | A customer rates a store order in one tap, reads its receipt, and puts it all back in the cart |
 | `customer-store-help` | A customer reports a missing item, and it lands on the Reports list by name |
+| `admin-room` | We send $5 back for a missing item, and close the report |
 | `customer-favorite` | A customer saves an item, and it's first in Shop |
 | `export-numbers` | An admin downloads the Same-Day orders as a CSV: one line for each finished order, no names, and no file when nothing was measured. Web build only: a phone uses its share sheet |
 | `import-items` | An admin adds a product feed from a file: the refused items say why, the photos are copied to our storage, and only the ones with a good photo go on sale. Web build only: Maestro can't pick a file |

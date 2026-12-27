@@ -6,7 +6,7 @@ import { Badge, Button, Card, Input, Text, useTheme } from "@rapidual/ui";
 import { showPhone } from "@/lib/driverApplication";
 import { outcome } from "@/lib/haptics";
 import { Problem } from "@/partner/parts";
-import { checkBranch, confirmBranch, editBranch, type AdminBranch, type Check } from "./data";
+import { checkBranch, confirmBranch, editBranch, type AdminBranch, type Check, type Placed } from "./data";
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const clock = (t: string) => { const [h = 0, m = 0] = t.split(":").map(Number); return h === 23 && m === 59 ? "midnight" : `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`; };
@@ -21,6 +21,9 @@ export function hoursLines(hours: readonly BranchHours[]): string[] {
   return runs.map((r) => `${r.from === r.to ? DAY[r.from] : r.from === 1 && r.to === 0 ? "Every day" : `${DAY[r.from]} to ${DAY[r.to]}`} ${r.words}`);
 }
 const CHECKS: readonly { key: Check; label: string }[] = [{ key: "place", label: "Address" }, { key: "hours", label: "Hours" }, { key: "pickup", label: "Where the driver picks up" }];
+
+/** What to do about its spot on the map. Only a person's tick lets a driver go there. */
+const PLACED: Record<Placed, string> = { both: "Two maps agree on the spot.", map: "One map has it. The other doesn't know this address. Look before you tick it.", address: "Only the street address is matched, so it can be a door or two off. Look before you tick it.", store: "From the store's own page. Look before you tick it.", search: "We looked this address up. Look before you tick it." };
 
 /** One branch, as a short checklist. All three ticked, then one tap to use it. */
 export function BranchCard({ branch: b, name, onChange }: { branch: AdminBranch; /** Its retailer, in a list of several. */ name?: string; onChange: () => Promise<void> }) {
@@ -51,6 +54,7 @@ export function BranchCard({ branch: b, name, onChange }: { branch: AdminBranch;
             <View className="flex-1 ml-3">
               <Text variant="label">{on ? `${c.label}, checked ${shortDayLabel(on)}` : c.label}</Text>
               <Text variant="body" className="mt-0.5">{says[c.key]}</Text>
+              {c.key === "place" && !on ? <Text variant="footnote" className="mt-1" testID={`branch-placed-${b.id}`}>{b.placed ? PLACED[b.placed] : "Nobody has said how we know this spot. Look before you tick it."}</Text> : null}
             </View>
           </Pressable>
         );

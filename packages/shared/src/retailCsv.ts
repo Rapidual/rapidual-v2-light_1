@@ -8,7 +8,7 @@ import { priceCents, readCsv, type CatalogProblem } from "./catalogCsv.ts";
 export interface RetailItemRow { sku: string; name: string; detail: string | null; category: string; price_cents: number; product_url: string; max_qty: number; /** A link to its photo, or the photo's file name. */ image: string | null; /** The file's whole category, "Home > Kitchen > Mugs". */ path: string | null; weight_lb: number | null }
 export interface RetailItemFile { rows: RetailItemRow[]; problems: CatalogProblem[]; /** Left out because it costs more than one order can hold. */ tooMuch: number }
 export interface BranchHours { weekday: number; opens: string; closes: string }
-export interface BranchRow { chain: string; line1: string; city: string; zip: string; phone: string | null; lat: number | null; lng: number | null; hours: BranchHours[]; /** Where the driver goes inside. */ pickup: string | null; source: string | null }
+export interface BranchRow { chain: string; line1: string; city: string; zip: string; phone: string | null; lat: number | null; lng: number | null; /** How we know where it is: both, map, address, or store. */ placed: string | null; hours: BranchHours[]; /** Where the driver goes inside. */ pickup: string | null; source: string | null }
 export interface BranchFile { rows: BranchRow[]; problems: CatalogProblem[] }
 
 /** Our own names first, then what Google's feeds and the affiliate networks call the same thing. An underscore reads as a space. */
@@ -25,7 +25,7 @@ const ITEM = {
   weight: ["weight", "weight lb", "shipping weight"],
 } as const;
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
-const BRANCH = { chain: ["retailer", "chain", "store"], line1: ["address", "street", "line1"], city: ["city"], zip: ["zip", "postal code"], phone: ["phone"], lat: ["lat", "latitude"], lng: ["lng", "longitude"], source: ["source", "store page", "url"], pickup: ["pickup", "pickup notes"] } as const;
+const BRANCH = { chain: ["retailer", "chain", "store"], line1: ["address", "street", "line1"], city: ["city"], zip: ["zip", "postal code"], phone: ["phone"], lat: ["lat", "latitude"], lng: ["lng", "longitude"], placed: ["placed"], source: ["source", "store page", "url"], pickup: ["pickup", "pickup notes"] } as const;
 
 /** Prices in these feeds come as "12.99 USD". */
 const cents = (typed: string): number | null => priceCents(typed.replace(/\s*USD$/i, "").replace(/^USD\s*/i, ""));
@@ -104,7 +104,7 @@ export function readBranches(text: string, chains: readonly string[]): BranchFil
     else if (!/^\d{5}$/.test(get("zip"))) say(`${line1} needs a 5-digit ZIP.`);
     else if (wrong) say(`"${wrong.typed}" isn't hours. Use 8:00-22:00, or closed.`);
     else if ((lat === null) !== (lng === null) || (lat !== null && !(lat > 32 && lat < 35)) || (lng !== null && !(lng > -119 && lng < -116))) say(`${line1}'s place on the map isn't in Southern California.`);
-    else rows.push({ chain, line1, city: get("city"), zip: get("zip"), phone: phone.length === 10 ? phone : null, lat, lng, hours, pickup: get("pickup").slice(0, 300) || null, source: /^https:\/\/\S+$/.test(get("source")) ? get("source") : null });
+    else rows.push({ chain, line1, city: get("city"), zip: get("zip"), phone: phone.length === 10 ? phone : null, lat, lng, placed: lat !== null && /^(both|map|address|store)$/.test(get("placed")) ? get("placed") : null, hours, pickup: get("pickup").slice(0, 300) || null, source: /^https:\/\/\S+$/.test(get("source")) ? get("source") : null });
   }
   if (rows.length === 0 && problems.length === 0) problems.push({ line: head.line, message: "There are no branches in this file." });
   return { rows, problems };

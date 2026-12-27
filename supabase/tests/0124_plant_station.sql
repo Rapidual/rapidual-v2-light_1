@@ -134,6 +134,7 @@ select throws_ok($$ insert into public.delivery_profiles (address_id, user_id, w
 select throws_ok($$ insert into public.delivery_profiles (address_id, user_id, detergent) values (public.t_address(), public.t_user(1), 'hypoallergenic') $$, '23514', null, 'no detergent we don''t have');
 
 -- ── Undo, and again ──
+\ir 0127_rollback_body.sqlinc
 \ir 0126_rollback_body.sqlinc
 \ir 0125_rollback_body.sqlinc
 \ir 0124_rollback_body.sqlinc
