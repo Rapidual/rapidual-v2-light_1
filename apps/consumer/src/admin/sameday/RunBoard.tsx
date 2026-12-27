@@ -57,7 +57,7 @@ function RunCard({ run, at, open, onOpen, onChange }: { run: Run; at: number; op
       {run.live ? null : <View className="mt-3 rounded-2xl border-2 border-danger p-4" accessible accessibilityRole="alert"><Text variant="title2" className="text-danger">TEST ORDERS</Text><Text variant="body">No real money is behind these. Don&apos;t buy anything.</Text></View>}
       <View className="mt-3"><StoreName name={run.store.name} url={run.store.logo} /></View>
       <Text variant="body" className="mt-1">{run.store.branch}</Text>
-      <Text variant="footnote" className="mt-0.5">{`${many(run.legs.length)}, ${things(run.shelf.reduce((n, s) => n + s.qty, 0))}. At the door ${relativeDayLabel(run.day)} by ${clockLabel(new Date(run.by))}`}</Text>
+      <Text variant="footnote" className="mt-0.5">{`${many(run.legs.length)}, ${things(run.shelf.reduce((n, s) => n + s.qty, 0))} · ${relativeDayLabel(run.day)} by ${clockLabel(new Date(run.by))}`}</Text>
       {problem ? <Text variant="body" className="text-danger mt-3" accessibilityRole="alert" testID="run-problem">{problem}</Text> : null}
       {run.toStart.length > 0 ? <Button title={run.toStart.length === 1 ? "Start it" : `Start all ${run.toStart.length}`} size="md" className="mt-3" loading={busy} onPress={() => void start()} testID={`run-start-${run.store.id}`} /> : null}
       <Button title={open ? "Close" : "Open the list"} variant="secondary" size="md" className="mt-2" onPress={onOpen} testID={`run-open-${run.store.id}`} />
