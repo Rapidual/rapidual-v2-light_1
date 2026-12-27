@@ -39,16 +39,22 @@ export { sustainabilitySummary, type SustainabilityInput, type SustainabilitySum
 export {
   CARE_WINDOW_HOURS,
   COMMENT_MAX,
-  TIP_MAX_CENTS,
-  TIP_MIN_CENTS,
-  TIP_PRESETS_CENTS,
   canSubmitFeedback,
   validateFeedback,
   validateRating,
-  validateTipSelection,
   type FeedbackInput,
   type FeedbackValidation,
 } from "./feedback.ts";
+export {
+  LINK_TIP_MAX_CENTS,
+  LINK_TIP_MIN_CENTS,
+  LINK_TIP_PRESETS_CENTS,
+  linkTipCents,
+  linkTipMessage,
+  parseTipDollars,
+  type LinkTip,
+  type LinkTipCode,
+} from "./tips.ts";
 export { buildTrackingViewModel, viewModelLeaksPii, type EtaWindow, type TrackingSource, type TrackingViewModel } from "./viewModel.ts";
 export { hashTrackingToken as sha256Token } from "./token.ts";
 export { sha256Hex } from "./crypto.ts";

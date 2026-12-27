@@ -12,6 +12,8 @@ import {
   type TrackingSource,
   type TrackingViewModel,
 } from "../../../packages/tracking-link/src/index.ts";
+import { linkTipMessage, type LinkTip } from "../../../packages/tracking-link/src/tips.ts";
+import { checkTip, payTip, type TipAnswer, type TipDeps } from "../_shared/linkTips.ts";
 import { serviceAreaCity } from "../../../packages/shared/src/serviceArea.ts";
 
 export const corsHeaders = {
@@ -44,11 +46,12 @@ export interface TrackingStore {
   markViewed(tokenId: string): Promise<void>;
   loadSource(row: TokenRow): Promise<TrackingSource | null>;
   existingFeedback(tokenId: string): Promise<boolean>;
+  /** Off when it can't be read. */
+  tipState(tokenId: string): Promise<LinkTip>;
   saveFeedback(input: {
     tokenId: string;
     orderId: string;
     rating: number;
-    tipCents: number;
     comment: string | null;
     supportRequested: boolean;
   }): Promise<void>;
@@ -57,6 +60,8 @@ export interface TrackingStore {
 export interface HandlerEnv {
   signingSecret: string | null;
   now?: Date;
+  /** Null when Stripe isn't connected. Then nobody is offered a tip. */
+  tips?: TipDeps | null;
 }
 
 function clientIp(req: Request): string {
@@ -80,7 +85,8 @@ async function resolveToken(req: Request, store: TrackingStore, env: HandlerEnv,
 
   const tokenHash = await hashTrackingToken(token);
   const ipHash = await sha256Hex(clientIp(req));
-  if (!(await store.allow(tokenHash, ipHash, kind))) {
+  // Asking what happened to a tip is a look, not another try.
+  if (!(await store.allow(tokenHash, ipHash, body?.action === "tip_check" ? "get" : kind))) {
     return { error: json({ ok: false, code: "rate_limited", message: "Too many tracking requests. Try again shortly." }, 429) };
   }
   if (!(await store.flagEnabled())) {
@@ -96,7 +102,7 @@ async function resolveToken(req: Request, store: TrackingStore, env: HandlerEnv,
   );
   if (status === "expired") return { error: json({ ok: false, code: "expired", message: "This tracking link has expired." }, 410) };
   if (status !== "ok" || !row) return { error: json({ ok: false, code: "invalid", message: "That tracking link is not valid." }, 404) };
-  return { row, body, tokenHash };
+  return { row, body, tokenHash, ipHash };
 }
 
 export async function handlePublicTracking(req: Request, store: TrackingStore, env: HandlerEnv): Promise<Response> {
@@ -115,13 +121,28 @@ export async function handlePublicTracking(req: Request, store: TrackingStore, e
       alreadyRated,
     });
     await store.markViewed(row.id);
-    return json({ ok: true, tracking: view });
+    const tip: LinkTip = await store.tipState(row.id);
+    return json({ ok: true, tracking: view, tip: tip.state === "paid" || env.tips ? tip : { state: "off" } });
   }
 
   if (req.method === "POST") {
     const resolved = await resolveToken(req, store, env, "post");
     if ("error" in resolved && resolved.error) return resolved.error;
-    const row = resolved.row!;
+    const row = resolved.row!, action = resolved.body?.action;
+    if (action === "tip" || action === "tip_check") {
+      if (!env.tips) return json({ ok: false, code: "tips_off", message: linkTipMessage("tips_off") }, 503);
+      const input = { tokenHash: resolved.tokenHash!, ipHash: resolved.ipHash!, body: resolved.body ?? null };
+      let said: TipAnswer;
+      try {
+        said = await (action === "tip" ? payTip : checkTip)(env.tips, input);
+      } catch {
+        // Stripe may have taken it. Its own message to us will settle it, so nobody is told it failed.
+        said = { status: 503, body: { ok: false, code: "unknown", message: linkTipMessage("unknown") } };
+      }
+      return json(said.body, said.status);
+    }
+    // It never charged anyone. Say so, instead of keeping a promise nobody paid for.
+    if (Number(resolved.body?.tipCents ?? resolved.body?.tip_cents ?? 0) !== 0) return json({ ok: false, code: "invalid_feedback", message: "A tip is paid by itself, with a card." }, 400);
     const source = await store.loadSource(row);
     if (!source) return json({ ok: false, code: "missing", message: "We could not find that order." }, 404);
     const view = buildTrackingViewModel({
@@ -134,7 +155,6 @@ export async function handlePublicTracking(req: Request, store: TrackingStore, e
     }
     const checked = validateFeedback({
       rating: resolved.body?.rating,
-      tipCents: resolved.body?.tipCents ?? resolved.body?.tip_cents ?? 0,
       comment: resolved.body?.comment,
       supportRequested: resolved.body?.supportRequested ?? resolved.body?.support_requested,
     });
@@ -143,11 +163,10 @@ export async function handlePublicTracking(req: Request, store: TrackingStore, e
       tokenId: row.id,
       orderId: row.order_id,
       rating: checked.rating,
-      tipCents: checked.tipCents,
       comment: checked.comment,
       supportRequested: checked.supportRequested,
     });
-    return json({ ok: true, saved: true, tipGoesToDriver: true });
+    return json({ ok: true, saved: true });
   }
 
   return json({ ok: false, code: "method", message: "GET or POST only." }, 405);

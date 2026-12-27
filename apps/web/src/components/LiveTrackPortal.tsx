@@ -1,21 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { TIP_PRESETS_CENTS, validateFeedback, type TrackingViewModel } from "@rapidual/tracking-link";
+import { validateFeedback, type TrackingViewModel } from "@rapidual/tracking-link";
 import { SUPPORT_EMAIL, SUPPORT_HOURS, SUPPORT_PHONE, SUPPORT_TEL } from "@/lib/company";
+import { TipCard } from "@/components/TipCard";
 import { lookupLiveTrack, submitLiveTrackFeedback, type LiveTrackLookup } from "@/lib/liveTrack";
 
 const POLL_MS = 10_000;
 
-function money(cents: number): string {
-  if (cents === 0) return "No tip";
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
-}
-
 export function LiveTrackPortal({ token }: { token: string }) {
   const [state, setState] = useState<LiveTrackLookup | { status: "loading" }>({ status: "loading" });
   const [rating, setRating] = useState(0);
-  const [tipCents, setTipCents] = useState(0);
   const [comment, setComment] = useState("");
   const [supportRequested, setSupportRequested] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -77,14 +72,13 @@ export function LiveTrackPortal({ token }: { token: string }) {
   }
 
   async function onSubmit() {
-    const checked = validateFeedback({ rating, tipCents, comment, supportRequested });
+    const checked = validateFeedback({ rating, comment, supportRequested });
     if (!checked.ok) {
       setSubmitMessage(checked.message);
       return;
     }
     const result = await submitLiveTrackFeedback(token, {
       rating: checked.rating,
-      tipCents: checked.tipCents,
       comment: checked.comment ?? "",
       supportRequested: checked.supportRequested,
     });
@@ -94,7 +88,7 @@ export function LiveTrackPortal({ token }: { token: string }) {
     }
     setSaved(true);
     setDrawerOpen(false);
-    setSubmitMessage("Thanks. Your rating is saved. Tips go 100% to the driver.");
+    setSubmitMessage("Thanks. Your rating is saved.");
   }
 
   return (
@@ -157,12 +151,15 @@ export function LiveTrackPortal({ token }: { token: string }) {
         </p>
       </section>
 
+      {/* Keyed to the link, so a refresh behind it never empties a card someone is typing. */}
+      {tracking.delivered ? <TipCard token={token} tip={state.tip} driver={tracking.driverFirstName} /> : null}
+
       {tracking.delivered && tracking.canRate && !saved ? (
         <section className="panel">
           <h2>How did we do?</h2>
-          <p className="muted">Rate the driver, add an optional tip, or ask for help. Tips go 100% to the driver.</p>
+          <p className="muted">Rate the driver, or ask for help.</p>
           <button className="btn btn-primary" type="button" onClick={() => setDrawerOpen(true)}>
-            Rate and tip
+            Rate this delivery
           </button>
         </section>
       ) : null}
@@ -207,14 +204,6 @@ export function LiveTrackPortal({ token }: { token: string }) {
                   onClick={() => setRating(value)}
                 >
                   ★
-                </button>
-              ))}
-            </div>
-            <p className="fine">Optional tip · 100% goes to the driver</p>
-            <div className="tip-row">
-              {TIP_PRESETS_CENTS.map((cents) => (
-                <button key={cents} type="button" className={tipCents === cents ? "btn btn-primary" : "btn btn-secondary"} onClick={() => setTipCents(cents)}>
-                  {money(cents)}
                 </button>
               ))}
             </div>

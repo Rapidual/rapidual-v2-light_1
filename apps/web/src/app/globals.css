@@ -287,6 +287,19 @@ h3 { font-size: 1.15rem; }
   max-height: 88vh;
   overflow: auto;
 }
+.tip-form { display: grid; gap: 14px; }
+.tip-form.paying { opacity: 0.55; }
+.tip-row .btn { flex: 1 1 64px; min-height: 48px; }
+.tip-other input { font-size: 1.1rem; }
+.card-form { min-height: 1px; }
+.card-form.empty { display: none; }
+.tip-pay { width: 100%; min-height: 52px; }
+.tip-pay:disabled { opacity: 0.6; cursor: default; }
+.tip-done h2 { color: var(--ok); }
+.receipt { display: grid; gap: 8px; margin: 14px 0 0; }
+.receipt div { display: flex; justify-content: space-between; gap: 16px; }
+.receipt dt { color: var(--ink-3); }
+.receipt dd { margin: 0; font-weight: 600; }
 .star-row, .tip-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .star {
   width: 48px;

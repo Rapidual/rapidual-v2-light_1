@@ -16,6 +16,7 @@ supabase db reset --local && python3 scripts/race-chaos.py
 | `cancel`, `receipt` | Canceled or bought, never both. One worker takes the money, once |
 | `hold`, `event` | Stripe's messages twice, late, and out of order change nothing |
 | `refund` | Together, refunds never pass what was paid |
+| `tip`, `tip-paid`, `tip-two` | The app and two links can't both tip. The driver is paid once, however often we hear it, and an extra charge goes back |
 | `question`, `weekly` | Sent twice is saved once, and nobody hears that it failed |
 | `route` | Two drivers accept the same stops. One has all of them |
 
