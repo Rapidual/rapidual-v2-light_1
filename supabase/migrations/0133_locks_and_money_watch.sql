@@ -168,7 +168,13 @@ begin
 end;
 $$;
 drop function private.lock_function(regprocedure, text[]);
-update storage.buckets set file_size_limit = 10485760, allowed_mime_types = array['image/jpeg', 'image/png'] where id = 'custody-photos';
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'storage' and table_name = 'buckets' and column_name = 'file_size_limit') then
+    update storage.buckets set file_size_limit = 10485760, allowed_mime_types = array['image/jpeg', 'image/png'] where id = 'custody-photos';
+  end if;
+end;
+$$;
 
 -- ── The money watch ────────────────────────────────────────
 create table if not exists private.money_handled (key text primary key, note text not null check (length(btrim(note)) between 3 and 300), by_id uuid, at timestamptz not null default now(), ours integer, theirs integer);
