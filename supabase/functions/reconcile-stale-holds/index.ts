@@ -3,12 +3,15 @@ import { recordOpenBackendError } from "../_shared/backendErrors.ts";
 import { adminClient, stripe, stripeConfigured } from "../_shared/clients.ts";
 import { json } from "../_shared/cors.ts";
 import { paymentGuardSettings } from "../_shared/paymentGuard.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 import { signedByJob } from "../_shared/signedJob.ts";
 
 // The database calls this when payment_guard is on and a job or shop hold is still
 // open on an abandoned or ended order. The body is signed. A PaymentIntent that is
 // already canceled is finished without a second cancel. A succeeded charge is left alone.
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "reconcile-stale-holds");
+  if (limited) return limited;
   const body = await req.text();
   if (!(await signedByJob(body, req.headers.get("x-job-signature"), Deno.env.get("STALE_HOLDS_SECRET") ?? null, new Date()))) {
     return json({ ok: false, message: "Forbidden" }, 403);

@@ -5,6 +5,7 @@ import { checkoutIntegrityOn, clientMoneyFields, laundrySetupIdempotencyKey } fr
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { setupView } from "../_shared/stripeView.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 /** So one card on two accounts can't pay for a neighbor credit. A card that can't be looked up is still saved: the credit waits for a person instead. */
 async function notePrint(userId: string, paymentMethodId: string): Promise<void> {
@@ -23,6 +24,8 @@ async function notePrint(userId: string, paymentMethodId: string): Promise<void>
 // more than 7 days after scheduling, and the amount is unknown until then.
 // Card authorizations expire; a saved off-session card does not.
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "stripe-setup-laundry");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Stripe is not configured" });
