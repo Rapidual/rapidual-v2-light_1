@@ -13,7 +13,9 @@ OUT="$(mktemp -d)"
 run() { docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "$DB" psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 --single-transaction -f - < "$1" > /dev/null; }
 # Tables, functions, policies, grants, and triggers, then the settings and rows a migration seeds.
 snap() {
-  docker exec "$DB" pg_dump -U postgres -d postgres --schema-only --no-comments -n public -n private | grep -vE '^(--|\\(un)?restrict|SELECT pg_catalog.set_config)' | sed '/^$/d' > "$OUT/$1"
+  docker exec "$DB" pg_dump -U postgres -d postgres --schema-only --no-comments -n public -n private | grep -vE '^(--|\\(un)?restrict|SELECT pg_catalog.set_config)' | sed '/^$/d' > "$OUT/$1.all"
+  # The same grants, given again, are listed in another order. Sorted, a missing one still shows.
+  grep -vE '^GRANT ' "$OUT/$1.all" > "$OUT/$1"; grep -E '^GRANT ' "$OUT/$1.all" | LC_ALL=C sort >> "$OUT/$1"
   docker exec -i "$DB" psql -U postgres -d postgres -qAt -v ON_ERROR_STOP=1 >> "$OUT/$1" <<'SQL'
 select 'setting ' || key || ' ' || value from public.app_settings order by key;
 select 'bucket ' || id || ' ' || public || ' ' || coalesce(file_size_limit::text, '-') from storage.buckets order by id;

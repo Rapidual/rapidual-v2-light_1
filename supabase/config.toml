@@ -142,6 +142,11 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# The database signs its body, or an admin asks. The function checks which.
+[functions.stripe-watch]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.resolve-bag-count]
 import_map = "./functions/deno.json"
 
