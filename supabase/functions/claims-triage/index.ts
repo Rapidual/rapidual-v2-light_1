@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { handleClaimsTriage, type ClaimsStore } from "./handler.ts";
 import type { ClaimOrderSnapshot, ExistingClaim, PhotoEvidence } from "../../../packages/growth/src/index.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 function userClient(req: Request) {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -74,6 +75,8 @@ function storeFor(admin: SupabaseClient): ClaimsStore {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "claims-triage");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ ok: false, code: "method_not_allowed" }, 405);
   try {

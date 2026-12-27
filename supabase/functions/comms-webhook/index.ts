@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleWebhook } from "./handler.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -7,7 +8,10 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 
 const setting = (name: string): string | null => Deno.env.get(name)?.trim() || null;
 
-Deno.serve((req) => handleWebhook(req, {
+Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "comms-webhook");
+  if (limited) return limited;
+  return handleWebhook(req, {
   now: () => new Date(),
   twilioAuthToken: setting("TWILIO_AUTH_TOKEN"),
   twilioWebhookUrl: setting("COMMS_TWILIO_WEBHOOK_URL"),
@@ -22,4 +26,5 @@ Deno.serve((req) => handleWebhook(req, {
     });
     if (error) throw new Error("receipt was not recorded");
   },
-}));
+  });
+});

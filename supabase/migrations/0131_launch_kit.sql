@@ -172,6 +172,8 @@ begin
     where user_id = p_user
       and status not in ('delivered', 'canceled')
   ) or private.shop_order_open(p_user)
+    -- A store order that isn't at the door yet, whatever its payment says. 0104 asks this too, and the stricter rule wins.
+    or exists (select 1 from public.shop_orders o where o.user_id = p_user and o.state in ('placing', 'placed', 'confirmed') and coalesce(o.delivery, '') not in ('delivered', 'closed'))
     -- A "Pick up now" in progress, or money still held for one.
     or exists (select 1 from public.jobs j where j.user_id = p_user and j.mode = 'on_demand' and j.state not in ('delivered', 'canceled', 'expired', 'no_driver'))
     or exists (select 1 from public.job_charges c join public.jobs j on j.id = c.job_id where j.user_id = p_user and c.status = 'held')
