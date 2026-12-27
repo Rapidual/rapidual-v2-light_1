@@ -312,7 +312,9 @@ jobs:
           fi
           grep -F "does not resolve" /tmp/missing-base.err
           echo "missing base ref failed closed"
-          RECORDED="$(git ls-tree -r --name-only "$BASE_SHA" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | paste -sd, -)"
+          # What a deploy of the base could have put on: its files, up to the first number it's missing. A deploy stops there,
+          # so a higher number that merged early (0138, in #199) isn't on any server yet.
+          RECORDED="$(git ls-tree -r --name-only "$BASE_SHA" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | python3 scripts/deployable.py)"
           set +e
           ALLOW_RESERVED_GAP=0 APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --mode apply --check-only \
             > /tmp/apply-real.out 2> /tmp/apply-real.err
