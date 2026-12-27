@@ -82,6 +82,7 @@ reset role;
 select matches(pg_get_functiondef('private.make_same_day_stops(uuid)'::regprocedure), 'coalesce\(s.pickup_notes, c.pickup_help\)', 'the driver reads the branch''s own note');
 
 -- ── Back and forth ──
+\ir 0136_rollback_body.sqlinc
 \ir 0135_rollback_body.sqlinc
 \ir 0134_rollback_body.sqlinc
 \ir 0133_rollback_body.sqlinc
