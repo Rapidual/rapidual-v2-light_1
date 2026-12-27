@@ -349,3 +349,7 @@ import_map = "./functions/deno.json"
 [functions.retailer-catalog-sync]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+[functions.public-tracking]
+verify_jwt = false
+import_map = "./functions/deno.json"
