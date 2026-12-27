@@ -1,7 +1,7 @@
 appId: com.rapidual.consumer
 name: Staff buy by branch, and a receipt that doesn't add up can't be saved
 # ORDER is started, with nothing waiting on the customer. STORE is the branch. ITEM is the SKU of something still to find.
-# Nothing is bought here. admin-buys.yaml does that.
+# The total is checked, but nothing is bought. The order still has to be bought from the list by order.
 env:
   EMAIL: ${MAESTRO_ADMIN_EMAIL}
   PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
@@ -41,6 +41,19 @@ env:
     timeout: 30000
 - scrollUntilVisible:
     element:
+      id: "ops-total"
+    timeout: 30000
+- tapOn:
+    id: "ops-total"
+- inputText: "46.33"
+- scrollUntilVisible:
+    element:
+      id: "ops-check"
+    timeout: 30000
+- tapOn:
+    id: "ops-check"
+- scrollUntilVisible:
+    element:
       id: "ops-tax"
     timeout: 30000
 - tapOn:
@@ -53,8 +66,9 @@ env:
 - tapOn:
     id: "ops-paper"
 - inputText: "99.99"
-- extendedWaitUntil:
-    visible: "The prices and tax come to .*"
+- scrollUntilVisible:
+    element:
+      id: "ops-variance"
     timeout: 30000
 - scrollUntilVisible:
     element:
@@ -62,7 +76,7 @@ env:
     timeout: 30000
 - tapOn:
     id: "ops-log"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "ops-buy-error"
     timeout: 30000
