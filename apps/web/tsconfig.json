@@ -9,6 +9,7 @@
     "paths": {
       "@/*": ["./src/*"],
       "@rapidual/shared": ["../../packages/shared/src/index.ts"],
+      "@rapidual/tracking-link": ["../../packages/tracking-link/src/index.ts"],
       "@rapidual/utils": ["../../packages/utils/src/index.ts"]
     }
   },
