@@ -3,7 +3,7 @@
  * or the file Shopify exports. The rules match the products table in migration
  * 0053, so a row that passes here is one the server will take.
  */
-export interface CatalogRow { external_id: string; name: string; description: string | null; price_cents: number; /** Null leaves a file's product as it is. "" takes the photo off. */ image_url: string | null; stock: number | null }
+export interface CatalogRow { external_id: string; name: string; description: string | null; price_cents: number; /** Null leaves a file's product as it is. "" takes the photo off. */ image_url: string | null; stock: number | null; /** Present when the file has its own barcode column. */ barcode?: string | null }
 export interface CatalogProblem { line: number; message: string }
 export interface CatalogFile { rows: CatalogRow[]; problems: CatalogProblem[] }
 
@@ -16,7 +16,9 @@ const COLUMNS = {
   stock: ["stock", "quantity", "qty", "variant inventory qty", "inventory", "on hand"],
   handle: ["handle", "url handle"],
   option: ["option1 value"],
+  barcode: ["barcode", "upc", "ean", "gtin", "variant barcode"],
 } as const;
+const BARCODE = /^[0-9A-Za-z._-]{4,64}$/;
 type Column = keyof typeof COLUMNS;
 
 /** Splits CSV into rows, with the line each one starts on. Quoted cells can hold commas, quotes, and line breaks. */
@@ -86,6 +88,7 @@ export function readCatalog(text: string): CatalogFile {
     const stock = get("stock");
     const image = get("image") || parent.image;
     const id = get("id") || (handle ? [handle, option].filter(Boolean).join("/") : name.toLowerCase());
+    const barcode = get("barcode");
     if (name.length < 2) say("The name is missing.");
     else if (name.length > 120) say("The name is longer than 120 letters.");
     else if (price === null) say(get("price") ? `"${get("price")}" isn't a price. Use a number, like 12.50.` : `${name} has no price.`);
@@ -94,13 +97,17 @@ export function readCatalog(text: string): CatalogFile {
     else if (image && !/^https:\/\/\S+$/.test(image)) say(`${name}'s photo needs a link that starts with https://.`);
     else if (id.length > 120) say(`${name}'s id is longer than 120 letters.`);
     else if (seen.has(id)) say(`${name} has the same id as line ${seen.get(id)}.`);
+    else if (barcode && !BARCODE.test(barcode)) say(`${name}'s barcode isn't valid.`);
+    else if (barcode && seen.has(`barcode:${barcode}`)) say(`${name} has the same barcode as line ${seen.get(`barcode:${barcode}`)}.`);
     else {
       seen.set(id, line);
+      if (barcode) seen.set(`barcode:${barcode}`, line);
       rows.push({
         external_id: id, name, description: plain(parent.description).slice(0, 1000) || null, price_cents: price,
         image_url: image && image.length <= 500 ? image : null,
         // Shops sell past zero sometimes. That's sold out here.
         stock: stock ? Math.min(100_000, Math.max(0, Number(stock))) : null,
+        barcode: barcode || null,
       });
     }
   }

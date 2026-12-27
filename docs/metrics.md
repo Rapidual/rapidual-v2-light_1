@@ -81,6 +81,21 @@ From `admin_daily()` and `admin_live_board()` (0083). Days are Pacific.
 | Miles left | The routing engine's distance for the stops a driver hasn't finished, and the drive back to WashHQ. Blank until it has planned one, and once the stops are done. It uses the stand-in WashHQ address until the real one is set, and the screen says so |
 | Replay | The routing engine's `replay-route-day`, from the day's real stops. Its practice day is never shown |
 
+## Founder ops
+
+From `founder_ops_kpis()`, `founder_ops_daily()`, and `generate_founder_ops_digest()` (0102). Off until `founder_ops.enabled` is true. Automatic digest generation stays off. Days are Pacific. Nothing is sampled or filled in.
+
+| Number | What it counts |
+|---|---|
+| Laundry orders | Laundry orders booked that day |
+| Retail orders | Shop orders with a `placed_at` that day, plus paid cart orders created that day |
+| On time | Same rule as Each day above. The percent is blank when no stop that day had a promise |
+| WashHQ turnaround | Hours from the first bag scanned in at WashHQ, or the bag count if that scan is missing, to the finished return. Only orders whose return finished that day. Blank when there is none |
+| Unmet store searches | A suggested store, text name only, once three people have asked and it is not signed or passed |
+| Unmet product searches | A shop search that found nothing, once three shoppers looked in the last 30 days. The term only |
+| Open problem reports | Customer reports still open or under review, counted by issue. No names or details |
+| SLA breaches | The same waits as the live board, open ops alerts, a shop order past its confirm time, and a return still out after its due day. Ids and kinds only |
+
 ## Route miles and CO2
 
 These formulas are what a planned driver-day stores. They do not change the Admin Numbers screen.
