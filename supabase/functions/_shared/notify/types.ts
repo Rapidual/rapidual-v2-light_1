@@ -75,8 +75,8 @@ export interface EmailAdapter {
 }
 
 export interface IdempotencyStore {
-  /** True when this key is claimed for the first time. */
-  claim(key: string): Promise<boolean>;
+  /** True when this key is claimed for the first time. The user is whose message it is. */
+  claim(key: string, userId?: string | null): Promise<boolean>;
   release(key: string): Promise<void>;
 }
 

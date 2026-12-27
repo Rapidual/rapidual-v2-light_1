@@ -28,6 +28,7 @@ function world(over: Partial<HandlerDeps> = {}): { deps: HandlerDeps; push: DryR
       from: "Rapidual <hello@example.test>",
       escalateTo: null,
       tokensFor: () => Promise.resolve(["aa".repeat(32)]),
+      heldFor: () => Promise.resolve(null),
     }),
     loadOrder: () => Promise.resolve({ orderId: ORDER, userId: USER, customerEmail: "casey@example.test", customerName: "Casey Customer", bagCount: 2 }),
     loadClaim: () => Promise.resolve({ claimId: ORDER, orderId: ORDER, userId: USER, customerEmail: "casey@example.test", issue: "late", details: "Still waiting." }),

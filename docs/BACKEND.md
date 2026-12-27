@@ -106,6 +106,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0114 | Real-data unit economics and investor metrics. |
 | 0115 | Customer notifications and live communications: preferences, device tokens, an idempotent outbox, and delivery receipts. `comms_engine`, off. |
 | 0116 | Recurring laundry subscriptions, prepaid bag bundles, B2B commercial accounts, and pickup drafts. `recurring_subscriptions`, off. |
+| 0118 | Shareable tracking links: hashed tokens that expire and can be ended, a limit on each link, and one rating per link. `public_tracking_links`, off. |
+| 0138 | Deleting an account also clears what 0105 to 0117 added: claims, reviews, referrals, credits, subscriptions, and driver documents. Prop 22 amounts stay, without the name. |
+| 0139 | What two lines of work got wrong only together: links end with the account, a store order being bought isn't late, one message goes once, and a local store's tools can't answer an order we buy. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
