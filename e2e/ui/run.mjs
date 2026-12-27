@@ -95,7 +95,8 @@ const suite = (w, db, settle, stripe) => {
     } },
     { flow: "admin-money", says: "A hold is left on a card after the pickup was canceled, and we let it go", needs: ["customer-pickup-now", "admin-room"], before: () => {
       // As if Stripe never heard us let it go.
-      left = sql(db, `update job_charges set status = 'held', hold_confirmed_at = now() - interval '2 hours' where job_id = (select id from jobs where state = 'canceled' order by created_at desc limit 1) returning stripe_payment_intent_id`).split("\n")[0];
+      left = sql(db, `select c.stripe_payment_intent_id from job_charges c join jobs j on j.id = c.job_id where j.state = 'canceled' and c.status = 'released' order by c.created_at desc limit 1`);
+      sql(db, `set session_replication_role = replica; update job_charges set status = 'held', created_at = now() - interval '2 hours' where stripe_payment_intent_id = '${left}'; update jobs set hold_confirmed_at = now() - interval '2 hours' where id = (select job_id from job_charges where stripe_payment_intent_id = '${left}')`);
       const intent = stripe.made.intents.get(left);
       if (!intent) throw new Error("The canceled pickup had no hold");
       intent.status = "requires_capture";
