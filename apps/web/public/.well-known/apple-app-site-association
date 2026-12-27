@@ -1,0 +1,20 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": ["TEAMID.com.rapidual.consumer"],
+        "components": [
+          {
+            "/": "/store/*",
+            "comment": "Door-QR storefronts. Replace TEAMID with the Apple Team ID before Universal Links will open the iPhone app."
+          },
+          {
+            "/": "/track/*",
+            "comment": "Safari live order tracking links."
+          }
+        ]
+      }
+    ]
+  }
+}

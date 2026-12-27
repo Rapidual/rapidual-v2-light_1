@@ -5,6 +5,7 @@ import { dbError, loadLiveOps, submitBagCount, supabaseConfigured, type StaffPro
 import { deviceOffline } from "@/staff/data/earnings";
 import { sendAction, type Sent } from "@/staff/data/stopActions";
 import { refuseScan, withPending, type StopAction } from "@/staff/lib/outbox";
+import { dropPhoto, keepPhoto } from "@/staff/lib/photos";
 import { forgetRoute, readRoute, saveRoute } from "@/staff/lib/savedRoute";
 import { outboxReady, useOutbox } from "@/staff/store/outbox";
 import { useRoutePlan } from "@/staff/store/routePlan";
@@ -51,8 +52,8 @@ interface OpsState {
   completeStop: (stopId: string) => Action;
   markException: (stopId: string, exception: StopException, note?: string) => Action;
   savePhoto: (stopId: string, uri: string) => Action;
-  /** Sends what is waiting on this phone. */
-  sendPending: () => Promise<void>;
+  /** Sends what is waiting on this phone. `now` is a tap or a fresh start, so it doesn't wait its turn and tries what was set aside. */
+  sendPending: (now?: boolean) => Promise<void>;
   intakeScan: (tag: string) => Action;
   /** One clean bag, scanned out. The order goes back once every bag has been. */
   packBag: (tag: string) => Action;
@@ -131,8 +132,9 @@ export const useOps = create<OpsState>((set, get) => ({
     if (pendingFor(loaded.userId).length > 0) void get().sendPending();
   },
 
-  sendPending: async () => {
+  sendPending: async (now = false) => {
     const { userId, live } = get();
+    if (now) { quietUntil = 0; useOutbox.getState().release(userId); }
     if (!live || pendingFor(userId).length === 0) return;
     const before = useOutbox.getState().refusals.length;
     const sent = await useOutbox.getState().flush(userId);
@@ -161,7 +163,12 @@ export const useOps = create<OpsState>((set, get) => ({
     const orderId = row && isLaundryKind(row.kind) ? row.orderId ?? null : null;
     const stage: OrderStage | null = orderId ? manifest.stops.find((s) => s.id === stopId)?.stage ?? (row?.kind === "laundry_pickup" ? "picked_up" : "delivered") : null;
     const path = `${userId}/${orderId ?? stopId}/${stage ?? "proof"}-${Date.now()}.jpg`;
-    return perform(get, set, { type: "photo", stopId, uri, path, orderId, stage });
+    return keepPhoto(uri).then(async (ref) => {
+      const no = await perform(get, set, { type: "photo", stopId, uri: ref, path, orderId, stage });
+      // Sent already, or turned down. Only one that's waiting still needs its copy.
+      if (!pendingFor(userId).some((i) => i.type === "photo" && i.uri === ref)) dropPhoto(ref);
+      return no;
+    });
   },
 
   intakeScan: (tag) =>

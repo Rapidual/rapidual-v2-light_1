@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
+import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { returnOrderIds, withHostedPickupDates } from "../_shared/pickupDates.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
@@ -9,8 +10,9 @@ import {
   dueBackOrderFor,
   optimizeRoute,
   ROUTING_API_VERSION,
+  hubPoint,
+  modelWashThroughput,
   scheduleWashhqIntake,
-  WASHHQ_PLACEHOLDER,
   withDueBack,
   type IntakePickup,
   type RoutingStop,
@@ -69,10 +71,7 @@ Deno.serve(async (req) => {
   const serviceDate = asDate(body.service_date);
   if (body.service_date && !serviceDate) return json({ error: "service_date must be YYYY-MM-DD" }, 400);
 
-  const { data: depot } = await adminClient.from("depots").select("lat,lng,is_placeholder").eq("id", "washhq").maybeSingle();
-  const depotPoint = depot?.lat != null && depot?.lng != null
-    ? { lat: depot.lat as number, lng: depot.lng as number }
-    : WASHHQ_PLACEHOLDER;
+  const hostedHubs = await loadHostedHubs(adminClient);
 
   const { data: dispatchSetting } = await adminClient.from("app_settings").select("value").eq("key", "routing_dispatch").maybeSingle();
   const intakeBags = body.intake_bags
@@ -206,6 +205,7 @@ Deno.serve(async (req) => {
       shiftStartMin: 8 * 60,
       shiftEndMin: 18 * 60,
     };
+    const depotPoint = hubPoint(hostedHubForStops(hostedHubs, stops));
     const points = [{ id: "__depot__", ...depotPoint }, ...stops.map((stop) => ({ id: stop.id, lat: stop.lat, lng: stop.lng }))];
     const matrix = await createMatrixGate(adminClient).matrixFor(points, blankToNull(Deno.env.get("MAPBOX_SERVER_TOKEN")));
     plan = withDueBack(
@@ -221,6 +221,16 @@ Deno.serve(async (req) => {
     );
   }
 
+  const throughput = hostedHubs.throughput.enabled && serviceDate
+    ? modelWashThroughput({
+      hub: hostedHubs.primary,
+      serviceDate,
+      pickups,
+      settings: hostedHubs.throughput,
+      intakeBags,
+    })
+    : null;
+
   return json({
     contract: ROUTING_API_VERSION,
     ...schedule,
@@ -228,6 +238,9 @@ Deno.serve(async (req) => {
     plan,
     persisted: false,
     offers_created: false,
-    customer_metrics: depot?.is_placeholder === false ? "ready" : "coming_soon",
+    customer_metrics: hostedHubs.customerMetrics,
+    throughput_enabled: hostedHubs.throughput.enabled,
+    throughput,
+    hubs: hostedHubs.catalog.hubs.map((hub) => ({ id: hub.id, placeholder: hub.placeholder })),
   });
 });

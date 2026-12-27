@@ -1,0 +1,65 @@
+appId: com.rapidual.consumer
+name: Cold start, Home stays up, sustainability line
+# Needs no account for the first half. The signed-in half needs MAESTRO_CUSTOMER_EMAIL
+# and MAESTRO_CUSTOMER_PASSWORD. Home stays usable after a kill and relaunch.
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible:
+      id: "welcome-login"
+    timeout: 60000
+- assertVisible:
+    id: "welcome-signup"
+- stopApp
+- launchApp:
+    clearState: false
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible:
+      id: "welcome-login"
+    timeout: 60000
+- runFlow: helpers/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: "home-schedule"
+    timeout: 20000
+- assertVisible:
+    id: "home-address"
+- assertVisible:
+    id: "home-map"
+- assertVisible:
+    id: "order-now"
+- scrollUntilVisible:
+    element:
+      id: "home-schedule"
+    timeout: 15000
+# Impact shows only after WashHQ has counted bags. When it is there, open it and come back.
+- runFlow:
+    when:
+      visible:
+        id: "home-impact"
+    commands:
+      - tapOn:
+          id: "home-impact"
+      - extendedWaitUntil:
+          visible: "Your impact"
+          timeout: 15000
+      - tapOn:
+          id: "nav-back"
+      - extendedWaitUntil:
+          visible:
+            id: "home-schedule"
+          timeout: 15000
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "tab-home"
+    timeout: 30000
+- assertVisible:
+    id: "home-schedule"

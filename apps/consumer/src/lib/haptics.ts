@@ -1,7 +1,7 @@
 import * as Haptics from "expo-haptics";
 
 /** Feedback only. A phone without it must not stop the work. */
-const quiet = (run: () => Promise<void>) => { void run().catch(() => undefined); };
+const quiet = (run: () => Promise<void>) => { void (async () => { try { await run(); } catch { /* No tap, and nothing else changes. */ } })(); };
 
 export const tick = () => quiet(() => Haptics.selectionAsync());
 export const success = () => quiet(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));

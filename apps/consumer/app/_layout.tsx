@@ -1,4 +1,5 @@
 import "../global.css";
+import { EDGE_BACK } from "@/lib/swipeBack";
 import { useEffect } from "react";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -9,6 +10,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { palette, setFeel, ThemeProvider } from "@rapidual/ui";
 import { tick } from "@/lib/haptics";
 import { useAuthBootstrap } from "@/lib/authBootstrap";
+import { useSplash } from "@/lib/splash";
 import { initMonitoring, reportClientError } from "@/lib/monitoring";
 import { CrashBoundary, CrashScreen } from "@/components/CrashScreen";
 import { FeedbackHost } from "@/feedback/FeedbackHost";
@@ -101,6 +103,7 @@ function RootLayout() {
   useLiveHydration();
   useAccountRoles();
   useProtectedRoute();
+  useSplash(!useSession((s) => s.initializing), isLaunchRoute(useSegments()));
   usePushRegistration();
 
   return (
@@ -113,6 +116,7 @@ function RootLayout() {
           <DriverPresenceHost />
           <Stack
           screenOptions={{
+            ...EDGE_BACK,
             headerShown: false,
             contentStyle: { backgroundColor: colors.bg },
             animation: "fade",

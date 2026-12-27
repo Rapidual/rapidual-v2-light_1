@@ -1,6 +1,7 @@
 import { withTimeout } from "@rapidual/utils";
 import { supabase } from "@/lib/supabase";
 import { isNoSignal, type StopAction } from "@/staff/lib/outbox";
+import { photoAt } from "@/staff/lib/photos";
 import { saidWhy } from "@/lib/saidWhy";
 
 /** Longer than this at a door feels broken. The action waits on the phone, and sending it twice is safe. */
@@ -26,7 +27,7 @@ async function change(stopId: string, patch: Record<string, unknown>): Promise<S
 async function sendPhoto(action: Extract<StopAction, { type: "photo" }>): Promise<Sent> {
   let bytes: ArrayBuffer;
   try {
-    bytes = await (await fetch(action.uri)).arrayBuffer();
+    bytes = await (await fetch(photoAt(action.uri))).arrayBuffer();
   } catch {
     return refused("The photo is gone from this phone. Take another one.");
   }

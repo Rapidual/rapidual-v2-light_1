@@ -1,19 +1,23 @@
-import { useState } from "react";
-import { Pressable, ScrollView, TextInput, View } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Card, EmptyState, ListGroup, ListRow, Text, useLargeText, usePull, useScrollEnd, useTheme } from "@rapidual/ui";
 import { refreshBigStores, useBigStores } from "@/data/bigStores";
 import { openRetailerSite, retailerSiteHint } from "@/lib/retailerSites";
 import { LoadState } from "@/components/LoadState";
-import { CART_BAR_SPACE, CartBar, ProductRow, StoreRow } from "@/components/shop/ShopParts";
+import { ProductGrid } from "@/components/shop/ProductTile";
+import { CART_BAR_SPACE, CartBar, StoreRow } from "@/components/shop/ShopParts";
 import { CATEGORY } from "@/data/shop";
-import { Pills } from "@/partner/parts";
+import { Chip, Filters } from "@/shop/Filters";
 import { useProductSearch, useStores } from "@/hooks/useShop";
 import { useShopPlus } from "@/shop/plus";
 import { Finds } from "@/shop/Finds";
+import { RecentSearches } from "@/shop/RecentSearches";
+import { useRecent } from "@/shop/recent";
 import { ShopRails } from "@/shop/Rails";
+import { StoreRail } from "@/shop/StoreRail";
 import { useNoteSearch, useToday } from "@/shop/today";
 import { useCart } from "@/store/cart";
 import { shopCartCount, useShopCart } from "@/store/shopCart";
@@ -30,10 +34,19 @@ export default function Marketplace() {
   const { colors } = useTheme();
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState("All");
+  const [looking, setLooking] = useState(false);
   const [blocked, setBlocked] = useState<string | null>(null);
   const cartCount = useCart((s) => s.count)();
   const shopCount = useShopCart(shopCartCount);
   const typed = query.trim();
+  // From Home's search bar: ready to type, once per tap.
+  const box = useRef<TextInput>(null);
+  const { search } = useLocalSearchParams<{ search?: string }>();
+  useFocusEffect(useCallback(() => {
+    if (!search) return;
+    const soon = setTimeout(() => { box.current?.focus(); router.setParams({ search: undefined }); }, 350);
+    return () => clearTimeout(soon);
+  }, [search, router]));
   const plus = useShopPlus();
   const today = useToday();
   const { stores, reload, refresh } = useStores();
@@ -68,8 +81,12 @@ export default function Marketplace() {
         <View className="flex-row items-center rounded-2xl bg-surface border border-line px-4" style={{ minHeight: 52 }}>
           <Ionicons name="search" size={20} color={colors.ink3} />
           <TextInput
+            ref={box}
             value={query}
             onChangeText={setQuery}
+            onFocus={() => setLooking(true)}
+            onBlur={() => setLooking(false)}
+            onSubmitEditing={() => useRecent.getState().add(typed)}
             placeholder={large ? "Search" : local.length > 0 ? "Search stores and products" : "Search stores"}
             placeholderTextColor={colors.ink3}
             accessibilityLabel={local.length > 0 ? "Search stores and products" : "Search stores"}
@@ -81,28 +98,27 @@ export default function Marketplace() {
           />
         </View>
 
-        {plus && !typed && local.length > 0 ? <><Finds stores={local} today={today} /><ShopRails stores={local} /></> : null}
+        {looking && !typed ? <RecentSearches onPick={setQuery} /> : null}
+        {plus && !typed && local.length > 0 ? <><StoreRail stores={local} today={today} /><Finds stores={local} today={today} /><ShopRails stores={local} /></> : null}
         {localShown.length > 0 || (!typed && local.length > 0) ? (
           <View testID="shop-local-stores">
             <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">{local.some((s) => s.miles !== null) ? "Near you" : "Local stores"}</Text>
-            {kinds.length > 1 && !typed ? <Pills label="Kind of store" options={[{ key: "all", label: "All" }, ...kinds.map((k) => ({ key: k, label: CATEGORY[k]! }))]} selected={only} onSelect={setKind} testID="shop-kind" className="mb-3" /> : null}
-            {someClosed && !typed ? (
-              <Pressable onPress={() => setOpenOnly(!openOnly)} accessibilityRole="switch" accessibilityState={{ checked: openOnly }} accessibilityLabel="Only show open stores" testID="shop-open-only" style={{ minHeight: 44, alignSelf: "flex-start" }} className={`rounded-full px-4 mb-3 items-center justify-center border ${openOnly ? "bg-primary border-primary" : "bg-surface border-line"}`}>
-                <Text variant="subhead" style={{ color: openOnly ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>Open now</Text>
-              </Pressable>
-            ) : null}
+            {typed ? null : <Filters>
+              {someClosed ? <Chip label="Open now" on={openOnly} onPress={() => setOpenOnly(!openOnly)} role="switch" say="Only show open stores" testID="shop-open-only" /> : null}
+              {kinds.length > 1 ? [{ key: "all", label: "All" }, ...kinds.map((k) => ({ key: k, label: CATEGORY[k]! }))].map((k) => <Chip key={k.key} label={k.label} on={k.key === only} onPress={() => setKind(k.key)} role="radio" testID={`shop-kind-${k.key}`} />) : null}
+            </Filters>}
             {localShown.length === 0 ? <EmptyState testID="shop-kind-empty" title="None of these are open now" action={{ label: "Show closed stores", onPress: () => setOpenOnly(false) }} /> : <ListGroup>{localShown.map((s) => <StoreRow key={s.id} store={s} today={today[s.id]} onPress={() => router.push(`/shop/${s.id}`)} />)}</ListGroup>}
           </View>
         ) : null}
-        {found && found.status !== "ready" ? <LoadState status={found.status} what="products" onRetry={retry} testID="shop-find" /> : null}
+        {found && found.status !== "ready" ? <LoadState status={found.status} what="products" onRetry={retry} testID="shop-find" shape="grid" rows={2} /> : null}
         {found?.status === "ready" && found.data.length > 0 ? (
           <View testID="shop-found">
             <Text variant="title2" accessibilityRole="header" className="mt-6 mb-3">Products</Text>
-            <ListGroup>{found.data.map((p) => <ProductRow key={p.id} id={p.id} name={p.name} note={p.storeName} priceCents={p.priceCents} imageUrl={p.imageUrl} soldOut={!p.inStock} onPress={() => router.push(`/shop/product/${p.id}`)} />)}</ListGroup>
+            <ProductGrid items={found.data.map((p) => ({ ...p, kind: local.find((s) => s.id === p.storeId)?.category }))} />
           </View>
         ) : null}
         {/* The same height as what replaces it, so the big stores don't drop when it arrives. */}
-        {!typed && stores.status === "loading" ? <View className="mt-5" style={{ minHeight: 228 }}><LoadState status="loading" what="local stores" onRetry={reload} testID="shop-local" /></View> : null}
+        {!typed && stores.status === "loading" ? <View className="mt-6" style={{ minHeight: 228 }}><LoadState status="loading" what="local stores" onRetry={reload} testID="shop-local" /></View> : null}
         {!typed && stores.status === "error" ? <View className="mt-5"><LoadState status="error" what="local stores" onRetry={reload} testID="shop-local" /></View> : null}
         {typed || stores.status !== "ready" || local.length > 0 ? null : (
           <Card className="mt-5" testID="shop-local">
@@ -129,11 +145,7 @@ export default function Marketplace() {
             <Text variant="subhead" className="mt-1 mb-3">Each one opens on its own site, with its own delivery.</Text>
             {typed || categories.length < 3 ? null : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }} className="mb-3">
-                {categories.map((c) => (
-                  <Pressable key={c} onPress={() => setCat(c)} accessibilityRole="button" accessibilityState={{ selected: c === cat }} style={{ minHeight: 44 }} className={`rounded-full px-4 items-center justify-center border ${c === cat ? "bg-primary border-primary" : "bg-surface border-line"}`}>
-                    <Text variant="subhead" style={{ color: c === cat ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>{c}</Text>
-                  </Pressable>
-                ))}
+                {categories.map((c) => <Chip key={c} label={c} on={c === cat} onPress={() => setCat(c)} role="radio" testID={`stores-kind-${c}`} />)}
               </ScrollView>
             )}
             {blocked ? <Text variant="body" className="text-danger mb-3" accessibilityRole="alert" testID="store-blocked">{`${blocked}'s site didn't open. Try again.`}</Text> : null}

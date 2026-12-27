@@ -1,8 +1,8 @@
-import { useState } from "react";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { useCallback, useState } from "react";
+import { AppState, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Card, Text, useScrollEnd } from "@rapidual/ui";
 import type { BagRow } from "@rapidual/utils";
 import { BagScanner } from "@/staff/components/BagScanner";
@@ -37,6 +37,9 @@ export function ordersInPlant(bags: readonly BagRow[]): { orderId: string; bags:
     .sort((a, b) => STEP_ORDER.indexOf(a.step) - STEP_ORDER.indexOf(b.step));
 }
 
+const EVERY_MS = 20_000;
+const bagCount = (orders: readonly { bags: readonly BagRow[] }[]) => { const n = orders.reduce((sum, o) => sum + o.bags.length, 0); return `${n} ${n === 1 ? "bag" : "bags"}`; };
+
 /** Scan first. Each scan checks the bag in and brings its order to the top. */
 export default function Intake() {
   const scrollEnd = useScrollEnd();
@@ -54,6 +57,30 @@ export default function Intake() {
   const orders = ordersInPlant(world.bags);
   const nameOf = (orderId: string) => world.stops.find((s) => s.orderId === orderId)?.customerName ?? "Laundry order";
   const others = orders.filter((o) => o.orderId !== current);
+
+  // Still in a driver's car, every bag of it.
+  const coming = others.filter((o) => o.bags.every((b) => b.custody === "picked_up"));
+  const here = others.filter((o) => !coming.includes(o));
+  // Bags get picked up and scanned on other phones all day.
+  useFocusEffect(useCallback(() => {
+    const every = setInterval(() => { if (AppState.currentState === "active") void hydrate(); }, EVERY_MS);
+    return () => clearInterval(every);
+  }, [hydrate]));
+  const row = ({ orderId, bags, step }: (typeof orders)[number]) => {
+    const scanned = bags.filter((b) => b.custody !== "picked_up").length;
+    const says = step !== "scan" ? STEP_LABEL[step] : scanned === 0 ? "In a driver's car" : `${scanned} of ${bags.length} scanned in`;
+    return (
+      <Pressable key={orderId} testID={`washhq-order-${orderId}`} accessibilityRole="button" accessibilityLabel={`${nameOf(orderId)}, ${orderTag(orderId)}, ${bags.length} ${bags.length === 1 ? "bag" : "bags"}, ${says}`} onPress={() => router.push(`/(washhq)/washhq/${orderId}`)} className="active:opacity-80">
+        <Card className="mb-3 flex-row items-center">
+          <View className="flex-1">
+            <Text variant="heading" className="text-base">{nameOf(orderId)} · {orderTag(orderId)}</Text>
+            <Text variant="caption" className="mt-0.5">{bags.length} {bags.length === 1 ? "bag" : "bags"} · {says}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
+        </Card>
+      </Pressable>
+    );
+  };
 
   const onScan = async (code: string) => {
     const tag = code.trim().toUpperCase();
@@ -93,24 +120,16 @@ export default function Intake() {
 
         {current ? <View className="mt-4"><IntakeOrder key={current} orderId={current} /></View> : null}
 
-        <Text variant="heading" className="mt-6 mb-3">{current ? "Everything else" : "At WashHQ"}</Text>
         {others.length === 0 ? (
-          <Card testID="intake-empty">
+          <Card className="mt-6" testID="intake-empty">
             <Text variant="heading" className="text-base">{current ? "Nothing else here" : "No bags yet"}</Text>
             <Text variant="caption" className="mt-1">Bags show up once a driver picks them up.</Text>
           </Card>
         ) : null}
-        {others.map(({ orderId, bags, step }) => (
-          <Pressable key={orderId} testID={`washhq-order-${orderId}`} accessibilityRole="button" onPress={() => router.push(`/(washhq)/washhq/${orderId}`)}>
-            <Card className="mb-3 flex-row items-center">
-              <View className="flex-1">
-                <Text variant="heading" className="text-base">{nameOf(orderId)} · {orderTag(orderId)}</Text>
-                <Text variant="caption" className="mt-0.5">{bags.length} {bags.length === 1 ? "bag" : "bags"} · {STEP_LABEL[step]}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
-            </Card>
-          </Pressable>
-        ))}
+        {coming.length > 0 ? <Text variant="heading" accessibilityRole="header" className="mt-6 mb-3" testID="intake-coming">{`On the way in, ${bagCount(coming)}`}</Text> : null}
+        {coming.map(row)}
+        {here.length > 0 ? <Text variant="heading" accessibilityRole="header" className="mt-6 mb-3">{`At WashHQ, ${bagCount(here)}`}</Text> : null}
+        {here.map(row)}
         </>}
       </ScrollView>
     </SafeAreaView>

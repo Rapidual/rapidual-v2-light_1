@@ -37,6 +37,7 @@ import Notifications from "../app/notifications";
 import Rewards from "../app/rewards";
 import Refer from "../app/refer";
 import Recurring from "../app/recurring";
+import { useRecurring } from "@/store/recurring";
 import Report from "../app/report/[id]";
 
 const ROOT = join(__dirname, "..");
@@ -167,6 +168,7 @@ describe("screens", () => {
   it("Referrals and the usual pickup day promise nothing the server does not do", async () => {
     const refer = await render(<Refer />);
     expect(refer.queryByText(/\$/)).toBeNull();
+    useRecurring.setState({ load: "ready" });
     const day = await render(<Recurring />);
     expect(day.getByText("We remember it, so booking is quick. You still book each pickup.")).toBeOnTheScreen();
     expect(day.queryByText("Next pickup")).toBeNull();

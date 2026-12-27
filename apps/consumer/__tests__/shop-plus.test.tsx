@@ -8,7 +8,7 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]),
 }));
-jest.mock("@/lib/live", () => ({ currentUserId: async () => "u1" }));
+jest.mock("@/lib/live", () => ({ currentUserId: async () => "u1", ownerId: async () => "u1", isLive: async () => true }));
 jest.mock("@/components/map/TrackMap", () => ({ TrackMap: () => { const { View } = jest.requireActual("react-native"); return <View testID="track-map" />; } }));
 const mockRpc = jest.fn();
 const mockTables: Record<string, unknown> = {};
@@ -17,7 +17,7 @@ jest.mock("@/lib/supabase", () => ({
     rpc: (...a: unknown[]) => { const q = Object.assign(Promise.resolve(mockRpc(...a)), { setHeader: () => q }); return q; },
     from: (table: string) => {
       const q: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "neq", "is", "order", "limit", "range", "setHeader"]) q[m] = () => q;
+      for (const m of ["select", "eq", "neq", "is", "order", "limit", "range", "setHeader", "not", "gt", "gte"]) q[m] = () => q;
       let ids: string[] | null = null;
       q.in = (_c: string, v: string[]) => { ids = v; return q; };
       const answer = () => ({ data: ids && Array.isArray(mockTables[table]) ? (mockTables[table] as { id: string }[]).filter((r) => ids!.includes(r.id)) : mockTables[table] ?? null, error: table in mockTables ? null : { message: "Network request failed" } });

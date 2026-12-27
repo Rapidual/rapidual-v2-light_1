@@ -10,7 +10,7 @@ jest.mock("@/staff/lib/ocDate", () => ({ ocToday: () => "2026-10-06", ocWeekday:
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 /** A small server that keeps the rules that matter: scans before finishing, and only your own stops. */
-const mockNet = { up: true, dropReply: false, session: true, refuse: null as string | null };
+const mockNet = { up: true, dropReply: false, session: true, refuse: null as string | null, broken: false };
 const mockServer = { status: "pending", mine: true, scans: [] as string[], photos: [] as string[], calls: [] as string[] };
 const mockBags = ["RPL-22222222-B1", "RPL-22222222-B2"];
 const mockLost = { data: null, error: { message: "TypeError: Network request failed", code: "" }, status: 0 };
@@ -35,8 +35,9 @@ jest.mock("@/lib/supabase", () => ({
         if (row.tag_id) { mockServer.scans.push(row.tag_id); mockServer.status = "enroute"; }
         return mockReply({ error: null, status: 201 });
       },
-      update: (patch: { status?: string }) => ({ eq: () => ({ select: async () => {
+      update: (patch: { status?: string }) => ({ eq: (_c: string, id: string) => ({ select: async () => {
         if (!mockNet.up) return mockLost;
+        if (mockNet.broken && id === "s1") return { data: null, error: { message: "server error" }, status: 500 };
         mockServer.calls.push(patch.status ?? "proof");
         if (!mockServer.mine) return { data: [], error: null, status: 200 };
         if (patch.status === "completed" && mockServer.scans.length < 2) return { data: null, error: { message: "Scan every bag, or mark an exception if the count is wrong", code: "P0001" }, status: 400 };
@@ -62,7 +63,7 @@ const mockWorld = world;
 jest.mock("@/staff/data/earnings", () => ({ deviceOffline: async () => !mockNet.up }));
 
 import { useOps } from "@/staff/store/manifest";
-import { useOutbox } from "@/staff/store/outbox";
+import { MAX_BUSY, useOutbox } from "@/staff/store/outbox";
 import { useSession } from "@/store/session";
 import { PendingNotice } from "@/staff/components/PendingNotice";
 
@@ -71,7 +72,7 @@ const stop = () => ops().manifest.stops[0]!;
 const waiting = () => useOutbox.getState().items;
 
 beforeEach(async () => {
-  Object.assign(mockNet, { up: true, dropReply: false, session: true, refuse: null });
+  Object.assign(mockNet, { up: true, dropReply: false, session: true, refuse: null, broken: false });
   Object.assign(mockServer, { status: "pending", mine: true, scans: [], photos: [], calls: [] });
   useOutbox.setState({ items: [], refusals: [], sending: false });
   jest.spyOn(Date, "now").mockReturnValue((clock += 60_000));
@@ -172,6 +173,37 @@ describe("when the server says no", () => {
     expect(view.getByText(/isn't on your route anymore/)).toBeTruthy();
     await fireEvent.press(view.getByTestId("refused-dismiss-s1"));
     expect(view.queryByText("Nora needs another look")).toBeNull();
+  });
+});
+
+describe("nothing is ever lost", () => {
+  const ref = (over: object) => ({ id: `q${Math.random()}`, userId: DRIVER, name: "Nora", tries: 0, ...over }) as never;
+
+  it("sets a stop aside while the server fails on it, sends the others, and finishes it when the server is well", async () => {
+    mockNet.broken = true;
+    mockServer.scans = [...mockBags];
+    useOutbox.setState({ items: [ref({ type: "start", stopId: "s1" }), ref({ type: "complete", stopId: "s1" }), ref({ type: "start", stopId: "s2" })] });
+    for (let i = 0; i < MAX_BUSY; i += 1) await useOutbox.getState().flush(DRIVER);
+    // The other stop went. This one is still here, both steps of it.
+    expect(waiting().map((i) => [i.stopId, i.type])).toEqual([["s1", "start"], ["s1", "complete"]]);
+    expect(useOutbox.getState().refusals).toEqual([]);
+    const view = await render(<PendingNotice />);
+    expect(view.getByText(/Nothing is lost/)).toBeTruthy();
+    mockNet.broken = false;
+    await ops().sendPending(true);
+    expect(waiting()).toEqual([]);
+    expect(mockServer.calls.slice(-2)).toEqual(["enroute", "completed"]);
+  });
+
+  it("a photo that's gone doesn't take the delivery with it", async () => {
+    mockServer.scans = [...mockBags];
+    global.fetch = jest.fn(async () => { throw new Error("no such file"); }) as unknown as typeof fetch;
+    useOutbox.setState({ items: [ref({ type: "photo", stopId: "s1", uri: "proof:x.jpg", path: "p", orderId: null, stage: null }), ref({ type: "complete", stopId: "s1" })] });
+    await useOutbox.getState().flush(DRIVER);
+    expect(mockServer.calls).toEqual(["completed"]);
+    expect(useOutbox.getState().refusals).toEqual([expect.objectContaining({ photo: true })]);
+    const view = await render(<PendingNotice />);
+    expect(view.getByText("The photo at Nora didn't save")).toBeTruthy();
   });
 });
 
