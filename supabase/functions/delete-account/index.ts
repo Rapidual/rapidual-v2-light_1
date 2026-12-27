@@ -132,8 +132,23 @@ async function photoPaths(userId: string): Promise<StoredPhoto[]> {
       }
     }
   }
-  // driver-documents holds license and insurance photos from a driver application. feedback-photos holds what a tester sent.
-  for (const bucket of ["custody-photos", "driver-documents", "feedback-photos"]) {
+  // claim-photos holds evidence a customer attached to a claim. The path starts with their user id.
+  const { data: claims } = await adminClient.from("customer_claims").select("photo_paths").eq("user_id", userId);
+  for (const claim of claims ?? []) {
+    const paths = Array.isArray(claim.photo_paths) ? claim.photo_paths : [];
+    for (const path of paths) {
+      if (typeof path === "string" && path.length > 0) files.push({ bucket: "claim-photos", path });
+    }
+  }
+  const { data: compliance } = await adminClient.from("driver_compliance_docs").select("storage_path").eq("driver_id", userId);
+  for (const doc of compliance ?? []) {
+    if (typeof doc.storage_path === "string" && doc.storage_path.length > 0) {
+      files.push({ bucket: "driver-documents", path: doc.storage_path });
+    }
+  }
+  // driver-documents holds license and insurance photos. feedback-photos holds what a tester sent.
+  // claim-photos holds claim evidence stored under the user id.
+  for (const bucket of ["custody-photos", "driver-documents", "feedback-photos", "claim-photos"]) {
     for (const path of await listFolder(bucket, userId)) files.push({ bucket, path });
   }
   return files;
