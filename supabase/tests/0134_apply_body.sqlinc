@@ -77,7 +77,7 @@ as $$ begin perform private.server_only(); return private.pickup_code(p_user, p_
 create or replace function public.open_job_with_code(
   p_user uuid, p_address uuid, p_bags integer, p_bag_cents integer, p_seen_cents integer, p_client_request uuid, p_code text,
   p_handoff text default 'in_person', p_instructions text default null, p_return_mode text default 'scheduled')
-returns public.jobs language plpgsql security definer set search_path = public
+returns jsonb language plpgsql security definer set search_path = public
 as $$
 declare
   v public.jobs;
@@ -86,7 +86,7 @@ declare
 begin
   perform private.server_only();
   select * into v from public.jobs where user_id = p_user and client_request_id = p_client_request;
-  if v.id is not null then return v; end if;
+  if v.id is not null then return to_jsonb(v); end if;
   -- One of theirs at a time, with this code or a scheduled pickup's.
   perform pg_advisory_xact_lock(hashtextextended('promo:' || p_user::text || ':' || upper(btrim(p_code)), 0));
   c := private.pickup_code(p_user, p_code, true);
@@ -96,7 +96,7 @@ begin
   if p_bag_cents is distinct from v_list - v_off then raise exception 'The price changed' using errcode = 'P0001', hint = 'price'; end if;
   v := public.open_job(p_user, p_address, p_bags, v_list, p_seen_cents + v_off, p_client_request, p_handoff, p_instructions, p_return_mode);
   update public.jobs set bag_cents = v_list - v_off, promo_code = c ->> 'priced' where id = v.id returning * into v;
-  return v;
+  return to_jsonb(v);
 end;
 $$;
 /* The order a driver's yes makes has the code the pickup was asked for with. Before orders_promo_once, which checks it. */
@@ -230,7 +230,7 @@ as $$
 begin
   if current_user in ('authenticated', 'anon') then
     new.id := old.id; new.created_at := old.created_at; new.custody_at := old.custody_at;
-    if new.custody is distinct from old.custody and not (public.is_washhq() or public.is_admin()) then raise exception 'Scan the bag at its stop.' using errcode = 'P0001', hint = 'said'; end if;
+    if new.custody is distinct from old.custody and new.custody in ('picked_up', 'out_for_delivery', 'delivered') and not (public.is_washhq() or public.is_admin()) then raise exception 'Scan the bag at its stop.' using errcode = 'P0001', hint = 'said'; end if;
   end if;
   return new;
 end;

@@ -5,8 +5,8 @@ select no_plan();
 create function public.sw(p_key text, p_on boolean default true) returns void language sql security definer as $$ update public.app_settings set value = value || jsonb_build_object('enabled', p_on) where key = p_key $$;
 create function public.rq(p int) returns uuid language sql immutable as $$ select ('c1340000-0000-4000-8000-00000000000' || p)::uuid $$;
 create function public.now_with(p_code text, p_bags int, p_request uuid, p_user int default 1, p_off int default 0) returns public.jobs language sql as $$
-  select public.open_job_with_code(public.t_user(p_user), (select a.id from public.addresses a where a.user_id = public.t_user(p_user) limit 1), p_bags, (public.quote_laundry_charge(p_bags) ->> 'amount_cents')::int - p_off,
-    (public.quote_laundry_charge(p_bags) ->> 'amount_cents')::int - p_off + 1499 + (public.on_demand_status((select a.id from public.addresses a where a.user_id = public.t_user(p_user) limit 1)) ->> 'night_fee_cents')::int, p_request, p_code) $$;
+  select jsonb_populate_record(null::public.jobs, public.open_job_with_code(public.t_user(p_user), (select a.id from public.addresses a where a.user_id = public.t_user(p_user) limit 1), p_bags, (public.quote_laundry_charge(p_bags) ->> 'amount_cents')::int - p_off,
+    (public.quote_laundry_charge(p_bags) ->> 'amount_cents')::int - p_off + 1499 + (public.on_demand_status((select a.id from public.addresses a where a.user_id = public.t_user(p_user) limit 1)) ->> 'night_fee_cents')::int, p_request, p_code)) $$;
 insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values ('a5500000-0000-4000-8000-0000000000bb', public.t_user(2), 'Home', '2 Demand St', 'Newport Beach', 'CA', '92660', 33.62, -117.87);
 select public.sw('on_demand'); select public.sw('partner_codes');
 select is((select string_agg(key || value::text, ' ' order by key) from public.app_settings where key in ('bag_checks', 'order_help')), 'bag_checks{"enabled": false, "testers": []} order_help{"enabled": false, "testers": []}', 'both ship off');
