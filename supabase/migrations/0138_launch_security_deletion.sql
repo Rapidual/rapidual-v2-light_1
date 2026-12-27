@@ -1,6 +1,6 @@
 -- Account deletion after the tables added once 0104 had already shipped.
 --
--- Main ends at 0119. This branch already holds 0104 and 0107. This file is 0120.
+-- Main ends at 0119. This branch already holds 0104 and 0107. This file is 0138.
 -- It does not edit 0104, and it does not turn founder_ops, txn_notify, or retailer_ops on.
 --
 -- * Deletion clears claims, reviews, referrals, notification tokens, subscriptions,
@@ -13,7 +13,7 @@
 --   operator link when the profile goes away.
 --
 -- Safe to run twice.
--- Rollback: supabase/rollbacks/0120_launch_security_deletion.sql
+-- Rollback: supabase/rollbacks/0138_launch_security_deletion.sql
 
 -- Prop 22 periods are the compliance record. Keep the minutes, miles, and cents.
 -- Drop the person. A NOT NULL driver_id with ON DELETE RESTRICT made

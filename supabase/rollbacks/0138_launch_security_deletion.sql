@@ -1,4 +1,4 @@
--- Undoes 0120. Deletion goes back to the function 0104 left in place.
+-- Undoes 0138. Deletion goes back to the function 0104 left in place.
 -- Prop 22 rows go back to ON DELETE RESTRICT. Refuses while any period has
 -- already been unlinked, because that driver_id cannot be filled in again.
 -- Credit rows and WashHQ scan rows are not deleted by this file.
@@ -7,7 +7,7 @@ do $$
 begin
   if to_regclass('public.driver_prop22_periods') is not null
      and exists (select 1 from public.driver_prop22_periods where driver_id is null) then
-    raise exception '0120 rollback refused: a Prop 22 period is already unlinked';
+    raise exception '0138 rollback refused: a Prop 22 period is already unlinked';
   end if;
 end $$;
 

@@ -1,4 +1,4 @@
--- pgTAP for migration 0120. Local database only.
+-- pgTAP for migration 0138. Local database only.
 
 begin;
 select no_plan();
