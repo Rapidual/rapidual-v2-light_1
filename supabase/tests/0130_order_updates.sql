@@ -95,6 +95,8 @@ reset role; select public.t_server();
 update public.shop_orders set state = 'placed' where id = public.said('10');
 
 -- ── Ops ──
+-- The first pickup's message went out an hour ago. In daytime it isn't waiting for morning, so say it got there.
+update public.push_dispatches set delivered_at = created_at where dedupe_key like 'booked-%' and delivered_at is null;
 update public.push_dispatches set dead_at = now(), attempt_count = 5, last_error = 'push was not accepted after 5 attempts' where dedupe_key like 'swap-%';
 select public.t_as(3); set local role authenticated;
 select is((public.update_log() #>> '{rows,0,key}') || ' ' || (public.update_log() #>> '{rows,0,state}') || ' ' || (public.update_log() #>> '{rows,0,can_resend}') || ' ' || jsonb_array_length(public.update_log() -> 'rows'), 'swap-f1300000-0000-4000-8000-000000000001 failed true 1', 'a swap that didn''t get there is first, and the rest isn''t noise');
