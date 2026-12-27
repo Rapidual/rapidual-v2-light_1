@@ -19,6 +19,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-scheduled` | Books a pickup and saves a card. It shows under Upcoming |
 | `customer-books-again` | Books a second pickup in the same sitting, and still has the first |
 | `driver-pickup` | The driver goes online, takes the route, scans both bags, and finishes |
+| `admin-rates` | We set what a stop and a mile pay, without a release |
 | `washhq-intake` | WashHQ scans the bags in, counts them, and the card is charged |
 | `customer-address` | Removes a saved address, but never one a pickup needs |
 | `customer-receipt` | The customer reads that charge and reports a problem |
@@ -33,6 +34,8 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `admin-branch` | An admin checks a new branch line by line, types its hours, and puts it in use |
 | `no-signal` | A driver loses signal, does a whole pickup, and all of it reaches the server once there's signal. Web build only: Maestro can't turn an iPhone's signal off |
 | `customer-tracks` | The customer sees the driver live on the map, one stop away |
+| `driver-earnings` | The driver sees what the day paid, and the guarantee |
+| `admin-payroll` | We see the driver's 14 days against the guarantee |
 | `customer-delivered` | The customer sees it under Done, with Receipt and Reorder, and rates it in one tap |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop`, `customer-shop-cancels` | Orders from a same-day store with the card held, and cancels one |

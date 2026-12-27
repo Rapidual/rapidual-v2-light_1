@@ -10,11 +10,16 @@ import { LoadState } from "@/components/LoadState";
 import { fetchPay, payoutLink, refreshPayoutAccount, type Pay, type PayFunction, type PayKind, type Payout } from "@/staff/data/pay";
 import { formatUsd } from "@/staff/lib/money";
 
-type Icon = "flash" | "heart" | "close-circle" | "pricetag" | "arrow-undo" | "checkmark-circle" | "time" | "alert-circle";
+type Icon = "shirt" | "bag-handle" | "add-circle" | "car" | "shield-checkmark" | "flash" | "heart" | "close-circle" | "pricetag" | "arrow-undo" | "checkmark-circle" | "time" | "alert-circle";
 const KIND: Record<PayKind, { title: string; icon: Icon }> = {
   trip: { title: "Pick up now trip", icon: "flash" },
   tip: { title: "Tip", icon: "heart" },
   cancel_fee: { title: "Canceled pickup", icon: "close-circle" },
+  laundry: { title: "Laundry stop", icon: "shirt" },
+  store: { title: "Store stop", icon: "bag-handle" },
+  bundle: { title: "Store on a laundry trip", icon: "add-circle" },
+  miles: { title: "Miles", icon: "car" },
+  top_up: { title: "Guarantee top-up", icon: "shield-checkmark" },
   sale: { title: "Order", icon: "pricetag" },
   refund: { title: "Refund", icon: "arrow-undo" },
 };

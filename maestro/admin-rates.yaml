@@ -1,0 +1,56 @@
+appId: com.rapidual.consumer
+name: We set what drivers are paid
+# The first rates can start today. After that, tomorrow at the soonest.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-driver-pay"
+- tapOn:
+    id: "admin-driver-pay"
+- extendedWaitUntil:
+    visible:
+      id: "driver-pay-screen"
+    timeout: 15000
+- tapOn:
+    id: "segment-rates"
+- scrollUntilVisible:
+    element:
+      id: "rate-laundry"
+- tapOn:
+    id: "rate-laundry"
+- inputText: "4"
+- tapOn:
+    id: "rate-store"
+- inputText: "4.25"
+- tapOn:
+    id: "rate-bundle"
+- inputText: "3"
+- scrollUntilVisible:
+    element:
+      id: "rate-mile"
+- tapOn:
+    id: "rate-mile"
+- inputText: "0.38"
+- scrollUntilVisible:
+    element:
+      id: "rates-save"
+- tapOn:
+    id: "rates-save"
+- extendedWaitUntil:
+    visible:
+      id: "rates-said"
+    timeout: 15000

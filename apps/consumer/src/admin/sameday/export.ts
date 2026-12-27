@@ -23,7 +23,7 @@ export function toCsv(rows: readonly Row[]): string {
 /** The name says which money it was, so a file of test orders is never taken for sales. */
 export const fileName = (kind: Kind, money: string, from: string, to: string): string => `same-day-${kind === "all" ? "everything" : kind}-${money}-${from}-to-${to}.${kind === "all" ? "json" : "csv"}`;
 
-async function hand(name: string, body: string): Promise<void> {
+export async function hand(name: string, body: string): Promise<void> {
   if (Platform.OS === "web") {
     const link = document.createElement("a"), url = URL.createObjectURL(new Blob([body], { type: name.endsWith("csv") ? "text/csv" : "application/json" }));
     link.href = url; link.download = name; link.click();
