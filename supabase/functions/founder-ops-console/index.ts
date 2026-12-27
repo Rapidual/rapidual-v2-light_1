@@ -17,6 +17,7 @@ import type {
   RawStripeEvent,
   SnapshotInput,
 } from "../../../packages/ops-console/src/types.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const REACHABILITY = [
@@ -184,6 +185,8 @@ function createStore(): OpsStore {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "founder-ops-console");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};

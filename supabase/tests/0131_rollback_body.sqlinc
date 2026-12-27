@@ -146,12 +146,14 @@ begin
 end;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.account_deletion_block_reason(p_user uuid)
- RETURNS text
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
+-- As 0104 left it.
+create or replace function public.account_deletion_block_reason(p_user uuid)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
 begin
   if coalesce(auth.role(), '') in ('authenticated', 'anon') then
     raise exception 'Forbidden' using errcode = '42501';
@@ -177,13 +179,23 @@ begin
     select 1 from public.retail_orders
     where user_id = p_user
       and status not in ('delivered', 'canceled')
-  ) or private.shop_order_open(p_user) then
+  ) or private.shop_order_open(p_user) or exists (
+    select 1 from public.shop_orders
+    where user_id = p_user
+      and state in ('placing', 'placed', 'confirmed')
+      and coalesce(delivery, '') not in ('delivered', 'closed')
+  ) or exists (
+    select 1 from public.jobs
+    where user_id = p_user
+      and mode = 'on_demand'
+      and state::text not in ('delivered', 'canceled', 'expired')
+  ) then
     return 'We''ll finish returning your bags first';
   end if;
 
   return null;
 end;
-$function$;
+$$;
 
 drop function if exists public.partner_report(), public.change_partner_code(text, boolean, integer, date, integer), public.make_partner_code(text, text, text, integer, integer, boolean, integer, date), public.check_partner_code(text), public.account_closing(), public.apple_pay(),
   private.note_partner_use(), private.partner_code_check(text, uuid, uuid, boolean), private.partner_off_cents(text), private.partner_percent(text), private.forget_more(uuid), private.is_staff_id(uuid), private.driver_mid_route(uuid);
