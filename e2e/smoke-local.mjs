@@ -17,9 +17,12 @@ const { db } = localSupabase();
 const sql = (q) => { const r = spawnSync("psql", [db, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }); if (r.status !== 0) throw new Error(r.stderr); return r.stdout.trim(); };
 /** Every row in every table of ours, and every account. Bag codes stay on purpose: one is never used twice. So does the count of calls that launch security keeps, by a hash and not a person. */
 const count = () => sql(`select coalesce(string_agg(t || ' ' || n, ', ' order by t), '') from (select schemaname || '.' || relname as t, (xpath('/row/n/text()', query_to_xml(format('select count(*) n from %I.%I', schemaname, relname), false, true, '')))[1]::text::int as n from pg_stat_user_tables where schemaname in ('public', 'private') or (schemaname, relname) = ('auth', 'users')) x where n > 0 and t not in ('private.bag_codes', 'private.edge_rate_limits')`);
+/** Timed jobs run on this database too, and at a five-minute mark one of them writes a row of its own. */
+const timers = (on) => sql(`select count(cron.alter_job(jobid, active := ${on})) from cron.job`);
 let failed = 0, stack = null;
 const check = (name, good, detail = "") => { if (!good) failed += 1; console.log(`${good ? "PASS" : "FAIL"}  ${name}${good ? "" : `\n${detail}`}`); };
 try {
+  timers(false);
   stack = await startStack({ out: OUT, needed: NEEDED });
   const smoke = (args = ["--write", "local"], more = {}) => new Promise((done) => {
     const p = spawn(process.execPath, [path.join(ROOT, "scripts/pilot-smoke.mjs"), ...args], { env: { ...stack.env, SUPABASE_URL: stack.url, STRIPE_API_BASE: stack.stripeUrl, SMOKE_FUNCTIONS: NEEDED.join(","), ...more } });
@@ -50,6 +53,7 @@ try {
 } catch (e) {
   failed += 1; console.error(e instanceof Error ? e.stack : e);
 } finally {
+  timers(true);
   stack?.stop();
 }
 process.exit(failed ? 1 : 0);
