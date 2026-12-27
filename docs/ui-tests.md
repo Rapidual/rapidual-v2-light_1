@@ -38,6 +38,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `driver-earnings` | The driver sees what the day paid, and the guarantee |
 | `admin-payroll` | We see the driver's 14 days against the guarantee |
 | `customer-delivered` | The customer sees it under Done, with Receipt and Reorder, and rates it in one tap |
+| `customer-impact` | Reads their impact on Home, with nothing made up |
 | `customer-weekly` | Agrees to a pickup every week |
 | `customer-weekly-skip` | It books itself two days before, and one tap skips it |
 | `customer-weekly-stop` | Stops them in one tap |

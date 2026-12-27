@@ -200,6 +200,7 @@ alter table private.driver_ledger disable trigger driver_ledger_keep;
 delete from private.driver_ledger where kind = 'health';
 alter table private.driver_ledger enable trigger driver_ledger_keep;
 truncate public.driver_incidents cascade;
+\ir 0129_rollback_body.sqlinc
 \ir 0128_rollback_body.sqlinc
 select hasnt_table('public', 'driver_incidents', 'the rollback takes it all out');
 select has_function('public', 'save_autopilot', array['uuid', 'timestamp with time zone', 'integer', 'text', 'text'], 'and puts weekly pickups back as they were');

@@ -12,6 +12,7 @@ savepoint money;
 rollback to savepoint money;
 select has_table('public', 'shop_orders', 'rollback refuses while money is held');
 delete from private.shop_payments;
+\ir 0129_rollback_body.sqlinc
 \ir 0128_rollback_body.sqlinc
 \ir 0127_rollback_body.sqlinc
 \ir 0126_rollback_body.sqlinc

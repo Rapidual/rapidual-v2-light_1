@@ -22,6 +22,7 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Home, For you | "Save $1.00 per bag" | Setting. The ladder |
 | Home, For you | Store you use most | Real. Needs 2 orders from it |
 | Home, For you | Offers | Setting. `quote-laundry` sends only offers this person can use |
+| Home, impact card | Shared trips, miles, pounds of CO₂, and Orange County's totals | Real. `impact_story`: finished stops and `route_day_distances`. Miles only from a measured day with the real WashHQ address. Everyone's needs 5 households. Ops sees each row in Impact numbers |
 | Impact | Bags washed | Real. WashHQ's counts |
 | Impact | Store stops, dual route days | Real. Finished stops |
 | Impact | Miles saved, kg of CO₂ | Real, and only after a measured route with the real WashHQ address. **Until then: "coming soon"** |

@@ -31,6 +31,7 @@ Point the build at a test database. These flows sign in, book, and move real row
 | `tester-feedback.yaml`, `admin-feedback.yaml` | Sends a note, then finds it in Reports | `beta_feedback` on. Run them in that order |
 | `customer-delete-account.yaml` | Deletes the account for good | The account `customer-sign-up.yaml` made |
 | `customer-weekly.yaml`, `customer-weekly-skip.yaml` | Starts weekly pickups, then skips one that booked itself | `autopilot` on and a saved card. `MAESTRO_DAY` for the second |
+| `customer-impact.yaml` | Opens the impact card and its details | `impact_card` on, an account with no shared trips |
 | `customer-weekly-stop.yaml` | Stops weekly pickups in one tap | After `customer-weekly.yaml` |
 | `admin-papers.yaml` | Types in the dates off a driver's cards | A test driver. `MAESTRO_DRIVER` |
 | `driver-incident.yaml` | Reports an accident | `driver_incidents` on, a test account. It tells every admin |
