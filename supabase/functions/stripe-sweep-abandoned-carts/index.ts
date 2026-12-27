@@ -13,6 +13,7 @@ import { secretsEqual } from "../../../packages/utils/src/billing.ts";
 import { BackendErrorNotRecorded, recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { json } from "../_shared/cors.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // pg_cron calls run_abandoned_cart_sweep, which POSTs here. verify_jwt is false.
 // CART_SWEEP_SECRET authenticates the call. It is not in git.
@@ -22,6 +23,8 @@ import { json } from "../_shared/cors.ts";
 // succeeds between retrieve and cancel, is a normal outcome and is not logged.
 // The order is marked canceled only through cancel_abandoned_retail_order.
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "stripe-sweep-abandoned-carts");
+  if (limited) return limited;
   if (!secretsEqual(req.headers.get("x-sweep-secret"), Deno.env.get("CART_SWEEP_SECRET"))) {
     return json({ ok: false, message: "Not authenticated" }, 401);
   }
