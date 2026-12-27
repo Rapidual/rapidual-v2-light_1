@@ -493,6 +493,8 @@ jobs:
         run: supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
       - name: End to end, on this machine
         run: node e2e/local.mjs
+      - name: The smoke test after a deploy works, cleans up, and catches an unlocked table
+        run: node e2e/smoke-local.mjs
       - name: Job summary
         if: always()
         run: cat e2e-results/summary.md >> "$GITHUB_STEP_SUMMARY"

@@ -55,7 +55,7 @@ export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
     if (kind === "customers") {
       if (key === "search") return [200, { object: "search_result", data: [], has_more: false }];
       if (!key && method === "GET") return [200, { object: "list", data: [...made.customers.values()].filter((c) => !query.get("email") || c.email === query.get("email")) }];
-      if (!key) { const c = { id: id("cus"), object: "customer", email: form.get("email"), metadata: metadata(form), invoice_settings: { default_payment_method: null } }; made.customers.set(c.id, c); return [200, c]; }
+      if (!key) { const c = { id: id("cus"), object: "customer", livemode: false, email: form.get("email"), metadata: metadata(form), invoice_settings: { default_payment_method: null } }; made.customers.set(c.id, c); return [200, c]; }
       const c = made.customers.get(key);
       if (!c) return missing("customer");
       if (method === "DELETE") { made.customers.delete(key); return [200, { id: key, object: "customer", deleted: true }]; }
@@ -117,6 +117,8 @@ export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
       made.refunds.set(r.id, r);
       return [200, r];
     }
+    if (kind === "balance") return [200, { object: "balance", livemode: false, available: [] }];
+    if (kind === "webhook_endpoints" && method === "GET") return [200, { object: "list", data: [] }];
     if (kind === "events") return [200, { object: "list", data: made.events.filter((e) => !query.get("types[]") || e.type === query.get("types[]")).slice(0, 10) }];
     unknown.push(`${method} ${path}`);
     return [404, { error: { message: `The fake doesn't know ${method} ${path}` } }];

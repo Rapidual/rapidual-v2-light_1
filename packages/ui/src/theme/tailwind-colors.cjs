@@ -2,7 +2,7 @@ const palette = require("./palette.json");
 
 /** Colors a scheme adds to the locked palette. */
 const EXTRA = {
-  light: { success: "#0E7A4B", warning: "#B45309", navy950: "#E8EDF4", navy400: "#C5CEDA", dangerSoft: "#FDECEC" },
+  light: { success: "#0B6B41", warning: "#B45309", navy950: "#E8EDF4", navy400: "#C5CEDA", dangerSoft: "#FDECEC" },
   dark: { success: "#34D399", warning: "#FDBA74", navy950: "#070C18", navy400: "#3D5278", dangerSoft: "#3A1717" },
 };
 

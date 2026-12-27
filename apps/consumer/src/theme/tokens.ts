@@ -35,7 +35,7 @@ const from = (c: (typeof palette)[ColorScheme], own: { navy950: string; navy400:
 export type AppColors = ReturnType<typeof from>;
 
 const THEMES: Record<ColorScheme, AppColors> = {
-  light: from(palette.light, { navy950: "#E8EDF4", navy400: "#C5CEDA", success: "#0E7A4B", warning: "#B45309", successSoft: "#E5F6ED", owed: "#B3261E", owedSoft: "#FBE9E7" }),
+  light: from(palette.light, { navy950: "#E8EDF4", navy400: "#C5CEDA", success: "#0B6B41", warning: "#B45309", successSoft: "#E5F6ED", owed: "#B3261E", owedSoft: "#FBE9E7" }),
   dark: from(palette.dark, { navy950: "#070C18", navy400: "#3D5278", success: "#34D399", warning: "#FDBA74", successSoft: "#0F2E25", owed: palette.dark.danger, owedSoft: palette.dark.dangerSoft }),
 };
 

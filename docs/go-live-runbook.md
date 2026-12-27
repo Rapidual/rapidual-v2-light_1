@@ -133,6 +133,8 @@ Do this in test mode first, all the way through step 5. Before live keys, read s
 
 ## 5. Smoke test, in Stripe test mode
 
+First, one command: `pnpm pilot-smoke --write <project-ref>`. It books a pickup as a throwaway customer and takes it back out. [pilot-smoke.md](pilot-smoke.md) says what it checks. Then, by hand:
+
 - [ ] Sign up, add a 92660 address, and book. December 25 and January 1 aren't offered. December 31 is.
 - [ ] Assign the pickup, drive it, scan it in, and count it. The price on screen is the price charged.
 - [ ] Send a problem report. It's in Admin, and in your email.

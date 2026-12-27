@@ -1,6 +1,7 @@
 /**
  * Opens every screen in the app twice: light at normal text, then dark at iOS's largest text.
  * A screen fails if it crashes, never finishes loading, shows a broken word, or runs text past the edge or cuts it off.
+ * So does text too faint to read, or a button VoiceOver has no name for.
  * A screen that isn't in the list fails too, so a new one can't slip by.
  */
 import fs from "node:fs";
@@ -65,6 +66,39 @@ const problems = () => {
     if (r.right > innerWidth + 1 || r.left < -1) say("runs past the edge");
     else if (e.scrollWidth > e.clientWidth + 3 && e.clientWidth > 0 && getComputedStyle(e).display !== "inline") say("cut off");
     else if (r.width < 34 && words.length > 3 && r.height > 120) say("squeezed to one letter a line");
+  }
+  // Anything you can press or type in has a name VoiceOver can say.
+  for (const e of document.querySelectorAll('[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],button,a[href],input,textarea')) {
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || !seen(e) || e.closest('[aria-hidden=true]') || e.type === "file") continue;
+    const words = (e.getAttribute("aria-label") || e.textContent || "").trim(), id = e.dataset.testid || e.closest("[data-testid]")?.dataset.testid || "?";
+    if (!/[\p{L}\p{N}]/u.test(words)) out.push(`nothing for VoiceOver to say: ${id}`);
+  }
+  // Text has to stand out from what's behind it: 4.5 to 1, or 3 to 1 when it's big. Gray on a control that's off doesn't count.
+  const rgba = (c) => { const m = c.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0]; return [m[0], m[1], m[2], m[3] ?? 1]; };
+  const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3]));
+  const light = (c) => { const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const behind = (e) => {
+    const layers = [];
+    for (let n = e; n; n = n.parentElement) {
+      const st = getComputedStyle(n);
+      if (st.backgroundImage !== "none" || (n !== e && [...n.children].some((k) => k.tagName === "IMG" || k.querySelector?.("img,svg,canvas,video") && getComputedStyle(k).position === "absolute"))) return null;
+      const c = rgba(st.backgroundColor);
+      if (c[3] > 0) layers.push(c);
+      if (c[3] === 1) break;
+    }
+    if (!layers.length || layers.at(-1)[3] !== 1) return null;
+    return layers.reverse().reduce((under, c) => over(c, under), [0, 0, 0]);
+  };
+  for (const e of document.querySelectorAll("[dir=auto]")) {
+    const r = e.getBoundingClientRect(), words = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+    if (!r.width || !/[\p{L}\p{N}]/u.test(words) || !seen(e) || e.closest("[aria-disabled=true]")) continue;
+    let faded = 1;
+    for (let n = e; n; n = n.parentElement) faded *= Number(getComputedStyle(n).opacity);
+    const back = behind(e), st = getComputedStyle(e), size = parseFloat(st.fontSize), big = size >= 24 || (size >= 18.66 && Number(st.fontWeight) >= 700);
+    if (!back || faded < 0.05) continue;
+    const c = rgba(st.color), front = over([c[0], c[1], c[2], c[3] * faded], back), [hi, lo] = [light(front), light(back)].sort((a, b) => b - a), ratio = (hi + 0.05) / (lo + 0.05);
+    if (ratio < (big ? 3 : 4.5) - 0.05) out.push(`hard to read, ${ratio.toFixed(1)} to 1: "${words.slice(0, 40)}"`);
   }
   if (document.querySelector('[data-testid="crash-screen"]')) out.push("it crashed");
   if (!(document.body.innerText || "").trim()) out.push("blank");
