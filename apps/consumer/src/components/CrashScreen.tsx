@@ -17,7 +17,7 @@ export function CrashScreen({ onRetry }: { onRetry: () => void }) {
     <ScrollView testID="crash-screen" style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }}>
       <Text accessibilityRole="header" maxFontSizeMultiplier={2} style={{ color: c.ink, fontSize: 28, fontWeight: "700" }}>Something went wrong</Text>
       <Text style={{ color: c.ink2, fontSize: 17, lineHeight: 24, marginTop: 12 }}>Your orders are safe. Try again, and if it keeps happening, close the app and open it again.</Text>
-      <Pressable testID="crash-retry" accessibilityRole="button" onPress={onRetry} style={({ pressed }) => ({ marginTop: 28, minHeight: 56, borderRadius: 28, paddingHorizontal: 20, paddingVertical: 14, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.primaryPressed : c.primary })}>
+      <Pressable testID="crash-retry" accessibilityRole="button" onPress={onRetry} style={{ marginTop: 28, minHeight: 56, borderRadius: 28, paddingHorizontal: 20, paddingVertical: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.primary }}>
         <Text style={{ color: c.onPrimary, fontSize: 17, fontWeight: "600" }}>Try again</Text>
       </Pressable>
       <Pressable accessibilityRole="link" onPress={() => { Linking.openURL(SUPPORT_TEL_URL).catch(() => undefined); }} style={{ minHeight: 48, marginTop: 8, alignItems: "center", justifyContent: "center" }}>

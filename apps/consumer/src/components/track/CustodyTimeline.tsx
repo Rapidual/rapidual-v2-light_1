@@ -104,6 +104,7 @@ export function CustodyTimeline({
                   onPress={onCapture}
                   disabled={photo === "saving"}
                   accessibilityRole="button"
+                  accessibilityLabel={photo === "saving" ? "Uploading" : "Add photo"}
                   testID="track-add-photo"
                   style={{ minHeight: 44 }}
                   className="flex-row items-center self-start mt-3 rounded-xl bg-navy-600 border border-navy-500 px-3 py-2 active:opacity-80"

@@ -10,7 +10,11 @@ export type StopAction =
   /** `path` is chosen when the photo is taken, so a second try lands on the same file. */
   | { type: "photo"; stopId: string; uri: string; path: string; orderId: string | null; stage: OrderStage | null };
 
-export type QueuedAction = StopAction & { id: string; userId: string; name: string; tries: number };
+export type QueuedAction = StopAction & {
+  id: string; userId: string; name: string; tries: number;
+  /** The server keeps failing on this one. It's set aside, not thrown away, so the rest of the route can go. */
+  held?: boolean;
+};
 
 const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
 const finished = (stop: StopRow) => stop.status === "completed" || stop.status === "exception";
@@ -64,6 +68,14 @@ export function isNoSignal(error: { message?: string; code?: string; status?: nu
   return code === 0 ? !error.code : code === 401 || code === 408 || code === 429 || code >= 500;
 }
 
-export function waitingLabel(n: number): string {
-  return `${n} ${n === 1 ? "change is" : "changes are"} saved on this phone. ${n === 1 ? "It'll" : "They'll"} send when you have signal.`;
+/** The first one that can go. A stop with something set aside waits behind it, because its steps have to go in order. */
+export function nextToSend(items: readonly QueuedAction[], userId: string): QueuedAction | undefined {
+  const mine = items.filter((i) => i.userId === userId);
+  const stuck = new Set(mine.filter((i) => i.held).map((i) => i.stopId));
+  return mine.find((i) => !stuck.has(i.stopId));
 }
+
+const saved = (n: number) => `${n} ${n === 1 ? "change is" : "changes are"} saved on this phone.`;
+export const waitingLabel = (n: number): string => `${saved(n)} ${n === 1 ? "It'll" : "They'll"} send when you have signal.`;
+/** There's signal, and the server is the one having trouble. */
+export const heldLabel = (n: number): string => `${saved(n)} Our side is having trouble, so we'll keep trying. Nothing is lost.`;

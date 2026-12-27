@@ -33,6 +33,7 @@ function Action({ icon, label, onPress, primary }: { icon: keyof typeof Ionicons
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={label}
       style={{ minHeight: 44 }}
       className={`${large ? "" : "flex-1 "}flex-row items-center justify-center rounded-xl py-2.5 active:opacity-80 ${primary ? "bg-orange-500" : "bg-navy-600 border border-navy-500"}`}
     >

@@ -80,10 +80,15 @@ describe("runInvariantChecks", () => {
     assert.ok(result.checks.some((c) => c.id === "maestro.flows" && c.detail.includes("driver-login.yaml")));
   });
 
-  it("warns when app.json and a driver app are absent but Drive mode exists", () => {
-    const result = runInvariantChecks(miniRoot());
-    assert.ok(result.checks.some((c) => c.id === "config.consumer.app_json" && c.status === "warn"));
-    assert.ok(result.checks.some((c) => c.id === "config.driver.app_json" && c.status === "warn"));
+  it("passes with Drive mode, and fails if a separate driver app comes back", () => {
+    const root = miniRoot();
+    const one = runInvariantChecks(root);
+    assert.ok(one.checks.some((c) => c.id === "config.consumer.app_json" && c.status === "warn"));
+    assert.ok(one.checks.some((c) => c.id === "config.driver.mode" && c.status === "pass"));
+    write(root, "apps/driver/package.json", "{}");
+    const back = runInvariantChecks(root);
+    assert.equal(back.ok, false);
+    assert.ok(back.checks.some((c) => c.id === "config.driver.one_app" && c.status === "fail"));
   });
 });
 

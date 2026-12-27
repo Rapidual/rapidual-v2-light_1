@@ -29,14 +29,17 @@ env:
     visible:
       id: "open-next-stop"
     timeout: 15000
+- takeScreenshot: route
 - tapOn:
     id: "open-next-stop"
 - tapOn:
     id: "stop-here"
+- runFlow: helpers/allow-camera.yaml
 - extendedWaitUntil:
     visible:
       id: "stop-scan"
     timeout: 15000
+- takeScreenshot: stop
 - runFlow:
     file: helpers/scan-bag.yaml
     env:
@@ -52,14 +55,15 @@ env:
     visible:
       id: "stop-confirm"
     timeout: 10000
-# The knob is the left end of the track.
 - swipe:
     from:
-      id: "stop-confirm"
+      id: "stop-confirm-knob"
     direction: RIGHT
     duration: 900
+# The route isn't over while there's laundry in the car. It lists each bag to hand over.
 - extendedWaitUntil:
-    visible: "Route complete"
+    visible:
+      id: "aboard"
     timeout: 15000
 - tapOn:
     id: "go-offline"

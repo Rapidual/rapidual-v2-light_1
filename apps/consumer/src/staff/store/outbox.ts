@@ -2,13 +2,14 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { sendAction } from "@/staff/data/stopActions";
-import type { QueuedAction, StopAction } from "@/staff/lib/outbox";
+import { nextToSend, type QueuedAction, type StopAction } from "@/staff/lib/outbox";
+import { dropPhoto } from "@/staff/lib/photos";
 
-/** After this many server errors in a row, ask the driver instead of trying forever. */
-const MAX_BUSY = 20;
+/** After this many server errors in a row, set that stop aside so the others can go. It's never thrown away. */
+export const MAX_BUSY = 20;
 
 /** Something saved on the phone that the server then said no to. */
-export interface Refusal { stopId: string; userId: string; name: string; message: string }
+export interface Refusal { stopId: string; userId: string; name: string; message: string; /** Only the photo. The stop itself is fine. */ photo?: boolean }
 
 interface OutboxState {
   items: QueuedAction[];
@@ -19,6 +20,8 @@ interface OutboxState {
   /** Sends in order and stops at the first one that can't go. Returns what the server took. */
   flush: (userId: string) => Promise<StopAction[]>;
   dismiss: (stopId: string) => void;
+  /** Tries what was set aside again, from the top. */
+  release: (userId: string) => void;
 }
 
 let running: Promise<StopAction[]> | null = null;
@@ -31,12 +34,13 @@ export const useOutbox = create<OutboxState>()(persist((set, get) => {
     try {
       for (;;) {
         // Read each time. The driver can add more while this runs.
-        const next = get().items.find((i) => i.userId === userId);
+        const next = nextToSend(get().items, userId);
         if (!next) return sent;
         const answer = await sendAction(userId, next);
         if (answer.result === "sent") {
           sent.push(next);
           set((s) => ({ items: s.items.filter((i) => i.id !== next.id) }));
+          if (next.type === "photo") dropPhoto(next.uri);
           continue;
         }
         const tries = next.tries + (answer.result === "no_signal" && answer.busy ? 1 : 0);
@@ -44,11 +48,17 @@ export const useOutbox = create<OutboxState>()(persist((set, get) => {
           if (tries !== next.tries) set((s) => ({ items: s.items.map((i) => (i.id === next.id ? { ...i, tries } : i)) }));
           return sent;
         }
-        const message = answer.result === "refused" ? answer.message : "Rapidual couldn't save it.";
-        // What came after it at that stop depended on it. Every other stop still goes.
+        if (answer.result === "no_signal") {
+          set((s) => ({ items: s.items.map((i) => (i.id === next.id ? { ...i, tries, held: true } : i)) }));
+          continue;
+        }
+        // Nothing waits on a photo. Losing one must not lose the delivery it was of.
+        const gone = (i: QueuedAction) => (next.type === "photo" ? i.id === next.id : i.userId === userId && i.stopId === next.stopId);
+        for (const i of get().items) if (gone(i) && i.type === "photo") dropPhoto(i.uri);
+        // What came after a step at that stop depended on it. Every other stop still goes.
         set((s) => ({
-          items: s.items.filter((i) => i.userId !== userId || i.stopId !== next.stopId),
-          refusals: [...s.refusals.filter((r) => r.stopId !== next.stopId), { stopId: next.stopId, userId, name: next.name, message }],
+          items: s.items.filter((i) => !gone(i)),
+          refusals: [...s.refusals.filter((r) => r.stopId !== next.stopId), { stopId: next.stopId, userId, name: next.name, message: answer.message, photo: next.type === "photo" }],
         }));
       }
     } finally {
@@ -66,6 +76,7 @@ export const useOutbox = create<OutboxState>()(persist((set, get) => {
       running ??= drain(userId).finally(() => { running = null; });
       return running;
     },
+    release: (userId) => set((s) => ({ items: s.items.map((i) => (i.userId === userId && i.held ? { ...i, held: false, tries: 0 } : i)) })),
     dismiss: (stopId) => set((s) => ({ refusals: s.refusals.filter((r) => r.stopId !== stopId) })),
   };
 }, {

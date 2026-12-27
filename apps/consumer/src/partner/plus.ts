@@ -70,11 +70,11 @@ export async function fetchLow(storeId: string): Promise<MyProduct[]> {
     return [];
   }
 }
-export async function findByName(storeId: string, name: string): Promise<MyProduct[] | undefined> {
+export async function findByName(storeId: string, name: string, most = 8): Promise<MyProduct[] | undefined> {
   const like = name.trim().replace(/[%_\\,()]/g, " ");
   if (like.trim().length < 2) return [];
   try {
-    const { data, error } = await supabase.from("products").select(COLUMNS).eq("store_id", storeId).ilike("name", `%${like}%`).order("name").limit(8);
+    const { data, error } = await supabase.from("products").select(COLUMNS).eq("store_id", storeId).ilike("name", `%${like}%`).order("name").limit(most);
     return error ? undefined : rows(data).flatMap((r) => readMyProduct(r) ?? []);
   } catch {
     return undefined;

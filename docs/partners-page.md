@@ -40,7 +40,7 @@ Rapidual already drives Newport Beach, Costa Mesa, and Irvine picking up laundry
 
 **Where do you deliver?** Parts of Newport Beach, Costa Mesa, and Irvine to start.
 
-**When can people order?** 9 AM to 5 PM on our pickup days, Monday to Friday, while your store is open.
+**When can people order?** 9 AM to 5 PM, Monday to Friday, while your store is open.
 
 **What can't I sell?** Alcohol, tobacco, prescriptions, hot food, and furniture, for now.
 

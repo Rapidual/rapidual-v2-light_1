@@ -20,7 +20,7 @@ env:
 - tapOn:
     id: "delete-account-confirm-input"
 - inputText: "DELETE"
-- hideKeyboard
+- pressKey: Enter
 - scrollUntilVisible:
     element:
       id: "delete-account-delete"
@@ -44,7 +44,6 @@ env:
 - tapOn:
     id: "login-password"
 - inputText: ${PASSWORD}
-- hideKeyboard
 - tapOn:
     id: "login-submit"
 - extendedWaitUntil:
