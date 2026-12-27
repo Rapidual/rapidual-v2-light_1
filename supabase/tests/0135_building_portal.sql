@@ -13,7 +13,7 @@ select isnt(private.door_key('1000 Coast Hwy', '92660'), private.door_key('1000 
 select is(private.unit_of('12 Unity St #12B', null) || private.unit_of('12 Unity St', 'Apt. 4C') || coalesce(private.unit_of('12 Unity St', null), '-'), '12B4C-', 'and a unit wherever they put it, or none');
 
 -- 1, 2 and 6 live there. 5 works at the desk. 7 works at another building. 4 drives.
-update public.profiles set full_name = 'Quill Feather' where id = public.t_user(1);
+update public.profiles set full_name = 'Quill Feather', phone = '9495550199' where id = public.t_user(1);
 insert into public.addresses (id, user_id, label, line1, line2, city, state, zip, lat, lng) values
   ('a1350000-0000-4000-8000-000000000001', public.t_user(1), 'Home', '1000 Coast Highway', 'Unit 12B', 'Newport Beach', 'CA', '92660', 33.62, -117.87),
   ('a1350000-0000-4000-8000-000000000002', public.t_user(2), 'Home', '1000 coast hwy #3A', null, 'Newport Beach', 'CA', '92660', 33.62, -117.87),
@@ -51,7 +51,7 @@ select public.t_as(5); set local role authenticated;
 select is(public.my_buildings() #>> '{0,name}', 'Coast Tower', 'then their building');
 create temp table d as select public.desk_day((select id from b), public.tod()) as v;
 select is((select string_agg(s ->> 'unit' || ' ' || (s ->> 'kind'), ', ' order by s ->> 'unit', s ->> 'kind') from d, jsonb_array_elements(v -> 'stops') s), '12B pickup, 12B return, 9C pickup, 9C return', 'the units that leave things at the desk, and not one who walks past it to their own door');
-select ok((select v::text !~* 'feather|person|4471|coast|949|714|cents|\$|b1350000|a5500000' from d), 'no name, phone, gate code, price, order, or person');
+select ok((select v::text !~* 'feather|person|gate|coast|5550199|cents|\$|b1350000|a5500000' from d), 'no name, phone, gate code, price, order, or person');
 select throws_ok($$ select public.desk_day((select other from b), public.tod()) $$, '42501', null, 'not another building');
 select throws_ok($$ select public.desk_day((select id from b), public.tod() + 30) $$, '22023', null, 'or a month ahead');
 select throws_ok($$ select public.desk_record((select id from b), public.st(2, 'laundry_pickup'), 'from_home', 2) $$, '42501', 'That one isn''t at your desk.', 'nor touch a stop that goes to someone''s door');
