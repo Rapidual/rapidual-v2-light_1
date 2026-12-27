@@ -11,6 +11,7 @@ import {
   type IntakePickup,
   type RoutingStop,
 } from "../../../packages/routing/src/index.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -20,6 +21,8 @@ function asDate(value: string | undefined): string | null {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "model-washhq-throughput");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 

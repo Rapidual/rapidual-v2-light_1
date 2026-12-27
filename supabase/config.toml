@@ -260,6 +260,11 @@ import_map = "./functions/deno.json"
 [functions.quote-density-window]
 import_map = "./functions/deno.json"
 
+# Admin JWT. Founder KPIs and the daily digest from real rows. Off until founder_ops.enabled.
+# Automatic digest generation stays off.
+[functions.founder-ops-digest]
+import_map = "./functions/deno.json"
+
 # Admin JWT. Shadow-mode solver replay and KPI comparison. Writes nothing.
 # routing_solver_replay stays off. Creates no offer.
 [functions.compare-solver-replay]
@@ -317,5 +322,30 @@ import_map = "./functions/deno.json"
 # Admin JWT, service role, or x-settlements-secret. Daily reconciliation,
 # statements, sales-tax liability, and 1099-NEC summaries.
 [functions.settlements-reconcile]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.notify-transactional]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# Admin or store JWT. Local OC retailer onboarding, catalog ingest, hours, out-of-stock, and statements.
+# The retailer_ops switch stays off.
+[functions.retailer-ops]
+import_map = "./functions/deno.json"
+
+# Shopify signs the raw body. There is no Supabase user JWT.
+[functions.retailer-webhook-shopify]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# Square signs the notification URL and the raw body. There is no Supabase user JWT.
+[functions.retailer-webhook-square]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+# Store runner or admin JWT, the service role, or x-retailer-sync-secret.
+# The scheduled job has no user JWT. The function checks the caller itself.
+[functions.retailer-catalog-sync]
 verify_jwt = false
 import_map = "./functions/deno.json"

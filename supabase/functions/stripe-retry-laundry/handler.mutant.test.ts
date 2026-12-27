@@ -51,6 +51,11 @@ vi.mock("../_shared/clients.ts", () => ({
   userClient: () => ({ auth: { getUser: async () => ({ data: { user: null } }) } }),
 }));
 
+// rateLimit.ts imports the Deno npm specifier. Vitest cannot load that, same as clients.ts.
+vi.mock("../_shared/rateLimit.ts", () => ({
+  rateLimit: async () => null,
+}));
+
 import { retryOrder } from "./index.ts";
 
 function env() {

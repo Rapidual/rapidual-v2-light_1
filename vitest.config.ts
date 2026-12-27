@@ -30,6 +30,7 @@ export default defineConfig({
       "apps/web/**/*.test.tsx",
       "supabase/functions/_shared/**/*.test.ts",
       "supabase/functions/stripe-retry-laundry/**/*.test.ts",
+      "supabase/functions/retailer-ops/**/*.test.ts",
       "supabase/functions/growth-referrals/**/*.test.ts",
       "supabase/functions/claims-triage/**/*.test.ts",
       "supabase/functions/driver-prop22-calc/**/*.test.ts",

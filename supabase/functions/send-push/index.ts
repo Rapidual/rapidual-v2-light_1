@@ -14,6 +14,7 @@ import {
   settleQuietHours,
   tokensToPrune,
 } from "../_shared/pushPlan.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Sentry is out of build 6. It comes in build 7 with PR #5.
 // Do not import ../_shared/sentry.ts or call captureFunctionError here.
@@ -275,6 +276,8 @@ async function vaultPushSecret(): Promise<string | null> {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "send-push");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const raw = await req.text();
