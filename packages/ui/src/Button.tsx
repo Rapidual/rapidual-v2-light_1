@@ -63,8 +63,9 @@ export function Button({
         rest.onPress?.(event);
       }}
       style={[
+        // Never wider than its row, so a long label wraps at large text instead of running off the screen.
         // Half the tallest one-line button. A label that wraps at large text sizes keeps corners, not a circle.
-        { minHeight, borderRadius: 32, backgroundColor: variant === "ghost" ? "transparent" : asleep ? colors.surface2 : pressed && !off ? pressedFill : fill },
+        { minHeight, maxWidth: "100%", borderRadius: 32, backgroundColor: variant === "ghost" ? "transparent" : asleep ? colors.surface2 : pressed && !off ? pressedFill : fill },
         typeof rest.style === "function" ? rest.style({ pressed }) : rest.style,
       ]}
       onPressIn={(event) => {
