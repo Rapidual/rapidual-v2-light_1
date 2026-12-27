@@ -995,3 +995,6 @@ begin
   end if;
 end;
 $$;
+
+-- #221's count of looks at a link is private already. Launch security (0104) asks every table for a row lock too.
+alter table if exists private.tracking_link_hits enable row level security;
