@@ -15,8 +15,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const NEEDED = ["stripe-webhook", "stripe-record-bag-count", "quote-laundry", "request-pickup", "same-day-checkout", "shop-checkout", "settle-shop-orders", "settle-job-holds", "send-push", "stripe-watch", "delete-account", "run-driver-payouts"];
 const { db } = localSupabase();
 const sql = (q) => { const r = spawnSync("psql", [db, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }); if (r.status !== 0) throw new Error(r.stderr); return r.stdout.trim(); };
-/** Every row in every table of ours, and every account. Bag codes stay on purpose: one is never used twice. */
-const count = () => sql(`select coalesce(string_agg(t || ' ' || n, ', ' order by t), '') from (select schemaname || '.' || relname as t, (xpath('/row/n/text()', query_to_xml(format('select count(*) n from %I.%I', schemaname, relname), false, true, '')))[1]::text::int as n from pg_stat_user_tables where schemaname in ('public', 'private') or (schemaname, relname) = ('auth', 'users')) x where n > 0 and t <> 'private.bag_codes'`);
+/** Every row in every table of ours, and every account. Bag codes stay on purpose: one is never used twice. So does the count of calls that launch security keeps, by a hash and not a person. */
+const count = () => sql(`select coalesce(string_agg(t || ' ' || n, ', ' order by t), '') from (select schemaname || '.' || relname as t, (xpath('/row/n/text()', query_to_xml(format('select count(*) n from %I.%I', schemaname, relname), false, true, '')))[1]::text::int as n from pg_stat_user_tables where schemaname in ('public', 'private') or (schemaname, relname) = ('auth', 'users')) x where n > 0 and t not in ('private.bag_codes', 'private.edge_rate_limits')`);
 let failed = 0, stack = null;
 const check = (name, good, detail = "") => { if (!good) failed += 1; console.log(`${good ? "PASS" : "FAIL"}  ${name}${good ? "" : `\n${detail}`}`); };
 try {
