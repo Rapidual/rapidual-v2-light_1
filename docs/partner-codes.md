@@ -16,7 +16,12 @@ A code for a building, a concierge, a business, or a campaign. Admin, Account, *
 
 A card is never charged under $0.50, the least Stripe takes.
 
-**Codes work on scheduled pickups.** "Pick up now" doesn't take codes, and never has.
+**Since 0134** codes also work on "Pick up now", and can take half or all of the delivery fee off one Same-Day Stores order.
+
+- On "Pick up now" the code comes off the bags. The trip and night fees stay. The card holds the discounted price, and WashHQ's count is charged with the same code.
+- The code is held while a driver is being found. If you stop it, or someone takes the last one, a driver saying yes a minute later still gives the customer the price they agreed to. Canceling gives the use back.
+- On a store order it only touches our delivery fee, never the store's items or tax. Each person can use it once for laundry and once for a store order. Both count toward the limit.
+- What a code took off delivery is real money given up. Books counts the delivery fee after the discount.
 
 ## Why the price is always the same
 
@@ -40,8 +45,8 @@ The database checks all of it again as the pickup is booked, with the code's row
 
 ## Turning it on
 
-1. Apply 0131.
-2. Deploy `quote-laundry`, `stripe-record-bag-count`, `stripe-retry-laundry`, and `resolve-bag-count` from the same commit. **An older one doesn't know these codes, and would charge full price.**
+1. Apply 0131 and 0134.
+2. Deploy `request-pickup`, `same-day-checkout`, `quote-laundry`, `stripe-record-bag-count`, `stripe-retry-laundry`, and `resolve-bag-count` from the same commit. **An older one doesn't know these codes, and would charge full price.**
 3. Set `partner_codes` to on for one tester. Book, count, and check the receipt.
 4. Then for everyone.
 

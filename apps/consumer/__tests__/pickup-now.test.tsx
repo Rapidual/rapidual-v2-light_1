@@ -123,7 +123,7 @@ describe("asking for a pickup", () => {
     mockHold.mockResolvedValueOnce({ ok: false, jobId: null, code: "code", message: "That code has been used up." });
     const view = await render(<PickupNow />);
     expect(await view.findByText("Request pickup · $26.04")).toBeTruthy();
-    expect(view.getByLabelText("COAST, 15% off your bags, −$1.95")).toBeTruthy();
+    expect(view.getByLabelText("COAST, off your bags, −$1.95")).toBeTruthy();
     expect(view.getByLabelText("Pickup trip, $14.99")).toBeTruthy();
     await fireEvent.press(view.getByTestId("now-request"));
     expect(mockHold).toHaveBeenLastCalledWith(expect.objectContaining({ seenCents: 2604, promoCode: "COAST" }));

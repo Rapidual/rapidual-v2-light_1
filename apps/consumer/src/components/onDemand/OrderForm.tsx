@@ -107,7 +107,7 @@ export function OrderForm({ addresses, address, onAddress, terms, initialBags, o
 
         <Card className="mt-6" testID="now-price">
           <Line label={bagWord(bags)} value={usd(price.bagCents)} />
-          {price.offCents > 0 && code ? <Line label={`${code.code}, ${code.label}`} value={`−${usd(price.offCents)}`} /> : null}
+          {price.offCents > 0 && code ? <Line label={`${code.code}, off your bags`} value={`−${usd(price.offCents)}`} /> : null}
           <Line label="Pickup trip" value={usd(price.tripCents)} />
           {price.returnCents > 0 ? <Line label="Return trip" value={usd(price.returnCents)} /> : null}
           {price.nightCents > 0 ? <Line label="Night fee" value={usd(price.nightCents)} /> : null}
