@@ -16,7 +16,6 @@ const BIG: Record<string, number> = {
   "apps/consumer/app/rate/[id].tsx": 3,
   "apps/consumer/src/components/PaymentNeeded.tsx": 1,
   "apps/consumer/src/components/SavingsPanel.tsx": 2,
-  "apps/consumer/src/components/activity/LiveOrderCard.tsx": 1,
   "apps/consumer/src/components/driver/DriverPhotos.tsx": 2,
   // Each is a logo or a photo with its name.
   "apps/consumer/app/(tabs)/marketplace.tsx": 1,
