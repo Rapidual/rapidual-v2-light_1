@@ -81,6 +81,7 @@ create table if not exists private.tracking_link_hits (
   created_at timestamptz not null default now()
 );
 create index if not exists tracking_link_hits_window on private.tracking_link_hits (token_hash, kind, created_at desc);
+alter table private.tracking_link_hits enable row level security;
 revoke all on table private.tracking_link_hits from public, anon, authenticated;
 
 create or replace function public.tracking_link_allow(p_token_hash text, p_ip_hash text, p_kind text)
