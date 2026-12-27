@@ -110,6 +110,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0138 | Deleting an account also clears what 0105 to 0117 added: claims, reviews, referrals, credits, subscriptions, and driver documents. Prop 22 amounts stay, without the name. |
 | 0139 | What two lines of work got wrong only together: links end with the account, a store order being bought isn't late, one message goes once, and a local store's tools can't answer an order we buy. |
 | 0140 | Tips from a tracking link, on the giver's own card: one for each delivery, all of it on the driver's ledger. Finished stops and their tips stay on a driver's earnings after 48 hours. [tracking-links.md](tracking-links.md). `public_tracking_links`, off. |
+| 0141 | The switches, in Admin: what each one does and needs, who changed it, and a server that won't turn on one that isn't ready. Whether miles are being measured, for the website. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 

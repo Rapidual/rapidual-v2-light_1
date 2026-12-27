@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStack } from "../stack.mjs";
-import { PASSWORD, giveToDriver, makeWorld, pickupForDriver, placedShopOrder, driverNear, returnToDriver, sql } from "./people.mjs";
+import { measuredRoute, PASSWORD, giveToDriver, makeWorld, pickupForDriver, placedShopOrder, driverNear, returnToDriver, sql } from "./people.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT = path.resolve("ui-results");
@@ -75,6 +75,8 @@ const suite = (w, db, settle, stripe) => {
     } },
     { flow: "customer-delivered", says: "The customer sees it's delivered", needs: ["driver-return"], env: () => customer },
     { flow: "customer-impact", says: "Reads their impact on Home, with nothing made up", needs: ["customer-delivered"], env: () => customer },
+    { flow: "customer-impact-measured", says: "WashHQ's real address goes in, a route is measured, and Home has a number by itself", needs: ["customer-impact"], before: () => measuredRoute(db, w), env: () => customer, after: () => sql(db, `update depots set is_placeholder = true where id = 'washhq'`) },
+    { flow: "admin-switches", says: "One isn't ready and says why. Another goes on, for everyone, and off", needs: [], env: () => admin, after: () => { const got = sql(db, `select (select value ->> 'enabled' from app_settings where key = 'founder_ops') || ' ' || (select string_agg(now ->> 'enabled', ' ' order by id) from private.switch_log where key = 'founder_ops' and by_id = '${w.staff.id}')`); if (got !== "false true false") throw new Error(`The switch and its record say "${got}"`); } },
     { flow: "customer-weekly", says: "Agrees to a pickup every week", needs: ["customer-delivered"], env: () => customer, after: () => { const p = sql(db, `select bags || ' ' || (agreed_to like '%We pick up 2 bags every %We charge Visa ending 4242%tap Stop%') from autopilots where user_id = '${w.customer.id}'`); if (p !== "2 true") throw new Error(`The plan is "${p}"`); } },
     { flow: "customer-weekly-skip", says: "It books itself two days before, and one tap skips it", needs: ["customer-weekly"], before: () => {
       // Two mornings before their next one. A pickup they booked by hand that day would be that week's, so it goes first.

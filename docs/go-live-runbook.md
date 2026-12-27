@@ -196,6 +196,8 @@ Follow [app-store-submission.md](app-store-submission.md), start to finish. It c
 
 ## 9. Switches
 
+**January's order is in [launch-checklist-jan2027.md](launch-checklist-jan2027.md).** Most of them are in Admin, Account, Switches. The ones here aren't.
+
 All off at launch, except pickup days. Run in the SQL editor.
 
 | Turn on | Command | Only after |
@@ -203,7 +205,7 @@ All off at launch, except pickup days. Run in the SQL editor.
 | Driver applications | `update public.app_settings set value = 'true' where key = 'driver_applications_open';` | The privacy page covers their photos |
 | Background checks | `driver-checks.md`, "Turning it on" | A Checkr account |
 | More pickup days | Admin, Account, Pickup days | You have a driver for that day |
-| Real WashHQ address | The `depots` update in #82 | You have the address. Miles and CO2 start counting. |
+| Real WashHQ address | [launch-checklist-jan2027.md](launch-checklist-jan2027.md), step 3 | You have the address. Miles and CO2 start counting. |
 | Driver payouts | See "Driver payouts" below | A lawyer says drivers are contractors, and Stripe Connect is on |
 | Store applications | `update public.app_settings set value = 'true' where key = 'partner_applications_open';` | You're ready to answer them. Shoppers see nothing yet. |
 | Marketplace | See "Store orders" below | A real partner, a sales tax rate from an accountant, and drivers who can be sent to a store |
@@ -239,7 +241,7 @@ It runs every morning at 9 (10 in summer). Stripe needs enough in your balance. 
    vault stripe_watch_secret "$WATCH"; vault stripe_watch_url "$FN/stripe-watch"
    ```
 2. Deploy `stripe-watch`. No webhook changes.
-3. Turn on `ops_room` and `money_watch`. The war room has a **Money** tab.
+3. Admin, Account, Switches: turn on War room, then Money watch. The war room has a **Money** tab.
 
 ## Store orders (0064)
 

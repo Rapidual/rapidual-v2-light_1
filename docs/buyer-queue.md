@@ -21,4 +21,4 @@ Migration 0136. Off until `buyer_queue` says on. It's the **By branch** tab in A
 ## Turn it on
 
 1. Apply 0136. No Edge Function changes.
-2. Set `buyer_queue` to `{"enabled": true}`, or add your own id to `testers` first.
+2. Admin, Account, Switches, **Buyer list**. Same-Day Stores has to be on first.

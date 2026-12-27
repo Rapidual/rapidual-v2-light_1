@@ -26,16 +26,17 @@ The database enforces the order of these. There's no way to start buying before 
    | `placed` | Branches | What it means |
    | --- | --- | --- |
    | `both` | 60 | OpenStreetMap has that store there, and the Census has the address there |
-   | `address` | 13 | Only the street address is matched. It can be a door or two off |
+   | `address` | 11 | Only the street address is matched. It can be a door or two off |
    | `map` | 11 | OpenStreetMap has the store. The Census doesn't know the address |
    | `store` | 1 | The retailer's own page |
+   | blank | 2 | Its address was wrong and is fixed: Nordstrom Rack in Tustin, and Big 5 in Irvine. Loading the file finds the spot from the address |
 
-   **None of that counts as checked.** The branch card says which kind it is, and no driver is sent until a person ticks the address, the hours, and the pickup spot. 18 of the 85 still have no hours in the file. [branch-hours.md](same-day/branch-hours.md) has each one with its phone number and what to ask.
+   **None of that counts as checked.** The branch card says which kind it is, and no driver is sent until a person ticks the address, the hours, and the pickup spot. 23 of the 85 have no hours in the file, and one more is missing its Sunday. [branch-hours.md](same-day/branch-hours.md) has each one's number, phone, and what to ask.
 3. **Check the branches**. Each one is three lines: address, hours, and where the driver picks up. Compare them with the store's own page, one tap away, and tick each line. Tap Change to type in hours or fix one. Then tap **Use this branch**. A driver can't be sent to one that isn't fully ticked, and a changed line has to be ticked again.
 4. (By script or from the dashboard instead: [logo-catalog-handoff.md](same-day/logo-catalog-handoff.md) has every rule.)
    **Add logos**: name each file after its retailer (`target.png`, `best-buy.png`) and pick them all at once. Without a logo, the retailer's name fills the tile.
    **Add items from a file**: our template is `docs/same-day/items-template.csv`, and an affiliate network's product feed works as it is. You see what's ready, what we won't sell and why, and what needs fixing. Save, and each linked photo is copied into our storage. Then you see the shelf the way a shopper would, and put it on sale. An item can't go on sale without a photo. For one with no link, use a file named by its SKU, or the camera.
-5. Turn it on for yourself, then for everyone. In the Supabase SQL editor:
+5. Turn it on for yourself, then for everyone: Admin, Account, Switches. To give it to a few people first, or hide the logos, use the Supabase SQL editor:
 
 ```sql
 -- Only these people see it. Use the ids from Authentication, Users.
@@ -52,7 +53,7 @@ Walmart, Costco, Kohl's, Nordstrom, Nordstrom Rack, Macy's, Ulta, Lowe's, Harbor
 
 ### What to know about the branch file
 
-- Each line says where it came from. Hours were read in a holiday week. 18 lines have none: 3 launch branches (CVS on Irvine Ave, Harbor, and Quail Hill) and 15 of the rest. [branch-hours.md](same-day/branch-hours.md) is the call list. Sephora at Irvine Spectrum is missing only Sunday, so it loads as closed that day.
+- Each line says where it came from. Hours are in the file only when the retailer's own site showed its normal week. 23 lines have none: 11 at launch stores (eight Target, three CVS) and 12 of the rest. Target's had come from a store directory, and Target's own pages disagreed with some of them, so they're out until someone calls. [branch-hours.md](same-day/branch-hours.md) is the call list. Sephora at Irvine Spectrum is missing only Sunday, so it loads as closed that day.
 - Pickup notes are a starting point, often the retailer's usual setup, not something seen at that branch. Check each one on the first trip.
 - A line with no lat and lng is put on the map from its address when you load it.
 - Costco needs its own membership, and most of what it sells can't be ordered for pickup.

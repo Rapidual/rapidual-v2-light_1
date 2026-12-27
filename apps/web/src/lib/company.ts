@@ -110,10 +110,6 @@ export function testFlightUrl(): string | null {
   return value ? value : null;
 }
 
-export function washHqAddressLive(): boolean {
-  return process.env.NEXT_PUBLIC_WASHHQ_ADDRESS_LIVE === "true";
-}
-
 export function supabasePublicConfig(): { url: string; anonKey: string } | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();

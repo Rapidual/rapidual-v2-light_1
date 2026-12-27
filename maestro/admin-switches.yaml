@@ -1,0 +1,77 @@
+appId: com.rapidual.consumer
+name: Turning something on
+# Needs an admin, and nothing else. It ends with everything how it was.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-switches"
+- tapOn:
+    id: "admin-switches"
+- extendedWaitUntil:
+    visible:
+      id: "switches-screen"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "switch-link_tips"
+- tapOn:
+    id: "switch-link_tips"
+- extendedWaitUntil:
+    visible:
+      id: "switch-missing"
+    timeout: 5000
+- takeScreenshot: "not-ready"
+- assertNotVisible:
+    id: "switch-on"
+- tapOn:
+    id: "switch-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "switch-missing"
+    timeout: 5000
+- scrollUntilVisible:
+    element:
+      id: "switch-founder_ops"
+- tapOn:
+    id: "switch-founder_ops"
+- extendedWaitUntil:
+    visible:
+      id: "switch-on"
+    timeout: 5000
+- takeScreenshot: "ready"
+- tapOn:
+    id: "switch-on"
+- extendedWaitUntil:
+    notVisible:
+      id: "switch-on"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "switch-founder_ops"
+    direction: UP
+- tapOn:
+    id: "switch-founder_ops"
+- extendedWaitUntil:
+    visible:
+      id: "switch-off"
+    timeout: 5000
+- tapOn:
+    id: "switch-off"
+- extendedWaitUntil:
+    notVisible:
+      id: "switch-off"
+    timeout: 10000

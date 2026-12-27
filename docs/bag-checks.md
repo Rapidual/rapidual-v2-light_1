@@ -16,4 +16,4 @@ A bag has its own tag. Two customers' bags can't trade places, because each hand
 - **No signal?** Scans, photos and finished stops wait on the phone in order and go when it's back. The same checks run on the phone meanwhile. A photo that never arrives doesn't hold up the delivery.
 - **Directions** open in Apple Maps, Google Maps, or Waze.
 
-To turn it on, `bag_checks`. Do it when drivers have the new build. An older one has no way to load, so it can't start a return.
+To turn it on: Admin, Account, Switches, **Every bag, into the car**. Do it when drivers have the new build. An older one has no way to load, so it can't start a return.

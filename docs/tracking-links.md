@@ -44,13 +44,7 @@ Tips go in `private.tracking_tips`, on the driver's ledger with their next payou
 1. In Supabase, set the secret `TRACKING_LINK_SECRET`, 32 random characters or more. Changing it later ends every link.
 2. On the website, set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, and build it. The publishable key has to match the server's `STRIPE_SECRET_KEY`: both test, or both live. Without it the page works, with no tip section.
 3. Deploy `public-tracking` and `stripe-webhook`. The webhook endpoint in Stripe stays as it is.
-4. In the Supabase SQL editor:
-
-   ```sql
-   update app_settings set value = value || '{"enabled": true}' where key = 'public_tracking_links';
-   -- To keep the links and stop only the tips:
-   update app_settings set value = value || '{"tips": false}' where key = 'public_tracking_links';
-   ```
+4. Admin, Account, Switches: **Tracking links**, then **Tips on tracking links**. Tips are off until you turn on their own switch.
 
 To stop, turn it off. Nothing new is taken, and a tip already on its way still reaches the driver.
 

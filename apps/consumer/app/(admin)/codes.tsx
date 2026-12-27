@@ -39,7 +39,7 @@ export default function Codes() {
     <Screen scroll onRefresh={load}>
       <Header title="Partner codes" onBack={goBack} />
       <View testID="codes-screen">
-        {got.on ? null : <Text variant="body" className="mb-4" testID="codes-off">partner_codes is off, so no code here works for customers yet.</Text>}
+        {got.on ? null : <Text variant="body" className="mb-4" testID="codes-off">Partner codes are off, so no code here works for customers yet.</Text>}
         {got.codes.length > 0 ? (
           <Card elevated className="mb-4">
             <Figures>

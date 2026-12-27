@@ -42,6 +42,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `admin-building` | We add a building, and someone at its front desk |
 | `building-desk` | The front desk takes in two bags and gives them to the resident |
 | `admin-money` | A hold is left on a card after the pickup was canceled, and we let it go |
+| `admin-switches` | A switch that isn't ready says why. Another goes on, and off, with a record |
 | `admin-books` | We set what a wash costs, and see what the finished order made |
 | `customer-delivered` | The customer sees it under Done, with Receipt and Reorder, and rates it in one tap |
 | `customer-impact` | Reads their impact on Home, with nothing made up |
@@ -61,6 +62,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `admin-review` | An admin opens every list |
 | `tester-feedback`, `admin-feedback` | A tester's note goes from any screen to the admin's Reports |
 | `admin-codes` | We make a code for a building: 15% off, first pickups only, 50 people |
+| `customer-impact-measured` | WashHQ's real address goes in, a route is measured, and Home shows it with no new build |
 | `customer-code` | Someone new books their first pickup with it, and the database has the price they saw |
 | `customer-delete-account` | Deletes an account with weekly pickups on. They end, and that email can't sign in again |
 | Every screen | Opens all of them twice: light, then dark at iOS's largest text. It fails on a crash, a screen that never loads, a broken word, or text that's cut off or runs past the edge. A new screen fails until it's in the list |

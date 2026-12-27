@@ -30,7 +30,7 @@ export default function BuildingsScreen() {
     <Screen scroll onRefresh={load}>
       <Header title="Buildings" onBack={goBack} />
       <View testID="buildings-screen">
-        {got.on ? null : <Text variant="body" className="mb-4" testID="buildings-off">building_portal is off, so nobody at a desk can open theirs yet.</Text>}
+        {got.on ? null : <Text variant="body" className="mb-4" testID="buildings-off">This is off, so nobody at a desk can open theirs yet. Turn it on in Admin, Account, Switches.</Text>}
         {got.buildings.length === 0 ? <EmptyState testID="buildings-none" title="No buildings yet" body="Add one, then the people at its front desk." action={{ label: "Add a building", onPress: () => setEditing("new"), testID: "buildings-add" }} /> : (
           <>
             <Button title="Add a building" className="mb-4" onPress={() => setEditing("new")} testID="buildings-add" />

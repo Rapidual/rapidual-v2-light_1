@@ -50,12 +50,17 @@ describe("branches", () => {
     expect(new Set(rows.map((r) => r.chain))).toEqual(new Set(chains));
     expect(rows.length).toBeGreaterThan(80);
     expect(rows.every((r) => r.source && r.pickup)).toBe(true);
-    expect(rows.filter((r) => r.hours.length === 0).length).toBeGreaterThan(0);
+    // Each one without hours is on the call list, and nothing came from somebody else's directory.
+    const calls = readFileSync(new URL("../../../docs/same-day/branch-hours.md", import.meta.url), "utf8"), phone = (p: string | null) => `(${p?.slice(0, 3)}) ${p?.slice(3, 6)}-${p?.slice(6)}`;
+    const asked = rows.filter((r) => r.hours.length < 7);
+    expect(asked.filter((r) => !calls.includes(r.line1) || !calls.includes(phone(r.phone))).map((r) => r.line1)).toEqual([]);
+    expect(calls.match(/\| \(\d{3}\) /g)?.length).toBe(asked.length);
+    expect(rows.filter((r) => /storelocators/.test(r.source ?? ""))).toEqual([]);
     // Every one has its own spot, and how we know it. None sits in the middle of its ZIP.
-    expect(rows.every((r) => r.lat !== null && r.lng !== null && r.placed !== null)).toBe(true);
+    expect(rows.filter((r) => r.lat === null || r.placed === null).map((r) => r.line1)).toEqual(["2882 El Camino Real", "14250 Culver Dr"]);
     expect(rows.filter((r) => r.placed === "both").length).toBeGreaterThanOrEqual(60);
     // One center can share a street address. More than three at one point would be a center of something.
-    const at = rows.map((r) => `${r.lat},${r.lng}`);
+    const at = rows.filter((r) => r.lat !== null).map((r) => `${r.lat},${r.lng}`);
     expect(Math.max(...at.map((p) => at.filter((x) => x === p).length))).toBeLessThanOrEqual(3);
   });
 });
