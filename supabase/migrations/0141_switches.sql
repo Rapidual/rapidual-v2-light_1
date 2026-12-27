@@ -10,6 +10,7 @@ create table if not exists private.switch_log (
   by_id uuid not null,
   at timestamptz not null default now()
 );
+alter table private.switch_log enable row level security;
 revoke all on private.switch_log from public, anon, authenticated;
 
 /* The ones this screen has, in the order they can go on. `tries` is whether one person can have it first. `asks` is what only a person can check. */
