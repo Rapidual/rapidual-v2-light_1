@@ -54,6 +54,10 @@ async function send(action: StopAction): Promise<Sent> {
       // Already scanned is scanned.
       return !error || error.code === "23505" ? SENT : failed(error, status);
     }
+    case "load": {
+      const { error, status } = await supabase.rpc("load_bag", { p_tag: action.tag.trim() });
+      return error ? failed(error, status) : SENT;
+    }
     case "start": return change(action.stopId, { status: "enroute" });
     case "complete": return change(action.stopId, { status: "completed" });
     case "problem": return change(action.stopId, { status: "exception", exception: action.exception, exception_note: action.note });

@@ -1,6 +1,7 @@
 import { usePartner } from "@/partner/store";
 import { forgetLastSeen } from "@/lib/lastSeen";
 import { forgetCare } from "@/lib/care";
+import { forgetSwitches } from "@/lib/switches";
 import { forgetDelight } from "@/lib/delight";
 import { forgetCart } from "@/sameday/cart";
 import { forgetAutopilot } from "@/autopilot/data";
@@ -52,6 +53,7 @@ export function resetAll(): void {
   forgetStory();
   forgetUpdates();
   forgetCare();
+  forgetSwitches();
   forgetSaved();
   useBench.getState().forget();
   forgetAddOn();

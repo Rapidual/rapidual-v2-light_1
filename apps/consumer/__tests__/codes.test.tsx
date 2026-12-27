@@ -66,6 +66,18 @@ describe("Partner codes", () => {
     expect(mockRpc).toHaveBeenLastCalledWith("make_partner_code", { p_code: "COASTTOWER", p_partner: "Coast Tower", p_kind: "building", p_percent: 15, p_cents: null, p_first_only: true, p_max: 1000, p_ends: null });
     expect(await view.findByTestId("code-problem")).toHaveTextContent("That code is taken. Pick another.");
   });
+  it("makes one that covers store delivery too, and says so", async () => {
+    mockRpc.mockResolvedValue(board([]));
+    const view = await wrap(<Codes />);
+    await fireEvent.press(await view.findByTestId("codes-make"));
+    await fireEvent.changeText(view.getByTestId("code-partner"), "Coast Tower");
+    await fireEvent.changeText(view.getByTestId("code-word"), "coast");
+    await fireEvent.changeText(view.getByTestId("code-amount"), "15");
+    await fireEvent.press(view.getByTestId("code-lasts-none"));
+    await fireEvent.press(view.getByTestId("code-delivery-100"));
+    await fireEvent.press(view.getByTestId("code-create"));
+    expect(mockRpc).toHaveBeenCalledWith("make_code_with_delivery", expect.objectContaining({ p_code: "COAST", p_percent: 15, p_delivery: 100 }));
+  });
   it("stops one, and counts what we paid them", async () => {
     mockRpc.mockResolvedValue(board([COAST]));
     const view = await wrap(<Codes />);
@@ -81,7 +93,7 @@ describe("Partner codes", () => {
   });
   it("gives a front desk words that are true", () => {
     const [coast, desk] = readCodes({ on: true, codes: [COAST, DESK] })!.codes;
-    expect(inviteWords(coast!)).toBe("Use COAST for 15% off your first Rapidual laundry pickup. In the app, tap Add Promo Code on Home, then schedule a pickup.");
+    expect(inviteWords(coast!)).toBe("Use COAST for 15% off your first Rapidual laundry pickup. In the app, tap Add Promo Code on Home, then pick a time.");
     expect(inviteWords(desk!)).toMatch(/^Use DESK10 for \$10\.00 off your Rapidual laundry pickup\./);
     // A partner's name can't become a formula in the file.
     expect(toCsv([{ partner: "=HYPERLINK(1)", discount_cents: 650 }])).toBe("partner,discount_usd\r\n'=HYPERLINK(1),6.50\r\n");

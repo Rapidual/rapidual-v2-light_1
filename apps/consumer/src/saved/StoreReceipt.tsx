@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { shortDayLabel } from "@rapidual/shared";
 import { Card, Text } from "@rapidual/ui";
 import { PriceLine } from "@/components/OrderRows";
+import { shownCode } from "@/lib/promo";
 import { orderCents, type Order, type ReceiptLine } from "@/sameday/data";
 import { money } from "@/sameday/parts";
 
@@ -24,7 +25,8 @@ export function StoreReceipt({ order: o, receipt, className = "" }: { order: Ord
         <>
           {o.lines.filter((l) => (l.bought ?? 0) > 0).map((l) => <PriceLine key={l.id} label={`${l.bought} × ${l.name}`} value={money(l.lineCents ?? l.priceCents * (l.bought ?? 0))} />)}
           <PriceLine label="Sales tax" value={money(o.finalTaxCents ?? 0)} />
-          <PriceLine label={o.withLaundry ? "Delivery, with laundry" : "Delivery"} value={money(o.deliveryCents)} />
+          <PriceLine label={o.withLaundry ? "Delivery, with laundry" : "Delivery"} value={money(o.deliveryCents + o.deliveryOffCents)} />
+          {o.code && o.deliveryOffCents > 0 ? <PriceLine label={`${shownCode(o.code)}, off delivery`} value={`−${money(o.deliveryOffCents)}`} /> : null}
           <View className="h-px bg-line my-2" />
           <PriceLine strong label={paid === null ? "Charge in progress" : "Charged"} value={money(paid ?? orderCents(o))} />
           {refunded > 0 ? <PriceLine label="Refunded" value={`−${money(refunded)}`} /> : null}

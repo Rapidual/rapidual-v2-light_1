@@ -76,17 +76,25 @@ Deno.serve(async (req) => {
     const blocked = await refuseIfCardBlocked(user.id) ?? await refuseIfGuarded(user.id, "order", requestId);
     if (blocked) return json({ ok: false, code: blocked.code, message: blocked.message }, 429);
 
-    const job = await rpc<{ id: string; state: string }>("open_job", {
+    // The word they typed. The database says whether it's theirs to use, and what it's worth.
+    const typed = typeof body.promoCode === "string" ? body.promoCode.trim().slice(0, 40) : "";
+    const code = typed ? await rpc<{ priced?: string; say?: string }>("check_pickup_code", { p_user: user.id, p_code: typed }) : null;
+    // A retry finds its own pickup using the code, so only a new one is refused here. open_job_with_code checks again.
+    const { data: known } = code?.say ? await adminClient.from("jobs").select("promo_code").eq("user_id", user.id).eq("client_request_id", requestId).maybeSingle() : { data: null };
+    const priced = code?.priced ?? (known?.promo_code as string | undefined);
+    if (code?.say && !priced) return json({ ok: false, code: "code", message: code.say }, 409);
+    const asked = {
       p_user: user.id,
       p_address: addressId,
       p_bags: bags,
-      p_bag_cents: quoteLaundryCharge(bags).amountCents,
+      p_bag_cents: quoteLaundryCharge(bags, priced).amountCents,
       p_seen_cents: seenCents,
       p_client_request: requestId,
       p_handoff: body.handoff === "leave_at_door" ? "leave_at_door" : "in_person",
       p_instructions: typeof body.instructions === "string" ? body.instructions.slice(0, 300) : null,
       p_return_mode: body.returnMode === "on_demand" ? "on_demand" : "scheduled",
-    });
+    };
+    const job = await (priced ? rpc<{ id: string; state: string }>("open_job_with_code", { ...asked, p_code: priced }) : rpc<{ id: string; state: string }>("open_job", asked));
     jobId = job.id;
     // A retry after the hold already went through. There's nothing left to pay.
     if (job.state !== "requested") return json({ ok: true, jobId, state: job.state });
@@ -122,6 +130,8 @@ Deno.serve(async (req) => {
     const customerError = customerErrorResponse(e);
     if (customerError) return json({ ok: false, code: customerError.code, message: customerError.message }, customerError.status);
     const hint = (e as { hint?: string | null }).hint ?? "";
+    // The database's own words about a code.
+    if (hint === "code") return json({ ok: false, code: hint, message: (e as Error).message }, 409);
     if (hint in MESSAGES) return json({ ok: false, code: hint, message: MESSAGES[hint] }, 409);
     const message = e instanceof Error ? e.message : "Error";
     await recordBackendError("request-pickup", message, { jobId }).catch(() => undefined);

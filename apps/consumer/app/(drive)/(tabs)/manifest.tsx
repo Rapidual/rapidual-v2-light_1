@@ -22,6 +22,7 @@ import { useOutbox } from "@/staff/store/outbox";
 import { useShift } from "@/staff/store/shift";
 import { isAccepted } from "@/staff/lib/accepted";
 import { KindMark, kindOf, stopTitle } from "@/staff/route/kinds";
+import { LoadCard } from "@/staff/components/LoadCard";
 import { NextCard, RouteDay } from "@/staff/route/RouteDay";
 import { useRouteDay } from "@/staff/route/useRouteDay";
 import { useRoutePlan } from "@/staff/store/routePlan";
@@ -235,6 +236,7 @@ export default function Manifest() {
           {goOffline}
         </View>
         {errors}
+        <LoadCard />
         {planned ? (
           <RouteDay day={engineDay} driver={liveFix} washHq={depotPoint} accept={acceptCard} />
         ) : (

@@ -84,7 +84,9 @@ Deno.serve(async (req) => {
     if (!UUID.test(addressId) || items.length === 0 || items.length > 40 || items.some((i) => !UUID.test(i.item_id) || !Number.isInteger(i.qty))) return json({ ok: false, code: "items", message: MESSAGES.items!("") }, 400);
     const branches = await branchesFor(user.id, addressId, items, bundle);
 
-    if (body.action === "quote") return json({ ok: true, quote: await rpc("quote_same_day", { p_user: user.id, p_address: addressId, p_items: items, p_bundle: bundle, p_branches: branches }) });
+    const code = typeof body.code === "string" ? body.code.trim().slice(0, 40) : "";
+    const cart = { p_user: user.id, p_address: addressId, p_items: items, p_bundle: bundle, p_branches: branches };
+    if (body.action === "quote") return json({ ok: true, quote: await (code ? rpc("quote_same_day_with_code", { ...cart, p_code: code }) : rpc("quote_same_day", cart)) });
 
     if (!stripeConfigured()) return json({ ok: false, code: "not_configured", message: "Payments aren't set up yet" }, 503);
     const requestId = String(body.requestId ?? ""), seenCents = Number(body.seenCents);
@@ -93,8 +95,8 @@ Deno.serve(async (req) => {
     if (blocked) return json({ ok: false, code: blocked.code, message: blocked.message }, 429);
     const door = (body.door ?? {}) as Record<string, unknown>;
     const words = (v: unknown, most: number) => (typeof v === "string" ? v.slice(0, most) : null);
-    const order = await rpc<{ order_id: string; state: string; payment_id: string; held_cents: number; intent_id: string | null }>("open_same_day_order", {
-      p_user: user.id, p_address: addressId, p_items: items, p_seen_cents: seenCents, p_request: requestId, p_bundle: bundle, p_branches: branches,
+    const order = await rpc<{ order_id: string; state: string; payment_id: string; held_cents: number; intent_id: string | null }>(code ? "open_same_day_order_with_code" : "open_same_day_order", {
+      ...cart, ...(code ? { p_code: code } : {}), p_seen_cents: seenCents, p_request: requestId,
       p_door: { note: words(door.note, 300), gate_code: words(door.gateCode, 40), handoff: words(door.handoff, 10) },
     });
     orderId = order.order_id;
@@ -131,6 +133,8 @@ Deno.serve(async (req) => {
     const customerError = customerErrorResponse(e);
     if (customerError) return json({ ok: false, code: customerError.code, message: customerError.message }, customerError.status);
     const hint = (e as { hint?: string | null }).hint ?? "";
+    // The database's own words about a code.
+    if (hint === "code") return json({ ok: false, code: hint, message: (e as Error).message }, 409);
     if (Object.hasOwn(MESSAGES, hint)) return json({ ok: false, code: hint, message: MESSAGES[hint]!((e as { details?: string | null }).details ?? "") }, 409);
     await recordBackendError("same-day-checkout", e instanceof Error ? e.message : "Error", { orderId }).catch(() => undefined);
     return json({ ok: false, message: "That didn't go through. You weren't charged. Try again." }, 500);

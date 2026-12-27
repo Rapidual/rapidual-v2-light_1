@@ -245,6 +245,7 @@ export interface ManifestStop {
   windowEnd?: string;
   notes?: string;
   scannedTags?: string[];
+  loadedTags?: string[];
 }
 
 export interface DriverManifest {

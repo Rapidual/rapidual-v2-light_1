@@ -3,7 +3,7 @@ drop trigger if exists stops_b_loaded on public.stops;
 drop trigger if exists orders_job_code on public.orders;
 drop trigger if exists orders_promo_zheld on public.orders;
 drop trigger if exists claims_email on public.claims;
-drop function if exists public.room_context(), public.answer_order_help(uuid, text), public.change_order_gate(uuid, text), public.ask_order_help(uuid, text, text, uuid), public.order_help(uuid), private.return_needs_load(), public.my_loads(), public.load_bag(text), private.bags_loaded(uuid, uuid),
+drop function if exists public.room_context(), public.answer_order_help(uuid, text), public.change_order_gate(uuid, text), public.ask_order_help(uuid, text, text, uuid), public.order_help(uuid), private.return_needs_load(), public.my_switches(), public.my_loads(), public.load_bag(text), private.bags_loaded(uuid, uuid),
   public.make_code_with_delivery(text, text, text, integer, integer, boolean, integer, date, integer), public.open_same_day_order_with_code(uuid, uuid, jsonb, integer, uuid, boolean, jsonb, text, jsonb), public.quote_same_day_with_code(uuid, uuid, jsonb, boolean, jsonb, text), private.store_code(uuid, text, integer, boolean),
   private.order_code_held(), private.order_takes_job_code(), public.open_job_with_code(uuid, uuid, integer, integer, integer, uuid, text, text, text, text), public.check_pickup_code(uuid, text), private.pickup_code(uuid, text, boolean);
 drop table if exists private.bag_loads;

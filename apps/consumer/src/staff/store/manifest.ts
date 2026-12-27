@@ -4,7 +4,7 @@ import { isLaundryKind, NEXT_BAG_CUSTODY, nextSeqForDriver, type DispatchWorld }
 import { dbError, loadLiveOps, submitBagCount, supabaseConfigured, type StaffProfile } from "@/staff/data/ops";
 import { deviceOffline } from "@/staff/data/earnings";
 import { sendAction, type Sent } from "@/staff/data/stopActions";
-import { refuseScan, withPending, type StopAction } from "@/staff/lib/outbox";
+import { findLoad, LOAD_FIRST, refuseScan, unloaded, whoseBag, withPending, type StopAction } from "@/staff/lib/outbox";
 import { dropPhoto, keepPhoto } from "@/staff/lib/photos";
 import { forgetRoute, readRoute, saveRoute } from "@/staff/lib/savedRoute";
 import { outboxReady, useOutbox } from "@/staff/store/outbox";
@@ -48,6 +48,8 @@ interface OpsState {
   hydrate: () => Promise<void>;
   acceptRoute: () => Action;
   scanStop: (stopId: string, tag: string) => Action;
+  /** A clean bag into the car. `stopId` is where it goes. */
+  loadBag: (tag: string) => Promise<{ problem: string | null; stopId: string | null }>;
   startStop: (stopId: string) => Action;
   completeStop: (stopId: string) => Action;
   markException: (stopId: string, exception: StopException, note?: string) => Action;
@@ -151,7 +153,16 @@ export const useOps = create<OpsState>((set, get) => ({
       return dbError(error);
     }),
 
-  scanStop: (stopId, tag) => perform(get, set, { type: "scan", stopId, tag }),
+  scanStop: async (stopId, tag) => {
+    // Known before asking, and it says whose.
+    const theirs = whoseBag(get().world, stopId, tag);
+    return theirs ?? (await perform(get, set, { type: "scan", stopId, tag }));
+  },
+  loadBag: async (tag) => {
+    const found = findLoad(get().world, tag);
+    if ("problem" in found) return { problem: found.problem, stopId: null };
+    return { problem: await perform(get, set, { type: "load", stopId: found.stop.id, tag: found.bag.tagId }), stopId: found.stop.id };
+  },
   startStop: (stopId) => perform(get, set, { type: "start", stopId }),
   completeStop: (stopId) => perform(get, set, { type: "complete", stopId }),
   markException: (stopId, exception, note) => perform(get, set, { type: "problem", stopId, exception, note: note?.trim() || null }),
@@ -286,7 +297,9 @@ async function perform(get: () => OpsState, set: (state: Partial<OpsState>) => v
     }
     quietUntil = Date.now() + RETRY_MS;
   }
-  const no = action.type === "scan" ? refuseScan(get().world, action.stopId, action.tag) : null;
+  const stop = get().world.stops.find((s) => s.id === action.stopId);
+  const no = action.type === "scan" ? refuseScan(get().world, action.stopId, action.tag)
+    : action.type === "start" && stop && unloaded(stop, get().world.bags.filter((b) => b.orderId === stop.orderId)).length > 0 ? LOAD_FIRST : null;
   if (no) return no;
   const name = get().world.stops.find((s) => s.id === action.stopId)?.customerName ?? "This stop";
   useOutbox.getState().add(userId, name, action);

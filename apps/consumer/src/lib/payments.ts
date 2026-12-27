@@ -199,6 +199,8 @@ export interface PickupRequest {
   bags: number;
   seenCents: number;
   handoff: "in_person" | "leave_at_door";
+  /** The word they typed. The server prices it again. */
+  promoCode?: string | null;
   instructions: string;
   returnMode: "scheduled" | "on_demand";
 }
@@ -255,7 +257,7 @@ export async function cancelPickup(jobId: string, agreedCents: number): Promise<
 }
 
 // ── Same-Day Stores (a hold, then the receipt) ────────────────
-export interface SameDayRequest { requestId: string; addressId: string; items: { itemId: string; qty: number }[]; /** The whole hold, buffer included, as it was on screen. */ seenCents: number; bundle: boolean; door: { handoff: string; gateCode: string; note: string } }
+export interface SameDayRequest { requestId: string; addressId: string; items: { itemId: string; qty: number }[]; /** The whole hold, buffer included, as it was on screen. */ seenCents: number; bundle: boolean; code?: string | null; door: { handoff: string; gateCode: string; note: string } }
 export type ShopHold = { ok: true; orderId: string } | { ok: false; orderId: string | null; code: string | null; message: string };
 
 /** Orders, and holds the money on a card. Nobody buys anything until the server hears from Stripe that it's held. */

@@ -134,6 +134,7 @@ function RootLayout() {
           <Stack.Screen name="pickup-now" options={{ animation: "slide_from_bottom" }} />
           <Stack.Screen name="address/search" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="address/door" options={{ animation: "slide_from_right" }} />
+          <Stack.Screen name="help/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="shop/report/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="address/confirm" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="address/waitlist" options={{ animation: "slide_from_right" }} />

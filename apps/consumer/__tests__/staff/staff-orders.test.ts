@@ -46,7 +46,7 @@ beforeEach(() => {
 it("reads wash preferences through staff_orders, once per order", async () => {
   mockRpc.mockResolvedValue({ data: [{ id: "o1", preferences: { detergent: "free_clear" } }], error: null });
   const loaded = await loadLiveOps();
-  expect(mockRpc).toHaveBeenCalledTimes(1);
+  expect(mockRpc.mock.calls.filter(([name]) => name === "staff_orders")).toHaveLength(1);
   expect(mockRpc).toHaveBeenCalledWith("staff_orders", { p_orders: ["o1"] });
   if (loaded.mode !== "live") throw new Error(JSON.stringify(loaded));
   expect(loaded.world.stops.map((s) => s.preferences)).toEqual([{ detergent: "free_clear" }, { detergent: "free_clear" }, undefined]);

@@ -144,6 +144,7 @@ reset role;
 
 -- ── Help that knows the order ──
 select public.t_as(1); set local role authenticated;
+select is(public.my_switches(), '{"order_help": false, "partner_codes": true}', 'the app knows what''s on');
 select is(public.order_help(public.ord(1)), '{"on": false}', 'off');
 select throws_ok($$ select public.ask_order_help(public.ord(1), 'laundry', 'Is my shirt in there?', public.rq(6)) $$, 'P0001', 'This isn''t open yet. Call us.', 'and nothing goes through');
 reset role; select public.sw('order_help');

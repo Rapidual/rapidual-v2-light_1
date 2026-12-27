@@ -66,7 +66,7 @@ async function ask(input: RequestInfo | URL, init?: RequestInit, most = Number.P
 }
 
 /** Questions that change nothing, though they're sent as a POST. The same one twice at once is one question. */
-const ONLY_READS = /\/rpc\/(money_watch|plant_names|on_demand_status|on_demand_rules|impact_for_user|live_stores|same_day_shop|saved_details|my_laundry_run|shop_today|shop_days|shop_finds|available_pickup_days|committed_bags|delight|shop_plus|big_stores|order_tracking|plant_board|my_add_on|driver_pay|my_autopilot|neighbor_link|neighbor_board|ops_room|my_papers|papers_board|my_health|benefits_board|my_incidents|incident_board|impact_story|impact_proof|order_updates|order_timeline|update_log|partner_report|money_board|money_export|driver_tax_year|account_closing|apple_pay)$/;
+const ONLY_READS = /\/rpc\/(money_watch|my_switches|my_loads|order_help|room_context|plant_names|on_demand_status|on_demand_rules|impact_for_user|live_stores|same_day_shop|saved_details|my_laundry_run|shop_today|shop_days|shop_finds|available_pickup_days|committed_bags|delight|shop_plus|big_stores|order_tracking|plant_board|my_add_on|driver_pay|my_autopilot|neighbor_link|neighbor_board|ops_room|my_papers|papers_board|my_health|benefits_board|my_incidents|incident_board|impact_story|impact_proof|order_updates|order_timeline|update_log|partner_report|money_board|money_export|driver_tax_year|account_closing|apple_pay)$/;
 const asking = new Map<string, Promise<Response>>();
 let writes = 0;
 

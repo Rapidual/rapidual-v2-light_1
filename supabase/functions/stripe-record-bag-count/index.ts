@@ -779,7 +779,9 @@ async function readJson(req: Request): Promise<Record<string, unknown>> {
 
 /** The count for a "Pick up now" order: take the hold, then only the difference if there are more bags. */
 async function countOnDemand(orderId: string, count: number): Promise<Response> {
-  const quote = quoteLaundryCharge(count);
+  // The code they asked for the pickup with takes the same off the real count.
+  const { data: order } = await adminClient.from("orders").select("promo_code").eq("id", orderId).maybeSingle();
+  const quote = quoteLaundryCharge(count, (order?.promo_code as string | null) ?? null);
   const result = await collectOnDemand(orderId, { bags: count, bagCents: quote.amountCents, perBag: quote.tierCents / 100 });
   logPayment("stripe-record-bag-count", "exit", { orderId, outcome: `on_demand_${result.outcome}` });
   switch (result.outcome) {

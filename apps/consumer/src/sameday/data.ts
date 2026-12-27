@@ -10,7 +10,7 @@ export interface Shop {
 }
 export interface Item { id: string; chainId: string; name: string; detail: string | null; category: string; priceCents: number; image: string | null; maxQty: number }
 export type Problem = "off" | "address" | "area" | "closed" | "early" | "cutoff" | "run" | "gone" | "qty" | "retailers" | "cap" | "minimum" | "branch";
-export interface Quote { problem: Problem | null; name: string | null; itemsCents: number; taxCents: number; deliveryCents: number; bufferCents: number; totalCents: number; holdCents: number; deliverOn: string; withLaundry: boolean; minimumCents: number; capCents: number }
+export interface Quote { problem: Problem | null; name: string | null; itemsCents: number; taxCents: number; deliveryCents: number; bufferCents: number; totalCents: number; holdCents: number; deliverOn: string; withLaundry: boolean; minimumCents: number; capCents: number; /** A partner's code on the delivery fee, or why it did nothing. */ code: string | null; codeOffCents: number; codeSays: string | null }
 export interface LaundryRun { orderId: string; date: string; pickup: boolean; chains: string[]; feeCents: number; usualCents: number }
 
 export interface OrderLine { id: string; storeId: string; /** The item in the shop. Null when it was taken out. */ itemId: string | null; name: string; detail: string | null; image: string | null; priceCents: number; qty: number; /** Null until it's bought. */ bought: number | null; refunded: number; lineCents: number | null; replaces: string | null }
@@ -19,7 +19,7 @@ export interface Order {
   id: string; state: "placing" | "placed" | "confirmed" | "canceled" | "expired"; endReason: string | null;
   delivery: "waiting" | "on_the_way" | "delivered" | "problem" | "closed" | null; deliveredAt: string | null;
   createdAt: string; deliverOn: string | null; startedAt: string | null; withLaundry: string | null; line1: string | null; city: string | null;
-  itemsCents: number; taxCents: number; deliveryCents: number; bufferCents: number; finalItemsCents: number | null; finalTaxCents: number | null;
+  itemsCents: number; taxCents: number; deliveryCents: number; /** What a code took off delivery. */ deliveryOffCents: number; code: string | null; bufferCents: number; finalItemsCents: number | null; finalTaxCents: number | null;
   stores: { id: string; name: string; state: "waiting" | "confirmed" | "declined" | "missed"; ready: boolean }[];
   lines: OrderLine[]; offers: Offer[];
 }
@@ -121,20 +121,20 @@ export function readQuote(q: unknown): Quote | null {
   const itemsCents = n("items_cents"), taxCents = n("tax_cents"), deliveryCents = n("delivery_cents"), bufferCents = n("buffer_cents"), totalCents = n("total_cents"), holdCents = n("hold_cents"), deliverOn = text(q.deliver_on), said = text(q.problem);
   if (itemsCents === null || taxCents === null || deliveryCents === null || bufferCents === null || totalCents === null || holdCents === null || !deliverOn) return null;
   // A reason this app doesn't know still means it can't be ordered.
-  return { problem: said === null ? null : PROBLEMS.find((p) => p === said) ?? "off", name: text(q.name), itemsCents, taxCents, deliveryCents, bufferCents, totalCents, holdCents, deliverOn, withLaundry: text(q.laundry_order_id) !== null, minimumCents: n("minimum_cents") ?? 0, capCents: n("cap_cents") ?? 0 };
+  return { problem: said === null ? null : PROBLEMS.find((p) => p === said) ?? "off", name: text(q.name), itemsCents, taxCents, deliveryCents, bufferCents, totalCents, holdCents, deliverOn, withLaundry: text(q.laundry_order_id) !== null, minimumCents: n("minimum_cents") ?? 0, capCents: n("cap_cents") ?? 0, code: text(q.code), codeOffCents: n("delivery_off_cents") ?? 0, codeSays: text(q.code_say) };
 }
 export interface Wanted { itemId: string; qty: number }
 /** Null when it didn't load. The branch each store is picked up from is the server's choice, and only the price comes back. */
-export async function fetchQuote(addressId: string, items: readonly Wanted[], bundle: boolean): Promise<Quote | null> {
+export async function fetchQuote(addressId: string, items: readonly Wanted[], bundle: boolean, code: string | null = null): Promise<Quote | null> {
   try {
-    const { data, error } = await supabase.functions.invoke("same-day-checkout", { body: { action: "quote", addressId, items: [...items], bundle } });
+    const { data, error } = await supabase.functions.invoke("same-day-checkout", { body: { action: "quote", addressId, items: [...items], bundle, ...(code ? { code } : {}) } });
     return !error && isRow(data) && data.ok === true ? readQuote(data.quote) : null;
   } catch {
     return null;
   }
 }
 
-const COLUMNS = "id, state, end_reason, delivery, delivered_at, created_at, deliver_on, ops_started_at, laundry_order_id, line1, city, items_cents, tax_cents, delivery_cents, buffer_cents, final_items_cents, final_tax_cents, shop_order_stores(store_id, store_name, state, ready_at, shop_order_items(id, store_id, chain_item_id, name, detail, image_path, price_cents, qty, confirmed_qty, refunded_qty, line_cents, replaces)), shop_swap_offers(id, item_id, name, detail, image_path, price_cents, qty, status, answer_by)";
+const COLUMNS = "id, state, end_reason, delivery, delivered_at, created_at, deliver_on, ops_started_at, laundry_order_id, line1, city, items_cents, tax_cents, delivery_cents, delivery_off_cents, promo_code, buffer_cents, final_items_cents, final_tax_cents, shop_order_stores(store_id, store_name, state, ready_at, shop_order_items(id, store_id, chain_item_id, name, detail, image_path, price_cents, qty, confirmed_qty, refunded_qty, line_cents, replaces)), shop_swap_offers(id, item_id, name, detail, image_path, price_cents, qty, status, answer_by)";
 const STATES = ["placing", "placed", "confirmed", "canceled", "expired"] as const, DELIVERY = ["waiting", "on_the_way", "delivered", "problem", "closed"] as const, STORE = ["waiting", "confirmed", "declined", "missed"] as const, OFFER = ["asked", "approved", "skipped", "expired"] as const;
 export function readOrder(r: unknown): Order | null {
   if (!isRow(r)) return null;
@@ -142,7 +142,7 @@ export function readOrder(r: unknown): Order | null {
   if (!id || !state || !createdAt || itemsCents === null || taxCents === null || deliveryCents === null) return null;
   return {
     id, state, endReason: text(r.end_reason), delivery: DELIVERY.find((d) => d === r.delivery) ?? null, deliveredAt: text(r.delivered_at), createdAt, deliverOn: text(r.deliver_on), startedAt: text(r.ops_started_at), withLaundry: text(r.laundry_order_id), line1: text(r.line1), city: text(r.city),
-    itemsCents, taxCents, deliveryCents, bufferCents: num(r.buffer_cents) ?? 0, finalItemsCents: num(r.final_items_cents), finalTaxCents: num(r.final_tax_cents),
+    itemsCents, taxCents, deliveryCents, deliveryOffCents: num(r.delivery_off_cents) ?? 0, code: text(r.promo_code), bufferCents: num(r.buffer_cents) ?? 0, finalItemsCents: num(r.final_items_cents), finalTaxCents: num(r.final_tax_cents),
     stores: rows(r.shop_order_stores).flatMap((s) => { const sid = text(s.store_id); return sid ? [{ id: sid, name: text(s.store_name) ?? "Store", state: STORE.find((x) => x === s.state) ?? "waiting", ready: text(s.ready_at) !== null }] : []; }).sort((a, b) => a.name.localeCompare(b.name)),
     lines: rows(r.shop_order_stores).flatMap((s) => rows(s.shop_order_items)).flatMap((i) => {
       const lid = text(i.id), storeId = text(i.store_id), name = text(i.name), priceCents = num(i.price_cents), qty = num(i.qty);

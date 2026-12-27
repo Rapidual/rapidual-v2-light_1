@@ -32,6 +32,29 @@ env:
     visible:
       id: "checkout-place"
     timeout: 20000
+# CODE is a code that takes something off store delivery.
+- runFlow:
+    when:
+      true: ${MAESTRO_HAS_CODE == "yes"}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "checkout-code"
+      - tapOn:
+          id: "checkout-code"
+      - tapOn:
+          id: "checkout-code-word"
+      - inputText: ${MAESTRO_CODE}
+      - scrollUntilVisible:
+          element:
+            id: "checkout-code-use"
+      - tapOn:
+          id: "checkout-code-use"
+      - extendedWaitUntil:
+          visible:
+            id: "checkout-code-off"
+          timeout: 20000
+      - takeScreenshot: code
 - tapOn:
     id: "checkout-place"
 - extendedWaitUntil:

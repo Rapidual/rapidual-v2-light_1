@@ -222,6 +222,11 @@ begin
 end;
 $function$;
 
+/* What's on for this person, so a screen doesn't offer what won't work. */
+create or replace function public.my_switches()
+returns jsonb language sql stable security definer set search_path = public
+as $$ select jsonb_object_agg(k, private.switch_on(k, auth.uid())) from unnest(array['partner_codes', 'order_help']) k $$;
+
 -- ── Bags ───────────────────────────────────────────────────
 /* A driver moves a bag by scanning it at its stop. Before this, the app's own request could say "picked up" with no scan. */
 create or replace function private.keep_bag_facts()
@@ -385,10 +390,10 @@ declare
 begin
   foreach f in array array['private.job_has_code(uuid, text)', 'private.from_job(uuid)', 'private.partner_code_check(text, uuid, uuid, boolean)', 'private.code_uses(text, text, uuid, uuid)', 'private.pickup_code(uuid, text, boolean)', 'private.order_takes_job_code()', 'private.order_code_held()', 'private.store_code(uuid, text, integer, boolean)', 'private.keep_bag_facts()', 'private.bags_loaded(uuid, uuid)', 'private.return_needs_load()',
     'public.check_pickup_code(uuid, text)', 'public.open_job_with_code(uuid, uuid, integer, integer, integer, uuid, text, text, text, text)', 'public.quote_same_day_with_code(uuid, uuid, jsonb, boolean, jsonb, text)', 'public.open_same_day_order_with_code(uuid, uuid, jsonb, integer, uuid, boolean, jsonb, text, jsonb)',
-    'public.make_code_with_delivery(text, text, text, integer, integer, boolean, integer, date, integer)', 'public.load_bag(text)', 'public.my_loads()', 'public.order_help(uuid)', 'public.ask_order_help(uuid, text, text, uuid)', 'public.change_order_gate(uuid, text)', 'public.answer_order_help(uuid, text)', 'public.room_context()'] loop
+    'public.make_code_with_delivery(text, text, text, integer, integer, boolean, integer, date, integer)', 'public.my_switches()', 'public.load_bag(text)', 'public.my_loads()', 'public.order_help(uuid)', 'public.ask_order_help(uuid, text, text, uuid)', 'public.change_order_gate(uuid, text)', 'public.answer_order_help(uuid, text)', 'public.room_context()'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
 end;
 $$;
 grant execute on function public.check_pickup_code(uuid, text), public.open_job_with_code(uuid, uuid, integer, integer, integer, uuid, text, text, text, text), public.quote_same_day_with_code(uuid, uuid, jsonb, boolean, jsonb, text), public.open_same_day_order_with_code(uuid, uuid, jsonb, integer, uuid, boolean, jsonb, text, jsonb) to service_role;
-grant execute on function public.make_code_with_delivery(text, text, text, integer, integer, boolean, integer, date, integer), public.load_bag(text), public.my_loads(), public.order_help(uuid), public.ask_order_help(uuid, text, text, uuid), public.change_order_gate(uuid, text), public.answer_order_help(uuid, text), public.room_context() to authenticated;
+grant execute on function public.make_code_with_delivery(text, text, text, integer, integer, boolean, integer, date, integer), public.my_switches(), public.load_bag(text), public.my_loads(), public.order_help(uuid), public.ask_order_help(uuid, text, text, uuid), public.change_order_gate(uuid, text), public.answer_order_help(uuid, text), public.room_context() to authenticated;
