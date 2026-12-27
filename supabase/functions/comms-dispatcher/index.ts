@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleDispatch, type ClaimedRow } from "./handler.ts";
 import { DEFAULT_PREFERENCES, type ChannelPreferences } from "../../../packages/notifications/src/index.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -18,7 +19,10 @@ function prefsFromRow(row: Record<string, unknown> | null): ChannelPreferences {
   };
 }
 
-Deno.serve((req) => handleDispatch(req, {
+Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "comms-dispatcher");
+  if (limited) return limited;
+  return handleDispatch(req, {
   secret: setting("COMMS_DISPATCH_SECRET") ?? null,
   now: () => new Date(),
   flag: async () => {
@@ -77,4 +81,5 @@ Deno.serve((req) => handleDispatch(req, {
     RESEND_FROM: setting("RESEND_FROM"),
   },
   fetchImpl: fetch,
-}));
+  });
+});
