@@ -37,6 +37,8 @@ import { ImpactLine } from "@/components/home/ImpactLine";
 import { useHomeNow } from "@/hooks/useHomeNow";
 import { OrderOnHome } from "@/sameday/Orders";
 import { StoresOnHome } from "@/sameday/StoresOnHome";
+import { AddOnCard } from "@/addon/AddOnCard";
+import { refreshAddOn } from "@/addon/data";
 import { refreshShop } from "@/sameday/useSameDay";
 import { HomeMap } from "@/components/home/HomeMap";
 
@@ -162,7 +164,7 @@ export default function Home() {
   };
 
   const pull = usePull(async () => {
-    await Promise.all([useActivity.getState().hydrate(), useNotifications.getState().hydrate(), usePromo.getState().hydrateOffers(), refreshShop(), fetchAddresses().then((rows) => { if (rows) setHomeAddress(toHomeAddress(rows)); })]);
+    await Promise.all([useActivity.getState().hydrate(), useNotifications.getState().hydrate(), usePromo.getState().hydrateOffers(), refreshShop(), refreshAddOn(), fetchAddresses().then((rows) => { if (rows) setHomeAddress(toHomeAddress(rows)); })]);
   });
   const { width: screenWidth } = useWindowDimensions();
   const promoWidth = screenWidth - GUTTER * 2 - space[8];
@@ -225,6 +227,7 @@ export default function Home() {
           : now.hold !== null ? <View testID="home-now-hold" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="bg-surface-2" style={{ height: now.hold, borderRadius: 24, marginHorizontal: GUTTER, marginBottom: space[4] }} /> : null}
 
         <OrderOnHome style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
+        <AddOnCard style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
 
         {/* ── Service chips ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[5] }}>

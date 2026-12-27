@@ -9,6 +9,7 @@ import { LoadState } from "@/components/LoadState";
 import { disablePushFromUser, enablePushFromUser, readPushStatus, type PushStatus } from "@/lib/push";
 import { useNotificationChoices } from "@/hooks/useNotificationChoices";
 import { useGoBack } from "@/hooks/useGoBack";
+import { useAddOn, useOfferPush } from "@/addon/data";
 import { useDelight } from "@/lib/delight";
 
 /** In the order they happen. `stage` ones show once the server sends them. */
@@ -28,6 +29,7 @@ export default function Notifications() {
   useEffect(() => { void hydrate(); }, [hydrate]);
   const { choices, error: choiceError, toggle: choose, reload } = useNotificationChoices();
   const stages = useDelight("stages");
+  const addOn = useAddOn(), offers = useOfferPush();
   const [status, setStatus] = useState<PushStatus>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
 
@@ -131,6 +133,13 @@ export default function Notifications() {
       )}
       {choiceError ? <Text className="text-danger mt-3" accessibilityRole="alert" testID="notification-choices-error">{choiceError}</Text> : null}
       <Text variant="footnote" className="mt-3">{stages ? "Charges, a driver at your door, and anything that needs you always come through." : "Charges and anything that needs you always come through."}</Text>
+
+      {addOn.on ? (
+        <>
+          <ListGroup className="mt-4"><SwitchRow testID="choice-offers" className="px-4" on={addOn.push} label="Offers when a driver is coming" detail="Like adding something from a store to your laundry trip" onPress={() => void offers.set(!addOn.push)} /></ListGroup>
+          {offers.problem ? <Text className="text-danger mt-3" accessibilityRole="alert">{offers.problem}</Text> : null}
+        </>
+      ) : null}
 
       <Text variant="heading" accessibilityRole="header" className="mt-6">Recent</Text>
       <View className="mt-3">

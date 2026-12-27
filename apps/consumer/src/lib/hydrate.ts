@@ -3,6 +3,8 @@ import { forgetLastSeen } from "@/lib/lastSeen";
 import { forgetCare } from "@/lib/care";
 import { forgetDelight } from "@/lib/delight";
 import { forgetCart } from "@/sameday/cart";
+import { forgetAddOn } from "@/addon/data";
+import { useBench } from "@/staff/store/bench";
 import { forgetSaved } from "@/saved/data";
 import { forgetSameDay } from "@/sameday/useSameDay";
 import { useEffect } from "react";
@@ -45,6 +47,8 @@ export function resetAll(): void {
   forgetDelight();
   forgetCare();
   forgetSaved();
+  useBench.getState().forget();
+  forgetAddOn();
   void forgetLastSeen();
   usePartner.getState().reset();
   useLoyalty.getState().reset();

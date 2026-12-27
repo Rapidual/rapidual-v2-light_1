@@ -11,6 +11,7 @@ import { ScanOut } from "@/staff/components/ScanOut";
 import { Segments } from "@/admin/parts";
 import { useCare } from "@/lib/care";
 import { failure, success } from "@/staff/lib/haptics";
+import { useBench, useBenchRefresh } from "@/staff/store/bench";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 
@@ -23,6 +24,8 @@ const STEP_LABEL: Record<IntakeStep, string> = {
   ready: "Washing",
   waiting: "Waiting for the driver",
 };
+/** The words on the bench, once it's on. */
+const BENCH_LABEL: Partial<Record<IntakeStep, string>> = { count: "Received, count it", wash: "Received, ready to wash", waiting: "Ready to go back" };
 const STEP_ORDER: IntakeStep[] = ["count", "scan", "wash", "ready", "waiting"];
 
 /** Orders with a bag in the building or on its way in. */
@@ -48,6 +51,8 @@ export default function Intake() {
   const error = useOps((s) => s.error);
   const world = useOps((s) => s.world);
   const intakeScan = useOps((s) => s.intakeScan);
+  const bench = useBench();
+  useBenchRefresh(EVERY_MS);
   const [current, setCurrent] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -68,14 +73,16 @@ export default function Intake() {
   }, [hydrate]));
   const row = ({ orderId, bags, step }: (typeof orders)[number]) => {
     const scanned = bags.filter((b) => b.custody !== "picked_up").length;
-    const says = step !== "scan" ? STEP_LABEL[step] : scanned === 0 ? "In a driver's car" : `${scanned} of ${bags.length} scanned in`;
+    const flagged = bench.orders.find((o) => o.orderId === orderId)?.flags.some((f) => !f.resolved) ?? false;
+    const says = step !== "scan" ? (bench.on ? BENCH_LABEL[step] : undefined) ?? STEP_LABEL[step] : scanned === 0 ? "In a driver's car" : `${scanned} of ${bags.length} scanned in`;
     return (
-      <Pressable key={orderId} testID={`washhq-order-${orderId}`} accessibilityRole="button" accessibilityLabel={`${nameOf(orderId)}, ${orderTag(orderId)}, ${bags.length} ${bags.length === 1 ? "bag" : "bags"}, ${says}`} onPress={() => router.push(`/(washhq)/washhq/${orderId}`)} className="active:opacity-80">
+      <Pressable key={orderId} testID={`washhq-order-${orderId}`} accessibilityRole="button" accessibilityLabel={`${nameOf(orderId)}, ${orderTag(orderId)}, ${bags.length} ${bags.length === 1 ? "bag" : "bags"}, ${says}${flagged ? ", flagged" : ""}`} onPress={() => router.push(`/(washhq)/washhq/${orderId}`)} className="active:opacity-80">
         <Card className="mb-3 flex-row items-center">
           <View className="flex-1">
             <Text variant="heading" className="text-base">{nameOf(orderId)} · {orderTag(orderId)}</Text>
             <Text variant="caption" className="mt-0.5">{bags.length} {bags.length === 1 ? "bag" : "bags"} · {says}</Text>
           </View>
+          {flagged ? <Ionicons name="flag" size={18} color={colors.danger} style={{ marginRight: 8 }} /> : null}
           <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />
         </Card>
       </Pressable>
@@ -94,7 +101,7 @@ export default function Intake() {
   };
   const onRefresh = async () => {
     setRefreshing(true);
-    await hydrate();
+    await Promise.all([hydrate(), bench.load()]);
     setRefreshing(false);
   };
 
@@ -102,7 +109,7 @@ export default function Intake() {
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: scrollEnd, width: "100%", maxWidth: 760, alignSelf: "center" }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.ink} />}
       >

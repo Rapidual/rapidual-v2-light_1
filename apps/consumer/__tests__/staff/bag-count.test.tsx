@@ -17,6 +17,7 @@ const mockOps = {
 };
 
 jest.mock("expo-router", () => ({
+  useFocusEffect: jest.fn(),
   useRouter: () => ({ back: jest.fn() }),
   useLocalSearchParams: () => ({ orderId: ORDER }),
 }));

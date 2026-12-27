@@ -10,6 +10,7 @@ import { fetchFits, type Fit } from "@/partner/admin";
 import type { StaffProfile } from "@/staff/data/ops";
 import { dispatchDays, stopTitle } from "@/staff/lib/dispatchBoard";
 import { ocToday } from "@/staff/lib/ocDate";
+import { useBenchOrder, useBenchRefresh, useBench } from "@/staff/store/bench";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 import { outcome } from "@/lib/haptics";
@@ -30,6 +31,7 @@ export default function Dispatch() {
   const drivers = useOps((s) => s.drivers);
   const stops = useOps((s) => s.world.stops);
   const assignStop = useOps((s) => s.assignStop);
+  useBenchRefresh();
   const [message, setMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => { if (!ready) void hydrate(); }, [hydrate, ready]);
@@ -38,7 +40,7 @@ export default function Dispatch() {
   const today = ocToday();
   const refresh = async () => {
     setRefreshing(true);
-    await hydrate();
+    await Promise.all([hydrate(), useBench.getState().load()]);
     setRefreshing(false);
   };
   const assign = async (stop: StopRow, driverId: string) => setMessage(outcome(await assignStop(stop.id, driverId, stop.serviceDate)));
@@ -112,6 +114,8 @@ function StopCard({ stop, drivers, today, onAssign }: { stop: StopRow; drivers: 
     void fetchFits(shopOrder).then((found) => { if (current && found) setFits(found); });
     return () => { current = false; };
   }, [asking, shopOrder]);
+  // Clean and packed, so a driver can really take it. Null when nobody at WashHQ has said.
+  const bench = useBenchOrder(stop.kind === "laundry_return" && !over ? stop.orderId : null);
   const place = (id: string) => { const at = fits.findIndex((f) => f.driverId === id); return at < 0 ? fits.length : at; };
   const choices = drivers.filter((d) => d.id !== stop.assignedDriverId).sort((a, b) => place(a.id) - place(b.id));
   const fitLabel = (id: string) => { const f = fits.find((x) => x.driverId === id); return !f ? null : f.minutes === null ? "location unknown" : `adds ${f.minutes} min`; };
@@ -127,6 +131,12 @@ function StopCard({ stop, drivers, today, onAssign }: { stop: StopRow; drivers: 
       </View>
       <Text variant="footnote" className="mt-0.5">{[stop.windowLabel, stopKindLabel(stop.kind)].filter(Boolean).join(" · ")}</Text>
       <Text variant="footnote" className="mt-0.5">{stop.address}</Text>
+      {bench ? (
+        <View className="flex-row items-center mt-2" testID={`dispatch-ready-${stop.id}`} accessible accessibilityLabel={bench.readyAt ? "Clean, and ready to go back" : "Still at WashHQ, not ready yet"}>
+          <Ionicons name={bench.readyAt ? "checkmark-circle" : "time-outline"} size={18} color={bench.readyAt ? colors.success : colors.ink3} />
+          <Text variant="subhead" className="ml-2" style={{ flexShrink: 1 }}>{bench.readyAt ? "Clean, and ready to go back" : "Still at WashHQ, not ready yet"}</Text>
+        </View>
+      ) : null}
 
       {stop.assignedDriverId ? (
         <View className="flex-row flex-wrap items-center mt-3" style={{ gap: 8 }}>

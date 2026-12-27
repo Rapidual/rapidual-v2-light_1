@@ -74,7 +74,7 @@ export async function runFlow(browser, { url, file, given, log = () => undefined
     tapOn: async (step, env) => { await onlyOne(step, env); await onScreen(find(step, env), 17000, true); await reachable(find(step, env), step, env); await find(step, env).click({ timeout: 17000 }); await page.waitForTimeout(400); },
     inputText: async (step, env) => page.keyboard.type(fill(step, env)),
     pressKey: async (step) => { if (step !== "Enter") throw new Error(`this runner doesn't know the ${step} key`); await page.keyboard.press("Enter"); await page.waitForTimeout(400); },
-    scrollUntilVisible: async (step, env) => { known("scrollUntilVisible", step, ["element", "timeout"]); const it = find(step.element, env); await it.waitFor({ timeout: step.timeout ?? 20000 }); await it.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); },
+    scrollUntilVisible: async (step, env) => { known("scrollUntilVisible", step, ["element", "timeout", "direction"]); const it = find(step.element, env); await it.waitFor({ timeout: step.timeout ?? 20000 }); await it.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); },
     swipe: async (step, env) => {
       known("swipe", step, ["from", "direction", "duration"]);
       const from = find(step.from, env);

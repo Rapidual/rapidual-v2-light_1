@@ -6,8 +6,10 @@ import { BAG_CUSTODY_LABEL, type BagRow } from "@rapidual/utils";
 import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { failure } from "@/staff/lib/haptics";
 import { useCare } from "@/lib/care";
+import { BenchStages, CareChoices, FlagProblem, ReadyLine } from "@/staff/components/Bench";
 import { RewashNote } from "@/staff/components/RewashNote";
 import { useRewashes } from "@/staff/store/rewashes";
+import { useBench, useBenchOrder } from "@/staff/store/bench";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 
@@ -34,6 +36,7 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
   const recordCount = useOps((s) => s.recordCount);
   const advanceBags = useOps((s) => s.advanceBags);
   const scanOut = useCare("outtake");
+  const bench = useBenchOrder(orderId);
   const rewash = useRewashes((s) => s.notes.some((n) => n.orderId === orderId));
   const step = intakeStep(bags);
   const packed = bags.filter((b) => b.custody === "ready").length;
@@ -65,6 +68,7 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
     const problem = await advanceBags(orderId, to);
     setBusy(false);
     if (problem) failure();
+    else if (useBench.getState().on) void useBench.getState().load();
     setMessage(problem ? { text: problem, bad: true } : null);
   };
 
@@ -75,7 +79,9 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
         <Text variant="label" testID="intake-progress">{step === "scan" ? `${inHouse} of ${bags.length} in` : bagWord(bags.length)}</Text>
       </View>
 
+      {bench && step !== "scan" ? <BenchStages at={step === "waiting" ? 2 : step === "ready" ? 1 : 0} /> : null}
       <RewashNote orderId={orderId} />
+      <CareChoices orderId={orderId} />
 
       {step === "scan" ? (
         <View className="mt-3">
@@ -109,7 +115,9 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
       {step === "wash" ? <Button title="Start washing" testID="start-wash" className="mt-4" loading={busy} onPress={() => void advance("washing")} /> : null}
       {step === "ready" && scanOut ? <Text variant="body" className="mt-3" testID="pack-progress">{packed} of {bagWord(bags.length)} packed. Scan each clean bag in Scan out.</Text> : null}
       {step === "ready" ? <Button title={scanOut ? "Tags won't scan? Mark them all clean" : "Clean and ready to go back"} variant={scanOut ? "ghost" : "primary"} testID="mark-ready" className="mt-4" loading={busy} onPress={() => void advance("ready")} /> : null}
-      {step === "waiting" ? <Text variant="caption" className="mt-3">{bags[0] ? BAG_CUSTODY_LABEL[bags[0].custody] : "No bags on this order."}</Text> : null}
+      {step === "waiting" ? bench?.readyAt ? <ReadyLine orderId={orderId} /> : <Text variant="caption" className="mt-3">{bags[0] ? BAG_CUSTODY_LABEL[bags[0].custody] : "No bags on this order."}</Text> : null}
+
+      {inHouse > 0 ? <FlagProblem orderId={orderId} /> : null}
 
       {message ? (
         <Text testID="ops-message" accessibilityRole="alert" className={`mt-3 text-sm ${message.bad ? "text-danger" : "text-ink"}`}>{message.text}</Text>
