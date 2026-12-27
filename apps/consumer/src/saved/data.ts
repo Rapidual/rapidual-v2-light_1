@@ -39,6 +39,8 @@ export interface Details {
 export const PLAIN: Details = { entry: null, gateCode: "", handoff: "door", spot: "", note: "", detergent: "standard", water: "warm", hangDry: false };
 export const ENTRY: readonly { key: Entry | "none"; label: string }[] = [{ key: "none", label: "Walk right up" }, { key: "gate", label: "Gate" }, { key: "guard", label: "Guard gate" }, { key: "valet", label: "Valet" }, { key: "doorman", label: "Doorman" }, { key: "concierge", label: "Concierge" }];
 export const HANDOFF: readonly { key: Details["handoff"]; title: string }[] = [{ key: "door", title: "Leave it at my door" }, { key: "doorman", title: "Leave it with the doorman" }, { key: "hand", title: "Hand it to me" }];
+/** True whether or not their building is on Rapidual, so nobody is surprised later. */
+export const DESK_SEES = "The front desk may see your unit and how many bags. Nothing about what's in them.";
 /** Only what WashHQ can really do. */
 export const DETERGENT: readonly { key: Details["detergent"]; label: string }[] = [{ key: "standard", label: "Regular" }, { key: "scent_free", label: "No scent" }];
 export const WATER: readonly { key: Details["water"]; label: string }[] = [{ key: "cold", label: "Cold" }, { key: "warm", label: "Warm" }];

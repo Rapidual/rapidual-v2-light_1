@@ -1,23 +1,23 @@
 /**
- * One app, five jobs. Anyone signed in is a customer. The other modes open only
+ * One app, six jobs. Anyone signed in is a customer. The other modes open only
  * when the server says this account has that job. Hiding a mode is a courtesy:
  * the database checks every read and write as well.
  */
-export type Mode = "customer" | "driver" | "washhq" | "admin" | "partner";
+export type Mode = "customer" | "driver" | "washhq" | "admin" | "partner" | "building";
 
 /** `partner`: they run a local store. */
-export interface Roles { driver: boolean; washhq: boolean; admin: boolean; partner?: boolean }
+export interface Roles { driver: boolean; washhq: boolean; admin: boolean; partner?: boolean; /** They work a building's front desk. */ building?: boolean }
 
-export const NO_ROLES: Roles = { driver: false, washhq: false, admin: false, partner: false };
+export const NO_ROLES: Roles = { driver: false, washhq: false, admin: false, partner: false, building: false };
 
-export type ModeHome = "/(tabs)" | "/(drive)/manifest" | "/(washhq)/washhq" | "/(admin)/dispatch" | "/(partner)/store-orders";
+export type ModeHome = "/(tabs)" | "/(drive)/manifest" | "/(washhq)/washhq" | "/(admin)/dispatch" | "/(partner)/store-orders" | "/(building)/desk";
 
 interface ModeInfo {
   mode: Mode;
   /** On the switch. */
   title: string;
   detail: string;
-  icon: "bag-handle" | "car" | "qr-code" | "people" | "storefront";
+  icon: "bag-handle" | "car" | "qr-code" | "people" | "storefront" | "business";
   home: ModeHome;
   /** The route group that holds the mode's screens. */
   group: string;
@@ -31,6 +31,7 @@ export const MODES: readonly ModeInfo[] = [
   { mode: "washhq", title: "WashHQ", detail: "Scan and count bags", icon: "qr-code", home: "/(washhq)/washhq", group: "(washhq)", allowed: (r) => r.washhq || r.admin },
   { mode: "admin", title: "Admin", detail: "Assign stops, approve drivers, read reports", icon: "people", home: "/(admin)/dispatch", group: "(admin)", allowed: (r) => r.admin },
   { mode: "partner", title: "My store", detail: "Orders, products, and hours", icon: "storefront", home: "/(partner)/store-orders", group: "(partner)", allowed: (r) => r.partner === true },
+  { mode: "building", title: "My building", detail: "The front desk's list and report", icon: "business", home: "/(building)/desk", group: "(building)", allowed: (r) => r.building === true },
 ];
 
 const info = (mode: Mode): ModeInfo => MODES.find((m) => m.mode === mode) ?? MODES[0]!;

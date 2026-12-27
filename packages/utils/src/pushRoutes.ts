@@ -53,6 +53,7 @@ export const PUSH_ROUTES: readonly PushRoute[] = [
   { pattern: "/stop/:id", uuidParams: ["id"] },
   { pattern: "/stops/:stopId", uuidParams: ["stopId"] },
   { pattern: "/room" },
+  { pattern: "/buildings" },
   { pattern: "/papers" },
   { pattern: "/benefits" },
   { pattern: "/incident" },

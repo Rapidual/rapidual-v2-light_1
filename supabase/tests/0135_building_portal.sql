@@ -18,7 +18,7 @@ insert into public.addresses (id, user_id, label, line1, line2, city, state, zip
   ('a1350000-0000-4000-8000-000000000001', public.t_user(1), 'Home', '1000 Coast Highway', 'Unit 12B', 'Newport Beach', 'CA', '92660', 33.62, -117.87),
   ('a1350000-0000-4000-8000-000000000002', public.t_user(2), 'Home', '1000 coast hwy #3A', null, 'Newport Beach', 'CA', '92660', 33.62, -117.87),
   ('a1350000-0000-4000-8000-000000000006', public.t_user(6), 'Home', '1000 Coast Hwy', '9C', 'Newport Beach', 'CA', '92660', 33.62, -117.87);
-insert into public.delivery_profiles (address_id, user_id, handoff, entry, gate_code) values ('a1350000-0000-4000-8000-000000000001', public.t_user(1), 'doorman', 'concierge', '4471'), ('a1350000-0000-4000-8000-000000000002', public.t_user(2), 'door', null, null), ('a1350000-0000-4000-8000-000000000006', public.t_user(6), 'door', 'valet', null);
+insert into public.delivery_profiles (address_id, user_id, handoff, entry, gate_code) values ('a1350000-0000-4000-8000-000000000001', public.t_user(1), 'doorman', 'concierge', '4471'), ('a1350000-0000-4000-8000-000000000002', public.t_user(2), 'door', 'concierge', null), ('a1350000-0000-4000-8000-000000000006', public.t_user(6), 'doorman', 'valet', null);
 
 -- ── Ops sets one up ──
 select public.t_as(1); set local role authenticated;
@@ -50,7 +50,7 @@ reset role; select public.sw(true);
 select public.t_as(5); set local role authenticated;
 select is(public.my_buildings() #>> '{0,name}', 'Coast Tower', 'then their building');
 create temp table d as select public.desk_day((select id from b), public.tod()) as v;
-select is((select string_agg(s ->> 'unit' || ' ' || (s ->> 'kind'), ', ' order by s ->> 'unit', s ->> 'kind') from d, jsonb_array_elements(v -> 'stops') s), '12B pickup, 12B return, 9C pickup, 9C return', 'the units that use the desk or the valet, and not the one who has it at their door');
+select is((select string_agg(s ->> 'unit' || ' ' || (s ->> 'kind'), ', ' order by s ->> 'unit', s ->> 'kind') from d, jsonb_array_elements(v -> 'stops') s), '12B pickup, 12B return, 9C pickup, 9C return', 'the units that leave things at the desk, and not one who walks past it to their own door');
 select ok((select v::text !~* 'feather|person|4471|coast|949|714|cents|\$|b1350000|a5500000' from d), 'no name, phone, gate code, price, order, or person');
 select throws_ok($$ select public.desk_day((select other from b), public.tod()) $$, '42501', null, 'not another building');
 select throws_ok($$ select public.desk_day((select id from b), public.tod() + 30) $$, '22023', null, 'or a month ahead');

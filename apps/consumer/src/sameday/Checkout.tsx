@@ -13,7 +13,7 @@ import { success } from "@/lib/haptics";
 import { defaultSavedAddress } from "@/lib/homeAddress";
 import { holdForSameDay } from "@/lib/payments";
 import { useSwitch } from "@/lib/switches";
-import { HANDOFF, PLAIN, doorNote, fetchDetails, saveDetails, useSavedOn } from "@/saved/data";
+import { DESK_SEES, HANDOFF, PLAIN, doorNote, fetchDetails, saveDetails, useSavedOn } from "@/saved/data";
 import { useCart } from "./cart";
 import { cancelOrder, fetchQuote, type Quote, type Wanted } from "./data";
 import { money, short } from "./parts";
@@ -134,6 +134,7 @@ export function Checkout({ items, blocked, children }: { items: readonly Wanted[
       <View accessibilityRole="radiogroup" accessibilityLabel="How should we hand it over?">
         {HANDOFF.map((h) => <Choice key={h.key} on={handoff === h.key} title={h.title} onPress={() => door({ handoff: h.key })} testID={`handoff-${h.key}`} />)}
       </View>
+      {handoff === "doorman" ? <Text variant="footnote" className="mt-2" testID="desk-sees">{DESK_SEES}</Text> : null}
       <Input className="mt-4" label="Gate code (optional)" value={gateCode} onChangeText={(v) => door({ gateCode: v })} maxLength={40} autoCorrect={false} autoCapitalize="characters" testID="checkout-gate" />
       <Input label="Note for the driver (optional)" value={note} onChangeText={(v) => door({ note: v })} placeholder="Unit, buzzer, where to park" maxLength={300} multiline testID="checkout-note" />
       <Card testID="checkout-price">

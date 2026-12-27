@@ -18,7 +18,7 @@ import { useRoles } from "../src/store/roles";
 import { DriverPresenceHost } from "../src/staff/components/DriverPresenceHost";
 import { useShift } from "../src/staff/store/shift";
 
-const roles = (over = {}) => ({ driver: false, washhq: false, admin: false, partner: false, ...over });
+const roles = (over = {}) => ({ driver: false, washhq: false, admin: false, partner: false, building: false, ...over });
 const row = (over = {}) => ({ data: { is_driver: false, is_washhq: false, is_admin: false, ...over }, error: null });
 const flush = () => new Promise((resolve) => { setImmediate(resolve); });
 

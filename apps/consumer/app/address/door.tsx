@@ -10,7 +10,7 @@ import { fetchAddresses } from "@/lib/addresses";
 import { outcome } from "@/lib/haptics";
 import { Pills } from "@/partner/parts";
 import { Header } from "@/sameday/parts";
-import { DETERGENT, ENTRY, HANDOFF, PLAIN, WATER, fetchDetails, saveDetails, useSavedOn, type Details } from "@/saved/data";
+import { DESK_SEES, DETERGENT, ENTRY, HANDOFF, PLAIN, WATER, fetchDetails, saveDetails, useSavedOn, type Details } from "@/saved/data";
 
 /** How to get in at one address, and how they like their laundry there. Every order to it starts with these. */
 export default function AtTheDoor() {
@@ -61,6 +61,7 @@ export default function AtTheDoor() {
         <Input className="mt-4" label="Gate code (optional)" value={d.gateCode} onChangeText={(gateCode) => set({ gateCode })} maxLength={40} autoCorrect={false} autoCapitalize="characters" testID="door-code" />
         <Text variant="title2" accessibilityRole="header" className="mt-4 mb-1">Dropping off</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel="Dropping off">{HANDOFF.map((h) => <Choice key={h.key} on={d.handoff === h.key} title={h.title} onPress={() => set({ handoff: h.key })} testID={`door-handoff-${h.key}`} />)}</View>
+        {d.handoff === "doorman" ? <Text variant="footnote" className="mt-2" testID="desk-sees">{DESK_SEES}</Text> : null}
         <Input className="mt-4" label="Best spot (optional)" value={d.spot} onChangeText={(spot) => set({ spot })} placeholder="Bench by the side door" maxLength={80} multiline={large} testID="door-spot" />
         <Input label="Anything else (optional)" value={d.note} onChangeText={(note) => set({ note })} placeholder="Where to park, a friendly dog" maxLength={300} multiline testID="door-note" />
         <Text variant="title2" accessibilityRole="header" className="mt-4">Laundry from here</Text>

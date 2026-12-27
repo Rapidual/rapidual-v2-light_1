@@ -1,0 +1,91 @@
+appId: com.rapidual.consumer
+name: We add a building
+# DESK_EMAIL is someone with an account, who will work its front desk.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 20000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-buildings"
+    timeout: 20000
+- tapOn:
+    id: "admin-buildings"
+- scrollUntilVisible:
+    element:
+      id: "buildings-add"
+    timeout: 20000
+- tapOn:
+    id: "buildings-add"
+- extendedWaitUntil:
+    visible:
+      id: "building-form"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "building-name"
+- tapOn:
+    id: "building-name"
+- inputText: "Test Tower"
+- scrollUntilVisible:
+    element:
+      id: "building-line1"
+- tapOn:
+    id: "building-line1"
+- inputText: "412 Test Street"
+- scrollUntilVisible:
+    element:
+      id: "building-city"
+- tapOn:
+    id: "building-city"
+- inputText: "Newport Beach"
+- scrollUntilVisible:
+    element:
+      id: "building-zip"
+- tapOn:
+    id: "building-zip"
+- inputText: "92660"
+- scrollUntilVisible:
+    element:
+      id: "building-units"
+- tapOn:
+    id: "building-units"
+- inputText: "80"
+- scrollUntilVisible:
+    element:
+      id: "building-save"
+    timeout: 20000
+- tapOn:
+    id: "building-save"
+- scrollUntilVisible:
+    element: "Add someone"
+    timeout: 20000
+- tapOn: "Add someone"
+- scrollUntilVisible:
+    element:
+      id: "building-email"
+    timeout: 20000
+- tapOn:
+    id: "building-email"
+- inputText: ${MAESTRO_DESK_EMAIL}
+- scrollUntilVisible:
+    element:
+      id: "building-email-add"
+    timeout: 20000
+- tapOn:
+    id: "building-email-add"
+- extendedWaitUntil:
+    visible: ${MAESTRO_DESK_EMAIL}
+    timeout: 20000
+- takeScreenshot: building

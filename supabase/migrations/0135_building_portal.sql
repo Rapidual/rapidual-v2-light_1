@@ -1,6 +1,6 @@
 -- A page for a building's front desk: what's coming, what they took in, where the driver should leave it, and what their residents saved.
 -- The desk sees a unit and a hand-off. Never a name, a phone number, a price, a store, or what's in a bag. And only for residents who
--- chose the front desk, the doorman, or the valet. Someone who has it left at their own door isn't on the desk's list.
+-- chose to have things left there. Someone who has it left at their own door isn't on the desk's list.
 -- Off: app_settings 'building_portal'.
 insert into public.app_settings (key, value) values ('building_portal', '{"enabled": false, "testers": []}') on conflict (key) do nothing;
 
@@ -12,7 +12,7 @@ create table if not exists private.buildings (
   zip text not null check (zip ~ '^[0-9]{5}$'),
   door_key text not null unique,
   units integer check (units between 2 and 5000),
-  code text references private.partner_codes (code),
+  code text,
   driver_note text check (length(driver_note) <= 160),
   active boolean not null default true,
   made_by uuid,
@@ -86,7 +86,7 @@ language sql stable security definer set search_path = public
 as $$
   with b as (select x.door_key, x.zip from private.buildings x where x.id = p_building)
   select s.id, s.kind::text, s.status::text, s.service_date, s.seq, s.assigned_driver_id, o.user_id, private.unit_of(a.line1, a.line2),
-      exists (select 1 from public.delivery_profiles d where d.address_id = a.id and (d.handoff = 'doorman' or d.entry in ('doorman', 'concierge', 'valet'))), coalesce(o.bag_count, s.expected_bag_count), o.id, null::uuid, s.arrived_at, s.completed_at
+      exists (select 1 from public.delivery_profiles d where d.address_id = a.id and d.handoff = 'doorman'), coalesce(o.bag_count, s.expected_bag_count), o.id, null::uuid, s.arrived_at, s.completed_at
     from b join public.addresses a on a.zip = b.zip and private.door_key(a.line1, a.zip) = b.door_key join public.stops s on s.address_id = a.id join public.orders o on o.id = s.order_id
     where s.kind in ('laundry_pickup', 'laundry_return') and s.service_date between p_from and p_to
   union all
