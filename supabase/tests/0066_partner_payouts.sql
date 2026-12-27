@@ -139,6 +139,7 @@ select is((public.my_sales() ->> 'due_cents')::int, 0, 'and no payout below zero
 
 -- 0067 made stops for the paid orders above.
 update public.shop_orders set delivery = 'closed';
+drop policy if exists "customer reads own shop stops" on public.stops;
 \ir 0067_rollback_body.sqlinc
 savepoint money;
 \set ON_ERROR_STOP off
