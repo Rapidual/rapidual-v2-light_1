@@ -1,5 +1,7 @@
 # Release 1.2: deploy order
 
+**Deploying for December 31? Follow [pilot-dec28-runbook.md](pilot-dec28-runbook.md), step by step.** This page has the background.
+
 Database, then functions, then the app. The app already on phones keeps working after steps 1 and 2. **Nothing here has been run on the hosted project.** Every database command below has been run on a copy that started at 0070, like hosted.
 
 ## The short version, for the Newport Beach pickup on Thursday, December 31
@@ -42,7 +44,7 @@ git checkout a675af8
 export DATABASE_URL=<in your own terminal, never in chat>
 
 supabase db dump --db-url "$DATABASE_URL" -f backup-schema.sql
-supabase db dump --db-url "$DATABASE_URL" --data-only -f backup-data.sql
+supabase db dump --db-url "$DATABASE_URL" --data-only -x storage.buckets -f backup-data.sql
 
 python3 scripts/apply_migs.py --mode apply --check-only     # expect every file from 0071 through 0095
 python3 scripts/apply_migs.py --fail-on-warning
@@ -59,7 +61,7 @@ Then check Newport. Expect `Christmas Day`, `New Year's Day`, and `true`:
 select closed_date_name('2026-12-25'), closed_date_name('2027-01-01'), is_extra_pickup_day('oc-newport-coast', '2026-12-31');
 ```
 
-To go back, run `python3 scripts/rollback-migration.py <number>`, newest first. It deletes what the new features stored, and stops if there's money on record.
+To go back, use the commands in [pilot-dec28-runbook.md](pilot-dec28-runbook.md), section 7, newest first. They delete what the new features stored, and stop if there's money on record. `scripts/rollback-migration.py` only knows 0015, 0016, and 0017.
 
 ## 2. Functions
 

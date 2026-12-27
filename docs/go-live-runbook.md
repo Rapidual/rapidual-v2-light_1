@@ -27,7 +27,7 @@ python3 scripts/apply_migs.py --mode apply --check-only
 
 # Back up. Don't go on without this file.
 supabase db dump --db-url "$DATABASE_URL" -f backup-schema.sql
-supabase db dump --db-url "$DATABASE_URL" --data-only -f backup-data.sql
+supabase db dump --db-url "$DATABASE_URL" --data-only -x storage.buckets -f backup-data.sql
 ```
 
 Expect 0001 to 0012 applied. If it says anything else, stop and ask.
@@ -335,7 +335,7 @@ Applying these changes nothing a customer or driver can see. On-demand is off, a
 | The app is broken | App Store Connect: remove the build from testing, or pause a phased release. Build 14 still works with this database, but can't earn or redeem points. |
 | A function is broken | `git checkout <last good commit>` and deploy that one function again |
 | Charges look wrong | Take `stripe-record-bag-count` down: `supabase functions delete stripe-record-bag-count`. Nothing is charged, and counts can't be recorded, until you deploy it again. Write them down. |
-| A migration is wrong | `python3 scripts/rollback-migration.py <number>`, newest first. Each file in `supabase/rollbacks` says what it deletes. |
-| Data is lost | Stop. Restoring the backup into hosted has never been rehearsed. Restore it into a new project, compare, then copy back what's missing. |
+| A migration is wrong | The commands in [pilot-dec28-runbook.md](pilot-dec28-runbook.md), section 7, newest first. Each file in `supabase/rollbacks` says what it deletes. |
+| Data is lost | Stop. Use the dashboard's own backup. The two files can't be loaded into hosted: they go into a new project built from the migrations, as [pilot-dec28-runbook.md](pilot-dec28-runbook.md) says. Compare, then copy back what's missing. |
 
 After any of these, check `private.backend_errors` and the Stripe dashboard before you turn anything back on.
