@@ -5,6 +5,7 @@ import { customerErrorResponse, ensureCustomer, stripe, stripeConfigured, userCl
 import { rpc } from "../_shared/jobPayments.ts";
 import { recordCardFailure, recoveryWhenGuarded, refuseIfCardBlocked, refuseIfGuarded } from "../_shared/paymentGuard.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Ordering from local stores.
 //
@@ -37,6 +38,8 @@ const MESSAGES: Record<string, (name: string) => string> = {
 };
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "shop-checkout");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   let orderId = "";
   try {

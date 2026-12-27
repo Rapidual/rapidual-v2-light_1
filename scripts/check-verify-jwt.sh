@@ -30,6 +30,10 @@ check stripe-retry-laundry
 check stripe-sweep-abandoned-carts
 check send-backend-alert
 check checkr-webhook
+check notify-transactional
 check comms-dispatcher
 check comms-webhook
+check retailer-webhook-shopify
+check retailer-webhook-square
+check retailer-catalog-sync
 exit "$fail"
