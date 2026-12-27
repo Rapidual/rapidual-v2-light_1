@@ -464,6 +464,11 @@ jobs:
             exit 1
           fi
           node -e 'const r=require("/tmp/pr31wt/mutant.json"); const e1=r.find(x=>x.id==="E1"); if(!e1||e1.ok){ console.error("a wrong lease was not caught", r); process.exit(1); } console.log("wrong-lease mutant failed E1:", e1.detail);'
+      # Near the end, because it leaves its rows behind. What's after it resets the database.
+      - name: Sixteen races with real connections
+        run: |
+          supabase db reset --local > /tmp/reset.log 2>&1 || { sleep 20; supabase db reset --local; }
+          python3 scripts/race-chaos.py
       # Last, because it resets the database.
       - name: New migrations run twice, roll back, and apply again
         run: bash scripts/migrations-twice.sh

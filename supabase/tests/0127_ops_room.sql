@@ -104,6 +104,7 @@ select throws_ok($$ select public.refund_same_day_amount('d1270000-0000-4000-800
 reset role;
 
 -- ── Undo, and again ──
+\ir 0137_rollback_body.sqlinc
 \ir 0136_rollback_body.sqlinc
 \ir 0135_rollback_body.sqlinc
 \ir 0134_rollback_body.sqlinc
