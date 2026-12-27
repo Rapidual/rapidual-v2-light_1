@@ -1,6 +1,7 @@
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { runCatalogSync, runCsvAction } from "../../../packages/retailer-sync/src/handlers.ts";
 import { callerMaySync, retailerSyncStore } from "./db.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,6 +15,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The function still checks the caller itself.
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "retailer-catalog-sync");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ ok: false, message: "POST only" }, 405);
 

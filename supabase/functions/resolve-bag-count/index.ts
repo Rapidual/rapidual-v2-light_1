@@ -2,6 +2,7 @@ import { refundChoices, settleBagCount, type CountCase, type RefundToSend } from
 import { adminClient, stripeConfigured, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { refundSender } from "../_shared/orderRefunds.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // An admin's answer to "the bag count is wrong": keep the count, or say how many
 // bags there really were and send the difference back. packages/utils has the rules.
@@ -12,6 +13,8 @@ import { refundSender } from "../_shared/orderRefunds.ts";
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "resolve-bag-count");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const { data: { user } } = await userClient(req).auth.getUser();
