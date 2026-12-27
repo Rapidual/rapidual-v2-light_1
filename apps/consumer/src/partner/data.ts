@@ -133,6 +133,16 @@ export async function saveProducts(storeId: string, source: "manual" | "csv", li
   return { ...total, problem: null };
 }
 export const setProductStatus = (storeId: string, ids: readonly string[], status: "live" | "hidden") => write(() => supabase.rpc("set_product_status", { p_store: storeId, p_products: [...ids], p_status: status }));
+/** Puts one on sale by the id it was saved with, right after it's added. */
+export async function publishAdded(storeId: string, externalId: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.from("products").select("id").eq("store_id", storeId).eq("external_id", externalId).limit(1);
+    const id = error ? null : text(rows(data)[0]?.id);
+    return id ? await setProductStatus(storeId, [id], "live") : "It's saved, but not on sale yet. Try again.";
+  } catch {
+    return "It's saved, but not on sale yet. Try again when you're back online.";
+  }
+}
 /** Every draft there is, however many pages. */
 export async function publishDrafts(storeId: string): Promise<string | null> {
   try {

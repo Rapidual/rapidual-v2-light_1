@@ -224,6 +224,19 @@ describe("card save before the booked screen", () => {
     expect(repo.createLaundryOrder).not.toHaveBeenCalled();
   });
 
+  it("lets go of a pickup once it's booked, and opens on the next one", async () => {
+    payments.presentSavePaymentMethod.mockResolvedValue({ ok: true, message: "" });
+    const view = await renderSheet();
+    fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => expect(view.getByTestId("schedule-success")).toBeTruthy());
+    // Held on to, changing the next booking's bags or day would remove this one.
+    expect((booking.useBooking.getState() as { pendingOrderId?: string | null }).pendingOrderId).toBeNull();
+    await view.unmount();
+    const again = await renderSheet();
+    expect(again.queryByTestId("schedule-success")).toBeNull();
+    expect(again.getByTestId("wizard-confirm")).toBeTruthy();
+  });
+
   it("does not offer an unverified address", async () => {
     const current = booking.useBooking.getState().addresses[0];
     booking.useBooking.setState({

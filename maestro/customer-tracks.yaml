@@ -1,0 +1,29 @@
+appId: com.rapidual.consumer
+name: Customer watches the driver come
+# Their order has to be with a driver who is one stop away, with live tracking on.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-orders"
+- extendedWaitUntil:
+    visible: "Track"
+    timeout: 20000
+- tapOn: "Track"
+- extendedWaitUntil:
+    visible:
+      id: "track-map"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "Your laundry arrives. Live.*"
+    timeout: 20000
+- assertVisible:
+    id: "track-driver"
+- takeScreenshot: track
+- tapOn:
+    id: "track-back"
+- extendedWaitUntil:
+    visible: "Track"
+    timeout: 10000

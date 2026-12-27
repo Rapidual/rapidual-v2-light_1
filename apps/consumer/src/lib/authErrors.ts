@@ -1,3 +1,5 @@
+import { OFFLINE, TOO_SLOW, tookTooLong } from "@/lib/saidWhy";
+
 /** What went wrong signing in or up, in words. The server's own text never shows. */
 const SAYS: Record<string, string> = {
   invalid_credentials: "That email and password don't match. Try again, or reset your password.",
@@ -36,7 +38,8 @@ export function authProblem(e: unknown, fallback = "That didn't work. Try again.
   if (typeof code === "string" && SAYS[code]) return SAYS[code];
   // The server answered, but it's struggling. They aren't offline.
   if (name === "AuthRetryableFetchError" && typeof status === "number" && status >= 500) return "We're having trouble on our side. Try again in a minute.";
-  if (name === "AuthRetryableFetchError" || (typeof message === "string" && /network|failed to fetch|timed? ?out/i.test(message))) return "You're offline. Try again when you're connected.";
+  if (tookTooLong(message)) return TOO_SLOW;
+  if (name === "AuthRetryableFetchError" || (typeof message === "string" && /network|failed to fetch/i.test(message))) return OFFLINE;
   return fallback;
 }
 

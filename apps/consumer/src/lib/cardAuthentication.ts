@@ -1,4 +1,5 @@
 import { VERIFY_COPY, type NextActionResult } from "@/lib/verifyCardMachine";
+import { STRIPE_RETURN } from "@/lib/cardSheet";
 import { noAnswer, OFFLINE } from "@/lib/saidWhy";
 
 interface NextActionError {
@@ -12,7 +13,7 @@ interface NextActionResponse {
 }
 
 interface StripeNextAction {
-  handleNextAction?: (clientSecret: string) => Promise<NextActionResponse>;
+  handleNextAction?: (clientSecret: string, returnURL?: string) => Promise<NextActionResponse>;
 }
 
 function actionCanceled(error: NextActionError | undefined): boolean {
@@ -31,7 +32,7 @@ export async function handleCardNextAction(clientSecret: string): Promise<NextAc
     if (typeof Stripe.handleNextAction !== "function") {
       return { ok: false, reason: "unavailable", message: VERIFY_COPY.unavailable };
     }
-    const next = await Stripe.handleNextAction(clientSecret);
+    const next = await Stripe.handleNextAction(clientSecret, STRIPE_RETURN);
     if (next.error) {
       if (actionCanceled(next.error)) {
         return { ok: false, reason: "canceled", message: VERIFY_COPY.canceled };

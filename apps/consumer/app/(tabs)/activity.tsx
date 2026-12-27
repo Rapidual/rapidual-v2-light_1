@@ -138,6 +138,7 @@ export default function Orders() {
           icon={<Ionicons name="receipt-outline" size={32} color={colors.ink3} />}
           title={tab.empty}
           action={{ label: "Book a pickup", onPress: () => router.push("/schedule"), testID: "orders-book" }}
+          secondary={{ label: "Shop local stores", onPress: () => router.navigate("/marketplace"), testID: "orders-shop-stores" }}
         />
       ) : list.map((a) => (
         <Card key={a.id} className="mb-3" testID={`order-${a.id}`}>

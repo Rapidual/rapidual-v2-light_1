@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { PAGE, fetchProducts, fetchProductsById, fetchStore, fetchStores, searchProducts, type Found, type Product, type ShopStore, type StorePage } from "@/data/shop";
+import { PAGE, fetchProducts, fetchProductsById, fetchStore, fetchStores, searchProducts, type Found, type Product, type ShopSort, type ShopStore, type StorePage } from "@/data/shop";
 import { fetchAddresses } from "@/lib/addresses";
 import { defaultSavedAddress } from "@/lib/homeAddress";
 import { checkCart, type CheckedCart } from "@/lib/shopCart";
@@ -59,31 +59,37 @@ export function readyStore(id: string): void {
   void Promise.all([fetchStore(id), fetchProducts(id, 0)]).then(([store, products]) => { if (store && products) see(`store:${id}`, pageOf(store, products)); });
 }
 
-export function useStorePage(id: string): { state: StoreState; reload: () => void; loadMore: () => void } {
+export function useStorePage(id: string, sort: ShopSort = "name"): { state: StoreState; reload: () => void; loadMore: () => void; /** Keeps what's on screen while it asks. */ refresh: () => Promise<void> } {
   const [state, setState] = useState<StoreState>(() => seen<StoreState>(`store:${id}`) ?? { status: "loading" });
   const [tries, setTries] = useState(0);
   const page = useRef(0);
   const busy = useRef(false);
-  useEffect(() => {
-    let current = true;
+  const asked = useRef(0);
+  const load = useCallback(async () => {
+    const mine = (asked.current += 1);
+    const [store, products] = await Promise.all([fetchStore(id), fetchProducts(id, 0, sort)]);
+    if (mine !== asked.current) return;
     page.current = 0;
     busy.current = false;
-    // What they saw a minute ago shows right away. The new answer replaces it.
-    setState(seen<StoreState>(`store:${id}`) ?? { status: "loading" });
-    void Promise.all([fetchStore(id), fetchProducts(id, 0)]).then(([store, products]) => {
-      if (!current) return;
-      if (store === null) setState({ status: "missing" });
-      else if (!store || !products) setState((was) => (was.status === "ready" ? was : { status: "error" }));
-      else setState(see(`store:${id}`, pageOf(store, products)));
-    });
-    return () => { current = false; };
-  }, [id, tries]);
+    if (store === null) setState({ status: "missing" });
+    else if (!store || !products) setState((was) => (was.status === "ready" ? was : { status: "error" }));
+    else { const next = pageOf(store, products); setState(sort === "name" ? see(`store:${id}`, next) : next); }
+  }, [id, sort]);
+  useEffect(() => {
+    // What they saw a minute ago shows right away. The new answer replaces it. A new order keeps the old one up until it's here.
+    setState((was) => (was.status === "ready" && was.store.id === id ? was : seen<StoreState>(`store:${id}`) ?? { status: "loading" }));
+    void load();
+    return () => { asked.current += 1; };
+  }, [id, load, tries]);
   const loadMore = async () => {
     if (busy.current || state.status !== "ready" || state.more === "no") return;
     busy.current = true;
     const shown = state.store.id;
     setState({ ...state, more: "loading" });
-    const next = await fetchProducts(id, page.current + 1);
+    const mine = asked.current;
+    const next = await fetchProducts(id, page.current + 1, sort);
+    // They changed the order, or pulled to refresh, while this was on its way.
+    if (mine !== asked.current) return;
     busy.current = false;
     setState((s) => {
       if (s.status !== "ready" || s.store.id !== shown) return s;
@@ -93,7 +99,7 @@ export function useStorePage(id: string): { state: StoreState; reload: () => voi
       return { ...s, products: [...s.products, ...next.filter((p) => !have.has(p.id))], more: next.length < PAGE ? "no" : "yes" };
     });
   };
-  return { state, reload: () => setTries((n) => n + 1), loadMore: () => void loadMore() };
+  return { state, refresh: load, reload: () => { setState({ status: "loading" }); setTries((n) => n + 1); }, loadMore: () => void loadMore() };
 }
 
 /** The product and store as they were on the page before this one. */
@@ -128,7 +134,7 @@ export function useProduct(id: string): { state: ProductState; reload: () => voi
 }
 
 /** The cart, checked against each store's price and stock every time it's opened. */
-export function useCheckedCart(): { cart: Loaded<CheckedCart>; reload: () => void } {
+export function useCheckedCart(): { cart: Loaded<CheckedCart>; reload: () => void; /** Keeps what's on screen while it asks. */ refresh: () => Promise<void> } {
   const lines = useShopCart((s) => s.lines);
   const ids = Object.keys(lines).sort().join(",");
   const [live, setLive] = useState<Loaded<{ ids: string; products: Product[]; stores: StorePage[] }>>({ status: "loading" });
@@ -149,5 +155,5 @@ export function useCheckedCart(): { cart: Loaded<CheckedCart>; reload: () => voi
     if (Object.keys(lines).some((id) => !live.data.ids.includes(id))) return { status: "loading" };
     return { status: "ready", data: checkCart(lines, live.data.products, live.data.stores) };
   }, [live, lines]);
-  return { cart, reload: () => { setLive({ status: "loading" }); void load(); } };
+  return { cart, refresh: load, reload: () => { setLive({ status: "loading" }); void load(); } };
 }

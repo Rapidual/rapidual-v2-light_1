@@ -12,7 +12,7 @@ export function Figure({ label, value, note, testID }: { label: string; value: s
   const large = useLargeText();
   const pairs = useContext(Pairs);
   return (
-    <View testID={testID} accessible accessibilityLabel={[`${label}, ${value === DASH ? "no data yet" : value}`, note].filter(Boolean).join(". ")} style={{ minWidth: large ? "100%" : pairs ? "44%" : 96, flexGrow: 1, flexBasis: large ? undefined : 0 }}>
+    <View testID={testID} accessible accessibilityLabel={[`${label}, ${value === DASH ? "no data yet" : value}`, note].filter(Boolean).join(". ")} style={large ? { width: "100%" } : { minWidth: pairs ? "44%" : 96, flexGrow: 1, flexBasis: 0 }}>
       <Text variant="title2" style={{ fontVariant: ["tabular-nums"] }}>{value}</Text>
       <Text variant="footnote" className="mt-0.5">{label}</Text>
       {note ? <Text variant="caption" className="mt-0.5">{note}</Text> : null}

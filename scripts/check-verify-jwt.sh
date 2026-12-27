@@ -30,4 +30,6 @@ check stripe-sweep-abandoned-carts
 check send-backend-alert
 check checkr-webhook
 check notify-transactional
+check comms-dispatcher
+check comms-webhook
 exit "$fail"

@@ -42,6 +42,20 @@ export interface RoutingStop {
   confirmedAt?: string | null;
   /** True when the store is closed on the service date. */
   storeClosed?: boolean;
+  /** Physical volume for this stop's units, liters. Used only when the vehicle has a volume cap. */
+  volumeLiters?: number;
+  /** Physical weight for this stop's units, kilograms. Used only when the vehicle has a weight cap. */
+  weightKg?: number;
+  /** True when the parcel should stay in the car no longer than the fragile ceiling. */
+  fragile?: boolean;
+  /** True when the parcel should stay in the car no longer than the perishable ceiling. */
+  perishable?: boolean;
+  /** Explicit max minutes in the car after pickup. Wins over fragile/perishable defaults. */
+  maxInCarMin?: number;
+  /** Per-store prep minutes after confirm. Used when store-prep routing is on. */
+  prepMinutes?: number;
+  /** Multi-store cart key. Defaults to shopOrderId or retailOrderId. */
+  cartId?: string;
 }
 
 export interface Vehicle {
@@ -49,6 +63,12 @@ export interface Vehicle {
   parcels: number;
   shiftStartMin: number;
   shiftEndMin: number;
+  /** Trunk volume cap, liters. Omitted means the volume check is skipped. */
+  volumeLiters?: number;
+  /** Trunk payload cap, kilograms. Omitted means the weight check is skipped. */
+  weightKg?: number;
+  /** Driver home. Used only when head-home matching is on. */
+  home?: LatLng;
 }
 
 export interface OptimizeInput {

@@ -1,3 +1,4 @@
+import { EDGE_BACK } from "@/lib/swipeBack";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { Stack, useRouter } from "expo-router";
@@ -28,7 +29,7 @@ export default function PartnerLayout() {
   }
   if (!partner) return <View className="flex-1 bg-bg justify-center px-4" testID="partner-gate"><Skeleton label="Loading your store" /></View>;
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+    <Stack screenOptions={{ ...EDGE_BACK, headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="store-edit" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="store-upload" options={{ animation: "slide_from_right" }} />

@@ -67,6 +67,8 @@ async function tick(ms: number) {
 async function launchAndWait(ms: number) {
   render(<RootLayout />);
   await tick(ms);
+  // The launch picture stays a moment longer if the app is still on its empty first page. These tests never leave it.
+  await tick(400);
 }
 function expectLeftLoading() {
   expect(useSession.getState().initializing).toBe(false);

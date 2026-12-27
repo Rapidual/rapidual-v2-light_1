@@ -1,0 +1,43 @@
+appId: com.rapidual.consumer
+name: Customer books a second pickup and keeps the first
+# Run it after customer-scheduled.yaml. It books a real pickup.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+# Twice in one sitting, the way someone changes their mind and books another.
+- tapOn:
+    id: "order-now"
+- extendedWaitUntil:
+    visible:
+      id: "wizard-confirm"
+    timeout: 20000
+- tapOn:
+    id: "wizard-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "schedule-success"
+    timeout: 60000
+- tapOn:
+    id: "book-done"
+- tapOn:
+    id: "order-now"
+# Booking opens on the next pickup, not on the last one's "You're booked."
+- extendedWaitUntil:
+    visible:
+      id: "wizard-confirm"
+    timeout: 20000
+- tapOn:
+    id: "book-close"
+- tapOn:
+    id: "tab-orders"
+- extendedWaitUntil:
+    visible:
+      id: "orders-tab-upcoming"
+    timeout: 20000
+- tapOn:
+    id: "orders-tab-upcoming"
+- extendedWaitUntil:
+    visible: "Wash · Dry · Fold.*"
+    timeout: 20000
