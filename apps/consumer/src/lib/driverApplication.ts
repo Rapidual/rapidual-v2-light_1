@@ -133,10 +133,12 @@ export function isPhoto(bytes: ArrayBuffer): boolean {
   return bytes.byteLength > 1024 && (jpeg || png);
 }
 
+/** Private folders. Only admins can open what's in them. */
+export type DriverBucket = "driver-documents" | "driver-health" | "driver-incidents";
 type Uploaded = { path: string } | { problem: string };
 
 /** Puts one photo in the person's private folder. Only admins can open it again. */
-export async function uploadDriverPhoto(name: string, uri: string): Promise<Uploaded> {
+export async function uploadDriverPhoto(name: string, uri: string, bucket: DriverBucket = "driver-documents"): Promise<Uploaded> {
   try {
     const uid = await ownerId();
     if (!uid) return { problem: OFFLINE };
@@ -145,7 +147,7 @@ export async function uploadDriverPhoto(name: string, uri: string): Promise<Uplo
     const png = new Uint8Array(bytes, 0, 1)[0] === 0x89;
     const path = `${uid}/${name}-${Date.now()}.${png ? "png" : "jpg"}`;
     // Not kept in any cache between Storage and an admin's phone.
-    const { error } = await supabase.storage.from("driver-documents").upload(path, bytes, { contentType: png ? "image/png" : "image/jpeg", upsert: false, cacheControl: "0" });
+    const { error } = await supabase.storage.from(bucket).upload(path, bytes, { contentType: png ? "image/png" : "image/jpeg", upsert: false, cacheControl: "0" });
     return error ? { problem: NO_UPLOAD } : { path };
   } catch {
     return { problem: "You're offline. That photo didn't upload." };
@@ -191,10 +193,10 @@ export async function fetchApplications(waiting: boolean): Promise<DriverApplica
 const LINK_SECONDS = 60;
 
 /** Links for an admin to see photos, in the same order. Null for one that couldn't be opened. */
-export async function photoLinks(paths: readonly string[]): Promise<(string | null)[]> {
+export async function photoLinks(paths: readonly string[], bucket: DriverBucket = "driver-documents"): Promise<(string | null)[]> {
   if (paths.length === 0) return [];
   try {
-    const { data, error } = await supabase.storage.from("driver-documents").createSignedUrls([...paths], LINK_SECONDS);
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrls([...paths], LINK_SECONDS);
     if (error) return paths.map(() => null);
     return paths.map((path) => data.find((d) => d.path === path && !d.error)?.signedUrl || null);
   } catch {

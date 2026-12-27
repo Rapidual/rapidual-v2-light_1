@@ -34,10 +34,10 @@ export function screenList(w, db) {
     { who: w.shopper, routes: { "/": "/", "/activity": "/activity", "/shop/order/[id]": `/shop/order/${shopOrder}`, "/shop/report/[id]": `/shop/report/${shopOrder}` } },
     { who: w.driver, routes: {
       "/manifest": "/manifest", "/earnings": "/earnings", "/earnings/pay": "/earnings/pay", "/earnings/day/[serviceDate]": `/earnings/day/${today}`, "/earnings/week/[weekStart]": `/earnings/week/${one("select date_trunc('week', now() at time zone 'America/Los_Angeles')::date")}`,
-      "/stop/[id]": `/stop/${stop}`, "/stops/[stopId]": `/stops/${stop}`, "/route-map": "/route-map", "/drive-account": "/drive-account",
+      "/stop/[id]": `/stop/${stop}`, "/stops/[stopId]": `/stops/${stop}`, "/route-map": "/route-map", "/drive-account": "/drive-account", "/papers": "/papers", "/benefits": "/benefits", "/incident": "/incident",
     } },
     { who: w.staff, routes: {
-      "/washhq": "/washhq", "/washhq/[orderId]": `/washhq/${order}`, "/washhq-account": "/washhq-account", "/dispatch": "/dispatch", "/approvals": "/approvals", "/stores": "/stores", "/reports": "/reports", "/numbers": "/numbers",
+      "/washhq": "/washhq", "/washhq/[orderId]": `/washhq/${order}`, "/washhq-account": "/washhq-account", "/dispatch": "/dispatch", "/approvals": "/approvals", "/stores": "/stores", "/reports": "/reports", "/numbers": "/numbers", "/driver-records/[tab]": "/driver-records/health",
       "/pickup-days": "/pickup-days", "/on-demand": "/on-demand", "/shop-orders": "/shop-orders", "/same-day": "/same-day", "/same-day/stores": "/same-day/stores", "/same-day/branches": "/same-day/branches", "/same-day/import": `/same-day/import?chain=${w.chain}`, "/same-day/[chain]": `/same-day/${w.chain}`, "/room": "/room", "/driver-pay": "/driver-pay", "/neighbors": "/neighbors", "/laundry-orders": "/laundry-orders", "/laundry-order/[id]": `/laundry-order/${order}`, "/live": "/live", "/replay": "/replay", "/admin-account": "/admin-account",
     } },
     { who: w.owner, routes: { "/store-orders": "/store-orders", "/store-products": "/store-products", "/my-store": "/my-store", "/store-account": "/store-account", "/product-edit": `/product-edit?id=${w.mug}`, "/store-edit": "/store-edit", "/store-pay": "/store-pay", "/store-upload": "/store-upload", "/stock-scan": "/stock-scan" } },

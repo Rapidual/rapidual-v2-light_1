@@ -21,6 +21,7 @@ export default function Account() {
     { icon: "bag-check", label: "Same-day orders", href: "/same-day", testID: "admin-same-day" },
     { icon: "stats-chart", label: "Numbers", href: "/numbers", testID: "admin-numbers" },
     { icon: "wallet", label: "Driver pay", href: "/driver-pay", testID: "admin-driver-pay" },
+    { icon: "id-card", label: "Driver records", href: "/driver-records/papers", testID: "admin-driver-records" },
     { icon: "home", label: "Neighbors", href: "/neighbors", testID: "admin-neighbors" },
     { icon: "flash", label: "Pick up now", href: "/on-demand", testID: "admin-on-demand" },
     { icon: "bag-handle", label: "Local store orders", href: "/shop-orders", testID: "admin-shop-orders" },
