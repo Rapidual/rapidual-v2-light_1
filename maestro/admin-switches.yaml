@@ -19,6 +19,8 @@ env:
 - scrollUntilVisible:
     element:
       id: "admin-switches"
+    # Clear of the tab bar, which would take the tap.
+    centerElement: true
 - tapOn:
     id: "admin-switches"
 - extendedWaitUntil:

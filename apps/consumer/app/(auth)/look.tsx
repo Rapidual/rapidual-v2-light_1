@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Keyboard, Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { SERVICE_HOURS, normalizeZip, serviceAreaCity, serviceAreaCityList } from "@rapidual/shared";
@@ -15,6 +15,8 @@ export default function Look() {
   const { colors } = useTheme();
   const [bags, setBags] = useState(2), [typed, setTyped] = useState(""), [asked, setAsked] = useState<string | null>(null);
   const zip = asked === null ? null : normalizeZip(asked), city = zip ? serviceAreaCity(zip) : undefined;
+  // The number keys have no Done, and they cover the button. Five digits is a whole ZIP, so it answers by itself.
+  const type = (v: string) => { const whole = normalizeZip(v) !== null; setTyped(v); setAsked(whole ? v : null); if (whole) Keyboard.dismiss(); };
   const each = bagTierPrice(bags);
   return (
     <Screen scroll>
@@ -33,7 +35,7 @@ export default function Look() {
         <Card elevated className="mb-4">
           <Text variant="title2" accessibilityRole="header">Do we come to you?</Text>
           <Text variant="body" className="mt-1 mb-4">{`We pick up in ${serviceAreaCityList()}, in Orange County, California.`}</Text>
-          <Input label="ZIP code" value={typed} onChangeText={(v) => { setTyped(v); setAsked(null); }} keyboardType="number-pad" maxLength={10} testID="look-zip" onSubmitEditing={() => setAsked(typed)} />
+          <Input label="ZIP code" value={typed} onChangeText={type} keyboardType="number-pad" maxLength={5} testID="look-zip" onSubmitEditing={() => setAsked(typed)} />
           <Button title="Check" variant="secondary" disabled={typed.trim() === ""} onPress={() => setAsked(typed)} testID="look-check" />
           {asked !== null ? (
             <Text variant="body" className={`mt-3 ${zip ? "" : "text-danger"}`} accessibilityRole="alert" testID="look-answer">

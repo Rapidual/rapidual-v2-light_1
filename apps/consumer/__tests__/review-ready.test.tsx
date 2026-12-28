@@ -84,11 +84,15 @@ describe("Before anyone makes an account", () => {
     expect(view.getByTestId("look-total")).toHaveTextContent("$13.00");
     await fireEvent.press(view.getByTestId("look-bags-more"));
     expect(view.getByTestId("look-total")).toHaveTextContent("$18.00");
-    const check = async (zip: string) => { await fireEvent.changeText(view.getByTestId("look-zip"), zip); await fireEvent.press(view.getByTestId("look-check")); return view.getByTestId("look-answer"); };
+    // A whole ZIP answers by itself. The number keys cover the button and have no Done.
+    const check = async (zip: string) => { await fireEvent.changeText(view.getByTestId("look-zip"), zip); return view.getByTestId("look-answer"); };
     expect(await check("92660")).toHaveTextContent("Yes. We pick up in 92660, Newport Beach.");
     // A reviewer in Cupertino.
     expect(await check("95014")).toHaveTextContent(/^Not in 95014 yet\./);
-    expect(await check("9501")).toHaveTextContent("Enter a 5-digit ZIP.");
+    await fireEvent.changeText(view.getByTestId("look-zip"), "9501");
+    expect(view.queryByTestId("look-answer")).toBeNull();
+    await fireEvent.press(view.getByTestId("look-check"));
+    expect(view.getByTestId("look-answer")).toHaveTextContent("Enter a 5-digit ZIP.");
     expect(view.getByText(/Irvine, Newport Beach.*Orange County, California/)).toBeOnTheScreen();
     await fireEvent.press(view.getByTestId("look-signup"));
     expect(mockReplace).toHaveBeenCalledWith("/(auth)/signup");

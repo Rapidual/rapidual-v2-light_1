@@ -21,11 +21,6 @@ name: Prices and where we go, before making an account
     id: "look-zip"
 - inputText: "95014"
 - scrollUntilVisible:
-    element:
-      id: "look-check"
-- tapOn:
-    id: "look-check"
-- scrollUntilVisible:
     element: "Not in 95014 yet.*"
 - takeScreenshot: "outside"
 - scrollUntilVisible:

@@ -20,6 +20,8 @@ env:
 - scrollUntilVisible:
     element:
       id: "admin-codes"
+    # Clear of the tab bar, which would take the tap.
+    centerElement: true
 - tapOn:
     id: "admin-codes"
 - extendedWaitUntil:
@@ -46,6 +48,8 @@ env:
 - tapOn:
     id: "code-max"
 - inputText: "50"
+# Puts the number keys away. They cover the button.
+- tapOn: "Works for"
 - scrollUntilVisible:
     element:
       id: "code-create"
