@@ -142,8 +142,10 @@ const suite = (w, db, settle, stripe) => {
       if (IOS && !got.startsWith("true true")) throw new Error(`The note arrived without its picture: ${got}`);
     } },
     { flow: "admin-feedback", says: "The note reaches the admin", needs: ["tester-feedback"], env: () => admin },
-    { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-code"], before: () => {
+    { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => {
       // With a pickup booked, the app says no. That's canceled here, and a weekly pickup is left on for the deletion to end.
+      const mine = `(select id from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}')`;
+      if (sql(db, `select count(*) from addresses where user_id = ${mine}`) === "0") sql(db, `update auth.users set created_at = now() - interval '30 days' where id = ${mine}; insert into addresses (user_id, label, line1, city, state, zip, lat, lng, verified_source, geocoded_lat, geocoded_lng, mapbox_id) select id, 'Home', '412 Test St', 'Newport Beach', 'CA', '92660', 33.6155, -117.875, 'mapbox_search', 33.6155, -117.875, 'local-test' from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}'`);
       sql(db, `delete from orders where user_id = (select id from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}'); insert into autopilots (user_id, address_id, weekday, starts, bags, card, agreed_to) select a.user_id, a.id, 2, '10:00', 2, 'pm_local_ui', 'Every Tuesday' from addresses a join auth.users u on u.id = a.user_id where u.email = '${fresh.MAESTRO_NEW_EMAIL}'; insert into private.autopilot_agreements (user_id, words, bags, price_cents) select id, 'Every Tuesday ${w.run}', 2, 1300 from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}'`);
     }, env: () => fresh, after: () => {
       const got = sql(db, `select (select count(*) from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}') || ' ' || (select ended_by from private.autopilot_agreements where words = 'Every Tuesday ${w.run}')`);
