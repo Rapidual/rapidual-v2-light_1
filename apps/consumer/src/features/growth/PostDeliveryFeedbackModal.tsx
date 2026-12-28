@@ -73,7 +73,7 @@ export function PostDeliveryFeedbackModal({
             ))}
           </View>
           <Text variant="label" className="mt-4 mb-2">Add a tip</Text>
-          <View className="flex-row gap-2">
+          <View className="flex-row flex-wrap gap-2">
             {TIPS.map((cents) => (
               <Pressable
                 key={cents}

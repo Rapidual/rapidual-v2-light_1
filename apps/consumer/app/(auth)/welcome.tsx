@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -20,9 +20,25 @@ export default function Welcome() {
   const { colors } = useTheme();
   const [error, setError] = useState<string | null>(null);
 
+  // An iPhone SE, and an iPhone app on an iPad, are 667 high. There, the ways in come before the reasons to.
+  const short = useWindowDimensions().height < 750;
+  const promises = (
+    <View className="mt-7" style={{ gap: 18 }}>
+      {PROMISES.map((p) => (
+        <View key={p.title} className="flex-row items-center" accessible accessibilityLabel={`${p.title}. ${p.detail}`}>
+          <View className="items-center justify-center rounded-2xl bg-primary-soft" style={{ width: 48, height: 48 }}><Ionicons name={p.icon} size={24} color={colors.primary} /></View>
+          <View className="flex-1 ml-4">
+            <Text variant="headline">{p.title}</Text>
+            <Text variant="footnote" className="mt-0.5">{p.detail}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+
   return (
     <Screen scroll>
-      <View className="flex-1 justify-center pt-16">
+      <View className={`flex-1 justify-center ${short ? "pt-6" : "pt-16"}`}>
         <Badge label="Orange County · Now serving" tone="orange" />
         <Text variant="display" className="mt-5">
           Laundry that{"\n"}rides the{" "}
@@ -31,20 +47,10 @@ export default function Welcome() {
           </Text>
         </Text>
         <Text variant="body" className="mt-3">Leave your bags at the door. We wash, fold, and bring them back.</Text>
-        <View className="mt-7" style={{ gap: 18 }}>
-          {PROMISES.map((p) => (
-            <View key={p.title} className="flex-row items-center" accessible accessibilityLabel={`${p.title}. ${p.detail}`}>
-              <View className="items-center justify-center rounded-2xl bg-primary-soft" style={{ width: 48, height: 48 }}><Ionicons name={p.icon} size={24} color={colors.primary} /></View>
-              <View className="flex-1 ml-4">
-                <Text variant="headline">{p.title}</Text>
-                <Text variant="footnote" className="mt-0.5">{p.detail}</Text>
-              </View>
-            </View>
-          ))}
-        </View>
+        {short ? null : promises}
       </View>
 
-      <View className="mt-10">
+      <View className={short ? "mt-6" : "mt-10"}>
         <Button title="Create account" testID="welcome-signup" onPress={() => router.push("/(auth)/signup")} />
         <Button
           title="I already have an account"
@@ -61,6 +67,7 @@ export default function Welcome() {
         {error ? <Text accessibilityRole="alert" className="text-danger text-center mt-1">{error}</Text> : null}
         <LegalNote />
       </View>
+      {short ? promises : null}
     </Screen>
   );
 }

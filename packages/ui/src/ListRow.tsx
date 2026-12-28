@@ -4,9 +4,14 @@ import { Text } from "./Text";
 
 /** Past this text size a row's value moves under its title, so neither is squeezed. */
 export const STACK_ROWS_AT = 1.6;
+const NARROW = 380, STACK_ON_NARROW_AT = 1.3;
 
 /** True when the person's text is large enough that side-by-side things should stack. */
-export const useLargeText = (): boolean => useWindowDimensions().fontScale >= STACK_ROWS_AT;
+export const useLargeText = (): boolean => {
+  const { fontScale, width } = useWindowDimensions();
+  // An iPhone SE is 375 across, and so is an iPhone app on an iPad. Side by side runs out of room there sooner.
+  return fontScale >= STACK_ROWS_AT || (width < NARROW && fontScale >= STACK_ON_NARROW_AT);
+};
 
 /** A card of rows with a hairline between them. The same in every mode; only the theme differs. */
 export function ListGroup({ children, className = "", testID }: { children: ReactNode; className?: string; testID?: string }) {

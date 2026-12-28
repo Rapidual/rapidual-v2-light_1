@@ -139,6 +139,8 @@ export async function checkScreens(browser, { url, world, db, app, out, pictures
         await page.goto(`${url}${at}${at.includes("?") ? "&" : "?"}fs=${look.scale}`);
         await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => undefined);
         await page.waitForTimeout(500);
+        // A slow computer can still be drawing the first one. Blank for eight seconds is blank.
+        await page.waitForFunction('document.body.innerText.trim() !== ""', null, { timeout: 8000 }).catch(() => undefined);
         let said = [];
         if (await page.waitForFunction(`!(${loading})()`, null, { timeout: 8000 }).then(() => false, () => true)) said.push("never finished loading");
         said.push(...await page.evaluate(problems));
