@@ -53,8 +53,7 @@ env:
 - tapOn:
     id: "code-max"
 - inputText: "50"
-# Puts the number keys away. They cover the button.
-- tapOn: "Works for"
+- tapOn: "Off the bags only. You can't change it later."
 - scrollUntilVisible:
     element:
       id: "code-create"

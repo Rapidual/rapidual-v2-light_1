@@ -46,8 +46,7 @@ env:
 - tapOn:
     id: "login-password"
 - inputText: ${PASSWORD}
-- tapOn:
-    id: "login-submit"
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
       id: "login-error"

@@ -57,7 +57,7 @@ env:
       id: "rates-save"
 - tapOn:
     id: "rates-save"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "rates-said"
-    timeout: 15000
+    timeout: 20000
