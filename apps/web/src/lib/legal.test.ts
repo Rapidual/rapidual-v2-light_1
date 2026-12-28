@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { BUNDLE_ID, COMPANY_ADDRESS, PILOT_ZIPS, SUPPORT_PHONE } from "./company";
+import { APPLE_TEAM_ID, BUNDLE_ID, COMPANY_ADDRESS, PILOT_ZIPS, SUPPORT_PHONE } from "./company";
 
 const webRoot = join(__dirname, "../..");
 
@@ -56,14 +56,14 @@ describe("public web legal and policy invariants", () => {
     expect(PILOT_ZIPS).toHaveLength(21);
   });
 
-  it("ships an Apple App Site Association file for store and track links", () => {
-    const raw = textOf(join(webRoot, "public/.well-known/apple-app-site-association"));
-    const json = JSON.parse(raw) as {
-      applinks: { details: { appIDs: string[]; components: { "/": string }[] }[] };
+  it("hands iOS only the pages the app can open, for the team that signs it", () => {
+    const { applinks } = JSON.parse(textOf(join(webRoot, "public/.well-known/apple-app-site-association"))) as {
+      applinks: { details: { appIDs: string[]; components: { "/": string; exclude?: boolean }[] }[] };
     };
-    const detail = json.applinks.details[0];
-    expect(detail?.appIDs).toEqual([`TEAMID.${BUNDLE_ID}`]);
-    expect(detail?.components.map((item) => item["/"])).toEqual(["/store/*", "/track/*"]);
-    expect(raw).toContain("TEAMID");
+    const detail = applinks.details[0]!;
+    expect(detail.appIDs).toEqual([`${APPLE_TEAM_ID}.${BUNDLE_ID}`]);
+    expect(textOf(join(webRoot, "../consumer/eas.json"))).toContain(`"appleTeamId": "${APPLE_TEAM_ID}"`);
+    // The first one that matches wins, so what stays on the web comes first.
+    expect(detail.components.map((c) => `${c.exclude ? "web" : "app"} ${c["/"]}`)).toEqual(["web /track/*", "web /store/*/qr", "app /r/*", "app /store/*"]);
   });
 });

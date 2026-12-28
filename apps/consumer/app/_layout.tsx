@@ -1,11 +1,11 @@
 import "../global.css";
 import { EDGE_BACK } from "@/lib/swipeBack";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
+import { Stack, useRouter, useSegments, type ErrorBoundaryProps, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { palette, setFeel, ThemeProvider } from "@rapidual/ui";
 import { tick } from "@/lib/haptics";
@@ -16,6 +16,7 @@ import { CrashBoundary, CrashScreen } from "@/components/CrashScreen";
 import { FeedbackHost } from "@/feedback/FeedbackHost";
 import { hydrateAll, useLiveHydration } from "@/lib/hydrate";
 import { homeOf, launchMode } from "@/lib/modes";
+import { takeLink } from "@/lib/links";
 import { useRoles } from "@/store/roles";
 import { useSession } from "@/store/session";
 import { DriverPresenceHost } from "@/staff/components/DriverPresenceHost";
@@ -48,21 +49,31 @@ function useProtectedRoute() {
   const router = useRouter();
   const { session, initializing, holding } = useSession();
   const restored = useRoles((s) => s.restored);
+  /** A link someone opened before signing in. It opens once they have. */
+  const headed = useRef<string | null>(null);
 
   useEffect(() => {
     if (initializing || holding) return;
     const atLaunch = isLaunchRoute(segments);
     const inAuthGroup = segments[0] === "(auth)";
 
-    if (!session && !inAuthGroup) {
-      router.replace("/(auth)/welcome");
-    } else if (session && restored && (inAuthGroup || atLaunch)) {
+    if (!session) {
+      headed.current = takeLink() ?? headed.current;
+      if (!inAuthGroup) router.replace("/(auth)/welcome");
+    } else if (restored && (inAuthGroup || atLaunch)) {
+      const link = headed.current;
+      headed.current = null;
+      takeLink();
       if (inAuthGroup && isBrandNew(session.user)) {
         router.replace("/onboarding");
-        return;
+      } else {
+        const { lastMode, roles, userId } = useRoles.getState();
+        router.replace(homeOf(userId === session.user.id ? launchMode(lastMode, roles) : "customer"));
       }
-      const { lastMode, roles, userId } = useRoles.getState();
-      router.replace(homeOf(userId === session.user.id ? launchMode(lastMode, roles) : "customer"));
+      if (link) router.push(link as Href);
+    } else {
+      // Signed in, and the link has already opened its screen.
+      takeLink();
     }
   }, [session, initializing, holding, restored, segments, router]);
 }

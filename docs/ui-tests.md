@@ -63,9 +63,11 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `tester-feedback`, `admin-feedback` | A tester's note goes from any screen to the admin's Reports |
 | `admin-codes` | We make a code for a building: 15% off, first pickups only, 50 people |
 | `customer-impact-measured` | WashHQ's real address goes in, a route is measured, and Home shows it with no new build |
+| `look-around` | Someone in another city sees prices, and that we don't go there, with no account |
+| `customer-no-stores` | With no store open, nothing on Home, in Orders, or in the tabs leads to an empty shop |
 | `customer-code` | Someone new books their first pickup with it, and the database has the price they saw |
 | `customer-delete-account` | Deletes an account with weekly pickups on. They end, and that email can't sign in again |
-| Every screen | Opens all of them twice: light, then dark at iOS's largest text. It fails on a crash, a screen that never loads, a broken word, or text that's cut off or runs past the edge. A new screen fails until it's in the list |
+| Every screen | Opens all of them three times: light, dark at iOS's largest text, and on an iPhone SE at the largest ordinary text size. It fails on a crash, a screen that never loads, a broken word, or text that's cut off or runs past the edge. A new screen fails until it's in the list |
 
 ## Run them
 

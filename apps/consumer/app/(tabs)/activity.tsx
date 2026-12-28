@@ -13,6 +13,7 @@ import { useActivity } from "@/store/activity";
 import { reorderBags } from "@/lib/reorder";
 import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
 import { SameDayOrders, useSameDayOrders } from "@/sameday/Orders";
+import { useStoresShown } from "@/sameday/useSameDay";
 import { PersonalSuggestions } from "@/components/PersonalSuggestions";
 import { buildSuggestions, type SuggestionAction } from "@/lib/suggestions";
 import { useRecurring } from "@/store/recurring";
@@ -45,6 +46,7 @@ export default function Orders() {
   const colors = useColors();
   const router = useRouter();
   const large = useLargeText();
+  const stores = useStoresShown();
   const items = useActivity((s) => s.items);
   const load = useActivity((s) => s.status);
   const live = useActivity((s) => s.live);
@@ -132,7 +134,7 @@ export default function Orders() {
           icon={<Ionicons name="receipt-outline" size={32} color={colors.ink3} />}
           title={tab.empty}
           action={{ label: "Book a pickup", onPress: () => router.push("/schedule"), testID: "orders-book" }}
-          secondary={{ label: "Shop local stores", onPress: () => router.navigate("/marketplace"), testID: "orders-shop-stores" }}
+          {...(stores ? { secondary: { label: "Shop local stores", onPress: () => router.navigate("/marketplace"), testID: "orders-shop-stores" } } : {})}
         />
       ) : list.map((a) => (
         <Card key={a.id} className="mb-3" testID={`order-${a.id}`}>

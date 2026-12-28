@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Pressable, View, ActivityIndicator } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Text } from "@rapidual/ui";
+import * as AppleAuthentication from "expo-apple-authentication";
+import { Text, useTheme } from "@rapidual/ui";
 import { useColors } from "@/theme/tokens";
 import { authProblem } from "@/lib/authErrors";
 import { isAppleAuthAvailable, signInWithApple, signInWithGoogle } from "@/lib/auth";
@@ -40,6 +41,7 @@ function SocialButton({
 }
 
 export function SocialButtons({ onError }: { onError: (msg: string) => void }) {
+  const { scheme } = useTheme();
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [busy, setBusy] = useState<"apple" | "google" | null>(null);
 
@@ -61,12 +63,15 @@ export function SocialButtons({ onError }: { onError: (msg: string) => void }) {
 
   return (
     <View>
+      {/* Apple's own button. It has rules for the logo, the words, and the colors, and a homemade one can fail review. */}
       {appleAvailable ? (
-        <SocialButton
-          icon="logo-apple"
-          label="Continue with Apple"
-          loading={busy === "apple"}
-          onPress={() => void run("apple", signInWithApple)}
+        <AppleAuthentication.AppleAuthenticationButton
+          testID="social-apple"
+          buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+          buttonStyle={scheme === "dark" ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+          cornerRadius={16}
+          style={{ height: 56, marginBottom: 12, opacity: busy === "apple" ? 0.5 : 1 }}
+          onPress={() => { if (!busy) void run("apple", signInWithApple); }}
         />
       ) : null}
       <SocialButton

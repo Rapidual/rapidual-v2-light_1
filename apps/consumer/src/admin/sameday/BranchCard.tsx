@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { readHours, shortDayLabel, type BranchHours } from "@rapidual/shared";
 import { Badge, Button, Card, Input, Text, useTheme } from "@rapidual/ui";
+import { openPage } from "@/lib/reach";
 import { showPhone } from "@/lib/driverApplication";
 import { outcome } from "@/lib/haptics";
 import { Problem } from "@/partner/parts";
@@ -62,8 +63,8 @@ export function BranchCard({ branch: b, name, onChange }: { branch: AdminBranch;
       <Problem message={error} testID="branch-error" />
       {editing ? <Edit branch={b} busy={busy === "edit"} onBack={() => setEditing(false)} onSave={(change) => void act("edit", () => editBranch(b.id, change))} onProblem={setError} /> : (
         <View className="flex-row flex-wrap mt-1" style={{ gap: 8 }}>
-          {b.source ? <Button title="Store page" size="md" variant="secondary" onPress={() => { Linking.openURL(b.source!).catch(() => undefined); }} testID={`branch-page-${b.id}`} /> : null}
-          <Button title="Map" size="md" variant="secondary" onPress={() => { Linking.openURL(`https://maps.apple.com/?ll=${b.lat},${b.lng}&q=${encodeURIComponent(b.line1)}`).catch(() => undefined); }} testID={`branch-map-${b.id}`} />
+          {b.source ? <Button title="Store page" size="md" variant="secondary" onPress={() => openPage(b.source!)} testID={`branch-page-${b.id}`} /> : null}
+          <Button title="Map" size="md" variant="secondary" onPress={() => openPage(`https://maps.apple.com/?ll=${b.lat},${b.lng}&q=${encodeURIComponent(b.line1)}`)} testID={`branch-map-${b.id}`} />
           <Button title="Change" size="md" variant="ghost" onPress={() => { setError(null); setEditing(true); }} testID={`branch-edit-${b.id}`} />
         </View>
       )}

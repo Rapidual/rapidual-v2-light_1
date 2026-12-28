@@ -2,7 +2,7 @@ import { useNavigation, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { SUPPORT_PHONE } from "@rapidual/shared";
 import { DeleteAccountFlow, useTheme } from "@rapidual/ui";
-import { callSupport } from "@/components/SupportCall";
+import { callSupport } from "@/lib/reach";
 import { deleteAccount } from "@/data/repo";
 import { confirmAppleForDeletion } from "@/lib/auth";
 import { loadActiveDeletion, loadEndsWithAccount } from "@/lib/deletionPreview";

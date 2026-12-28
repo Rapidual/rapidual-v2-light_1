@@ -47,6 +47,7 @@ const suite = (w, db, settle, stripe) => {
   const bags = () => ({ MAESTRO_BAG_TAG_1: job().tags[0], MAESTRO_BAG_TAG_2: job().tags[1] });
   return [
     { flow: "app-opens", says: "The app opens, and its first screens work", env: () => ({}) },
+    { flow: "look-around", says: "Someone far away sees prices and where we go, with no account", env: () => ({}) },
     { flow: "customer-sign-up", says: "Someone new makes an account", env: () => fresh },
     { flow: "customer-sign-up-return", says: "Someone new makes an account from the keyboard", env: () => ({ MAESTRO_NEW_EMAIL: `remy.${w.run}@local.test`, MAESTRO_NEW_PASSWORD: PASSWORD }) },
     { flow: "customer-scheduled", says: "Books a pickup and saves a card", env: () => ({ ...customer, ...yes("CONFIRM") }) },
@@ -77,6 +78,7 @@ const suite = (w, db, settle, stripe) => {
     { flow: "customer-impact", says: "Reads their impact on Home, with nothing made up", needs: ["customer-delivered"], env: () => customer },
     { flow: "customer-impact-measured", says: "WashHQ's real address goes in, a route is measured, and Home has a number by itself", needs: ["customer-impact"], before: () => measuredRoute(db, w), env: () => customer, after: () => sql(db, `update depots set is_placeholder = true where id = 'washhq'`) },
     { flow: "admin-switches", says: "One isn't ready and says why. Another goes on, for everyone, and off", needs: [], env: () => admin, after: () => { const got = sql(db, `select (select value ->> 'enabled' from app_settings where key = 'founder_ops') || ' ' || (select string_agg(now ->> 'enabled', ' ' order by id) from private.switch_log where key = 'founder_ops' and by_id = '${w.staff.id}')`); if (got !== "false true false") throw new Error(`The switch and its record say "${got}"`); } },
+    { flow: "customer-no-stores", says: "With no store open, there's no Shop tab, search, or empty shop to land in", needs: ["customer-delivered"], before: () => sql(db, `update app_settings set value = value || '{"enabled": false}' where key = 'same_day'`), env: () => customer, after: () => sql(db, `update app_settings set value = value || '{"enabled": true}' where key = 'same_day'`) },
     { flow: "customer-weekly", says: "Agrees to a pickup every week", needs: ["customer-delivered"], env: () => customer, after: () => { const p = sql(db, `select bags || ' ' || (agreed_to like '%We pick up 2 bags every %We charge Visa ending 4242%tap Stop%') from autopilots where user_id = '${w.customer.id}'`); if (p !== "2 true") throw new Error(`The plan is "${p}"`); } },
     { flow: "customer-weekly-skip", says: "It books itself two days before, and one tap skips it", needs: ["customer-weekly"], before: () => {
       // Two mornings before their next one. A pickup they booked by hand that day would be that week's, so it goes first.

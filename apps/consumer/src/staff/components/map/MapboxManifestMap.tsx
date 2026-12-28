@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Mapbox, { MapView, Camera, ShapeSource, LineLayer, CircleLayer } from "@rnmapbox/maps";
 import { Button, Text } from "@rapidual/ui";
-import { env } from "@/lib/env";
+import { startMapbox } from "@/lib/mapbox";
 import { colors, MAP_STYLE_URL } from "@/staff/theme/tokens";
 import { hasCoords, stopColor } from "./projection";
 import { NEWPORT_BEACH, type ManifestMapProps } from "./types";
 
-void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
+startMapbox(Mapbox);
 
 const MAP_TIMEOUT_MS = 12_000;
 

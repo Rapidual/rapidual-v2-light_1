@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Badge, Button, Card, Text, useTheme } from "@rapidual/ui";
+import { Button, Card, Text, useTheme } from "@rapidual/ui";
 import { outcome } from "@/lib/haptics";
 import { joinPharmacyList } from "./data";
 import { joinedPharmacy } from "./useSameDay";
@@ -20,9 +20,8 @@ export function Pharmacy({ waiting, className = "" }: { waiting: boolean; classN
   };
   return (
     <Card className={className} testID="pharmacy">
-      <Badge label="Coming soon" tone="navy" />
-      <Text variant="title2" className="mt-2">Prescriptions</Text>
-      <Text variant="body" className="mt-1">We can't deliver prescriptions yet.</Text>
+      <Text variant="title2">Prescriptions</Text>
+      <Text variant="body" className="mt-1">We don't deliver these. Want to know if that changes?</Text>
       {error ? <Text variant="body" className="text-danger mt-2" accessibilityRole="alert">{error}</Text> : null}
       {waiting ? (
         <View className="flex-row items-center mt-3" accessibilityLiveRegion="polite"><Ionicons name="checkmark-circle" size={20} color={colors.primary} /><Text variant="body" className="ml-2" style={{ flexShrink: 1 }} testID="pharmacy-waiting">We'll tell you when we can.</Text></View>

@@ -29,6 +29,16 @@ describe("Delete account", () => {
     expect(view.getByTestId("delete-account-delete")).toBeOnTheScreen();
   });
 
+  it("tries the check again when it didn't load, and doesn't leave a button that does nothing", async () => {
+    const load = jest.fn<Promise<ActiveDeletion | null>, []>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(null), submit = jest.fn(async () => ({ ok: true }));
+    const view = await screen(load, submit);
+    await fireEvent.press(await view.findByTestId("delete-account-try-again"));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(submit).not.toHaveBeenCalled();
+    expect(await view.findByTestId("delete-account-delete")).toBeOnTheScreen();
+    expect(view.queryByTestId("delete-account-error")).toBeNull();
+  });
+
   it("blocks an active order and does not offer deletion", async () => {
     const view = await screen(async () => ({
       bags: 2,

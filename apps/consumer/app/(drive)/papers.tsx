@@ -5,7 +5,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { pacificDate, yearDayLabel } from "@rapidual/shared";
 import { Button, Card, EmptyState, ListGroup, ListRow, Screen, Text, useTheme } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
-import { callSupport } from "@/components/SupportCall";
+import { callSupport } from "@/lib/reach";
 import { useGoBack } from "@/hooks/useGoBack";
 import { daysUntil, type RenewalKind } from "@/lib/driverApplication";
 import { Header } from "@/sameday/parts";

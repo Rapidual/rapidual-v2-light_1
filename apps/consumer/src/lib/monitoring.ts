@@ -40,8 +40,10 @@ export function initMonitoring(): void {
       release: ids.release,
       dist: ids.dist,
       start: (options) => {
-        // Loaded only after a DSN is present, so a missing SDK cannot boot-crash.
-        const Sentry = require("@sentry/react-native") as SentryNative;
+        // Loaded only after a DSN is present, so a missing SDK cannot boot-crash. The check is spelled out here too,
+        // because then a build with no DSN leaves the whole library out of its JavaScript: a sixth of it.
+        const Sentry = process.env.EXPO_PUBLIC_SENTRY_DSN ? (require("@sentry/react-native") as SentryNative) : null;
+        if (!Sentry) return;
         Sentry.init({
           dsn: options.dsn,
           environment: options.environment,

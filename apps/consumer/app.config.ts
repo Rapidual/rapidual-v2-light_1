@@ -64,13 +64,17 @@ const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManife
  */
 const NEEDED = ["EXPO_PUBLIC_SUPABASE_URL", "EXPO_PUBLIC_SUPABASE_ANON_KEY", "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY", "EXPO_PUBLIC_MAPBOX_TOKEN", "MAPBOX_DOWNLOAD_TOKEN"];
 
+/** Builds people outside the team can end up with. */
+const STORE_PROFILES = ["production", "testflight", "preview"];
+const FOR_PEOPLE = STORE_PROFILES.includes(process.env.EAS_BUILD_PROFILE ?? "");
+
 /**
  * Stops a store build that couldn't work: no server, no payments, or real money in
  * TestFlight. Says the names, never the values. Runs only on Expo's build machines.
  */
 export function checkBuild(env: Record<string, string | undefined>): void {
   const profile = env.EAS_BUILD_PROFILE ?? "";
-  if (env.EAS_BUILD !== "true" || !["production", "testflight", "preview"].includes(profile)) return;
+  if (env.EAS_BUILD !== "true" || !STORE_PROFILES.includes(profile)) return;
   const missing = NEEDED.filter((name) => !env[name]?.trim() || env[name]?.startsWith("YOUR_"));
   if (missing.length > 0) throw new Error(`This build needs ${missing.join(", ")}. Add them in Expo under Environment variables.`);
   if (profile !== "production" && !env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith("pk_test_")) {
@@ -103,6 +107,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     supportsTablet: false,
     bundleIdentifier: "com.rapidual.consumer",
     usesAppleSignIn: true,
+    // rapidual.com/r/CODE and /store/NAME open here. Which pages is in apps/web/public/.well-known/apple-app-site-association.
+    // The build needs Associated Domains on the App ID. eas build turns it on when you sign in to Apple as it asks.
+    associatedDomains: ["applinks:rapidual.com", "applinks:www.rapidual.com"],
     infoPlist: {
       NSLocationWhenInUseUsageDescription:
         "While you're online as a Rapidual driver, your location puts your stops in order and shows customers when you're close. Sharing stops when you go offline. Ordering never asks for it.",
@@ -133,11 +140,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   runtimeVersion: { policy: "appVersion" },
   updates: { fallbackToCacheTimeout: 0 },
   plugins: [
-    // First, so it can edit what Sentry's plugin adds. It skips uploading source maps
+    // First, so it runs last and sees what the others added.
+    ["../../plugins/withOnlyWhatWeUse.js", { store: FOR_PEOPLE }],
+    // Before Sentry, so it can edit what Sentry's plugin adds. It skips uploading source maps
     // when there's no token, which would otherwise fail the build.
     "../../plugins/withSentrySkipUpload.js",
     ["@sentry/react-native/expo", { url: "https://sentry.io/", organization: "rapidual", project: "consumer" }],
     "expo-router",
+    // The exp+ address is for a developer's phone. A build for anyone else doesn't answer to it.
+    ["expo-dev-client", { addGeneratedScheme: !FOR_PEOPLE }],
     // False leaves the permission out. The app never asks for it.
     ["expo-secure-store", { faceIDPermission: false }],
     // Adding a pickup needs permission to write one event, never to read the calendar.

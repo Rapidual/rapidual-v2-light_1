@@ -557,7 +557,7 @@ export function BookingFlow({
               <Text className="text-primary font-semibold ml-2">Add a new address</Text>
             </Pressable>
             <Text variant="footnote" className="mt-3">
-              We can't book pickups at addresses outside our pilot area yet.
+              We can only book pickups inside our service area.
             </Text>
           </View>
         ) : null}

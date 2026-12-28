@@ -3,11 +3,9 @@ import { StyleSheet, View } from "react-native";
 import Mapbox, { Camera, MapView } from "@rnmapbox/maps";
 import { useThemeColors } from "@rapidual/ui";
 import { useMapStyle } from "@/theme/tokens";
-import { env } from "@/lib/env";
+import { startMapbox } from "@/lib/mapbox";
 
-if (typeof Mapbox.setAccessToken === "function") {
-  void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
-}
+startMapbox(Mapbox);
 
 export function MapboxPinMap({
   latitude,

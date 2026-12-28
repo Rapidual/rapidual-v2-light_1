@@ -93,7 +93,7 @@ export const useOps = create<OpsState>((set, get) => ({
   hydrate: async () => {
     const ticket = ++hydrateTicket;
     if (!supabaseConfigured()) {
-      set({ ...nobody, ready: true, error: "Supabase isn't configured." });
+      set({ ...nobody, ready: true, error: "This build can't reach our server. Call us." });
       return;
     }
     set({ hydrating: true });

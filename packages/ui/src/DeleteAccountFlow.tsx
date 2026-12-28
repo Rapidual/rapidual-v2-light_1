@@ -167,6 +167,20 @@ export function DeleteAccountFlow({
     onPhase?.(next);
   };
 
+  /** The check for open orders didn't load. Nothing was tried, so "Try again" checks again. */
+  const recheck = async () => {
+    go("ready");
+    setChecked(false);
+    try {
+      const row = await loadActive();
+      setActive(row);
+      if (row) go("active");
+    } catch {
+      go("error");
+    }
+    setChecked(true);
+  };
+
   useEffect(() => {
     let live = true;
     void loadEnds?.().then((found) => { if (live) setEnds(found); }).catch(() => undefined);
@@ -414,7 +428,7 @@ export function DeleteAccountFlow({
               title="Try again"
               background={ink.danger}
               color={ink.onDanger}
-              onPress={() => void onDelete()}
+              onPress={() => void (phrase === "DELETE" ? onDelete() : recheck())}
               testID="delete-account-try-again"
               accessibilityLabel="Try again"
             />

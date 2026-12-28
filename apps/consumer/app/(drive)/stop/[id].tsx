@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, Card, Button, useBarEnd, useLargeText, EmptyState, Skeleton } from "@rapidual/ui";
 import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, type BagRow } from "@rapidual/utils";
-import { cleanBagTag, SUPPORT_TEL_URL, type ManifestStop, type StopException } from "@rapidual/shared";
+import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
+import { callSupport } from "@/lib/reach";
 import { labelOfPrefs } from "@/staff/lib/prefs";
 import { colors } from "@/staff/theme/tokens";
 import { isAccepted } from "@/staff/lib/accepted";
@@ -186,7 +187,7 @@ export default function StopDetail() {
           <Ionicons name="chevron-back" size={26} color={colors.ink} />
         </Pressable>
         <Text variant="label">Stop {position} of {total}</Text>
-        <Pressable onPress={() => { Linking.openURL(SUPPORT_TEL_URL).catch(() => undefined); }} accessibilityRole="button" accessibilityLabel="Call support" testID="stop-support" className="-mr-2 items-center justify-center" style={{ width: 44, height: 44 }}>
+        <Pressable onPress={callSupport} accessibilityRole="button" accessibilityLabel="Call support" testID="stop-support" className="-mr-2 items-center justify-center" style={{ width: 44, height: 44 }}>
           <Ionicons name="call-outline" size={22} color={colors.ink} />
         </Pressable>
       </View>

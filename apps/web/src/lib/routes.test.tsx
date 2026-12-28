@@ -80,3 +80,18 @@ describe("route rendering", () => {
     if (previousKey) process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = previousKey;
   });
 });
+
+describe("the app button", () => {
+  it("goes to the App Store once the app is there, and nowhere else", async () => {
+    const { AppCta } = await import("@/components/AppCta");
+    vi.stubEnv("NEXT_PUBLIC_APP_STORE_URL", "https://example.com/app");
+    const { unmount } = render(<AppCta />);
+    expect(screen.queryByRole("link", { name: "Open the App Store" })).toBeNull();
+    unmount();
+    vi.stubEnv("NEXT_PUBLIC_APP_STORE_URL", "https://apps.apple.com/us/app/rapidual/id6845322679");
+    render(<AppCta />);
+    expect(screen.getByRole("link", { name: "Open the App Store" }).getAttribute("href")).toContain("id6845322679");
+    expect(screen.queryByText(/TestFlight|pilot/)).toBeNull();
+    vi.unstubAllEnvs();
+  });
+});

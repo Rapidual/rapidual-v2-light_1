@@ -17,23 +17,25 @@ export default function PrivacyPage() {
   return (
     <article className="wrap legal" style={{ padding: "36px 0" }}>
       <h1>Privacy Policy</h1>
-      <p>Last updated December 26, 2026. {COMPANY_NAME}, {COMPANY_ADDRESS}.</p>
+      <p>Last updated December 27, 2026. {COMPANY_NAME}, {COMPANY_ADDRESS}.</p>
 
       <h2>Who we are</h2>
       <p>
-        {COMPANY_NAME} runs laundry pickup and local store delivery in the Orange County pilot.
+        {COMPANY_NAME} runs laundry pickup and store delivery in Orange County, California.
         Contact {SUPPORT_EMAIL} or {SUPPORT_PHONE}, {SUPPORT_HOURS}.
       </p>
 
       <h2>What we collect</h2>
       <ul>
-        <li>Account details: name, email, phone number, and pickup address.</li>
+        <li>Account details: name, email, phone number, and pickup address. If you sign in with Apple or Google, they give us your name and email.</li>
         <li>Order details: bag counts, wash preferences, delivery notes, ratings, and problem reports.</li>
         <li>Photos of bags, reported problems, proof of delivery, driver documents, and store products.</li>
         <li>Payment: Stripe collects the card. Rapidual keeps the brand, last four digits, and Stripe references, including one that shows when two accounts use the same card.</li>
         <li>Precise location: a confirmed pickup pin, and an online driver&apos;s position while they are on a route. Customers are not asked for location to order.</li>
         <li>Device ID: the push token used to send order notifications through Expo.</li>
         <li>Search History: words typed in Shop. See the retention notice below.</li>
+        <li>Drivers: car, plate, license and insurance dates, documents, hours, miles, pay, and any accident report.</li>
+        <li>Tips from a shared tracking link: the amount and the time. To stop fraud, we keep a scrambled form of the network address for 7 days.</li>
       </ul>
 
       <h2>Search History retention</h2>
@@ -48,7 +50,7 @@ export default function PrivacyPage() {
         <li>Supabase — accounts, orders, and stored photos.</li>
         <li>Stripe — cards, charges, and store payouts.</li>
         <li>Mapbox — maps, address search, and drive times.</li>
-        <li>Expo — push notifications to the iPhone app.</li>
+        <li>Expo and Apple — push notifications to the iPhone app.</li>
       </ul>
 
       <h2>Driver location</h2>
@@ -56,6 +58,9 @@ export default function PrivacyPage() {
         A driver shares location only while online on a Rapidual route, so customers on that route can see progress.
         Sharing stops when the driver goes offline. We do not sell location data.
       </p>
+
+      <h2>What we don&apos;t do</h2>
+      <p>We don&apos;t sell your personal information, share it for advertising, or track you across other companies&apos; apps and websites.</p>
 
       <h2>Your choices</h2>
       <p>

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { clockLabel, relativeDayLabel } from "@rapidual/shared";
 import { Button, Card, EmptyState, StatusChip, Text, useTheme } from "@rapidual/ui";
+import { openPage } from "@/lib/reach";
 import { clockOf } from "@/admin/room";
 import { outcome } from "@/lib/haptics";
 import { orderCode } from "@/partner/data";
@@ -118,7 +119,7 @@ function ShelfRow({ s, skew, chainId, many: several, onChange }: { s: Shelf; ske
       {problem ? <Text variant="body" className="text-danger mt-2" accessibilityRole="alert">{problem}</Text> : null}
       {out ? <SwapForm item={canAsk[0]?.item ?? s.lines[0]!.item} chainId={chainId} onBack={() => setOut(false)} onDone={async () => { setOut(false); await onChange(); }} send={async (instead, cents) => leftOut(await offerAll(canAsk.map((l) => l.item.id), instead, cents))} /> : (
         <View className="flex-row flex-wrap mt-1" style={{ gap: 8 }}>
-          {s.url ? <Button title="Open its page" size="md" variant="secondary" onPress={() => { Linking.openURL(s.url!).catch(() => undefined); }} testID={`shelf-page-${s.key}`} /> : null}
+          {s.url ? <Button title="Open its page" size="md" variant="secondary" onPress={() => openPage(s.url!)} testID={`shelf-page-${s.key}`} /> : null}
           {canAsk.length > 0 && !found ? <Button title={canAsk.length > 1 ? `It's out. Ask all ${canAsk.length}` : "It's out"} size="md" variant="ghost" onPress={() => setOut(true)} testID={`shelf-out-${s.key}`} /> : null}
         </View>
       )}

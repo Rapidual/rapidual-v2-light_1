@@ -1,5 +1,5 @@
 /**
- * Opens every screen in the app twice: light at normal text, then dark at iOS's largest text.
+ * Opens every screen in the app three times: light at normal text, dark at iOS's largest text, and on the smallest iPhone.
  * A screen fails if it crashes, never finishes loading, shows a broken word, or runs text past the edge or cuts it off.
  * So does text too faint to read, or a button VoiceOver has no name for.
  * A screen that isn't in the list fails too, so a new one can't slip by.
@@ -9,6 +9,12 @@ import path from "node:path";
 import { PASSWORD, sql } from "../people.mjs";
 
 const LARGEST = 3.571;
+/** The last is an iPhone SE at the largest size on the ordinary text slider, which is how a lot of people have it. */
+const LOOKS = [
+  { name: "light", dark: false, scale: 1, width: 393, height: 852, file: "light" },
+  { name: "dark, largest text", dark: true, scale: LARGEST, width: 393, height: 2400, file: "dark-large" },
+  { name: "iPhone SE, large text", dark: false, scale: 1.353, width: 375, height: 667, file: "se" },
+];
 /** Every file in app/ that draws a screen, as `/shop/[store]`. */
 const screensIn = (dir, at = "") => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   if (e.isDirectory()) return screensIn(path.join(dir, e.name), /^\(.*\)$/.test(e.name) ? at : `${at}/${e.name}`);
@@ -23,7 +29,7 @@ export function screenList(w, db) {
   const stop = one(`select id from stops where assigned_driver_id = '${w.driver.id}' limit 1`);
   const today = one("select (now() at time zone 'America/Los_Angeles')::date");
   return [
-    { who: null, routes: { "/welcome": "/welcome", "/login": "/login", "/signup": "/signup", "/reset": "/reset" } },
+    { who: null, routes: { "/welcome": "/welcome", "/login": "/login", "/signup": "/signup", "/reset": "/reset", "/look": "/look" } },
     { who: w.customer, routes: {
       "/": "/", "/schedule": "/schedule?bags=2", "/marketplace": "/marketplace", "/activity": "/activity", "/profile": "/profile", "/track": `/track?id=${order}`, "/receipt/[id]": `/receipt/${order}`,
       "/bag-tags/[id]": `/bag-tags/${order}`, "/report/[id]": `/report/${order}`, "/rate/[id]": `/rate/${order}`, "/make-right/[id]": `/make-right/${order}`, "/addresses": "/addresses", "/address/search": "/address/search",
@@ -114,9 +120,9 @@ export async function checkScreens(browser, { url, world, db, app, out, pictures
   const missing = [...real].filter((s) => !listed.has(s) && !NOT_FOR_PEOPLE.includes(s));
   const failures = missing.map((s) => ({ screen: s, look: "", said: "isn't in the list in e2e/ui/web/screens.mjs" }));
   let count = 0;
-  for (const look of [{ name: "light", dark: false, scale: 1 }, { name: "dark, largest text", dark: true, scale: LARGEST }]) {
+  for (const look of LOOKS) {
     await Promise.all(groups.map(async ({ who, routes }) => {
-      const context = await browser.newContext({ viewport: { width: 393, height: look.scale > 1 ? 2400 : 852 }, deviceScaleFactor: 1, colorScheme: look.dark ? "dark" : "light", timezoneId: "America/Los_Angeles", geolocation: { latitude: 33.6162, longitude: -117.8906 }, permissions: ["geolocation"] });
+      const context = await browser.newContext({ viewport: { width: look.width, height: look.height }, deviceScaleFactor: 1, colorScheme: look.dark ? "dark" : "light", timezoneId: "America/Los_Angeles", geolocation: { latitude: 33.6162, longitude: -117.8906 }, permissions: ["geolocation"] });
       const page = await context.newPage();
       let crash = null;
       page.on("pageerror", (e) => { if (!/is not available on web/.test(e.message)) crash = e.message.split("\n")[0]; });
@@ -138,7 +144,7 @@ export async function checkScreens(browser, { url, world, db, app, out, pictures
         said.push(...await page.evaluate(problems));
         if (crash) said.push(`threw: ${crash}`);
         count += 1;
-        const file = `screen-${screen.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "home"}-${look.dark ? "dark-large" : "light"}.png`;
+        const file = `screen-${screen.replace(/\W+/g, "-").replace(/^-|-$/g, "") || "home"}-${look.file}.png`;
         if (said.length || pictures) await page.screenshot({ path: path.join(out, file) });
         failures.push(...said.map((s) => ({ screen, look: look.name, said: s })));
       }

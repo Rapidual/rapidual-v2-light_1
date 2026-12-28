@@ -54,6 +54,7 @@ export default function Welcome() {
           accessibilityLabel="I already have an account"
           onPress={() => router.push("/(auth)/login")}
         />
+        <Button title="See prices and where we pick up" variant="ghost" testID="welcome-look" onPress={() => router.push("/(auth)/look")} />
 
         <Divider label="or" />
         <SocialButtons onError={setError} />

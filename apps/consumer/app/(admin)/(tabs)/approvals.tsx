@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from "react";
-import { Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "expo-router";
 import { pacificDate, whenLabel, yearDayLabel } from "@rapidual/shared";
 import { Badge, Button, Card, ConfirmSheet, EmptyState, Input, Text, useLargeText, useScrollEnd, useTheme, Skeleton } from "@rapidual/ui";
+import { call } from "@/lib/reach";
 import { ActiveDrivers } from "@/admin/ActiveDrivers";
 import { useConsole } from "@/admin/useConsole";
 import { DriverPhotos } from "@/components/driver/DriverPhotos";
@@ -123,7 +124,7 @@ function Application({ application: a, mode, onDone }: { application: DriverAppl
         <Badge label={STATUS[a.status]} tone="navy" />
       </View>
       {a.submittedAt ? <Text variant="footnote" className="mt-1">Sent {whenLabel(a.submittedAt)}</Text> : null}
-      <Pressable onPress={() => { Linking.openURL(`tel:${a.phone}`).catch(() => undefined); }} accessibilityRole="link" accessibilityLabel={`Call ${name}, ${showPhone(a.phone)}`} style={{ minHeight: 44 }} className="flex-row items-center mt-1">
+      <Pressable onPress={() => call(a.phone, showPhone(a.phone))} accessibilityRole="link" accessibilityLabel={`Call ${name}, ${showPhone(a.phone)}`} style={{ minHeight: 44 }} className="flex-row items-center mt-1">
         <Ionicons name="call" size={18} color={colors.primary} />
         <Text variant="body" className="ml-2 text-primary">{showPhone(a.phone)}</Text>
       </Pressable>

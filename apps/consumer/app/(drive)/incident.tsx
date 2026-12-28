@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import * as Crypto from "expo-crypto";
 import { useFocusEffect } from "expo-router";
 import { momentLabel } from "@rapidual/shared";
 import { Button, Card, EmptyState, Input, ListGroup, ListRow, Screen, Text } from "@rapidual/ui";
+import { call911 } from "@/lib/reach";
 import { Call } from "@/admin/parts";
 import { CheckRow } from "@/components/CheckRow";
 import { Choice } from "@/components/OrderRows";
@@ -70,7 +71,7 @@ function Form({ onSent }: { onSent: () => Promise<void> }) {
       <Card elevated className="mb-6">
         <Text variant="title2">Is someone hurt?</Text>
         <Text variant="body" className="mt-1">Call 911 first. This can wait.</Text>
-        <Button title="Call 911" variant="destructive" className="mt-4" onPress={() => { Linking.openURL("tel:911").catch(() => undefined); }} testID="incident-911" />
+        <Button title="Call 911" variant="destructive" className="mt-4" onPress={call911} testID="incident-911" />
       </Card>
       <Text variant="title2" accessibilityRole="header">What happened</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="What happened" className="mb-6">{HAPPENED.map((h) => <Choice key={h.id} on={kind === h.id} title={h.title} onPress={() => setKind(h.id)} testID={`happened-${h.id}`} />)}</View>

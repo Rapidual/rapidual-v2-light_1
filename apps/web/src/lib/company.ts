@@ -20,10 +20,8 @@ export const COMPANY_NAME = "Rapidual, Inc.";
 export const COMPANY_ADDRESS = "715 S Vale Ave, Anaheim CA 92806";
 export const SITE_ORIGIN = "https://rapidual.com";
 export const BUNDLE_ID = "com.rapidual.consumer";
-/** Placeholder until Thomas replaces it in public/.well-known/apple-app-site-association. */
-export const APPLE_TEAM_ID_PLACEHOLDER = "TEAMID";
-/** Documented in docs/app-store-submission.md. Not written into the live AASA file until Thomas confirms it. */
-export const APPLE_TEAM_ID_DOCUMENTED = "T498D72B32";
+/** The team that signs the app. The same one as in apps/consumer/eas.json, where every TestFlight build has used it. */
+export const APPLE_TEAM_ID = "T498D72B32";
 
 export const ON_DEMAND_HOURS = "8 AM to 8 PM";
 export const CLOSED_HOLIDAYS = "December 25 and January 1";
@@ -103,6 +101,12 @@ export function storeNameFromSlug(slug: string): string {
 
 export function storefrontUrl(slug: string): string {
   return `${SITE_ORIGIN}/store/${slug}`;
+}
+
+/** The app's page on the App Store, once it's there. Nothing else is accepted, so a typo can't send people somewhere wrong. */
+export function appStoreUrl(): string | null {
+  const value = process.env.NEXT_PUBLIC_APP_STORE_URL?.trim() ?? "";
+  return /^https:\/\/apps\.apple\.com\/\S+$/.test(value) ? value : null;
 }
 
 export function testFlightUrl(): string | null {

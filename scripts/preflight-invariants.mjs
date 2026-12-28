@@ -109,7 +109,7 @@ export function runInvariantChecks(root = DEFAULT_ROOT) {
       checks.push(check("fail", "config.consumer.bundle", "apps/consumer/app.json is missing bundle id com.rapidual.consumer"));
     }
   } else if (consumerConfig) {
-    checks.push(check("warn", "config.consumer.app_json", "apps/consumer/app.json is absent; Expo reads apps/consumer/app.config.ts"));
+    checks.push(check("pass", "config.consumer.app_json", "Expo reads apps/consumer/app.config.ts"));
   } else {
     checks.push(check("fail", "config.consumer.app_json", "neither apps/consumer/app.json nor apps/consumer/app.config.ts is present"));
   }

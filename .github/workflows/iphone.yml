@@ -127,13 +127,17 @@ jobs:
         if: steps.native.outputs.cache-hit != 'true'
         working-directory: apps/consumer
         run: |
-          npx expo prebuild -p ios --no-install
+          EAS_BUILD_PROFILE=production npx expo prebuild -p ios --no-install
           cd ios && pod install
           xcodebuild -workspace Rapidual.xcworkspace -scheme Rapidual -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ONLY_ACTIVE_ARCH=NO ARCHS=arm64 \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- COMPILER_INDEX_STORE_ENABLE=NO > ../xcodebuild.log 2>&1 || { grep -nE "error:" ../xcodebuild.log | head -40; tail -40 ../xcodebuild.log; exit 1; }
           # Signed for this Mac only, with no Apple account. Without it, iOS keeps the app out of the keychain and nobody can sign in.
           otool -s __TEXT __entitlements "$GITHUB_WORKSPACE/$APP/Rapidual" | tail -n +3 | grep -q . || { echo "::error::The app has no entitlements, so sign-in can't work"; exit 1; }
+      - name: What Apple would find in it
+        run: |
+          set -o pipefail
+          node scripts/check-ios-app.mjs "$APP" | tee -a "$GITHUB_STEP_SUMMARY"
       # Saved now, so a flow that fails later doesn't cost another build.
       - name: Save the native app
         if: steps.native.outputs.cache-hit != 'true'
