@@ -86,7 +86,7 @@ const ONCE_MS = 10_000;
 let pulled: { who: string; at: number } | null = null;
 async function pullStores(): Promise<void> {
   const who = await ownerId();
-  // Nobody's signed in, so there's nothing to load. Asking anyway got eight refusals on the welcome page.
+  // Nobody's signed in, so there's nothing to load. Asking anyway only got refusals on the welcome page.
   const { session, initializing } = useSession.getState();
   if (!who && !session && !initializing) return;
   if (who && pulled?.who === who && Date.now() - pulled.at < ONCE_MS) return;

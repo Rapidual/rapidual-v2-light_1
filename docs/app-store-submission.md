@@ -238,7 +238,7 @@ You need at least one, and up to ten. The ones to take, with captions, are in [a
 
 **Submit.** Version 1.2.0, pick the build, Add for Review, Submit. Leave the server on, and the booked pickup in place, until Apple answers.
 
-**When it's approved,** press Release yourself, on a weekday morning. It reaches everyone over seven days. If something's wrong, press Pause.
+**When it's approved,** press Release yourself, on a weekday morning. It reaches everyone over seven days. If something's wrong, press Pause. Then set `NEXT_PUBLIC_APP_STORE_URL` on the website to the app's App Store link and build it again, so "Get the app" goes there.
 
 ## What Apple checks, and where we stand
 
