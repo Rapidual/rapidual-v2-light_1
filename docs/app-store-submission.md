@@ -126,7 +126,7 @@ App Store Connect, App Privacy, Get Started. **Yes, we collect data.** Tick exac
 | Purchase History | Orders and receipts |
 | Other Data Types | A driver's car, plate, and license and insurance dates |
 | Search History | Words typed in Shop. **Analytics, not App Functionality.** Kept 60 days. A store sees a word once three people have looked for it, and never who |
-| Product Interaction | How Stripe's card sheet was used, which Stripe ties to the payment. We don't see it. **Analytics, not App Functionality** |
+| Product Interaction | How Stripe's card sheet was used, which Stripe ties to the payment. We don't see it. **Analytics and App Functionality,** as Stripe says |
 
 If the build has crash reporting on (`EXPO_PUBLIC_SENTRY_DSN`), add **Crash Data**: App Functionality, **not** linked, not tracking.
 

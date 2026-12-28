@@ -134,17 +134,17 @@ jobs:
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- COMPILER_INDEX_STORE_ENABLE=NO > ../xcodebuild.log 2>&1 || { grep -nE "error:" ../xcodebuild.log | head -40; tail -40 ../xcodebuild.log; exit 1; }
           # Signed for this Mac only, with no Apple account. Without it, iOS keeps the app out of the keychain and nobody can sign in.
           otool -s __TEXT __entitlements "$GITHUB_WORKSPACE/$APP/Rapidual" | tail -n +3 | grep -q . || { echo "::error::The app has no entitlements, so sign-in can't work"; exit 1; }
-      - name: What Apple would find in it
-        run: |
-          set -o pipefail
-          node scripts/check-ios-app.mjs "$APP" | tee -a "$GITHUB_STEP_SUMMARY"
-      # Saved now, so a flow that fails later doesn't cost another build.
+      # Saved now, so a check or a flow that fails later doesn't cost another build.
       - name: Save the native app
         if: steps.native.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.APP }}
           key: rapidual-simulator-arm64-signed-${{ steps.made.outputs.of }}
+      - name: What Apple would find in it
+        run: |
+          set -o pipefail
+          node scripts/check-ios-app.mjs "$APP" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Start the simulator
         timeout-minutes: 20
         run: |

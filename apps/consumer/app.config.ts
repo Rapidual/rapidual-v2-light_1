@@ -12,11 +12,11 @@ import type { ExpoConfig, ConfigContext } from "expo/config";
  */
 const FUNCTIONALITY = "NSPrivacyCollectedDataTypePurposeAppFunctionality";
 /** Tied to the account, used to run the service, and never used to track anyone. */
-const collected = (type: string, purpose = FUNCTIONALITY) => ({
+const collected = (type: string, ...purposes: string[]) => ({
   NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
   NSPrivacyCollectedDataTypeLinked: true,
   NSPrivacyCollectedDataTypeTracking: false,
-  NSPrivacyCollectedDataTypePurposes: [purpose],
+  NSPrivacyCollectedDataTypePurposes: purposes.length > 0 ? purposes : [FUNCTIONALITY],
 });
 
 /** Only a build with crash reporting on collects this. It isn't tied to anyone. */
@@ -46,7 +46,7 @@ const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManife
     // Words typed in Shop. Stores learn what nobody has, never who asked.
     collected("SearchHistory", "NSPrivacyCollectedDataTypePurposeAnalytics"),
     // Stripe's card sheet tells Stripe how it was used, tied to the payment.
-    collected("ProductInteraction", "NSPrivacyCollectedDataTypePurposeAnalytics"),
+    collected("ProductInteraction", "NSPrivacyCollectedDataTypePurposeAnalytics", FUNCTIONALITY),
     collected("CustomerSupport"),
     collected("UserID"),
     // The push token.
