@@ -108,7 +108,7 @@ The build carries `ITSAppUsesNonExemptEncryption = NO`, so App Store Connect sho
 
 ## 4. App Privacy
 
-App Store Connect, App Privacy, Get Started. **Yes, we collect data.** Tick exactly these. For each one but Search History: used for **App Functionality** only. All of them: **linked** to the person, and **not** used for tracking.
+App Store Connect, App Privacy, Get Started. **Yes, we collect data.** Tick exactly these. For each one but the last two in the table: used for **App Functionality** only. All of them: **linked** to the person, and **not** used for tracking.
 
 | Apple's name | What it is here |
 |---|---|
@@ -124,20 +124,21 @@ App Store Connect, App Privacy, Get Started. **Yes, we collect data.** Tick exac
 | User ID | The account's ID |
 | Device ID | The code that lets us send that phone a notification |
 | Purchase History | Orders and receipts |
-| Search History | Words typed in Shop. **Tick Analytics for this one, not App Functionality.** Kept 60 days. A store sees a word once three people have looked for it, and never who |
 | Other Data Types | A driver's car, plate, and license and insurance dates |
+| Search History | Words typed in Shop. **Analytics, not App Functionality.** Kept 60 days. A store sees a word once three people have looked for it, and never who |
+| Product Interaction | How Stripe's card sheet was used, which Stripe ties to the payment. We don't see it. **Analytics, not App Functionality** |
 
 If the build has crash reporting on (`EXPO_PUBLIC_SENTRY_DSN`), add **Crash Data**: App Functionality, **not** linked, not tracking.
 
-**Leave everything else off:** no contacts, health, browsing history, audio, advertising data, or usage data. The list comes from `privacyManifest` in `app.config.ts`, which ships inside the app. A test fails if this table and that file ever disagree.
+**Leave everything else off:** no contacts, health, browsing history, audio, advertising data, or other usage data. The list comes from `privacyManifest` in `app.config.ts`, which ships inside the app. A test fails if this table and that file ever disagree.
 
 **Who gets what.** Apple counts what the libraries inside the app collect, too. This is every company the app talks to.
 
 | Company | Why it's there | What it gets | Covered by |
 |---|---|---|---|
 | Supabase | Our server and database | Everything in the table above but the card number | All of it |
-| Stripe | Cards, Apple Pay | Card number, billing ZIP, and signs of fraud on the payment | Payment Info, Name |
-| Mapbox | Maps, address search, drive times | The words of an address being typed, the map being looked at, and a driver's stops. **Its own usage reports are turned off** before a map opens | Physical Address, Precise Location |
+| Stripe | Cards, Apple Pay | Card number, billing ZIP, signs of fraud on the payment, and how its card sheet was used | Payment Info, Name, Product Interaction |
+| Mapbox | Maps, address search, drive times | The words of an address being typed, the map being looked at, and a driver's stops. **Its own usage reports are turned off** before a map opens. Its files still list what they'd hold, so a tool that reads them may name location and usage | Physical Address, Precise Location |
 | Expo and Apple | Notifications | The code for that phone, and the words of the notification | Device ID |
 | Expo | App updates | That a copy of the app asked if there's a newer one. No name or account | Nothing to tick |
 | Apple, Google | Signing in, if they choose it | Nothing from us. They give us a name and email | Name, Email Address |

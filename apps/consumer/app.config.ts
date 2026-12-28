@@ -45,6 +45,8 @@ const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManife
     collected("PurchaseHistory"),
     // Words typed in Shop. Stores learn what nobody has, never who asked.
     collected("SearchHistory", "NSPrivacyCollectedDataTypePurposeAnalytics"),
+    // Stripe's card sheet tells Stripe how it was used, tied to the payment.
+    collected("ProductInteraction", "NSPrivacyCollectedDataTypePurposeAnalytics"),
     collected("CustomerSupport"),
     collected("UserID"),
     // The push token.

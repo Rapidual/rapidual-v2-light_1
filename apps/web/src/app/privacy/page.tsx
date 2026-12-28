@@ -48,7 +48,7 @@ export default function PrivacyPage() {
       <h2>Who processes data for us</h2>
       <ul>
         <li>Supabase — accounts, orders, and stored photos.</li>
-        <li>Stripe — cards, charges, and store payouts.</li>
+        <li>Stripe — cards, charges, and store payouts. Its card form also tells Stripe how it was used.</li>
         <li>Mapbox — maps, address search, and drive times.</li>
         <li>Expo and Apple — push notifications to the iPhone app.</li>
       </ul>

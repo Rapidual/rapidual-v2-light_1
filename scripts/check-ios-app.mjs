@@ -20,6 +20,9 @@ export const CALLS = {
   DiskSpace: /\b_(statfs|statvfs|fstatfs|fstatvfs)\b|_NSURLVolume\w*Capacity\w*Key\b|_NSFileSystem(Free)?Size\b/,
   ActiveKeyboards: /\bactiveInputModes\b/,
 };
+const data = (t) => t.NSPrivacyCollectedDataType.replace("NSPrivacyCollectedDataType", "");
+const bare = (purpose) => purpose.replace("NSPrivacyCollectedDataTypePurpose", "");
+const purposes = (t) => (t.NSPrivacyCollectedDataTypePurposes ?? []).map(bare);
 const short = (type) => type.replace("NSPrivacyAccessedAPICategory", "");
 
 /** What's wrong, and what's worth knowing. `calls` is the kinds the main program uses, `libs` every library's own manifest. */
@@ -34,7 +37,14 @@ export function judge({ plist, own, libs, calls }) {
   for (const kind of calls) if (!declared.get(kind)?.length) wrong.push(`The program uses ${kind}, and the manifest gives no reason.`);
   if (own.NSPrivacyTracking !== false || own.NSPrivacyTrackingDomains?.length) wrong.push("The manifest says it tracks people.");
   for (const { at, manifest } of libs) if (manifest.NSPrivacyTracking) wrong.push(`${at} says it tracks people. That needs Apple's permission prompt.`);
-  return wrong;
+  // What a library ties to a person counts as ours. App Store Connect has to be told, too.
+  const kept = new Map((own.NSPrivacyCollectedDataTypes ?? []).map((t) => [data(t), t.NSPrivacyCollectedDataTypePurposes ?? []]));
+  for (const { at, manifest } of libs) for (const t of manifest.NSPrivacyCollectedDataTypes ?? []) {
+    if (!t.NSPrivacyCollectedDataTypeLinked) continue;
+    const missing = purposes(t).filter((p) => !(kept.get(data(t)) ?? []).map(bare).includes(p));
+    if (!kept.has(data(t)) || missing.length) wrong.push(`${at} collects ${data(t)} tied to a person, for ${purposes(t).join(" and ")}. Our manifest doesn't say so.`);
+  }
+  return [...new Set(wrong)];
 }
 
 function plistOf(file) { return JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", file], { encoding: "utf8", maxBuffer: 1 << 26 })); }
@@ -56,7 +66,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   console.log("| Biggest parts | |\n|---|---|"); for (const [k, n] of [...parts].sort((a, b) => b[1] - a[1]).slice(0, 10)) console.log(`| ${k} | ${mb(n)} |`);
   console.log(`\n**Asks for:** ${Object.keys(plist).filter((k) => /UsageDescription$/.test(k)).join(", ")}\n\n**Runs in the background for:** ${(plist.UIBackgroundModes ?? []).join(", ")}\n\n**Calls Apple wants a reason for:** ${calls.join(", ")}\n`);
   console.log("| Library's own manifest | Gives reasons for | Says it collects |\n|---|---|---|");
-  for (const { at: where, manifest: m } of libs.sort((a, b) => a.at.localeCompare(b.at))) console.log(`| ${where} | ${(m.NSPrivacyAccessedAPITypes ?? []).map((t) => `${short(t.NSPrivacyAccessedAPIType)} ${(t.NSPrivacyAccessedAPITypeReasons ?? []).join(" ")}`).join(", ") || "nothing"} | ${(m.NSPrivacyCollectedDataTypes ?? []).map((t) => `${t.NSPrivacyCollectedDataType.replace("NSPrivacyCollectedDataType", "")}${t.NSPrivacyCollectedDataTypeLinked ? ", linked" : ""}`).join("; ") || "nothing"} |`);
+  for (const { at: where, manifest: m } of libs.sort((a, b) => a.at.localeCompare(b.at))) console.log(`| ${where} | ${(m.NSPrivacyAccessedAPITypes ?? []).map((t) => `${short(t.NSPrivacyAccessedAPIType)} ${(t.NSPrivacyAccessedAPITypeReasons ?? []).join(" ")}`).join(", ") || "nothing"} | ${(m.NSPrivacyCollectedDataTypes ?? []).map((t) => `${data(t)}${t.NSPrivacyCollectedDataTypeLinked ? ", linked" : ""} (${purposes(t).join(", ")})`).join("; ") || "nothing"} |`);
   console.log(wrong.length ? `\n${wrong.map((w) => `- **Fix:** ${w}`).join("\n")}` : "\n**Nothing for Apple to send back.**");
   process.exit(wrong.length ? 1 : 0);
 }

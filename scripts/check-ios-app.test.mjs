@@ -21,3 +21,12 @@ it("knows each kind by the name the program calls", () => {
   expect(kinds("_OBJC_CLASS_$_NSUserDefaults\n_fstat\n_mach_absolute_time\n_statfs\nactiveInputModes")).toEqual(["UserDefaults", "FileTimestamp", "SystemBootTime", "DiskSpace", "ActiveKeyboards"]);
   expect(kinds("_status\n_NSLog\n_my_fstat_like")).toEqual([]);
 });
+it("catches a library that keeps something about a person we didn't say", () => {
+  const kept = (type, purpose, linked = true) => ({ NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`, NSPrivacyCollectedDataTypeLinked: linked, NSPrivacyCollectedDataTypePurposes: [`NSPrivacyCollectedDataTypePurpose${purpose}`] });
+  const pay = { at: "Pay.bundle", manifest: { NSPrivacyCollectedDataTypes: [kept("ProductInteraction", "Analytics")] } };
+  const said = (...types) => judge(app({ own: { ...own, NSPrivacyCollectedDataTypes: types }, libs: [pay] }));
+  expect(said()[0]).toContain("Pay.bundle collects ProductInteraction");
+  expect(said(kept("ProductInteraction", "AppFunctionality"))[0]).toContain("for Analytics");
+  expect(said(kept("ProductInteraction", "Analytics"))).toEqual([]);
+  expect(judge(app({ libs: [{ at: "Map.framework", manifest: { NSPrivacyCollectedDataTypes: [kept("CoarseLocation", "Analytics", false)] } }] }))).toEqual([]);
+});

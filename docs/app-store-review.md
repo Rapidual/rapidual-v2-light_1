@@ -10,7 +10,7 @@ What Apple looks at, what we give them, and what to check before you press Submi
 |---|---|
 | Tracking | None, and no tracking domains. There's no ad or tracking library, so the app never asks to track |
 | Reasons for using certain phone features | User defaults, file dates, disk space, and time since start, with every reason our libraries give |
-| What we collect | 14 kinds, all tied to the account, none for tracking. The same list is in App Store Connect, App Privacy |
+| What we collect | 15 kinds, all tied to the account, none for tracking. The same list is in App Store Connect, App Privacy |
 | Crash data | Only in a build made with `EXPO_PUBLIC_SENTRY_DSN` |
 
 **The finished app is checked, too.** `node scripts/check-ios-app.mjs Rapidual.app` reads a built app the way Apple does. The iPhone run on GitHub does it every time, under "What Apple would find in it."
