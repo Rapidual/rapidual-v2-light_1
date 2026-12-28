@@ -1,6 +1,6 @@
 # Starter catalogs and launch logos
 
-These six CSVs are the first products for Target, CVS, Sephora, Best Buy, The Home Depot, and Dick's Sporting Goods. The picture files stay out of git.
+These six CSVs are the first products for Target, CVS, Sephora, Best Buy, The Home Depot, and Dick's Sporting Goods. Each file has 25 to 30 everyday items. The picture files stay out of git.
 
 ## Dry-run
 

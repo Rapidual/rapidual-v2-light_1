@@ -122,16 +122,16 @@ describe("photos", () => {
 });
 
 describe("starter catalogs", () => {
-  it("loads all six launch files with 10 to 15 valid items each", () => {
+  it("loads all six launch files with 25 to 30 valid items each", () => {
     const { checks, catalogs } = checkCatalogs(DEFAULT_CATALOGS);
     const fails = checks.filter((c) => c.status === "fail");
     assert.deepEqual(fails, []);
     assert.equal(Object.keys(catalogs).length, 6);
     const total = Object.values(catalogs).reduce((n, rows) => n + rows.length, 0);
-    assert.equal(total >= 60 && total <= 90, true);
+    assert.equal(total >= 150 && total <= 180, true);
     for (const chain of CHAINS) {
       const rows = catalogs[chain.id];
-      assert.equal(rows.length >= 10 && rows.length <= 15, true, chain.id);
+      assert.equal(rows.length >= 25 && rows.length <= 30, true, chain.id);
       assert.equal(new Set(rows.map((r) => r.sku)).size, rows.length);
     }
   });
