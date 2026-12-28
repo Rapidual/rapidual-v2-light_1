@@ -36,12 +36,17 @@ env:
 - tapOn:
     id: "code-word"
 - inputText: ${CODE}
+# A tap on plain words puts the keyboard away. On an iPhone it covers the next box, and takes the tap meant for it.
+- tapOn: "Who it's for"
 - scrollUntilVisible:
     element:
       id: "code-amount"
 - tapOn:
     id: "code-amount"
 - inputText: "15"
+- tapOn:
+    text: "Takes off"
+    index: 0
 - scrollUntilVisible:
     element:
       id: "code-max"

@@ -23,6 +23,7 @@ export async function runFlow(browser, { url, file, given, log = () => undefined
   const fill = (value, env) => String(value).replace(/\$\{\s*(\w+)\s*(?:==\s*"([^"]*)")?\s*\}/g, (_, name, equals) => (equals === undefined ? env[name] ?? "" : String(env[name] === equals)));
   const find = (target, env) => {
     const all = typeof target === "string" || target.text ? ((words) => page.getByText(words).or(page.getByLabel(words)))(new RegExp(`^${fill(target.text ?? target, env)}$`)) : page.getByTestId(fill(target.id, env));
+    if (target.index !== undefined) return all.locator("visible=true").nth(target.index);
     // A screen underneath stays in the page. The one in front is last.
     return all.locator("visible=true").last();
   };
