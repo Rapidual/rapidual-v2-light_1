@@ -7,6 +7,7 @@ import { env } from "@/lib/env";
  * Our privacy page and Apple's privacy answers say nobody gets that.
  */
 export function startMapbox(Mapbox: typeof MapboxLibrary): void {
-  if (typeof Mapbox?.setTelemetryEnabled === "function") Mapbox.setTelemetryEnabled(false);
-  if (typeof Mapbox?.setAccessToken === "function") void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
+  if (typeof Mapbox.setTelemetryEnabled === "function") Mapbox.setTelemetryEnabled(false);
+  // Without the library this throws, and the page draws its plain map instead.
+  void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
 }

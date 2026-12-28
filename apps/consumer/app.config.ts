@@ -120,6 +120,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         CAMERA_REASON,
       UIBackgroundModes: ["location"],
       ITSAppUsesNonExemptEncryption: false,
+      // Every address is https. The second one is Expo's own default, for a developer's computer and our simulator tests.
+      NSAppTransportSecurity: { NSAllowsArbitraryLoads: false, NSAllowsLocalNetworking: true },
     },
     privacyManifests: { ...privacyManifest, NSPrivacyCollectedDataTypes: [...(privacyManifest.NSPrivacyCollectedDataTypes ?? []), ...crashData()] },
   },

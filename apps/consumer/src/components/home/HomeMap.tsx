@@ -27,7 +27,7 @@ export function HomeMap({ center }: { center: { lat: number; lng: number } | nul
 
   const usable = Boolean(env.mapboxToken) && typeof MapView === "function" && typeof Camera === "function";
   if (!ready || !usable) return <View style={{ height: MAP_HEIGHT, backgroundColor: colors.surface2 }} />;
-  startMapbox(Mapbox);
+  if (typeof Mapbox?.setAccessToken === "function") startMapbox(Mapbox);
   const at = center ?? NEWPORT;
   return (
     <View style={{ height: MAP_HEIGHT, backgroundColor: colors.surface2 }} accessibilityElementsHidden>

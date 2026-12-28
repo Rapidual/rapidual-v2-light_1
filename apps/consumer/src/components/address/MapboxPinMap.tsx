@@ -5,7 +5,7 @@ import { useThemeColors } from "@rapidual/ui";
 import { useMapStyle } from "@/theme/tokens";
 import { startMapbox } from "@/lib/mapbox";
 
-startMapbox(Mapbox);
+if (typeof Mapbox.setAccessToken === "function") startMapbox(Mapbox);
 
 export function MapboxPinMap({
   latitude,
