@@ -15,6 +15,7 @@ jest.mock("@/lib/photos", () => ({ pickCustodyPhoto: async () => "file:///bag.jp
 jest.mock("expo-router", () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ id: "a1111111-1111-4111-8111-111111111111" }),
+  useFocusEffect: jest.fn(),
 }));
 
 import Track from "../app/track";

@@ -4,6 +4,7 @@ import { join } from "path";
 const ME = "11111111-1111-4111-8111-111111111111";
 const CUSTOMER = "22222222-2222-4222-8222-222222222222";
 const MINE = "aaaaaaaa-0000-4000-8000-000000000001";
+const STORE_MINE = "cccccccc-0000-4000-8000-000000000003", STORE_THEIRS = "dddddddd-0000-4000-8000-000000000004";
 const CARRIED = "bbbbbbbb-0000-4000-8000-000000000002";
 
 type Row = Record<string, unknown>;
@@ -55,10 +56,7 @@ beforeEach(() => {
   mockUser = ME;
   mockTables = {
     orders: [order(CARRIED, CUSTOMER, 5), order(MINE, ME, 2)],
-    retail_orders: [
-      { id: "r-theirs", user_id: CUSTOMER, status: "paid", subtotal_cents: 900, created_at: "2027-01-03T17:00:00Z", retail_order_items: [] },
-      { id: "r-mine", user_id: ME, status: "paid", subtotal_cents: 500, created_at: "2027-01-03T17:00:00Z", retail_order_items: [] },
-    ],
+    shop_orders: [{ id: STORE_THEIRS, user_id: CUSTOMER }, { id: STORE_MINE, user_id: ME }],
     addresses: [
       { id: "a-theirs", user_id: CUSTOMER, label: "Home", line1: "2 Customer Way", city: "Newport Beach", state: "CA", zip: "92660" },
       { id: "a-mine", user_id: ME, label: "Home", line1: "1 My St", city: "Irvine", state: "CA", zip: "92614" },
@@ -68,7 +66,7 @@ beforeEach(() => {
 
 describe("a driver using the customer app", () => {
   it("sees only their own orders in Activity", async () => {
-    expect((await fetchActivity())?.map((i) => i.id).sort()).toEqual([MINE, "r-mine"].sort());
+    expect((await fetchActivity())?.map((i) => i.id).sort()).toEqual([MINE]);
   });
 
   it("cannot open an order they carried", async () => {
@@ -76,6 +74,7 @@ describe("a driver using the customer app", () => {
     expect((await fetchTrack(CARRIED)).status).toBe("missing");
     expect((await fetchReceipt(CARRIED)).status).toBe("missing");
     expect((await resolveOrderDestination(CARRIED)).kind).toBe("missing");
+    expect((await resolveOrderDestination(STORE_THEIRS)).kind).toBe("missing");
     expect((await readHeldOrder(CARRIED)).status).toBe("unknown");
     expect(await fetchCountedCharge(CARRIED)).toBeNull();
   });
@@ -84,6 +83,7 @@ describe("a driver using the customer app", () => {
     expect((await fetchLiveOrder(MINE))?.id).toBe(MINE);
     expect((await fetchReceipt(MINE)).status).toBe("ready");
     expect((await resolveOrderDestination(MINE)).kind).toBe("laundry");
+    expect((await resolveOrderDestination(STORE_MINE)).kind).toBe("store");
     expect((await readHeldOrder(MINE)).status).toBe("paid");
   });
 

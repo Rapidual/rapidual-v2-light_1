@@ -9,8 +9,6 @@ import {
   VERIFY_COPY,
   type LaundryVerifyResult,
 } from "@/lib/verifyCardMachine";
-import { applyPaymentSheetError, chargeCart, type CartChargeLine, type SheetError } from "./cartCharge";
-import { commitPaidCheckout } from "./checkoutAttempt";
 import { supabase } from "./supabase";
 import { OFFLINE, saidWhy } from "./saidWhy";
 import { paySheet, saveSheet } from "./cardSheet";
@@ -253,14 +251,14 @@ export async function cancelPickup(jobId: string, agreedCents: number): Promise<
   return { ok: false, feeCents: res.data?.feeCents ?? null, message: res.data?.message ?? "That didn't cancel. Try again." };
 }
 
-// ── Local stores (a hold, then a charge for what's coming) ────
-export interface ShopRequest { requestId: string; addressId: string; items: { productId: string; qty: number; ifOut?: "refund" | "swap" }[]; seenCents: number; instructions: string }
+// ── Same-Day Stores (a hold, then the receipt) ────────────────
+export interface SameDayRequest { requestId: string; addressId: string; items: { itemId: string; qty: number }[]; /** The whole hold, buffer included, as it was on screen. */ seenCents: number; bundle: boolean; door: { handoff: string; gateCode: string; note: string } }
 export type ShopHold = { ok: true; orderId: string } | { ok: false; orderId: string | null; code: string | null; message: string };
 
-/** Orders, and holds the total on a card. The stores hear about it on the server, once the money is held. */
-export async function holdForShopOrder(input: ShopRequest): Promise<ShopHold> {
+/** Orders, and holds the money on a card. Nobody buys anything until the server hears from Stripe that it's held. */
+export async function holdForSameDay(input: SameDayRequest): Promise<ShopHold> {
   if (isExpoGo) return { ok: false, orderId: null, code: "app", message: "This needs the Rapidual app." };
-  const res = await invokeFunction("shop-checkout", { action: "order", ...input });
+  const res = await invokeFunction("same-day-checkout", { action: "order", ...input });
   const orderId = res.data?.orderId ?? null;
   if (!res.data?.ok || !orderId) return { ok: false, orderId, code: res.data?.code ?? null, message: res.data?.message ?? PICKUP_FAILED };
   if (!res.data.clientSecret) return { ok: true, orderId };
@@ -274,52 +272,6 @@ export async function holdForShopOrder(input: ShopRequest): Promise<ShopHold> {
 export async function confirmShopHold(orderId: string): Promise<boolean> {
   const res = await invokeFunction("shop-checkout", { action: "confirm", orderId });
   return res.data?.ok === true;
-}
-
-// ── Cart checkout (retail order rides the laundry route) ──────
-export type { CartChargeLine };
-
-interface PaymentSheetApi {
-  initPaymentSheet: (params: ReturnType<typeof paySheet>) => Promise<{ error?: SheetError }>;
-  presentPaymentSheet: () => Promise<{ error?: SheetError }>;
-}
-
-const CART_NEEDS_APP = "Checkout needs the Rapidual app.";
-
-/** Server creates the retail order + PaymentIntent from catalog prices; webhook marks it paid. */
-export async function presentCartPayment(
-  items: CartChargeLine[],
-): Promise<PayResult & { retailOrderId?: string; checkoutCode?: "route_invalid" }> {
-  // Charging inserts a pending order, so check first that this app can take the payment.
-  let Stripe: PaymentSheetApi;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const module = require("@stripe/stripe-react-native") as Partial<PaymentSheetApi>;
-    if (isExpoGo || typeof module.initPaymentSheet !== "function" || typeof module.presentPaymentSheet !== "function") {
-      return { ok: false, message: CART_NEEDS_APP };
-    }
-    Stripe = module as PaymentSheetApi;
-  } catch {
-    return { ok: false, message: CART_NEEDS_APP };
-  }
-  const res = await chargeCart(items);
-  if (!res.ok) return { ok: false, message: res.message, retailOrderId: res.retailOrderId, checkoutCode: res.code };
-  if (res.kind === "already_paid") return { ok: true, message: res.message, retailOrderId: res.retailOrderId };
-  try {
-    const init = await Stripe.initPaymentSheet(paySheet(res.clientSecret));
-    if (init.error) {
-      return { ok: false, message: applyPaymentSheetError(init.error).message, retailOrderId: res.retailOrderId };
-    }
-    const presented = await Stripe.presentPaymentSheet();
-    if (presented.error) {
-      return { ok: false, message: applyPaymentSheetError(presented.error).message, retailOrderId: res.retailOrderId };
-    }
-    await commitPaidCheckout();
-    return { ok: true, message: "Payment complete.", amountCents: res.amountCents, retailOrderId: res.retailOrderId };
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "";
-    return { ok: false, message: applyPaymentSheetError({ message }).message, retailOrderId: res.retailOrderId };
-  }
 }
 
 // ── Tip after delivery (off-session on the saved card) ─────────

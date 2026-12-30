@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { supabase } from "@/lib/supabase";
 import { useDelight } from "@/lib/delight";
-import { readTracking, type Tracking } from "@/shop/plus";
+import { readTracking, type Tracking } from "@/sameday/data";
 
 export type LaundryTracking = Tracking & { leg: "pickup" | "return" };
 export const TRACK_MS = 10_000;

@@ -18,7 +18,7 @@ process.env.PGPASSWORD ??= "postgres";
 process.env.PGOPTIONS = "-c request.jwt.claim.role=service_role";
 const { startShim, sql } = await import("../pr45-webhook/shim.mjs");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const SHIM = 24611, STRIPE = 24612, PORTS = { "shop-checkout": 24613, "settle-shop-orders": 24614, "stripe-webhook": 24615, "partner-payouts": 24616, "run-partner-payouts": 24617 };
+const SHIM = 24611, STRIPE = 24612, PORTS = { "shop-checkout": 24613, "settle-shop-orders": 24614, "stripe-webhook": 24615, "partner-payouts": 24616, "run-partner-payouts": 24617, "same-day-checkout": 24618 };
 const WHSEC = "whsec_" + crypto.randomBytes(16).toString("hex"), JOB = crypto.randomBytes(16).toString("hex"), PAY = crypto.randomBytes(16).toString("hex");
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => { ok ? pass++ : fail++; console.log((ok ? "PASS  " : "FAIL  ") + name + (ok ? "" : "  -> " + detail)); };
@@ -66,7 +66,7 @@ const stripeServer = http.createServer(async (req, res) => {
         refunds.set(r.id, r); return [200, r];
       }
       if (!id) {
-        const made = { id: "pi_shop_" + crypto.randomBytes(5).toString("hex") + ++n, object: "payment_intent", amount: amt, amount_received: 0, currency: "usd", customer: b.get("customer"), status: "requires_payment_method", capture_method: b.get("capture_method"), metadata: meta(b), client_secret: "secret_" + n };
+        const made = { id: "pi_shop_" + crypto.randomBytes(5).toString("hex") + ++n, object: "payment_intent", amount: amt, amount_received: 0, currency: "usd", customer: b.get("customer"), status: "requires_payment_method", capture_method: b.get("capture_method"), metadata: meta(b), livemode: false, client_secret: "secret_" + n };
         intents.set(made.id, made); return [200, made];
       }
       if (verb === "cancel") return i.status === "succeeded" ? bad("already succeeded") : (i.status = "canceled", [200, i]);
@@ -81,7 +81,7 @@ const customerPays = (id) => { intents.get(id).status = "requires_capture"; };
 
 // ── Calling our functions ─────────────────────────────────
 const u = (k) => "e6400000-0000-4000-8000-0000000000" + k;
-const C = u("01"), C2 = u("02"), O = u("03"), B = u("04"), ADDR = u("aa"), S1 = u("51"), S2 = u("52"), MUG = u("61"), CARD = u("62"), BALL = u("63");
+const C = u("01"), C2 = u("02"), O = u("03"), B = u("04"), ADDR = u("aa"), S1 = u("51"), S2 = u("52"), MUG = u("61"), CARD = u("62"), BALL = u("63"), NEAR = u("71"), FAR = u("72"), LAMP = u("81"), RUG = u("82"), VASE = u("83");
 const call = async (fn, body, headers = {}) => {
   const r = await fetch("http://127.0.0.1:" + PORTS[fn], { method: "POST", headers: { "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
   return { status: r.status, body: await r.json().catch(() => ({})) };
@@ -107,6 +107,71 @@ const placed = async () => { const r = await order(); const pi = await intentOf(
 const answer = (id, store, who, has) => one(`${claims(who)} select public.answer_shop_order('${id}', '${store}', coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'qty', h.value::int)) from public.shop_order_items i join jsonb_each_text('${JSON.stringify(has)}') h on h.key = i.product_id::text where i.order_id = '${id}' and i.store_id = '${store}'), '[]'))`);
 const confirmed = async () => { const o = await placed(); await answer(o.id, S1, O, { [MUG]: 1 }); await answer(o.id, S2, B, { [BALL]: 1 }); return o; };
 const giveBack = (id, product, qty, storePays = true) => one(`${claims(O)} select public.refund_shop_order('${id}', (select jsonb_build_array(jsonb_build_object('id', i.id, 'qty', ${qty})) from public.shop_order_items i where i.order_id = '${id}' and i.product_id = '${product}'), 'arrived broken', ${storePays})`);
+
+// ── Same-day orders from a big store ──────────────────────
+async function sameDay() {
+  const items = [{ itemId: LAMP, qty: 1 }, { itemId: RUG, qty: 1 }];
+  const ask = (over = {}, who = C) => call("same-day-checkout", { action: "quote", addressId: ADDR, items, ...over }, as(who));
+  const buy = (over = {}, who = C) => call("same-day-checkout", { action: "order", requestId: crypto.randomUUID(), addressId: ADDR, items, seenCents: 6912, ...over }, as(who));
+  const ops = (sqlText, who = O) => sql(`${claims(who)} ${sqlText}`).then((r) => r.split("\n").at(-1), (e) => "REFUSED " + String(e.stderr ?? e).split("\n")[0]);
+  const receipt = (id, lines, tax, total) => ops(`select public.ops_log_receipt('${id}', '${NEAR}', (select jsonb_agg(jsonb_build_object('id', i.id, 'qty', 1, 'cents', v.c)) from (values ${lines.map(([p, c]) => `('${p}'::uuid, ${c})`).join(", ")}) v(p, c) join public.shop_order_items i on i.chain_item_id = v.p and i.order_id = '${id}'), ${tax}, ${total}, 'W-100', 'Rapidual')`);
+  const held = intents.size;
+  await sql("update public.app_settings set value = value || '{\"enabled\": true, \"order_from\": \"00:00\", \"cutoff\": \"23:59:59\"}' where key = 'same_day'");
+  const { body: { quote } } = await ask();
+  // A lamp at 30.00 and a rug at 20.00. Tax is estimated at 7.75%, 3.88. Delivery is 5.99. The buffer is 15%, 7.50. Late at night the branch is about to close.
+  if (quote.problem === "branch") { console.log("SKIP  same-day orders: it's within an hour of midnight"); return; }
+  check("the quote: the estimate, and what's held", quote.problem === null && quote.total_cents === 5987 && quote.hold_cents === 6737, JSON.stringify(quote));
+  check("Routing's branch, not the far one", quote.branches[0].store_id === NEAR);
+  check("a total they didn't see is refused, and nothing is held", (await buy()).body.code === "price" && intents.size === held);
+  check("the price can't be sent in", (await buy({ seenCents: 100, items: [{ itemId: LAMP, qty: 1, price_cents: 1 }] })).body.code === "price");
+  check("someone else's address is refused", (await buy({ seenCents: 6737 }, C2)).status >= 400 && intents.size === held);
+  check("not signed in: refused", (await call("same-day-checkout", { action: "order" })).status === 401);
+  const rid = crypto.randomUUID(), [a, b] = await Promise.all([...[1, 2].map(() => buy({ requestId: rid, seenCents: 6737, door: { gateCode: "#12", handoff: "doorman" } }))]);
+  const id = a.body.orderId, pi = await intentOf(id);
+  check("a double tap is one order and one hold, for the hold they saw", b.body.orderId === id && intents.size === held + 1 && intents.get(pi).amount === 6737 && intents.get(pi).capture_method === "manual", JSON.stringify([a, b]));
+
+  // The gate: nothing can be bought until Stripe says so
+  check("unpaid: ops can't see it", JSON.parse(await ops("select public.same_day_queue()")).orders.length === 0);
+  check("unpaid: ops can't start it", (await ops(`select public.ops_start_same_day('${id}')`)).includes("isn't secured"));
+  check("the shopper can't say they paid", (await call("shop-checkout", { action: "confirm", orderId: id }, as(C))).status === 409 && (await sql(`${claims(C)} set role authenticated; select public.shop_hold_placed('${pi}', 6737)`).then(() => false, () => true)));
+  customerPays(pi);
+  await webhook("payment_intent.amount_capturable_updated", intents.get(pi));
+  check("the webhook that's already live opens the gate", (await state(id)) === "placed held 0" && JSON.parse(await ops("select public.same_day_queue()")).orders.length === 1, await state(id));
+  check("and ops is told it's test money", JSON.parse(await ops("select public.same_day_queue()")).orders[0].live_money === false);
+  check("a shopper can't run ops", (await ops(`select public.ops_start_same_day('${id}')`, C)).startsWith("REFUSED"));
+  await ops(`select public.ops_start_same_day('${id}')`);
+  check("a store total over the hold is refused before anything's bought", (await ops(`select public.ops_clear_total('${id}', '${NEAR}', 6139)`)).includes("more than we're holding"));
+
+  // Out of rugs. The vase is a dollar more.
+  const offer = await ops(`select public.ops_offer_swap((select id from public.shop_order_items where order_id = '${id}' and chain_item_id = '${RUG}'), '${VASE}')`);
+  check("no total is cleared while the customer's deciding", (await ops(`select public.ops_clear_total('${id}', '${NEAR}', 5500)`)).includes("hasn't answered"));
+  check("one tap", (await ops(`select public.answer_swap('${offer}', true)`, C)) === "approved");
+  await ops(`select public.ops_clear_total('${id}', '${NEAR}', 5495)`);
+  await settle();
+  check("still nothing charged", intents.get(pi).amount_received === 0);
+  check("the receipt is logged", (await receipt(id, [[LAMP, 3000], [VASE, 2100]], 395, 5495)) === "confirmed");
+  dropAfter = "capture"; await settle(); dropAfter = null; done.clear(); await unlease(); await settle();
+  check("the receipt and delivery are charged, once, to the cent", intents.get(pi).amount_received === 5495 + 599 && (await state(id)) === "confirmed captured 6094", await state(id));
+  check("no driver until it's ready", (await one(`select count(*) from public.stops where shop_order_id = '${id}'`)) === "0");
+  await ops(`select public.ops_ready_same_day('${id}', '${NEAR}')`);
+  check("then the driver has the branch, the pickup number, and the way in", (await one(`select string_agg(replace(notes, chr(10), '|'), ' / ' order by seq) from public.stops where shop_order_id = '${id}'`)) === "Pickup number W-100|Name: Rapidual / From Test Retailer|Leave with the doorman or front desk|Gate code #12");
+
+  // Endings
+  const next = async () => { const r = await buy({ seenCents: 6737 }), p = await intentOf(r.body.orderId); customerPays(p); await call("shop-checkout", { action: "confirm", orderId: r.body.orderId }, as(C)); return { id: r.body.orderId, pi: p }; };
+  let o = await next();
+  await ops(`select public.cancel_shop_order('${o.id}')`, C); await settle();
+  check("canceled before we start: every cent of the hold goes back", intents.get(o.pi).status === "canceled" && (await state(o.id)) === "canceled released 0", await state(o.id));
+  o = await next();
+  await ops(`select public.ops_start_same_day('${o.id}')`);
+  check("canceled while we're buying: refused", (await ops(`select public.cancel_shop_order('${o.id}')`, C)).startsWith("REFUSED"));
+  await sql(`select set_config('request.jwt.claims', '{"role":"service_role"}', false); update public.shop_orders set confirm_by = now() - interval '1 minute' where id = '${o.id}'; select public.same_day_tick()`);
+  check("the clock never ends one that's being bought", (await state(o.id)) === "placed held 0", await state(o.id));
+  await ops(`select public.ops_log_receipt('${o.id}', '${NEAR}', '[]', 0, 0, null, null)`); await settle();
+  check("everything was out: nothing's charged, delivery included", intents.get(o.pi).status === "canceled" && (await state(o.id)) === "canceled released 0", await state(o.id));
+  o = await next();
+  await sql(`select set_config('request.jwt.claims', '{"role":"service_role"}', false); update public.shop_orders set confirm_by = now() - interval '1 minute' where id = '${o.id}'; select public.same_day_tick()`); await settle();
+  check("nobody got to it: the hold goes back by itself", intents.get(o.pi).status === "canceled" && (await one(`select end_reason from public.shop_orders where id = '${o.id}'`)) === "late");
+}
 
 async function main() {
   // Ordering
@@ -195,6 +260,7 @@ async function main() {
   await webhook("payment_intent.amount_capturable_updated", intents.get(slowPi));
   await settle();
   check("canceled while the bank was still asking: the late hold is given back, and no store hears", intents.get(slowPi).status === "canceled" && (await one(`select count(*) from public.notifications where dedupe_key like 'shop-new-${slow.body.orderId}%'`)) === "0");
+  await sameDay();
   // Paying the stores
   const setup = (action, who = O) => call("partner-payouts", { action }, as(who));
   check("payouts are off until they're turned on", (await setup("open")).body.code === "off" && (await payday()).body.sent === 0);
@@ -228,9 +294,10 @@ const wipe = `
   delete from private.shop_refunds where order_id in (select id from public.shop_orders where user_id = '${C}');
   delete from private.shop_payments where order_id in (select id from public.shop_orders where user_id = '${C}');
   delete from public.shop_orders where user_id = '${C}';
+  delete from public.stores where chain_id = 'test_retailer'; delete from public.chains where id = 'test_retailer';
   delete from public.partners where id in ('${O}', '${B}');
   delete from auth.users where id in ('${C}', '${C2}', '${O}', '${B}');`;
-const saved = JSON.parse(await one("select json_object_agg(key, value) from public.app_settings where key in ('shop', 'marketplace_open', 'closed_dates', 'partner_payouts', 'pickup_windows')"));
+const saved = JSON.parse(await one("select json_object_agg(key, value) from public.app_settings where key in ('shop', 'marketplace_open', 'closed_dates', 'partner_payouts', 'pickup_windows', 'same_day')"));
 // The timers would race the test. They're turned back on at the end.
 await sql(`${wipe} select cron.alter_job(jobid, active := false) from cron.job;
   update public.app_settings set value = 'true' where key = 'marketplace_open'; update public.app_settings set value = '[]' where key = 'closed_dates';
@@ -243,7 +310,11 @@ await sql(`${wipe} select cron.alter_job(jobid, active := false) from cron.job;
   insert into public.partner_members (partner_id, user_id) values ('${O}', '${O}'), ('${B}', '${B}');
   insert into public.stores (id, partner_id, name, category, line1, city, zip, lat, lng, status) values ('${S1}', '${O}', 'Test Gifts', 'gifts', '1 Test Way', 'Newport Beach', '92660', 33.62, -117.90, 'live'), ('${S2}', '${B}', 'Test Party', 'party', '2 Test Way', 'Costa Mesa', '92627', 33.63, -117.91, 'live');
   insert into public.store_hours select s::uuid, d, '00:00', '24:00' from unnest(array['${S1}', '${S2}']) s, generate_series(0, 6) d;
-  insert into public.products (id, store_id, external_id, name, price_cents, stock, status) values ('${MUG}', '${S1}', '1', 'Test Mug', 1999, 10, 'live'), ('${CARD}', '${S1}', '2', 'Test Card', 501, null, 'live'), ('${BALL}', '${S2}', '3', 'Test Balloons', 1250, null, 'live');`);
+  insert into public.products (id, store_id, external_id, name, price_cents, stock, status) values ('${MUG}', '${S1}', '1', 'Test Mug', 1999, 10, 'live'), ('${CARD}', '${S1}', '2', 'Test Card', 501, null, 'live'), ('${BALL}', '${S2}', '3', 'Test Balloons', 1250, null, 'live');
+  insert into public.chains (id, name, category, status, logo_path, logo_rights) values ('test_retailer', 'Test Retailer', 'Home', 'live', 'logos/test.png', 'Made for this test');
+  insert into public.stores (id, chain_id, name, category, line1, city, zip, lat, lng, status, confirmed_at) values ('${NEAR}', 'test_retailer', 'Test Retailer Near', 'home', '3 Test Way', 'Newport Beach', '92660', 33.63, -117.88, 'live', now()), ('${FAR}', 'test_retailer', 'Test Retailer Far', 'home', '4 Test Way', 'Huntington Beach', '92648', 33.70, -118.02, 'live', now());
+  insert into public.store_hours select s::uuid, d, '00:00', '24:00' from unnest(array['${NEAR}', '${FAR}']) s, generate_series(0, 6) d;
+  insert into public.chain_items (id, chain_id, sku, name, price_cents, product_url, status, image_path, image_rights) select v.id::uuid, 'test_retailer', v.name, v.name, v.cents, 'https://example.test/x', 'live', 'items/test_retailer/' || v.name || '.png', 'Made for this test' from (values ('${LAMP}', 'Lamp', 3000), ('${RUG}', 'Rug', 2000), ('${VASE}', 'Vase', 2100)) v(id, name, cents);`);
 
 const shim = await startShim(SHIM);
 await new Promise((r) => stripeServer.listen(STRIPE, "127.0.0.1", r));

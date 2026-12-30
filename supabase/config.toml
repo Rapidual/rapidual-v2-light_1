@@ -161,6 +161,9 @@ import_map = "./functions/deno.json"
 [functions.shop-checkout]
 import_map = "./functions/deno.json"
 
+[functions.same-day-checkout]
+import_map = "./functions/deno.json"
+
 # The database signs its body. The function checks the signature.
 [functions.settle-shop-orders]
 verify_jwt = false
@@ -344,5 +347,9 @@ import_map = "./functions/deno.json"
 # Store runner or admin JWT, the service role, or x-retailer-sync-secret.
 # The scheduled job has no user JWT. The function checks the caller itself.
 [functions.retailer-catalog-sync]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.public-tracking]
 verify_jwt = false
 import_map = "./functions/deno.json"

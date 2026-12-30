@@ -18,7 +18,7 @@ const screensIn = (dir, at = "") => fs.readdirSync(dir, { withFileTypes: true })
 export function screenList(w, db) {
   const one = (q) => sql(db, q);
   const order = one(`select id from orders where user_id = '${w.customer.id}' order by created_at limit 1`);
-  const shopOrder = one(`select id from shop_orders where user_id = '${w.shopper.id}' order by created_at limit 1`);
+  const shopOrder = one(`select id from shop_orders where user_id = '${w.shopper.id}' and kind = 'same_day' order by created_at limit 1`);
   const stop = one(`select id from stops where assigned_driver_id = '${w.driver.id}' limit 1`);
   const today = one("select (now() at time zone 'America/Los_Angeles')::date");
   return [
@@ -27,9 +27,9 @@ export function screenList(w, db) {
       "/": "/", "/schedule": "/schedule?bags=2", "/marketplace": "/marketplace", "/activity": "/activity", "/profile": "/profile", "/track": `/track?id=${order}`, "/receipt/[id]": `/receipt/${order}`,
       "/bag-tags/[id]": `/bag-tags/${order}`, "/report/[id]": `/report/${order}`, "/rate/[id]": `/rate/${order}`, "/make-right/[id]": `/make-right/${order}`, "/addresses": "/addresses", "/address/search": "/address/search",
       "/address/confirm": "/address/confirm", "/address/waitlist": "/address/waitlist?zip=90210", "/payment-methods": "/payment-methods", "/notifications": "/notifications", "/recurring": "/recurring", "/refer": "/refer",
-      "/rewards": "/rewards", "/impact": "/impact", "/my-details": "/my-details", "/onboarding": "/onboarding", "/legal": "/legal", "/link-accounts": "/link-accounts", "/become-a-driver": "/become-a-driver", "/sell": "/sell",
-      "/suggest-store": "/suggest-store", "/delete-account": "/delete-account", "/pickup-now": "/pickup-now", "/cart": "/cart", "/shop/cart": "/shop/cart", "/shop/[store]": `/shop/${w.store}`, "/shop/product/[id]": `/shop/product/${w.mug}`,
-      "/retailer/[id]": "/retailer/target", "/orders/[orderId]": `/orders/${order}`,
+      "/rewards": "/rewards", "/impact": "/impact", "/my-details": "/my-details", "/onboarding": "/onboarding", "/legal": "/legal", "/become-a-driver": "/become-a-driver", "/sell": "/sell",
+      "/delete-account": "/delete-account", "/pickup-now": "/pickup-now", "/shop/cart": "/shop/cart", "/shop/[chain]": `/shop/${w.chain}`, "/shop/item/[id]": `/shop/item/${w.towel}`,
+      "/orders/[orderId]": `/orders/${order}`,
     } },
     { who: w.shopper, routes: { "/": "/", "/activity": "/activity", "/shop/order/[id]": `/shop/order/${shopOrder}` } },
     { who: w.driver, routes: {
@@ -38,7 +38,7 @@ export function screenList(w, db) {
     } },
     { who: w.staff, routes: {
       "/washhq": "/washhq", "/washhq/[orderId]": `/washhq/${order}`, "/washhq-account": "/washhq-account", "/dispatch": "/dispatch", "/approvals": "/approvals", "/stores": "/stores", "/reports": "/reports", "/numbers": "/numbers",
-      "/pickup-days": "/pickup-days", "/on-demand": "/on-demand", "/shop-orders": "/shop-orders", "/laundry-orders": "/laundry-orders", "/laundry-order/[id]": `/laundry-order/${order}`, "/live": "/live", "/replay": "/replay", "/admin-account": "/admin-account",
+      "/pickup-days": "/pickup-days", "/on-demand": "/on-demand", "/shop-orders": "/shop-orders", "/same-day": "/same-day", "/same-day/stores": "/same-day/stores", "/same-day/[chain]": `/same-day/${w.chain}`, "/laundry-orders": "/laundry-orders", "/laundry-order/[id]": `/laundry-order/${order}`, "/live": "/live", "/replay": "/replay", "/admin-account": "/admin-account",
     } },
     { who: w.owner, routes: { "/store-orders": "/store-orders", "/store-products": "/store-products", "/my-store": "/my-store", "/store-account": "/store-account", "/product-edit": `/product-edit?id=${w.mug}`, "/store-edit": "/store-edit", "/store-pay": "/store-pay", "/store-upload": "/store-upload", "/stock-scan": "/stock-scan" } },
   ];

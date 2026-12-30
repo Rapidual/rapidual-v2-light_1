@@ -4,13 +4,13 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button, Card, EmptyState, ListGroup, Text, useLargeText, useTheme } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
-import { QtyPill } from "@/components/shop/ProductTile";
-import { ProductPhoto, money } from "@/components/shop/ShopParts";
+import { QtyPill } from "@/partner/ui";
+import { ProductPhoto, money } from "@/partner/ui";
 import { failure } from "@/lib/haptics";
 import { PRODUCT_PAGE, fetchMyProducts, publishDrafts, type MyProduct, type MyStore, type ProductPage, type ProductStatus } from "@/partner/data";
 import { Pills, Problem, WithStore } from "@/partner/parts";
 import { findByName, setStock } from "@/partner/plus";
-import { useShopPlus } from "@/shop/plus";
+import { useShopPlus } from "@/partner/usePlus";
 
 const LABEL: Record<ProductStatus, string> = { live: "For sale", draft: "To check", hidden: "Hidden" };
 const EMPTY: Record<ProductStatus, string> = { live: "Nothing is for sale yet", draft: "Nothing to check", hidden: "Nothing is hidden" };

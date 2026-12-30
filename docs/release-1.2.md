@@ -35,7 +35,7 @@ Hosted is at **0070**.
 
 ### 0071 through 0095
 
-**Deploy the database from `a675af8`, not from the newest `main`.** Later merges skipped 0097 to 0100, 0102 to 0104, and 0107 to 0109, which are reserved for other pull requests. The script refuses to go past them. `a675af8` is the last commit on `main` before the gap. It has all of 0071 through 0095, which is everything December 31 needs. The rest goes on later, once those numbers are merged or retired.
+**Deploy the database from `a675af8`, not from the newest `main`.** Later merges skipped 0102 to 0104 and 0107, which are reserved for #195, #197, and #199, and 0118, for #221. The script refuses to go past them. `a675af8` is the last commit on `main` before the gap. It has all of 0071 through 0095, which is everything December 31 needs. The rest goes on later, once those numbers are merged or retired.
 
 ```bash
 git checkout a675af8
@@ -107,6 +107,7 @@ The server's `STRIPE_SECRET_KEY` must be the test key too. A test app with a liv
 | **On-demand pickup,** and its offers to drivers | 0055 | Admin, Account, Pick up now | Prop 22 is settled, and drivers are scheduled |
 | **Driver pay** and **store pay** | 0063, 0066 | [go-live-runbook.md](go-live-runbook.md), "Driver payouts" and "Paying stores" | Same, and Stripe Connect |
 | **Store delivery on weekends.** Laundry stays Monday to Friday | 0119 | `update app_settings set value = value \|\| '{"days": [0, 1, 2, 3, 4, 5, 6]}' where key = 'shop';` Back to weekdays: `update app_settings set value = value - 'days' where key = 'shop';` | A driver works Saturdays and Sundays |
+| **Same-Day Stores.** The Shop tab: real stores, held on the card first, bought by us | 0120 | `docs/same-day-stores.md`, step 5 | Branches confirmed, items with photos, and someone buying from 8 AM to 4 PM |
 | **A big store's name** on Home and in Shop | 0094 | Admin, Stores, Selling, Big stores | That store has said yes in writing |
 | **Local stores** and **store checkout** | 0053, 0064 | [go-live-runbook.md](go-live-runbook.md), "Store orders" | A store, a sales tax rate, and seller terms |
 | **Applications** from drivers and stores | 0050, 0065 | [go-live-runbook.md](go-live-runbook.md), section 9 | The privacy page covers their photos |

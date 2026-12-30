@@ -18,7 +18,7 @@ const { LiveOrderCard } = require("@/components/activity/LiveOrderCard");
 
 const ID = "0b1e2f3a-1111-4222-8333-444455556666";
 const item: ActivityItem = {
-  id: ID, kind: "laundry", title: "Wash · Dry · Fold", subtitle: "", date: "", amount: 18,
+  id: ID, title: "Wash · Dry · Fold", subtitle: "", date: "", amount: 18,
   status: "in_progress", icon: "shirt", bags: 2, stage: "picked_up",
 };
 

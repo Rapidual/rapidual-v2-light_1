@@ -5,7 +5,7 @@ import { whenLabel } from "@rapidual/shared";
 import { Badge, Button, Card, EmptyState, Input, Screen, Stepper, Text } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
 import { Choice, PriceLine } from "@/components/OrderRows";
-import { ShopHeader, money } from "@/components/shop/ShopParts";
+import { ShopHeader, money } from "@/partner/ui";
 import { useGoBack } from "@/hooks/useGoBack";
 import { showPhone } from "@/lib/driverApplication";
 import { fetchAdminOrders, refundItems, resolveDelivery, type AdminOrder } from "@/partner/admin";

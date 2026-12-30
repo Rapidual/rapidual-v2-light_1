@@ -16,7 +16,9 @@ Point the build at a test database. These flows sign in, book, and move real row
 | `app-opens.yaml` | Opens the app and its first screens | Nothing |
 | `customer-scheduled.yaml` | Opens booking, picks bags, gets to the confirm button. `-e CONFIRM=yes` books it | A saved address in the service area |
 | `customer-pickup-now.yaml` | Opens "Pick up now" and checks the price. `-e REQUEST=yes` asks for a driver, then cancels | The account on the testers list, and an address in a launch ZIP |
-| `customer-shop.yaml` | Opens a local store, adds a product, and checks the total. `-e ORDER=yes` places the order, then cancels it | The marketplace on, a store open, `MAESTRO_STORE_ID` set to its id, and `MAESTRO_PRODUCT` to a product's name |
+| `customer-shop.yaml` | Orders from a same-day store. It holds a card | Same-Day Stores on, `MAESTRO_CHAIN`, `MAESTRO_ITEM`, `MAESTRO_ITEM_2` |
+| `customer-shop-cancels.yaml`, `customer-swap.yaml`, `customer-shop-receipt.yaml` | Cancels an order, answers a swap, reads the receipt | `MAESTRO_ORDER` for the last two |
+| `admin-swap.yaml`, `admin-buys.yaml`, `admin-ready.yaml` | Our side of the same order | An admin account, `MAESTRO_ORDER` |
 | `driver-pickup.yaml` | Goes online, accepts the route, scans two bags, finishes, goes offline | A two-bag pickup assigned for today, and the driver offline |
 | `driver-offer.yaml` | Goes online, waits up to 5 minutes for an offer, accepts it, starts driving | "Pick up now" in test mode with this driver listed, and a request from another phone |
 | `washhq-intake.yaml` | Scans both bags in and stops before the swipe that charges the card. `-e COUNT=yes` swipes it | Run it after `driver-pickup.yaml` |
@@ -25,7 +27,6 @@ Point the build at a test database. These flows sign in, book, and move real row
 | `customer-address.yaml` | Removes one saved address, and is refused the one a pickup needs | A booked pickup and a second address |
 | `customer-receipt.yaml` | Reads the charge and reports a problem | An order WashHQ has counted |
 | `store-answers.yaml` | Says the store has everything in an order | A store account with an order waiting |
-| `customer-gift.yaml` | Adds a gift note | A store order that isn't packed yet |
 | `store-stock.yaml` | Matches a new barcode to a product and counts it | `MAESTRO_PRODUCT`, `MAESTRO_PRODUCT_ID`, and a `MAESTRO_BARCODE` nothing has |
 | `tester-feedback.yaml`, `admin-feedback.yaml` | Sends a note, then finds it in Reports | `beta_feedback` on. Run them in that order |
 | `customer-delete-account.yaml` | Deletes the account for good | The account `customer-sign-up.yaml` made |

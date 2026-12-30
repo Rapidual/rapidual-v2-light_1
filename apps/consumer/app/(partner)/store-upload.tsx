@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { readCatalog, type CatalogFile } from "@rapidual/shared";
 import { Button, Card, EmptyState, ListGroup, ListRow, Screen, Text } from "@rapidual/ui";
-import { ShopHeader, money } from "@/components/shop/ShopParts";
+import { ShopHeader, money } from "@/partner/ui";
 import { useGoBack } from "@/hooks/useGoBack";
 import { saveProducts } from "@/partner/data";
 import { Problem } from "@/partner/parts";

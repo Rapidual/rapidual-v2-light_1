@@ -25,6 +25,7 @@ import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useBagTags } from "@/hooks/useBagTags";
 import { useCare } from "@/lib/care";
 import { BagTimes } from "@/components/track/BagTimes";
+import { AddToLaundryRun } from "@/sameday/LaundryRun";
 import { RatePrompt } from "@/components/track/RatePrompt";
 
 function Header({ title, caption, bags }: { title: string; caption?: string; bags?: number }) {
@@ -178,6 +179,8 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
             </View>
           </Card>
         ) : null}
+
+        <AddToLaundryRun orderId={order.id} className="mt-4" />
 
         {order.stage === "delivered" ? <RatePrompt orderId={order.id} /> : null}
 

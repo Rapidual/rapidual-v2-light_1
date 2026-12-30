@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { ListGroup, ListRow, Text } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
-import { money } from "@/components/shop/ShopParts";
+import { money } from "@/partner/ui";
 import { fetchBestSellers, type BestSeller } from "./data";
 
 /** What sold in the last 30 days. A store with no sales yet sees nothing here. */

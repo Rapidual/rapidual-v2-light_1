@@ -28,9 +28,8 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-tracks` | The customer sees the driver live on the map, one stop away |
 | `customer-delivered` | The customer sees it under Done, with Rate, Receipt, and Reorder |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
-| `customer-shop` | Orders from a local store, holds the card, and cancels it |
-| `customer-gift` | Adds a gift note to a store order |
-| `customer-shop-laundry` | Adds from the grid in one tap, sends laundry with it, and both are booked |
+| `customer-shop`, `customer-shop-cancels` | Orders from a same-day store with the card held, and cancels one |
+| `admin-swap`, `customer-swap`, `admin-buys`, `admin-ready`, `customer-shop-receipt` | We start buying, offer a swap, the customer says yes, we copy the receipt, the card is charged for exactly that, and the driver's stops are made |
 | `store-stock` | A store counts stock by barcode, and the app remembers a new one |
 | `store-adds` | A store adds a product in one screen, and it's on sale |
 | `store-answers` | A store packs that order |

@@ -30,7 +30,6 @@ import { useLoyalty } from "@/store/loyalty";
 import { useNotifications } from "@/store/notifications";
 import { useBooking } from "@/store/booking";
 import { resetAll } from "@/lib/hydrate";
-import { cartSubtotalCents } from "@/store/retailCatalog";
 import type { ActivityItem } from "@/data/activityTypes";
 import Activity from "../app/(tabs)/activity";
 import Notifications from "../app/notifications";
@@ -50,7 +49,7 @@ function sources(dir: string): string[] {
 }
 
 const order = (over: Partial<ActivityItem> = {}): ActivityItem => ({
-  id: "o1", kind: "laundry", title: "Wash · Dry · Fold", subtitle: "2 bags", date: "Fri", amount: 13,
+  id: "o1", title: "Wash · Dry · Fold", subtitle: "2 bags", date: "Fri", amount: 13,
   status: "upcoming", icon: "shirt", bags: 2, stage: "scheduled", ...over,
 });
 
@@ -114,12 +113,6 @@ describe("stores start empty and stay honest", () => {
     expect(useLoyalty.getState().points).toBeNull();
     expect(useBooking.getState()).toMatchObject({ addressId: null, bagCount: null, card: null });
   });
-
-  it("prices a cart from the server's products only", () => {
-    const byId = { tg1: { id: "tg1", retailerId: "target", name: "Soap", unitPriceCents: 549 } };
-    expect(cartSubtotalCents({ tg1: 3, gone: 2 }, byId)).toBe(1647);
-  });
-
 });
 
 describe("screens", () => {

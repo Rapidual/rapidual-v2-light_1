@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { Button, Input, ListGroup, Sheet, Text, ThemeProvider, useBarEnd, useLargeText, useTheme } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
-import { ProductPhoto, money } from "@/components/shop/ShopParts";
+import { ProductPhoto, money } from "@/partner/ui";
 import { fetchSwapIdeas, type OrderItem, type SwapIdea } from "@/partner/data";
 
 /** What to send when something is out. The closest things they sell come first. */

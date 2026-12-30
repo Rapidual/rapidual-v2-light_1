@@ -1,17 +1,5 @@
 import { supabase } from "@/lib/supabase";
 
-const REASON: Record<string, string> = { name: "Enter the store's name.", limit: "That's plenty for today. Come back tomorrow with more." };
-
-/** Null when it's saved. Otherwise what went wrong, ready to show. */
-export async function suggestStore(name: string, area: string, note: string): Promise<string | null> {
-  try {
-    const { error } = await supabase.rpc("suggest_store", { p_name: name, p_area: area.trim() || null, p_note: note.trim() || null });
-    return error ? REASON[error.hint ?? ""] ?? "That didn't send. Try again." : null;
-  } catch {
-    return "You're offline. That didn't send.";
-  }
-}
-
 export const LEAD_STATUSES = ["new", "contacted", "signed", "passed"] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 export interface StoreRequest { key: string; name: string; status: LeadStatus; people: number; areas: string[]; notes: string[]; lastAsked: string }

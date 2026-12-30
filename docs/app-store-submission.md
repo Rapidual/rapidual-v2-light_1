@@ -44,7 +44,7 @@ That fills in the name, subtitle, description, keywords, links, categories, copy
 |---|---|
 | Pricing and Availability | Free. Available in the **United States only**. That also means the EU's trader form doesn't apply |
 | App Information, Age Rating | Answer the questions. **No** or **None** to every one. It sells laundry pickup, with no chat between people, no web browser, and no public posts |
-| App Information, Content Rights | Yes, it shows third-party content: store names, as plain words, that open each store's own site. You use no logos |
+| App Information, Content Rights | Yes, it shows third-party content: retailers' names, the logos and product photos an admin loaded, and links. Apple can ask for proof that you may use them. Have each retailer's yes in writing before you submit, or turn logos off first (docs/same-day-stores.md) |
 | App Information, Sign-In | Uses Sign in with Apple |
 | Encryption | Already answered in the build: only standard encryption |
 | Digital Services Act | Not a trader in the EU. The app isn't sold there |

@@ -34,6 +34,7 @@ describe("customer screens follow the phone", () => {
       "src/components/BagQR.tsx": "a code has to be dark on white to scan",
       "src/components/SavingsPanel.tsx": "white on the green savings tile, and its note",
       "src/components/driver/DriverPhotos.tsx": "photos on black",
+      "src/sameday/parts.tsx": "logos and product photos are made for white",
       "src/components/ScanCamera.tsx": "drawn on the camera's picture",
     };
     const found = new Set([...files(join(root, "app")), ...files(join(root, "src"))]

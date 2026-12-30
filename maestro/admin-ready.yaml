@@ -1,0 +1,39 @@
+appId: com.rapidual.consumer
+name: Staff say an order is ready at the store
+# ORDER is bought and charged.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+  ORDER: ${MAESTRO_ORDER}
+  STORE: ${MAESTRO_BRANCH}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-same-day"
+    timeout: 30000
+- tapOn:
+    id: "admin-same-day"
+- scrollUntilVisible:
+    element:
+      id: "same-day-${ORDER}"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "ops-ready-${STORE}"
+    timeout: 30000
+- tapOn:
+    id: "ops-ready-${STORE}"
+- extendedWaitUntil:
+    visible: "Ready at the store"
+    timeout: 30000

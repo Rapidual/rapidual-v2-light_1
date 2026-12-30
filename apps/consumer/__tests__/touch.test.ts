@@ -18,7 +18,11 @@ const BIG: Record<string, number> = {
   "apps/consumer/src/components/SavingsPanel.tsx": 2,
   "apps/consumer/src/components/activity/LiveOrderCard.tsx": 1,
   "apps/consumer/src/components/driver/DriverPhotos.tsx": 2,
-  "apps/consumer/src/components/retail/RetailLinkCard.tsx": 1,
+  // Each is a logo or a photo with its name.
+  "apps/consumer/app/(tabs)/marketplace.tsx": 1,
+  "apps/consumer/src/sameday/LaundryRun.tsx": 1,
+  "apps/consumer/src/sameday/StoresOnHome.tsx": 1,
+  "apps/consumer/src/sameday/parts.tsx": 2,
   "apps/consumer/src/partner/SwapPicker.tsx": 1,
   "apps/consumer/src/staff/components/DriverHome.tsx": 1,
   "apps/consumer/src/staff/route/RouteDay.tsx": 2,

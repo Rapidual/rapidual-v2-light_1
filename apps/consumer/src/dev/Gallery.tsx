@@ -5,7 +5,7 @@ import {
   Badge, Button, Card, ConfirmSheet, Divider, EmptyState, EtaText, Input, ListGroup, ListRow, PriceText, Screen, Skeleton, StatusChip, Stepper, SwitchRow,
   Text, ThemeProvider, darkColors, lightColors, typeScale, useTheme,
 } from "@rapidual/ui";
-import { ShopHeader } from "@/components/shop/ShopParts";
+import { Header } from "@/sameday/parts";
 import { useGoBack } from "@/hooks/useGoBack";
 import { failure, success, tick } from "@/lib/haptics";
 import { Pills } from "@/partner/parts";
@@ -38,7 +38,7 @@ function Parts({ look, setLook, goBack }: { look: "light" | "dark" | "driver"; s
   return (
     <Screen scroll>
       <View testID="gallery-screen" style={{ backgroundColor: colors.bg }}>
-        <ShopHeader title="Parts" onBack={goBack} />
+        <Header title="Parts" onBack={goBack} />
         <Pills label="Look" options={[{ key: "light", label: "Light" }, { key: "dark", label: "Dark" }, { key: "driver", label: "Driver" }]} selected={look} onSelect={(k) => setLook(k as typeof look)} testID="gallery-look" className="mb-8" />
 
         <Part title="Color">

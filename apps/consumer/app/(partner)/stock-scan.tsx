@@ -4,7 +4,7 @@ import { useCameraPermissions } from "expo-camera";
 import { useRouter } from "expo-router";
 import { Button, Card, Input, ListGroup, ListRow, Screen, Stepper, Text } from "@rapidual/ui";
 import { ScanCamera } from "@/components/ScanCamera";
-import { ShopHeader, money } from "@/components/shop/ShopParts";
+import { ShopHeader, money } from "@/partner/ui";
 import { useGoBack } from "@/hooks/useGoBack";
 import { failure, success, tick } from "@/lib/haptics";
 import type { MyProduct } from "@/partner/data";

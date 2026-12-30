@@ -4,6 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { shortDayLabel } from "@rapidual/shared";
 import { Card, Screen, Text, useTheme } from "@rapidual/ui";
 import { DailyNumbers } from "@/admin/DailyNumbers";
+import { SameDayNumbers } from "@/admin/sameday/SameDayNumbers";
 import { useConsole } from "@/admin/useConsole";
 import { LoadState } from "@/components/LoadState";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -76,6 +77,7 @@ export default function Numbers() {
             <Stat label="Came back" value={count(n("repeat_customers"))} note="Have ordered more than once" />
             <Stat label="Average rating" value={n("rating") === null ? "–" : `${n("rating")!.toFixed(1)} of 5`} note={`From ${count(n("ratings"))} ratings`} />
           </Group>
+          <SameDayNumbers days={days} />
           {od("requests") ? (
             <Group title="Pick up now">
               <Stat label="Requests" value={count(od("requests"))} note="After the card was held" />

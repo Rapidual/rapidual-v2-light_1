@@ -9,13 +9,13 @@ export async function loadActiveDeletion(): Promise<ActiveDeletion | null> {
   const userId = auth.user?.id;
   if (!userId) return null;
 
-  const [{ data: orders }, { data: retail }] = await Promise.all([
+  const [{ data: orders }, { data: shop }] = await Promise.all([
     supabase.from("orders").select("id, stage, bag_count, scheduled_for").eq("user_id", userId),
-    supabase.from("retail_orders").select("id, status, created_at").eq("user_id", userId),
+    supabase.from("shop_orders").select("id, state, delivery").eq("user_id", userId).in("state", ["placing", "placed", "confirmed"]),
   ]);
 
   const laundry = (orders ?? []).filter((row) => orderIsActive(String(row.stage)));
-  const stores = (retail ?? []).filter((row) => orderIsActive(String(row.status)));
+  const stores = (shop ?? []).filter((row) => row.delivery !== "delivered" && row.delivery !== "closed");
   if (laundry.length === 0 && stores.length === 0) return null;
 
   if (laundry.length > 0) {

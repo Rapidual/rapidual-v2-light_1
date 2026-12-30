@@ -26,8 +26,6 @@ it("says a card was not charged only where the server said so", () => {
   expect(byFile).toEqual({
     // The receipt reads counted_at and payment_status from the server first.
     "app/receipt/[id].tsx": 1,
-    // Our server refused the checkout in a reply the app read (unconfirmed-charge-copy.test.ts).
-    "src/lib/cartCharge.ts": 3,
     // Shown for a store order the server says is canceled. Only a confirmed one is ever charged (0064).
     "app/shop/order/[id].tsx": 1,
     // Pickups the server says ended without a driver or a fee (0055, 0058), and what an admin is about to do to one.

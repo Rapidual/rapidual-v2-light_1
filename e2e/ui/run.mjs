@@ -28,10 +28,10 @@ const IOS = flag("--ios");
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
-const FUNCTIONS = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-webhook", "stripe-payment-methods", "stripe-retry-laundry", "resolve-bag-count", "shop-checkout", "settle-shop-orders", "request-pickup", "cancel-pickup", "quote-laundry", "delete-account", "send-push"];
+const FUNCTIONS = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-webhook", "stripe-payment-methods", "stripe-retry-laundry", "resolve-bag-count", "same-day-checkout", "shop-checkout", "settle-shop-orders", "request-pickup", "cancel-pickup", "quote-laundry", "delete-account", "send-push"];
 
 /** Each one starts signed out. `needs` names the flows it can't run without. */
-const suite = (w, db) => {
+const suite = (w, db, settle) => {
   const customer = { MAESTRO_CUSTOMER_EMAIL: w.customer.email, MAESTRO_CUSTOMER_PASSWORD: PASSWORD };
   const shopper = { MAESTRO_CUSTOMER_EMAIL: w.shopper.email, MAESTRO_CUSTOMER_PASSWORD: PASSWORD };
   const fresh = { MAESTRO_NEW_EMAIL: `nora.${w.run}@local.test`, MAESTRO_NEW_PASSWORD: PASSWORD };
@@ -39,6 +39,8 @@ const suite = (w, db) => {
   const admin = { MAESTRO_ADMIN_EMAIL: w.staff.email, MAESTRO_ADMIN_PASSWORD: PASSWORD };
   const yes = (name) => ({ [name]: "yes" });
   let booked = null, far = () => undefined;
+  const bought = () => sql(db, `select id from shop_orders where user_id = '${w.shopper.id}' and kind = 'same_day' order by created_at limit 1`);
+  const line = (name) => sql(db, `select id from shop_order_items where order_id = '${bought()}' and name like '${name}%' limit 1`).split("\n")[0];
   const job = () => (booked ??= giveToDriver(db, w));
   const order = () => job().order;
   const bags = () => ({ MAESTRO_BAG_TAG_1: job().tags[0], MAESTRO_BAG_TAG_2: job().tags[1] });
@@ -57,11 +59,20 @@ const suite = (w, db) => {
     { flow: "driver-return", says: "A driver brings them back", needs: ["washhq-clean"], before: () => { far(); returnToDriver(db, w); }, env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD, ...bags() }) },
     { flow: "customer-delivered", says: "The customer sees it's delivered", needs: ["driver-return"], env: () => customer },
     { flow: "customer-pickup-now", says: "Asks for a pickup now, then cancels it", env: () => ({ ...customer, ...yes("REQUEST") }) },
-    { flow: "customer-shop", says: "Orders from a local store, then cancels it", env: () => ({ ...shopper, MAESTRO_STORE_ID: w.store, MAESTRO_PRODUCT: `Blue mug ${w.run}`, ...yes("ORDER") }) },
-    { flow: "customer-gift", says: "Adds a gift note to an order", before: () => placedShopOrder(db, w), env: () => ({ ...shopper, MAESTRO_STORE: w.store_name }) },
+    { flow: "customer-shop", says: "Orders from a store, and the card is held before we can buy it", env: () => ({ ...shopper, MAESTRO_CHAIN: w.chain, MAESTRO_ITEM: w.towel, MAESTRO_ITEM_2: w.lamp }), after: () => { const p = sql(db, `select p.status || ' ' || (p.held_cents > o.items_cents + o.tax_cents + o.delivery_cents) from shop_orders o join private.shop_payments p on p.order_id = o.id where o.id = '${bought()}'`); if (p !== "held true") throw new Error(`The hold is "${p}"`); } },
+    { flow: "admin-swap", says: "We start buying, one item's out, and we offer another", needs: ["customer-shop"], env: () => ({ ...admin, MAESTRO_ORDER: bought(), MAESTRO_LINE: line("Red towel"), MAESTRO_SKU: "GREEN" }) },
+    { flow: "customer-swap", says: "The customer says yes to the swap", needs: ["admin-swap"], env: () => ({ ...shopper, MAESTRO_ORDER: bought() }), after: () => { const n = sql(db, `select count(*) from shop_order_items where order_id = '${bought()}' and replaces is not null`); if (n !== "1") throw new Error(`One swap should be in the order, and there are ${n}`); } },
+    { flow: "admin-buys", says: "We check the total, buy it, and copy the receipt", needs: ["customer-swap"], env: () => ({ ...admin, MAESTRO_ORDER: bought() }), after: async () => {
+      await settle();
+      const p = sql(db, `select p.status || ' ' || p.captured_cents || ' ' || (o.final_items_cents + o.final_tax_cents + o.delivery_cents) || ' ' || (select count(*) from stops s where s.shop_order_id = o.id) from shop_orders o join private.shop_payments p on p.order_id = o.id where o.id = '${bought()}'`).split(" ");
+      if (p[0] !== "captured" || p[1] !== p[2] || p[3] !== "0") throw new Error(`Charged, for the receipt, with no driver yet. It's "${p.join(" ")}"`);
+    } },
+    { flow: "admin-ready", says: "It's ready at the store, so a driver can go", needs: ["admin-buys"], env: () => ({ ...admin, MAESTRO_ORDER: bought(), MAESTRO_BRANCH: sql(db, `select store_id from shop_order_stores where order_id = '${bought()}'`) }), after: () => { const n = sql(db, `select string_agg(kind::text, ' ' order by seq) from stops where shop_order_id = '${bought()}'`); if (n !== "retail_store_pickup retail_dropoff") throw new Error(`The driver's stops are "${n}"`); } },
+    { flow: "customer-shop-receipt", says: "The customer sees the store's receipt, not the estimate", needs: ["admin-ready"], env: () => ({ ...shopper, MAESTRO_ORDER: bought() }) },
+    { flow: "customer-shop-cancels", says: "Orders from a store, then cancels it", env: () => ({ ...shopper, MAESTRO_CHAIN: w.chain, MAESTRO_ITEM: w.lamp }) },
     { flow: "store-stock", says: "A store counts stock by barcode", env: () => ({ ...store, MAESTRO_PRODUCT: `Candle ${w.run}`, MAESTRO_PRODUCT_ID: w.candle, MAESTRO_BARCODE: `00${parseInt(w.run, 16)}` }) },
     { flow: "store-adds", says: "A store adds a product, and it's on sale", env: () => ({ ...store, MAESTRO_PRODUCT: `Tea towel ${w.run}` }), after: () => { const p = sql(db, `select status || ' ' || price_cents || ' ' || stock from products where name = 'Tea towel ${w.run}'`); if (p !== "live 1850 6") throw new Error(`The new product is "${p}"`); } },
-    { flow: "store-answers", says: "A store packs an order", needs: ["customer-gift"], env: () => store },
+    { flow: "store-answers", says: "A store packs an order", before: () => placedShopOrder(db, w), env: () => store },
     { flow: "admin-review", says: "An admin opens every list", env: () => admin },
     { flow: "tester-feedback", says: "A tester sends a note from any screen, with a picture of it", env: () => shopper, after: () => {
       const got = sql(db, `select (photo_path is not null) || ' ' || exists (select 1 from storage.objects o where o.name = f.photo_path) || ' ' || screen from feedback f order by created_at desc limit 1`);
@@ -70,7 +81,6 @@ const suite = (w, db) => {
       if (IOS && !got.startsWith("true true")) throw new Error(`The note arrived without its picture: ${got}`);
     } },
     { flow: "admin-feedback", says: "The note reaches the admin", needs: ["tester-feedback"], env: () => admin },
-    { flow: "customer-shop-laundry", says: "Sends laundry along with a store order", env: () => ({ ...shopper, MAESTRO_STORE: w.store_name, MAESTRO_STORE_ID: w.store, MAESTRO_PRODUCT_ID: w.mug }), after: () => { const n = sql(db, `select count(*) from orders where user_id = '${w.shopper.id}' and payment_status = 'method_saved' and bag_count = 2`); if (n !== "1") throw new Error(`One pickup of 2 bags should be booked, and there are ${n}`); } },
     { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => sql(db, `update auth.users set created_at = now() - interval '30 days' where email = '${fresh.MAESTRO_NEW_EMAIL}'`), env: () => fresh },
   ];
 };
@@ -91,7 +101,7 @@ try {
   const site = IOS ? null : webBuild();
   stack = await startStack({ out: OUT, needed: FUNCTIONS, site });
   const world = await makeWorld(stack);
-  const all = suite(world, stack.db);
+  const all = suite(world, stack.db, stack.settle);
   const wanted = new Set();
   const want = (name) => { const one = all.find((f) => f.flow === name); if (!one) throw new Error(`No flow called ${name}`); one.needs?.forEach(want); wanted.add(name); };
   const only = option("--only")?.split(",").filter(Boolean) ?? [];
@@ -154,7 +164,7 @@ try {
     let result;
     if (blocked) result = { error: `Didn't run, because ${blocked} failed`, ms: 0 };
     else {
-      try { one.before?.(); result = await play(one, one.env()); if (!result.error) one.after?.(); } catch (e) { result = { error: e.message.split("\n")[0], ms: 0 }; }
+      try { await one.before?.(); result = await play(one, one.env()); if (!result.error) await one.after?.(); } catch (e) { result = { error: e.message.split("\n")[0], ms: 0 }; }
     }
     if (result.error) failed.add(one.flow);
     results.push({ ...one, ...result });
