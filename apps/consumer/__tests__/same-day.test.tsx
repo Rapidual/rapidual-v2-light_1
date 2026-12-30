@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
 
 const mockPush = jest.fn(), mockReplace = jest.fn();
 let mockParams: Record<string, string> = {};
@@ -30,13 +31,14 @@ jest.mock("@/lib/supabase", () => ({
 }));
 
 import Shop from "../app/(tabs)/marketplace";
+import ChainPage from "../app/shop/[chain]";
 import OrderPage, { heading } from "../app/shop/order/[id]";
 import { AddToLaundryRun } from "@/sameday/LaundryRun";
 import { forgetCart, useCart, cartCents, cartCount } from "@/sameday/cart";
 import { readOrder, readQuote, readShop, type Order } from "@/sameday/data";
 import { Logo } from "@/sameday/parts";
 import { stepOf } from "@/sameday/Progress";
-import { forgetSameDay } from "@/sameday/useSameDay";
+import { forgetSameDay, refreshShop, useStoresShown } from "@/sameday/useSameDay";
 import { hoursWords, reasonFor, whenInside } from "@/sameday/words";
 
 const shop = (over = {}) => ({ on: true, logos: true, open: true, day_off: false, order_from: "08:00", cutoff: "16:00", delivery_cents: 599, bundle_cents: 399, minimum_cents: 1500, cap_cents: 25000, max_retailers: 2, waiting_for_pharmacy: false, chains: [{ id: "target", name: "Target", category: "Everyday", logo_path: "logos/t.png", items: 3 }], ...over });
@@ -97,10 +99,44 @@ describe("Shop", () => {
     expect(screen.getByTestId("not-affiliated")).toHaveTextContent("Independent delivery service");
     expect(screen.getByTestId("pharmacy")).toBeOnTheScreen();
   });
-  it("says stores are coming when there are none", async () => {
+  it("has no Shop tab, search bar, or button when the server says there's no store, and remembers it", async () => {
+    forgetSameDay();
+    const { result } = await renderHook(() => useStoresShown());
+    expect(result.current).toBe(true);
+    answers.same_day_shop = shop({ on: false, chains: [] });
+    await act(async () => { await refreshShop(); });
+    expect(result.current).toBe(false);
+    expect(JSON.parse((await AsyncStorage.getItem("rapidual.no-stores")) ?? "{}")).toMatchObject({ state: { none: true } });
+    answers.same_day_shop = shop();
+    await act(async () => { await refreshShop(); });
+    expect(result.current).toBe(true);
+    // No answer isn't a no.
+    delete answers.same_day_shop;
+    await act(async () => { await refreshShop(); });
+    expect(result.current).toBe(true);
+  });
+  it("offers laundry when no store is open", async () => {
     answers.same_day_shop = shop({ on: false, chains: [] });
     await render(<Shop />);
-    expect(await screen.findByTestId("shop-soon")).toBeOnTheScreen();
+    expect(await screen.findByTestId("shop-soon")).toHaveTextContent(/No stores are open here right now/);
+  });
+  it("draws a store with 500 things a few at a time, and finds the last one by name", async () => {
+    mockParams = { chain: "target" };
+    mockTables.chain_items = Array.from({ length: 500 }, (_, i) => ({ id: `i${i}`, chain_id: "target", name: `Thing ${i} end`, detail: null, category: "Popular", price_cents: 100, image_path: `items/target/${i}.png`, max_qty: 5 }));
+    await render(<ChainPage />);
+    expect(await screen.findByTestId("item-i0")).toBeOnTheScreen();
+    const drawn = () => screen.queryAllByTestId(/^item-i\d+$/).length;
+    expect(drawn()).toBe(24);
+    const page = screen.getByTestId("store-screen");
+    await fireEvent(page, "layout", { nativeEvent: { layout: { height: 800 } } });
+    await fireEvent(page, "contentSizeChange", 393, 3000);
+    // Far from the end, nothing is added. Near it, the next few are.
+    expect(drawn()).toBe(24);
+    await fireEvent(page, "scroll", { nativeEvent: { contentOffset: { y: 1200 } } });
+    expect(drawn()).toBe(48);
+    await fireEvent.changeText(screen.getByLabelText("Search Target"), "Thing 499 end");
+    expect(screen.getByTestId("item-i499")).toBeOnTheScreen();
+    expect(drawn()).toBe(1);
   });
   it("puts the name in the tile when there's no logo", async () => {
     await render(<Logo name="Target" url={null} width={100} height={96} />);

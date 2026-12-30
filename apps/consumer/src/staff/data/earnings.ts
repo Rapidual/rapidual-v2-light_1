@@ -55,7 +55,7 @@ export async function loadEarnings(from: string, to: string): Promise<EarningsLo
   const cached = key ? await readCache(key) : null;
   const offline = deviceOffline();
   if (!supabaseConfigured()) {
-    return { ok: false, message: "Supabase isn't configured.", offline: true, cached };
+    return { ok: false, message: "This build can't reach our server. Call us.", offline: true, cached };
   }
   if (offline && cached) {
     return { ok: false, message: "You're offline", offline: true, cached };

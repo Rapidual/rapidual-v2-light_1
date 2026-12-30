@@ -10,8 +10,10 @@ What Apple looks at, what we give them, and what to check before you press Submi
 |---|---|
 | Tracking | None, and no tracking domains. There's no ad or tracking library, so the app never asks to track |
 | Reasons for using certain phone features | User defaults, file dates, disk space, and time since start, with every reason our libraries give |
-| What we collect | 14 kinds, all tied to the account, none for tracking. The same list is in App Store Connect, App Privacy |
+| What we collect | 15 kinds, all tied to the account, none for tracking. The same list is in App Store Connect, App Privacy |
 | Crash data | Only in a build made with `EXPO_PUBLIC_SENTRY_DSN` |
+
+**The finished app is checked, too.** `node scripts/check-ios-app.mjs Rapidual.app` reads a built app the way Apple does. The iPhone run on GitHub does it every time, under "What Apple would find in it."
 
 `apps/consumer/__tests__/privacy-manifest.test.ts` reads every library's own manifest and fails if ours leaves out a reason. It also fails if the table in the submission guide and the manifest disagree.
 
@@ -57,7 +59,7 @@ No script touches the hosted project. Make the accounts the way a customer would
 
 ### Notes for Apple
 
-They're in `apps/consumer/store.config.js`, and `eas metadata:push` sends them. App Store Connect has room for one sign-in, so use the customer's there and attach the driver's in a text file under App Review Information.
+They're in `apps/consumer/store.config.js`, and `eas metadata:push` sends them. Same-Day Stores and Pick up now are left out until you say they're on ([app-store-submission.md](app-store-submission.md), section 3). App Store Connect has room for one sign-in, so use the customer's there and attach the driver's in a text file under App Review Information.
 
 ## 3. Why the app uses location in the background
 
@@ -70,7 +72,7 @@ Paste this if Apple asks. Each line is true of the code today.
 | Asked for "While Using," never "Always" | `NSLocationWhenInUseUsageDescription` in `app.config.ts` |
 | The reason is on the screen before the question | Drive, above Go online |
 | It ends | Go offline, signing out, and deleting the account |
-| The only background mode is location | `UIBackgroundModes: ["location"]` |
+| The only background mode is location | `UIBackgroundModes: ["location"]`. A library adds a second one, and `plugins/withOnlyWhatWeUse.js` takes it back out |
 
 Attach the one-minute recording from the submission guide, section 5.
 
@@ -110,6 +112,7 @@ The last column is tied to an account number that no longer leads to anyone, exc
 
 **Read these once more:**
 
+- [ ] If no store is open, there's no Shop tab. If one is, it has products and open hours
 - [ ] No "coming soon" anywhere. Miles and CO₂ say it until WashHQ's real address is set
 - [ ] Every retailer whose name or logo shows has said yes in writing
 - [ ] rapidual.com/privacy says how long records are kept

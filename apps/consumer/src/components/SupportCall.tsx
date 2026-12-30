@@ -1,11 +1,9 @@
-import { Linking, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { SUPPORT_HOURS, SUPPORT_PHONE, SUPPORT_TEL_URL } from "@rapidual/shared";
 import { Text, useLargeText } from "@rapidual/ui";
+import { callSupport } from "@/lib/reach";
 import { useColors } from "@/theme/tokens";
-
-/** Opens the dialer. The number stays on screen, so a device that can't call still shows it. */
-export const callSupport = () => { Linking.openURL(SUPPORT_TEL_URL).catch(() => undefined); };
 
 /** Tap-to-call line for screens where a customer may be stuck. */
 export function SupportCall({ lead = "Need help now?", testID = "support-call" }: { lead?: string; testID?: string }) {

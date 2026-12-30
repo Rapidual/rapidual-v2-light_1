@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { whenLabel } from "@rapidual/shared";
 import { Badge, Button, Card, EmptyState, Input, Text } from "@rapidual/ui";
+import { call } from "@/lib/reach";
 import { showPhone } from "@/lib/driverApplication";
 import { LoadState } from "@/components/LoadState";
 import { blockProduct, fetchPartners, fetchTakenDown, needsReview, reviewPartner, reviewStore, type PartnerReview, type TakenDown } from "./admin";
@@ -47,7 +48,7 @@ function PartnerCard({ partner: p, onChange }: { partner: PartnerReview; onChang
       <Text variant="body" className="mt-1">{p.contact}</Text>
       <Text variant="footnote" className="mt-0.5">{`Applied ${whenLabel(p.since)} · You keep ${p.commissionBps / 100}%`}</Text>
       {p.status !== "applied" && p.note ? <Text variant="footnote" className="mt-0.5">{p.note}</Text> : null}
-      <Button title={`Call ${showPhone(p.phone)}`} variant="ghost" size="md" className="mt-1" onPress={() => { Linking.openURL(`tel:+1${p.phone}`).catch(() => undefined); }} testID="partner-call" />
+      <Button title={`Call ${showPhone(p.phone)}`} variant="ghost" size="md" className="mt-1" onPress={() => call(`+1${p.phone}`, showPhone(p.phone))} testID="partner-call" />
       {p.status === "applied" ? <Decide yes="Approve" no="Decline" onYes={() => reviewPartner(p.id, "approved", null)} onNo={(why) => reviewPartner(p.id, "declined", why)} onChange={onChange} testID="partner" />
         : p.status === "approved" ? <Decide no="Pause" onNo={(why) => reviewPartner(p.id, "paused", why)} onChange={onChange} testID="partner" />
           : <Decide yes="Approve" onYes={() => reviewPartner(p.id, "approved", null)} onChange={onChange} testID="partner" />}

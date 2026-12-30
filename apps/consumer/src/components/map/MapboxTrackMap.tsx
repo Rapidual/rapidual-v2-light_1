@@ -2,12 +2,12 @@ import { useMemo } from "react";
 import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Mapbox, { Camera, CircleLayer, MapView, MarkerView, ShapeSource } from "@rnmapbox/maps";
-import { env } from "@/lib/env";
+import { startMapbox } from "@/lib/mapbox";
 import { useColors, useMapStyle } from "@/theme/tokens";
 import type { TrackMapProps } from "./trackTypes";
 import { useGlide } from "./useGlide";
 
-void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
+startMapbox(Mapbox);
 
 const PADDING = { paddingTop: 44, paddingBottom: 44, paddingLeft: 48, paddingRight: 48 };
 /** Closer than this, both are on one doorstep. */

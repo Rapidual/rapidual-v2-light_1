@@ -1,6 +1,25 @@
 # Speed
 
-December 25, 2026. The middle of 7 runs, before and after, with the same taps each time.
+## December 27: a lighter app, and long shelves
+
+| | Before | After | |
+|---|---|---|---|
+| Our code inside the iPhone app | 10.74 MB | 8.44 MB | 21% smaller |
+| The same, zipped, which is close to what's downloaded | 4.52 MB | 3.53 MB | 22% smaller |
+| Pieces of code it's made of | 3,405 | 2,655 | |
+| A store with 490 products, to the first ones | 2,034 and 2,288 ms | 583 and 543 ms | about 4 times faster |
+| Typing in that store's search, to the one it finds | 6,797 and 6,879 ms | 627 and 638 ms | about 11 times faster |
+| Open the app, to a Home you can use | 810 and 856 ms | 858 and 804 ms | the same |
+
+Each time is the middle of 5 runs, done twice, the second time in the other order. Every other row in the December 25 table came out the same, give or take what two runs of one build differ by. **None of this is an iPhone's time.** Opening the app on a real one hasn't been measured. See "How it's measured."
+
+- **Crash reporting is left out unless it's on.** It was 1.6 MB of code that did nothing without `EXPO_PUBLIC_SENTRY_DSN`. A build that has it on is 10.08 MB, 6% smaller than before.
+- **Two libraries nobody used are gone:** `expo-auth-session`, and `react-native-url-polyfill`, which Expo already does. The bag tag's QR library also brought a web page parser along, and no longer does.
+- **A store's page draws 24 products, then more as you scroll.** It drew up to 500 at once, and drew them all again for every letter typed.
+
+## December 25
+
+The middle of 7 runs, before and after, with the same taps each time.
 
 | From a tap to something useful | Before, ms | After, ms | Faster by | Questions before | After |
 |---|---|---|---|---|---|

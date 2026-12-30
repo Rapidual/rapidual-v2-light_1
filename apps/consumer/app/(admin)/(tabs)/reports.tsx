@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Linking, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { momentLabel } from "@rapidual/shared";
 import { Button, Card, Text, useLargeText, useScrollEnd, Skeleton } from "@rapidual/ui";
+import { call } from "@/lib/reach";
 import { BagCountPanel } from "@/staff/components/BagCountPanel";
 import { CarePanel } from "@/staff/components/CarePanel";
 import { StaffPhoto } from "@/staff/components/StaffPhoto";
@@ -108,7 +109,7 @@ function ReportCard({ report, busy, disabled, onMove, onAnswered }: { report: Pr
       {report.emailFailed ? <Text variant="caption" className="mt-3 text-danger">The email for this report didn't go out.</Text> : null}
       {phone ? (
         <Pressable
-          onPress={() => { Linking.openURL(`tel:${phone.replace(/[^\d+]/g, "")}`).catch(() => undefined); }}
+          onPress={() => call(phone)}
           accessibilityRole="link"
           accessibilityLabel={`Call ${report.customerName}, ${phone}`}
           style={{ minHeight: 44 }}

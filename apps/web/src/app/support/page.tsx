@@ -37,7 +37,7 @@ export default function SupportPage() {
       </p>
 
       <h2>Where and when we drive</h2>
-      <p>Pilot cities: {serviceAreaCityList()}. {PILOT_ZIPS.length} residential ZIP codes.</p>
+      <p>We serve {serviceAreaCityList()}: {PILOT_ZIPS.length} residential ZIP codes.</p>
       <ul>
         <li>On-demand: {ON_DEMAND_HOURS}. Closed {CLOSED_HOLIDAYS}.</li>
         <li>Scheduled pickups: {SCHEDULED_HOURS}. No Saturday pickups. Friday pickups return Monday.</li>
@@ -57,7 +57,7 @@ export default function SupportPage() {
       </ul>
 
       <h2>The iPhone app</h2>
-      <p>This pilot is iPhone only. Use the Rapidual app for booking, live driver tracking, and store checkout.</p>
+      <p>Use the Rapidual iPhone app to book, follow your driver, and order from stores. To delete your account, open Account in the app and tap Delete account at the bottom.</p>
     </article>
   );
 }

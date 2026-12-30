@@ -1,7 +1,17 @@
-import { SUPPORT_EMAIL, SUPPORT_PHONE, testFlightUrl } from "@/lib/company";
+import { SUPPORT_EMAIL, SUPPORT_PHONE, appStoreUrl, testFlightUrl } from "@/lib/company";
 
 export function AppCta({ heading = "Get the iPhone app" }: { heading?: string }) {
-  const href = testFlightUrl();
+  const store = appStoreUrl(), href = testFlightUrl();
+  const call = <a className="btn btn-secondary" href={`tel:+1${SUPPORT_PHONE.replace(/\D/g, "")}`}>Call {SUPPORT_PHONE}</a>;
+  if (store) {
+    return (
+      <section className="panel">
+        <h2>Get the iPhone app</h2>
+        <p className="muted">Free on the App Store. Book a pickup, and follow your bags to WashHQ and back.</p>
+        <div className="btn-row"><a className="btn btn-accent" href={store}>Open the App Store</a>{call}</div>
+      </section>
+    );
+  }
   return (
     <section className="panel">
       <h2>{heading}</h2>
@@ -12,7 +22,7 @@ export function AppCta({ heading = "Get the iPhone app" }: { heading?: string })
         ) : (
           <a className="btn btn-accent" href={`mailto:${SUPPORT_EMAIL}?subject=Rapidual%20TestFlight`}>Ask for a TestFlight invite</a>
         )}
-        <a className="btn btn-secondary" href={`tel:+1${SUPPORT_PHONE.replace(/\D/g, "")}`}>Call {SUPPORT_PHONE}</a>
+        {call}
       </div>
       {!href ? <p className="fine">A public TestFlight link is not published on this site yet. Email {SUPPORT_EMAIL} and we will send the invite.</p> : null}
     </section>

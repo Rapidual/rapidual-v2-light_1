@@ -1,18 +1,13 @@
 {
   "applinks": {
-    "apps": [],
     "details": [
       {
-        "appIDs": ["TEAMID.com.rapidual.consumer"],
+        "appIDs": ["T498D72B32.com.rapidual.consumer"],
         "components": [
-          {
-            "/": "/store/*",
-            "comment": "Door-QR storefronts. Replace TEAMID with the Apple Team ID before Universal Links will open the iPhone app."
-          },
-          {
-            "/": "/track/*",
-            "comment": "Safari live order tracking links."
-          }
+          { "/": "/track/*", "exclude": true, "comment": "A shared delivery stays on the web. Anyone can open it, and tip there, with or without the app." },
+          { "/": "/store/*/qr", "exclude": true, "comment": "A poster to print." },
+          { "/": "/r/*", "comment": "A neighbor's code opens in the app, already typed in." },
+          { "/": "/store/*", "comment": "The sticker on a store's door opens Shop." }
         ]
       }
     ]

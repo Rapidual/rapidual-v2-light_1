@@ -1,8 +1,9 @@
-import { Linking, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { Button, Text, useLargeText } from "@rapidual/ui";
+import { reach } from "@/lib/reach";
 import { hasCoords } from "@/staff/components/map/projection";
 
 export type MapsApp = "apple" | "google" | "waze";
@@ -28,7 +29,7 @@ export function directionsUrl(place: Place, app: MapsApp): string {
 
 export function openDirections(place: Place, app: MapsApp = useMapsApp.getState().app): void {
   if (useMapsApp.getState().app !== app) useMapsApp.setState({ app });
-  void Linking.openURL(directionsUrl(place, app)).catch(() => undefined);
+  reach(directionsUrl(place, app), `${NAME[app]} didn't open`, `Go to ${place.address}.`);
 }
 
 /** Straight into driving directions, in whichever app they like. */

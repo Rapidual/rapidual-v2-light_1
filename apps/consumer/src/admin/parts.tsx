@@ -1,5 +1,6 @@
 import { Children, createContext, useContext, type ReactNode } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { call } from "@/lib/reach";
 import { tick } from "@/lib/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, useLargeText, useTheme } from "@rapidual/ui";
@@ -48,7 +49,7 @@ export function Call({ who, phone }: { who: string; phone: string | null }) {
   if (!phone) return null;
   const digits = phone.replace(/\D/g, "").slice(-10);
   return (
-    <Pressable onPress={() => { Linking.openURL(`tel:${digits}`).catch(() => undefined); }} accessibilityRole="link" accessibilityLabel={`Call ${who}, ${showPhone(digits)}`} style={{ minHeight: 44 }} className="flex-row items-center">
+    <Pressable onPress={() => call(digits, showPhone(digits))} accessibilityRole="link" accessibilityLabel={`Call ${who}, ${showPhone(digits)}`} style={{ minHeight: 44 }} className="flex-row items-center">
       <Ionicons name="call" size={18} color={colors.primary} />
       <Text variant="body" className="ml-2 text-primary">{showPhone(digits)}</Text>
     </Pressable>

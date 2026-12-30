@@ -47,6 +47,7 @@ const suite = (w, db, settle, stripe) => {
   const bags = () => ({ MAESTRO_BAG_TAG_1: job().tags[0], MAESTRO_BAG_TAG_2: job().tags[1] });
   return [
     { flow: "app-opens", says: "The app opens, and its first screens work", env: () => ({}) },
+    { flow: "look-around", says: "Someone far away sees prices and where we go, with no account", env: () => ({}) },
     { flow: "customer-sign-up", says: "Someone new makes an account", env: () => fresh },
     { flow: "customer-sign-up-return", says: "Someone new makes an account from the keyboard", env: () => ({ MAESTRO_NEW_EMAIL: `remy.${w.run}@local.test`, MAESTRO_NEW_PASSWORD: PASSWORD }) },
     { flow: "customer-scheduled", says: "Books a pickup and saves a card", env: () => ({ ...customer, ...yes("CONFIRM") }) },
@@ -77,6 +78,7 @@ const suite = (w, db, settle, stripe) => {
     { flow: "customer-impact", says: "Reads their impact on Home, with nothing made up", needs: ["customer-delivered"], env: () => customer },
     { flow: "customer-impact-measured", says: "WashHQ's real address goes in, a route is measured, and Home has a number by itself", needs: ["customer-impact"], before: () => measuredRoute(db, w), env: () => customer, after: () => sql(db, `update depots set is_placeholder = true where id = 'washhq'`) },
     { flow: "admin-switches", says: "One isn't ready and says why. Another goes on, for everyone, and off", needs: [], env: () => admin, after: () => { const got = sql(db, `select (select value ->> 'enabled' from app_settings where key = 'founder_ops') || ' ' || (select string_agg(now ->> 'enabled', ' ' order by id) from private.switch_log where key = 'founder_ops' and by_id = '${w.staff.id}')`); if (got !== "false true false") throw new Error(`The switch and its record say "${got}"`); } },
+    { flow: "customer-no-stores", says: "With no store open, there's no Shop tab, search, or empty shop to land in", before: () => sql(db, `update app_settings set value = value || '{"enabled": false}' where key = 'same_day'`), env: () => customer, after: () => sql(db, `update app_settings set value = value || '{"enabled": true}' where key = 'same_day'`) },
     { flow: "customer-weekly", says: "Agrees to a pickup every week", needs: ["customer-delivered"], env: () => customer, after: () => { const p = sql(db, `select bags || ' ' || (agreed_to like '%We pick up 2 bags every %We charge Visa ending 4242%tap Stop%') from autopilots where user_id = '${w.customer.id}'`); if (p !== "2 true") throw new Error(`The plan is "${p}"`); } },
     { flow: "customer-weekly-skip", says: "It books itself two days before, and one tap skips it", needs: ["customer-weekly"], before: () => {
       // Two mornings before their next one. A pickup they booked by hand that day would be that week's, so it goes first.
@@ -140,8 +142,10 @@ const suite = (w, db, settle, stripe) => {
       if (IOS && !got.startsWith("true true")) throw new Error(`The note arrived without its picture: ${got}`);
     } },
     { flow: "admin-feedback", says: "The note reaches the admin", needs: ["tester-feedback"], env: () => admin },
-    { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-code"], before: () => {
+    { flow: "customer-delete-account", says: "Deletes the account, and can't sign in again", needs: ["customer-sign-up"], before: () => {
       // With a pickup booked, the app says no. That's canceled here, and a weekly pickup is left on for the deletion to end.
+      const mine = `(select id from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}')`;
+      if (sql(db, `select count(*) from addresses where user_id = ${mine}`) === "0") sql(db, `update auth.users set created_at = now() - interval '30 days' where id = ${mine}; insert into addresses (user_id, label, line1, city, state, zip, lat, lng, verified_source, geocoded_lat, geocoded_lng, mapbox_id) select id, 'Home', '412 Test St', 'Newport Beach', 'CA', '92660', 33.6155, -117.875, 'mapbox_search', 33.6155, -117.875, 'local-test' from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}'`);
       sql(db, `delete from orders where user_id = (select id from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}'); insert into autopilots (user_id, address_id, weekday, starts, bags, card, agreed_to) select a.user_id, a.id, 2, '10:00', 2, 'pm_local_ui', 'Every Tuesday' from addresses a join auth.users u on u.id = a.user_id where u.email = '${fresh.MAESTRO_NEW_EMAIL}'; insert into private.autopilot_agreements (user_id, words, bags, price_cents) select id, 'Every Tuesday ${w.run}', 2, 1300 from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}'`);
     }, env: () => fresh, after: () => {
       const got = sql(db, `select (select count(*) from auth.users where email = '${fresh.MAESTRO_NEW_EMAIL}') || ' ' || (select ended_by from private.autopilot_agreements where words = 'Every Tuesday ${w.run}')`);

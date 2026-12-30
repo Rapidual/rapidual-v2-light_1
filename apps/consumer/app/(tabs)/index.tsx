@@ -42,7 +42,7 @@ import { StoresOnHome } from "@/sameday/StoresOnHome";
 import { fetchAutopilot, useAutopilotOn } from "@/autopilot/data";
 import { AddOnCard } from "@/addon/AddOnCard";
 import { refreshAddOn } from "@/addon/data";
-import { refreshShop } from "@/sameday/useSameDay";
+import { refreshShop, useStoresShown } from "@/sameday/useSameDay";
 import { HomeMap } from "@/components/home/HomeMap";
 
 /** Service categories — the DoorDash-style icon row. */
@@ -70,6 +70,7 @@ export default function Home() {
   const colors = useColors();
   const { scheme } = useTheme();
   const large = useLargeText();
+  const stores = useStoresShown();
   // The deeper blue and pink disappear against a dark background.
   const tintOf = (s: { tint: string; night?: string }) => (scheme === "dark" ? s.night ?? s.tint : s.tint);
   const router = useRouter();
@@ -215,7 +216,7 @@ export default function Home() {
         </View>
 
         {/* ── Search bar. Above everything that arrives later, so it never moves under a finger. ── */}
-        <Pressable
+        {stores ? <Pressable
           onPress={() => router.navigate({ pathname: "/marketplace", params: { search: "1" } })}
           accessibilityRole="search"
           accessibilityLabel="Search stores and products"
@@ -225,7 +226,7 @@ export default function Home() {
         >
           <Ionicons name="search" size={18} color={colors.inkMuted} />
           <Text variant="body" numberOfLines={large ? undefined : 1} style={{ marginLeft: space[2], flex: 1 }}>Search stores and products</Text>
-        </Pressable>
+        </Pressable> : null}
 
         {/* ── A driver now, first. Only where one can really come, or while one is coming. ── */}
         {now.job ? <ActiveHero job={now.job} driver={now.driver} door={homeAddress.status === "ready" && now.job.addressId === homeAddress.id ? homeAddress : null} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
@@ -237,7 +238,7 @@ export default function Home() {
 
         {/* ── Service chips ── */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[5] }}>
-          {SERVICES.filter((s) => s.label !== "Rewards" || Boolean(points)).map((s) => (
+          {SERVICES.filter((s) => (s.label !== "Rewards" || Boolean(points)) && (s.label !== "Shop" || stores)).map((s) => (
             <Pressable key={s.label} onPress={() => (s.label === "Laundry" && (now.terms || now.job) ? router.push({ pathname: "/pickup-now", params: { bags: String(bags) } }) : router.push(s.href))} accessibilityRole="button" accessibilityLabel={nameOf(s)} className="items-center active:opacity-70" style={large ? { minWidth: CHIP } : { width: CHIP }}>
               <View className="rounded-full items-center justify-center" style={{ width: space[14], height: space[14], backgroundColor: `${tintOf(s)}${scheme === "dark" ? "24" : "14"}` }}>
                 <Ionicons name={s.icon} size={24} color={tintOf(s)} />

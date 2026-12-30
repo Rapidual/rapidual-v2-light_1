@@ -27,6 +27,7 @@ import { useWallet } from "@/store/wallet";
 import { useBooking } from "@/store/booking";
 import { usePromo } from "@/store/promo";
 import { useRoles } from "@/store/roles";
+import { useSession } from "@/store/session";
 import { forgetEarningsCache } from "@/staff/data/earnings";
 import { useOps } from "@/staff/store/manifest";
 
@@ -85,6 +86,9 @@ const ONCE_MS = 10_000;
 let pulled: { who: string; at: number } | null = null;
 async function pullStores(): Promise<void> {
   const who = await ownerId();
+  // Nobody's signed in, so there's nothing to load. Asking anyway only got refusals on the welcome page.
+  const { session, initializing } = useSession.getState();
+  if (!who && !session && !initializing) return;
   if (who && pulled?.who === who && Date.now() - pulled.at < ONCE_MS) return;
   pulled = who ? { who, at: Date.now() } : null;
   await hydrateAll();

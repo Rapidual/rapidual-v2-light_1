@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Linking, Modal, Pressable, View } from "react-native";
+import { Modal, Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Input, Text } from "@rapidual/ui";
 import { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE, SUPPORT_TEL_URL } from "@rapidual/shared";
+import { callSupport, emailSupport } from "@/lib/reach";
 import { useColors } from "@/theme/tokens";
 import { useGrowthFlag } from "./flag";
 import { submitPostDeliveryReview } from "./api";
@@ -72,7 +73,7 @@ export function PostDeliveryFeedbackModal({
             ))}
           </View>
           <Text variant="label" className="mt-4 mb-2">Add a tip</Text>
-          <View className="flex-row gap-2">
+          <View className="flex-row flex-wrap gap-2">
             {TIPS.map((cents) => (
               <Pressable
                 key={cents}
@@ -107,8 +108,8 @@ export function PostDeliveryFeedbackModal({
           {done === "support" ? (
             <View className="mt-3" testID="feedback-support">
               <Text variant="body">Thomas will look at this himself.</Text>
-              <Button className="mt-2" variant="secondary" title="Email Thomas" onPress={() => { void Linking.openURL(SUPPORT_MAIL_URL); }} />
-              <Button className="mt-2" variant="ghost" title={`Call ${SUPPORT_PHONE}`} onPress={() => { void Linking.openURL(SUPPORT_TEL_URL); }} />
+              <Button className="mt-2" variant="secondary" title="Email Thomas" onPress={emailSupport} />
+              <Button className="mt-2" variant="ghost" title={`Call ${SUPPORT_PHONE}`} onPress={callSupport} />
             </View>
           ) : null}
           {!done ? (

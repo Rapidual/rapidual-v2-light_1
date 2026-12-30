@@ -34,6 +34,7 @@ try {
   await at("welcome-login").click(); await at("login-email").fill(w.customer.email); await at("login-password").fill(PASSWORD); await at("login-submit").click();
   await at("tab-account").waitFor({ timeout: 60_000 }); await page.waitForTimeout(6000);
 
+  const TOWEL = `Red towel ${w.run}`, shelf = (name) => page.getByTestId("store-screen").last().getByText(name);
   const found = {};
   const add = (name, ms, asked) => { (found[name] ??= { ms: [], asked: [] }).ms.push(ms); found[name].asked.push(asked); };
   const step = async (name, go, ready) => {
@@ -53,9 +54,9 @@ try {
     await page.waitForTimeout(2500);
     launch = stack.asked.slice(from);
     found["Open the app, to a Home you can use"].asked[i] = launch.length;
-    await step("Shop, to the stores", () => at("tab-shop").click(), words(w.store_name));
-    await step("A store, to its products", () => words(w.store_name).click(), words(`Blue mug ${w.run}`));
-    await step("A product", () => words(`Blue mug ${w.run}`).click(), at("product-add"));
+    await step("Shop, to the stores", () => at("tab-shop").click(), words(w.chain_name).first());
+    await step("A store, to its products", () => at(`store-${w.chain}`).click(), shelf(TOWEL));
+    await step("A product", () => shelf(TOWEL).click(), page.getByTestId("item-screen").last());
     await back(); await back();
     await step("Orders, to the list", () => at("tab-orders").click(), words("Wash · Dry · Fold"));
     await step("Track, to the order", () => words("Details").click(), words("Where your bags have been"));
@@ -68,6 +69,15 @@ try {
     await at("tab-home").click(); await page.waitForTimeout(500);
     await step("Book, to a price you can confirm", () => at("home-schedule").click(), words("Estimated total").or(at("wizard-next")).last());
     await at("book-close").click(); await page.waitForTimeout(900);
+  }
+  // The most a store's page can hold. A real one has a few hundred things, not the three above.
+  sql(stack.db, `insert into chain_items (chain_id, sku, name, category, price_cents, product_url, image_path, status)
+    select c.chain_id, 'shelf-' || n, 'Shelf thing ' || lpad(n::text, 3, '0'), 'Home', 500, c.product_url, c.image_path, 'live' from chain_items c, generate_series(1, 490) n where c.id = '${w.towel}'`);
+  for (let i = 0; i < TIMES; i++) {
+    await at("tab-shop").click(); await page.waitForTimeout(2500);
+    await step("A store with 490 products, to the first ones", () => at(`store-${w.chain}`).click(), shelf("Shelf thing 001"));
+    await step("Typing there, to the one it finds", () => page.getByLabel(`Search ${w.chain_name}`).last().pressSequentially("thing 490"), { waitFor: () => shelf(/^Shelf thing/).nth(1).waitFor({ state: "detached", timeout: 60_000 }) });
+    await back();
   }
   const twice = Object.entries(launch.reduce((n, r) => ({ ...n, [r]: (n[r] ?? 0) + 1 }), {})).filter(([, n]) => n > 1).map(([r, n]) => `${r} x${n}`);
   const js = fs.readdirSync(path.join(site, "_expo/static/js/web")).reduce((n, f) => n + fs.statSync(path.join(site, "_expo/static/js/web", f)).size, 0);

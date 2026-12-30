@@ -30,12 +30,12 @@ export default function TermsPage() {
       <h2>The service</h2>
       <p>
         Rapidual picks up laundry, washes it at WashHQ, and returns it. The same neighborhood routes can also carry
-        same-day orders from local stores. The public pilot is iPhone only, in {PILOT_ZIPS.length} Orange County ZIP codes.
+        same-day orders from local stores. You order in the Rapidual iPhone app, in {PILOT_ZIPS.length} Orange County ZIP codes.
       </p>
 
       <h2>Hours</h2>
       <ul>
-        <li>On-demand service runs {ON_DEMAND_HOURS} in the pilot ZIPs. Closed {CLOSED_HOLIDAYS}.</li>
+        <li>On-demand service runs {ON_DEMAND_HOURS} in those ZIP codes. Closed {CLOSED_HOLIDAYS}.</li>
         <li>Scheduled pickups run {SCHEDULED_HOURS}. There are no Saturday pickups. Friday pickups return Monday.</li>
       </ul>
 

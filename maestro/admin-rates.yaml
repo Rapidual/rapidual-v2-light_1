@@ -19,6 +19,8 @@ env:
 - scrollUntilVisible:
     element:
       id: "admin-driver-pay"
+    # Clear of the tab bar, which would take the tap.
+    centerElement: true
 - tapOn:
     id: "admin-driver-pay"
 - extendedWaitUntil:
@@ -33,24 +35,29 @@ env:
 - tapOn:
     id: "rate-laundry"
 - inputText: "4"
+# A tap on plain words puts the number keys away. On an iPhone they cover the next box, and take the tap meant for it.
+- tapOn: "New rates"
 - tapOn:
     id: "rate-store"
 - inputText: "4.25"
+- tapOn: "A pickup or a return, and a try when nobody's home"
 - tapOn:
     id: "rate-bundle"
 - inputText: "3"
+- tapOn: "On a store order by itself: the store, and the door"
 - scrollUntilVisible:
     element:
       id: "rate-mile"
 - tapOn:
     id: "rate-mile"
 - inputText: "0.38"
+- tapOn: "For each store picked up on the way"
 - scrollUntilVisible:
     element:
       id: "rates-save"
 - tapOn:
     id: "rates-save"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "rates-said"
-    timeout: 15000
+    timeout: 20000

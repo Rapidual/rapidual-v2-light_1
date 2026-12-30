@@ -28,6 +28,7 @@ export default defineConfig({
       "scripts/pilot-preflight.test.mjs",
       "scripts/pilot-smoke.test.mjs",
       "scripts/pilot-day.test.mjs",
+      "scripts/check-ios-app.test.mjs",
       "qa/benchmark/*.test.ts",
       "apps/consumer/src/staff/**/*.test.ts",
       "apps/washhq/**/*.test.ts",

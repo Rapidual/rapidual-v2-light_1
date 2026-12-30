@@ -137,8 +137,8 @@ function Soon() {
   return (
     <Card testID="shop-soon">
       <Ionicons name="bag-handle" size={28} color={colors.primary} />
-      <Text variant="title2" accessibilityRole="header" className="mt-2">Stores are coming soon</Text>
-      <Text variant="body" className="mt-1">You'll order from big stores here and get it the same day, often on the same trip as your laundry.</Text>
+      <Text variant="title2" accessibilityRole="header" className="mt-2">No stores are open here right now</Text>
+      <Text variant="body" className="mt-1">We can still pick up your laundry.</Text>
       <Pressable onPress={() => router.push("/schedule")} accessibilityRole="button" testID="shop-soon-laundry" className="mt-3" style={{ minHeight: 44, justifyContent: "center" }}><Text variant="label" className="text-primary">Book a laundry pickup</Text></Pressable>
     </Card>
   );

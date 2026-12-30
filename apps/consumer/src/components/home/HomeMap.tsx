@@ -3,6 +3,7 @@ import { View } from "react-native";
 import Mapbox, { Camera, MapView } from "@rnmapbox/maps";
 import { space, useTheme } from "@rapidual/ui";
 import { env } from "@/lib/env";
+import { startMapbox } from "@/lib/mapbox";
 import { useMapStyle } from "@/theme/tokens";
 
 /** Newport Beach, CA. Until there's a pickup address. */
@@ -26,7 +27,7 @@ export function HomeMap({ center }: { center: { lat: number; lng: number } | nul
 
   const usable = Boolean(env.mapboxToken) && typeof MapView === "function" && typeof Camera === "function";
   if (!ready || !usable) return <View style={{ height: MAP_HEIGHT, backgroundColor: colors.surface2 }} />;
-  if (typeof Mapbox?.setAccessToken === "function") void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
+  if (typeof Mapbox?.setAccessToken === "function") startMapbox(Mapbox);
   const at = center ?? NEWPORT;
   return (
     <View style={{ height: MAP_HEIGHT, backgroundColor: colors.surface2 }} accessibilityElementsHidden>

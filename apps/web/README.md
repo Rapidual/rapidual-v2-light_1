@@ -54,16 +54,11 @@ If the API routes are not available on the host, tracking and the inquiry form s
 - Force HTTPS at the host.
 - After DNS propagates, open `https://rapidual.com/privacy`, `/terms`, and `/support`. Apple’s listing already points at those three URLs.
 
-## Universal Links (Team ID)
+## Links that open the app
 
-The file `public/.well-known/apple-app-site-association` ships with:
+`public/.well-known/apple-app-site-association` tells iOS which pages open in the app: a neighbor's code (`/r/CODE`) and a store's sticker (`/store/NAME`). A shared delivery (`/track/...`) stays on the web, because anyone can open it and tip there.
 
-- Bundle ID `com.rapidual.consumer` (from `apps/consumer`)
-- Team ID placeholder `TEAMID`
-
-Replace `TEAMID` with the Apple Team ID before Universal Links can open the iPhone app. The Team ID recorded in `docs/app-store-submission.md` is `T498D72B32`. Confirm it in Apple Developer → Membership, then change both `appIDs` entries from `TEAMID.com.rapidual.consumer` to `T498D72B32.com.rapidual.consumer` (or whatever Membership shows).
-
-The iPhone app also needs the Associated Domains entitlement for `applinks:rapidual.com`. That entitlement is not added in this PR, because `apps/consumer` is owned by another team.
+The app's half is `associatedDomains` in `apps/consumer/app.config.ts`, and where each page goes is in `apps/consumer/src/lib/links.ts`. Change all three together.
 
 Serve the AASA file as `application/json` with no `.json` suffix. `next.config.ts` already sets that header.
 

@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import Mapbox, { Camera, CircleLayer, LineLayer, MapView, ShapeSource, SymbolLayer } from "@rnmapbox/maps";
-import { env } from "@/lib/env";
+import { startMapbox } from "@/lib/mapbox";
 import { colors, MAP_STYLE_URL } from "@/staff/theme/tokens";
 import { fitSpan } from "@/staff/components/map/projection";
 import { NEWPORT_BEACH } from "@/staff/components/map/types";
 import { KINDS } from "@/staff/route/kinds";
 import { DrawnRouteMap, type RouteMapProps } from "@/staff/route/RouteMap";
 
-void Promise.resolve(Mapbox.setAccessToken(env.mapboxToken)).catch(() => undefined);
+startMapbox(Mapbox);
 
 const MAP_TIMEOUT_MS = 12_000;
 const point = (p: { lat: number; lng: number }, properties: Record<string, string | number> = {}) =>

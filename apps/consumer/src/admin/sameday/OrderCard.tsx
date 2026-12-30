@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { clockLabel, shortDayLabel, whenLabel } from "@rapidual/shared";
 import { Badge, Button, Card, ConfirmSheet, Text } from "@rapidual/ui";
+import { openPage } from "@/lib/reach";
 import { PriceLine } from "@/components/OrderRows";
 import { showPhone } from "@/lib/driverApplication";
 import { outcome } from "@/lib/haptics";
@@ -104,7 +105,7 @@ function StoreBlock({ order: o, store: s, open, busy, onReady, onChange }: { ord
       </View>
       {waiting ? (
         <View className="flex-row flex-wrap mt-1" style={{ gap: 8 }}>
-          {i.url ? <Button title="Open its page" size="md" variant="secondary" onPress={() => { Linking.openURL(i.url!).catch(() => undefined); }} testID={`ops-open-${i.id}`} /> : null}
+          {i.url ? <Button title="Open its page" size="md" variant="secondary" onPress={() => openPage(i.url!)} testID={`ops-open-${i.id}`} /> : null}
           {!i.replaces && !i.offer ? <Button title="It's out" size="md" variant="ghost" onPress={() => setSwapping(swapping === i.id ? null : i.id)} testID={`ops-out-${i.id}`} /> : null}
         </View>
       ) : null}

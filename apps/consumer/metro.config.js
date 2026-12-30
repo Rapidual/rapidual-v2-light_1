@@ -29,6 +29,11 @@ config.transformer.getTransformOptions = async (...args) => {
   return { ...options, transform: { ...options.transform, inlineRequires: true } };
 };
 
+// 5. The QR code library brings a whole CSS reader, for putting a drawn logo in the middle. Ours have no logo.
+const resolve = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, name, platform) =>
+  name === "react-native-svg/css" && /react-native-qrcode-svg/.test(context.originModulePath) ? { type: "empty" } : (resolve ?? context.resolveRequest)(context, name, platform);
+
 // Only the UI tests set this. It gives a web build stand-ins for the map and the card sheet.
 if (process.env.RAPIDUAL_UI_TEST === "1") require("../../e2e/ui/web/metro.js")(config);
 

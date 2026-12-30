@@ -1,9 +1,10 @@
 import { useCallback, useState } from "react";
-import { Linking, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { dayLabel, yearDayLabel } from "@rapidual/shared";
 import { BottomSheet, Button, Card, ListGroup, ListRow, Text, useTheme } from "@rapidual/ui";
+import { openPage } from "@/lib/reach";
 import { Figure, Figures } from "@/admin/parts";
 import { headline, milesOf, poundsOf, refreshStory, useStory, type Story, type Trip } from "./story";
 
@@ -78,7 +79,7 @@ function Detail({ s, onClose }: { s: Story; onClose: () => void }) {
       <Text variant="heading" accessibilityRole="header" className="mt-6 mb-2">Where the numbers come from</Text>
       <Text variant="body">After a route is done, we measure it on real roads. Then we measure the laundry stops alone and the store stops alone. The difference is what sharing saved. Your part is your stops out of all the stops that day. If sharing was longer, that counts too.</Text>
       <Text variant="body" className="mt-2">{`CO₂ is ${s.grams} grams for each mile, from the EPA.`}</Text>
-      {s.sourceUrl ? <Button title="See the EPA's number" variant="ghost" size="md" className="mt-2" onPress={() => { Linking.openURL(s.sourceUrl).catch(() => undefined); }} testID="impact-source" /> : null}
+      {s.sourceUrl ? <Button title="See the EPA's number" variant="ghost" size="md" className="mt-2" onPress={() => openPage(s.sourceUrl)} testID="impact-source" /> : null}
     </View>
   );
 }

@@ -6,7 +6,7 @@ import { Tabs } from "expo-router";
 import { tick } from "@/lib/haptics";
 import { Text, TAB_LABEL_MAX_FONT_SIZE, useTheme } from "@rapidual/ui";
 
-export interface AppTab { name: string; title: string; icon: ComponentProps<typeof Ionicons>["name"]; testID?: string; /** How many things are waiting behind it. */ badge?: number }
+export interface AppTab { name: string; title: string; icon: ComponentProps<typeof Ionicons>["name"]; testID?: string; /** How many things are waiting behind it. */ badge?: number; /** Nothing behind it right now, so it isn't shown. */ hidden?: boolean }
 
 const ICON = 25;
 /** The library draws the icon in a 28-point box, and the label's line is 16. */
@@ -33,6 +33,7 @@ function AboveTabBar({ children }: { children: ReactNode }) {
 
 /** The tab bar for every mode. Customer is light and staff is dark, from the theme around it. */
 export function AppTabs({ tabs }: { tabs: readonly AppTab[] }) {
+  const shown = tabs.filter((t) => !t.hidden).length;
   const { colors } = useTheme();
   const { bottom } = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -45,7 +46,7 @@ export function AppTabs({ tabs }: { tabs: readonly AppTab[] }) {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.ink2,
         tabBarLabelPosition: "below-icon",
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, height: tabBarHeight(fontScale, bottom, tabs.length), paddingBottom: bottom },
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line, borderTopWidth: 1, height: tabBarHeight(fontScale, bottom, shown), paddingBottom: bottom },
       }}
     >
       {tabs.map((tab) => (
@@ -53,6 +54,7 @@ export function AppTabs({ tabs }: { tabs: readonly AppTab[] }) {
           key={tab.name}
           name={tab.name}
           options={{
+            ...(tab.hidden ? { href: null } : {}),
             title: tab.title,
             tabBarAccessibilityLabel: tab.badge ? `${tab.title}, ${tab.badge}` : tab.title,
             tabBarButtonTestID: tab.testID ?? `tab-${tab.name}`,
@@ -67,7 +69,7 @@ export function AppTabs({ tabs }: { tabs: readonly AppTab[] }) {
               </View>
             ),
             tabBarLabel: ({ color, focused }) => (
-              <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={labelGrowth(tabs.length)} style={{ color, fontWeight: focused ? "700" : "600"}}>{tab.title}</Text>
+              <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={labelGrowth(shown)} style={{ color, fontWeight: focused ? "700" : "600"}}>{tab.title}</Text>
             ),
           }}
           listeners={{ tabPress: tick }}

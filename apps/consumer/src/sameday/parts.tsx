@@ -89,6 +89,17 @@ export function ItemTile({ item, store, width = "48%", still = false }: { /** To
   );
 }
 
+const A_FEW = 24;
+/**
+ * A long shelf, a few rows at a time. A store can carry 500 things, and drawing them all took seconds and again on every letter typed.
+ * `of` is what's being looked for. When it changes, it starts from the top.
+ */
+export function useAFew<T>(all: readonly T[], of: string): { few: readonly T[]; more: () => void } {
+  const [upTo, setUpTo] = useState({ of, count: A_FEW });
+  const count = upTo.of === of ? upTo.count : A_FEW;
+  return { few: count >= all.length ? all : all.slice(0, count), more: () => { if (count < all.length) setUpTo({ of, count: count + A_FEW }); } };
+}
+
 /** Two across. At large text, one to a row, with room for the words. */
 export function ItemGrid({ items, stores }: { items: readonly Item[]; stores?: readonly Chain[] }) {
   const router = useRouter();

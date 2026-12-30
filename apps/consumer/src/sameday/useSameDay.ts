@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { fetchItems, fetchItemsById, fetchLaundryRun, fetchShop, fetchSome, searchItems, type Item, type LaundryRun, type Shop } from "./data";
 import { useCart } from "./cart";
 
@@ -9,9 +11,18 @@ const LOADING = { status: "loading" } as const, FAILED = { status: "error" } as 
 
 /** One answer for every screen that asks. Null once the server says it has no Same-Day Stores. */
 const useShared = create<{ shop: Shop | null | undefined; run: LaundryRun | null; at: number; failed: boolean }>(() => ({ shop: undefined, run: null, at: 0, failed: false }));
-export const forgetSameDay = (): void => useShared.setState({ shop: undefined, run: null, at: 0, failed: false });
+/** The last answer, kept on the phone, so the Shop tab doesn't come and go each time the app opens. */
+const useNone = create<{ none: boolean }>()(persist((): { none: boolean } => ({ none: false }), { name: "rapidual.no-stores", storage: createJSONStorage(() => AsyncStorage) }));
+const anyStore = (shop: Shop | null): boolean => (shop?.chains.length ?? 0) > 0;
+/** False once the server says no store is open to this person. Then nothing on Home, in Orders, or in the tabs leads to an empty shop. */
+export function useStoresShown(): boolean {
+  const shop = useShared((s) => s.shop), none = useNone((s) => s.none);
+  return shop === undefined ? !none : anyStore(shop);
+}
+export const forgetSameDay = (): void => { useShared.setState({ shop: undefined, run: null, at: 0, failed: false }); useNone.setState({ none: false }); };
 export async function refreshShop(): Promise<void> {
   const [shop, run] = await Promise.all([fetchShop(), fetchLaundryRun()]);
+  if (shop !== undefined && useNone.getState().none === anyStore(shop)) useNone.setState({ none: !anyStore(shop) });
   useShared.setState((s) => ({ shop: shop === undefined ? s.shop : shop, run: run === undefined ? s.run : run, failed: shop === undefined && s.shop === undefined, at: shop === undefined ? s.at : Date.now() }));
 }
 /** The stores, the hours, and the laundry run. Asked for again after a minute, or a pull. */

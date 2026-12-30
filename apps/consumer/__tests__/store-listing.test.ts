@@ -30,6 +30,33 @@ it("says only what's true", () => {
   expect(listing.apple.copyright).toBe("2026 Rapidual, Inc.");
 });
 
+it("promises a service only when you say it's on, and still fits", () => {
+  const read = (env: Record<string, string>) => {
+    const before = { ...process.env };
+    Object.assign(process.env, env);
+    let out!: typeof listing;
+    jest.isolateModules(() => { out = jest.requireActual<typeof listing>("../store.config"); });
+    process.env = before;
+    return { description: out.apple.info["en-US"].description, notes: out.apple.review.notes };
+  };
+  const on = read({ APP_LISTING_STORES: "on", APP_LISTING_PICKUP_NOW: "on" });
+  expect(on.description).toMatch(/LOCAL STORES, SAME DAY/);
+  expect(on.description).toMatch(/8 AM to 8 PM, every day but Christmas and New Year's Day/);
+  expect(on.notes).toMatch(/Open Shop, choose a store/);
+  expect(on.notes.length).toBeLessThanOrEqual(4000);
+  expect(on.description).not.toMatch(/24\s?\/\s?7|Saturday|CO2/i);
+  const off = read({});
+  expect(off.description + off.notes).not.toMatch(/local stores|Pick up now/i);
+});
+
+it("tells the reviewer what they'd otherwise get stuck on", () => {
+  const { notes } = listing.apple.review;
+  for (const part of [/3\.1\.3\(e\)/, /5\.1\.1\(v\)/, /type any other ZIP/, /background location/i, /Stripe, not In-App Purchase/]) expect(notes).toMatch(part);
+  // The words on the buttons it sends them to.
+  const welcome = readFileSync(join(__dirname, "../app/(auth)/welcome.tsx"), "utf8");
+  expect(welcome).toContain("See prices and where we pick up");
+});
+
 it("holds no sign-in", () => {
   expect(listing.apple.review.demoUsername).toBe("");
   expect(listing.apple.review.demoPassword).toBe("");

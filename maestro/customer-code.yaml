@@ -10,6 +10,8 @@ env:
 - scrollUntilVisible:
     element:
       text: "Add Promo Code"
+    # Clear of the tab bar, which would take the tap.
+    centerElement: true
 - tapOn: "Add Promo Code"
 - tapOn: "Promo code"
 - inputText: ${CODE}

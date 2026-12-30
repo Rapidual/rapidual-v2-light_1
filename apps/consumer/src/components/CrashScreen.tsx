@@ -1,8 +1,9 @@
 import { Component, useEffect, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, Text, useColorScheme } from "react-native";
+import { Pressable, ScrollView, Text, useColorScheme } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
-import { SUPPORT_PHONE, SUPPORT_TEL_URL } from "@rapidual/shared";
+import { SUPPORT_PHONE } from "@rapidual/shared";
 import { palette } from "@rapidual/ui";
+import { callSupport } from "@/lib/reach";
 
 /**
  * What someone sees instead of a blank screen. It uses plain React Native parts and
@@ -20,7 +21,7 @@ export function CrashScreen({ onRetry }: { onRetry: () => void }) {
       <Pressable testID="crash-retry" accessibilityRole="button" onPress={onRetry} style={{ marginTop: 28, minHeight: 56, borderRadius: 28, paddingHorizontal: 20, paddingVertical: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.primary }}>
         <Text style={{ color: c.onPrimary, fontSize: 17, fontWeight: "600" }}>Try again</Text>
       </Pressable>
-      <Pressable accessibilityRole="link" onPress={() => { Linking.openURL(SUPPORT_TEL_URL).catch(() => undefined); }} style={{ minHeight: 48, marginTop: 8, alignItems: "center", justifyContent: "center" }}>
+      <Pressable accessibilityRole="link" onPress={callSupport} style={{ minHeight: 48, marginTop: 8, alignItems: "center", justifyContent: "center" }}>
         <Text style={{ color: c.primary, fontSize: 17, fontWeight: "600", textAlign: "center" }}>Call support, {SUPPORT_PHONE}</Text>
       </Pressable>
     </ScrollView>

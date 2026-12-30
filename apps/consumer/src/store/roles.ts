@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
+import { withTimeout } from "@rapidual/utils";
 import { fetchMyBuildings } from "@/building/data";
 import { supabase } from "@/lib/supabase";
 import { NO_ROLES, type Mode, type Roles } from "@/lib/modes";
@@ -39,7 +40,8 @@ export const useRoles = create<RolesState>((set, get) => ({
   restore: async () => {
     let saved: Partial<Saved> | null = null;
     try {
-      const raw = await AsyncStorage.getItem(KEY);
+      // Launch waits for this. A phone that never answers can't be allowed to hold the launch picture up.
+      const raw = await withTimeout(AsyncStorage.getItem(KEY), 2000);
       saved = raw ? (JSON.parse(raw) as Partial<Saved>) : null;
     } catch {
       saved = null;

@@ -1,0 +1,16 @@
+appId: com.rapidual.consumer
+name: No store is open, so nothing leads to one
+# Needs Same-Day Stores off. What a customer sees, and Apple's reviewer, until it's on.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- extendedWaitUntil:
+    notVisible:
+      id: "tab-shop"
+    timeout: 15000
+- assertNotVisible:
+    id: "home-search"
+- assertVisible:
+    id: "tab-orders"

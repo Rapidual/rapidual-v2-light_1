@@ -20,6 +20,8 @@ env:
 - scrollUntilVisible:
     element:
       id: "admin-codes"
+    # Clear of the tab bar, which would take the tap.
+    centerElement: true
 - tapOn:
     id: "admin-codes"
 - extendedWaitUntil:
@@ -34,18 +36,24 @@ env:
 - tapOn:
     id: "code-word"
 - inputText: ${CODE}
+# A tap on plain words puts the keyboard away. On an iPhone it covers the next box, and takes the tap meant for it.
+- tapOn: "Who it's for"
 - scrollUntilVisible:
     element:
       id: "code-amount"
 - tapOn:
     id: "code-amount"
 - inputText: "15"
+- tapOn:
+    text: "Takes off"
+    index: 0
 - scrollUntilVisible:
     element:
       id: "code-max"
 - tapOn:
     id: "code-max"
 - inputText: "50"
+- tapOn: "Off the bags only. You can't change it later."
 - scrollUntilVisible:
     element:
       id: "code-create"
