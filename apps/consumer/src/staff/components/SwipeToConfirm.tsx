@@ -18,15 +18,20 @@ export const swipeProgress = (dx: number, width: number) => {
 
 interface SwipeInput { width: number; off: boolean; onConfirm: () => void }
 
+/** Long enough for the screen to say it's working on it. */
+const HEARD_MS = 1500;
+
 /** The gesture, outside React, so a move never waits for a render. */
 export function createSwipe() {
   const x = new Animated.Value(0);
   let input: SwipeInput = { width: 0, off: true, onConfirm: () => undefined };
   let passed = false;
-  const rest = () => { Animated.spring(x, { toValue: 0, useNativeDriver: false, bounciness: 4 }).start(); };
+  // One swipe is one confirm. A second before the screen caught up would send it twice.
+  let sent: ReturnType<typeof setTimeout> | null = null;
+  const rest = () => { if (sent) clearTimeout(sent); sent = null; Animated.spring(x, { toValue: 0, useNativeDriver: false, bounciness: 4 }).start(); };
   const { panHandlers } = PanResponder.create({
-    onStartShouldSetPanResponder: () => !input.off,
-    onMoveShouldSetPanResponder: (_e, g) => !input.off && Math.abs(g.dx) > Math.abs(g.dy),
+    onStartShouldSetPanResponder: () => !input.off && !sent,
+    onMoveShouldSetPanResponder: (_e, g) => !input.off && !sent && Math.abs(g.dx) > Math.abs(g.dy),
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: () => { passed = false; },
     onPanResponderMove: (_e, g) => {
@@ -39,12 +44,15 @@ export function createSwipe() {
       }
     },
     onPanResponderRelease: (_e, g) => {
+      if (sent) return;
       if (input.off || swipeProgress(g.dx, input.width) < SWIPE_COMMIT) {
         rest();
         return;
       }
       x.setValue(1);
       success();
+      // Nothing came of it, like a check that said no. The knob goes back, ready to try again.
+      sent = setTimeout(() => { if (!input.off) rest(); else sent = null; }, HEARD_MS);
       input.onConfirm();
     },
     onPanResponderTerminate: rest,

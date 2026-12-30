@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AppState } from "react-native";
 import type { LatLng } from "@/components/map/types";
 
 /**
@@ -21,7 +22,9 @@ export function useNow(on: boolean, every = TICK_MS): number {
     if (!on) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), every);
-    return () => clearInterval(timer);
+    // Timers sleep with the phone. Without this, "on the map now" would be from before it locked.
+    const back = AppState.addEventListener("change", (s) => { if (s === "active") setNow(Date.now()); });
+    return () => { clearInterval(timer); back.remove(); };
   }, [every, on]);
   return now;
 }

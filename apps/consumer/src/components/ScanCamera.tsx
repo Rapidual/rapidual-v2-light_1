@@ -1,15 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { CameraView, type BarcodeType } from "expo-camera";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { useAppActive } from "@/hooks/useOnActive";
 import { tick } from "@/lib/haptics";
 
 /** Points at a code: corners to line it up in, and a light for a dim shelf, a stockroom, or a porch at night. */
-export function ScanCamera({ label, types, onCode, looking = false, height = 260, testID }: { /** Read by VoiceOver, as in "Camera. Point it at a barcode." */ label: string; types: BarcodeType[]; onCode: (code: string) => void; /** While the last one is being looked up. */ looking?: boolean; height?: number; testID: string }) {
+export function ScanCamera({ label, types, onCode, looking = false, height = 260, onBroken, testID }: { /** Read by VoiceOver, as in "Camera. Point it at a barcode." */ label: string; types: BarcodeType[]; onCode: (code: string) => void; /** While the last one is being looked up. */ looking?: boolean; height?: number; /** The camera wouldn't start. The caller offers typing instead. */ onBroken?: () => void; testID: string }) {
   const [torch, setTorch] = useState(false);
+  // Behind Maps or a call, the camera is let go. Kept, it can come back as a frozen picture. iOS turns the light off too.
+  const active = useAppActive();
+  useEffect(() => { if (!active) setTorch(false); }, [active]);
   return (
     <View className="overflow-hidden rounded-2xl" style={{ height }}>
-      <CameraView accessible accessibilityLabel={label} style={{ flex: 1 }} facing="back" enableTorch={torch} barcodeScannerSettings={{ barcodeTypes: types }} onBarcodeScanned={({ data }) => onCode(data)} />
+      <CameraView accessible accessibilityLabel={label} style={{ flex: 1 }} facing="back" active={active} onMountError={() => onBroken?.()} enableTorch={torch} barcodeScannerSettings={{ barcodeTypes: types }} onBarcodeScanned={({ data }) => onCode(data)} />
       <Aim looking={looking} />
       <Pressable
         onPress={() => { tick(); setTorch(!torch); }} accessibilityRole="switch" accessibilityState={{ checked: torch }} accessibilityLabel="Light" testID={`${testID}-light`}

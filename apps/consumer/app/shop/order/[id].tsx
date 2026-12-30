@@ -8,6 +8,7 @@ import { LoadState } from "@/components/LoadState";
 import { PriceLine } from "@/components/OrderRows";
 import { SupportCall } from "@/components/SupportCall";
 import { useGoBack } from "@/hooks/useGoBack";
+import { useOnActive } from "@/hooks/useOnActive";
 import { outcome } from "@/lib/haptics";
 import { confirmShopHold } from "@/lib/payments";
 import { cancelOrder, fetchDoorPhoto, fetchOrder, isMoving, type Order, type OrderLine, type ReceiptLine } from "@/sameday/data";
@@ -64,6 +65,8 @@ export default function OrderPage() {
     setState((was) => (found ? { status: "ready", ...found } : found === null ? { status: "missing" } : was.status === "ready" ? was : { status: "error" }));
   }, [id]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // A question with a clock on it can be answered or over by the time they're back.
+  useOnActive(() => { void load(); });
   const order = state.status === "ready" ? state.order : null, moving = order !== null && isMoving(order), waiting = order?.offers.some((o) => o.status === "asked") ?? false;
   useEffect(() => {
     if (!moving) return;

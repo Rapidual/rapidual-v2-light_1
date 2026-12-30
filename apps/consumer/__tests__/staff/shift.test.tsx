@@ -180,9 +180,18 @@ describe("swipe to confirm", () => {
     expect(onConfirm).not.toHaveBeenCalled();
     release(256 * (SWIPE_COMMIT + 0.05));
     expect(onConfirm).toHaveBeenCalledTimes(1);
+    // Again, before the screen has said it's busy.
+    release(256);
+    expect(config.onStartShouldSetPanResponder!({} as never, {} as never)).toBe(false);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
     swipe.update({ width: 320, off: true, onConfirm });
     release(256);
     expect(onConfirm).toHaveBeenCalledTimes(1);
+    // It finished, or a check said no. The knob goes back and works again.
+    swipe.update({ width: 320, off: false, onConfirm });
+    jest.advanceTimersByTime(1600);
+    release(256);
+    expect(onConfirm).toHaveBeenCalledTimes(2);
     create.mockRestore();
     jest.clearAllTimers();
     jest.useRealTimers();
