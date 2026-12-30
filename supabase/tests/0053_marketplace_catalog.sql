@@ -134,6 +134,7 @@ drop function public.test_id(text), public.test_save(uuid, text);
 \ir 0119_rollback_body.sqlinc
 \ir 0117_rollback_body.sqlinc
 \ir 0110_rollback_body.sqlinc
+\ir 0103_rollback_body.sqlinc
 \ir 0093_rollback_body.sqlinc
 \ir 0086_rollback_body.sqlinc
 \ir 0067_rollback_body.sqlinc
