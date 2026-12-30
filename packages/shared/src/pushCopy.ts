@@ -60,8 +60,10 @@ export const PUSH_EVENTS: Record<PushEvent, { title: string; icon: string; quiet
   "driver.offer": { title: "New trip", icon: "flash", quietHours: "allow" },
 };
 
-/** The only updates a person can turn off. 0087 keeps the same list. Each still goes in the in-app list. */
-export const MUTABLE_EVENTS = ["laundry.picked_up", "laundry.at_washhq", "laundry.out_for_return", "laundry.delivered", "laundry.driver_on_way", "job.accepted", "job.on_way", "shop.on_way", "shop.delivered"] as const satisfies readonly PushEvent[];
+/** The only updates a person can turn off. 0130 keeps the same list, and checks the last three itself. Each still goes in the in-app list. */
+export const MUTABLE_EVENTS = ["laundry.picked_up", "laundry.at_washhq", "laundry.out_for_return", "laundry.delivered", "laundry.driver_on_way", "job.accepted", "job.on_way", "shop.on_way", "shop.delivered", "order.confirmed", "order.bought", "laundry.ready"] as const;
+/** Steps of a customer's own order. They belong in the app's list even when no phone can get a push. */
+export const isOrderUpdate = (event: string | null): boolean => event !== null && /^(laundry|shop|retail)\./.test(event);
 export type MutableEvent = (typeof MUTABLE_EVENTS)[number];
 
 /** Whether this person turned this update off. Anything not on the list above is never muted, whatever is saved. */

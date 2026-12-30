@@ -1,0 +1,37 @@
+appId: com.rapidual.consumer
+name: We send a message again that didn't get there
+# Needs order_updates on, and a message that failed. KEY is its key in push_dispatches.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+  KEY: ${MAESTRO_KEY}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-updates"
+- tapOn:
+    id: "admin-updates"
+- extendedWaitUntil:
+    visible:
+      id: "updates-screen"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "update-again-${KEY}"
+- tapOn:
+    id: "update-again-${KEY}"
+- extendedWaitUntil:
+    notVisible:
+      id: "update-again-${KEY}"
+    timeout: 15000

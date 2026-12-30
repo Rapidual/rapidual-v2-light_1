@@ -62,6 +62,7 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 
 | Words | Source |
 |---|---|
+| `From 9 PM to 7 AM, anything that can wait does` | Setting. `QUIET_START_HOUR` and `QUIET_END_HOUR` in `pushCopy.ts`, and `private.after_quiet` in 0130 |
 | `If our price goes up, we tell you at least 7 days before` | Weekly pickups | The law, 17602(g). The server gives 8. 0128 |
 | `8 AM to 8 PM, every day` | Setting. Support hours, Thomas, December 24, 2026. One constant, `SUPPORT_HOURS` |
 | `Done in 7 days` | Range. `admin_drivers()` counts the last 7 days, admin only |

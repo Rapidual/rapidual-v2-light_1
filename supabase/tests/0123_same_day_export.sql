@@ -41,6 +41,7 @@ select is((select string_agg(o ->> 'money', ' ') from jsonb_array_elements(publi
 select throws_ok($$ select public.same_day_export('2025-01-01', '2027-01-01') $$, '22023', null, 'a year at most');
 reset role;
 
+\ir 0130_rollback_body.sqlinc
 \ir 0129_rollback_body.sqlinc
 \ir 0128_rollback_body.sqlinc
 \ir 0127_rollback_body.sqlinc

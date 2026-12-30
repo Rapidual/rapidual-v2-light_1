@@ -289,6 +289,7 @@ export {
   laundryReturnLabel,
   type PushCopy,
   isMuted,
+  isOrderUpdate,
   MUTABLE_EVENTS,
   PUSH_BUTTONS,
   pushExtras,

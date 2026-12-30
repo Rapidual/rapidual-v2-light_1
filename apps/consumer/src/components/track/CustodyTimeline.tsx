@@ -8,9 +8,9 @@ import { whenLabel } from "@rapidual/shared";
 import { progressSteps } from "@/lib/liveOrder";
 import { useColors } from "@/theme/tokens";
 
-const BY: Record<CustodyPhoto["capturedBy"], string> = { customer: "You", driver: "Driver", washhq: "WashHQ" };
+export const BY: Record<CustodyPhoto["capturedBy"], string> = { customer: "You", driver: "Driver", washhq: "WashHQ" };
 
-function PhotoTile({ url, by }: { url: string; by: string }) {
+export function PhotoTile({ url, by }: { url: string; by: string }) {
   const colors = useColors();
   return (
     <View className="mr-2">

@@ -17,6 +17,8 @@ import { RateIt } from "@/saved/RateIt";
 import { useSavedOn } from "@/saved/data";
 import { Disclosure, Header, Photo, StoreName, money } from "@/sameday/parts";
 import { Progress } from "@/sameday/Progress";
+import { Timeline } from "@/updates/Timeline";
+import { useTimeline } from "@/updates/data";
 import { SwapCard } from "@/sameday/SwapCard";
 import { Tracking } from "@/sameday/Tracking";
 import { useShop } from "@/sameday/useSameDay";
@@ -49,7 +51,7 @@ export default function OrderPage() {
   const router = useRouter();
   const goBack = useGoBack("/(tabs)/activity");
   const { shop } = useShop();
-  const savedOn = useSavedOn();
+  const savedOn = useSavedOn(), line = useTimeline("store", id);
   const [state, setState] = useState<{ status: "loading" | "error" | "missing" } | { status: "ready"; order: Order; receipt: ReceiptLine[] }>({ status: "loading" });
   const [asking, setAsking] = useState<{ busy: boolean; error: string | null } | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export default function OrderPage() {
         <Text variant="title" accessibilityRole="header" testID="order-title">{title}</Text>
         <Text variant="body" className="mt-2">{body}</Text>
         {o.state === "placed" ? o.offers.filter((f) => f.status === "asked").map((f) => { const line = o.lines.find((l) => l.id === f.itemId); return line ? <SwapCard key={f.id} offer={f} line={line} onAnswered={() => void load()} /> : null; }) : null}
-        <Progress order={o} />
+        {line && !line.ended ? <View className="mt-6"><Timeline line={line} /></View> : <Progress order={o} />}
         <Tracking orderId={o.id} moving={o.state === "confirmed" && (o.delivery === "waiting" || o.delivery === "on_the_way")} />
         {photo ? (
           <Card className="mt-4" testID="order-photo">

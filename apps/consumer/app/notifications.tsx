@@ -11,12 +11,16 @@ import { useNotificationChoices } from "@/hooks/useNotificationChoices";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useAddOn, useOfferPush } from "@/addon/data";
 import { useDelight } from "@/lib/delight";
+import { refreshUpdatesOn, useUpdatesOn } from "@/updates/data";
 
-/** In the order they happen. `stage` ones show once the server sends them. */
-export const CHOICES: readonly { label: string; events: readonly MutableEvent[]; stage?: true }[] = [
+/** In the order they happen. `stage` and `step` ones show once the server sends them. */
+export const CHOICES: readonly { label: string; events: readonly MutableEvent[]; stage?: true; step?: true }[] = [
+  { label: "My order is in", events: ["order.confirmed"], step: true },
+  { label: "My store order is bought", events: ["order.bought"], step: true },
   { label: "A driver is coming to me", events: ["laundry.driver_on_way", "job.accepted", "job.on_way"], stage: true },
   { label: "My bags are picked up", events: ["laundry.picked_up"] },
   { label: "My bags reach WashHQ", events: ["laundry.at_washhq"] },
+  { label: "My laundry is clean", events: ["laundry.ready"], step: true },
   { label: "My laundry is on its way back", events: ["laundry.out_for_return"] },
   { label: "My laundry is delivered", events: ["laundry.delivered"] },
   { label: "A store order is coming, or here", events: ["shop.on_way", "shop.delivered"], stage: true },
@@ -28,7 +32,8 @@ export default function Notifications() {
   const { items, markAllRead, status: inbox, live, hydrate } = useNotifications();
   useEffect(() => { void hydrate(); }, [hydrate]);
   const { choices, error: choiceError, toggle: choose, reload } = useNotificationChoices();
-  const stages = useDelight("stages");
+  const stages = useDelight("stages"), steps = useUpdatesOn((s) => s.on);
+  useEffect(() => { void refreshUpdatesOn(); }, []);
   const addOn = useAddOn(), offers = useOfferPush();
   const [status, setStatus] = useState<PushStatus>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
@@ -124,7 +129,7 @@ export default function Notifications() {
       <Text variant="heading" accessibilityRole="header" className="mt-6">Tell me when</Text>
       {choices.status === "ready" ? (
         <ListGroup className="mt-3" testID="notification-choices">
-          {CHOICES.filter((c) => stages || !c.stage).map((c) => (
+          {CHOICES.filter((c) => (stages || !c.stage) && (steps || !c.step)).map((c) => (
             <SwitchRow key={c.label} testID={`choice-${c.events[0]}`} className="px-4" on={!c.events.every((e) => choices.muted.includes(e))} label={c.label} onPress={() => void choose(c.events)} />
           ))}
         </ListGroup>
@@ -132,7 +137,7 @@ export default function Notifications() {
         <LoadState status={choices.status} what="your choices" testID="notification-choices" onRetry={() => void reload()} />
       )}
       {choiceError ? <Text className="text-danger mt-3" accessibilityRole="alert" testID="notification-choices-error">{choiceError}</Text> : null}
-      <Text variant="footnote" className="mt-3">{stages ? "Charges, a driver at your door, and anything that needs you always come through." : "Charges and anything that needs you always come through."}</Text>
+      <Text variant="footnote" className="mt-3">{stages ? "Charges, a driver at your door, and anything that needs you always come through." : "Charges and anything that needs you always come through."}{steps ? " From 9 PM to 7 AM, anything that can wait does." : ""}</Text>
 
       {addOn.on ? (
         <>

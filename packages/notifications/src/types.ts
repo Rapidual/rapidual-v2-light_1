@@ -10,6 +10,9 @@ export const MILESTONES = [
   "delivered_with_pod",
   "retail_item_substitution",
   "post_delivery_48h_check",
+  "order_confirmed",
+  "store_purchased",
+  "ready_for_return",
 ] as const;
 
 export type Milestone = (typeof MILESTONES)[number];

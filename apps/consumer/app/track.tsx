@@ -16,6 +16,8 @@ import { QUIET_MS, useLiveSpot, useNow } from "@/hooks/useLiveSpot";
 import { useOnline } from "@/store/online";
 import { OrderHelp } from "@/components/order/OrderHelp";
 import { CustodyTimeline } from "@/components/track/CustodyTimeline";
+import { LaundryTimeline } from "@/updates/LaundryTimeline";
+import { useTimeline } from "@/updates/data";
 import { pickCustodyPhoto, uploadCustodyPhoto } from "@/lib/photos";
 import { ChargeAttention } from "@/components/PaymentNeeded";
 import { countedChargeStatus } from "@/data/unpaidCharge";
@@ -92,6 +94,7 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
   const [photo, setPhoto] = useState<"idle" | "saving" | "failed">("idle");
   const attention = useChargeAttention(order.id);
   const counted = useCountedCharge(order.id);
+  const line = useTimeline("laundry", order.id);
   const onTheWay = isEnRoute(order.stage);
   const now = useNow(onTheWay || tracking !== null);
   const connected = useOnline((s) => s.online);
@@ -197,16 +200,20 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
         </View>
 
         <Text variant="heading" className="mt-7 mb-4">Where your bags have been</Text>
-        <CustodyTimeline
-          order={order}
-          photo={photo}
-          onCapture={() => void onCapture()}
-          paymentNeeded={attention.charge ? {
-            bagCount: attention.charge.bagCount,
-            statusLine: countedChargeStatus(attention.charge.kind, attention.charge.bagCount),
-            onReceipt: () => router.push(`/receipt/${order.id}`),
-          } : null}
-        />
+        {line && !line.ended ? (
+          <LaundryTimeline line={line} order={order} photo={photo} onCapture={() => void onCapture()} bill={attention.charge ? { words: countedChargeStatus(attention.charge.kind, attention.charge.bagCount), onPress: () => router.push(`/receipt/${order.id}`) } : null} />
+        ) : (
+          <CustodyTimeline
+            order={order}
+            photo={photo}
+            onCapture={() => void onCapture()}
+            paymentNeeded={attention.charge ? {
+              bagCount: attention.charge.bagCount,
+              statusLine: countedChargeStatus(attention.charge.kind, attention.charge.bagCount),
+              onReceipt: () => router.push(`/receipt/${order.id}`),
+            } : null}
+          />
+        )}
 
         <Text variant="heading" className="mt-2 mb-3">Bags</Text>
         <Card>

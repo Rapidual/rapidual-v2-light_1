@@ -5,6 +5,7 @@ import { forgetDelight } from "@/lib/delight";
 import { forgetCart } from "@/sameday/cart";
 import { forgetAutopilot } from "@/autopilot/data";
 import { forgetStory } from "@/impact/story";
+import { forgetUpdates } from "@/updates/data";
 import { forgetDriverPay } from "@/staff/data/driverPay";
 import { forgetAddOn } from "@/addon/data";
 import { useBench } from "@/staff/store/bench";
@@ -49,6 +50,7 @@ export function resetAll(): void {
   forgetSameDay();
   forgetDelight();
   forgetStory();
+  forgetUpdates();
   forgetCare();
   forgetSaved();
   useBench.getState().forget();
