@@ -42,4 +42,16 @@ describe("the Driver tab", () => {
     expect(mockReplace).toHaveBeenCalledWith("/(tabs)");
     expect(useRoles.getState().lastMode).toBeNull();
   });
+
+  it("opens Drive from the phone's last answer, without waiting on the server", async () => {
+    useRoles.setState({ roles: roles({ driver: true }), asking: true, restored: true });
+    await render(<DriverTab />);
+    expect(mockReplace).toHaveBeenCalledWith("/(drive)/manifest");
+  });
+
+  it("waits until the phone has read who this account is", async () => {
+    useRoles.setState({ roles: roles({ driver: true }), restored: false });
+    await render(<DriverTab />);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
 });
