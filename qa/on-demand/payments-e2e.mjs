@@ -112,9 +112,10 @@ const call = async (fn, body, headers = {}) => {
   return { status: r.status, body: await r.json().catch(() => ({})) };
 };
 const as = (id) => ({ authorization: "Bearer user-" + id });
-const webhook = (type, intent) => {
-  const object = refunds.get(intent) ?? out(intents.get(intent));
-  const raw = JSON.stringify({ id: "evt_e2e_" + crypto.randomBytes(8).toString("hex"), object: "event", created: Math.floor(Date.now() / 1000), livemode: false, type, data: { object } });
+/** `as` sends the intent the way it was, for an event that arrives late. `id` sends the same event again. */
+const webhook = (type, intent, { as: was = {}, id = "evt_e2e_" + crypto.randomBytes(8).toString("hex") } = {}) => {
+  const object = { ...(refunds.get(intent) ?? out(intents.get(intent))), ...was };
+  const raw = JSON.stringify({ id, object: "event", created: Math.floor(Date.now() / 1000), livemode: false, type, data: { object } });
   const t = Math.floor(Date.now() / 1000), v1 = crypto.createHmac("sha256", WHSEC).update(t + "." + raw).digest("hex");
   return call("stripe-webhook", raw, { "stripe-signature": `t=${t},v1=${v1}` });
 };
@@ -174,6 +175,17 @@ async function main() {
   check("2 bags booked, 2 counted: takes the hold", r.status === 200 && taken(j.job) === 2799 + extra && (await orderNow(j.order)) === `charged true ${2799 + extra} 2`, JSON.stringify(r) + await orderNow(j.order));
   await webhook("payment_intent.succeeded", j.pi); await webhook("payment_intent.succeeded", j.pi);
   check("Stripe's webhook, twice: nothing changes, and one receipt push", taken(j.job) === 2799 + extra && (await one(`select count(*) from public.push_dispatches where dedupe_key like 'laundry:${j.order}:counted:%'`)) === "1");
+  // All at once, and out of order: the same "paid" three times, and old news about the hold after it.
+  const before = `${await orderNow(j.order)} ${taken(j.job)} ${await one(`select string_agg(status || captured_cents, ',') from public.job_charges where job_id = '${j.job}'`)}`;
+  const storm = await Promise.all([
+    ...[1, 2, 3].map(() => webhook("payment_intent.succeeded", j.pi, { id: `evt_storm_${j.job}` })),
+    webhook("payment_intent.amount_capturable_updated", j.pi, { as: { status: "requires_capture", amount_received: 0 } }),
+    webhook("payment_intent.payment_failed", j.pi, { as: { status: "requires_payment_method", amount_received: 0 } }),
+    webhook("payment_intent.canceled", j.pi, { as: { status: "canceled", amount_received: 0 } }),
+  ]);
+  const after = `${await orderNow(j.order)} ${taken(j.job)} ${await one(`select string_agg(status || captured_cents, ',') from public.job_charges where job_id = '${j.job}'`)}`;
+  check("Stripe's messages all at once, twice, and late: still paid, once, and one receipt push", after === before && storm.filter((x) => x.body.applied && !x.body.duplicate).length >= 1 && (await one(`select count(*) from public.push_dispatches where dedupe_key like 'laundry:${j.order}:counted:%'`)) === "1", JSON.stringify([before, after, storm]));
+  check("and the same event isn't worked on twice", (await webhook("payment_intent.succeeded", j.pi, { id: `evt_storm_${j.job}` })).body.duplicate === true);
   check("counted again: still paid once", (await count(j.order, 2)).status === 200 && taken(j.job) === 2799 + extra);
   await clear();
 

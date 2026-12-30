@@ -312,7 +312,9 @@ jobs:
           fi
           grep -F "does not resolve" /tmp/missing-base.err
           echo "missing base ref failed closed"
-          RECORDED="$(git ls-tree -r --name-only "$BASE_SHA" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | paste -sd, -)"
+          # What a deploy of the base could have put on: its files, up to the first number it's missing. A deploy stops there,
+          # so a higher number that merged early (0138, in #199) isn't on any server yet.
+          RECORDED="$(git ls-tree -r --name-only "$BASE_SHA" supabase/migrations | sed -n 's#.*/\([0-9][0-9]*\)_.*#\1#p' | python3 scripts/deployable.py)"
           set +e
           ALLOW_RESERVED_GAP=0 APPLIED_VERSIONS="$RECORDED" python3 scripts/apply_migs.py --mode apply --check-only \
             > /tmp/apply-real.out 2> /tmp/apply-real.err
@@ -469,6 +471,11 @@ jobs:
             exit 1
           fi
           node -e 'const r=require("/tmp/pr31wt/mutant.json"); const e1=r.find(x=>x.id==="E1"); if(!e1||e1.ok){ console.error("a wrong lease was not caught", r); process.exit(1); } console.log("wrong-lease mutant failed E1:", e1.detail);'
+      # Near the end, because it leaves its rows behind. What's after it resets the database.
+      - name: Sixteen races with real connections
+        run: |
+          supabase db reset --local > /tmp/reset.log 2>&1 || { sleep 20; supabase db reset --local; }
+          python3 scripts/race-chaos.py
       # Last, because it resets the database.
       - name: New migrations run twice, roll back, and apply again
         run: bash scripts/migrations-twice.sh
@@ -493,6 +500,8 @@ jobs:
         run: supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
       - name: End to end, on this machine
         run: node e2e/local.mjs
+      - name: The smoke test after a deploy works, cleans up, and catches an unlocked table
+        run: node e2e/smoke-local.mjs
       - name: Job summary
         if: always()
         run: cat e2e-results/summary.md >> "$GITHUB_STEP_SUMMARY"

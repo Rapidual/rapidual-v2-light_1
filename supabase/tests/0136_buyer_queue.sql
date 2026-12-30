@@ -74,6 +74,7 @@ select public.t_server();
 update public.shop_orders set laundry_order_id = 'b1360000-0000-4000-8000-000000000001', deliver_on = (select service_date from public.stops where order_id = 'b1360000-0000-4000-8000-000000000001' and kind = 'laundry_pickup') where id = public.so(2);
 select is((select private.store_deliver_by(o) from public.shop_orders o where o.id = public.so(2)), (select private.stop_due(s) from public.stops s where s.order_id = 'b1360000-0000-4000-8000-000000000001' and s.kind = 'laundry_pickup'), 'due with the laundry it rides with');
 
+\ir 0137_rollback_body.sqlinc
 \ir 0136_rollback_body.sqlinc
 select hasnt_function('public', 'buying_board', 'undone');
 \ir 0136_apply_body.sqlinc

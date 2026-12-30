@@ -130,6 +130,7 @@ export function LiveOrderCard({ item }: { item: ActivityItem }) {
             accessibilityRole="button"
             accessibilityLabel={`${countedChargeTitle(counted)}. View receipt`}
             testID="live-counted-charge"
+            hitSlop={14}
             className="flex-row items-center active:opacity-70"
           >
             <Ionicons name="receipt-outline" size={14} color={colors.inkMuted} />

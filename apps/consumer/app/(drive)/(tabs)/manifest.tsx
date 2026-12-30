@@ -289,13 +289,13 @@ export default function Manifest() {
                     accessibilityState={{ selected: isActive }}
                     accessibilityLabel={held ? `${title}. ${s.customerName}. ${OUTSIDE_SERVICE_AREA}` : isDone ? `Done. ${title}. ${s.customerName}` : `${title}. ${s.customerName}`}
                     testID={`stop-card-${s.id}`}
-                    style={{ minHeight: 56, opacity: isDone ? 0.5 : 1 }}
+                    style={{ minHeight: 56 }}
                   >
                     <Card className={isActive ? "border-accent" : ""}>
                       <View className="flex-row items-center">
                         <KindMark kind={kindOf(s.kind)} n={stops.indexOf(s) + 1} />
                         <View className="flex-1 ml-3">
-                          <Text variant="headline">{title}</Text>
+                          <Text variant="headline" style={isDone ? { color: colors.ink2 } : undefined}>{title}</Text>
                           <Text variant="caption" className="mt-0.5">{s.customerName} · {s.address}</Text>
                           <View className="mt-1">
                             {held && hasCoords(s) ? <Badge label={OUTSIDE_SERVICE_AREA} tone="warning" /> : <UnverifiedLocation stop={s} />}
