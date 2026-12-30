@@ -16,6 +16,8 @@ it("every id in the Maestro flows is still in the app", () => {
   expect(flows.length).toBeGreaterThan(6);
   const ids = [...new Set(flows.join("\n").match(/(?<=id: ")[^"]+/g) ?? [])].map((id) => id.replace(/\$\{\w+\}/, "x1"));
   // A stepper named "x" makes its own buttons, "x-less" and "x-more".
-  const known = (id: string) => source.includes(`"${id}"`) || patterns.some((p) => p.test(id));
+  const known = (id: string) => source.includes(`"${id}"`) || patterns.some((p) => p.test(id))
+    // A row of choices named "x" makes "x-choice".
+    || source.includes(`testID="${id.replace(/-[a-z_]+$/, "")}" options={`);
   expect(ids.filter((id) => !known(id) && !known(id.replace(/-(less|more)$/, "")))).toEqual([]);
 });

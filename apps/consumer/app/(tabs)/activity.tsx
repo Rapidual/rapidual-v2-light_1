@@ -19,6 +19,8 @@ import { useRecurring } from "@/store/recurring";
 import { usePromo } from "@/store/promo";
 import { fetchPickupHistory } from "@/data/repo";
 import { LoadState } from "@/components/LoadState";
+import { RateIt } from "@/saved/RateIt";
+import { useSavedOn } from "@/saved/data";
 
 const TABS: { key: ActivityStatus; label: string; empty: string }[] = [
   { key: "in_progress", label: "Now", empty: "Nothing on the way" },
@@ -48,6 +50,7 @@ export default function Orders() {
   const live = useActivity((s) => s.live);
   const hydrate = useActivity((s) => s.hydrate);
   const cancel = useActivity((s) => s.cancel);
+  const savedOn = useSavedOn();
   // Every visit asks again. What's already here stays on screen while it does.
   useFocusEffect(useCallback(() => { void hydrate(); }, [hydrate]));
   const [picked, setStatus] = useState<ActivityStatus | null>(null);
@@ -65,7 +68,7 @@ export default function Orders() {
     setCanceling(ok ? null : { ...canceling, busy: false, failed: true });
   };
 
-  const reorder = (a: ActivityItem) => router.push({ pathname: "/schedule", params: { bags: String(reorderBags(a)) } });
+  const reorder = (a: ActivityItem) => router.push({ pathname: "/schedule", params: { bags: String(reorderBags(a)), ...(savedOn ? { like: a.id } : {}) } });
 
   const recurringActive = useRecurring((s) => s.active);
   const offers = usePromo((s) => s.offers);
@@ -87,6 +90,8 @@ export default function Orders() {
   const list = useMemo(() => items.filter((a) => a.status === status && a.id !== liveItem?.id), [items, status, liveItem]);
   const next = liveItem?.id ?? items.find((a) => a.status === "upcoming")?.id;
   useEffect(() => { if (next) void readyTrack(next); }, [next]);
+  // Asked once, on the latest one. Older ones keep their small button.
+  const lastDone = items.find((a) => a.status === "completed"), lastUnrated = lastDone && !lastDone.rated ? lastDone.id : null;
   const tab = TABS.find((t) => t.key === status) ?? TABS[0]!;
   const shopOrders = shopOrdersOn(status);
   const nothing = list.length === 0 && shopOrders.length === 0 && !(status === "in_progress" && liveItem);
@@ -159,13 +164,14 @@ export default function Orders() {
               {a.status === "completed" ? (
                 <>
                   <Action icon="refresh" label="Reorder" tone="primary" onPress={() => reorder(a)} />
-                  {!a.rated ? <Action icon="star-outline" label="Rate" onPress={() => router.push(`/rate/${a.id}`)} /> : null}
+                  {!a.rated && !(savedOn && a.id === lastUnrated) ? <Action icon="star-outline" label="Rate" onPress={() => router.push(`/rate/${a.id}`)} /> : null}
                   <Action icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}`)} />
                   <Action icon="alert-circle" label="Get help" onPress={() => router.push(`/report/${a.id}`)} />
                 </>
               ) : null}
             </View>
           )}
+          {savedOn && a.id === lastUnrated ? <RateIt kind="laundry" id={a.id} className="mt-3 pt-3 border-t border-line" /> : null}
         </Card>
       ))}
 

@@ -82,6 +82,7 @@ reset role;
 select matches(pg_get_functiondef('private.make_same_day_stops(uuid)'::regprocedure), 'coalesce\(s.pickup_notes, c.pickup_help\)', 'the driver reads the branch''s own note');
 
 -- ── Back and forth ──
+\ir 0122_rollback_body.sqlinc
 \ir 0121_rollback_body.sqlinc
 select hasnt_column('public', 'stores', 'checked', 'rolled back');
 select is((select count(*)::int from public.chains), 6, 'to the six');

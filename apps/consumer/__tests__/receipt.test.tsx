@@ -14,6 +14,10 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ id: "a1111111-1111-4111-8111-111111111111", bags: "9", tipCents: "9900" }),
 }));
 
+const mockRiding = jest.fn(async (): Promise<string[]> => []), mockOrder = jest.fn();
+jest.mock("@/lib/live", () => ({ ...jest.requireActual("@/lib/live"), currentUserId: async () => "me" }));
+jest.mock("@/sameday/data", () => ({ ...jest.requireActual("@/sameday/data"), fetchRidingWith: () => mockRiding(), fetchOrder: (id: string) => mockOrder(id) }));
+
 import Receipt from "../app/receipt/[id]";
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -69,6 +73,29 @@ describe("receipt from the order", () => {
     mockFetchReceipt.mockResolvedValue({ status: "error" });
     const view = await render(<Receipt />);
     await waitFor(() => expect(view.getByTestId("receipt-retry")).toBeOnTheScreen());
+  });
+});
+
+describe("with a store order on the same trip", () => {
+  const store = (receipt: unknown[], over = {}) => ({ receipt, order: { id: "b2222222-2222-4222-8222-222222222222", state: "confirmed", withLaundry: ID, createdAt: "2026-12-10T18:00:00Z", itemsCents: 2000, taxCents: 155, deliveryCents: 399, bufferCents: 500, finalItemsCents: 1998, finalTaxCents: 155, offers: [], stores: [{ id: "s", name: "Test Store", state: "confirmed", ready: true }],
+    lines: [{ id: "l1", storeId: "s", itemId: null, name: "Mug", detail: null, image: null, priceCents: 1000, qty: 2, bought: 2, refunded: 0, lineCents: 1998, replaces: null }, { id: "l2", storeId: "s", itemId: null, name: "Bowl", detail: null, image: null, priceCents: 900, qty: 1, bought: 0, refunded: 0, lineCents: 0, replaces: null }], ...over } });
+  beforeEach(() => { mockRiding.mockResolvedValue(["b2222222-2222-4222-8222-222222222222"]); });
+  afterEach(() => { mockRiding.mockResolvedValue([]); });
+  it("shows both, line by line, and one total for what was really charged, less what came back", async () => {
+    mockOrder.mockResolvedValue(store([{ kind: "payment", status: "captured", cents: 2552 }, { kind: "refund", status: "succeeded", cents: 999 }]));
+    const view = await show({ tip_cents: 500 });
+    await waitFor(() => expect(view.getByTestId("receipt-all")).toBeOnTheScreen());
+    expect(view.getByLabelText("2 × Mug, $19.98")).toBeOnTheScreen();
+    expect(view.queryByText(/Bowl/)).toBeNull();
+    expect(view.getByLabelText("Delivery, with laundry, $3.99")).toBeOnTheScreen();
+    // 18.00 + 5.00 + 25.52 - 9.99
+    expect(within(view.getByTestId("receipt-all")).getByText("$38.53")).toBeOnTheScreen();
+  });
+  it("adds nothing up until both are charged", async () => {
+    mockOrder.mockResolvedValue(store([{ kind: "payment", status: "held", cents: 3054 }]));
+    const view = await show();
+    await waitFor(() => expect(view.getByLabelText("Charge in progress, $25.52")).toBeOnTheScreen());
+    expect(view.queryByTestId("receipt-all")).toBeNull();
   });
 });
 

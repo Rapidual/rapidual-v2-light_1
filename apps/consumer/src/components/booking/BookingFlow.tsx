@@ -17,6 +17,7 @@ import { presentAddCard, fixUnpaidCharge } from "@/lib/payments";
 import { SupportCall } from "@/components/SupportCall";
 import { BlockedBooking } from "@/components/PaymentNeeded";
 import { useAddressDraft } from "@/store/addressDraft";
+import { addressOf, careLine, doorLine, useDetails, useSavedOn } from "@/saved/data";
 import {
   addressInArea,
   canBookAddress,
@@ -41,12 +42,15 @@ export function BookingFlow({
   onClose,
   initialBags = null,
   promoCode = null,
+  like = null,
 }: {
   onClose: () => void;
   /** Bag count from the Home route. Null keeps the saved-order default. */
   initialBags?: number | null;
   /** Code from the Home route or a link. The server checks it before it changes the price. */
   promoCode?: string | null;
+  /** An earlier order to book again. It goes to the same address when that one's still saved. */
+  like?: string | null;
 }) {
   const barEnd = useBarEnd();
   const router = useRouter();
@@ -100,6 +104,12 @@ export function BookingFlow({
   useEffect(() => {
     void fetchUnpaidCharge().then(setUnpaid);
   }, []);
+  const loaded = load === "ready", repeated = useRef(false);
+  useEffect(() => {
+    if (!like || !loaded || repeated.current) return;
+    repeated.current = true;
+    void addressOf(like).then((id) => { if (id && id !== useBooking.getState().addressId) useBooking.getState().setAddress(id); });
+  }, [like, loaded]);
 
   useEffect(() => {
     if (initialBags != null && appliedRouteBags.current !== initialBags) {
@@ -125,6 +135,7 @@ export function BookingFlow({
   }, [addressId, dateISO, windowId, step]);
 
   const address = addresses.find((a) => a.id === addressId) ?? null;
+  const savedOn = useSavedOn(), details = useDetails(address?.id ?? null);
   const window = windowById(windowId);
   const chosenSlot = address && dateISO && window
     ? matchingSlot(slots, dateISO, window.label)
@@ -428,6 +439,17 @@ export function BookingFlow({
               label={address ? `Pickup address, ${address.label}, ${address.line1}, ${address.city}. ${addressInArea(address) ? "In service area" : "Outside our service area"}. Button. Double tap to change.` : "Pickup address, choose. Button."}
               onPress={() => setStep("address")}
             />
+            {savedOn && address ? (
+              <Row
+                testID="book-row-door"
+                icon="key"
+                eyebrow="At the door"
+                title={details ? doorLine(details) || "Leave it at my door" : "Add a gate code or a spot"}
+                sub={details ? careLine(details) || "Regular detergent, warm wash" : "Saved for every order here"}
+                label={`At the door. ${details ? [doorLine(details), careLine(details)].filter(Boolean).join(". ") : "Add a gate code or a spot"}. Button.`}
+                onPress={() => router.push(`/address/door?id=${address.id}`)}
+              />
+            ) : null}
             <Row
               testID="book-row-window"
               icon="calendar"

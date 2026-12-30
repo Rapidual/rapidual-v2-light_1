@@ -17,6 +17,14 @@ env:
 - extendedWaitUntil:
     visible: "Wash · Dry · Fold.*"
     timeout: 20000
-- assertVisible: "Rate"
+- scrollUntilVisible:
+    element:
+      id: "rate-laundry-star-5"
+    timeout: 20000
+- tapOn:
+    id: "rate-laundry-star-5"
+- extendedWaitUntil:
+    visible: "Thanks. Glad it went well"
+    timeout: 20000
 - assertVisible: "Receipt"
 - assertVisible: "Reorder"

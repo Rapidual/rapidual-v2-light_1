@@ -1,6 +1,6 @@
 import { useOnReconnect } from "@/store/online";
 import { shortDayLabel } from "@rapidual/shared";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Screen, Text, Card, Button, EmptyState } from "@rapidual/ui";
@@ -12,6 +12,11 @@ import { fetchBagCountReport, fetchRefundedCents, type BagCountReport } from "@/
 import { fetchReceipt, type Receipt as ReceiptData, type ReceiptRead, type ReceiptState } from "@/data/receipt";
 import { receiptAttentionCopy } from "@/components/PaymentNeeded";
 import { LoadState } from "@/components/LoadState";
+import { currentUserId } from "@/lib/live";
+import { fetchOrder, fetchRidingWith, type Order, type ReceiptLine } from "@/sameday/data";
+import { StoreReceipt, storePaid, storeRefunded } from "@/saved/StoreReceipt";
+import { useSavedOn } from "@/saved/data";
+import { shareView } from "@/saved/share";
 import { useGoBack } from "@/hooks/useGoBack";
 
 const money = (cents: number) => currency(cents / 100);
@@ -68,10 +73,19 @@ export default function Receipt() {
   const [report, setReport] = useState<BagCountReport | null | undefined>(undefined);
   const [refunded, setRefunded] = useState(0);
   const [due, setDue] = useState<UnpaidCharge | null>(null);
+  const [stores, setStores] = useState<{ order: Order; receipt: ReceiptLine[] }[]>([]);
+  const savedOn = useSavedOn(), paper = useRef<View>(null);
+  const [shareFailed, setShareFailed] = useState(false);
 
   const load = useCallback(() => {
     setRead(null);
-    void fetchReceipt(orderId).then(setRead);
+    void fetchReceipt(orderId).then(async (laundry) => {
+      // The same page for a store order on its own, and for one that came with laundry.
+      const ids = laundry.status === "missing" ? [orderId] : laundry.status === "ready" ? (await currentUserId().then((uid) => (uid ? fetchRidingWith(uid, orderId) : []))) ?? [] : [];
+      const found = (await Promise.all(ids.map(fetchOrder))).flatMap((f) => f ?? []);
+      setStores(found);
+      setRead(laundry);
+    });
     void fetchBagCountReport(orderId).then(setReport);
     void fetchRefundedCents(orderId).then(setRefunded);
     void fetchUnpaidCharge(orderId).then((charge) => setDue(charge?.orderId === orderId ? charge : null));
@@ -83,6 +97,11 @@ export default function Receipt() {
   // The bag count refund has its own line, with why. This is anything else.
   const otherRefund = Math.max(0, refunded - (report?.refundCents ?? 0));
 
+  // One number only when every part of it was really charged.
+  const paidParts = stores.map((s) => { const p = storePaid(s.receipt); return p === null ? null : p - storeRefunded(s.receipt); });
+  const all = receipt?.state === "paid" && receipt.amountCents !== null && paidParts.length > 0 && !paidParts.includes(null)
+    ? receipt.amountCents + receipt.tipCents - refunded + paidParts.reduce<number>((n, p) => n + (p ?? 0), 0) : null;
+
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
@@ -93,7 +112,7 @@ export default function Receipt() {
       {read === null || read.status === "error" ? (
         <LoadState status={read === null ? "loading" : "error"} what="your receipt" testID="receipt" onRetry={load} />
       ) : null}
-      {read?.status === "missing" ? (
+      {read?.status === "missing" && stores.length === 0 ? (
         <EmptyState
           testID="receipt-missing"
           icon={<Ionicons name="receipt-outline" size={32} color={colors.ink3} />}
@@ -103,6 +122,7 @@ export default function Receipt() {
         />
       ) : null}
 
+      <View ref={paper} collapsable={false} className={savedOn ? "bg-bg" : ""}>
       {receipt ? (
         <Card elevated>
           <Text variant="heading">{receipt.state === "paid" && receipt.amountCents === 0 ? "Free rewash" : "Wash · Dry · Fold"}</Text>
@@ -120,6 +140,21 @@ export default function Receipt() {
             <Charged receipt={receipt} amountCents={receipt.amountCents} report={report} refundedCents={otherRefund} />
           )}
         </Card>
+      ) : null}
+
+      {stores.map((s, i) => <StoreReceipt key={s.order.id} order={s.order} receipt={s.receipt} className={receipt || i > 0 ? "mt-3" : ""} />)}
+      {all !== null ? (
+        <Card className="mt-3" testID="receipt-all">
+          <Row label="Laundry and stores together" value={money(all)} strong />
+          <Text variant="caption" className="mt-1">Your card shows a charge for each.</Text>
+        </Card>
+      ) : null}
+      </View>
+      {savedOn && (receipt || stores.length > 0) ? (
+        <>
+          <Button testID="receipt-share" title="Save or send this receipt" variant="secondary" className="mt-4" onPress={() => void shareView(paper, `Rapidual receipt ${orderId.slice(-4).toUpperCase()}`).then((ok) => setShareFailed(!ok))} />
+          {shareFailed ? <Text variant="footnote" className="text-danger mt-2" accessibilityRole="alert" testID="receipt-share-failed">That didn&apos;t open. Take a screenshot for now, or try again.</Text> : null}
+        </>
       ) : null}
 
       {due ? (

@@ -12,6 +12,7 @@ import { forgetSeen, seen } from "@/lib/seen";
 import { useAddressDraft } from "@/store/addressDraft";
 import { addressInArea } from "@/components/booking/model";
 import { useGoBack } from "@/hooks/useGoBack";
+import { careLine, doorLine, useDetails, useSavedOn } from "@/saved/data";
 
 /**
  * Saved pickup addresses. New ones come from the address search flow.
@@ -21,6 +22,7 @@ export default function Addresses() {
   const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
+  const savedOn = useSavedOn();
   const [rows, setRows] = useState<Address[] | null>(() => seen<Address[]>("addresses") ?? null);
   const [failed, setFailed] = useState(false);
   const [removing, setRemoving] = useState<{ item: Address; busy: boolean; error: string | null } | null>(null);
@@ -68,6 +70,7 @@ export default function Addresses() {
           <Text variant="headline">{item.label} · {item.line1}</Text>
           <Text variant="footnote">{item.city}, {item.state} {item.zip}</Text>
           <Text variant="eyebrow" className="mt-1 text-primary">{addressInArea(item) ? "In service area" : "Outside service area"}</Text>
+          {savedOn ? <DoorRow id={item.id} label={item.line1} onPress={() => router.push(`/address/door?id=${item.id}`)} /> : null}
           <Pressable onPress={() => setRemoving({ item, busy: false, error: null })} accessibilityRole="button" accessibilityLabel={`Remove ${item.label}, ${item.line1}`} testID={`address-remove-${item.id}`} className="self-start justify-center active:opacity-70" style={{ minHeight: 44, marginBottom: -12 }}>
             <Text variant="label" className="text-danger">Remove</Text>
           </Pressable>
@@ -89,5 +92,21 @@ export default function Addresses() {
         onConfirm={() => void remove()} onCancel={() => setRemoving(null)}
       />
     </Screen>
+  );
+}
+
+/** What's saved for one address, and the way to change it. */
+function DoorRow({ id, label, onPress }: { id: string; label: string; onPress: () => void }) {
+  const colors = useColors();
+  const d = useDetails(id);
+  const said = d ? [doorLine(d), careLine(d)].filter(Boolean) : [];
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`At the door, ${label}. ${said.join(". ") || "Add a gate code, a drop-off spot, or laundry choices"}`} testID={`address-door-${id}`} className="flex-row items-center mt-3 pt-3 border-t border-line active:opacity-70" style={{ minHeight: 52 }}>
+      <View className="flex-1 mr-3">
+        <Text variant="label">At the door</Text>
+        {said.length > 0 ? said.map((s) => <Text key={s} variant="footnote" className="mt-0.5">{s}</Text>) : <Text variant="footnote" className="mt-0.5">Gate code, drop-off spot, laundry choices</Text>}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.ink3} />
+    </Pressable>
   );
 }

@@ -3,6 +3,7 @@ import { forgetLastSeen } from "@/lib/lastSeen";
 import { forgetCare } from "@/lib/care";
 import { forgetDelight } from "@/lib/delight";
 import { forgetCart } from "@/sameday/cart";
+import { forgetSaved } from "@/saved/data";
 import { forgetSameDay } from "@/sameday/useSameDay";
 import { useEffect } from "react";
 import { supabase } from "./supabase";
@@ -43,6 +44,7 @@ export function resetAll(): void {
   forgetSameDay();
   forgetDelight();
   forgetCare();
+  forgetSaved();
   void forgetLastSeen();
   usePartner.getState().reset();
   useLoyalty.getState().reset();

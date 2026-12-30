@@ -12,13 +12,12 @@ import { fetchAddresses } from "@/lib/addresses";
 import { success } from "@/lib/haptics";
 import { defaultSavedAddress } from "@/lib/homeAddress";
 import { holdForSameDay } from "@/lib/payments";
-import { useCart, type Handoff } from "./cart";
+import { HANDOFF, PLAIN, doorNote, fetchDetails, saveDetails, useSavedOn } from "@/saved/data";
+import { useCart } from "./cart";
 import { cancelOrder, fetchQuote, type Quote, type Wanted } from "./data";
 import { money, short } from "./parts";
 import { useShop } from "./useSameDay";
 import { dayWord, reasonFor, whenInside } from "./words";
-
-const HANDOFF: readonly { key: Handoff; title: string }[] = [{ key: "door", title: "Leave it at my door" }, { key: "doorman", title: "Leave it with the doorman" }, { key: "hand", title: "Hand it to me" }];
 
 /**
  * Where it goes, when, what it costs, and the button. The price is always the server's.
@@ -40,6 +39,20 @@ export function Checkout({ items, blocked, children }: { items: readonly Wanted[
   const address = addresses ? addresses.find((a) => a.id === chosen) ?? defaultSavedAddress(addresses) : null;
   const usable = address && canBookAddress(address) ? address.id : null;
   const withLaundry = bundle && run !== null;
+  // What's saved for this address goes in once, and they can still change it for this order.
+  const savedOn = useSavedOn(), filled = useRef<string | null>(null), nothingSaved = useRef(false);
+  useEffect(() => {
+    if (!savedOn || !usable || filled.current === usable) return;
+    const first = filled.current === null;
+    filled.current = usable;
+    void fetchDetails(usable).then((d) => {
+      if (filled.current !== usable) return;
+      nothingSaved.current = d === null;
+      if (d) door({ handoff: d.handoff, gateCode: d.gateCode, note: doorNote(d) });
+      // Another door's code is no use at this one.
+      else if (d === null && !first) door({ handoff: "door", gateCode: "", note: "" });
+    });
+  }, [savedOn, usable, door]);
 
   const key = `${usable}|${tries}|${withLaundry}|${items.map((i) => `${i.itemId}:${i.qty}`).join()}`;
   const latest = useRef(items);
@@ -59,6 +72,8 @@ export function Checkout({ items, blocked, children }: { items: readonly Wanted[
     setError(null);
     const held = await holdForSameDay({ requestId, addressId: usable, items: [...items], seenCents: fresh.holdCents, bundle: withLaundry, door: { handoff, gateCode: gateCode.trim(), note: note.trim() } });
     if (held.ok) {
+      // The first time at this address, keep it for the next.
+      if (savedOn && nothingSaved.current && (gateCode.trim() || note.trim() || handoff !== "door")) void saveDetails(usable, { ...PLAIN, handoff, gateCode: gateCode.trim(), note: note.trim() });
       useCart.getState().remove(items.map((i) => i.itemId));
       setBundle(false);
       success();
