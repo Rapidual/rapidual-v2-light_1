@@ -93,8 +93,9 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0095 | Removing a saved address, unless an order is still using it. |
 | 0096 | Carbon telemetry: co-routed miles versus solo-trip miles per order, with customer and platform rollups. `routing_carbon_telemetry` stays off. Customer miles stay unpublished while WashHQ is a placeholder. |
 | 0101 | Checkout integrity: server ladder and catalog prices, atomic promo redemption, and checkout idempotency. `checkout_integrity`, off. |
+| 0102 | Founder ops KPIs and a daily digest from real orders, stops, searches, reports, and SLA rows. `founder_ops`, off. Automatic digest stays off. |
 | 0105 | Hold, capture, partial capture, and refund guardrails, the 48-hour rewash and full-refund window, a retried failed refund, refunds on an on-demand difference charge, and the $100 damage cap. `payment_lifecycle`, off. |
-| 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0097 to 0100 and 0102 to 0104 stay reserved for open pull requests. |
+| 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0097 to 0100, 0103, and 0104 stay reserved for open pull requests. |
 | 0110 | Retailer catalog sync for Shopify, Square, and CSV. `retailer_catalog_sync`, off. |
 | 0111 | Growth, referrals, and 48-hour claims. |
 | 0112 | WashHQ plant station and per-bag tracking. |

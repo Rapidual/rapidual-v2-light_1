@@ -257,6 +257,11 @@ import_map = "./functions/deno.json"
 [functions.quote-density-window]
 import_map = "./functions/deno.json"
 
+# Admin JWT. Founder KPIs and the daily digest from real rows. Off until founder_ops.enabled.
+# Automatic digest generation stays off.
+[functions.founder-ops-digest]
+import_map = "./functions/deno.json"
+
 # Admin JWT. Shadow-mode solver replay and KPI comparison. Writes nothing.
 # routing_solver_replay stays off. Creates no offer.
 [functions.compare-solver-replay]
