@@ -50,7 +50,7 @@ export function Pills({ options, selected, onSelect, label, testID, className = 
       {options.map((o) => {
         const on = o.key === selected;
         return (
-          <Pressable key={o.key} onPress={() => { tick(); onSelect(o.key); }} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} testID={`${testID}-${o.key}`} style={{ minHeight: 44 }} className={`rounded-full px-4 py-2 items-center justify-center border ${on ? "bg-primary border-primary" : "bg-surface border-line"}`}>
+          <Pressable key={o.key} onPress={() => { tick(); onSelect(o.key); }} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} testID={`${testID}-${o.key}`} style={{ minHeight: 44, maxWidth: "100%" }} className={`rounded-full px-4 py-2 items-center justify-center border ${on ? "bg-primary border-primary" : "bg-surface border-line"}`}>
             <Text variant="subhead" style={{ color: on ? colors.onPrimary : colors.ink2, fontWeight: "600" }}>{o.label}</Text>
           </Pressable>
         );

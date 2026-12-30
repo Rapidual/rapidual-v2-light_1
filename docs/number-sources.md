@@ -55,6 +55,8 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Report a problem, Make it right | Hours left, refund, damage cover | Setting and real. `laundry_care`, and what's left on that order's charge. `care_options()` answers for that order |
 | Track, Bags | Each bag's times | Real. That bag's own scans |
 | Pay (drivers) | Every amount | Real. The earnings ledger and Stripe |
+| A building's report | Homes, stops, visits, shared trips, miles, CO₂, code uses | Real. `building_report`: finished stops, `route_day_distances`, and `partner_uses`. Nothing under three homes. Miles **"coming soon"** until WashHQ's address is real |
+| A building's desk | Units, bag counts, times | Real. Stops, WashHQ's count, and what the desk recorded |
 
 ## Numbers written into the words
 
@@ -83,6 +85,9 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | `Usually {}` | Real. See Home above |
 | `You usually send` | Real. See Home above |
 | `You order most on` | Real. See Home above |
+| `30 days` | A building's report. The range the button asks the server for |
+| `90 days` | Same |
+| `1 year` | Same |
 
 ## What this audit changed
 

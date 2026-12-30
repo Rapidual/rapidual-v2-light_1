@@ -12,7 +12,7 @@ import { colors } from "@/staff/theme/tokens";
 /** Leaving takes an instant. The explanation is only for when it doesn't happen. */
 export const STUCK_MS = 2000;
 
-type StaffMode = Exclude<Mode, "customer" | "partner">;
+type StaffMode = Exclude<Mode, "customer" | "partner" | "building">;
 
 const WHO: Record<StaffMode, string> = {
   driver: "This account isn't a driver yet",

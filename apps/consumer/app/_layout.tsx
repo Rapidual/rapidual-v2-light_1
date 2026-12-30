@@ -126,6 +126,7 @@ function RootLayout() {
           <Stack.Screen name="(washhq)" />
           <Stack.Screen name="(admin)" />
           <Stack.Screen name="(partner)" />
+          <Stack.Screen name="(building)" />
           <Stack.Screen name="sell" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="become-a-driver" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="my-details" options={{ animation: "slide_from_right" }} />

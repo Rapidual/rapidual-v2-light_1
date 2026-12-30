@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
+import { fetchMyBuildings } from "@/building/data";
 import { supabase } from "@/lib/supabase";
 import { NO_ROLES, type Mode, type Roles } from "@/lib/modes";
 
@@ -52,14 +53,15 @@ export const useRoles = create<RolesState>((set, get) => ({
     // Another account's jobs never carry over.
     if (get().userId !== userId) set({ ...empty, userId, asking: true });
     try {
-      const [{ data, error }, store] = await Promise.all([
+      const [{ data, error }, store, desk] = await Promise.all([
         supabase.from("profiles").select("is_driver, is_washhq, is_admin").eq("id", userId).maybeSingle(),
         supabase.from("partner_members").select("partner_id").eq("user_id", userId).maybeSingle(),
+        fetchMyBuildings(),
       ]);
       if (error || !data) return;
       // If only that second question failed, what was known about their store stands.
       const partner = store.error ? get().roles.partner === true : Boolean(store.data);
-      set({ userId, asking: false, roles: { driver: data.is_driver === true, washhq: data.is_washhq === true, admin: data.is_admin === true, partner } });
+      set({ userId, asking: false, roles: { driver: data.is_driver === true, washhq: data.is_washhq === true, admin: data.is_admin === true, partner, building: desk === null ? get().roles.building === true : desk !== "old" && desk.length > 0 } });
       await save(get());
     } catch {
       // Out of signal. The last answer stands, and the server still checks every request.

@@ -1,3 +1,4 @@
+import { useBuilding } from "@/building/store";
 import { usePartner } from "@/partner/store";
 import { forgetLastSeen } from "@/lib/lastSeen";
 import { forgetCare } from "@/lib/care";
@@ -61,6 +62,7 @@ export function resetAll(): void {
   forgetAutopilot();
   void forgetLastSeen();
   usePartner.getState().reset();
+  useBuilding.getState().reset();
   useLoyalty.getState().reset();
   useActivity.getState().reset();
   useRecurring.getState().reset();
