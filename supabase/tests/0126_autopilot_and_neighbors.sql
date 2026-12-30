@@ -3,6 +3,8 @@
 begin;
 select no_plan();
 \ir on_demand_fixture.sqlinc
+-- 0128 changes what they agree to and how it stops, and has its own test. This one is 0126's.
+\ir 0128_rollback_body.sqlinc
 update public.app_settings set value = value || '{"days": [0, 1, 2, 3, 4, 5, 6]}' where key in ('shop', 'pickup_windows');
 create function public.sw(p_key text, p jsonb) returns void language sql security definer as $$ update public.app_settings set value = value || p where key = p_key $$;
 create function public.slot(n int default 1) returns timestamptz language sql security definer as $$ select starts_at from (select d.starts_at, row_number() over (order by d.service_date) as r from (select distinct on (service_date) service_date, starts_at from public.available_pickup_days(public.t_address(), 14) order by service_date, starts_at) d) q where r = n $$;

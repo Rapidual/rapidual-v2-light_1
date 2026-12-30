@@ -3,14 +3,14 @@ import { ActivityIndicator, Image, Modal, Pressable, ScrollView, View, useWindow
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, useLargeText, useTheme } from "@rapidual/ui";
-import { photoLinks } from "@/lib/driverApplication";
+import { photoLinks, type DriverBucket } from "@/lib/driverApplication";
 
 export interface DriverPhoto { title: string; path: string | null }
 type Link = { url: string } | "loading" | "failed";
 const FRESH = { cache: "reload" } as const;
 
 /** An admin's look at someone's documents. Each link works for a minute, and is made again to look closer. */
-export function DriverPhotos({ photos }: { photos: readonly DriverPhoto[] }) {
+export function DriverPhotos({ photos, bucket }: { photos: readonly DriverPhoto[]; bucket?: DriverBucket }) {
   const { colors } = useTheme();
   const large = useLargeText();
   const [links, setLinks] = useState<Record<string, Link>>({});
@@ -20,9 +20,9 @@ export function DriverPhotos({ photos }: { photos: readonly DriverPhoto[] }) {
 
   const load = useCallback(async (wanted: readonly string[]) => {
     setLinks((now) => ({ ...now, ...Object.fromEntries(wanted.map((p) => [p, "loading" as const])) }));
-    const urls = await photoLinks(wanted);
+    const urls = await photoLinks(wanted, bucket);
     setLinks((now) => ({ ...now, ...Object.fromEntries(wanted.map((p, i) => { const url = urls[i]; return [p, url ? { url } : ("failed" as const)]; })) }));
-  }, []);
+  }, [bucket]);
   useEffect(() => { if (key) void load(key.split("|")); }, [key, load]);
 
   return (

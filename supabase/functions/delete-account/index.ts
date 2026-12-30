@@ -146,9 +146,9 @@ async function photoPaths(userId: string): Promise<StoredPhoto[]> {
       files.push({ bucket: "driver-documents", path: doc.storage_path });
     }
   }
-  // driver-documents holds license and insurance photos. feedback-photos holds what a tester sent.
-  // claim-photos holds claim evidence stored under the user id.
-  for (const bucket of ["custody-photos", "driver-documents", "feedback-photos", "claim-photos"]) {
+  // driver-documents holds license and insurance photos. driver-health holds proof of a health plan. feedback-photos holds what a
+  // tester sent, and claim-photos what a customer sent with a claim. Accident photos stay with the report, which the law has us keep.
+  for (const bucket of ["custody-photos", "driver-documents", "driver-health", "feedback-photos", "claim-photos"]) {
     for (const path of await listFolder(bucket, userId)) files.push({ bucket, path });
   }
   return files;

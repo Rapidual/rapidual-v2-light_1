@@ -60,7 +60,7 @@ Stops since the rates started are written down when it's turned on. Miles count 
 
 ## Not in this
 
-The health care stipend and accident insurance Prop 22 also requires. `packages/driver-compliance` works out the stipend tier from engaged hours. Paying it is still to be set up.
+The health stipend is in `docs/california.md`. Occupational accident insurance, which Prop 22 also requires, is yours to buy.
 
 ## Undo
 

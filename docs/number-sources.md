@@ -29,6 +29,8 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Booking | Days, windows, return day, closed days | Real. `available_pickup_days`, `closed_dates` |
 | Booking, Account | "Monday to Friday, 8 AM to 6 PM" and the window names | Setting. `pickup_windows`. The words are in `serviceWeek.ts`, and a test keeps them the same as the windows |
 | Booking | Total, promo discount | Setting. The ladder and the server's promo quote |
+| Weekly pickups | "at least 7 days before" a higher price | The law. Business and Professions Code 17602(g). The server gives 8 |
+| Driver, Health stipend | Hours, levels, dollars | Real hours from `engaged_days`. The law's 15 and 25 hours, and 82% of the premium Covered California publishes, in `private.health_premiums` |
 | Pick up now | Trip fee, night fee, bag limits | Setting. `on_demand` |
 | Pick up now | How long we look, how long a driver waits, free cancel time | Setting. `on_demand_rules()`. **Were typed into the app** |
 | Pick up now | Cancel fee | Real. `cancel_quote` for that pickup, asked at that moment |
@@ -59,6 +61,7 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 
 | Words | Source |
 |---|---|
+| `If our price goes up, we tell you at least 7 days before` | Weekly pickups | The law, 17602(g). The server gives 8. 0128 |
 | `8 AM to 8 PM, every day` | Setting. Support hours, Thomas, December 24, 2026. One constant, `SUPPORT_HOURS` |
 | `Done in 7 days` | Range. `admin_drivers()` counts the last 7 days, admin only |
 | `within 48 hours of delivery` | Policy. Free rewash or full refund, Thomas, December 24, 2026 |
