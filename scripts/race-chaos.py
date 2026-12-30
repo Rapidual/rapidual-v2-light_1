@@ -84,7 +84,7 @@ insert into auth.users (instance_id, id, aud, role, email, encrypted_password, e
   select '00000000-0000-0000-0000-000000000000', public.p(n), 'authenticated', 'authenticated', 'race-' || n || '@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '', false, false from generate_series(101, 900) n;
 insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) select public.door(n), public.p(n), 'Home', n || ' Test St', 'Newport Beach', 'CA', '92660', 33.62, -117.87 from generate_series(101, 900) n;
 update public.profiles set is_admin = true where id = public.p(7);
-update public.app_settings set value = value || '{"enabled": true}' where key in ('on_demand', 'partner_codes', 'ops_room', 'order_help', 'buyer_queue', 'autopilot', 'building_portal');
+update public.app_settings set value = value || '{"enabled": true}' where key in ('on_demand', 'partner_codes', 'ops_room', 'order_help', 'buyer_queue', 'autopilot', 'building_portal', 'public_tracking_links');
 update public.app_settings set value = value || '{"days": [0, 1, 2, 3, 4, 5, 6]}' where key in ('shop', 'pickup_windows');
 update public.app_settings set value = value || '{"enabled": true, "order_from": "00:00", "cutoff": "23:59:59", "minimum_cents": 100}' where key = 'same_day';
 insert into public.chain_items (id, chain_id, sku, name, price_cents, product_url, image_path, status, image_source) select public.x('item', n), 'target', 'R-' || n, 'Thing ' || n, 1000, 'https://example.test/' || n, 'items/target/r' || n || '.png', 'live', 'https://example.test/' || n || '.png' from generate_series(1, 3) n;
@@ -121,6 +121,19 @@ end $$;
 create function public.x_job(n int) returns uuid language sql stable as $$ select id from public.jobs where user_id = public.p(n) limit 1 $$;
 create function public.failed_refund(n int) returns uuid language sql stable security definer as $$ select id from private.shop_refunds where order_id = public.x('ref', n) and status = 'failed' limit 1 $$;
 create function public.offer_of() returns uuid language sql stable security definer as $$ select id from public.route_offers where driver_id = auth.uid() order by expires_at desc limit 1 $$;
+/* A pickup that's home, brought by driver 4, with two links to it. */
+create function public.link(n int, k int) returns text language sql immutable as $$ select md5('a' || n || k) || md5('b' || n || k) $$;
+create function public.home(n int) returns void language plpgsql as $$
+begin
+  set local session_replication_role = replica;
+  insert into public.orders (id, user_id, address_id, stage, bag_count, per_bag_price, scheduled_for, paid, payment_status, amount_cents, counted_at, stripe_payment_method_id) values (public.x('home', n), public.p(n), public.door(n), 'delivered', 2, 7, now() - interval '2 days', true, 'charged', 1300, now(), 'pm_x');
+  insert into public.stops (service_date, seq, kind, status, assigned_driver_id, order_id, address_line, completed_at) values ((now() at time zone 'America/Los_Angeles')::date, n, 'laundry_return', 'completed', public.p(4), public.x('home', n), '1 Test St', now());
+  set local session_replication_role = origin;
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true), set_config('request.jwt.claim.role', 'service_role', true);
+  perform public.issue_order_tracking_token(public.link(n, k), public.x('home', n), 'laundry', now() + interval '5 days') from generate_series(1, 2) k;
+end $$;
+create function public.link_tip(n int, k int, p_tap uuid) returns text language sql as $$ select public.reserve_tracking_tip(public.link(n, k), md5(random()::text), p_tap, 400, 'ctoken_race' || replace(p_tap::text, '-', '')) ->> 'code' $$;
+create function public.tip_of(p_tap uuid) returns uuid language sql stable security definer as $$ select id from private.tracking_tips where attempt = p_tap $$;
 /* Only this person has a pickup every week. */
 create function public.weekly(n int) returns void language sql as $$
   update public.autopilots set active = false;
@@ -293,6 +306,36 @@ def main():
         now = do(f"select count(distinct assigned_driver_id) || ' ' || count(assigned_driver_id) || ' ' || (select count(*) from public.route_offers where state = 'accepted') from public.stops where id = any ('{ids}')")
         yes = {4 if i in (0, 3) else 5 for i, (g, _) in enumerate(got) if g == "true"}
         return refused(got) or (None if now == "1 3 1" and len(yes) == 1 else f"drivers, stops, accepted: {now}. Told yes: {yes}")
+
+    @race("tip", "The app and two links tip one driver at the same moment: one tip gets through, and nobody else is charged")
+    def _(r):
+        n, = many(1)
+        do(f"select public.home({n})")
+        app = server(f"select public.reserve_order_tip(public.x('home', {n}), public.p({n}), 400) ->> 'ok'")
+        got = together([server(f"select public.link_tip({n}, {i % 2 + 1}, public.x('tap{i}', {n}))") for i in range(4)] + [server(f"select public.link_tip({n}, 1, public.x('tap0', {n}))"), app, app], 8)
+        live = int(do(f"select count(*) from private.tracking_tips where order_id = public.x('home', {n}) and status in ('new', 'action', 'processing', 'paid')"))
+        made, mine = [g for g, _ in got[:5]].count("create"), any(g == "true" for g, _ in got[5:])
+        return refused(got) or (None if live == made and live + mine == 1 else f"links {live}, app {mine}, answers {[g for g, _ in got]}")
+
+    @race("tip-paid", "Stripe and the page say it's paid at once, over and over, as the account is deleted: the driver is paid once")
+    def _(r):
+        n, = many(1)
+        do(f"select public.home({n})"); do(server(f"select public.link_tip({n}, 1, public.x('tap', {n}))")[0] + f"select public.link_tip({n}, 1, public.x('tap', {n}))")
+        said = lambda s: server(f"select public.settle_tracking_tip(public.tip_of(public.x('tap', {n})), 'pi_tip{n}', '{s}', 400) ->> 'code'")
+        got = together([said("succeeded")] * 5 + [said("requires_action"), said("processing"), server(f"select public.anonymize_deleted_account(public.p({n}))")], 15)
+        now = do(f"select t.status || ' ' || (select count(*) || ' ' || sum(amount_cents) from private.driver_ledger where source = 'linktip:' || t.id) from private.tracking_tips t where t.attempt = public.x('tap', {n})")
+        return refused(got) or (None if now == "paid 1 400" else f"tip and pay: {now}")
+
+    @race("tip-two", "A card we'd given up on goes through with the next one: one is kept, and the other goes back")
+    def _(r):
+        n, = many(1)
+        do(f"select public.home({n})")
+        one, two = (f"public.x('tap{i}', {n})" for i in (1, 2))
+        first = server("")[0]
+        do(first + f"select public.link_tip({n}, 1, {one}); select public.settle_tracking_tip(public.tip_of({one}), 'pi_a{n}', 'canceled'); select public.link_tip({n}, 2, {two})")
+        got = together([server(f"select public.settle_tracking_tip(public.tip_of({t}), 'pi_{k}{n}', 'succeeded', 400) ->> 'code'") for t, k in ((one, "a"), (two, "b"))] * 3, 5)
+        now = do(f"select string_agg(status, ' ' order by status) || ' ' || (select count(*) from private.driver_ledger l join private.tracking_tips x on l.source = 'linktip:' || x.id where x.order_id = public.x('home', {n})) from private.tracking_tips where order_id = public.x('home', {n})")
+        return refused(got) or (None if now == "duplicate paid 1" and {g for g, _ in got} == {"paid", "refund"} else f"{now}, answers {[g for g, _ in got]}")
 
     print(f"\n{len(passed)} races passed, {len(failed)} failed" + (f": {', '.join(failed)}" if failed else ""))
     sys.exit(1 if failed else 0)

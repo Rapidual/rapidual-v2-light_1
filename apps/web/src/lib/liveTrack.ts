@@ -1,4 +1,4 @@
-import { isTrackingTokenShape, type TrackingViewModel } from "@rapidual/tracking-link";
+import { isTrackingTokenShape, type LinkTip, type TrackingViewModel } from "@rapidual/tracking-link";
 
 export type LiveTrackLookup =
   | { status: "unconfigured" }
@@ -8,7 +8,7 @@ export type LiveTrackLookup =
   | { status: "missing" }
   | { status: "rate_limited" }
   | { status: "error"; message: string }
-  | { status: "ready"; tracking: TrackingViewModel };
+  | { status: "ready"; tracking: TrackingViewModel; tip: LinkTip };
 
 export function isLiveTrackToken(value: string): boolean {
   return isTrackingTokenShape(value.trim());
@@ -40,8 +40,8 @@ export async function lookupLiveTrack(token: string, fetchImpl: typeof fetch = f
       headers: { apikey: anon, Authorization: `Bearer ${anon}`, Accept: "application/json" },
       cache: "no-store",
     });
-    const payload = (await response.json().catch(() => null)) as { ok?: boolean; code?: string; tracking?: TrackingViewModel } | null;
-    if (payload?.ok && payload.tracking) return { status: "ready", tracking: payload.tracking };
+    const payload = (await response.json().catch(() => null)) as { ok?: boolean; code?: string; tracking?: TrackingViewModel; tip?: LinkTip } | null;
+    if (payload?.ok && payload.tracking) return { status: "ready", tracking: payload.tracking, tip: payload.tip ?? { state: "off" } };
     return statusFromCode(payload?.code, response.status);
   } catch {
     return { status: "error", message: "Tracking is unavailable right now. Try again in a moment." };
@@ -50,7 +50,7 @@ export async function lookupLiveTrack(token: string, fetchImpl: typeof fetch = f
 
 export async function submitLiveTrackFeedback(
   token: string,
-  body: { rating: number; tipCents: number; comment: string; supportRequested: boolean },
+  body: { rating: number; comment: string; supportRequested: boolean },
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   const endpoint = trackingFunctionUrl();

@@ -48,6 +48,8 @@ import { recordBackendError } from "../_shared/backendErrors.ts";
 import { stripe, cryptoProvider, adminClient } from "../_shared/clients.ts";
 import { recordRefundWebhook } from "../_shared/paymentLifecycle.ts";
 import { chargeView, setupView, stripeIdOf } from "../_shared/stripeView.ts";
+import { writeDown } from "../_shared/linkTips.ts";
+import { linkTipDeps } from "../_shared/linkTipsLive.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Built on the webhook idempotency in PR #6. The signature is checked first,
@@ -230,6 +232,8 @@ async function applyEvent(event: { id: string; type: string; created?: number; d
   if (onDemand) return onDemand;
   const shop = await applyShopEvent(event);
   if (shop) return shop;
+  const linkTip = await applyLinkTipEvent(event);
+  if (linkTip) return linkTip;
 
   if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
     const pi = event.data.object as {
@@ -359,6 +363,38 @@ async function applyShopEvent(event: { id: string; type: string; data: { object:
   if (!error) return { ok: true, outcome: "settled" };
   await recordBackendError("stripe-webhook", error.message, { stripe_event_id: event.id, event_type: event.type, intentId: pi.id });
   return { ok: false, retry: true };
+}
+
+/** Tips from a tracking link. public-tracking writes these down too. This is for when it couldn't. Null when it isn't one. */
+async function applyLinkTipEvent(event: { id: string; type: string; data: { object: unknown } }): Promise<HandlerResult | null> {
+  const failed = async (message: string): Promise<HandlerResult> => {
+    await recordBackendError("stripe-webhook", message, { stripe_event_id: event.id, event_type: event.type });
+    return { ok: false, retry: true };
+  };
+  if (event.type.startsWith("payment_intent.")) {
+    const pi = event.data.object as { id: string; status: string; amount: number; amount_received?: number | null; metadata?: Record<string, string> | null };
+    if (pi.metadata?.kind !== "link_tip") return null;
+    // Only money that moved is written from here. A no is written by whoever asked, and the bank's check can still be going on.
+    if (event.type !== "payment_intent.succeeded") return { ok: true, outcome: "ignored" };
+    try {
+      const s = await writeDown(linkTipDeps, pi.metadata.tip_id ?? null, { id: pi.id, status: "succeeded", amount: pi.amount_received ?? pi.amount });
+      return s.code === "unknown" ? failed("A tip was paid that we have no record of") : { ok: true, outcome: "settled" };
+    } catch (e) { return failed(e instanceof Error ? e.message : "The tip wasn't written down"); }
+  }
+  if (event.type !== "charge.refunded" && event.type !== "refund.updated" && event.type !== "refund.failed") return null;
+  const o = event.data.object as { payment_intent?: unknown; status?: unknown }, intent = stripeIdOf(o.payment_intent);
+  if (!intent) return null;
+  const ours = await adminClient.rpc("tracking_tip_refunded", { p_intent: intent, p_refunded: null });
+  // Before 0140 is on, nothing is one of these.
+  if (ours.error) return /PGRST202|42883/.test(ours.error.code ?? "") ? null : { ok: false, retry: true };
+  if (ours.data !== true) return null;
+  try {
+    const whole = await stripe.paymentIntents.retrieve(intent, { expand: ["latest_charge"] }), charge = whole.latest_charge;
+    await linkTipDeps.refunded(intent, charge && typeof charge === "object" ? charge.amount_refunded : 0);
+    // It has to go back some other way, so somebody has to know.
+    if (event.type === "refund.failed") await recordBackendError("stripe-webhook", "A tip refund didn't go through", { stripe_event_id: event.id, intentId: intent });
+    return { ok: true, outcome: "settled" };
+  } catch (e) { return failed(e instanceof Error ? e.message : "The refund wasn't written down"); }
 }
 
 /**

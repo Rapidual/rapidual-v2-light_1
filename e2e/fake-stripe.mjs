@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 
 export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
-  const made = { customers: new Map(), setups: new Map(), intents: new Map(), refunds: new Map(), methods: new Map(), events: [] };
+  const made = { customers: new Map(), setups: new Map(), intents: new Map(), refunds: new Map(), methods: new Map(), typed: new Set(), events: [] };
   const replies = new Map();
   const unknown = [];
   let n = 0;
@@ -90,6 +90,14 @@ export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
         i.client_secret = `${i.id}_secret_local`;
         i.status = i.payment_method ? "requires_confirmation" : "requires_payment_method";
         made.intents.set(i.id, i);
+        // A card typed into Stripe's own form comes as a token, and its name says how the bank will answer.
+        const typed = form.get("confirmation_token");
+        if (typed && form.get("confirm") === "true") {
+          if (/used/.test(typed) || made.typed.has(typed)) return refuse("This ConfirmationToken has already been used.");
+          made.typed.add(typed); i.payment_method = id("pm");
+          if (/declined/.test(typed)) { i.status = "requires_payment_method"; i.last_payment_error = { code: "card_declined", decline_code: /funds/.test(typed) ? "insufficient_funds" : "generic_decline" }; return [402, { error: { type: "card_error", message: "Your card was declined.", ...i.last_payment_error, payment_intent: i } }]; }
+          if (/bank/.test(typed)) { i.status = "requires_action"; i.next_action = { type: "use_stripe_sdk" }; return [200, i]; }
+        }
         if (form.get("confirm") === "true") pay(i);
         return [200, i];
       }
@@ -102,6 +110,8 @@ export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
         if (taking > i.amount) return refuse("You can't capture more than was held.", "amount_too_large");
         i.status = "succeeded"; i.amount_received = taking; i.amount_capturable = 0; later.push(() => deliver("payment_intent.succeeded", i));
       }
+      // The bank asked, and they said it wasn't them.
+      if (verb === "bank_no") { i.status = "requires_payment_method"; i.last_payment_error = { code: "payment_intent_authentication_failure" }; }
       if (verb === "confirm") { if (i.status === "succeeded" || i.status === "requires_capture") return refuse("Already succeeded.", "payment_intent_unexpected_state"); if (form.get("payment_method")) i.payment_method = form.get("payment_method"); pay(i); }
       return [200, whole(i, form, query)];
     }

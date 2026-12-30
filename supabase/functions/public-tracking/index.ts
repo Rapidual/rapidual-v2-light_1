@@ -6,6 +6,9 @@ import {
   type TokenRow,
   type TrackingStore,
 } from "./handler.ts";
+import { stripeConfigured } from "../_shared/clients.ts";
+import { linkTipDeps } from "../_shared/linkTipsLive.ts";
+import type { LinkTip } from "../../../packages/tracking-link/src/tips.ts";
 import type { TrackingKind, TrackingSource } from "../../../packages/tracking-link/src/index.ts";
 
 const BAG_RANK: Record<string, number> = {
@@ -78,12 +81,16 @@ function storeFrom(db: SupabaseClient): TrackingStore {
       const { data } = await db.from("tracking_link_feedback").select("id").eq("token_id", tokenId).maybeSingle();
       return Boolean(data?.id);
     },
+    async tipState(tokenId) {
+      const { data, error } = await db.rpc("tracking_tip_state", { p_token: tokenId });
+      const t = data as { state: LinkTip["state"]; tip_id?: string; amount_cents?: number; paid_at?: string; ref?: string } | null;
+      return error || !t ? { state: "off" } : { state: t.state, tipId: t.tip_id, amountCents: t.amount_cents, paidAt: t.paid_at, ref: t.ref };
+    },
     async saveFeedback(input) {
       const { error } = await db.from("tracking_link_feedback").insert({
         token_id: input.tokenId,
         order_id: input.orderId,
         rating: input.rating,
-        tip_cents: input.tipCents,
         comment: input.comment,
         support_requested: input.supportRequested,
       });
@@ -199,6 +206,7 @@ Deno.serve(async (req) => {
     const db = createClient(url, key, { auth: { persistSession: false } });
     return await handlePublicTracking(req, storeFrom(db), {
       signingSecret: readSigningSecret({ TRACKING_LINK_SECRET: Deno.env.get("TRACKING_LINK_SECRET") ?? undefined }),
+      tips: stripeConfigured() ? linkTipDeps : null,
     });
   } catch {
     return new Response(JSON.stringify({ ok: false, code: "error", message: "Tracking is unavailable right now." }), {

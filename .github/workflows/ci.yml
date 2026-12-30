@@ -546,6 +546,8 @@ jobs:
         run: supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
       - name: Drive the app
         run: node e2e/ui/run.mjs --pictures
+      - name: Tip a driver from a shared link, in Chrome
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning e2e/tips-local.mjs --pictures
       - name: Job summary
         if: always()
         run: cat ui-results/summary.md >> "$GITHUB_STEP_SUMMARY" || echo "The run left no summary." >> "$GITHUB_STEP_SUMMARY"
