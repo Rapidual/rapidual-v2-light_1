@@ -110,7 +110,7 @@ try {
   const wanted = new Set();
   const want = (name) => { const one = all.find((f) => f.flow === name); if (!one) throw new Error(`No flow called ${name}`); one.needs?.forEach(want); wanted.add(name); };
   const only = option("--only")?.split(",").filter(Boolean) ?? [];
-  if (only.length) only.filter((name) => !["no-signal", "import-items"].includes(name)).forEach(want); else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
+  if (only.length) only.map((name) => (name === "export-numbers" ? "customer-again" : name)).filter((name) => !["no-signal", "import-items"].includes(name)).forEach(want); else if (flag("--screens")) ["customer-receipt", "customer-shop"].forEach(want); else all.forEach((f) => wanted.add(f.flow));
 
   let play;
   if (IOS) {
@@ -179,6 +179,7 @@ try {
   const webOnly = [
     { flow: "no-signal", says: "A driver does a whole pickup with no signal, and all of it arrives", run: async () => (await import("./web/no-signal.mjs")).driverWithoutSignal(browser, { url: stack.url, db: stack.db, world, ...pickupForDriver(stack.db, world) }) },
     { flow: "import-items", says: "An admin takes a product feed from a file to the shelf", run: async () => (await import("./web/import-items.mjs")).importItems(browser, { url: stack.url, db: stack.db, world, shot: async (page, name) => { if (name === "failed" || flag("--pictures")) await page.screenshot({ path: path.join(OUT, `import-items-${name}.png`), fullPage: false }); } }) },
+    { flow: "export-numbers", says: "An admin takes the Same-Day numbers to a spreadsheet", run: async () => (await import("./web/export-numbers.mjs")).exportNumbers(browser, { url: stack.url, db: stack.db, world, shot: async (page, name) => { if (name === "failed" || flag("--pictures")) await page.screenshot({ path: path.join(OUT, `export-numbers-${name}.png`) }); } }) },
   ];
   for (const { flow, says, run } of browser ? webOnly.filter((f) => !option("--only") || only.includes(f.flow)) : []) {
     const started = Date.now(), error = await run(), ms = Date.now() - started;

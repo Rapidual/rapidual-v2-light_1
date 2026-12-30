@@ -19,7 +19,7 @@ The database enforces the order of these. There's no way to start buying before 
 
 ## Set it up
 
-1. Deploy migrations `0120` through `0122`, and the `same-day-checkout` and `copy-item-photos` functions. It goes on after every lower number is merged or retired.
+1. Deploy migrations `0120` through `0123`, and the `same-day-checkout` and `copy-item-photos` functions. It goes on after every lower number is merged or retired.
 2. Admin, Account, Same-day orders, Retailers and items, **Add branches from a file**: `docs/same-day/branches.csv`. It has 85 branches near Newport Beach: 35 for the six launch retailers, and 50 for fourteen more that stay off.
 3. **Check the branches**. Each one is three lines: address, hours, and where the driver picks up. Compare them with the store's own page, one tap away, and tick each line. Tap Change to type in hours or fix one. Then tap **Use this branch**. A driver can't be sent to one that isn't fully ticked, and a changed line has to be ticked again.
 4. **Add logos**: name each file after its retailer (`target.png`, `best-buy.png`) and pick them all at once. Without a logo, the retailer's name fills the tile.
@@ -94,6 +94,10 @@ Logos and photos are copied into our own storage, bucket `retail-assets`, so a r
 ## What the numbers mean
 
 Admin, Numbers, Same-Day Stores. Each one is counted from real orders, and the miles only from routes Mapbox measured from WashHQ's real address. A dash means nothing was measured. Test orders are counted only while there are no real ones, and it says so.
+
+**Take it with you**, under those numbers, makes a file from the same days: orders as a CSV, routes as a CSV, or everything as JSON. Only orders that were delivered and charged, and only measured routes. Real and test money are never in one file, and its name says which. It has no names, addresses, or phone numbers. Routes stay empty until WashHQ's real address is set.
+
+`docs/same-day/benchmark.md` is something else: made-up days that estimate what combining saves. None of it is in the app.
 
 ## Left out on purpose
 

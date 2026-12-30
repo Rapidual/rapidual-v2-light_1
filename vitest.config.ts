@@ -26,6 +26,7 @@ export default defineConfig({
     include: [
       "packages/**/*.test.ts",
       "scripts/pilot-preflight.test.mjs",
+      "qa/benchmark/*.test.ts",
       "apps/consumer/src/staff/**/*.test.ts",
       "apps/washhq/**/*.test.ts",
       "apps/web/**/*.test.ts",

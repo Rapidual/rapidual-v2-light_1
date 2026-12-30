@@ -28,6 +28,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-again` | A customer rates a store order in one tap, reads its receipt, and puts it all back in the cart |
 | `customer-store-help` | A customer reports a missing item, and it lands on the Reports list by name |
 | `customer-favorite` | A customer saves an item, and it's first in Shop |
+| `export-numbers` | An admin downloads the Same-Day orders as a CSV: one line for each finished order, no names, and no file when nothing was measured. Web build only: a phone uses its share sheet |
 | `import-items` | An admin adds a product feed from a file: the refused items say why, the photos are copied to our storage, and only the ones with a good photo go on sale. Web build only: Maestro can't pick a file |
 | `admin-branch` | An admin checks a new branch line by line, types its hours, and puts it in use |
 | `no-signal` | A driver loses signal, does a whole pickup, and all of it reaches the server once there's signal. Web build only: Maestro can't turn an iPhone's signal off |

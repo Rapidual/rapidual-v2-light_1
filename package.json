@@ -21,6 +21,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "node e2e/run.mjs",
+    "benchmark:same-day": "node --experimental-strip-types --no-warnings qa/benchmark/sameDayRoutes.ts",
     "pilot-preflight": "node scripts/pilot-preflight.mjs"
   },
   "devDependencies": {
