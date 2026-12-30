@@ -17,6 +17,8 @@ export interface PipelineDeps {
   from: string | null;
   escalateTo: string | null;
   tokensFor: (userId: string) => Promise<string[]>;
+  /** Why this one stays quiet, or null: the app already sends it, or they turned it off. */
+  heldFor: (event: NotifyRequest["event"], channel: "push" | "email", userId: string | null) => Promise<string | null>;
 }
 
 export interface ChannelOutcome {
@@ -37,8 +39,10 @@ async function sendPush(deps: PipelineDeps, req: NotifyRequest, title: string, b
   if (!deps.flags.push) return { channel: "push", skipped: "push is off", result: null };
   const userId = req.facts.userId;
   if (!userId) return { channel: "push", skipped: "no user", result: null };
+  const held = await deps.heldFor(req.event, "push", userId);
+  if (held) return { channel: "push", skipped: held, result: null };
   const key = channelKey(eventKey(req.event, req.subjectId), "push");
-  if (!(await deps.store.claim(key))) return { channel: "push", skipped: "already sent", result: null };
+  if (!(await deps.store.claim(key, userId))) return { channel: "push", skipped: "already sent", result: null };
   const tokens = await deps.tokensFor(userId);
   if (tokens.length === 0) {
     await deps.store.release(key);
@@ -59,7 +63,9 @@ async function sendEmail(deps: PipelineDeps, req: NotifyRequest, notice: ReturnT
   const key = channelKey(eventKey(req.event, req.subjectId), "email");
   const payload = emailFromNotice(notice, deps.from ?? "", key, deps.escalateTo);
   if (!payload) return { channel: "email", skipped: "no recipient or sender", result: null };
-  if (!(await deps.store.claim(key))) return { channel: "email", skipped: "already sent", result: null };
+  const held = await deps.heldFor(req.event, "email", req.facts.userId ?? null);
+  if (held) return { channel: "email", skipped: held, result: null };
+  if (!(await deps.store.claim(key, req.event === "report.escalated" ? null : req.facts.userId ?? null))) return { channel: "email", skipped: "already sent", result: null };
   const result = await deps.email.send(payload);
   if (!result.ok) await deps.store.release(key);
   return { channel: "email", skipped: null, result };

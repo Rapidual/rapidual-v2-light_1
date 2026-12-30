@@ -4,7 +4,7 @@ import { DryRunApnsAdapter } from "./adapters/apns.ts";
 import { DryRunEmailAdapter, ResendEmailAdapter } from "./adapters/email.ts";
 import { renderNotice } from "./copy.ts";
 import { readNotifyFlags } from "./flag.ts";
-import { MemoryIdempotencyStore } from "./idempotency.ts";
+import { DatabaseIdempotencyStore, MemoryIdempotencyStore } from "./idempotency.ts";
 import { dispatchNotice } from "./pipeline.ts";
 import { selectEmailAdapter, selectPushAdapter } from "./providers.ts";
 import type { NotifyRequest } from "./types.ts";
@@ -17,7 +17,7 @@ function envOf(values: Record<string, string>) {
   return { get: (name: string) => values[name] };
 }
 
-function world(over: { flags?: ReturnType<typeof readNotifyFlags>; tokens?: string[] } = {}) {
+function world(over: { flags?: ReturnType<typeof readNotifyFlags>; tokens?: string[]; held?: Partial<Record<"push" | "email", string>> } = {}) {
   const store = new MemoryIdempotencyStore();
   const push = new DryRunApnsAdapter();
   const email = new DryRunEmailAdapter();
@@ -31,6 +31,7 @@ function world(over: { flags?: ReturnType<typeof readNotifyFlags>; tokens?: stri
       from: "Rapidual <hello@example.test>",
       escalateTo: null,
       tokensFor: async () => over.tokens ?? ["aa".repeat(32)],
+      heldFor: async (_event: string, channel: "push" | "email") => over.held?.[channel] ?? null,
     },
   };
 }
@@ -63,6 +64,39 @@ describe("provider selection", () => {
 
   it("selects Resend when the key is present and dry-run is off", () => {
     expect(selectEmailAdapter(envOf({ RESEND_API_KEY: "re_test" }), fetch).name).toBe("resend");
+  });
+});
+
+describe("one message, once", () => {
+  it("stays quiet about what the app already sends, and still emails", async () => {
+    const w = world({ held: { push: "the app already sends this" } });
+    const result = await dispatchNotice(w.deps, confirmed);
+    expect(result.channels.map((c) => c.skipped)).toEqual(["the app already sends this", null]);
+    expect(w.push.sent).toHaveLength(0);
+    expect(w.email.sent).toHaveLength(1);
+    // Held isn't sent. If the switch changes, it can still go.
+    expect(w.store.has(`txn:order.confirmed:${ORDER}:push`)).toBe(false);
+  });
+
+  it("remembers in the database, so a restart doesn't send it again", async () => {
+    const rows = new Set<string>();
+    const rpc = async (name: string, args: Record<string, unknown>) => {
+      const key = String(args.p_key);
+      if (name === "release_txn_notice") { rows.delete(key); return { data: null, error: null }; }
+      const first = !rows.has(key); rows.add(key);
+      return { data: first, error: null };
+    };
+    const w = world();
+    const first = await dispatchNotice({ ...w.deps, store: new DatabaseIdempotencyStore(rpc) }, confirmed);
+    const again = await dispatchNotice({ ...w.deps, store: new DatabaseIdempotencyStore(rpc) }, confirmed);
+    expect([first.deduped, again.deduped]).toEqual([false, true]);
+    expect([w.push.sent.length, w.email.sent.length]).toEqual([1, 1]);
+  });
+
+  it("doesn't send when the database can't say", async () => {
+    const w = world(), down = new DatabaseIdempotencyStore(async () => ({ data: null, error: { message: "down" } }));
+    await expect(dispatchNotice({ ...w.deps, store: down }, confirmed)).rejects.toThrow("claim_txn_notice");
+    expect(w.push.sent).toHaveLength(0);
   });
 });
 

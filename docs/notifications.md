@@ -26,7 +26,9 @@ on conflict (key) do update set value = excluded.value;
 
 `TXN_NOTIFY_ENABLED`, `TXN_NOTIFY_PUSH`, and `TXN_NOTIFY_EMAIL` can turn the same switches on from function env. Channels stay off unless their own switch is true.
 
-No migration ships with this engine. Main ends at `0093`. Open pull requests already hold `0094` and `0095` (#187 and #188), `0096`–`0098` and `0100` (Routing 3.0), `0099` (#189), `0101` (#194), and `0102` (#195). A missing settings row is enough to stay off, and this PR stays rebaseable without taking a number.
+0139 keeps the list of what's been sent, so a restart doesn't send it again. Turn this on only after 0139 is applied.
+
+**It stays quiet when something else already says it.** Pushes for the driver on the way, bags checked in, and bags on the way back always come from the app itself. So does the one for a new order once `order_updates` is on. Once `comms_engine` is on, that one sends the rest. A push the customer turned off in Notifications isn't sent.
 
 ## Providers
 

@@ -50,13 +50,16 @@ describe("tracking view-model", () => {
     expect(live.proofOfDeliveryUrl).toBeNull();
     expect(live.canRate).toBe(false);
 
-    const done = buildTrackingViewModel({
+    const delivered = {
       kind: "retail",
       retailStatus: "delivered",
       customerName: "Sam Lee",
       address: { city: "Costa Mesa", zip: "92627" },
       proofPhotoUrl: "https://example.test/pod.jpg",
-    });
+    } as const;
+    // The photo is of their door. A link that hides the street hides it too.
+    expect(buildTrackingViewModel(delivered).proofOfDeliveryUrl).toBeNull();
+    const done = buildTrackingViewModel({ ...delivered, addressAuthorized: true });
     expect(done.delivered).toBe(true);
     expect(done.canRate).toBe(true);
     expect(done.proofOfDeliveryUrl).toBe("https://example.test/pod.jpg");

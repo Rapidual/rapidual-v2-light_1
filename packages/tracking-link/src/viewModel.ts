@@ -37,6 +37,7 @@ export interface TrackingSource {
   etaStart?: string | null;
   etaEnd?: string | null;
   etaLabel?: string | null;
+  /** A door photo can show the house number, so it follows the street: only on a link made to show the address. */
   proofPhotoUrl?: string | null;
   deliveredAt?: string | null;
   alreadyRated?: boolean;
@@ -115,7 +116,7 @@ export function buildTrackingViewModel(source: TrackingSource): TrackingViewMode
       washHqBadge: washHqBadge(source.bagCustody, typeof source.bagCount === "number" ? source.bagCount : null),
       eta: delivered ? null : etaWindow(source),
       driverFirstName: driverFirstName(source.driverName),
-      proofOfDeliveryUrl: delivered ? (source.proofPhotoUrl ?? null) : null,
+      proofOfDeliveryUrl: delivered && source.addressAuthorized === true ? (source.proofPhotoUrl ?? null) : null,
       timeline: laundryTimeline(stage),
       sustainability,
       delivered,
@@ -139,7 +140,7 @@ export function buildTrackingViewModel(source: TrackingSource): TrackingViewMode
     washHqBadge: null,
     eta: delivered ? null : etaWindow(source),
     driverFirstName: driverFirstName(source.driverName),
-    proofOfDeliveryUrl: delivered ? (source.proofPhotoUrl ?? null) : null,
+    proofOfDeliveryUrl: delivered && source.addressAuthorized === true ? (source.proofPhotoUrl ?? null) : null,
     timeline: retailTimeline(progress),
     sustainability,
     delivered,

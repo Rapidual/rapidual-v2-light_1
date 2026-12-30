@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
-import { MemoryIdempotencyStore } from "../_shared/notify/idempotency.ts";
+import { DatabaseIdempotencyStore } from "../_shared/notify/idempotency.ts";
 import { emailFromAddress, escalateAddress, selectEmailAdapter, selectPushAdapter } from "../_shared/notify/providers.ts";
 import { deliverSmtp } from "../_shared/notify/adapters/smtpDeliver.ts";
 import type { NotifyFacts, NotifyRequest, PushAdapter } from "../_shared/notify/types.ts";
@@ -10,7 +10,7 @@ import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const store = new MemoryIdempotencyStore();
+const store = new DatabaseIdempotencyStore((name, args) => admin.rpc(name, args));
 
 const envGet = (name: string): string | undefined => Deno.env.get(name) ?? undefined;
 
@@ -136,6 +136,11 @@ const deps: HandlerDeps = {
     tokensFor: async (userId) => {
       const { data } = await admin.from("push_tokens").select("token").eq("user_id", userId);
       return (data ?? []).map((row) => row.token).filter((token): token is string => typeof token === "string" && token.length > 0);
+    },
+    heldFor: async (event, channel, userId) => {
+      const { data, error } = await admin.rpc("txn_notice_held", { p_event: event, p_channel: channel, p_user: userId });
+      if (error) return "couldn't check whether it was sent";
+      return typeof data === "string" ? data : null;
     },
   }),
   loadOrder,

@@ -5,6 +5,7 @@ import { hostedHubForStops, loadHostedHubs } from "../_shared/hubsHosted.ts";
 import { rpc } from "../_shared/jobPayments.ts";
 import { refuseIfCardBlocked, refuseIfGuarded } from "../_shared/paymentGuard.ts";
 import { pickBranches, pointsFor, routesFor, type Branch } from "../_shared/pickBranch.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 import { hubPoint, type RoutingStop } from "../../../packages/routing/src/index.ts";
@@ -72,6 +73,8 @@ async function branchesFor(userId: string, addressId: string, items: Item[], bun
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "same-day-checkout");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   let orderId = "";
   try {

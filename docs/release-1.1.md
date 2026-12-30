@@ -9,7 +9,7 @@ Start only when 1.0 is done: the hosted database is at 0049, and `python3 script
 ```bash
 git checkout <the merged commit>
 supabase db dump --db-url "$DATABASE_URL" -f backup-schema.sql
-supabase db dump --db-url "$DATABASE_URL" --data-only -f backup-data.sql
+supabase db dump --db-url "$DATABASE_URL" --data-only -x storage.buckets -f backup-data.sql
 
 python3 scripts/apply_migs.py --mode apply --check-only     # expect exactly 0050 to 0070
 python3 scripts/apply_migs.py --fail-on-warning
@@ -19,7 +19,7 @@ python3 scripts/apply_migs.py --mode verify
 - 0056 turns on PostGIS, and 0053 turns on `pg_trgm`, both in the `extensions` schema.
 - Everything that customers or drivers could newly see is off.
 - Seven timers start: `dispatch-tick`, `settle-job-holds`, `shop-orders`, `driver-payouts`, `partner-payouts`, `remind-driver-documents`, and `trim-cron-log`, which keeps three days of timer history. With the switches off, the rest find nothing to do.
-- Each file can run twice. To go back, run `python3 scripts/rollback-migration.py <number>`, newest first. CI proves that going back to 0049 leaves the schema as it was. Rolling back deletes whatever the new features stored, and stops if there's money on record.
+- Each file can run twice. To go back, use the commands in [pilot-dec28-runbook.md](pilot-dec28-runbook.md), section 7, newest first. CI proves that going back to 0049 leaves the schema as it was. Rolling back deletes whatever the new features stored, and stops if there's money on record.
 
 ## 2. Secrets, then functions
 
