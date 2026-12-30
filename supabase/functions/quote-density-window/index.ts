@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 import {
   DENSITY_DEFAULT_WINDOW_MIN,
   DEFAULT_BAGS,
@@ -77,6 +78,8 @@ function isOpen(stop: RoutingStop): boolean {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "quote-density-window");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 

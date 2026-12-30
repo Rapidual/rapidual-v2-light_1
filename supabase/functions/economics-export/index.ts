@@ -15,6 +15,7 @@ import {
   type ExportFormat,
 } from "../../../packages/economics/src/index.ts";
 import { loadAssumptions, loadOrders, loadRouteDays, loadSustainability } from "./load.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -34,6 +35,8 @@ function csvResponse(body: string, filename: string): Response {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "economics-export");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 

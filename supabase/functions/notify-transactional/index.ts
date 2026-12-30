@@ -6,6 +6,7 @@ import { deliverSmtp } from "../_shared/notify/adapters/smtpDeliver.ts";
 import type { NotifyFacts, NotifyRequest, PushAdapter } from "../_shared/notify/types.ts";
 import { handleRequest, type HandlerDeps, type ScanHit } from "./handler.ts";
 import { ExpoOrApnsAdapter, postSendPush } from "./expoBridge.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -143,4 +144,8 @@ const deps: HandlerDeps = {
   scanEscalations,
 };
 
-Deno.serve((req) => handleRequest(req, deps));
+Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "notify-transactional");
+  if (limited) return limited;
+  return handleRequest(req, deps);
+});

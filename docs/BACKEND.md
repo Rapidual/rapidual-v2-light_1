@@ -95,8 +95,10 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0101 | Checkout integrity: server ladder and catalog prices, atomic promo redemption, and checkout idempotency. `checkout_integrity`, off. |
 | 0102 | Founder ops KPIs and a daily digest from real orders, stops, searches, reports, and SLA rows. `founder_ops`, off. Automatic digest stays off. |
 | 0103 | Local OC retailer ops: admin onboarding, CSV and barcode ingest, holiday hours, out-of-stock answers, and per-store settlement statements. `retailer_ops`, off. |
+| 0104 | Launch security: store-order stop reads, deletion of leftover street and job pins, a 60-day search purge, and Edge Function rate limits. `edge_rate_limit` starts on. |
 | 0105 | Hold, capture, partial capture, and refund guardrails, the 48-hour rewash and full-refund window, a retried failed refund, refunds on an on-demand difference charge, and the $100 damage cap. `payment_lifecycle`, off. |
-| 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0097 to 0100, 0103, and 0104 stay reserved for open pull requests. |
+| 0106 | Payment Guard: promo, card-failure, and duplicate-order limits, plus a stale-hold release. `payment_guard`, off. Numbers 0097 to 0100 stay reserved. |
+| 0107 | Turns on row security for the private payment tables that 0105 and 0106 create after 0104. |
 | 0110 | Retailer catalog sync for Shopify, Square, and CSV. `retailer_catalog_sync`, off. |
 | 0111 | Growth, referrals, and 48-hour claims. |
 | 0112 | WashHQ plant station and per-bag tracking. |

@@ -1,10 +1,14 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleRequest } from "./handler.ts";
 import { calendarQuarter, type RateSchedule } from "../../../packages/driver-compliance/src/index.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
-Deno.serve((req) => handleRequest(req, {
+Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "driver-prop22-calc");
+  if (limited) return limited;
+  return handleRequest(req, {
   enabled: async () => {
     const { data } = await admin.rpc("driver_compliance_prop22");
     return data === true;
@@ -57,4 +61,5 @@ Deno.serve((req) => handleRequest(req, {
     });
     if (error) throw new Error("finalize failed");
   },
-}));
+  });
+});
