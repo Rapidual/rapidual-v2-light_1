@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   },
   description:
     "Rapidual picks up laundry and delivers from local Orange County stores on the same neighborhood routes. iPhone pilot in 21 ZIP codes.",
-  icons: { icon: "/favicon.png" },
+  icons: { icon: "/favicon.png", apple: "/apple-touch-icon.png" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

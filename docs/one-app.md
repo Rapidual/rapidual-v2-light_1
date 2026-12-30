@@ -4,7 +4,7 @@ Rapidual used to be two apps. Since release 1.0 it is one, with four modes.
 
 | Mode | Who sees it | Tabs |
 | --- | --- | --- |
-| Customer | Everyone | Home, Shop, Orders, Account |
+| Customer | Everyone | Home, Shop, Orders, Account. Drivers and admins also see Driver |
 | Drive | `profiles.is_driver` | Drive, Earnings, Account |
 | WashHQ | `profiles.is_washhq` or `is_admin` | Intake, Account |
 | Admin | `profiles.is_admin` | Assign, Reports, Account |
@@ -34,7 +34,7 @@ The folder is still `apps/consumer`, because the EAS project, the bundle ID `com
 
 1. Finish your shift and go offline in the old app.
 2. Update Rapidual and sign in with the same email.
-3. Open Account and tap **Drive**. Your route, scans and earnings are there. They were always on the server.
+3. Open the **Driver** tab, or Account and tap **Drive**. Your route, scans and earnings are there. They were always on the server.
 4. Turn on notifications and location when it asks. Those are set per app, so the old answers don't carry over.
 5. Delete Rapidual Driver. Until you do, you get each push twice.
 

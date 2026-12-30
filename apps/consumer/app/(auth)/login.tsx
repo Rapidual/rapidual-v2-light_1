@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
 import { useRouter } from "expo-router";
 import { Screen, Text, Button, Input, Divider } from "@rapidual/ui";
+import { BrandLockup } from "@/components/BrandMark";
 import { SocialButtons } from "@/components/SocialButtons";
 import { SupportCall } from "@/components/SupportCall";
 import { signInWithEmail } from "@/lib/auth";
@@ -37,7 +38,8 @@ export default function Login() {
     <Screen scroll>
       <View>
         <View className="pt-12 pb-6">
-          <Text variant="title">Welcome back</Text>
+          <BrandLockup />
+          <Text variant="title" className="mt-5">Welcome back</Text>
           <Text variant="label" className="mt-2">
             Log in to schedule a pickup and track your bags.
           </Text>

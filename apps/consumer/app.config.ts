@@ -60,7 +60,7 @@ const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManife
 
 /**
  * Rapidual Consumer — Expo config.
- * Brand: navy #1B365D. The customer app is light.
+ * Brand mark: navy #0D1B2B, orange #F39121, light blue #7FB4DB. The customer app is light.
  * icon-tinted-opaque.png is an unused fallback if the tinted icon's
  * transparent background is filled white at prebuild.
  */
@@ -131,7 +131,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: "com.rapidual.consumer",
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
-      backgroundColor: "#1B365D",
+      backgroundColor: "#0D1B2B",
     },
     permissions: ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "CAMERA", "POST_NOTIFICATIONS"],
   },

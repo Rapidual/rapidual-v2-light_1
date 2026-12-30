@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Button, Input, Screen, Text } from "@rapidual/ui";
+import { BrandLockup } from "@/components/BrandMark";
 import { SupportCall } from "@/components/SupportCall";
 import { resetPassword, sendResetCode, signOut } from "@/lib/auth";
 import { authProblem, emailProblem, isEmail, MIN_PASSWORD } from "@/lib/authErrors";
@@ -67,7 +68,10 @@ export default function Reset() {
   return (
     <Screen scroll>
       <View>
-        <Text variant="title" accessibilityRole="header" className="pt-12">{sent ? "Check your email" : "Reset your password"}</Text>
+        <View className="pt-12">
+          <BrandLockup />
+          <Text variant="title" accessibilityRole="header" className="mt-5">{sent ? "Check your email" : "Reset your password"}</Text>
+        </View>
         <Text variant="body" className="mt-2 mb-6">{sent ? `If ${email.trim()} has an account, a code is on its way.` : "We'll email you a code."}</Text>
         {sent ? (
           <>

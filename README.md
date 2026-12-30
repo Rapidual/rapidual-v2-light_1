@@ -177,4 +177,4 @@ Brought the original prototype's feature set into this codebase:
 - **Ratings** (`rate/[id]`) — rate driver + experience with optional comments, "Submit Rating & Earn 50 Points" (credits the loyalty store).
 - **Promo codes** — applied on the schedule review step (try `WELCOME15`, `RAPID15`, `FREEDEL`), plus a "you'll earn ~N Rapid Points" line; orders credit points on confirm.
 
-Tab bar is now **Home · Shop · Activity · Profile**; Schedule and Track are pushed flows. Like the original (a Bolt prototype), these screens run on mock/local state and integrate with the live pieces already built (Supabase, Mapbox, Stripe, the optimizer).
+Tab bar is **Home · Shop · Orders · Account**, plus **Driver** for drivers and admins. Schedule and Track are pushed flows. Like the original (a Bolt prototype), these screens run on mock/local state and integrate with the live pieces already built (Supabase, Mapbox, Stripe, the optimizer).

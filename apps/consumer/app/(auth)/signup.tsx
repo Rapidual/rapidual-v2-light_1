@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { View, type TextInput } from "react-native";
 import { useRouter } from "expo-router";
 import { Screen, Text, Button, Input, Divider } from "@rapidual/ui";
+import { BrandLockup } from "@/components/BrandMark";
 import { LegalNote } from "@/components/LegalNote";
 import { SocialButtons } from "@/components/SocialButtons";
 import { SupportCall } from "@/components/SupportCall";
@@ -58,7 +59,8 @@ export default function Signup() {
     return (
       <Screen scroll>
         <View className="pt-12" testID="signup-check-email">
-          <Text variant="title" accessibilityRole="header">Check your email</Text>
+          <BrandLockup />
+          <Text variant="title" accessibilityRole="header" className="mt-5">Check your email</Text>
           <Text variant="body" className="mt-2 mb-6">{`We sent a link to ${sentTo}. Open it, then log in.`}</Text>
           <Button title="Log in" onPress={() => router.replace("/(auth)/login")} testID="signup-to-login" />
           {error ? <Text accessibilityRole="alert" className="text-danger mt-3" testID="signup-resend-error">{error}</Text> : null}
@@ -73,7 +75,10 @@ export default function Signup() {
   return (
     <Screen scroll>
       <View>
-        <Text variant="title" accessibilityRole="header" className="pt-12 pb-6">Create your account</Text>
+        <View className="pt-12 pb-6">
+          <BrandLockup />
+          <Text variant="title" accessibilityRole="header" className="mt-5">Create your account</Text>
+        </View>
         <Input label="Full name" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => mail.current?.focus()} value={fullName} onChangeText={setFullName} autoCapitalize="words" autoComplete="name" textContentType="name" error={tried && badName ? "Enter your name" : undefined} testID="signup-name" />
         <Input ref={mail} label="Email" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => secret.current?.focus()} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" inputMode="email" error={tried && badEmail ? "Enter your whole email address" : undefined} testID="signup-email" />
         <Input ref={secret} returnKeyType="go" onSubmitEditing={() => { if (!loading) void onSubmit(); }} label={`Password (${MIN_PASSWORD} characters or more)`} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" textContentType="newPassword" error={tried && badPassword ? `Use at least ${MIN_PASSWORD} characters` : undefined} testID="signup-password" />

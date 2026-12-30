@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Screen, Text, Button, Badge, Divider, useTheme } from "@rapidual/ui";
 import { bagTierPrice, currency } from "@rapidual/utils";
+import { BrandLockup } from "@/components/BrandMark";
 import { LegalNote } from "@/components/LegalNote";
 import { SocialButtons } from "@/components/SocialButtons";
 
@@ -39,7 +40,10 @@ export default function Welcome() {
   return (
     <Screen scroll>
       <View className={`flex-1 justify-center ${short ? "pt-6" : "pt-16"}`}>
-        <Badge label="Orange County · Now serving" tone="orange" />
+        <BrandLockup size={short ? 36 : 44} />
+        <View className="mt-4 self-start">
+          <Badge label="Orange County · Now serving" tone="orange" />
+        </View>
         <Text variant="display" className="mt-5">
           Laundry that{"\n"}rides the{" "}
           <Text variant="display" className="text-primary">

@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Platform, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { Button, Input, Screen, Text, useTheme } from "@rapidual/ui";
+import { BrandLockup } from "@/components/BrandMark";
 import { nameOf, saveDetails } from "@/lib/details";
 import { phoneDigits } from "@/lib/driverApplication";
 import { useAddressDraft } from "@/store/addressDraft";
@@ -48,7 +49,10 @@ export default function Onboarding() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <Screen scroll>
         <View testID="onboarding-screen">
-          <Text variant="title" accessibilityRole="header" className="pt-10 mb-5">How it works</Text>
+          <View className="pt-10 mb-5">
+            <BrandLockup />
+            <Text variant="title" accessibilityRole="header" className="mt-5">How it works</Text>
+          </View>
           {STEPS.map((s) => (
             <View key={s.text} className="flex-row items-center mb-4">
               <Ionicons name={s.icon} size={24} color={colors.primary} />

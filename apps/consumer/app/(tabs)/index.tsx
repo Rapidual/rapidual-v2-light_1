@@ -44,6 +44,7 @@ import { AddOnCard } from "@/addon/AddOnCard";
 import { refreshAddOn } from "@/addon/data";
 import { refreshShop, useStoresShown } from "@/sameday/useSameDay";
 import { HomeMap } from "@/components/home/HomeMap";
+import { BrandMark } from "@/components/BrandMark";
 
 /** Service categories — the DoorDash-style icon row. */
 const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string; night?: string }[] = [
@@ -186,6 +187,9 @@ export default function Home() {
       >
         {/* ── Deliver-to pill + bell (the Uber Eats header) ── */}
         <View className="flex-row items-center justify-between" style={{ paddingHorizontal: GUTTER, paddingTop: space[2], paddingBottom: space[3] }}>
+          <View style={{ marginRight: space[2] }}>
+            <BrandMark size={36} tile testID="home-brand" />
+          </View>
           <Pressable
             onPress={onAddressPress}
             accessibilityRole="button"
