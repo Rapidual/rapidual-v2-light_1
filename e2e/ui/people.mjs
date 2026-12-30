@@ -52,7 +52,7 @@ export async function makeWorld({ db, api, service }) {
     -- Nobody buys in a store's last hour, so after 11 PM a run here could never order. The stores' clock stops at 10 PM.
     create or replace function private.oc_now() returns timestamp language sql stable set search_path = public as $clock$
       select least(now() at time zone 'America/Los_Angeles', (now() at time zone 'America/Los_Angeles')::date + time '22:00') $clock$;
-    update app_settings set value = value || '{"enabled": true}' where key in ('saved_details', 'laundry_care', 'admin_console', 'shop_plus', 'beta_feedback', 'plant_station', 'laundry_add_on', 'driver_pay', 'autopilot', 'ops_room', 'money_watch', 'health_stipend', 'driver_incidents', 'impact_card', 'order_updates', 'partner_codes', 'books');
+    update app_settings set value = value || '{"enabled": true}' where key in ('saved_details', 'laundry_care', 'admin_console', 'shop_plus', 'beta_feedback', 'plant_station', 'laundry_add_on', 'driver_pay', 'autopilot', 'ops_room', 'money_watch', 'bag_checks', 'order_help', 'health_stipend', 'driver_incidents', 'impact_card', 'order_updates', 'partner_codes', 'books');
     update app_settings set value = value || '{"enabled": true, "friend_cents": 500, "credit_cents": 500}' where key = 'referrals';
     update app_settings set value = value || '{"enabled": true, "driver_offers": "off", "search_seconds": 600}' where key = 'on_demand';
     update app_settings set value = value || '{"enabled": false}' where key = 'drive_routing';

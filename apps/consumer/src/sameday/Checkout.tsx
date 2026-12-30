@@ -12,6 +12,7 @@ import { fetchAddresses } from "@/lib/addresses";
 import { success } from "@/lib/haptics";
 import { defaultSavedAddress } from "@/lib/homeAddress";
 import { holdForSameDay } from "@/lib/payments";
+import { useSwitch } from "@/lib/switches";
 import { HANDOFF, PLAIN, doorNote, fetchDetails, saveDetails, useSavedOn } from "@/saved/data";
 import { useCart } from "./cart";
 import { cancelOrder, fetchQuote, type Quote, type Wanted } from "./data";
@@ -54,23 +55,26 @@ export function Checkout({ items, blocked, children }: { items: readonly Wanted[
     });
   }, [savedOn, usable, door]);
 
-  const key = `${usable}|${tries}|${withLaundry}|${items.map((i) => `${i.itemId}:${i.qty}`).join()}`;
+  // Only asked for when partner codes are on. The word stays after a no, so they can fix it.
+  const codesOn = useSwitch("partner_codes");
+  const [code, setCode] = useState<string | null>(null), [typing, setTyping] = useState<string | null>(null);
+  const key = `${usable}|${tries}|${withLaundry}|${code ?? ""}|${items.map((i) => `${i.itemId}:${i.qty}`).join()}`;
   const latest = useRef(items);
   useEffect(() => { latest.current = items; });
   useEffect(() => {
     if (!usable) return;
     let current = true;
     // Tapping + three times asks once.
-    const wait = setTimeout(() => void fetchQuote(usable, latest.current, withLaundry).then((value) => { if (current) setQuote({ for: key, value }); }), 300);
+    const wait = setTimeout(() => void fetchQuote(usable, latest.current, withLaundry, code).then((value) => { if (current) setQuote({ for: key, value }); }), 300);
     return () => { current = false; clearTimeout(wait); };
-  }, [usable, withLaundry, key]);
+  }, [usable, withLaundry, code, key]);
   const fresh = quote?.for === key ? quote.value : undefined, shown = fresh ?? quote?.value ?? null;
 
   const place = async () => {
     if (busy || !usable || !fresh || fresh.problem !== null) return;
     setBusy(true);
     setError(null);
-    const held = await holdForSameDay({ requestId, addressId: usable, items: [...items], seenCents: fresh.holdCents, bundle: withLaundry, door: { handoff, gateCode: gateCode.trim(), note: note.trim() } });
+    const held = await holdForSameDay({ requestId, addressId: usable, items: [...items], seenCents: fresh.holdCents, bundle: withLaundry, code: fresh.code, door: { handoff, gateCode: gateCode.trim(), note: note.trim() } });
     if (held.ok) {
       // The first time at this address, keep it for the next.
       if (savedOn && nothingSaved.current && (gateCode.trim() || note.trim() || handoff !== "door")) void saveDetails(usable, { ...PLAIN, handoff, gateCode: gateCode.trim(), note: note.trim() });
@@ -135,10 +139,18 @@ export function Checkout({ items, blocked, children }: { items: readonly Wanted[
       <Card testID="checkout-price">
         <PriceLine label="Items" value={money(shown.itemsCents)} />
         <PriceLine label="Estimated tax" value={money(shown.taxCents)} />
-        <PriceLine label={shown.withLaundry ? "Delivery, with laundry" : "Delivery"} value={money(shown.deliveryCents)} />
+        <PriceLine label={shown.withLaundry ? "Delivery, with laundry" : "Delivery"} value={money(shown.deliveryCents + shown.codeOffCents)} />
+        {shown.code && shown.codeOffCents > 0 ? <PriceLine label={`${shown.code}, off delivery`} value={`−${money(shown.codeOffCents)}`} /> : null}
         <View className="border-t border-line mt-2 pt-2"><PriceLine strong label="Estimated total" value={money(shown.totalCents)} /></View>
         <Text variant="footnote" className="mt-2" testID="checkout-hold">{`We'll hold ${money(shown.holdCents)} on your card. That's ${money(shown.bufferCents)} extra in case a price changed. You pay the store's receipt plus delivery, and the rest is released.`}</Text>
       </Card>
+      {!codesOn ? null : shown.code ? <Button title={`Take ${shown.code} off`} variant="ghost" size="md" className="mt-1" onPress={() => { setCode(null); setTyping(null); }} testID="checkout-code-off" />
+        : typing === null ? <Button title="Add a code" variant="ghost" size="md" className="mt-1" onPress={() => setTyping("")} testID="checkout-code" /> : (
+          <View className="mt-3">
+            <Input label="Code" value={typing} onChangeText={(v) => { setTyping(v.toUpperCase()); if (code) setCode(null); }} autoCapitalize="characters" autoCorrect={false} maxLength={24} error={fresh?.codeSays ?? undefined} onSubmitEditing={() => { if (typing.trim()) setCode(typing.trim()); }} returnKeyType="done" testID="checkout-code-word" />
+            <Button title="Use it" size="md" variant="secondary" disabled={!typing.trim()} loading={code !== null && !fresh} onPress={() => setCode(typing.trim())} testID="checkout-code-use" />
+          </View>
+        )}
       <Text variant="footnote" className="mt-3" testID="checkout-arrives">{`Arrives ${whenInside(shown.deliverOn, shown.withLaundry)}.`}</Text>
     </View>
   );

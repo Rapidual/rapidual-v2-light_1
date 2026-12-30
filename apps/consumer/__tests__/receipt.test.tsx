@@ -77,7 +77,7 @@ describe("receipt from the order", () => {
 });
 
 describe("with a store order on the same trip", () => {
-  const store = (receipt: unknown[], over = {}) => ({ receipt, order: { id: "b2222222-2222-4222-8222-222222222222", state: "confirmed", withLaundry: ID, createdAt: "2026-12-10T18:00:00Z", itemsCents: 2000, taxCents: 155, deliveryCents: 399, bufferCents: 500, finalItemsCents: 1998, finalTaxCents: 155, offers: [], stores: [{ id: "s", name: "Test Store", state: "confirmed", ready: true }],
+  const store = (receipt: unknown[], over = {}) => ({ receipt, order: { id: "b2222222-2222-4222-8222-222222222222", state: "confirmed", withLaundry: ID, createdAt: "2026-12-10T18:00:00Z", itemsCents: 2000, taxCents: 155, deliveryCents: 399, deliveryOffCents: 0, code: null, bufferCents: 500, finalItemsCents: 1998, finalTaxCents: 155, offers: [], stores: [{ id: "s", name: "Test Store", state: "confirmed", ready: true }],
     lines: [{ id: "l1", storeId: "s", itemId: null, name: "Mug", detail: null, image: null, priceCents: 1000, qty: 2, bought: 2, refunded: 0, lineCents: 1998, replaces: null }, { id: "l2", storeId: "s", itemId: null, name: "Bowl", detail: null, image: null, priceCents: 900, qty: 1, bought: 0, refunded: 0, lineCents: 0, replaces: null }], ...over } });
   beforeEach(() => { mockRiding.mockResolvedValue(["b2222222-2222-4222-8222-222222222222"]); });
   afterEach(() => { mockRiding.mockResolvedValue([]); });

@@ -39,6 +39,8 @@ Point the build at a test database. These flows sign in, book, and move real row
 | `customer-weekly-stop.yaml` | Stops weekly pickups in one tap | After `customer-weekly.yaml` |
 | `admin-papers.yaml` | Types in the dates off a driver's cards | A test driver. `MAESTRO_DRIVER` |
 | `driver-incident.yaml` | Reports an accident | `driver_incidents` on, a test account. It tells every admin |
+| `customer-ask.yaml` | Changes one order's gate code and asks a question | `order_help` on. `MAESTRO_ORDER` |
+| `admin-answers.yaml` | Answers it from the war room | After `customer-ask.yaml`. `MAESTRO_REPORT` |
 | `admin-money.yaml` | Lets go of a hold nobody needs | `ops_room` and `money_watch` on, test money only. `MAESTRO_HOLD` |
 | `admin-room.yaml` | Sends $5 back from the war room and closes the report | After `customer-store-help.yaml`, `ops_room` on, test money only. `MAESTRO_REPORT` |
 | `admin-rates.yaml`, `driver-earnings.yaml`, `admin-payroll.yaml` | Sets the rates, then checks what the day paid and the 14 days | `driver_pay` on. The last two after `driver-return.yaml` |

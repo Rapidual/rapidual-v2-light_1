@@ -15,6 +15,7 @@ import { useOffers } from "@/staff/store/offers";
 import { useShift } from "@/staff/store/shift";
 import { capturePhoto } from "@/staff/lib/photos";
 import { failure, success } from "@/staff/lib/haptics";
+import { unloaded } from "@/staff/lib/outbox";
 import { confirmLabel, stopStep, unscanned } from "@/staff/lib/stopStep";
 import { BagScanner } from "@/staff/components/BagScanner";
 import { PendingNotice } from "@/staff/components/PendingNotice";
@@ -124,6 +125,7 @@ export default function StopDetail() {
   // On an on-demand pickup there's one more step before scanning: being there.
   const arriving = needsArrival(trip) && stop.stopStatus === "enroute";
   const step = stopStep(stop, bags);
+  const toLoad = unloaded({ kind: stop.kind === "redeliver" ? "laundry_return" : stop.kind, loadedTags: stop.loadedTags }, bags).length;
   const say = (text: string | null) => {
     if (text) failure();
     setMessage(text ? { text, bad: true } : null);
@@ -330,7 +332,12 @@ export default function StopDetail() {
 
       {step === "done" ? null : (
         <View className="px-5 pt-2" style={{ paddingBottom: barEnd }}>
-          {step === "start" ? (
+          {step === "start" && toLoad > 0 ? (
+            <>
+              <Text variant="body" className="mb-3 text-center" testID="stop-load-first">{`${bagWord(toLoad)} for this stop ${toLoad === 1 ? "isn't" : "aren't"} in your car yet.`}</Text>
+              <Button title="Scan bags into your car" testID="stop-load" onPress={() => router.push("/(drive)/load")} />
+            </>
+          ) : step === "start" ? (
             <>
               <Button title="Start and get directions" testID="stop-start" loading={busy === "start"} onPress={() => void onStart(true)} />
               <Button title="I'm already here" testID="stop-here" variant="ghost" disabled={busy !== null} onPress={() => void onStart(false)} />

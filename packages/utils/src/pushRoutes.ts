@@ -22,6 +22,7 @@ export const PUSH_ROUTES: readonly PushRoute[] = [
   { pattern: "/bag-tags/:id", uuidParams: ["id"], query: ["bags"] },
   { pattern: "/rate/:id", uuidParams: ["id"] },
   { pattern: "/report/:id", uuidParams: ["id"] },
+  { pattern: "/help/:id", uuidParams: ["id"] },
   { pattern: "/notifications" },
   { pattern: "/schedule" },
   { pattern: "/pickup-now" },

@@ -6,10 +6,12 @@ import { whenLabel } from "@rapidual/shared";
 import { Button, Card, ConfirmSheet, EmptyState, Screen, Text, useLargeText } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
 import { PriceLine } from "@/components/OrderRows";
+import { AskAbout } from "@/components/order/AskAbout";
 import { SupportCall } from "@/components/SupportCall";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useOnActive } from "@/hooks/useOnActive";
 import { outcome } from "@/lib/haptics";
+import { shownCode } from "@/lib/promo";
 import { confirmShopHold } from "@/lib/payments";
 import { cancelOrder, fetchDoorPhoto, fetchOrder, isMoving, type Order, type OrderLine, type ReceiptLine } from "@/sameday/data";
 import { OrderAgain } from "@/saved/OrderAgain";
@@ -126,7 +128,8 @@ export default function OrderPage() {
             <Text variant="headline" className="mb-1">{o.finalItemsCents === null ? "Estimate" : "Receipt"}</Text>
             <PriceLine label="Items" value={money(o.finalItemsCents ?? o.itemsCents)} />
             <PriceLine label={o.finalTaxCents === null ? "Estimated tax" : "Tax"} value={money(o.finalTaxCents ?? o.taxCents)} />
-            <PriceLine label={o.withLaundry ? "Delivery, with laundry" : "Delivery"} value={money(o.deliveryCents)} />
+            <PriceLine label={o.withLaundry ? "Delivery, with laundry" : "Delivery"} value={money(o.deliveryCents + o.deliveryOffCents)} />
+            {o.code && o.deliveryOffCents > 0 ? <PriceLine label={`${shownCode(o.code)}, off delivery`} value={`−${money(o.deliveryOffCents)}`} /> : null}
             <View className="border-t border-line mt-2 pt-2"><PriceLine strong label={paid ? "You paid" : o.finalItemsCents === null ? "Estimated total" : "Total"} value={money(paid?.cents ?? (o.finalItemsCents ?? o.itemsCents) + (o.finalTaxCents ?? o.taxCents) + o.deliveryCents)} /></View>
             {refunds.map((r, i) => <PriceLine key={i} label={r.status === "succeeded" ? "Refunded" : "Refund on its way"} value={money(r.cents)} />)}
             {o.finalItemsCents === null ? <Text variant="footnote" className="mt-2">{`${money(o.itemsCents + o.taxCents + o.deliveryCents + o.bufferCents)} is held on your card. You pay the store's receipt plus delivery.`}</Text>
@@ -140,6 +143,7 @@ export default function OrderPage() {
             <Button title="Something's wrong" variant="ghost" className="mt-2" onPress={() => router.push(`/shop/report/${o.id}`)} testID="order-help" />
           </View>
         ) : null}
+        {ended || o.state === "placing" ? null : <AskAbout orderId={o.id} />}
         {cancelable ? <Button title="Cancel this order" variant="ghost" className="mt-4" onPress={() => setAsking({ busy: false, error: null })} testID="order-cancel" /> : null}
         <View className="mt-4"><SupportCall /></View>
         <Disclosure className="mt-6" />

@@ -3,7 +3,7 @@ import { Share, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { addDays, dayLabel } from "@rapidual/shared";
 import { Button, Card, EmptyState, Input, Screen, StatusChip, SwitchRow, Text } from "@rapidual/ui";
-import { changeCode, exportCodes, fetchCodes, inviteWords, KINDS, makeCode, offWords, wholeTyped, type CodeBoard, type CodeKind, type CodeState, type PartnerCode } from "@/admin/codes";
+import { changeCode, deliveryWords, exportCodes, fetchCodes, inviteWords, KINDS, makeCode, offWords, wholeTyped, type CodeBoard, type CodeKind, type CodeState, type PartnerCode } from "@/admin/codes";
 import { DASH, Figure, Figures } from "@/admin/parts";
 import { centsTyped } from "@/admin/pay/data";
 import { LoadState } from "@/components/LoadState";
@@ -16,6 +16,8 @@ import { formatUsd } from "@/staff/lib/money";
 
 const STATE: Record<CodeState, { label: string; tone: "primary" | "neutral" }> = { on: { label: "On", tone: "primary" }, stopped: { label: "Stopped", tone: "neutral" }, ended: { label: "Ended", tone: "neutral" }, full: { label: "Used up", tone: "neutral" } };
 const LASTS = [{ key: "none", label: "No end" }, { key: "30", label: "30 days" }, { key: "90", label: "90 days" }, { key: "365", label: "1 year" }] as const;
+
+const DELIVERY = [{ key: "0", label: "Usual price" }, { key: "50", label: "Half off" }, { key: "100", label: "Free" }] as const;
 
 /** Admin: codes for buildings, concierges, and campaigns, and what each new customer from one cost. */
 export default function Codes() {
@@ -72,7 +74,7 @@ function CodeCard({ c, onDone }: { c: PartnerCode; onDone: () => Promise<void> }
     setProblem(no);
     if (!no) { setOpen(false); await onDone(); }
   };
-  const terms = [offWords(c), c.firstOnly ? "first pickup only" : "once each", c.max === null ? null : `${c.max} at most`, c.ends ? `last day ${dayLabel(c.ends)}` : null].filter(Boolean).join(", ");
+  const terms = [offWords(c), c.delivery > 0 ? deliveryWords(c.delivery) : null, c.firstOnly ? "first pickup only" : "once each", c.max === null ? null : `${c.max} at most`, c.ends ? `last day ${dayLabel(c.ends)}` : null].filter(Boolean).join(", ");
   return (
     <Card className="mb-4" testID={`code-${c.code}`}>
       <View className="flex-row flex-wrap items-center justify-between" style={{ gap: 8 }}>
@@ -87,6 +89,7 @@ function CodeCard({ c, onDone }: { c: PartnerCode; onDone: () => Promise<void> }
         <Figure label="Taken off" value={formatUsd(c.offCents)} note={`${c.paid} paid ${c.paid === 1 ? "order" : "orders"}`} />
         <Figure label="Charged" value={formatUsd(c.chargedCents)} note={c.refundedCents > 0 ? `${formatUsd(c.refundedCents)} refunded` : undefined} />
       </Figures></View>
+      {c.delivery > 0 ? <Text variant="footnote" className="mt-3" testID={`code-store-${c.code}`}>{`${c.storeOrders} paid store ${c.storeOrders === 1 ? "order" : "orders"}, ${formatUsd(c.storeOffCents)} off delivery`}</Text> : null}
       {c.uses > c.paid ? <Text variant="footnote" className="mt-3">{`${c.uses - c.paid} more booked, not paid yet`}</Text> : null}
       {c.unmatched > 0 ? <Text variant="body" className="text-danger mt-3" testID={`code-unmatched-${c.code}`}>{`${c.unmatched} paid ${c.unmatched === 1 ? "order doesn't" : "orders don't"} match what Stripe charged. Look before you pay anyone for ${c.unmatched === 1 ? "it" : "them"}.`}</Text> : c.paid > 0 ? <Text variant="footnote" className="mt-3">Every paid order matches what Stripe charged.</Text> : null}
       {open ? (
@@ -117,6 +120,7 @@ function dollars(typed: string): number | null {
 function NewCodeForm({ onBack, onMade }: { onBack: () => void; onMade: () => Promise<void> }) {
   const [code, setCode] = useState(""), [partner, setPartner] = useState(""), [kind, setKind] = useState<CodeKind>("building");
   const [how, setHow] = useState<"percent" | "cents">("percent"), [amount, setAmount] = useState(""), [first, setFirst] = useState(true);
+  const [delivery, setDelivery] = useState<(typeof DELIVERY)[number]["key"]>("0");
   const [max, setMax] = useState(""), [lasts, setLasts] = useState<(typeof LASTS)[number]["key"]>("90");
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null);
   const percent = how === "percent" && /^\d{1,2}$/.test(amount.trim()) ? Number(amount.trim()) : null, cents = how === "cents" ? centsTyped(amount) : null;
@@ -127,7 +131,7 @@ function NewCodeForm({ onBack, onMade }: { onBack: () => void; onMade: () => Pro
   const save = async () => {
     if (!ready || busy) return;
     setBusy(true);
-    const no = outcome(await makeCode({ code, partner: partner.trim(), kind, percent, cents, firstOnly: first, max: limit, ends }));
+    const no = outcome(await makeCode({ code, partner: partner.trim(), kind, percent, cents, firstOnly: first, max: limit, ends, delivery: Number(delivery) }));
     setBusy(false);
     setProblem(no);
     if (!no) await onMade();
@@ -144,7 +148,9 @@ function NewCodeForm({ onBack, onMade }: { onBack: () => void; onMade: () => Pro
         <Pills label="Takes off" testID="code-how" options={[{ key: "percent", label: "A percent" }, { key: "cents", label: "An amount" }]} selected={how} onSelect={(k) => { setHow(k as typeof how); setAmount(""); }} className="mb-3" />
         <Input label={how === "percent" ? "Percent" : "Dollars"} value={amount} onChangeText={setAmount} keyboardType={how === "percent" ? "number-pad" : "decimal-pad"} maxLength={6} placeholder={how === "percent" ? "5 to 50" : "1.00 to 25.00"} error={badAmount ? (how === "percent" ? "Use 5 to 50" : "Use 1.00 to 25.00") : undefined} testID="code-amount" />
         <Text variant="footnote" className="-mt-2 mb-4">Off the bags only. You can't change it later.</Text>
-        <SwitchRow on={first} label="First pickup only" detail="Off, anyone can use it once" onPress={() => setFirst((v) => !v)} testID="code-first" className="mb-3" />
+        <Text variant="label" className="mt-2 mb-2">Store delivery</Text>
+        <Pills label="Store delivery" testID="code-delivery" options={DELIVERY} selected={delivery} onSelect={(k) => setDelivery(k as typeof delivery)} className="mb-4" />
+        <SwitchRow on={first} label="First pickup only" detail="Off, anyone can use it once. The same goes for a store order." onPress={() => setFirst((v) => !v)} testID="code-first" className="mb-3" />
         <Input label="How many people can use it" value={max} onChangeText={setMax} keyboardType="number-pad" placeholder="No limit" error={limit === "bad" ? "Type a number, or leave it blank" : undefined} testID="code-max" />
         <Text variant="label" className="mt-2 mb-2">Works for</Text>
         <Pills label="Works for" testID="code-lasts" options={LASTS} selected={lasts} onSelect={(k) => setLasts(k as typeof lasts)} />

@@ -156,7 +156,7 @@ export default function Orders() {
           {a.status === "canceled" ? null : (
             <View className="flex-row flex-wrap items-center mt-3 pt-3 border-t border-line" style={{ gap: 8 }}>
               {a.status === "in_progress" || a.status === "upcoming" ? (
-                <Action icon="navigate" label={a.status === "upcoming" ? "Details" : "Track"} tone="primary" onPress={() => router.push(`/track?id=${a.id}`)} />
+                <Action icon="navigate" label={a.status === "upcoming" ? "Details" : "Track"} tone="primary" testID={`details-${a.id}`} onPress={() => router.push(`/track?id=${a.id}`)} />
               ) : null}
               {a.status === "upcoming" ? (
                 <Action icon="close" label="Cancel" tone="danger" testID={`cancel-${a.id}`} onPress={() => void askToCancel(a)} />

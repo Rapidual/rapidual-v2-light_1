@@ -1,0 +1,54 @@
+appId: com.rapidual.consumer
+name: Customer asks about an order
+# With order_help on. ORDER is a booked pickup of theirs, with a driver still to come.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-orders"
+- extendedWaitUntil:
+    visible:
+      id: "orders-tab-upcoming"
+    timeout: 20000
+- tapOn:
+    id: "orders-tab-upcoming"
+- scrollUntilVisible:
+    element:
+      id: "details-${MAESTRO_ORDER}"
+    timeout: 20000
+- tapOn:
+    id: "details-${MAESTRO_ORDER}"
+- scrollUntilVisible:
+    element:
+      id: "order-ask"
+    timeout: 20000
+- tapOn:
+    id: "order-ask"
+- extendedWaitUntil:
+    visible:
+      id: "ask-screen"
+    timeout: 20000
+- takeScreenshot: help
+- tapOn:
+    id: "ask-gate"
+- tapOn:
+    id: "ask-words"
+- inputText: "7788"
+- tapOn:
+    id: "ask-send"
+- extendedWaitUntil:
+    visible:
+      id: "ask-said"
+    timeout: 15000
+- tapOn:
+    id: "ask-laundry"
+- tapOn:
+    id: "ask-words"
+- inputText: "Is my blue shirt in there?"
+- tapOn:
+    id: "ask-send"
+- extendedWaitUntil:
+    visible: "Is my blue shirt in there.*"
+    timeout: 15000

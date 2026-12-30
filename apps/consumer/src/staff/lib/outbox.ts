@@ -4,6 +4,8 @@ import type { BagRow, DispatchWorld, StopRow } from "@rapidual/utils";
 /** One thing a driver did at a stop. Sending the same one twice is safe. */
 export type StopAction =
   | { type: "scan"; stopId: string; tag: string }
+  /** A clean bag into the car at WashHQ, for the stop it goes to. */
+  | { type: "load"; stopId: string; tag: string }
   | { type: "start"; stopId: string }
   | { type: "complete"; stopId: string }
   | { type: "problem"; stopId: string; exception: StopException; note: string | null }
@@ -17,6 +19,7 @@ export type QueuedAction = StopAction & {
 };
 
 const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
+const has = (tags: readonly string[] | undefined, tag: string) => (tags ?? []).some((t) => same(t, tag));
 const finished = (stop: StopRow) => stop.status === "completed" || stop.status === "exception";
 
 function applyOne(world: DispatchWorld, action: StopAction): DispatchWorld {
@@ -35,6 +38,7 @@ function applyOne(world: DispatchWorld, action: StopAction): DispatchWorld {
       const bags = move((b) => same(b.tagId, action.tag), stop.kind === "laundry_pickup" ? "picked_up" : "out_for_delivery");
       return patch({ status: "enroute", scannedTags: tags.some((t) => same(t, action.tag)) ? tags : [...tags, action.tag] }, bags);
     }
+    case "load": return patch({ loadedTags: has(stop.loadedTags, action.tag) ? stop.loadedTags : [...(stop.loadedTags ?? []), action.tag] });
     case "start": return patch({ status: "enroute" });
     case "complete":
       return patch({ status: "completed" }, stop.kind === "laundry_return" ? move((b) => b.custody === "out_for_delivery", "delivered") : world.bags);
@@ -46,6 +50,25 @@ function applyOne(world: DispatchWorld, action: StopAction): DispatchWorld {
 /** The route as the driver left it: what the server has, plus what this phone still has to send. */
 export const withPending = (world: DispatchWorld, actions: readonly StopAction[]): DispatchWorld => actions.reduce(applyOne, world);
 
+const REACHED: readonly BagCustody[] = ["out_for_delivery", "delivered"];
+/** Bags for this return that aren't in the car yet. Empty for any other stop, or when that check is off. */
+export const unloaded = (stop: Pick<StopRow, "kind" | "loadedTags">, bags: readonly BagRow[]): BagRow[] =>
+  (stop.kind !== "laundry_return" || !stop.loadedTags ? [] : bags.filter((b) => !REACHED.includes(b.custody) && !has(stop.loadedTags, b.tagId)));
+export const LOAD_FIRST = "Scan every bag for this stop into your car first.";
+/** The stop a clean bag goes to, or why it can't come along. The server makes the same checks. */
+export function findLoad(world: DispatchWorld, tag: string): { stop: StopRow; bag: BagRow } | { problem: string } {
+  const bag = world.bags.find((b) => same(b.tagId, tag)), stop = bag && world.stops.find((s) => s.orderId === bag.orderId && s.kind === "laundry_return" && !finished(s));
+  if (!bag || !stop) return { problem: "That bag isn't on your route. Leave it at WashHQ." };
+  return bag.custody === "ready" || bag.custody === "out_for_delivery" ? { stop, bag } : { problem: "That bag isn't clean yet. Ask WashHQ." };
+}
+/** A wrong bag at the door is someone's on this route. Say whose, so it goes to them. */
+export function whoseBag(world: DispatchWorld, stopId: string, tag: string): string | null {
+  const bag = world.bags.find((b) => same(b.tagId, tag)), here = world.stops.find((s) => s.id === stopId);
+  if (!bag || !here || bag.orderId === here.orderId) return null;
+  const theirs = world.stops.find((s) => s.orderId === bag.orderId && s.kind === here.kind);
+  return theirs ? `Wrong bag. This one is ${theirs.customerName}'s, ${theirs.address}.` : "Wrong bag. This one isn't on your route.";
+}
+
 /**
  * The checks the server makes on a scan, for when it can't be asked. Without them a wrong
  * bag would go in the car, and the driver would hear about it streets later.
@@ -56,6 +79,7 @@ export function refuseScan(world: DispatchWorld, stopId: string, tag: string): s
   if (finished(stop)) return "This stop is already finished";
   const bag = world.bags.find((b) => same(b.tagId, tag));
   if (!bag || bag.orderId !== stop.orderId) return "That bag is not on this order";
+  if (stop.status === "pending" && unloaded(stop, world.bags.filter((b) => b.orderId === stop.orderId)).length > 0) return LOAD_FIRST;
   const from: BagCustody[] = stop.kind === "laundry_pickup" ? ["tagged", "picked_up"] : ["ready", "out_for_delivery"];
   return from.includes(bag.custody) ? null : `Bag ${bag.tagId} can't be scanned here`;
 }

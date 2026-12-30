@@ -193,11 +193,11 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', json_build_object('sub', (select d from public.rls_ids), 'role', 'authenticated')::text, true);
 set local role authenticated;
 
-update public.bags set custody = 'picked_up' where order_id = (select a_order from public.rls_ids) and seq = 1;
+insert into public.stop_scans (stop_id, tag_id) select s.id, b.tag_id from public.stops s join public.bags b on b.order_id = s.order_id where s.order_id = (select a_order from public.rls_ids) and s.kind = 'laundry_pickup' and b.seq = 1;
 select is(
   (select custody::text from public.bags where order_id = (select a_order from public.rls_ids) and seq = 1),
   'picked_up',
-  'assigned pickup driver moves tagged to picked_up'
+  'the pickup driver''s scan moves tagged to picked_up'
 );
 
 select throws_ok(
@@ -270,7 +270,7 @@ select throws_ok(
     (select a_order from public.rls_ids)
   ),
   'P0001',
-  'Only the assigned return driver can scan this bag',
+  'Scan the bag at its stop.',
   'pickup driver cannot take the return step'
 );
 
@@ -289,10 +289,9 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', json_build_object('sub', (select d from public.rls_ids), 'role', 'authenticated')::text, true);
 set local role authenticated;
 
-update public.bags set custody = 'out_for_delivery' where order_id = (select a_order from public.rls_ids) and seq = 1;
+insert into public.stop_scans (stop_id, tag_id) select s.id, b.tag_id from public.stops s join public.bags b on b.order_id = s.order_id where s.order_id = (select a_order from public.rls_ids) and s.kind = 'laundry_return' and b.seq = 1;
 select is((select custody::text from public.bags where order_id = (select a_order from public.rls_ids) and seq = 1), 'out_for_delivery', 'assigned return driver takes the bag out');
-update public.bags set custody = 'delivered' where order_id = (select a_order from public.rls_ids) and seq = 1;
-select is((select custody::text from public.bags where order_id = (select a_order from public.rls_ids) and seq = 1), 'delivered', 'assigned return driver delivers the bag');
+select throws_ok(format('update public.bags set custody = %L where order_id = %L and seq = 1', 'delivered', (select a_order from public.rls_ids)), 'P0001', 'Scan the bag at its stop.', 'and finishing the stop is what delivers it');
 
 -- A store drop-off shows its driver that address, and none of the customer's others.
 reset role;

@@ -7,6 +7,7 @@ import type { BagRow, RouteStopStatus, StopRow } from "@rapidual/utils";
 import { env } from "@/lib/env";
 import { ocToday } from "@/staff/lib/ocDate";
 import { onlineDriverIds } from "@/staff/data/shifts";
+import { isRow } from "./driverPay";
 import { usePlant } from "./plantNames";
 import { supabase } from "@/lib/supabase";
 import { saidWhy } from "@/lib/saidWhy";
@@ -87,6 +88,19 @@ export function supabaseConfigured(): boolean {
   return Boolean(env.supabaseUrl && env.supabaseAnonKey);
 }
 
+/** What's been scanned into the car, by stop. Null when that check is off, or the server doesn't have it. */
+async function carLoads(): Promise<ReadonlyMap<string, string[]> | null> {
+  try {
+    const { data, error } = await supabase.rpc("my_loads");
+    if (error || !isRow(data) || data.on !== true || !Array.isArray(data.loads)) return null;
+    const by = new Map<string, string[]>();
+    for (const l of data.loads.filter(isRow)) if (typeof l.stop_id === "string" && typeof l.tag === "string") by.set(l.stop_id, [...(by.get(l.stop_id) ?? []), l.tag]);
+    return by;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadLiveOps(): Promise<LiveLoad> {
   if (!supabaseConfigured()) return { mode: "offline" };
   try {
@@ -111,7 +125,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
     const today = ocToday();
     const horizon = addDays(today, 7);
 
-    const [stopsRes, bagsRes, scansRes, driversRes, online] = await Promise.all([
+    const [stopsRes, bagsRes, scansRes, driversRes, online, loads] = await Promise.all([
       supabase
         .from("stops")
         .select("*")
@@ -124,6 +138,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
         ? supabase.from("profiles").select("id, full_name").eq("is_driver", true)
         : Promise.resolve({ data: [], error: null }),
       roles.admin ? onlineDriverIds() : Promise.resolve([]),
+      roles.driver ? carLoads() : null,
     ]);
 
     if (stopsRes.error) return { mode: "error", message: saidWhy(stopsRes.error, NO_ROUTE) };
@@ -164,6 +179,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       exception: row.exception,
       exceptionNote: row.exception_note,
       scannedTags: tags.get(row.id) ?? [],
+      loadedTags: loads && row.kind === "laundry_return" && row.assigned_driver_id === user.id ? loads.get(row.id) ?? [] : undefined,
       preferences: (row.order_id ? booked.get(row.order_id)?.preferences : null) ?? undefined,
       windowLabel: row.kind === "laundry_pickup" && row.order_id ? pickupWindowAt(booked.get(row.order_id)?.scheduled_for ?? "")?.label : undefined,
     }));

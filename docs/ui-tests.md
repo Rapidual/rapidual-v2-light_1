@@ -37,6 +37,8 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-tracks` | The customer sees the driver live on the map, one stop away |
 | `driver-earnings` | The driver sees what the day paid, and the guarantee |
 | `admin-payroll` | We see the driver's 14 days against the guarantee |
+| `customer-ask` | Sends the driver a new gate code, and asks about their laundry |
+| `admin-answers` | We answer from the war room, with the order beside the question |
 | `admin-money` | A hold is left on a card after the pickup was canceled, and we let it go |
 | `admin-books` | We set what a wash costs, and see what the finished order made |
 | `customer-delivered` | The customer sees it under Done, with Receipt and Reorder, and rates it in one tap |

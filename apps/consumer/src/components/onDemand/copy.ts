@@ -1,16 +1,19 @@
 import { clockLabel, relativeDayLabel } from "@rapidual/shared";
 import { pickupQuote } from "@rapidual/utils";
+import type { AppliedPromo } from "@/lib/promo";
 import type { Job, JobDriver, OnDemandRules, OnDemandStatus, OnDemandTerms, ReturnMode } from "@/data/onDemand";
 
 export const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 export const bagWord = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
 
 /** The same ladder and the same fees the server charges. The server refuses if this is ever off by a cent. */
-export function onDemandPrice(bags: number, terms: OnDemandTerms, returnMode: ReturnMode) {
+export function onDemandPrice(bags: number, terms: OnDemandTerms, returnMode: ReturnMode, promo: AppliedPromo | null = null) {
   const bagCents = Math.round(pickupQuote(bags).total * 100);
+  // Off the bags only. Trips cost what they cost.
+  const offCents = promo?.rows[bags]?.discountCents ?? 0;
   const tripCents = terms.tripFeeCents;
   const returnCents = returnMode === "on_demand" ? terms.tripFeeCents : 0;
-  return { bagCents, tripCents, returnCents, nightCents: terms.nightFeeCents, totalCents: bagCents + tripCents + returnCents + terms.nightFeeCents };
+  return { bagCents, offCents, tripCents, returnCents, nightCents: terms.nightFeeCents, totalCents: bagCents - offCents + tripCents + returnCents + terms.nightFeeCents };
 }
 
 /** Why "Pick up now" isn't open, and when it will be. */

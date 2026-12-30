@@ -135,6 +135,8 @@ export interface StopRow {
   exception: StopException | null;
   exceptionNote?: string | null;
   scannedTags: string[];
+  /** Clean bags scanned into this driver's car for this stop. Missing when that check is off. */
+  loadedTags?: string[];
   routeId?: string;
   /** "2–6 PM", for a laundry pickup the customer booked. */
   windowLabel?: string;

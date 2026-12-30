@@ -7,10 +7,12 @@ import { dayLabel, SERVICE_END, type Address } from "@rapidual/shared";
 import { Button, Card, Input, Text, useBarEnd, useTheme } from "@rapidual/ui";
 import { canBookAddress } from "@/components/booking/model";
 import { Choice, PriceLine as Line } from "@/components/OrderRows";
+import { PromoCodeEntry } from "@/components/PromoCodeEntry";
 import { BagStepper } from "@/components/order/BagStepper";
 import type { OnDemandTerms, ReturnMode } from "@/data/onDemand";
 import { cancelPickup, holdForPickup } from "@/lib/payments";
 import { useOnDemandRules } from "@/hooks/useOnDemand";
+import { usePromo } from "@/store/promo";
 import { bagWord, cancelTerms, onDemandPrice, usd } from "./copy";
 import { success, failure } from "@/lib/haptics";
 
@@ -38,14 +40,18 @@ export function OrderForm({ addresses, address, onAddress, terms, initialBags, o
   // One request, one id. A second tap or a retry after losing signal is the same pickup.
   const [requestId, setRequestId] = useState(randomUUID);
   const rules = useOnDemandRules();
-  const price = onDemandPrice(bags, terms, back);
+  // The one they put in on Home, or add here. One that does nothing at this many bags isn't sent.
+  const { promo, checking, error: codeError, apply, clear } = usePromo();
+  const code = promo?.rows[bags] ? promo : null;
+  const price = onDemandPrice(bags, terms, back, code);
 
   const request = async () => {
     if (busy) return;
     setBusy(true);
     setError(null);
-    const held = await holdForPickup({ requestId, addressId: address.id, bags, seenCents: price.totalCents, handoff, instructions: note.trim(), returnMode: back });
+    const held = await holdForPickup({ requestId, addressId: address.id, bags, seenCents: price.totalCents, handoff, instructions: note.trim(), returnMode: back, promoCode: code?.code ?? null });
     if (held.ok) {
+      if (code) clear();
       success();
       onHeld();
       return;
@@ -56,6 +62,8 @@ export function OrderForm({ addresses, address, onAddress, terms, initialBags, o
     setBusy(false);
     setError(held.message);
     failure();
+    // The code stopped working since they put it in. The price goes back to the usual one, and they can still request it.
+    if (held.code === "code") { clear(); return; }
     if (held.code && !["canceled", "app"].includes(held.code)) onRefused();
   };
 
@@ -99,11 +107,14 @@ export function OrderForm({ addresses, address, onAddress, terms, initialBags, o
 
         <Card className="mt-6" testID="now-price">
           <Line label={bagWord(bags)} value={usd(price.bagCents)} />
+          {price.offCents > 0 && code ? <Line label={`${code.code}, off your bags`} value={`−${usd(price.offCents)}`} /> : null}
           <Line label="Pickup trip" value={usd(price.tripCents)} />
           {price.returnCents > 0 ? <Line label="Return trip" value={usd(price.returnCents)} /> : null}
           {price.nightCents > 0 ? <Line label="Night fee" value={usd(price.nightCents)} /> : null}
           <View className="border-t border-line mt-2 pt-2"><Line strong label="Total" value={usd(price.totalCents)} /></View>
         </Card>
+        <PromoCodeEntry applied={code} discountCents={price.offCents} checking={checking} error={codeError} onApply={apply} onClear={clear} />
+        {promo && !code ? <Text variant="footnote" className="text-center mt-1">{`${promo.code} doesn't take anything off ${bagWord(bags)}.`}</Text> : null}
         <Text variant="footnote" className="mt-3">
           We hold {usd(price.totalCents)} on your card now. After WashHQ counts your bags, you pay for that count. {cancelTerms(rules)}
         </Text>

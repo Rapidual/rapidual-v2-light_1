@@ -17,6 +17,22 @@ env:
     visible:
       id: "now-request"
     timeout: 15000
+# CODE is a code that works on laundry. It goes in here, not on Home.
+- runFlow:
+    when:
+      true: ${MAESTRO_HAS_CODE == "yes"}
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Add Promo Code"
+      - tapOn: "Add Promo Code"
+      - tapOn: "Promo code"
+      - inputText: ${MAESTRO_CODE}
+      - pressKey: Enter
+      - extendedWaitUntil:
+          visible: "${MAESTRO_CODE} applied.*"
+          timeout: 20000
+      - takeScreenshot: code
 - scrollUntilVisible:
     element:
       id: "now-price"

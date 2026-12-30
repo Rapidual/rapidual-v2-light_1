@@ -131,6 +131,7 @@ select is((select count(*)::int from public.live_stores()) + (select count(*)::i
 reset role;
 
 drop function public.test_id(text), public.test_save(uuid, text);
+\ir 0134_rollback_body.sqlinc
 \ir 0133_rollback_body.sqlinc
 \ir 0132_rollback_body.sqlinc
 \ir 0131_rollback_body.sqlinc

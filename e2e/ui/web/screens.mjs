@@ -29,12 +29,12 @@ export function screenList(w, db) {
       "/address/confirm": "/address/confirm", "/address/door": `/address/door?id=${one(`select id from addresses where user_id = '${w.customer.id}' and label = 'Home' limit 1`)}`, "/address/waitlist": "/address/waitlist?zip=90210", "/payment-methods": "/payment-methods", "/notifications": "/notifications", "/recurring": "/recurring", "/refer": "/refer",
       "/rewards": "/rewards", "/impact": "/impact", "/my-details": "/my-details", "/onboarding": "/onboarding", "/legal": "/legal", "/become-a-driver": "/become-a-driver", "/sell": "/sell",
       "/delete-account": "/delete-account", "/pickup-now": "/pickup-now", "/shop/cart": "/shop/cart", "/shop/[chain]": `/shop/${w.chain}`, "/shop/item/[id]": `/shop/item/${w.towel}`,
-      "/orders/[orderId]": `/orders/${order}`,
+      "/orders/[orderId]": `/orders/${order}`, "/help/[id]": `/help/${order}`,
     } },
     { who: w.shopper, routes: { "/": "/", "/activity": "/activity", "/shop/order/[id]": `/shop/order/${shopOrder}`, "/shop/report/[id]": `/shop/report/${shopOrder}` } },
     { who: w.driver, routes: {
       "/manifest": "/manifest", "/earnings": "/earnings", "/earnings/pay": "/earnings/pay", "/earnings/day/[serviceDate]": `/earnings/day/${today}`, "/earnings/week/[weekStart]": `/earnings/week/${one("select date_trunc('week', now() at time zone 'America/Los_Angeles')::date")}`,
-      "/stop/[id]": `/stop/${stop}`, "/stops/[stopId]": `/stops/${stop}`, "/route-map": "/route-map", "/drive-account": "/drive-account", "/papers": "/papers", "/benefits": "/benefits", "/incident": "/incident",
+      "/stop/[id]": `/stop/${stop}`, "/stops/[stopId]": `/stops/${stop}`, "/route-map": "/route-map", "/load": "/load", "/drive-account": "/drive-account", "/papers": "/papers", "/benefits": "/benefits", "/incident": "/incident",
     } },
     { who: w.staff, routes: {
       "/washhq": "/washhq", "/washhq/[orderId]": `/washhq/${order}`, "/washhq-account": "/washhq-account", "/dispatch": "/dispatch", "/approvals": "/approvals", "/stores": "/stores", "/reports": "/reports", "/numbers": "/numbers", "/impact-proof": "/impact-proof", "/updates": "/updates", "/codes": "/codes", "/books": "/books", "/driver-records/[tab]": "/driver-records/health",

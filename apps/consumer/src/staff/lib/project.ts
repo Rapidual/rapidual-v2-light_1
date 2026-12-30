@@ -57,5 +57,6 @@ function toStop(world: DispatchWorld, stop: StopRow): ManifestStop {
     windowEnd: stop.windowEnd,
     notes: stop.notes,
     scannedTags: stop.scannedTags,
+    loadedTags: stop.loadedTags,
   };
 }

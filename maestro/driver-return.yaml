@@ -24,6 +24,39 @@ env:
     timeout: 15000
 - tapOn:
     id: "accept-route-button"
+# With bag_checks on, clean bags go into the car first, each one scanned.
+- runFlow:
+    when:
+      true: ${MAESTRO_LOAD == "yes"}
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: "load-open"
+          timeout: 15000
+      - tapOn:
+          id: "load-open"
+      - extendedWaitUntil:
+          visible:
+            id: "load-screen"
+          timeout: 15000
+      - runFlow:
+          file: helpers/scan-bag.yaml
+          env:
+            BAG_TAG: ${BAG_TAG_1}
+      - extendedWaitUntil:
+          visible: ".*1 of 2 in the car"
+          timeout: 10000
+      - takeScreenshot: load
+      - runFlow:
+          file: helpers/scan-bag.yaml
+          env:
+            BAG_TAG: ${BAG_TAG_2}
+      - extendedWaitUntil:
+          visible:
+            id: "load-done"
+          timeout: 10000
+      - tapOn:
+          id: "load-back"
 - extendedWaitUntil:
     visible:
       id: "open-next-stop"

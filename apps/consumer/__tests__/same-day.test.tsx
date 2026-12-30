@@ -64,6 +64,8 @@ describe("what the server says", () => {
     expect(readQuote({ ...quote, problem: "brand-new" })?.problem).toBe("off");
     expect(readQuote({ ...quote, problem: null })?.problem).toBeNull();
     expect(readQuote({ ...quote, hold_cents: undefined })).toBeNull();
+    expect(readQuote({ ...quote, code: "COAST", delivery_off_cents: 599 })).toMatchObject({ code: "COAST", codeOffCents: 599, codeSays: null });
+    expect(readQuote({ ...quote, code_say: "That code has ended." })).toMatchObject({ code: null, codeOffCents: 0, codeSays: "That code has ended." });
   });
   it("says the hours and reasons from its settings", () => {
     const s = readShop(shop())!;

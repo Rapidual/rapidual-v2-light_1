@@ -51,12 +51,14 @@ jest.mock("@/lib/supabase", () => ({
 import PickupNow from "../app/pickup-now";
 import { ActiveHero, NowHero } from "@/components/onDemand/NowHero";
 import { useHomeNow } from "@/hooks/useHomeNow";
+import { usePromo } from "@/store/promo";
 
 const job = (state: JobState, over: object = {}) => ({ id: "j1", state, mode: "on_demand", order_id: null, address_id: HOME.id, bags: 2, bag_cents: 1300, trip_fee_cents: 1499, night_fee_cents: 0, cancel_fee_cents: null, return_mode: "scheduled", ...over });
 const ALEX = { first_name: "Alex", vehicle: "White Toyota Prius", plate: "8ABC123", lat: 33.631, lng: -117.879, heading: null, seen_at: "" };
 
 beforeEach(() => {
   mockStatus = OPEN; mockJob = null; mockQuote = 0; mockDriver = []; mockReceipt = []; mockParams = {}; mockRpcs.length = 0;
+  usePromo.setState({ promo: null, error: null, checking: false });
   for (const m of [mockReplace, mockPush, mockHold, mockCancel]) m.mockReset();
   mockCancel.mockResolvedValue({ ok: true, feeCents: 0 });
 });
@@ -113,6 +115,24 @@ describe("asking for a pickup", () => {
     expect(view.getByText("Request pickup · $47.98")).toBeTruthy();
     await fireEvent.press(view.getByTestId("now-request"));
     expect(mockHold).toHaveBeenCalledWith(expect.objectContaining({ addressId: HOME.id, bags: 3, seenCents: 4798, handoff: "leave_at_door", returnMode: "on_demand" }));
+  });
+
+  it("takes a code off the bags and never the trip, and sends the word they typed", async () => {
+    const rows = Object.fromEntries([1, 2, 3, 4].map((n) => { const q = quoteLaundryCharge(n, "P15-COAST"); return [n, { discountCents: q.discountCents, amountCents: q.amountCents }]; }));
+    await act(async () => { usePromo.setState({ promo: { code: "COAST", label: "15% off your bags", rows }, error: null }); });
+    mockHold.mockResolvedValueOnce({ ok: false, jobId: null, code: "code", message: "That code has been used up." });
+    const view = await render(<PickupNow />);
+    expect(await view.findByText("Request pickup · $26.04")).toBeTruthy();
+    expect(view.getByLabelText("COAST, off your bags, −$1.95")).toBeTruthy();
+    expect(view.getByLabelText("Pickup trip, $14.99")).toBeTruthy();
+    await fireEvent.press(view.getByTestId("now-request"));
+    expect(mockHold).toHaveBeenLastCalledWith(expect.objectContaining({ seenCents: 2604, promoCode: "COAST" }));
+    // Someone else took the last one. They hear why, and see the usual price before they agree to it.
+    expect(view.getByTestId("now-error")).toHaveTextContent(/That code has been used up/);
+    expect(view.getByText("Request pickup · $27.99")).toBeTruthy();
+    mockHold.mockResolvedValueOnce({ ok: true, jobId: "j1" });
+    await fireEvent.press(view.getByTestId("now-request"));
+    expect(mockHold).toHaveBeenLastCalledWith(expect.objectContaining({ seenCents: 2799, promoCode: null }));
   });
 
   it("lets go of a request whose card wasn't held, so the next try is a fresh one", async () => {
