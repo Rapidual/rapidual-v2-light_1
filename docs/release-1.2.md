@@ -67,7 +67,7 @@ To go back, use the commands in [pilot-dec28-runbook.md](pilot-dec28-runbook.md)
 
 ```bash
 git checkout a675af8          # the same commit as the database. Newer functions expect newer tables
-supabase functions deploy     # all of them. Deploying one that hasn't changed does no harm
+npx -y supabase@2.122.1 functions deploy --project-ref iqnmpvxgdwoixfxmqhba     # all of them. 2.72.7 and older can't read our deno.lock
 ```
 
 `MAPBOX_SERVER_TOKEN` is the only secret Routing needs. Without it, the engine falls back to straight-line guesses for its own ordering, and customers see no arrival time at all.
