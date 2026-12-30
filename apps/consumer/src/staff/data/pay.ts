@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase";
 
-/** A driver earns the first three. A store has the last two, and a refund is below zero. */
-export type PayKind = "trip" | "tip" | "cancel_fee" | "sale" | "refund";
+/** A driver earns the first eight. A store has the last two, and a refund is below zero. */
+export type PayKind = "trip" | "tip" | "cancel_fee" | "laundry" | "store" | "bundle" | "miles" | "top_up" | "sale" | "refund";
 export interface PayEntry { id: number; kind: PayKind; cents: number; at: string; paid: boolean }
 export interface Payout { id: string; cents: number; status: "new" | "sent" | "failed"; at: string; items: number }
 export interface Pay {
@@ -22,7 +22,7 @@ type Row = Record<string, unknown>;
 const row = (value: unknown): Row => (typeof value === "object" && value !== null ? (value as Row) : {});
 const list = (value: unknown): Row[] => (Array.isArray(value) ? value.map(row) : []);
 const whole = (value: unknown): number | null => (typeof value === "number" && Number.isInteger(value) ? value : null);
-const KINDS: readonly unknown[] = ["trip", "tip", "cancel_fee", "sale", "refund"];
+const KINDS: readonly unknown[] = ["trip", "tip", "cancel_fee", "laundry", "store", "bundle", "miles", "top_up", "sale", "refund"];
 
 /** Null when it isn't an answer we understand. Money is never guessed. */
 export function readPay(value: unknown): Pay | null {

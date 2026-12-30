@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
 import { Pressable, RefreshControl, StyleSheet, View, type RefreshControlProps } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FlashList } from "@shopify/flash-list";
@@ -25,10 +25,19 @@ import { ocToday } from "@/staff/lib/ocDate";
 import { addDays, dayLabel, daySpanLabel } from "@rapidual/shared";
 import { PAST_WEEK_COUNT, weekEndOn, weekStartOn } from "@/staff/lib/earningsWeek";
 import { earn } from "@/staff/theme/earnings";
+import { MyEarnings } from "@/staff/components/earnings/MyEarnings";
+import { refreshPayOn, usePayOn } from "@/staff/data/driverPay";
 
 type Period = "today" | "week" | "past";
 
+/** Route pay once it's on for this driver. Tips only until then. */
 export default function EarningsScreen() {
+  const on = usePayOn((s) => s.on);
+  useEffect(() => { void refreshPayOn(); }, []);
+  return on ? <SafeAreaView testID="earnings-screen" style={styles.screen} edges={["top"]}><MyEarnings /></SafeAreaView> : <TipsScreen />;
+}
+
+function TipsScreen() {
   const [period, setPeriod] = useState<Period>("today");
   const today = ocToday();
   const thisStart = weekStartOn(today);

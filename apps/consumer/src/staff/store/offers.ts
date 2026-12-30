@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { acceptOffer, canTakeOffers, declineOffer, loadOffer, type Offer, type Trip } from "@/staff/data/offers";
+import { refreshPayOn } from "@/staff/data/driverPay";
 import { setHeartbeats } from "@/staff/lib/location";
 import { useRoutePlan } from "@/staff/store/routePlan";
 
@@ -37,7 +38,8 @@ export const useOffers = create<OffersState>((set, get) => ({
   check: async (online) => {
     const allowed = online && (await canTakeOffers());
     // Dispatch's map needs to know where they are too, once Drive mode is on the engine.
-    setHeartbeats(allowed || (online && useRoutePlan.getState().enabled));
+    // Engaged miles are measured from the same beats, for a driver paid by the route.
+    setHeartbeats(allowed || (online && (useRoutePlan.getState().enabled || (await refreshPayOn()))));
     if (!online) {
       set(start);
       return;
