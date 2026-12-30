@@ -58,6 +58,8 @@ Walmart, Costco, Kohl's, Nordstrom, Nordstrom Rack, Macy's, Ulta, Lowe's, Harbor
 
 To take one retailer down, open it and tap Pause this retailer.
 
+**Buying for several orders at once:** see [buyer-queue.md](buyer-queue.md).
+
 ## For people who come back
 
 Off until `saved_details` says on. It works for laundry too, so it has its own switch:

@@ -8,7 +8,7 @@ import { Photo, money } from "@/sameday/parts";
 import { fetchItems, offerSwap, type AdminItem, type OpsItem } from "./data";
 
 /** Pick what's close, set today's price, and ask. The customer sees both photos and taps yes or skip. */
-export function SwapForm({ item, chainId, onDone, onBack }: { item: OpsItem; chainId: string; onDone: () => Promise<void>; onBack: () => void }) {
+export function SwapForm({ item, chainId, onDone, onBack, send }: { item: OpsItem; chainId: string; onDone: () => Promise<void>; onBack: () => void; /** Asks more than one customer. Without it, just this one. */ send?: (instead: string, cents: number) => Promise<string | null> }) {
   const { colors } = useTheme();
   const [items, setItems] = useState<AdminItem[] | null | undefined>(undefined);
   const [find, setFind] = useState("");
@@ -24,7 +24,7 @@ export function SwapForm({ item, chainId, onDone, onBack }: { item: OpsItem; cha
     const cents = priceCents(price);
     if (!picked || cents === null) { setError("Check its price."); return; }
     setBusy(true);
-    const problem = outcome(await offerSwap(item.id, picked.id, cents, item.qty));
+    const problem = outcome(await (send ? send(picked.id, cents) : offerSwap(item.id, picked.id, cents, item.qty)));
     setError(problem);
     if (!problem) await onDone();
     setBusy(false);

@@ -53,6 +53,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop`, `customer-shop-cancels` | Orders from a same-day store with the card held, and cancels one |
 | `admin-updates` | The question didn't reach their phone, and we send it again |
+| `admin-run` | Buying by branch: one item is found, and a receipt that doesn't add up isn't saved |
 | `admin-swap`, `customer-swap`, `admin-buys`, `admin-ready`, `customer-shop-receipt` | We start buying, offer a swap, the customer says yes, we copy the receipt, the card is charged for exactly that, and the driver's stops are made |
 | `store-stock` | A store counts stock by barcode, and the app remembers a new one |
 | `store-adds` | A store adds a product in one screen, and it's on sale |
