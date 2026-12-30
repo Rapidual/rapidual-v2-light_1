@@ -51,6 +51,7 @@ export const PUSH_ROUTES: readonly PushRoute[] = [
   // Staff modes. The mode's own check turns away anyone without the job.
   { pattern: "/stop/:id", uuidParams: ["id"] },
   { pattern: "/stops/:stopId", uuidParams: ["stopId"] },
+  { pattern: "/room" },
   { pattern: "/papers" },
   { pattern: "/benefits" },
   { pattern: "/incident" },

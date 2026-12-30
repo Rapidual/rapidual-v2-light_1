@@ -12,6 +12,7 @@ import { Segments } from "@/admin/parts";
 import { useCare } from "@/lib/care";
 import { failure, success } from "@/staff/lib/haptics";
 import { useBench, useBenchRefresh } from "@/staff/store/bench";
+import { usePlant } from "@/staff/data/plantNames";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 
@@ -60,7 +61,8 @@ export default function Intake() {
   const [way, setWay] = useState<"in" | "out">("in");
 
   const orders = ordersInPlant(world.bags);
-  const nameOf = (orderId: string) => world.stops.find((s) => s.orderId === orderId)?.customerName ?? "Laundry order";
+  const plant = usePlant((s) => s.orders);
+  const nameOf = (orderId: string) => plant.get(orderId)?.name ?? world.stops.find((s) => s.orderId === orderId)?.customerName ?? "Laundry order";
   const others = orders.filter((o) => o.orderId !== current);
 
   // Still in a driver's car, every bag of it.

@@ -7,6 +7,7 @@ import type { BagRow, RouteStopStatus, StopRow } from "@rapidual/utils";
 import { env } from "@/lib/env";
 import { ocToday } from "@/staff/lib/ocDate";
 import { onlineDriverIds } from "@/staff/data/shifts";
+import { usePlant } from "./plantNames";
 import { supabase } from "@/lib/supabase";
 import { saidWhy } from "@/lib/saidWhy";
 
@@ -106,6 +107,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       washhq: profile?.is_washhq === true,
       admin: profile?.is_admin === true,
     };
+    if (roles.washhq) void usePlant.getState().load();
     const today = ocToday();
     const horizon = addDays(today, 7);
 

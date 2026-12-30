@@ -10,6 +10,7 @@ import { BenchStages, CareChoices, FlagProblem, ReadyLine } from "@/staff/compon
 import { RewashNote } from "@/staff/components/RewashNote";
 import { useRewashes } from "@/staff/store/rewashes";
 import { useBench, useBenchOrder } from "@/staff/store/bench";
+import { usePlant } from "@/staff/data/plantNames";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 
@@ -32,7 +33,8 @@ export function intakeStep(bags: readonly BagRow[]): IntakeStep {
 /** One order on the intake bench, with one action. */
 export function IntakeOrder({ orderId }: { orderId: string }) {
   const bags = useOps((s) => s.world.bags).filter((b) => b.orderId === orderId);
-  const name = useOps((s) => s.world.stops.find((stop) => stop.orderId === orderId)?.customerName ?? "Laundry order");
+  const known = usePlant((s) => s.orders.get(orderId)?.name);
+  const name = useOps((s) => known ?? s.world.stops.find((stop) => stop.orderId === orderId)?.customerName ?? "Laundry order");
   const recordCount = useOps((s) => s.recordCount);
   const advanceBags = useOps((s) => s.advanceBags);
   const scanOut = useCare("outtake");

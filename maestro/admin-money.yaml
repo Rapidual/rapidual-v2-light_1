@@ -1,0 +1,54 @@
+appId: com.rapidual.consumer
+name: We let go of a hold nobody needs
+# With ops_room and money_watch on. HOLD is the payment id of a hold whose order is over. It cancels that hold at Stripe, so test money only.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+  HOLD: ${MAESTRO_HOLD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- extendedWaitUntil:
+    visible:
+      id: "admin-room"
+    timeout: 15000
+- tapOn:
+    id: "admin-room"
+- extendedWaitUntil:
+    visible:
+      id: "room-screen"
+    timeout: 15000
+- tapOn:
+    id: "segment-money"
+- extendedWaitUntil:
+    visible:
+      id: "money-check"
+    timeout: 15000
+- tapOn:
+    id: "money-check"
+- scrollUntilVisible:
+    element:
+      id: "money-release-hold_left-${HOLD}"
+    timeout: 20000
+- takeScreenshot: money
+- tapOn:
+    id: "money-release-hold_left-${HOLD}"
+- extendedWaitUntil:
+    visible:
+      id: "money-confirm-yes"
+    timeout: 10000
+- tapOn:
+    id: "money-confirm-yes"
+- extendedWaitUntil:
+    notVisible:
+      id: "money-hold_left-${HOLD}"
+    timeout: 20000
