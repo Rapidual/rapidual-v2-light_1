@@ -122,15 +122,11 @@ async function photoPaths(userId: string): Promise<StoredPhoto[]> {
       }
     }
   }
-  const { data: shopOrders } = await adminClient.from("shop_orders").select("id").eq("user_id", userId);
-  const shopIds = (shopOrders ?? []).map((row) => row.id as string);
-  if (shopIds.length > 0) {
-    const { data: shopStops } = await adminClient.from("stops").select("proof_photo_path").in("shop_order_id", shopIds);
-    for (const stop of shopStops ?? []) {
-      if (typeof stop.proof_photo_path === "string" && stop.proof_photo_path.length > 0) {
-        files.push({ bucket: "custody-photos", path: stop.proof_photo_path });
-      }
-    }
+  // A store order's delivery photo is on its stop.
+  const { data: shop } = await adminClient.from("shop_orders").select("id").eq("user_id", userId);
+  if (shop && shop.length > 0) {
+    const { data: drops } = await adminClient.from("stops").select("proof_photo_path").in("shop_order_id", shop.map((row) => row.id as string));
+    for (const drop of drops ?? []) if (typeof drop.proof_photo_path === "string" && drop.proof_photo_path) files.push({ bucket: "custody-photos", path: drop.proof_photo_path });
   }
   // claim-photos holds evidence a customer attached to a claim. The path starts with their user id.
   const { data: claims } = await adminClient.from("customer_claims").select("photo_paths").eq("user_id", userId);

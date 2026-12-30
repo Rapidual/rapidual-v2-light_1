@@ -36,3 +36,10 @@ If Apple cannot be reached or refuses our key, the deletion stops with the login
 ## Rollback
 
 `supabase/rollbacks/0011_account_deletion.sql` drops the auth.users trigger and its function, both booking guards, `delete_custody_storage`, the other functions, their grants, the Apple token table, the ZIP columns, and `deletion_pending_at`, and restores `ON DELETE CASCADE`. It creates no policies. It will not restore `NOT NULL` while any anonymized row still has a null `user_id`. `supabase/tests/0011_rollback.sql` applies that file and asserts the objects are gone.
+
+## Added in 0131
+
+- It also waits for a "Pick up now" in progress, a hold a bank hasn't let go of, and a driver who is on the way to a stop or has someone's bags.
+- Weekly pickups end in the same transaction. The words the customer agreed to stay, with the day and `deleted` as the reason.
+- Four places kept something after the rest was cleared: Ops alerts, messages to staff, the words of a store rating, and what was pushed to their own phone. They're cleared now, with a store order's delivery photo. Only staff messages are searched for the name, and only a first and last name, so another customer's message is never changed.
+- Driver pay, hours, and accident reports are kept as they were. Counsel should set how long.

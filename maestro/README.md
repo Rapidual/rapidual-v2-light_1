@@ -29,8 +29,10 @@ Point the build at a test database. These flows sign in, book, and move real row
 | `store-answers.yaml` | Says the store has everything in an order | A store account with an order waiting |
 | `store-stock.yaml` | Matches a new barcode to a product and counts it | `MAESTRO_PRODUCT`, `MAESTRO_PRODUCT_ID`, and a `MAESTRO_BARCODE` nothing has |
 | `tester-feedback.yaml`, `admin-feedback.yaml` | Sends a note, then finds it in Reports | `beta_feedback` on. Run them in that order |
-| `customer-delete-account.yaml` | Deletes the account for good | The account `customer-sign-up.yaml` made |
+| `customer-delete-account.yaml` | Deletes the account for good | The account `customer-sign-up.yaml` made, with weekly pickups on |
 | `customer-weekly.yaml`, `customer-weekly-skip.yaml` | Starts weekly pickups, then skips one that booked itself | `autopilot` on and a saved card. `MAESTRO_DAY` for the second |
+| `admin-codes.yaml` | Makes a code for a building | Migration 0131. `MAESTRO_CODE`, one not used before |
+| `customer-code.yaml` | Books a first pickup with a code | `partner_codes` on, and an account with an address and no pickups. `MAESTRO_CODE` |
 | `admin-updates.yaml` | Sends a failed message again | `order_updates` on, and a failed message. `MAESTRO_KEY` |
 | `customer-impact.yaml` | Opens the impact card and its details | `impact_card` on, an account with no shared trips |
 | `customer-weekly-stop.yaml` | Stops weekly pickups in one tap | After `customer-weekly.yaml` |

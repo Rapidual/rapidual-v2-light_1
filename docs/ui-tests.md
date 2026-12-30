@@ -53,7 +53,9 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `store-answers` | A store packs that order |
 | `admin-review` | An admin opens every list |
 | `tester-feedback`, `admin-feedback` | A tester's note goes from any screen to the admin's Reports |
-| `customer-delete-account` | Deletes the account, and that email can't sign in again |
+| `admin-codes` | We make a code for a building: 15% off, first pickups only, 50 people |
+| `customer-code` | Someone new books their first pickup with it, and the database has the price they saw |
+| `customer-delete-account` | Deletes an account with weekly pickups on. They end, and that email can't sign in again |
 | Every screen | Opens all of them twice: light, then dark at iOS's largest text. It fails on a crash, a screen that never loads, a broken word, or text that's cut off or runs past the edge. A new screen fails until it's in the list |
 
 ## Run them

@@ -11,6 +11,7 @@ import {
 } from "@/lib/verifyCardMachine";
 import { supabase } from "./supabase";
 import { OFFLINE, saidWhy } from "./saidWhy";
+import { openSheet } from "./applePay";
 import { paySheet, saveSheet } from "./cardSheet";
 
 export type { LaundryVerifyResult };
@@ -160,7 +161,7 @@ export async function presentSavePaymentMethod(orderId?: string): Promise<PayRes
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
-    const init = await Stripe.initPaymentSheet({ ...saveSheet(setupIntent), customerId, customerEphemeralKeySecret: ephemeralKey });
+    const init = await openSheet(Stripe, { ...saveSheet(setupIntent), customerId, customerEphemeralKeySecret: ephemeralKey });
     if (init.error) {
       return { ok: false, message: sheetCanceled(init.error) ? "Card save was canceled." : init.error.message };
     }
@@ -214,7 +215,7 @@ async function holdOnSheet(pay: { clientSecret?: string | null; customer?: strin
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
-    const init = await Stripe.initPaymentSheet({ ...paySheet(pay.clientSecret), customerId: pay.customer, customerEphemeralKeySecret: pay.ephemeralKey });
+    const init = await openSheet(Stripe, { ...paySheet(pay.clientSecret), customerId: pay.customer, customerEphemeralKeySecret: pay.ephemeralKey });
     if (init.error) return { ok: false, canceled: false, message: null };
     const shown = await Stripe.presentPaymentSheet();
     if (shown.error) return { ok: false, canceled: sheetCanceled(shown.error), message: shown.error.message ?? null };
@@ -412,7 +413,7 @@ export async function presentAddCard(): Promise<PayResult> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const Stripe = require("@stripe/stripe-react-native");
-    const init = await Stripe.initPaymentSheet({ ...saveSheet(params.setupIntent), customerId: params.customer, customerEphemeralKeySecret: params.ephemeralKey });
+    const init = await openSheet(Stripe, { ...saveSheet(params.setupIntent), customerId: params.customer, customerEphemeralKeySecret: params.ephemeralKey });
     if (init.error) return { ok: false, message: init.error.message };
     const presented = await Stripe.presentPaymentSheet();
     if (presented.error) return { ok: false, message: presented.error.message };

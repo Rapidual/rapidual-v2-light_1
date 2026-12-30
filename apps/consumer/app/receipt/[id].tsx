@@ -13,6 +13,7 @@ import { fetchReceipt, type Receipt as ReceiptData, type ReceiptRead, type Recei
 import { receiptAttentionCopy } from "@/components/PaymentNeeded";
 import { LoadState } from "@/components/LoadState";
 import { currentUserId } from "@/lib/live";
+import { shownCode } from "@/lib/promo";
 import { fetchOrder, fetchRidingWith, type Order, type ReceiptLine } from "@/sameday/data";
 import { StoreReceipt, storePaid, storeRefunded } from "@/saved/StoreReceipt";
 import { useSavedOn } from "@/saved/data";
@@ -44,7 +45,7 @@ function Charged({ receipt, amountCents, report, refundedCents }: { receipt: Rec
   return (
     <>
       {lines ? <Row testID="receipt-bags" label={`${bags} bag${bags === 1 ? "" : "s"} × ${money(lines.tierCents)}`} value={money(lines.subtotalCents)} /> : null}
-      {lines?.promoCode ? <Row testID="receipt-promo" label={/^CR\d/.test(lines.promoCode) ? "Your credit" : `Promo ${lines.promoCode}`} value={`−${money(lines.discountCents)}`} /> : null}
+      {lines?.promoCode ? <Row testID="receipt-promo" label={/^CR\d/.test(lines.promoCode) ? "Your credit" : `Promo ${shownCode(lines.promoCode)}`} value={`−${money(lines.discountCents)}`} /> : null}
       {fees ? <Row testID="receipt-trip" label="Driver trips" value={money(fees.tripCents)} /> : null}
       {fees && fees.nightCents > 0 ? <Row testID="receipt-night" label="Night fee" value={money(fees.nightCents)} /> : null}
       {paid > 0 ? <Row testID="receipt-taken" label="Already paid" value={`−${money(paid)}`} /> : null}

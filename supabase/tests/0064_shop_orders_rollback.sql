@@ -2,7 +2,6 @@
 
 begin;
 select no_plan();
-create temporary table before as select pg_get_functiondef('public.account_deletion_block_reason(uuid)'::regprocedure) as src;
 insert into public.shop_orders (id, client_request_id, zip, items_cents, delivery_cents, tax_bps, tax_cents) values ('d6400000-0000-4000-8000-000000000009', gen_random_uuid(), '92660', 3000, 599, 775, 233);
 insert into private.shop_payments (order_id, status, held_cents) values ('d6400000-0000-4000-8000-000000000009', 'held', 3832);
 savepoint money;
@@ -12,6 +11,9 @@ savepoint money;
 rollback to savepoint money;
 select has_table('public', 'shop_orders', 'rollback refuses while money is held');
 delete from private.shop_payments;
+\ir 0131_rollback_body.sqlinc
+-- As it was before 0131 added to it.
+create temporary table before as select pg_get_functiondef('public.account_deletion_block_reason(uuid)'::regprocedure) as src;
 \ir 0130_rollback_body.sqlinc
 \ir 0129_rollback_body.sqlinc
 \ir 0128_rollback_body.sqlinc

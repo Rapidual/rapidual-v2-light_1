@@ -5,7 +5,7 @@ import { DeleteAccountFlow, useTheme } from "@rapidual/ui";
 import { callSupport } from "@/components/SupportCall";
 import { deleteAccount } from "@/data/repo";
 import { confirmAppleForDeletion } from "@/lib/auth";
-import { loadActiveDeletion } from "@/lib/deletionPreview";
+import { loadActiveDeletion, loadEndsWithAccount } from "@/lib/deletionPreview";
 import { clearLocalAccountData } from "@/lib/wipeAccount";
 import { useGoBack } from "@/hooks/useGoBack";
 
@@ -32,6 +32,7 @@ export default function DeleteAccount() {
     <DeleteAccountFlow
       appearance={useTheme().scheme}
       loadActive={loadActiveDeletion}
+      loadEnds={loadEndsWithAccount}
       submit={submit}
       clearLocal={clearLocalAccountData}
       onPhase={(phase) => {

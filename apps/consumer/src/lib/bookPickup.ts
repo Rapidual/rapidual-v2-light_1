@@ -3,7 +3,7 @@ import { cancelOrder, createLaundryOrder, fetchUnpaidCharge, type UnpaidCharge }
 import { DEFAULT_PREFERENCES } from "@/lib/defaults";
 import { presentSavePaymentMethod, saveKnownCard } from "@/lib/payments";
 import type { PickupSlot } from "@/lib/pickupDays";
-import { PROMO_USED, pickupPrice } from "@/lib/promo";
+import { isCodeProblem, pickupPrice } from "@/lib/promo";
 import { checkServiceArea } from "@/lib/serviceAreaCheck";
 import { useActivity } from "@/store/activity";
 import { useBooking } from "@/store/booking";
@@ -42,10 +42,10 @@ export async function bookPickup({ address, slot, bagCount }: { address: Address
     });
     settle(booked.unsure === true);
     if (!booked.id) {
-      // Used on another pickup since it was applied here. Take it off, so the price on screen is the one they'd pay.
-      const used = booked.message === PROMO_USED;
+      // Used, ended, or used up since it was applied here. Take it off, so the price on screen is the one they'd pay.
+      const used = isCodeProblem(booked.message);
       if (used) usePromo.getState().clear();
-      return { ok: false, title: "We couldn't book that pickup", body: used ? `${PROMO_USED} We took it off. Check the new price and try again.` : booked.message ?? "Nothing was booked. Try again.", say: "We couldn't book that pickup" };
+      return { ok: false, title: "We couldn't book that pickup", body: used ? `${booked.message} We took it off. Check the new price and try again.` : booked.message ?? "Nothing was booked. Try again.", say: "We couldn't book that pickup" };
     }
     orderId = booked.id;
     useBooking.getState().setPendingOrderId(orderId);

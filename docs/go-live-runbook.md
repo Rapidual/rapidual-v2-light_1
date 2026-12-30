@@ -183,9 +183,10 @@ With crash reports on, App Store Connect's privacy answers need one more: **Cras
    eas build --platform ios --profile testflight
    ```
 
-5. Try it with a real card in Wallet. With Stripe's test keys, the card isn't charged. Stripe's test cards can't be added to Wallet.
+5. Turn on `apple_pay` for one tester, the same way as any other switch. Without it, the build shows cards only.
+6. Try it with a real card in Wallet. With Stripe's test keys, the card isn't charged. Stripe's test cards can't be added to Wallet.
 
-Before steps 1 and 2, that build won't sign. To turn it off, delete the variable and build again.
+Before steps 1 and 2, that build won't sign. To turn it off right away, turn off `apple_pay`. `pnpm pilot-preflight` says which of these are done.
 
 ## 8. App Store
 

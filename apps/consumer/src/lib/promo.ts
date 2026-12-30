@@ -19,6 +19,10 @@ export interface LaundryOffer {
   reason: string;
 }
 
+/** What to call a code on an order. A partner's is kept with its terms in front: P15-COAST is COAST. */
+export const shownCode = (stored: string): string => stored.replace(/^(P\d{2}|D\d{4})-/, "");
+/** The database said no to the code, not to the pickup. */
+export const isCodeProblem = (message: string | undefined): message is string => message !== undefined && /^(You already used that code|That code )/.test(message);
 /** Also what the database says when a booking tries a code a second time. */
 export const PROMO_USED = "You already used that code.";
 const UNAVAILABLE = "We couldn't check that code. Try again.";
@@ -50,6 +54,8 @@ export async function checkPromo(raw: string): Promise<PromoCheck> {
     const promo = readPromo(data);
     if (promo) return { status: "applied", promo };
     if ((data as { code?: unknown } | null)?.code === "promo_used") return { status: "used", message: PROMO_USED };
+    const no = data as { code?: unknown; message?: unknown } | null;
+    if (no?.code === "promo_no" && typeof no.message === "string") return { status: "invalid", message: no.message };
     if ((data as { code?: unknown } | null)?.code === "promo_invalid") return { status: "invalid", message: "That code isn't valid." };
     return { status: "unavailable", message: UNAVAILABLE };
   } catch {

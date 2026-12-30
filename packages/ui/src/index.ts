@@ -21,4 +21,4 @@ export { ThemeProvider, useTheme } from "./theme/ThemeProvider";
 export { palette, lightColors, darkColors, space, radius, typeScale } from "./theme/tokens";
 export { useThemeColors } from "./theme/useThemeColors";
 export type { ThemeColors, ColorScheme } from "./theme/tokens";
-export { DeleteAccountFlow, type ActiveDeletion, type DeletePhase } from "./DeleteAccountFlow";
+export { DeleteAccountFlow, type ActiveDeletion, type DeletePhase, type EndsWithAccount } from "./DeleteAccountFlow";
