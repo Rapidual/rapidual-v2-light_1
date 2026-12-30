@@ -3,6 +3,8 @@
 begin;
 select no_plan();
 \ir on_demand_fixture.sqlinc
+-- 0126 replaces how a friend's credit is earned, and has its own test. This one is 0087's.
+\ir 0126_rollback_body.sqlinc
 create function public.sw(p jsonb) returns void language sql security definer as $$ update public.app_settings set value = value || p where key = 'delight' $$;
 create function public.ref(p jsonb) returns void language sql security definer as $$ update public.app_settings set value = value || p where key = 'referrals' $$;
 create function public.o(n int) returns uuid language sql immutable as $$ select ('d870000' || n || '-0000-4000-8000-000000000001')::uuid $$;

@@ -15,7 +15,7 @@ export function startFakeStripe({ port, webhookUrl, webhookSecret }) {
   const unknown = [];
   let n = 0;
   const id = (prefix) => `${prefix}_local${crypto.randomBytes(6).toString("hex")}${++n}`;
-  const card = (method, customer) => ({ id: method, object: "payment_method", type: "card", customer: customer ?? null, card: { brand: "visa", last4: "4242", exp_month: 12, exp_year: 2034, wallet: null } });
+  const card = (method, customer) => ({ id: method, object: "payment_method", type: "card", customer: customer ?? null, card: { brand: "visa", last4: "4242", exp_month: 12, exp_year: 2034, wallet: null, fingerprint: `print_${customer ?? "none"}` } });
   const now = () => Math.floor(Date.now() / 1000);
 
   const deliver = async (type, object) => {

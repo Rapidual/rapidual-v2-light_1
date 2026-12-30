@@ -35,7 +35,7 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Pick up now, Home | "in about 12 min", before asking | Real. Live drive time for the soonest online driver, from `quote-pickup-eta`. Nothing shows without it |
 | Track, Pick up now, store order | "About 4:20 PM", "3 stops before yours" | Real, to the nearest five minutes. The routing engine's plan for that driver, under 45 minutes old, from Mapbox drive times. Its straight-line fallback never reaches a customer. Without a time, only the stops show |
 | Track, Pick up now, store order | "12 min away" | Real. The same time, counted down while the driver is on the way to that door and this phone has signal |
-| Bring a friend | What each gets, friends joined, earned | Setting and real. `referrals`, set by Thomas, and `customer_credits` |
+| Share with a neighbor | What each gets, neighbors joined, earned | Setting and real. `referrals`, set by Thomas, and `customer_credits` |
 | Home | Bags washed, store stops, miles | The same as Impact |
 | Track | Step times, bag tags, bag count | Real. Bag scans |
 | Receipt | Every line, card, refund | Real. `orders`, `payments`, Stripe |

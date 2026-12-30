@@ -37,6 +37,8 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `driver-earnings` | The driver sees what the day paid, and the guarantee |
 | `admin-payroll` | We see the driver's 14 days against the guarantee |
 | `customer-delivered` | The customer sees it under Done, with Receipt and Reorder, and rates it in one tap |
+| `customer-weekly` | Agrees to a pickup every week |
+| `customer-weekly-skip` | It books itself two days before, and one tap skips it |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
 | `customer-shop`, `customer-shop-cancels` | Orders from a same-day store with the card held, and cancels one |
 | `admin-swap`, `customer-swap`, `admin-buys`, `admin-ready`, `customer-shop-receipt` | We start buying, offer a swap, the customer says yes, we copy the receipt, the card is charged for exactly that, and the driver's stops are made |

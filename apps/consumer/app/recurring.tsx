@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { View, Pressable } from "react-native";
 import { tick } from "@/lib/haptics";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -7,6 +7,8 @@ import { SERVICE_HOURS, SERVICE_WEEKDAYS } from "@rapidual/shared";
 import { daysOfWeek } from "@rapidual/utils";
 import { useFocusEffect, useRouter } from "expo-router";
 import { LoadState } from "@/components/LoadState";
+import { AutopilotScreen } from "@/autopilot/Autopilot";
+import { fetchAutopilot, useAutopilotOn } from "@/autopilot/data";
 import { useColors } from "@/theme/tokens";
 import { useRecurring } from "@/store/recurring";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -16,6 +18,13 @@ import { useGoBack } from "@/hooks/useGoBack";
  * screen never says a driver is coming.
  */
 export default function Recurring() {
+  const on = useAutopilotOn((s) => s.on);
+  // Asked on every visit, so it opens the right screen as soon as weekly pickups are on for them.
+  useEffect(() => { void fetchAutopilot(); }, []);
+  return on ? <AutopilotScreen /> : <UsualDay />;
+}
+
+function UsualDay() {
   const colors = useColors();
   const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();

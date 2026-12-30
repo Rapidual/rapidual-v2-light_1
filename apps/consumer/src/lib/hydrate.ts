@@ -3,6 +3,7 @@ import { forgetLastSeen } from "@/lib/lastSeen";
 import { forgetCare } from "@/lib/care";
 import { forgetDelight } from "@/lib/delight";
 import { forgetCart } from "@/sameday/cart";
+import { forgetAutopilot } from "@/autopilot/data";
 import { forgetDriverPay } from "@/staff/data/driverPay";
 import { forgetAddOn } from "@/addon/data";
 import { useBench } from "@/staff/store/bench";
@@ -51,6 +52,7 @@ export function resetAll(): void {
   useBench.getState().forget();
   forgetAddOn();
   forgetDriverPay();
+  forgetAutopilot();
   void forgetLastSeen();
   usePartner.getState().reset();
   useLoyalty.getState().reset();

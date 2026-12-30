@@ -102,7 +102,7 @@ The server's `STRIPE_SECRET_KEY` must be the test key too. A test app with a liv
 | **Arrival times and the moving driver, one customer at a time** | 0087, 0091 | `update app_settings set value = value \|\| '{"eta": true}' where key = 'delight';` | Drive mode has been on for a week, and its times were right |
 | **Feedback** from testers, on every screen | 0092 | `update app_settings set value = '{"enabled": true}' where key = 'beta_feedback';` | Right away. It's for TestFlight |
 | **Favorites, order again, swaps, store tracking,** "get it today," gift notes, and a store's week | 0086, 0093 | `update app_settings set value = value \|\| '{"enabled": true}' where key = 'shop_plus';` | The day local stores open |
-| **Bring a friend,** $5 each | 0087 | `update app_settings set value = value \|\| '{"enabled": true, "friend_cents": 500, "credit_cents": 500}' where key = 'referrals';` | You've settled on the amounts |
+| **Share with a neighbor,** $5 each | 0087 | `update app_settings set value = value \|\| '{"enabled": true, "friend_cents": 500, "credit_cents": 500}' where key = 'referrals';` | You've settled on the amounts |
 | **Offer several stops at once** | 0082 | `update app_settings set value = value \|\| '{"offers": true}' where key = 'drive_routing';` | Prop 22 is settled, and you've set what it pays |
 | **On-demand pickup,** and its offers to drivers | 0055 | Admin, Account, Pick up now | Prop 22 is settled, and drivers are scheduled |
 | **Driver pay** and **store pay** | 0063, 0066 | [go-live-runbook.md](go-live-runbook.md), "Driver payouts" and "Paying stores" | Same, and Stripe Connect |

@@ -45,6 +45,9 @@ export async function runFriendFlow(ctx) {
     ctx.assert("friend: and on one pickup only", (await book(credit?.code)).status === 400);
 
     ctx.assert("friend: nothing earned while it's still being washed", (await rpc("my_referral", {}, sender.h)).body?.earned_cents === 0);
+    // Saving a card notes Stripe's fingerprint for it. This order was paid by hand, so it's noted by hand: two people, two cards.
+    // A server without 0126 doesn't keep one, and says 404.
+    for (const [who, print] of [[sender, "print_sender"], [friend, "print_friend"]]) await rpc("note_card_print", { p_user: who.id, p_print: print });
     const paid = await rest(`orders?id=eq.${order?.id}`, { method: "PATCH", headers: back, body: { payment_status: "paid", paid: true, amount_cents: 800 } });
     // The scans decide the stage, so the bags go home the way they really do.
     let home;
