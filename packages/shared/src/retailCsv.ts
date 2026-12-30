@@ -5,30 +5,32 @@ import { priceCents, readCsv, type CatalogProblem } from "./catalogCsv.ts";
  * the product feed an affiliate network exports, which uses Google's column names. The rules match
  * migration 0120, so a row that passes here is one the server will take.
  */
-export interface RetailItemRow { sku: string; name: string; detail: string | null; category: string; price_cents: number; product_url: string; max_qty: number; /** A link to its photo, or the photo's file name. */ image: string | null }
+export interface RetailItemRow { sku: string; name: string; detail: string | null; category: string; price_cents: number; product_url: string; max_qty: number; /** A link to its photo, or the photo's file name. */ image: string | null; /** The file's whole category, "Home > Kitchen > Mugs". */ path: string | null; weight_lb: number | null }
 export interface RetailItemFile { rows: RetailItemRow[]; problems: CatalogProblem[]; /** Left out because it costs more than one order can hold. */ tooMuch: number }
 export interface BranchHours { weekday: number; opens: string; closes: string }
-export interface BranchRow { chain: string; line1: string; city: string; zip: string; phone: string | null; lat: number | null; lng: number | null; hours: BranchHours[]; source: string | null }
+export interface BranchRow { chain: string; line1: string; city: string; zip: string; phone: string | null; lat: number | null; lng: number | null; hours: BranchHours[]; /** Where the driver goes inside. */ pickup: string | null; source: string | null }
 export interface BranchFile { rows: BranchRow[]; problems: CatalogProblem[] }
 
+/** Our own names first, then what Google's feeds and the affiliate networks call the same thing. An underscore reads as a space. */
 const ITEM = {
-  sku: ["sku", "id", "item id", "product id", "mpn", "gtin"],
+  sku: ["sku", "id", "item id", "product id", "unique merchant sku", "merchant product id", "sku number", "mpn", "gtin"],
   name: ["name", "title", "product name", "item name"],
-  sale: ["sale price", "sale_price"],
-  price: ["price", "retail price", "current price"],
-  url: ["url", "link", "product url", "product_url", "buy url"],
-  image: ["image", "photo", "image link", "image_link", "image url", "image_url"],
-  category: ["category", "aisle", "product type", "product_type"],
+  sale: ["sale price"],
+  price: ["price", "current price", "search price", "retail price"],
+  url: ["url", "link", "product url", "buy url", "merchant deep link"],
+  image: ["image", "photo", "image link", "image url", "product image url", "merchant image url"],
+  category: ["category", "aisle", "product type", "google product category", "primary category", "merchant category"],
   detail: ["detail", "size", "color", "shade"],
   max: ["max", "max qty", "limit"],
+  weight: ["weight", "weight lb", "shipping weight"],
 } as const;
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
-const BRANCH = { chain: ["retailer", "chain", "store"], line1: ["address", "street", "line1"], city: ["city"], zip: ["zip", "postal code"], phone: ["phone"], lat: ["lat", "latitude"], lng: ["lng", "longitude"], source: ["source", "store page", "url"] } as const;
+const BRANCH = { chain: ["retailer", "chain", "store"], line1: ["address", "street", "line1"], city: ["city"], zip: ["zip", "postal code"], phone: ["phone"], lat: ["lat", "latitude"], lng: ["lng", "longitude"], source: ["source", "store page", "url"], pickup: ["pickup", "pickup notes"] } as const;
 
 /** Prices in these feeds come as "12.99 USD". */
 const cents = (typed: string): number | null => priceCents(typed.replace(/\s*USD$/i, "").replace(/^USD\s*/i, ""));
 function find<K extends string>(head: readonly string[], columns: Record<K, readonly string[]>): Record<K, number> {
-  const names = head.map((h) => h.toLowerCase().trim());
+  const names = head.map((h) => h.toLowerCase().replace(/_/g, " ").trim());
   return Object.fromEntries(Object.entries<readonly string[]>(columns).map(([key, wanted]) => [key, wanted.map((w) => names.indexOf(w)).find((i) => i >= 0) ?? -1])) as Record<K, number>;
 }
 
@@ -58,11 +60,19 @@ export function readRetailItems(text: string, capCents = 25_000): RetailItemFile
       if (price > capCents) { tooMuch += 1; continue; }
       // A feed's category is a path. The last part is the aisle.
       const aisle = (get("category").split(">").pop() ?? "").trim().slice(0, 40).trim();
-      rows.push({ sku, name, detail: get("detail").slice(0, 80).trim() || null, category: aisle.length >= 2 ? aisle : "Popular", price_cents: price, product_url: url, max_qty: max ? Number(max) : 4, image: image || null });
+      rows.push({ sku, name, detail: get("detail").slice(0, 80).trim() || null, category: aisle.length >= 2 ? aisle : "Popular", price_cents: price, product_url: url, max_qty: max ? Number(max) : 4, image: image || null, path: get("category") || null, weight_lb: pounds(get("weight")) });
     }
   }
   if (rows.length === 0 && problems.length === 0) problems.push({ line: head.line, message: tooMuch > 0 ? "Everything in this file costs too much for one order." : "There are no items in this file." });
   return { rows, problems, tooMuch };
+}
+
+/** "3.5 lb", "56 oz", "1.6 kg", or a bare number of pounds. Null when it doesn't say. */
+export function pounds(typed: string): number | null {
+  const m = /^([\d.]+)\s*(lbs?|pounds?|oz|ounces?|kg|g)?\.?$/i.exec(typed.trim()), n = Number(m?.[1]);
+  if (!m || !Number.isFinite(n) || n <= 0) return null;
+  const unit = (m[2] ?? "lb").toLowerCase(), each = unit.startsWith("o") ? 1 / 16 : unit === "kg" ? 2.2046 : unit === "g" ? 0.0022046 : 1;
+  return Math.round(n * each * 100) / 100;
 }
 
 /** "8:00-22:00", "8-22", or "closed". Undefined when it's none of those. */
@@ -93,9 +103,8 @@ export function readBranches(text: string, chains: readonly string[]): BranchFil
     else if (line1.length < 4 || !get("city")) say("The address or city is missing.");
     else if (!/^\d{5}$/.test(get("zip"))) say(`${line1} needs a 5-digit ZIP.`);
     else if (wrong) say(`"${wrong.typed}" isn't hours. Use 8:00-22:00, or closed.`);
-    else if (hours.length === 0) say(`${line1} has no hours.`);
     else if ((lat === null) !== (lng === null) || (lat !== null && !(lat > 32 && lat < 35)) || (lng !== null && !(lng > -119 && lng < -116))) say(`${line1}'s place on the map isn't in Southern California.`);
-    else rows.push({ chain, line1, city: get("city"), zip: get("zip"), phone: phone.length === 10 ? phone : null, lat, lng, hours, source: /^https:\/\/\S+$/.test(get("source")) ? get("source") : null });
+    else rows.push({ chain, line1, city: get("city"), zip: get("zip"), phone: phone.length === 10 ? phone : null, lat, lng, hours, pickup: get("pickup").slice(0, 300) || null, source: /^https:\/\/\S+$/.test(get("source")) ? get("source") : null });
   }
   if (rows.length === 0 && problems.length === 0) problems.push({ line: head.line, message: "There are no branches in this file." });
   return { rows, problems };

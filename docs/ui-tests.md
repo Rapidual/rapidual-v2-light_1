@@ -24,6 +24,8 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-receipt` | The customer reads that charge and reports a problem |
 | `washhq-clean` | WashHQ washes them and marks them clean |
 | `driver-return` | A driver scans them out, brings them back, and finishes the route |
+| `import-items` | An admin adds a product feed from a file: the refused items say why, the photos are copied to our storage, and only the ones with a good photo go on sale. Web build only: Maestro can't pick a file |
+| `admin-branch` | An admin checks a new branch line by line, types its hours, and puts it in use |
 | `no-signal` | A driver loses signal, does a whole pickup, and all of it reaches the server once there's signal. Web build only: Maestro can't turn an iPhone's signal off |
 | `customer-tracks` | The customer sees the driver live on the map, one stop away |
 | `customer-delivered` | The customer sees it under Done, with Rate, Receipt, and Reorder |

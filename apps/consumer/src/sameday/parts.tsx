@@ -73,18 +73,18 @@ export function AddPill({ item, testID, plain = false }: { item: Item; testID: s
   );
 }
 
-export function ItemTile({ item, store, width = "48%" }: { item: Item; /** Its retailer, in a list of several. */ store?: string; width?: number | "48%" }) {
+export function ItemTile({ item, store, width = "48%", still = false }: { /** To look at, not to buy: the admin's preview. */ still?: boolean; item: Item; /** Its retailer, in a list of several. */ store?: string; width?: number | "48%" }) {
   const router = useRouter();
   const [size, setSize] = useState(typeof width === "number" ? width : 168);
   return (
     <View style={{ width }} onLayout={(e) => setSize(e.nativeEvent.layout.width)}>
-      <Pressable testID={`item-${item.id}`} onPress={() => router.push(`/shop/item/${item.id}`)} accessibilityRole="button" className="active:opacity-80" accessibilityLabel={[item.name, item.detail, money(item.priceCents), store].filter(Boolean).join(", ")}>
+      <Pressable testID={`item-${item.id}`} disabled={still} onPress={() => router.push(`/shop/item/${item.id}`)} accessibilityRole={still ? "text" : "button"} className="active:opacity-80" accessibilityLabel={[item.name, item.detail, money(item.priceCents), store].filter(Boolean).join(", ")}>
         <Photo url={item.image} size={size} />
         <PriceText variant="headline" className="mt-2">{money(item.priceCents)}</PriceText>
         <Text variant="subhead" numberOfLines={2} className="mt-0.5 text-ink">{item.name}</Text>
         {item.detail || store ? <Text variant="footnote" numberOfLines={1} className="mt-0.5">{store ?? item.detail}</Text> : null}
       </Pressable>
-      <View style={{ position: "absolute", right: 8, top: size - 52 }}><AddPill item={item} testID={`add-${item.id}`} /></View>
+      {still ? null : <View style={{ position: "absolute", right: 8, top: size - 52 }}><AddPill item={item} testID={`add-${item.id}`} /></View>}
     </View>
   );
 }

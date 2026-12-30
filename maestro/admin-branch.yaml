@@ -1,0 +1,103 @@
+appId: com.rapidual.consumer
+name: Staff check a new branch, then use it
+# BRANCH is loaded, with no hours yet.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+  BRANCH: ${MAESTRO_BRANCH}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-same-day"
+    timeout: 30000
+- tapOn:
+    id: "admin-same-day"
+- scrollUntilVisible:
+    element:
+      id: "ops-stores"
+    timeout: 30000
+- tapOn:
+    id: "ops-stores"
+- scrollUntilVisible:
+    element:
+      id: "check-branches"
+    timeout: 30000
+- tapOn:
+    id: "check-branches"
+- scrollUntilVisible:
+    element:
+      id: "branch-${BRANCH}"
+    timeout: 30000
+- takeScreenshot: "checklist"
+- scrollUntilVisible:
+    element:
+      id: "branch-edit-${BRANCH}"
+    timeout: 30000
+- tapOn:
+    id: "branch-edit-${BRANCH}"
+- scrollUntilVisible:
+    element:
+      id: "hours-week"
+    timeout: 30000
+- tapOn:
+    id: "hours-week"
+- inputText: "8:00-22:00"
+- scrollUntilVisible:
+    element:
+      id: "hours-6"
+    timeout: 30000
+- tapOn:
+    id: "hours-6"
+- inputText: "9-21"
+- scrollUntilVisible:
+    element:
+      id: "hours-0"
+    timeout: 30000
+- tapOn:
+    id: "hours-0"
+- inputText: "10:00-20:00"
+- scrollUntilVisible:
+    element:
+      id: "branch-pickup"
+    timeout: 30000
+- tapOn:
+    id: "branch-pickup"
+- inputText: "The pickup counter by the front doors"
+- scrollUntilVisible:
+    element:
+      id: "branch-save"
+    timeout: 30000
+- tapOn:
+    id: "branch-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "branch-form"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "check-place-${BRANCH}"
+    timeout: 30000
+- tapOn:
+    id: "check-place-${BRANCH}"
+- takeScreenshot: "checked"
+- scrollUntilVisible:
+    element:
+      id: "branch-confirm-${BRANCH}"
+    timeout: 30000
+- tapOn:
+    id: "branch-confirm-${BRANCH}"
+- extendedWaitUntil:
+    notVisible:
+      id: "branch-${BRANCH}"
+    timeout: 30000

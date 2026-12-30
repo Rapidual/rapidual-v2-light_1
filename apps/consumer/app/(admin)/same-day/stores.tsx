@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -65,7 +65,7 @@ export default function SameDayStores() {
       const problem = await saveBranch(b, at);
       if (problem) wrong.push(`${b.line1}: ${problem}`); else added += 1;
     }
-    setSaid(added > 0 ? `${added} ${added === 1 ? "branch" : "branches"} added. Open each retailer to confirm them.` : null);
+    setSaid(added > 0 ? `${added} ${added === 1 ? "branch" : "branches"} loaded. Check each one before a driver goes there.` : null);
     setProblems(wrong);
     await load();
     setBusy(null);
@@ -78,9 +78,12 @@ export default function SameDayStores() {
           <Button title="Add logos" onPress={() => void logos()} loading={busy === "logos"} disabled={busy === "branches"} testID="add-logos" />
           <Text variant="footnote" className="mt-2 mb-3">Name each file after its retailer, like target.png. Pick them all at once.</Text>
           <Button title="Add branches from a file" variant="secondary" onPress={() => void branches()} loading={busy === "branches"} disabled={busy === "logos"} testID="add-branches" />
+          <Button title="Check the branches" variant="secondary" className="mt-2" onPress={() => router.push("/same-day/branches")} testID="check-branches" />
           <View className="mt-3">{said ? <Done>{said}</Done> : null}{problems.slice(0, 8).map((p) => <Problem key={p} message={p} testID="retailers-problem" />)}{problems.length > 8 ? <Text variant="footnote">{`And ${problems.length - 8} more.`}</Text> : null}</View>
-          {chains.map((c) => (
-            <Pressable key={c.id} onPress={() => router.push(`/same-day/${c.id}`)} accessibilityRole="button" accessibilityLabel={`${c.name}, ${STATUS[c.status]}`} testID={`retailer-${c.id}`} className="active:opacity-80">
+          {[...chains.filter((c) => c.launch), ...chains.filter((c) => !c.launch)].map((c, i, all) => (
+            <Fragment key={c.id}>
+            {!c.launch && (i === 0 || all[i - 1]!.launch) ? <View className="mt-6" testID="retailers-later"><Text variant="title2" accessibilityRole="header">Later</Text><Text variant="footnote" className="mt-1">Loaded and off. They can&apos;t go on sale until you add them to the launch.</Text></View> : null}
+            <Pressable onPress={() => router.push(`/same-day/${c.id}`)} accessibilityRole="button" accessibilityLabel={`${c.name}, ${STATUS[c.status]}`} testID={`retailer-${c.id}`} className="active:opacity-80">
               <Card className={large ? "mt-3" : "mt-3 flex-row items-center"}>
                 <Logo name={c.name} url={c.logo} width={92} height={56} />
                 <View className={large ? "mt-2" : "flex-1 ml-3"}>
@@ -91,6 +94,7 @@ export default function SameDayStores() {
                 {large ? null : <Ionicons name="chevron-forward" size={18} color={colors.ink3} />}
               </Card>
             </Pressable>
+            </Fragment>
           ))}
         </View>
       )}

@@ -277,7 +277,8 @@ export {
 export { SUPPORT_EMAIL, SUPPORT_HOURS, SUPPORT_MAIL_URL, SUPPORT_PHONE, SUPPORT_TEL_URL } from "./support.ts";
 export { LEGAL_LINKS, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "./legal.ts";
 export { cleanPhoto, type CleanPhoto } from "./photoBytes.ts";
-export { readBranches, readRetailItems, type BranchFile, type BranchHours, type BranchRow, type RetailItemFile, type RetailItemRow } from "./retailCsv.ts";
+export { PHOTO_LEAST, photoProblem, photoSize, privateAddress, safePhotoUrl, type PhotoSize } from "./imageCheck.ts";
+export { readBranches, readHours, readRetailItems, type BranchFile, type BranchHours, type BranchRow, type RetailItemFile, type RetailItemRow } from "./retailCsv.ts";
 export { inBatches, readCatalog, type CatalogFile, type CatalogProblem, type CatalogRow, priceCents } from "./catalogCsv.ts";
 export { PICKUP_WINDOWS, SERVICE_END, SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, pickupWindowAt, weekendReturnNote } from "./serviceWeek.ts";
 export {

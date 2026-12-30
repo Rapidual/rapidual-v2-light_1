@@ -10,9 +10,10 @@ export interface OpsOrder {
   customer: string | null; phone: string | null; address: string; note: string | null; gateCode: string | null; handoff: string | null;
   heldCents: number; paidCents: number; refundedCents: number; deliveryCents: number; payment: string; liveMoney: boolean; failure: string | null; driver: string | null; stores: OpsStore[];
 }
-export interface AdminItem { id: string; sku: string; name: string; detail: string | null; priceCents: number; image: string | null; status: "draft" | "live" | "hidden" }
-export interface AdminBranch { id: string; line1: string; city: string; zip: string; phone: string | null; live: boolean; confirmed: boolean; source: string | null; hours: BranchHours[] }
-export interface AdminChain { id: string; name: string; logo: string | null; status: "draft" | "live" | "paused"; items: number; itemsLive: number; branches: number; branchesLive: number }
+export interface AdminItem { id: string; sku: string; name: string; detail: string | null; priceCents: number; image: string | null; /** Why its photo couldn't be copied. */ photoProblem: string | null; status: "draft" | "live" | "hidden"; category: string }
+export interface AdminBranch { id: string; line1: string; city: string; zip: string; phone: string | null; live: boolean; confirmed: boolean; source: string | null; hours: BranchHours[]; chainId: string; lat: number; lng: number; pickup: string | null; /** The day each line was checked. */ checked: Partial<Record<Check, string>> }
+export type Check = "place" | "hours" | "pickup"
+export interface AdminChain { id: string; name: string; logo: string | null; status: "draft" | "live" | "paused"; /** Can go on sale. The rest are loaded and waiting. */ launch: boolean; items: number; itemsLive: number; branches: number; branchesLive: number }
 
 type Row = Record<string, unknown>;
 const isRow = (v: unknown): v is Row => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -80,13 +81,13 @@ export async function refundItems(order: string, items: { id: string; qty: numbe
 export async function fetchChains(): Promise<AdminChain[] | null> {
   try {
     const [chains, items, branches] = await Promise.all([
-      supabase.from("chains").select("id, name, logo_path, status").order("sort"), supabase.from("chain_items").select("chain_id, status").limit(10_000), supabase.from("stores").select("chain_id, status").not("chain_id", "is", null).limit(1000),
+      supabase.from("chains").select("id, name, logo_path, status, launch").order("sort"), supabase.from("chain_items").select("chain_id, status").limit(10_000), supabase.from("stores").select("chain_id, status").not("chain_id", "is", null).limit(1000),
     ]);
     if (chains.error || items.error || branches.error) return null;
     const count = (list: unknown, id: string, live: boolean) => rows(list).filter((r) => r.chain_id === id && (!live || r.status === "live")).length;
     return rows(chains.data).flatMap((c) => {
       const id = text(c.id), name = text(c.name), status = text(c.status);
-      return id && name && (status === "draft" || status === "live" || status === "paused") ? [{ id, name, status, logo: assetUrl(text(c.logo_path)), items: count(items.data, id, false), itemsLive: count(items.data, id, true), branches: count(branches.data, id, false), branchesLive: count(branches.data, id, true) }] : [];
+      return id && name && (status === "draft" || status === "live" || status === "paused") ? [{ id, name, status, launch: c.launch === true, logo: assetUrl(text(c.logo_path)), items: count(items.data, id, false), itemsLive: count(items.data, id, true), branches: count(branches.data, id, false), branchesLive: count(branches.data, id, true) }] : [];
     });
   } catch {
     return null;
@@ -94,19 +95,21 @@ export async function fetchChains(): Promise<AdminChain[] | null> {
 }
 export async function fetchItems(chain: string, liveOnly = false): Promise<AdminItem[] | null> {
   try {
-    const ask = supabase.from("chain_items").select("id, sku, name, detail, price_cents, image_path, status").eq("chain_id", chain);
+    const ask = supabase.from("chain_items").select("id, sku, name, detail, category, price_cents, image_path, image_problem, status").eq("chain_id", chain);
     const { data, error } = await (liveOnly ? ask.eq("status", "live") : ask).order("name").limit(1000);
     if (error) return null;
-    return rows(data).flatMap((i) => { const id = text(i.id), sku = text(i.sku), name = text(i.name), price = num(i.price_cents), status = text(i.status); return id && sku && name && price !== null && (status === "draft" || status === "live" || status === "hidden") ? [{ id, sku, name, detail: text(i.detail), priceCents: price, image: assetUrl(text(i.image_path)), status }] : []; });
+    return rows(data).flatMap((i) => { const id = text(i.id), sku = text(i.sku), name = text(i.name), price = num(i.price_cents), status = text(i.status); return id && sku && name && price !== null && (status === "draft" || status === "live" || status === "hidden") ? [{ id, sku, name, detail: text(i.detail), priceCents: price, image: assetUrl(text(i.image_path)), photoProblem: text(i.image_problem), category: text(i.category) ?? "", status }] : []; });
   } catch {
     return null;
   }
 }
-export async function fetchBranches(chain: string): Promise<AdminBranch[] | null> {
+/** One retailer's, or every one there is. */
+export async function fetchBranches(chain: string | null): Promise<AdminBranch[] | null> {
   try {
-    const { data, error } = await supabase.from("stores").select("id, line1, city, zip, phone, status, confirmed_at, source_url, store_hours(weekday, opens, closes)").eq("chain_id", chain).order("city");
+    const ask = supabase.from("stores").select("id, chain_id, line1, city, zip, phone, lat, lng, status, confirmed_at, source_url, pickup_notes, checked, store_hours(weekday, opens, closes)");
+    const { data, error } = await (chain ? ask.eq("chain_id", chain) : ask.not("chain_id", "is", null)).order("city").order("line1").limit(1000);
     if (error) return null;
-    return rows(data).flatMap((s) => { const id = text(s.id); return id ? [{ id, line1: text(s.line1) ?? "", city: text(s.city) ?? "", zip: text(s.zip) ?? "", phone: text(s.phone), live: s.status === "live", confirmed: text(s.confirmed_at) !== null, source: text(s.source_url), hours: rows(s.store_hours).map((h) => ({ weekday: num(h.weekday) ?? 0, opens: (text(h.opens) ?? "").slice(0, 5), closes: (text(h.closes) ?? "").slice(0, 5) })).sort((a, b) => a.weekday - b.weekday) }] : []; });
+    return rows(data).flatMap((s) => { const id = text(s.id); return id ? [{ id, chainId: text(s.chain_id) ?? "", lat: num(s.lat) ?? 0, lng: num(s.lng) ?? 0, pickup: text(s.pickup_notes), checked: isRow(s.checked) ? s.checked as AdminBranch["checked"] : {}, line1: text(s.line1) ?? "", city: text(s.city) ?? "", zip: text(s.zip) ?? "", phone: text(s.phone), live: s.status === "live", confirmed: text(s.confirmed_at) !== null, source: text(s.source_url), hours: rows(s.store_hours).map((h) => ({ weekday: num(h.weekday) ?? 0, opens: (text(h.opens) ?? "").slice(0, 5), closes: (text(h.closes) ?? "").slice(0, 5) })).sort((a, b) => a.weekday - b.weekday) }] : []; });
   } catch {
     return null;
   }
@@ -114,14 +117,51 @@ export async function fetchBranches(chain: string): Promise<AdminBranch[] | null
 export const setChain = (id: string, status: AdminChain["status"], logoPath: string | null = null) => run("set_chain", { p_chain: id, p_status: status, p_logo_path: logoPath });
 export const setItem = (id: string, status: AdminItem["status"], imagePath: string | null = null) => run("set_chain_item", { p_item: id, p_status: status, p_image_path: imagePath });
 export const confirmBranch = (id: string, on: boolean) => run("confirm_branch", { p_store: id, p_on: on });
-export const saveBranch = (b: { chain: string; line1: string; city: string; zip: string; phone: string | null; hours: BranchHours[]; source: string | null }, at: { lat: number; lng: number }) =>
-  run("save_branch", { p_chain: b.chain, p_line1: b.line1, p_city: b.city, p_zip: b.zip, p_lat: at.lat, p_lng: at.lng, p_hours: b.hours, p_phone: b.phone, p_source: b.source });
+export const saveBranch = (b: { chain: string; line1: string; city: string; zip: string; phone: string | null; hours: BranchHours[]; pickup: string | null; source: string | null }, at: { lat: number; lng: number }) =>
+  run("save_branch", { p_chain: b.chain, p_line1: b.line1, p_city: b.city, p_zip: b.zip, p_lat: at.lat, p_lng: at.lng, p_hours: b.hours, p_phone: b.phone, p_source: b.source, p_pickup: b.pickup });
+export const checkBranch = (id: string, what: Check, on: boolean) => run("check_branch", { p_store: id, p_what: what, p_on: on });
+export const editBranch = (id: string, change: { hours?: BranchHours[]; pickup?: string }) => run("edit_branch", { p_store: id, p_hours: change.hours ?? null, p_pickup: change.pickup ?? null });
+export const setLaunch = (id: string, on: boolean) => run("set_chain_launch", { p_chain: id, p_on: on });
 export async function saveItems(chain: string, items: readonly RetailItemRow[]): Promise<string | null> {
   for (const batch of inBatches(items)) {
-    const problem = await run("save_chain_items", { p_chain: chain, p_rows: batch.map(({ image: _image, ...row }) => row) });
+    const problem = await run("save_chain_items", { p_chain: chain, p_rows: batch.map(({ image, ...row }) => ({ ...row, image_url: image?.startsWith("https://") ? image : null })) });
     if (problem) return problem;
   }
   return null;
+}
+
+/** Which lines of a file we won't sell, and why. By the line's place in `items`. Null when it couldn't be checked. */
+export async function reviewItems(chain: string, items: readonly RetailItemRow[]): Promise<Map<number, string> | null> {
+  const out = new Map<number, string>();
+  try {
+    for (const [n, batch] of inBatches(items).entries()) {
+      const { data, error } = await supabase.rpc("review_chain_items", { p_chain: chain, p_rows: batch.map((r) => ({ name: r.name, detail: r.detail, category: r.category, path: r.path, weight_lb: r.weight_lb })) });
+      if (error) return null;
+      for (const r of rows(data)) { const i = num(r.i), reason = text(r.reason); if (i !== null && reason) out.set(n * 500 + i, reason); }
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+/** Copies the next few photos into our storage. `left` is how many are still waiting. */
+export async function copyPhotos(chain: string): Promise<{ added: number; failed: number; left: number } | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke("copy-item-photos", { body: { chain } });
+    const d: unknown = data;
+    return !error && isRow(d) && d.ok === true ? { added: num(d.added) ?? 0, failed: num(d.failed) ?? 0, left: num(d.left) ?? 0 } : null;
+  } catch {
+    return null;
+  }
+}
+/** Puts them on sale. How many went up, or what went wrong. */
+export async function publishItems(chain: string, ids: readonly string[]): Promise<{ count: number } | { problem: string }> {
+  try {
+    const { data, error } = await supabase.rpc("publish_chain_items", { p_chain: chain, p_items: ids });
+    return error || typeof data !== "number" ? { problem: "That didn't save. Try again." } : { count: data };
+  } catch {
+    return { problem: OFFLINE };
+  }
 }
 
 // ── How it's going ──

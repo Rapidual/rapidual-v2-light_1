@@ -19,11 +19,11 @@ The database enforces the order of these. There's no way to start buying before 
 
 ## Set it up
 
-1. Deploy migration `0120` and the `same-day-checkout` function. It goes on after every lower number is merged or retired.
-2. Admin, Account, Same-day orders, Retailers and items, **Add branches from a file**: `docs/same-day/branches.csv`. It has 35 branches near Newport Beach, from the retailers' own pages and store directories. 21 have no hours in it yet. Fill those in first. Hours were read in a holiday week, so check all of them.
-3. Open each retailer and tap **It's right. Use it** on each branch you've checked. A driver can't be sent to one nobody confirmed.
+1. Deploy migrations `0120` and `0121`, and the `same-day-checkout` and `copy-item-photos` functions. It goes on after every lower number is merged or retired.
+2. Admin, Account, Same-day orders, Retailers and items, **Add branches from a file**: `docs/same-day/branches.csv`. It has 85 branches near Newport Beach: 35 for the six launch retailers, and 50 for fourteen more that stay off.
+3. **Check the branches**. Each one is three lines: address, hours, and where the driver picks up. Compare them with the store's own page, one tap away, and tick each line. Tap Change to type in hours or fix one. Then tap **Use this branch**. A driver can't be sent to one that isn't fully ticked, and a changed line has to be ticked again.
 4. **Add logos**: name each file after its retailer (`target.png`, `best-buy.png`) and pick them all at once. Without a logo, the retailer's name fills the tile.
-   **Add items from a file**: our template is `docs/same-day/items-template.csv`, and an affiliate network's product feed works as it is. Then add photos: from the feed's links, from files named by SKU, or with the camera. An item can't go on sale without a photo.
+   **Add items from a file**: our template is `docs/same-day/items-template.csv`, and an affiliate network's product feed works as it is. You see what's ready, what we won't sell and why, and what needs fixing. Save, and each linked photo is copied into our storage. Then you see the shelf the way a shopper would, and put it on sale. An item can't go on sale without a photo. For one with no link, use a file named by its SKU, or the camera.
 5. Turn it on for yourself, then for everyone. In the Supabase SQL editor:
 
 ```sql
@@ -34,6 +34,17 @@ update app_settings set value = value || '{"enabled": true}' where key = 'same_d
 -- Logos off, everywhere, right away.
 update app_settings set value = value || '{"show_retailer_logos": false}' where key = 'same_day';
 ```
+
+### The other fourteen retailers
+
+Walmart, Costco, Kohl's, Nordstrom, Nordstrom Rack, Macy's, Ulta, Lowe's, Harbor Freight, Apple, REI, Bass Pro, Big 5, and Walgreens are loaded and off, under Later. None can go on sale until you open it and tap **Add it to the launch**, and then it needs a checked branch and items, like the rest.
+
+### What to know about the branch file
+
+- Each line says where it came from. Hours were read in a holiday week. 21 lines have none, because no page we could read said: 4 launch branches (Sephora on Bristol, and CVS on Irvine Ave, Harbor, and Quail Hill) and 17 of the rest. Sephora at Irvine Spectrum is missing only Sunday, so it loads as closed that day.
+- Pickup notes are a starting point, often the retailer's usual setup, not something seen at that branch. Check each one on the first trip.
+- A line with no lat and lng is put on the map from its address when you load it.
+- Costco needs its own membership, and most of what it sells can't be ordered for pickup.
 
 To take one retailer down, open it and tap Pause this retailer.
 
@@ -59,7 +70,7 @@ All in `app_settings`, key `same_day`. No new build needed.
 
 ## Pictures
 
-Logos and photos are copied into our own storage, bucket `retail-assets`, so a retailer changing its site can't break one. A photo that doesn't load is asked for three more times. No retailer's file belongs in this repo, and `pnpm preflight:testflight` fails if one is added. The repo is public.
+Logos and photos are copied into our own storage, bucket `retail-assets`, so a retailer changing its site can't break one. A photo that doesn't load is asked for three more times. `copy-item-photos` copies them. It turns away a broken link, anything that isn't a JPEG or PNG, anything under 300 pixels or over 5 MB, and long strips. Every photo sits whole in the same white square, so none is cropped or stretched. It only asks public https sites, never an address inside a network. A changed link is copied again, and the old photo stays up until it is. A photo we took ourselves is never replaced by a link. No retailer's file belongs in this repo, and `pnpm preflight:testflight` fails if one is added. The repo is public.
 
 ## What the numbers mean
 
@@ -67,6 +78,6 @@ Admin, Numbers, Same-Day Stores. Each one is counted from real orders, and the m
 
 ## Left out on purpose
 
-- Medicine with an age or ID check. The importer refuses the ones it knows by name.
+- Prescriptions, medicine with an age or ID check, alcohol, tobacco, CBD, weapons, spray paint and fuel, groceries, anything over 40 pounds, and anything too big for a car. The database refuses them by name, category, and weight, whoever sends the file. It works from words, so look over a new file too: a name it has never seen can get past.
 - Prescriptions. "Coming soon" takes names for a waitlist.
-- Groceries, Amazon, and anything too big for a car.
+- Amazon.

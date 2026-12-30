@@ -47,8 +47,8 @@ async function upload(bucket: "retail-assets" | "retail-receipts", start: string
 export const uploadLogo = (chain: string, uri: string) => upload("retail-assets", `logos/${chain}-`, uri);
 export const uploadItemPhoto = (chain: string, uri: string) => upload("retail-assets", `items/${chain}/`, uri);
 export const uploadReceipt = (order: string, uri: string) => upload("retail-receipts", `${order}/`, uri);
-/** "A1.png" goes with SKU A1, or with whatever file name the list gave. */
-export const matches = (file: string, sku: string, named: string | null): boolean => {
+/** "A1.png" goes with SKU A1. */
+export const matches = (file: string, sku: string): boolean => {
   const plain = (s: string) => s.toLowerCase().replace(/\.(png|jpe?g)$/, "").trim();
-  return plain(file) === plain(sku) || (named !== null && plain(file) === plain(named));
+  return plain(file) === plain(sku);
 };
