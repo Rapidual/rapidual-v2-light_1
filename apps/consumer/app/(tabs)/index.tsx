@@ -34,6 +34,8 @@ import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useSeenCharges } from "@/store/seenCharges";
 import { ActiveHero, NowHero } from "@/components/onDemand/NowHero";
 import { ImpactLine } from "@/components/home/ImpactLine";
+import { ImpactCard } from "@/impact/ImpactCard";
+import { useStory } from "@/impact/story";
 import { useHomeNow } from "@/hooks/useHomeNow";
 import { OrderOnHome } from "@/sameday/Orders";
 import { StoresOnHome } from "@/sameday/StoresOnHome";
@@ -76,7 +78,7 @@ export default function Home() {
 
   const unread = useNotifications((s) => s.items.filter((n) => !n.read).length);
   const points = useLoyalty((s) => s.points);
-  const weekly = useAutopilotOn((s) => s.on);
+  const weekly = useAutopilotOn((s) => s.on), story = useStory((s) => s.on);
   useEffect(() => { void fetchAutopilot(); }, []);
   const nameOf = (s: { label: string; href: unknown }) => (weekly && s.href === "/recurring" ? "Weekly" : s.label);
   const recurringActive = useRecurring((s) => s.active);
@@ -287,6 +289,8 @@ export default function Home() {
           />
         </View>
 
+        <ImpactCard style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
+
         <StoresOnHome style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
 
         <Pressable
@@ -320,7 +324,7 @@ export default function Home() {
           />
         </View>
 
-        <ImpactLine style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
+        {story ? null : <ImpactLine style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />}
 
         {/* ── In-flight order banner ── */}
         {inFlight ? (

@@ -62,6 +62,7 @@ const suite = (w, db, settle) => {
     { flow: "driver-earnings", says: "The driver sees what the day paid, and the guarantee", needs: ["driver-return"], env: () => ({ MAESTRO_DRIVER_EMAIL: w.driver.email, MAESTRO_DRIVER_PASSWORD: PASSWORD }), after: () => { const l = sql(db, `select count(*) || ' ' || sum(amount_cents) from private.driver_ledger where kind = 'laundry' and driver_id = '${w.driver.id}'`); if (l !== "2 800") throw new Error(`Two stops at $4 should be written down, and it's "${l}"`); } },
     { flow: "admin-payroll", says: "We see the driver's 14 days against the guarantee", needs: ["driver-earnings"], env: () => admin },
     { flow: "customer-delivered", says: "The customer sees it's delivered", needs: ["driver-return"], env: () => customer },
+    { flow: "customer-impact", says: "Reads their impact on Home, with nothing made up", needs: ["customer-delivered"], env: () => customer },
     { flow: "customer-weekly", says: "Agrees to a pickup every week", needs: ["customer-delivered"], env: () => customer, after: () => { const p = sql(db, `select bags || ' ' || (agreed_to like '%We pick up 2 bags every %We charge Visa ending 4242%tap Stop%') from autopilots where user_id = '${w.customer.id}'`); if (p !== "2 true") throw new Error(`The plan is "${p}"`); } },
     { flow: "customer-weekly-skip", says: "It books itself two days before, and one tap skips it", needs: ["customer-weekly"], before: () => {
       // Two mornings before their next one. A pickup they booked by hand that day would be that week's, so it goes first.

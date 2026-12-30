@@ -23,6 +23,7 @@ export default function Account() {
     { icon: "wallet", label: "Driver pay", href: "/driver-pay", testID: "admin-driver-pay" },
     { icon: "id-card", label: "Driver records", href: "/driver-records/papers", testID: "admin-driver-records" },
     { icon: "home", label: "Neighbors", href: "/neighbors", testID: "admin-neighbors" },
+    { icon: "leaf", label: "Impact numbers", href: "/impact-proof", testID: "admin-impact" },
     { icon: "flash", label: "Pick up now", href: "/on-demand", testID: "admin-on-demand" },
     { icon: "bag-handle", label: "Local store orders", href: "/shop-orders", testID: "admin-shop-orders" },
     { icon: "calendar", label: "Pickup days", href: "/pickup-days", testID: "admin-pickup-days" },
