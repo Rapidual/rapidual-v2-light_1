@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { SERVICE_HOURS, normalizeZip, serviceAreaCity, serviceAreaCityList } from "@rapidual/shared";
 import { Button, Card, Input, Screen, Stepper, Text, useTheme } from "@rapidual/ui";
 import { bagTierPrice, currency } from "@rapidual/utils";
+import { BrandLockup } from "@/components/BrandMark";
 import { SupportCall } from "@/components/SupportCall";
 import { useGoBack } from "@/hooks/useGoBack";
 
@@ -20,7 +21,8 @@ export default function Look() {
   const each = bagTierPrice(bags);
   return (
     <Screen scroll>
-      <View className="flex-row items-center pt-2 mb-4">
+      <View className="pt-2 mb-3"><BrandLockup size={32} /></View>
+      <View className="flex-row items-center mb-4">
         <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
         <Text variant="title" accessibilityRole="header" className="flex-1">Prices and pickup area</Text>
       </View>

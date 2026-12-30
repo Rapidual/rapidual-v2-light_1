@@ -95,6 +95,13 @@ describe("switching modes", () => {
     expect(mockReplace).toHaveBeenCalledWith("/(drive)/manifest");
     expect(useRoles.getState().lastMode).toBe("driver");
   });
+
+  it("an admin can still open Drive from Account", async () => {
+    useRoles.setState({ userId: "u1", roles: roles({ admin: true }) });
+    const view = await render(<ModeSwitch current="customer" />);
+    await fireEvent.press(view.getByLabelText("Switch to Drive"));
+    expect(mockReplace).toHaveBeenCalledWith("/(drive)/manifest");
+  });
 });
 
 describe("the driver's location", () => {

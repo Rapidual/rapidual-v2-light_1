@@ -110,7 +110,7 @@ describe("one app, and each mode opens only for its job", () => {
     expect(names(NONE)).toEqual(["customer"]);
     expect(names(DRIVER)).toEqual(["customer", "driver"]);
     expect(names(WASH)).toEqual(["customer", "washhq"]);
-    expect(names(ADMIN)).toEqual(["customer", "washhq", "admin"]);
+    expect(names(ADMIN)).toEqual(["customer", "driver", "washhq", "admin"]);
     expect(mayUse("admin", DRIVER)).toBe(false);
   });
 

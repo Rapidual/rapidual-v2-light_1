@@ -36,6 +36,7 @@ describe("customer screens follow the phone", () => {
       "src/components/driver/DriverPhotos.tsx": "photos on black",
       "src/sameday/parts.tsx": "logos and product photos are made for white",
       "src/components/ScanCamera.tsx": "drawn on the camera's picture",
+      "src/components/BrandMark.tsx": "the Rapidual mark, whose orange, blue, and navy stay the same in light and dark",
     };
     const found = new Set([...files(join(root, "app")), ...files(join(root, "src"))]
       .filter((p) => !/\/staff\/|\/\((drive|washhq|admin)\)\//.test(p) && /#[0-9A-Fa-f]{6}\b/.test(readFileSync(p, "utf8").replace(/^\s*(\/\/|\*).*$/gm, "")))

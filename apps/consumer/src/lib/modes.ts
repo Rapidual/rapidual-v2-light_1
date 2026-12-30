@@ -10,6 +10,9 @@ export interface Roles { driver: boolean; washhq: boolean; admin: boolean; partn
 
 export const NO_ROLES: Roles = { driver: false, washhq: false, admin: false, partner: false, building: false };
 
+/** Drivers, and admins who need to open Drive from the customer bar. */
+export const canDrive = (roles: Roles): boolean => roles.driver || roles.admin;
+
 export type ModeHome = "/(tabs)" | "/(drive)/manifest" | "/(washhq)/washhq" | "/(admin)/dispatch" | "/(partner)/store-orders" | "/(building)/desk";
 
 interface ModeInfo {
@@ -26,7 +29,7 @@ interface ModeInfo {
 
 export const MODES: readonly ModeInfo[] = [
   { mode: "customer", title: "Customer", detail: "Order laundry and shop", icon: "bag-handle", home: "/(tabs)", group: "(tabs)", allowed: () => true },
-  { mode: "driver", title: "Drive", detail: "Your route, scans, and earnings", icon: "car", home: "/(drive)/manifest", group: "(drive)", allowed: (r) => r.driver },
+  { mode: "driver", title: "Drive", detail: "Your route, scans, and earnings", icon: "car", home: "/(drive)/manifest", group: "(drive)", allowed: canDrive },
   // Admin staff can also run intake.
   { mode: "washhq", title: "WashHQ", detail: "Scan and count bags", icon: "qr-code", home: "/(washhq)/washhq", group: "(washhq)", allowed: (r) => r.washhq || r.admin },
   { mode: "admin", title: "Admin", detail: "Assign stops, approve drivers, read reports", icon: "people", home: "/(admin)/dispatch", group: "(admin)", allowed: (r) => r.admin },

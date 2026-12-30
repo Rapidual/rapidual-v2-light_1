@@ -16,6 +16,16 @@ describe("the tab bar", () => {
     }
     expect(tabBarHeight(3.57, 34)).toBe(tabBarHeight(1.5, 34));
   });
+
+  it("still fits five labels, including Driver, at the largest text", () => {
+    for (const inset of [0, 34]) {
+      for (const scale of [1, 1.35, 3.57]) {
+        const room = tabBarHeight(scale, inset, 5) - inset - 1;
+        expect(room).toBeGreaterThanOrEqual(5 + 28 + 16 * Math.min(Math.max(scale, 1), 1.25) + 5);
+      }
+    }
+    expect(tabBarHeight(3.57, 34, 5)).toBe(tabBarHeight(1.25, 34, 5));
+  });
 });
 
 describe("wash preferences on a stop", () => {
