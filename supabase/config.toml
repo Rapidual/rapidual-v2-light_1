@@ -321,3 +321,7 @@ import_map = "./functions/deno.json"
 [functions.settlements-reconcile]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+[functions.notify-transactional]
+verify_jwt = false
+import_map = "./functions/deno.json"
