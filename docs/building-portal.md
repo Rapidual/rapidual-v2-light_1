@@ -40,6 +40,6 @@ Every number is a finished stop. It can be exported for a building's sustainabil
 1. Admin, Account, **Buildings**, Add a building. Use the street address without a unit. Residents match by address, however they typed it: "Coast Highway" and "coast hwy" are one door.
 2. "For drivers" goes on every stop there, like "check in at the valet".
 3. The person at the desk makes a Rapidual account. Then **Add someone** with their email. Remove them the day they leave.
-4. Turn on `building_portal`. `saved_details` has to be on too, because that's where residents choose the doorman.
+4. Admin, Account, Switches: turn on **Buildings**. **Saved delivery details** has to be on for everyone first, because that's where residents choose the doorman.
 
 Talk to the building's manager first. This shows their staff which units use Rapidual, and some buildings will want that in writing.

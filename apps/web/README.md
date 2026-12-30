@@ -39,7 +39,6 @@ Copy `apps/web/.env.example` to `apps/web/.env.local` only when you have real pu
    - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` — public anon key only, for `/track/[orderId]`
    - `RETAILER_INQUIRY_WEBHOOK_URL` — server-only webhook for store inquiries
    - `NEXT_PUBLIC_TESTFLIGHT_URL` — real TestFlight invite, when you have one
-   - `NEXT_PUBLIC_WASHHQ_ADDRESS_LIVE=true` — only after the real WashHQ street address is set. Until then, leave it unset so impact stays Coming soon.
 
 ## Publish on Cloudflare Pages
 

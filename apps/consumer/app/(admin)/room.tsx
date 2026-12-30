@@ -57,7 +57,7 @@ export default function OpsRoom() {
     return (
       <Screen>
         <Header title="War room" onBack={goBack} />
-        {room === "old" || room?.on === false ? <EmptyState testID="room-off" title={room === "old" ? "The server doesn't have this yet" : "This isn't open yet"} body={room === "old" ? "Apply migration 0127 first." : "Turn on ops_room to use it."} action={{ label: "Done", onPress: goBack }} />
+        {room === "old" || room?.on === false ? <EmptyState testID="room-off" title={room === "old" ? "The server doesn't have this yet" : "This isn't open yet"} body={room === "old" ? "Apply migration 0127 first." : "Turn it on in Admin, Account, Switches."} action={{ label: "Done", onPress: goBack }} />
           : <LoadState status={room === null ? "error" : "loading"} what="the war room" testID="room" onRetry={() => { setRoom(undefined); void load(); }} />}
       </Screen>
     );

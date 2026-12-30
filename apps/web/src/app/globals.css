@@ -133,6 +133,8 @@ h3 { font-size: 1.15rem; }
 }
 .panel { border-radius: var(--radius-panel); padding: 24px; }
 .section { padding: 28px 0 12px; }
+.section.panel { padding: 24px; }
+.section.panel + .section.panel { margin-top: 20px; }
 .stack { display: grid; gap: 12px; }
 
 .btn {

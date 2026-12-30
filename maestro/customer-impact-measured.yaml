@@ -1,0 +1,22 @@
+appId: com.rapidual.consumer
+name: Miles and CO₂ once they're real
+# Needs WashHQ's real address, and a measured route that carried this person's laundry and a store order.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- scrollUntilVisible:
+    element: "[0-9.]+ Pounds CO₂, your routes"
+- scrollUntilVisible:
+    element:
+      id: "impact-card"
+    direction: UP
+- tapOn:
+    id: "impact-card"
+- extendedWaitUntil:
+    visible:
+      id: "impact-detail"
+    timeout: 10000
+- tapOn:
+    id: "impact-done"

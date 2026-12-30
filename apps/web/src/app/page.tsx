@@ -1,18 +1,16 @@
 import { AppCta } from "@/components/AppCta";
 import { BagCalculator } from "@/components/BagCalculator";
+import { MilesPanel } from "@/components/MilesPanel";
 import { ZipChecker } from "@/components/ZipChecker";
 import {
   CLOSED_HOLIDAYS,
   ON_DEMAND_HOURS,
   PILOT_ZIPS,
   SCHEDULED_HOURS,
-  WASHHQ_PLACEHOLDER_LABEL,
   serviceAreaCityList,
-  washHqAddressLive,
 } from "@/lib/company";
 
 export default function HomePage() {
-  const impactReady = washHqAddressLive();
   return (
     <div className="wrap">
       <section className="hero">
@@ -57,23 +55,7 @@ export default function HomePage() {
         <p>Scheduled pickups run {SCHEDULED_HOURS}. There are no Saturday pickups. Friday pickups come back Monday.</p>
       </section>
 
-      <section className="section panel">
-        <h2>Miles and CO₂</h2>
-        <p className="muted">
-          We only publish miles saved and CO₂ saved from measured routes after the real WashHQ street address is set.
-          Until then, routing may use the {WASHHQ_PLACEHOLDER_LABEL} placeholder for ETAs. Customer figures stay unpublished.
-        </p>
-        <div className="grid-2" style={{ marginTop: 16 }}>
-          <div className="card">
-            <div className="fine">Miles saved</div>
-            <div className="metric">{impactReady ? "Measuring" : "Coming soon"}</div>
-          </div>
-          <div className="card">
-            <div className="fine">CO₂ saved</div>
-            <div className="metric">{impactReady ? "Measuring" : "Coming soon"}</div>
-          </div>
-        </div>
-      </section>
+      <MilesPanel />
 
       <section className="section">
         <AppCta heading="Join the iPhone pilot" />

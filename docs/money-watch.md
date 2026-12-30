@@ -24,6 +24,6 @@ Every ten minutes the database asks `stripe-watch` to look at payments that coul
 
 1. Deploy `stripe-watch`.
 2. `supabase secrets set STRIPE_WATCH_SECRET="$WATCH"`, and in the vault, `stripe_watch_secret` with the same value and `stripe_watch_url` with the function's address.
-3. Turn on `money_watch`.
+3. Admin, Account, Switches: **War room**, then **Money watch**.
 
 Without step 2 the button still works, and the ten-minute check leaves an alert instead of failing quietly. No webhook changes.

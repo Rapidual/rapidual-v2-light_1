@@ -31,12 +31,10 @@ Admin, Account, **Impact numbers**. Every route, the math, which orders were on 
 
 ## Before you turn it on
 
-1. **Set WashHQ's real address.** Until then the card has trips and no miles. How is in `0042_route_distances.sql`.
+1. **Set WashHQ's real address.** The switch waits for it. [launch-checklist-jan2027.md](launch-checklist-jan2027.md), step 3, has the lines to paste.
 2. Give `compute-route-distances` its secrets, in `docs/go-live-runbook.md`.
 
-```sql
-update app_settings set value = value || '{"enabled": true}' where key = 'impact_card';
-```
+Then: Admin, Account, Switches, **Impact card on Home**.
 
 ## Undo
 

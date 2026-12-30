@@ -79,6 +79,6 @@ Tips are shown apart because the 2026 form asks for them apart. We never store a
 
 ## Turning it on
 
-1. `update app_settings set value = value || '{"testers": ["YOUR-USER-ID"]}' where key = 'books';`
+1. Admin, Account, Switches, **Books**.
 2. Books, Costs: what WashHQ charges for a bag, and Stripe's rate, with where each came from.
 3. The day Stripe moves to real money, tap **Real money starts today**. Until then every file has TEST in its name.

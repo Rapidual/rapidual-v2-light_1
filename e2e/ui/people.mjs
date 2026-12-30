@@ -143,3 +143,15 @@ export function placedShopOrder(db, w) {
     commit`);
   return id;
 }
+
+/** WashHQ's address is real, and last night's job measured a day that carried this customer's laundry and a store order. */
+export function measuredRoute(db, w) {
+  const shop = placedShopOrder(db, w);
+  sql(db, `begin; set local session_replication_role = replica;
+    update depots set is_placeholder = false where id = 'washhq';
+    insert into stops (service_date, seq, kind, status, assigned_driver_id, shop_order_id, address_line, completed_at) select s.service_date, 90, 'retail_dropoff', 'completed', s.assigned_driver_id, '${shop}', '412 Test St', now()
+      from stops s join orders o on o.id = s.order_id where o.user_id = '${w.customer.id}' and s.status = 'completed' order by s.completed_at desc limit 1;
+    insert into route_day_distances (driver_id, service_date, combined_m, laundry_only_m, retail_only_m, stops_with_coords, stops_total) select s.assigned_driver_id, s.service_date, 16093, 14484, 9656, 4, 4 from stops s where s.shop_order_id = '${shop}' and s.seq = 90
+      on conflict (driver_id, service_date) do update set combined_m = 16093, laundry_only_m = 14484, retail_only_m = 9656, status = 'ok';
+    commit`);
+}

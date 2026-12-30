@@ -45,10 +45,7 @@ Sending again is refused when it isn't true anymore, like a question they've ans
 
 ## Turning it on
 
-```sql
-update app_settings set value = value || '{"testers": ["THEIR-USER-ID"]}' where key = 'order_updates';
-update app_settings set value = value || '{"enabled": true}' where key = 'order_updates';
-```
+Admin, Account, Switches, **Order messages**. Try it yourself first.
 
 Deploy `send-push` and `comms-dispatcher` first.
 

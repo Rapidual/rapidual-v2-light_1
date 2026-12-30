@@ -208,7 +208,7 @@ select is((select string_agg(p.oid::regprocedure::text, ' ') from pg_proc p wher
 select is((select string_agg(id, ' ' order by id) from storage.buckets where not public and (file_size_limit is null or allowed_mime_types is null)), null, 'every private bucket has a size and a kind');
 select is((select string_agg(id, ' ' order by id) from storage.buckets where public), 'product-photos retail-assets', 'and only store pictures are public');
 select is((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute') and p.proname !~ '^t_' and p.proname not in ('tod', 'be', 'peek', 'opens', 'wreck', 'theirs', 'arg', 'probe', 'tries') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')),
-  'bag_custody_rank can_see_laundry_order custody_for_stage driver_assigned_to_order driver_assigned_to_retail feedback_open is_admin is_driver is_my_stop is_washhq oc_today order_channel_id route_channel_id safe_uuid send_feedback', 'and a visitor can call these and nothing else');
+  'bag_custody_rank can_see_laundry_order custody_for_stage driver_assigned_to_order driver_assigned_to_retail feedback_open is_admin is_driver is_my_stop is_washhq measuring_miles oc_today order_channel_id route_channel_id safe_uuid send_feedback', 'and a visitor can call these and nothing else');
 
 -- ── The money watch ──
 create function public.prob(p_kind text) returns text language sql security definer as $$ select string_agg(coalesce(ours::text, '-') || '/' || coalesce(theirs::text, '-') || case when urgent then '!' else '' end, ' ' order by key) from private.money_problems() where kind = p_kind $$;

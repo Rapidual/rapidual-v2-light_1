@@ -35,7 +35,7 @@ export default function Updates() {
             <Figure label="Today" value={String(got.day)} />
             <Figure label="Didn't get there" value={String(got.trouble)} testID="updates-trouble" />
           </Figures>
-          {got.on ? null : <Text variant="body" className="mt-3">order_updates is off, so only the messages we already sent are here.</Text>}
+          {got.on ? null : <Text variant="body" className="mt-3">Order messages are off, so only the messages we already sent are here.</Text>}
         </Card>
         <Segments label="What to see" options={[{ id: "trouble", label: "Didn't get there" }, { id: "all", label: "All of them" }]} value={only} onChange={(o) => { setGot(undefined); setOnly(o); }} />
         <Input label="Find a customer or order" value={typed} onChangeText={setTyped} onSubmitEditing={() => setFind(typed.trim())} onBlur={() => setFind(typed.trim())} placeholder="A name, or the last 4 of the order" returnKeyType="search" autoCorrect={false} testID="updates-find" />

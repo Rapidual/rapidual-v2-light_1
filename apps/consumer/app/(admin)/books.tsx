@@ -40,7 +40,7 @@ export default function Books() {
   if (!got.on) return (
     <Screen>
       <Header title="Books" onBack={goBack} />
-      <EmptyState testID="books-off" title="Books are off" body="Turn on books for your account first. docs/books.md says how." action={{ label: "Done", onPress: goBack }} />
+      <EmptyState testID="books-off" title="Books are off" body="Turn them on in Admin, Account, Switches." action={{ label: "Done", onPress: goBack }} />
     </Screen>
   );
   return (

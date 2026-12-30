@@ -33,7 +33,7 @@ describe("public web legal and policy invariants", () => {
       expect(text).not.toMatch(/\d+(\.\d+)?\s*(kg|kilograms?)\s*(of\s*)?CO/i);
       expect(text).not.toMatch(/\d+(\.\d+)?\s*miles saved/i);
     }
-    expect(textOf(join(webRoot, "src/app/page.tsx"))).toContain("Coming soon");
+    expect(textOf(join(webRoot, "src/components/MilesPanel.tsx"))).toContain("Coming soon");
   });
 
   it("publishes the verified company, support, guarantee, and search-word facts", () => {
