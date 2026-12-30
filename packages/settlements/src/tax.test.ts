@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  NEC_THRESHOLD_CENTS,
   OC_COMBINED_TAX_BPS,
   buildPayoutStatement,
   expectedTaxCents,
   jurisdictionForZip,
+  necThresholdCents,
   necThresholdCrossed,
   rollup1099Nec,
   salesTaxLiabilityByZip,
@@ -33,17 +33,15 @@ describe("California sales-tax liability", () => {
 });
 
 describe("1099-NEC threshold", () => {
-  it("flags a driver at $600.00 and leaves $599.99 under the line", () => {
-    expect(NEC_THRESHOLD_CENTS).toBe(60_000);
-    expect(necThresholdCrossed(59_999)).toBe(false);
-    expect(necThresholdCrossed(60_000)).toBe(true);
+  it("is $2,000 for 2026, and was $600 before", () => {
+    expect([2025, 2026, 2027].map(necThresholdCents)).toEqual([60_000, 200_000, 200_000]);
+    expect([necThresholdCrossed(199_999, 2026), necThresholdCrossed(200_000, 2026), necThresholdCrossed(60_000, 2025)]).toEqual([false, true, true]);
     const rows = rollup1099Nec([
-      { driverId: "a", year: 2026, earningsCents: 40_000, tipsCents: 5_000, prop22Cents: 0, paidCents: 45_000 },
-      { driverId: "a", year: 2026, earningsCents: 14_000, tipsCents: 1_000, prop22Cents: 500, paidCents: 15_000 },
-      { driverId: "b", year: 2026, earningsCents: 50_000, tipsCents: 9_999, prop22Cents: 0, paidCents: 59_999 },
+      { driverId: "a", year: 2026, earningsCents: 140_000, tipsCents: 5_000, prop22Cents: 0, paidCents: 145_000 },
+      { driverId: "a", year: 2026, earningsCents: 54_000, tipsCents: 1_000, prop22Cents: 500, paidCents: 55_000 },
+      { driverId: "b", year: 2026, earningsCents: 50_000, tipsCents: 10_000, prop22Cents: 0, paidCents: 60_000 },
     ]);
-    expect(rows.find((row) => row.driverId === "a")?.paidCents).toBe(60_000);
-    expect(rows.find((row) => row.driverId === "a")?.meetsThreshold).toBe(true);
+    expect(rows.find((row) => row.driverId === "a")).toMatchObject({ paidCents: 200_000, meetsThreshold: true });
     expect(rows.find((row) => row.driverId === "b")?.meetsThreshold).toBe(false);
   });
 });

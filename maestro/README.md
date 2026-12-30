@@ -31,6 +31,7 @@ Point the build at a test database. These flows sign in, book, and move real row
 | `tester-feedback.yaml`, `admin-feedback.yaml` | Sends a note, then finds it in Reports | `beta_feedback` on. Run them in that order |
 | `customer-delete-account.yaml` | Deletes the account for good | The account `customer-sign-up.yaml` made, with weekly pickups on |
 | `customer-weekly.yaml`, `customer-weekly-skip.yaml` | Starts weekly pickups, then skips one that booked itself | `autopilot` on and a saved card. `MAESTRO_DAY` for the second |
+| `admin-books.yaml` | Sets costs, and reads the month | `books` on, and a finished order |
 | `admin-codes.yaml` | Makes a code for a building | Migration 0131. `MAESTRO_CODE`, one not used before |
 | `customer-code.yaml` | Books a first pickup with a code | `partner_codes` on, and an account with an address and no pickups. `MAESTRO_CODE` |
 | `admin-updates.yaml` | Sends a failed message again | `order_updates` on, and a failed message. `MAESTRO_KEY` |

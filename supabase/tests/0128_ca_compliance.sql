@@ -200,6 +200,7 @@ alter table private.driver_ledger disable trigger driver_ledger_keep;
 delete from private.driver_ledger where kind = 'health';
 alter table private.driver_ledger enable trigger driver_ledger_keep;
 truncate public.driver_incidents cascade;
+\ir 0132_rollback_body.sqlinc
 \ir 0131_rollback_body.sqlinc
 \ir 0130_rollback_body.sqlinc
 \ir 0129_rollback_body.sqlinc

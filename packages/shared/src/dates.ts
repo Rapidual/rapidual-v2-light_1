@@ -62,6 +62,9 @@ export const shortDayLabel = (value: When): string => civil(value, { month: "sho
 /** "Jan 31, 2029". For a date where the year matters, such as when a license runs out. */
 export const yearDayLabel = (value: When): string => civil(value, { month: "short", day: "numeric", year: "numeric" });
 
+/** "December 2026" */
+export const monthYearLabel = (value: When): string => civil(value, { month: "long", year: "numeric" });
+
 /** "Dec 7 – Dec 13" */
 export const daySpanLabel = (start: When, end: When): string => `${shortDayLabel(start)} – ${shortDayLabel(end)}`;
 

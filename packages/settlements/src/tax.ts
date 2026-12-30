@@ -2,8 +2,12 @@ import { bpsOf } from "./money.ts";
 import { jurisdictionForZip, taxBpsForZip } from "./jurisdictions.ts";
 import type { NecRollup, TaxLiabilityRow } from "./types.ts";
 
-/** IRS 1099-NEC reporting threshold: $600.00. */
-export const NEC_THRESHOLD_CENTS = 60_000;
+/**
+ * What the IRS asks for a 1099-NEC at, by year. $600 through 2025, and $2,000 from 2026 (instructions for Form 1099-NEC, tax year
+ * 2026). It moves with inflation after that, so a later year uses the last one known. The database keeps its own: private.tax_limits.
+ */
+const NEC_LIMITS: readonly (readonly [year: number, cents: number])[] = [[2026, 200_000], [0, 60_000]];
+export const necThresholdCents = (year: number): number => NEC_LIMITS.find(([from]) => year >= from)![1];
 
 export interface TaxableSale {
   zip: string;
@@ -65,12 +69,12 @@ export function rollup1099Nec(rows: readonly DriverYearEarnings[]): NecRollup[] 
     current.tipsCents += row.tipsCents;
     current.prop22Cents += row.prop22Cents;
     current.paidCents += row.paidCents;
-    current.meetsThreshold = current.paidCents >= NEC_THRESHOLD_CENTS;
+    current.meetsThreshold = current.paidCents >= necThresholdCents(row.year);
     byDriver.set(key, current);
   }
   return [...byDriver.values()].sort((a, b) => a.driverId.localeCompare(b.driverId) || a.year - b.year);
 }
 
-export function necThresholdCrossed(paidCents: number): boolean {
-  return paidCents >= NEC_THRESHOLD_CENTS;
+export function necThresholdCrossed(paidCents: number, year: number): boolean {
+  return paidCents >= necThresholdCents(year);
 }

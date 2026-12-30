@@ -126,6 +126,7 @@ select is((select s.notes || '|' || coalesce(o.gate_code, 'gone') from public.st
 
 -- ── Undo, and again ──
 select lives_ok($$ select 1 $$, 'ready to roll back');
+\ir 0132_rollback_body.sqlinc
 \ir 0131_rollback_body.sqlinc
 \ir 0130_rollback_body.sqlinc
 \ir 0129_rollback_body.sqlinc
