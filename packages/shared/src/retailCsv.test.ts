@@ -33,7 +33,7 @@ describe("branches", () => {
   it("reads a branch, with or without its place on the map", () => {
     const { rows, problems } = readBranches("retailer,address,city,zip,phone,lat,lng,sun,mon,sat,source,pickup\ntarget,1 Test Way,Irvine,92618,(949) 555-0100,33.65,-117.74,closed,8-22,8-22,https://example.test/s,Front desk\ncvs,2 Test Way,Irvine,92618,,,,9-18,,,,", ["target", "cvs"]);
     expect(problems).toEqual([]);
-    expect(rows[0]).toEqual({ chain: "target", line1: "1 Test Way", city: "Irvine", zip: "92618", phone: "9495550100", lat: 33.65, lng: -117.74, hours: [{ weekday: 1, opens: "08:00", closes: "22:00" }, { weekday: 6, opens: "08:00", closes: "22:00" }], pickup: "Front desk", source: "https://example.test/s" });
+    expect(rows[0]).toEqual({ chain: "target", line1: "1 Test Way", city: "Irvine", zip: "92618", phone: "9495550100", lat: 33.65, lng: -117.74, placed: null, hours: [{ weekday: 1, opens: "08:00", closes: "22:00" }, { weekday: 6, opens: "08:00", closes: "22:00" }], pickup: "Front desk", source: "https://example.test/s" });
     expect(rows[1]).toMatchObject({ chain: "cvs", lat: null, lng: null, phone: null, hours: [{ weekday: 0, opens: "09:00", closes: "18:00" }] });
   });
   it("won't take a place that's somewhere else, or a retailer we don't carry", () => {
@@ -51,6 +51,12 @@ describe("branches", () => {
     expect(rows.length).toBeGreaterThan(80);
     expect(rows.every((r) => r.source && r.pickup)).toBe(true);
     expect(rows.filter((r) => r.hours.length === 0).length).toBeGreaterThan(0);
+    // Every one has its own spot, and how we know it. None sits in the middle of its ZIP.
+    expect(rows.every((r) => r.lat !== null && r.lng !== null && r.placed !== null)).toBe(true);
+    expect(rows.filter((r) => r.placed === "both").length).toBeGreaterThanOrEqual(60);
+    // One center can share a street address. More than three at one point would be a center of something.
+    const at = rows.map((r) => `${r.lat},${r.lng}`);
+    expect(Math.max(...at.map((p) => at.filter((x) => x === p).length))).toBeLessThanOrEqual(3);
   });
 });
 

@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { dayLabel, momentLabel } from "@rapidual/shared";
 import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL } from "@rapidual/utils";
 import type { BagCustody, StopException } from "@rapidual/shared";
-import { Button, Card, ConfirmSheet, Input, Screen, StatusChip, Text } from "@rapidual/ui";
+import { Button, Card, Screen, StatusChip, Text } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
-import { Choice, PriceLine } from "@/components/OrderRows";
+import { PriceLine } from "@/components/OrderRows";
 import { useGoBack } from "@/hooks/useGoBack";
 import { StaffPhoto } from "@/staff/components/StaffPhoto";
 import { KINDS, kindOf } from "@/staff/route/kinds";
-import { fetchOrder, newRefundId, orderNumber, refundOrder, type OrderDetail, type OrderRefund, type RefundReason } from "@/admin/data";
-import { cents, issueOf, money, most, payment, REASONS, reasonOf, REFUND_STATUS, stageOf } from "@/admin/orderWords";
+import { fetchOrder, orderNumber, refundOrder, type OrderDetail, type OrderRefund } from "@/admin/data";
+import { MoneyBack } from "@/admin/MoneyBack";
+import { issueOf, money, most, payment, REASONS, reasonOf, REFUND_STATUS, stageOf } from "@/admin/orderWords";
 import { BackTitle, Call } from "@/admin/parts";
 import { outcome } from "@/lib/haptics";
 
@@ -130,54 +131,5 @@ function Sent({ order, refund: r, onChange }: { order: OrderDetail; refund: Orde
 }
 
 function Refund({ order: o, onCancel, onDone }: { order: OrderDetail; onCancel: () => void; onDone: (cents: number) => Promise<void> }) {
-  const [reason, setReason] = useState<RefundReason | null>(null);
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  const [tried, setTried] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // One id for this refund, however many times it takes to send. A different amount or reason is a different refund.
-  const request = useRef(newRefundId());
-  useEffect(() => { request.current = newRefundId(); }, [amount, reason]);
-  const max = most(o, reason);
-  const value = cents(amount);
-  const bad = value === null || value < 1 ? "Enter an amount" : value > max ? `The most you can send is ${money(max)}` : null;
-  const ready = reason !== null && !bad && note.trim().length >= 2;
-  const send = async () => {
-    if (!ready || value === null || !reason) return;
-    setBusy(true);
-    const problem = outcome(await refundOrder({ orderId: o.id, cents: value, reason, note: note.trim(), requestId: request.current }));
-    setBusy(false);
-    // Stays open on a problem. The same button sends the same refund again.
-    setError(problem);
-    if (problem) return;
-    setAsking(false);
-    await onDone(value);
-  };
-  return (
-    <View className="mt-4 pt-4 border-t border-line" testID="refund-form">
-      <Text variant="headline">Why?</Text>
-      {REASONS.map((r) => <Choice key={r.id} on={reason === r.id} title={r.title} detail={"detail" in r ? r.detail : undefined} onPress={() => setReason(r.id)} testID={`reason-${r.id}`} />)}
-      {tried && !reason ? <Text variant="footnote" className="text-danger mt-2" accessibilityRole="alert">Pick one</Text> : null}
-      <Input className="mt-5" label={`How much? Up to ${money(max)}`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" error={tried && bad ? bad : undefined} testID="refund-amount" />
-      <Button title={`All of it, ${money(max)}`} size="md" variant="secondary" className="mb-5" disabled={max < 1} onPress={() => setAmount((max / 100).toFixed(2))} testID="refund-all" />
-      <Input label="What happened?" value={note} onChangeText={setNote} maxLength={300} multiline error={tried && note.trim().length < 2 ? "Say what happened" : undefined} testID="refund-note" />
-      <Text variant="footnote" className="mb-3">Only the team sees this note. The driver keeps the tip.</Text>
-      <Button title="Review" onPress={() => { setTried(true); setError(null); if (ready) setAsking(true); }} testID="refund-review" />
-      <Button title="Never mind" variant="ghost" className="mt-2" onPress={onCancel} testID="refund-cancel" />
-      <ConfirmSheet
-        open={asking}
-        error={error}
-        testID="refund-confirm"
-        title={value === null ? "" : `Send ${money(value)} back?`}
-        body={`It goes to the card ${o.customer ?? "they"} paid with. It can't be taken back.`}
-        confirmLabel="Send it"
-        cancelLabel="Go back"
-        busy={busy}
-        onConfirm={() => void send()}
-        onCancel={() => setAsking(false)}
-      />
-    </View>
-  );
+  return <MoneyBack reasons={REASONS} max={(reason) => most(o, reason)} who={o.customer} foot="Only the team sees this note. The driver keeps the tip." send={(r) => refundOrder({ orderId: o.id, ...r })} onCancel={onCancel} onDone={onDone} />;
 }

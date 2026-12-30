@@ -175,7 +175,7 @@ function main(): void {
     console.log(`\n### ${title}\n\n| | | Empty miles | Empty miles cut | Stops a mile | Hours | Legal floor, hour | Legal floor, mile | Trip pay, hour | Trip pay, mile | CO₂ kg | CO₂ avoided kg |\n|---|---|---|---|---|---|---|---|---|---|---|---|`);
     for (const [name, ds] of rows) { const r = average(ds); for (const [w, label] of [["apart", "Apart"], ["nearest", "Nearest"], ["sorted", "Nearest, put in order"], ["rapidual", "**Rapidual**"]] as const) { const x = r[w]; console.log(`| ${w === "apart" ? name : ""} | ${label} | ${f(x.empty)} | ${f(x.emptyCut)} | ${f(x.stopsPerMile, 2)} | ${f(x.hours)} | ${usd(x.floorPerHour)} | ${usd(x.floorPerMile)} | ${usd(x.tripPerHour)} | ${usd(x.tripPerMile)} | ${f(x.co2Kg)} | ${f(x.co2CutKg)} |`); } }
   };
-  console.log(`Made-up days, ${SEEDS} for each row, averaged. ${branches.length} real branches, ${surveyed} at a surveyed point and the rest at the middle of their ZIP. Roads are a straight line × ${ROAD_FACTOR} at ${FALLBACK_SPEED_MPH} mph, from the WashHQ placeholder.`);
+  console.log(`Made-up days, ${SEEDS} for each row, averaged. ${branches.length} real branches, ${surveyed === branches.length ? "each at its own spot" : `${surveyed} at a surveyed point and the rest at the middle of their ZIP`}. Roads are a straight line × ${ROAD_FACTOR} at ${FALLBACK_SPEED_MPH} mph, from the WashHQ placeholder.`);
   table("All six areas", "Orders", sizes.map((n, i) => [String(n), out.all[i]!]));
   table("Today's service area only", "Orders", sizes.map((n, i) => [String(n), out.served[i]!]));
   table("Today's area, when store orders come in through the morning", "Orders", sizes.map((n, i) => [String(n), out.live[i]!]));

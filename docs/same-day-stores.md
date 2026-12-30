@@ -21,6 +21,16 @@ The database enforces the order of these. There's no way to start buying before 
 
 1. Deploy migrations `0120` through `0123`, and the `same-day-checkout` and `copy-item-photos` functions. It goes on after every lower number is merged or retired.
 2. Admin, Account, Same-day orders, Retailers and items, **Add branches from a file**: `docs/same-day/branches.csv`. It has 85 branches near Newport Beach: 35 for the six launch retailers, and 50 for fourteen more that stay off.
+   Every branch has its own spot, from two public maps: the Census Bureau's address file, and OpenStreetMap (© OpenStreetMap contributors). The `placed` column says how we know:
+
+   | `placed` | Branches | What it means |
+   | --- | --- | --- |
+   | `both` | 60 | OpenStreetMap has that store there, and the Census has the address there |
+   | `address` | 13 | Only the street address is matched. It can be a door or two off |
+   | `map` | 11 | OpenStreetMap has the store. The Census doesn't know the address |
+   | `store` | 1 | The retailer's own page |
+
+   **None of that counts as checked.** The branch card says which kind it is, and no driver is sent until a person ticks the address, the hours, and the pickup spot. 21 of the 85 still have no hours in the file. Copy those from each store's page.
 3. **Check the branches**. Each one is three lines: address, hours, and where the driver picks up. Compare them with the store's own page, one tap away, and tick each line. Tap Change to type in hours or fix one. Then tap **Use this branch**. A driver can't be sent to one that isn't fully ticked, and a changed line has to be ticked again.
 4. **Add logos**: name each file after its retailer (`target.png`, `best-buy.png`) and pick them all at once. Without a logo, the retailer's name fills the tile.
    **Add items from a file**: our template is `docs/same-day/items-template.csv`, and an affiliate network's product feed works as it is. You see what's ready, what we won't sell and why, and what needs fixing. Save, and each linked photo is copied into our storage. Then you see the shelf the way a shopper would, and put it on sale. An item can't go on sale without a photo. For one with no link, use a file named by its SKU, or the camera.

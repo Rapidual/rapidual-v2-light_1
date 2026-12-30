@@ -18,9 +18,9 @@ Each made-up day has one laundry stop for every order, half pickups and half ret
 
 ## What it says
 
-- One driver with Rapidual's routing drives **42% to 66% fewer miles** than two, and **23% to 57% fewer** than one driver going to the nearest branch before each door.
+- One driver with Rapidual's routing drives **40% to 66% fewer miles** than two, and **19% to 55% fewer** than one driver going to the nearest branch before each door.
 - A store stop adds **under 2 miles**, against 10 to 15 with a second driver.
-- **Most of that is the order of the stops, not the branch.** Choosing the branch takes off another 5% to 17%.
+- **Most of that is the order of the stops, not the branch.** Choosing the branch takes off another 6% to 12% across all six areas.
 - **It isn't always better.** On 43 of 200 days, taking each branch as the order came in ended up longer than the nearest branches put in order. Checking the nearest ones again once the day is full would fix that. That's a change to dispatch, so it isn't in this pull request.
 - Store orders that come in through the morning save about as much as ones known before the driver leaves.
 
@@ -28,7 +28,7 @@ Each made-up day has one laundry stop for every order, half pickups and half ret
 
 - **Roads are a straight line times 1.3, at 18 mph.** There's no traffic, no bay to drive around, and no hills. `MAPBOX_SERVER_TOKEN` isn't used here.
 - **WashHQ is the placeholder in Irvine.** Every number moves when the real address is set.
-- 4 of the 35 branches are at a point from a source. The rest sit at the middle of their ZIP, so branches in one ZIP are at one spot, which makes combining them look easier than it is.
+- Branches are where `branches.csv` puts them. 25 of the 35 have two maps agreeing. The other 10 have one source, and could be a door or two off. These numbers replace the first ones, which had 31 branches at the middle of their ZIP.
 - Homes are scattered up to 0.8 miles around the middle of a ZIP.
 - Every way knows the whole day's orders when it plans. A real day doesn't.
 - Store hours, waiting in line, and parking aren't in it. Each stop is 4 minutes.
@@ -43,81 +43,81 @@ Each made-up day has one laundry stop for every order, half pickups and half ret
 
 ## The numbers
 
-Made-up days, 8 for each row, averaged. 35 real branches, 4 at a surveyed point and the rest at the middle of their ZIP. Roads are a straight line × 1.3 at 18 mph, from the WashHQ placeholder.
+Made-up days, 8 for each row, averaged. 35 real branches, each at its own spot. Roads are a straight line × 1.3 at 18 mph, from the WashHQ placeholder.
 
 ### All six areas
 
 | Orders | Miles: apart | Nearest branch | Nearest, put in order | Rapidual | Fewer than apart | Fewer than nearest | Added per store stop: apart | Nearest | Rapidual |
 |---|---|---|---|---|---|---|---|---|---|
-| 10 | 128.1 | 96.7 | 79.9 | **74.1** | 42% | 23% | 13.2 | 6.1 | **1.0** |
-| 20 | 216.2 | 172.4 | 98.5 | **82.2** | 62% | 52% | 14.6 | 9.8 | **0.3** |
-| 30 | 303.5 | 232.5 | 136.5 | **123.6** | 59% | 47% | 14.8 | 9.7 | **1.8** |
-| 40 | 357.5 | 283.7 | 139.5 | **124.0** | 65% | 56% | 13.3 | 9.5 | **1.2** |
-| 50 | 450.1 | 353.8 | 183.4 | **153.4** | 66% | 57% | 13.8 | 9.7 | **1.3** |
+| 10 | 127.8 | 94.5 | 82.3 | **76.8** | 40% | 19% | 13.1 | 5.6 | **1.7** |
+| 20 | 212.8 | 169.5 | 103.1 | **90.4** | 58% | 47% | 14.2 | 9.5 | **1.1** |
+| 30 | 302.7 | 230.4 | 135.6 | **123.5** | 59% | 46% | 14.7 | 9.5 | **1.8** |
+| 40 | 363.2 | 285.0 | 137.2 | **129.6** | 64% | 55% | 13.6 | 9.6 | **1.5** |
+| 50 | 454.8 | 357.0 | 183.2 | **163.8** | 64% | 54% | 14.0 | 9.8 | **1.7** |
 
 ### Today's service area only
 
 | Orders | Miles: apart | Nearest branch | Nearest, put in order | Rapidual | Fewer than apart | Fewer than nearest | Added per store stop: apart | Nearest | Rapidual |
 |---|---|---|---|---|---|---|---|---|---|
-| 10 | 86.0 | 61.3 | 46.7 | **43.8** | 49% | 29% | 11.1 | 5.6 | **1.7** |
-| 20 | 142.1 | 103.4 | 59.6 | **55.4** | 61% | 46% | 10.3 | 6.0 | **1.0** |
-| 30 | 211.0 | 148.1 | 87.6 | **82.3** | 61% | 44% | 10.4 | 5.8 | **1.1** |
-| 40 | 259.6 | 188.7 | 95.8 | **86.4** | 67% | 54% | 9.6 | 5.9 | **0.6** |
-| 50 | 318.9 | 243.7 | 121.4 | **115.1** | 64% | 53% | 9.7 | 6.5 | **1.0** |
+| 10 | 90.1 | 62.1 | 50.3 | **44.5** | 51% | 28% | 12.1 | 5.8 | **1.9** |
+| 20 | 142.3 | 101.0 | 62.6 | **54.7** | 62% | 46% | 10.3 | 5.8 | **0.9** |
+| 30 | 216.5 | 155.4 | 93.8 | **84.4** | 61% | 46% | 10.8 | 6.4 | **1.2** |
+| 40 | 268.0 | 192.6 | 102.1 | **91.1** | 66% | 53% | 10.1 | 6.1 | **0.9** |
+| 50 | 325.7 | 252.0 | 129.8 | **122.8** | 62% | 51% | 9.9 | 6.8 | **1.4** |
 
 ### Today's area, when store orders come in through the morning
 
 | Orders | Miles: apart | Nearest branch | Nearest, put in order | Rapidual | Fewer than apart | Fewer than nearest | Added per store stop: apart | Nearest | Rapidual |
 |---|---|---|---|---|---|---|---|---|---|
-| 10 | 79.7 | 54.5 | 44.9 | **39.2** | 51% | 28% | 9.6 | 4.3 | **1.1** |
-| 20 | 143.0 | 97.9 | 61.3 | **62.2** | 57% | 36% | 10.3 | 5.5 | **1.7** |
-| 30 | 204.3 | 143.8 | 81.9 | **73.7** | 64% | 49% | 10.0 | 5.6 | **0.6** |
-| 40 | 256.9 | 188.3 | 102.9 | **98.3** | 62% | 48% | 9.8 | 6.0 | **1.2** |
-| 50 | 308.9 | 235.1 | 125.1 | **119.5** | 61% | 49% | 9.2 | 6.1 | **1.2** |
+| 10 | 83.5 | 56.5 | 44.1 | **42.8** | 49% | 24% | 10.3 | 4.7 | **1.9** |
+| 20 | 143.0 | 97.2 | 67.4 | **68.2** | 52% | 30% | 10.3 | 5.4 | **2.3** |
+| 30 | 208.2 | 147.4 | 90.1 | **84.4** | 59% | 43% | 10.2 | 5.9 | **1.4** |
+| 40 | 260.9 | 191.5 | 111.1 | **102.5** | 61% | 46% | 10.0 | 6.2 | **1.4** |
+| 50 | 320.3 | 241.0 | 132.8 | **130.5** | 59% | 46% | 9.7 | 6.3 | **1.6** |
 
 ### All six areas, in full
 
 | | | Empty miles | Empty miles cut | Stops a mile | Hours | Legal floor, hour | Legal floor, mile | Trip pay, hour | Trip pay, mile | CO₂ kg | CO₂ avoided kg |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 10 orders | Apart | 32.7 | 0.0 | 0.14 | 8.3 | $25.95 | $1.69 | $27.73 | $1.81 | 51.2 | 0.0 |
-|  | Nearest | 0.0 | 32.7 | 0.19 | 6.6 | $25.69 | $1.76 | $35.15 | $2.41 | 38.7 | 12.6 |
-|  | Nearest, put in order | 0.0 | 32.7 | 0.23 | 5.7 | $25.49 | $1.81 | $40.80 | $2.90 | 32.0 | 19.3 |
-|  | **Rapidual** | 0.0 | 32.7 | 0.25 | 5.3 | $25.40 | $1.84 | $43.40 | $3.14 | 29.6 | 21.6 |
-| 20 orders | Apart | 81.5 | 0.0 | 0.17 | 14.5 | $25.79 | $1.73 | $34.42 | $2.31 | 86.5 | 0.0 |
-|  | Nearest | 0.0 | 81.5 | 0.22 | 12.1 | $25.56 | $1.79 | $41.41 | $2.90 | 69.0 | 17.5 |
-|  | Nearest, put in order | 0.0 | 81.5 | 0.38 | 8.0 | $24.85 | $2.01 | $62.68 | $5.08 | 39.4 | 47.1 |
-|  | **Rapidual** | 0.0 | 81.5 | 0.46 | 7.1 | $24.58 | $2.12 | $70.66 | $6.08 | 32.9 | 53.6 |
-| 30 orders | Apart | 123.9 | 0.0 | 0.18 | 20.6 | $25.73 | $1.75 | $36.52 | $2.48 | 121.4 | 0.0 |
-|  | Nearest | 3.0 | 120.8 | 0.24 | 16.6 | $25.44 | $1.82 | $45.38 | $3.26 | 93.0 | 28.4 |
-|  | Nearest, put in order | 0.0 | 123.9 | 0.41 | 11.3 | $24.74 | $2.05 | $66.59 | $5.53 | 54.6 | 66.8 |
-|  | **Rapidual** | 0.0 | 123.9 | 0.46 | 10.6 | $24.59 | $2.12 | $71.26 | $6.15 | 49.4 | 72.0 |
-| 40 orders | Apart | 143.0 | 0.0 | 0.21 | 24.9 | $25.60 | $1.78 | $39.64 | $2.76 | 143.0 | 0.0 |
-|  | Nearest | 1.0 | 142.0 | 0.27 | 20.8 | $25.33 | $1.86 | $47.53 | $3.49 | 113.5 | 29.6 |
-|  | Nearest, put in order | 0.0 | 143.0 | 0.54 | 12.8 | $24.32 | $2.23 | $77.40 | $7.12 | 55.8 | 87.2 |
-|  | **Rapidual** | 0.0 | 143.0 | 0.62 | 11.9 | $24.12 | $2.33 | $83.10 | $8.05 | 49.6 | 93.4 |
-| 50 orders | Apart | 185.9 | 0.0 | 0.21 | 31.3 | $25.61 | $1.78 | $40.38 | $2.80 | 180.0 | 0.0 |
-|  | Nearest | 6.1 | 179.7 | 0.27 | 25.9 | $25.33 | $1.86 | $48.80 | $3.58 | 141.5 | 38.5 |
-|  | Nearest, put in order | 0.6 | 185.2 | 0.52 | 16.4 | $24.40 | $2.19 | $76.94 | $6.93 | 73.3 | 106.7 |
-|  | **Rapidual** | 0.0 | 185.9 | 0.61 | 14.8 | $24.12 | $2.33 | $85.50 | $8.26 | 61.4 | 118.7 |
+| 10 orders | Apart | 35.2 | 0.0 | 0.15 | 8.3 | $25.95 | $1.69 | $27.23 | $1.78 | 51.1 | 0.0 |
+|  | Nearest | 0.0 | 35.2 | 0.20 | 6.5 | $25.67 | $1.76 | $35.11 | $2.41 | 37.8 | 13.3 |
+|  | Nearest, put in order | 0.0 | 35.2 | 0.23 | 5.8 | $25.53 | $1.80 | $39.10 | $2.76 | 32.9 | 18.2 |
+|  | **Rapidual** | 0.0 | 35.2 | 0.24 | 5.5 | $25.44 | $1.82 | $41.40 | $2.97 | 30.7 | 20.4 |
+| 20 orders | Apart | 79.3 | 0.0 | 0.18 | 14.3 | $25.78 | $1.74 | $34.67 | $2.33 | 85.1 | 0.0 |
+|  | Nearest | 0.0 | 79.3 | 0.22 | 11.9 | $25.54 | $1.80 | $41.76 | $2.94 | 67.8 | 17.3 |
+|  | Nearest, put in order | 0.0 | 79.3 | 0.36 | 8.2 | $24.92 | $1.99 | $60.32 | $4.82 | 41.2 | 43.9 |
+|  | **Rapidual** | 0.0 | 79.3 | 0.42 | 7.5 | $24.72 | $2.06 | $66.26 | $5.54 | 36.2 | 48.9 |
+| 30 orders | Apart | 121.9 | 0.0 | 0.18 | 20.5 | $25.73 | $1.75 | $36.68 | $2.49 | 121.1 | 0.0 |
+|  | Nearest | 2.8 | 119.1 | 0.24 | 16.5 | $25.43 | $1.83 | $45.73 | $3.29 | 92.1 | 29.0 |
+|  | Nearest, put in order | 0.0 | 121.9 | 0.42 | 11.3 | $24.73 | $2.06 | $67.15 | $5.61 | 54.2 | 66.9 |
+|  | **Rapidual** | 1.4 | 120.5 | 0.46 | 10.6 | $24.59 | $2.11 | $71.33 | $6.15 | 49.4 | 71.7 |
+| 40 orders | Apart | 146.8 | 0.0 | 0.21 | 25.2 | $25.61 | $1.78 | $39.21 | $2.72 | 145.3 | 0.0 |
+|  | Nearest | 1.0 | 145.7 | 0.27 | 20.9 | $25.33 | $1.86 | $47.45 | $3.48 | 114.0 | 31.3 |
+|  | Nearest, put in order | 0.0 | 146.8 | 0.55 | 12.6 | $24.29 | $2.24 | $78.21 | $7.22 | 54.9 | 90.4 |
+|  | **Rapidual** | 0.0 | 146.8 | 0.58 | 12.2 | $24.20 | $2.29 | $80.93 | $7.66 | 51.8 | 93.4 |
+| 50 orders | Apart | 188.8 | 0.0 | 0.21 | 31.5 | $25.62 | $1.78 | $40.07 | $2.78 | 181.9 | 0.0 |
+|  | Nearest | 6.5 | 182.3 | 0.26 | 26.1 | $25.34 | $1.85 | $48.55 | $3.56 | 142.8 | 39.1 |
+|  | Nearest, put in order | 0.0 | 188.8 | 0.52 | 16.4 | $24.40 | $2.19 | $77.07 | $6.94 | 73.3 | 108.7 |
+|  | **Rapidual** | 0.0 | 188.8 | 0.58 | 15.4 | $24.22 | $2.28 | $82.61 | $7.81 | 65.5 | 116.4 |
 
 ### One area at a time, 20 orders
 
 | Area | Miles: apart | Nearest branch | Nearest, put in order | Rapidual | Fewer than apart | Fewer than nearest | Added per store stop: apart | Nearest | Rapidual |
 |---|---|---|---|---|---|---|---|---|---|
-| Newport Beach | 108.4 | 91.3 | 35.6 | **33.9** | 69% | 63% | 8.8 | 7.0 | **0.8** |
-| Corona del Mar | 121.8 | 107.3 | 27.4 | **30.4** | 75% | 72% | 10.8 | 9.3 | **1.1** |
-| Irvine | 121.1 | 90.9 | 55.1 | **46.5** | 62% | 49% | 8.6 | 5.5 | **0.8** |
-| Costa Mesa | 59.7 | 45.6 | 24.0 | **24.2** | 59% | 47% | 4.4 | 2.9 | **0.6** |
-| Laguna Beach (not served yet) | 235.2 | 215.3 | 52.4 | **43.8** | 81% | 80% | 21.6 | 19.5 | **1.3** |
-| Anaheim Hills (not served yet) | 234.7 | 211.2 | 49.2 | **50.8** | 78% | 76% | 20.6 | 18.1 | **0.9** |
+| Newport Beach | 108.2 | 89.6 | 41.9 | **42.1** | 61% | 53% | 8.7 | 6.7 | **1.7** |
+| Corona del Mar | 116.5 | 101.6 | 30.2 | **30.1** | 74% | 70% | 10.2 | 8.6 | **1.0** |
+| Irvine | 123.9 | 94.0 | 55.1 | **47.9** | 61% | 49% | 8.9 | 5.8 | **1.0** |
+| Costa Mesa | 73.4 | 58.4 | 28.2 | **28.8** | 61% | 51% | 5.8 | 4.2 | **1.1** |
+| Laguna Beach (not served yet) | 213.9 | 195.1 | 50.5 | **42.7** | 80% | 78% | 19.3 | 17.3 | **1.1** |
+| Anaheim Hills (not served yet) | 254.7 | 232.3 | 51.3 | **53.4** | 79% | 77% | 22.7 | 20.3 | **1.1** |
 
 ### How many also want a store, 30 orders in today's area
 
 | Share | Miles: apart | Nearest branch | Nearest, put in order | Rapidual | Fewer than apart | Fewer than nearest | Added per store stop: apart | Nearest | Rapidual |
 |---|---|---|---|---|---|---|---|---|---|
-| 20% | 146.7 | 110.8 | 82.6 | **75.0** | 49% | 32% | 12.2 | 6.7 | **1.2** |
-| 40% | 211.0 | 148.1 | 87.6 | **82.3** | 61% | 44% | 10.4 | 5.8 | **1.1** |
-| 60% | 274.3 | 194.9 | 92.0 | **82.1** | 70% | 58% | 10.1 | 6.2 | **0.7** |
-| 80% | 329.4 | 232.2 | 97.1 | **88.2** | 73% | 62% | 9.4 | 5.9 | **0.8** |
+| 20% | 150.7 | 115.1 | 82.3 | **76.4** | 49% | 34% | 12.9 | 7.3 | **1.4** |
+| 40% | 216.5 | 155.4 | 93.8 | **84.4** | 61% | 46% | 10.8 | 6.4 | **1.2** |
+| 60% | 284.3 | 203.7 | 101.0 | **84.0** | 70% | 59% | 10.6 | 6.6 | **0.8** |
+| 80% | 339.5 | 244.0 | 107.4 | **92.7** | 73% | 62% | 9.8 | 6.3 | **0.9** |
 
-200 days in all. Rapidual drove more than nearest on 0, more than nearest put in order on 43, and more than apart on 0. Days with a car over its shift or its space: apart 57, nearest 79, nearest put in order 10, Rapidual 8.
+200 days in all. Rapidual drove more than nearest on 0, more than nearest put in order on 43, and more than apart on 0. Days with a car over its shift or its space: apart 56, nearest 78, nearest put in order 14, Rapidual 10.

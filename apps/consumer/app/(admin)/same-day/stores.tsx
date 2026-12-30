@@ -4,7 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { readBranches } from "@rapidual/shared";
 import { Button, Card, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";
-import { fetchChains, saveBranch, setChain, type AdminChain } from "@/admin/sameday/data";
+import { fetchChains, saveBranch, notePlaces, setChain, type AdminChain } from "@/admin/sameday/data";
 import { chainOf, pickImages, uploadLogo } from "@/admin/sameday/images";
 import { LoadState } from "@/components/LoadState";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -54,6 +54,7 @@ export default function SameDayStores() {
     const read = readBranches(file.text, chains.map((c) => c.id));
     const wrong = read.problems.map((p) => `Line ${p.line}: ${p.message}`);
     let added = 0;
+    const places: Parameters<typeof notePlaces>[0][number][] = [];
     // One bad line doesn't hold up the rest. It's listed, to fix and add again.
     for (const b of read.rows) {
       let at = b.lat !== null && b.lng !== null ? { lat: b.lat, lng: b.lng } : null;
@@ -63,8 +64,9 @@ export default function SameDayStores() {
       }
       if (!at) { wrong.push(`${b.line1}, ${b.city} isn't on the map. Add its lat and lng to the file.`); continue; }
       const problem = await saveBranch(b, at);
-      if (problem) wrong.push(`${b.line1}: ${problem}`); else added += 1;
+      if (problem) wrong.push(`${b.line1}: ${problem}`); else { added += 1; const placed = b.lat === null ? "search" : (["both", "map", "address", "store"] as const).find((p) => p === b.placed); if (placed) places.push({ chain: b.chain, line1: b.line1, zip: b.zip, placed }); }
     }
+    if (places.length > 0) await notePlaces(places);
     setSaid(added > 0 ? `${added} ${added === 1 ? "branch" : "branches"} loaded. Check each one before a driver goes there.` : null);
     setProblems(wrong);
     await load();

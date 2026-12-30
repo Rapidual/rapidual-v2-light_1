@@ -11,7 +11,9 @@ export interface OpsOrder {
   heldCents: number; paidCents: number; refundedCents: number; deliveryCents: number; payment: string; liveMoney: boolean; failure: string | null; driver: string | null; stores: OpsStore[];
 }
 export interface AdminItem { id: string; sku: string; name: string; detail: string | null; priceCents: number; image: string | null; /** Why its photo couldn't be copied. */ photoProblem: string | null; status: "draft" | "live" | "hidden"; category: string }
-export interface AdminBranch { id: string; line1: string; city: string; zip: string; phone: string | null; live: boolean; confirmed: boolean; source: string | null; hours: BranchHours[]; chainId: string; lat: number; lng: number; pickup: string | null; /** The day each line was checked. */ checked: Partial<Record<Check, string>> }
+/** both: a map has the store there and the Census has the address there. map or address: only one does. store: the retailer's own page. search: our own lookup. */
+export type Placed = "both" | "map" | "address" | "store" | "search";
+export interface AdminBranch { id: string; line1: string; city: string; zip: string; phone: string | null; live: boolean; confirmed: boolean; source: string | null; hours: BranchHours[]; chainId: string; lat: number; lng: number; /** How we know where it is. Null when nobody has said, or the server is older. */ placed: Placed | null; pickup: string | null; /** The day each line was checked. */ checked: Partial<Record<Check, string>> }
 export type Check = "place" | "hours" | "pickup"
 export interface AdminChain { id: string; name: string; logo: string | null; status: "draft" | "live" | "paused"; /** Can go on sale. The rest are loaded and waiting. */ launch: boolean; items: number; itemsLive: number; branches: number; branchesLive: number }
 
@@ -106,10 +108,10 @@ export async function fetchItems(chain: string, liveOnly = false): Promise<Admin
 /** One retailer's, or every one there is. */
 export async function fetchBranches(chain: string | null): Promise<AdminBranch[] | null> {
   try {
-    const ask = supabase.from("stores").select("id, chain_id, line1, city, zip, phone, lat, lng, status, confirmed_at, source_url, pickup_notes, checked, store_hours(weekday, opens, closes)");
+    const ask = supabase.from("stores").select("*, store_hours(weekday, opens, closes)");
     const { data, error } = await (chain ? ask.eq("chain_id", chain) : ask.not("chain_id", "is", null)).order("city").order("line1").limit(1000);
     if (error) return null;
-    return rows(data).flatMap((s) => { const id = text(s.id); return id ? [{ id, chainId: text(s.chain_id) ?? "", lat: num(s.lat) ?? 0, lng: num(s.lng) ?? 0, pickup: text(s.pickup_notes), checked: isRow(s.checked) ? s.checked as AdminBranch["checked"] : {}, line1: text(s.line1) ?? "", city: text(s.city) ?? "", zip: text(s.zip) ?? "", phone: text(s.phone), live: s.status === "live", confirmed: text(s.confirmed_at) !== null, source: text(s.source_url), hours: rows(s.store_hours).map((h) => ({ weekday: num(h.weekday) ?? 0, opens: (text(h.opens) ?? "").slice(0, 5), closes: (text(h.closes) ?? "").slice(0, 5) })).sort((a, b) => a.weekday - b.weekday) }] : []; });
+    return rows(data).flatMap((s) => { const id = text(s.id); return id ? [{ id, chainId: text(s.chain_id) ?? "", lat: num(s.lat) ?? 0, lng: num(s.lng) ?? 0, placed: (["both", "map", "address", "store", "search"] as const).find((p) => p === s.placed) ?? null, pickup: text(s.pickup_notes), checked: isRow(s.checked) ? s.checked as AdminBranch["checked"] : {}, line1: text(s.line1) ?? "", city: text(s.city) ?? "", zip: text(s.zip) ?? "", phone: text(s.phone), live: s.status === "live", confirmed: text(s.confirmed_at) !== null, source: text(s.source_url), hours: rows(s.store_hours).map((h) => ({ weekday: num(h.weekday) ?? 0, opens: (text(h.opens) ?? "").slice(0, 5), closes: (text(h.closes) ?? "").slice(0, 5) })).sort((a, b) => a.weekday - b.weekday) }] : []; });
   } catch {
     return null;
   }
@@ -119,6 +121,8 @@ export const setItem = (id: string, status: AdminItem["status"], imagePath: stri
 export const confirmBranch = (id: string, on: boolean) => run("confirm_branch", { p_store: id, p_on: on });
 export const saveBranch = (b: { chain: string; line1: string; city: string; zip: string; phone: string | null; hours: BranchHours[]; pickup: string | null; source: string | null }, at: { lat: number; lng: number }) =>
   run("save_branch", { p_chain: b.chain, p_line1: b.line1, p_city: b.city, p_zip: b.zip, p_lat: at.lat, p_lng: at.lng, p_hours: b.hours, p_phone: b.phone, p_source: b.source, p_pickup: b.pickup });
+/** Where each one's place came from, once for the whole file. An older server doesn't keep it, and nothing depends on it. */
+export const notePlaces = (list: readonly { chain: string; line1: string; zip: string; placed: Placed }[]) => run("note_branch_places", { p_rows: [...list] });
 export const checkBranch = (id: string, what: Check, on: boolean) => run("check_branch", { p_store: id, p_what: what, p_on: on });
 export const editBranch = (id: string, change: { hours?: BranchHours[]; pickup?: string }) => run("edit_branch", { p_store: id, p_hours: change.hours ?? null, p_pickup: change.pickup ?? null });
 export const setLaunch = (id: string, on: boolean) => run("set_chain_launch", { p_chain: id, p_on: on });
