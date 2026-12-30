@@ -15,7 +15,7 @@ jest.mock("@/lib/supabase", () => ({
     },
   }) },
 }));
-jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), replace: jest.fn(), canGoBack: () => true }) }));
+jest.mock("expo-router", () => ({ useFocusEffect: jest.fn(), useRouter: () => ({ back: jest.fn(), replace: jest.fn(), canGoBack: () => true }) }));
 const mockStatus = jest.fn();
 jest.mock("@/lib/push", () => ({ readPushStatus: async () => mockStatus(), enablePushFromUser: jest.fn(), disablePushFromUser: jest.fn() }));
 jest.mock("@/data/repo", () => ({ fetchInbox: async () => [], markInboxRead: jest.fn() }));

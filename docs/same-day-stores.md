@@ -65,7 +65,7 @@ update app_settings set value = value || '{"enabled": true}' where key = 'saved_
 - **One receipt.** Laundry and the store's receipt on one page, with a total when both were charged. Save or send it from the phone's share sheet.
 - **How it went.** One tap. One or two stars goes on the Reports list and tells every admin. So does a problem with a store order, with the items named and a photo.
 
-Check with WashHQ that each laundry choice can really be done before turning it on: no scent, hypoallergenic, cold, warm, or hot, hang dry, and delicates apart.
+The laundry choices are only what WashHQ does: regular or no scent, cold or warm, and hang dry. The database refuses anything else. [WashHQ's bench](washhq-bench.md) shows them.
 
 ## The settings
 

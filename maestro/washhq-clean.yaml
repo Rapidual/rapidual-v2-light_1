@@ -25,6 +25,24 @@ env:
     visible:
       id: "start-wash"
     timeout: 15000
+# A stain. It reaches Ops before the bag goes in.
+- scrollUntilVisible:
+    element:
+      id: "flag-stain"
+- tapOn:
+    id: "flag-stain"
+- scrollUntilVisible:
+    element:
+      id: "flag-send-plain"
+- tapOn:
+    id: "flag-send-plain"
+- extendedWaitUntil:
+    visible: "Ops has it."
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "start-wash"
+    direction: UP
 - tapOn:
     id: "start-wash"
 - extendedWaitUntil:
@@ -37,3 +55,7 @@ env:
     notVisible:
       id: "mark-ready"
     timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "bench-ready"
+    timeout: 15000

@@ -69,7 +69,6 @@ export default function AtTheDoor() {
         <Text variant="label" className="mt-4 mb-2">Water</Text>
         <Pills label="Water" testID="door-water" options={WATER} selected={d.water} onSelect={(k) => set({ water: WATER.find((x) => x.key === k)?.key ?? "warm" })} />
         <SwitchRow className="mt-2" on={d.hangDry} label="Hang dry" onPress={() => set({ hangDry: !d.hangDry })} testID="door-hang" />
-        <SwitchRow on={d.delicates} label="Wash delicates apart" onPress={() => set({ delicates: !d.delicates })} testID="door-delicates" />
       </View>
     </Screen>
   );

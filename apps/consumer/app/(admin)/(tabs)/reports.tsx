@@ -104,7 +104,7 @@ function ReportCard({ report, busy, disabled, onMove, onAnswered }: { report: Pr
         {[report.customerName, report.orderNumber ? `${report.storeOrder ? "Store order" : "Order"} ${report.orderNumber}` : null, momentLabel(report.createdAt)].filter(Boolean).join(" · ")}
       </Text>
       <Text variant="body" className="mt-3">{report.details ?? "No details added."}</Text>
-      {report.photoPath ? <StaffPhoto path={report.photoPath} /> : null}
+      {report.photoPath ? <StaffPhoto path={report.photoPath} alt={report.photoPath.split("/")[1] === "plant" ? "Photo WashHQ took" : undefined} /> : null}
       {report.emailFailed ? <Text variant="caption" className="mt-3 text-danger">The email for this report didn't go out.</Text> : null}
       {phone ? (
         <Pressable

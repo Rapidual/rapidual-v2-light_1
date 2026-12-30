@@ -34,18 +34,19 @@ export const forgetSaved = (): void => { useFlag.setState({ on: false, at: 0 });
 export type Entry = "gate" | "guard" | "valet" | "doorman" | "concierge";
 export interface Details {
   entry: Entry | null; gateCode: string; handoff: "door" | "doorman" | "hand"; spot: string; note: string;
-  detergent: "standard" | "scent_free" | "hypoallergenic"; water: "cold" | "warm" | "hot"; hangDry: boolean; delicates: boolean;
+  detergent: "standard" | "scent_free"; water: "cold" | "warm"; hangDry: boolean;
 }
-export const PLAIN: Details = { entry: null, gateCode: "", handoff: "door", spot: "", note: "", detergent: "standard", water: "warm", hangDry: false, delicates: false };
+export const PLAIN: Details = { entry: null, gateCode: "", handoff: "door", spot: "", note: "", detergent: "standard", water: "warm", hangDry: false };
 export const ENTRY: readonly { key: Entry | "none"; label: string }[] = [{ key: "none", label: "Walk right up" }, { key: "gate", label: "Gate" }, { key: "guard", label: "Guard gate" }, { key: "valet", label: "Valet" }, { key: "doorman", label: "Doorman" }, { key: "concierge", label: "Concierge" }];
 export const HANDOFF: readonly { key: Details["handoff"]; title: string }[] = [{ key: "door", title: "Leave it at my door" }, { key: "doorman", title: "Leave it with the doorman" }, { key: "hand", title: "Hand it to me" }];
-export const DETERGENT: readonly { key: Details["detergent"]; label: string }[] = [{ key: "standard", label: "Regular" }, { key: "scent_free", label: "No scent" }, { key: "hypoallergenic", label: "Hypoallergenic" }];
-export const WATER: readonly { key: Details["water"]; label: string }[] = [{ key: "cold", label: "Cold" }, { key: "warm", label: "Warm" }, { key: "hot", label: "Hot" }];
+/** Only what WashHQ can really do. */
+export const DETERGENT: readonly { key: Details["detergent"]; label: string }[] = [{ key: "standard", label: "Regular" }, { key: "scent_free", label: "No scent" }];
+export const WATER: readonly { key: Details["water"]; label: string }[] = [{ key: "cold", label: "Cold" }, { key: "warm", label: "Warm" }];
 const one = <T extends string>(list: readonly { key: T }[], v: unknown): T | undefined => list.find((x) => x.key === v)?.key;
 const words = (v: unknown): string => (typeof v === "string" ? v : "");
 export function readDetails(r: Record<string, unknown>): Details {
   const entry = one(ENTRY, r.entry);
-  return { entry: entry && entry !== "none" ? entry : null, gateCode: words(r.gate_code), handoff: one(HANDOFF, r.handoff) ?? "door", spot: words(r.spot), note: words(r.note), detergent: one(DETERGENT, r.detergent) ?? "standard", water: one(WATER, r.water) ?? "warm", hangDry: r.hang_dry === true, delicates: r.delicates === true };
+  return { entry: entry && entry !== "none" ? entry : null, gateCode: words(r.gate_code), handoff: one(HANDOFF, r.handoff) ?? "door", spot: words(r.spot), note: words(r.note), detergent: one(DETERGENT, r.detergent) ?? "standard", water: one(WATER, r.water) ?? "warm", hangDry: r.hang_dry === true };
 }
 /** One address's, or null when nothing's saved. Undefined when it didn't load. */
 export async function fetchDetails(addressId: string): Promise<Details | null | undefined> {
@@ -60,7 +61,7 @@ export async function fetchDetails(addressId: string): Promise<Details | null | 
 /** Null when it saved. Otherwise, what to tell them. */
 export async function saveDetails(addressId: string, d: Details): Promise<string | null> {
   try {
-    const { error } = await supabase.rpc("save_delivery_profile", { p_address: addressId, p_details: { entry: d.entry, gate_code: d.gateCode, handoff: d.handoff, spot: d.spot, note: d.note, detergent: d.detergent, water: d.water, hang_dry: d.hangDry, delicates: d.delicates } });
+    const { error } = await supabase.rpc("save_delivery_profile", { p_address: addressId, p_details: { entry: d.entry, gate_code: d.gateCode, handoff: d.handoff, spot: d.spot, note: d.note, detergent: d.detergent, water: d.water, hang_dry: d.hangDry } });
     return !error ? null : error.hint === "said" ? error.message : "That didn't save. Try again.";
   } catch {
     return "You're offline. That wasn't saved.";
@@ -87,7 +88,7 @@ export function doorLine(d: Details): string {
 }
 /** "No scent, cold wash, hang dry", or nothing when it's all the usual. */
 export function careLine(d: Details): string {
-  const said = [d.detergent === "standard" ? null : label(DETERGENT, d.detergent), d.water === "warm" ? null : `${d.water} wash`, d.hangDry ? "hang dry" : null, d.delicates ? "delicates apart" : null].filter(Boolean).join(", ");
+  const said = [d.detergent === "standard" ? null : label(DETERGENT, d.detergent), d.water === "warm" ? null : `${d.water} wash`, d.hangDry ? "hang dry" : null].filter(Boolean).join(", ");
   return said ? said.charAt(0).toUpperCase() + said.slice(1) : "";
 }
 /** For a store order, which keeps the gate code and how to hand it over by themselves. */

@@ -32,6 +32,9 @@ env:
     visible:
       id: "bag-count-submit"
     timeout: 10000
+# How they like it, before anything goes in a machine.
+- assertVisible:
+    id: "bench-care"
 # Swiping it charges the card, so it's a choice: -e COUNT=yes
 - runFlow:
     when:

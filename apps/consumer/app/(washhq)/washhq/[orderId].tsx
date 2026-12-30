@@ -8,6 +8,7 @@ import { BAG_CUSTODY_LABEL } from "@rapidual/utils";
 import { BagScanner } from "@/staff/components/BagScanner";
 import { IntakeOrder, intakeStep } from "@/staff/components/IntakeOrder";
 import { failure, success } from "@/staff/lib/haptics";
+import { useBenchRefresh } from "@/staff/store/bench";
 import { useOps } from "@/staff/store/manifest";
 import { colors } from "@/staff/theme/tokens";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -19,6 +20,7 @@ export default function WashOrder() {
   const orderId = typeof params.orderId === "string" ? params.orderId : "";
   const bags = useOps((s) => s.world.bags).filter((b) => b.orderId === orderId);
   const intakeScan = useOps((s) => s.intakeScan);
+  useBenchRefresh();
   const [message, setMessage] = useState<string | null>(null);
 
   const onScan = async (code: string) => {
@@ -36,7 +38,7 @@ export default function WashOrder() {
         </Pressable>
         <Text variant="title" className="ml-2">Order</Text>
       </View>
-      <ScrollView className="flex-1 px-5" contentContainerStyle={{ paddingTop: 16, paddingBottom: scrollEnd }} keyboardShouldPersistTaps="handled">
+      <ScrollView className="flex-1 px-5" contentContainerStyle={{ paddingTop: 16, paddingBottom: scrollEnd, width: "100%", maxWidth: 720, alignSelf: "center" }} keyboardShouldPersistTaps="handled">
         {bags.length === 0 ? (
           <EmptyState
             testID="wash-order-missing"

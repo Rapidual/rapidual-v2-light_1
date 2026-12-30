@@ -22,7 +22,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `washhq-intake` | WashHQ scans the bags in, counts them, and the card is charged |
 | `customer-address` | Removes a saved address, but never one a pickup needs |
 | `customer-receipt` | The customer reads that charge and reports a problem |
-| `washhq-clean` | WashHQ washes them and marks them clean |
+| `washhq-clean` | WashHQ flags a stain, washes them, and says they're ready to go back |
 | `driver-return` | A driver scans them out, brings them back, and finishes the route |
 | `customer-door` | A customer saves a gate code, a spot, and laundry choices. The driver already booked and WashHQ get them |
 | `customer-again` | A customer rates a store order in one tap, reads its receipt, and puts it all back in the cart |

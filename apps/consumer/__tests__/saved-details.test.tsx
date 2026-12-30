@@ -64,9 +64,9 @@ describe("how it went", () => {
 
 it("says what's saved in a few plain words, and nothing for the usual", () => {
   expect([doorLine(PLAIN), careLine(PLAIN), doorNote(PLAIN)]).toEqual(["", "", ""]);
-  const d = readDetails({ entry: "guard", gate_code: "12", handoff: "doorman", spot: "Side door", note: "", detergent: "scent_free", water: "hot", hang_dry: true });
+  const d = readDetails({ entry: "guard", gate_code: "12", handoff: "doorman", spot: "Side door", note: "", detergent: "scent_free", water: "cold", hang_dry: true });
   expect(doorLine(d)).toBe("Guard gate, code 12. Leave it with the doorman. Side door");
-  expect(careLine(d)).toBe("No scent, hot wash, hang dry");
+  expect(careLine(d)).toBe("No scent, cold wash, hang dry");
   expect(doorNote(d)).toBe("Guard gate. Side door");
-  expect(readDetails({ entry: "moat", detergent: "bleach" })).toEqual(PLAIN);
+  expect(readDetails({ entry: "moat", detergent: "hypoallergenic", water: "hot" })).toEqual(PLAIN);
 });
