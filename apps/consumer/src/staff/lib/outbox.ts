@@ -42,7 +42,12 @@ function applyOne(world: DispatchWorld, action: StopAction): DispatchWorld {
     case "start": return patch({ status: "enroute" });
     case "complete":
       return patch({ status: "completed" }, stop.kind === "laundry_return" ? move((b) => b.custody === "out_for_delivery", "delivered") : world.bags);
-    case "problem": return patch({ status: "exception", exception: action.exception, exceptionNote: action.note });
+    case "problem": {
+      // Fewer bags than they booked: the tags nobody scanned were never on a bag. The server takes them off too.
+      const mine = world.bags.filter((b) => b.orderId === stop.orderId);
+      const short = stop.kind === "laundry_pickup" && action.exception === "wrong_bag_count" && mine.some((b) => b.custody !== "tagged");
+      return patch({ status: "exception", exception: action.exception, exceptionNote: action.note }, short ? world.bags.filter((b) => b.orderId !== stop.orderId || b.custody !== "tagged") : world.bags);
+    }
     case "photo": return world;
   }
 }
@@ -76,12 +81,13 @@ export function whoseBag(world: DispatchWorld, stopId: string, tag: string): str
 export function refuseScan(world: DispatchWorld, stopId: string, tag: string): string | null {
   const stop = world.stops.find((s) => s.id === stopId);
   if (!stop) return "This stop isn't on your route anymore.";
-  if (finished(stop)) return "This stop is already finished";
+  if (finished(stop)) return "This stop is already done. Nothing more to scan here.";
   const bag = world.bags.find((b) => same(b.tagId, tag));
-  if (!bag || bag.orderId !== stop.orderId) return "That bag is not on this order";
+  if (!bag || bag.orderId !== stop.orderId) return "That bag isn't for this stop. Check the tag and try again.";
   if (stop.status === "pending" && unloaded(stop, world.bags.filter((b) => b.orderId === stop.orderId)).length > 0) return LOAD_FIRST;
   const from: BagCustody[] = stop.kind === "laundry_pickup" ? ["tagged", "picked_up"] : ["ready", "out_for_delivery"];
-  return from.includes(bag.custody) ? null : `Bag ${bag.tagId} can't be scanned here`;
+  if (from.includes(bag.custody)) return null;
+  return stop.kind === "laundry_pickup" ? "That bag was already picked up." : "That bag isn't clean yet. Leave it with WashHQ, and call us.";
 }
 
 /** Why the server didn't take it. Anything but a clear no is worth trying again. */

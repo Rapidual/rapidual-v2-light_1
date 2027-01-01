@@ -70,7 +70,7 @@ export const useShift = create<ShiftState>((set, get) => ({
     await stopBackgroundLocation();
     const failed = await endShift();
     if (failed) {
-      set({ busy: false, error: `Location is off, but dispatch still shows you online. ${failed}` });
+      set({ busy: false, error: `Your location is off, but we still show you online. ${failed}` });
       return false;
     }
     void saveShift("", null);
