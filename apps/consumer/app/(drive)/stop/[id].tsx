@@ -9,7 +9,7 @@ import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, type BagRow } f
 import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
 import { callSupport } from "@/lib/reach";
 import { labelOfPrefs } from "@/staff/lib/prefs";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { isAccepted } from "@/staff/lib/accepted";
 import { useOps } from "@/staff/store/manifest";
 import { useOffers } from "@/staff/store/offers";
@@ -59,6 +59,7 @@ export function stopCodes(note: string, kind: string): { codes: { label: string;
 }
 
 export default function StopDetail() {
+  const colors = useColors();
   const goBack = useGoBack("/(drive)/manifest");
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -218,7 +219,7 @@ export default function StopDetail() {
           ))}
           {doorNote ? (
             <View className="mt-3 rounded-2xl bg-surface-2 border border-line px-4 py-3 flex-row" testID="stop-door-note">
-              <Ionicons name="chatbubble-ellipses" size={20} color={colors.accent} style={{ marginTop: 1 }} />
+              <Ionicons name="chatbubble-ellipses" size={20} color={colors.pending} style={{ marginTop: 1 }} />
               <View className="flex-1 ml-3">
                 <Text variant="label">{stop.kind === "retail_store_pickup" ? "At the store" : "At the door"}</Text>
                 <Text variant="headline" className="mt-0.5" testID="stop-note">{doorNote}</Text>

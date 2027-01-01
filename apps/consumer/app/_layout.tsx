@@ -102,7 +102,7 @@ export default function Root() {
 }
 
 function RootLayout() {
-  // Follows the phone. Staff screens are always dark.
+  // Follows the phone, and so does Drive. WashHQ and Admin are always dark.
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
   const { offline } = useAuthBootstrap();

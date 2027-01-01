@@ -4,6 +4,7 @@ import { render } from "@testing-library/react-native";
 import { Button, palette, ThemeProvider } from "@rapidual/ui";
 import { activeDeletionBody } from "@rapidual/utils";
 import { BagQR } from "@/components/BagQR";
+import { KIND_PAINT } from "@/staff/route/kinds";
 import { useColors, type AppColors } from "@/theme/tokens";
 
 jest.mock("react-native-qrcode-svg", () => ({ __esModule: true, default: (p: { color: string; backgroundColor: string }) => { const { Text } = jest.requireActual("react-native"); return <Text>{`${p.color} on ${p.backgroundColor}`}</Text>; } }));
@@ -25,11 +26,14 @@ async function colorsIn(scheme: "light" | "dark"): Promise<AppColors> {
   return seen!;
 }
 
-describe("customer screens follow the phone", () => {
+describe("customer and Drive screens follow the phone", () => {
   it("write no color by hand, except where it must not change", () => {
     const allowed: Record<string, string> = {
       "src/admin/BoardMap.tsx": "drawn on the admin map, which is always dark",
       "src/admin/MapboxBoardMap.tsx": "drawn on the admin map, which is always dark",
+      "src/staff/components/map/MapboxManifestMap.tsx": "white rings around the map's dots",
+      "src/staff/route/MapboxRouteMap.tsx": "a white ring around the driver's dot",
+      "src/staff/route/kinds.tsx": "the marks for each kind of stop, once for light and once for dark",
       "app/(tabs)/index.tsx": "the service icons, each with a night version, and the referral card that is switched off",
       "src/components/BagQR.tsx": "a code has to be dark on white to scan",
       "src/components/SavingsPanel.tsx": "white on the green savings tile, and its note",
@@ -39,7 +43,7 @@ describe("customer screens follow the phone", () => {
       "src/components/BrandMark.tsx": "the Rapidual mark, whose orange, blue, and navy stay the same in light and dark",
     };
     const found = new Set([...files(join(root, "app")), ...files(join(root, "src"))]
-      .filter((p) => !/\/staff\/|\/\((drive|washhq|admin)\)\//.test(p) && /#[0-9A-Fa-f]{6}\b/.test(readFileSync(p, "utf8").replace(/^\s*(\/\/|\*).*$/gm, "")))
+      .filter((p) => !/\/\((washhq|admin)\)\//.test(p) && /#[0-9A-Fa-f]{6}\b/.test(readFileSync(p, "utf8").replace(/^\s*(\/\/|\*).*$/gm, "")))
       .map((p) => relative(root, p)));
     expect([...found].sort()).toEqual(Object.keys(allowed).sort());
   });
@@ -51,8 +55,23 @@ describe("customer screens follow the phone", () => {
       ["primary on bg", c.primary, c.bg], ["primary on surface", c.primary, c.surface], ["onPrimary on primary", c.onPrimary, c.primary], ["onAccent on accent", c.onAccent, c.accent],
       ["danger on surface", c.danger, c.surface], ["success on surface", c.success, c.surface], ["warning on surface", c.warning, c.surface],
       ["owed on its card", c.owed, c.owedSoft], ["ink on the owed card", c.ink, c.owedSoft], ["success on its card", c.success, c.successSoft],
+      ["pending on surface", c.pending, c.surface], ["pending on bg", c.pending, c.bg],
     ];
     expect(pairs.filter(([, a, b]) => contrast(a, b) < 4.5).map(([name, a, b]) => `${name}: ${contrast(a, b).toFixed(2)}`)).toEqual([]);
+  });
+
+  it("lets a driver read the next stop in the sun", async () => {
+    const c = await colorsIn("light");
+    // 7 to 1 is the strict level. These are what a driver reads or taps at the curb.
+    for (const [a, b] of [[c.ink, c.surface], [c.ink2, c.surface], [c.onPrimary, c.primary], [c.pending, c.surface], [c.onAccent, c.accent]] as const) expect(contrast(a, b)).toBeGreaterThan(7);
+  });
+
+  it.each(["light", "dark"] as const)("keeps each kind of stop easy to see in %s, in the list and on the map", async (scheme) => {
+    const c = await colorsIn(scheme);
+    for (const paint of Object.values(KIND_PAINT[scheme])) {
+      expect(contrast(paint.ink, paint.fill)).toBeGreaterThan(4.5);
+      for (const behind of [c.surface, c.navy950]) expect(contrast(paint.line, behind)).toBeGreaterThan(4.5);
+    }
   });
 
   it("keep bag codes dark on white, so a scanner can read them at night", async () => {

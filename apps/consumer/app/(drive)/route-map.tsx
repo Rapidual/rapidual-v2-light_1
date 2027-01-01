@@ -9,7 +9,7 @@ import { useGoBack } from "@/hooks/useGoBack";
 import { hasCoords } from "@/staff/components/map/projection";
 import { loadWashHq, type WashHqPoint } from "@/staff/data/depot";
 import { useDriverPosition } from "@/staff/lib/location";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { KindMark, kindOf } from "@/staff/route/kinds";
 import { rowEta, rowTitle } from "@/staff/route/RouteDay";
 import { pinsOf, RouteMap } from "@/staff/route/RouteMap";
@@ -17,6 +17,7 @@ import { useRouteDay } from "@/staff/route/useRouteDay";
 
 /** The whole day on one map, with the list that explains it. */
 export default function RouteMapScreen() {
+  const colors = useColors();
   const goBack = useGoBack("/(drive)/manifest");
   const router = useRouter();
   const day = useRouteDay();
