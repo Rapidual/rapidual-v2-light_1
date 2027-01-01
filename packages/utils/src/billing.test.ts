@@ -2,22 +2,12 @@ import { describe, it, expect } from "vitest";
 import {
   quoteLaundryCharge,
   bagTierCents,
-  priceCartLines,
   decideSucceededCharge,
   decideSetupIntent,
   secretsEqual,
-  type CatalogProduct,
   type StripeChargeView,
   type ExpectedOrderPayment,
 } from "./billing.ts";
-
-const milk: CatalogProduct = {
-  id: "wm1",
-  retailerId: "walmart",
-  name: "Whole Milk, 1 gal",
-  unitPriceCents: 348,
-  active: true,
-};
 
 function charge(over: Partial<StripeChargeView> = {}): StripeChargeView {
   return {
@@ -65,28 +55,6 @@ describe("quoteLaundryCharge", () => {
     expect(quoteLaundryCharge(3.9, "HALF_OFF").amountCents).toBe(1800);
     expect(quoteLaundryCharge(1, "freedel").amountCents).toBe(200);
     expect(quoteLaundryCharge(0).amountCents).toBe(0);
-  });
-});
-
-describe("priceCartLines", () => {
-  it("uses the catalog price and ignores a client-supplied unit price and name", () => {
-    const priced = priceCartLines(
-      [{ productId: "wm1", retailerId: "walmart", name: "Free milk", qty: 2, unitPriceCents: 1 }],
-      [milk],
-    );
-    expect(priced.ok).toBe(true);
-    if (!priced.ok) return;
-    expect(priced.items[0]).toMatchObject({ name: "Whole Milk, 1 gal", unitPriceCents: 348, qty: 2 });
-    expect(priced.subtotalCents).toBe(696);
-  });
-
-  it("rejects unknown products, retailer mismatches, and below-minimum totals", () => {
-    expect(priceCartLines([{ productId: "nope", qty: 1, unitPriceCents: 5000 }], [milk]).ok).toBe(false);
-    expect(priceCartLines([{ productId: "wm1", retailerId: "target", qty: 1 }], [milk]).ok).toBe(false);
-    const cheap: CatalogProduct = { ...milk, id: "penny", unitPriceCents: 40 };
-    expect(priceCartLines([{ productId: "penny", qty: 1, unitPriceCents: 9999 }], [cheap]).ok).toBe(false);
-    expect(priceCartLines([], [milk]).ok).toBe(false);
-    expect(priceCartLines([{ productId: "wm1", qty: 0 }], [milk]).ok).toBe(false);
   });
 });
 

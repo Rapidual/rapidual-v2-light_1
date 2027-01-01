@@ -339,9 +339,9 @@ select public.requeue_stripe_event('evt_...', 'operator name');
 
 The function records the operator on an acknowledged audit row and sets the event to `failed` so Stripe's next delivery can be claimed. It does not acknowledge the mismatch row. A settling replay does. See `qa/RUNBOOK.md`.
 
-## Cart checkout compat path (0014)
+## Old cart checkout (0014)
 
-`REQUIRE_CHECKOUT_ATTEMPT_ID` is read on every request. `1` or `true` requires a client UUID. `0`, `false`, or unset derives `drv:<sha256>`. Any other value is logged, written to `private.backend_errors`, and checkout returns 500. The derived path is removed on 2027-02-01.
+The function that used these columns is gone. Shop checks out with `shop-checkout`, and Same-Day Stores with `same-day-checkout`. 0014 stays applied: the columns are on old orders, and `stripe-sweep-abandoned-carts` and `stripe-webhook` still close those out. `REQUIRE_CHECKOUT_ATTEMPT_ID` is no longer read and can be unset.
 
 ## Abandoned cart sweep breaker
 
