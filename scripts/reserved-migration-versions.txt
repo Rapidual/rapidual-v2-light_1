@@ -40,3 +40,6 @@
 0140  # tips from a tracking link, on top of PR 247
 0141  # the switches in Admin, on top of 0140
 0142  # PR 255, no laundry products in the Shop
+0143  # PR 260, impact estimates
+0144  # PR 266, short pickups
+0145  # PR 269, quiet alerts
