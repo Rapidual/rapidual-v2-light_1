@@ -300,8 +300,8 @@ export function checkCatalogs(catalogsDir) {
     catalogs[chain.id] = rows;
     if (problems.length) {
       for (const p of problems) checks.push({ status: "fail", id: `catalog.${chain.id}.line${p.line}`, detail: p.message });
-    } else if (rows.length < 24 || rows.length > 30) {
-      checks.push({ status: "fail", id: `catalog.${chain.id}.count`, detail: `${chain.id}.csv has ${rows.length} items. Need 24 to 30.` });
+    } else if (rows.length < 25 || rows.length > 30) {
+      checks.push({ status: "fail", id: `catalog.${chain.id}.count`, detail: `${chain.id}.csv has ${rows.length} items. Need 25 to 30.` });
     } else {
       const prices = rows.map((r) => r.price_cents);
       checks.push({ status: "pass", id: `catalog.${chain.id}`, detail: `${rows.length} items, $${(Math.min(...prices) / 100).toFixed(2)} to $${(Math.max(...prices) / 100).toFixed(2)}` });
