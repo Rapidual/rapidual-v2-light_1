@@ -4,6 +4,7 @@ import {
   alertRequestSignature,
   alertSendFailure,
   alertTimestampFresh,
+  missingAlertSettings,
   planAlert,
   readAlertDestination,
   unconfiguredAlertResult,
@@ -33,8 +34,11 @@ Deno.serve(async (req) => {
     const freshNonce = await claimNonce(nonce, timestamp);
     if (!freshNonce) return json({ ok: false, message: "Forbidden" }, 403);
 
-    const destination = readAlertDestination(Deno.env.toObject());
-    if (destination === "none") {
+    const env = Deno.env.toObject();
+    const destination = readAlertDestination(env), missing = missingAlertSettings(env);
+    if (destination === "none" || missing.length > 0) {
+      // Off, not broken. One note a day says what's missing. If it can't be saved, that's no reason to fail.
+      if (missing.length > 0) await adminClient.rpc("note_alerts_off", { p_missing: missing.join(", ") });
       await adminClient.rpc("record_alert_heartbeat", {
         p_destination: "none",
         p_detail: "no destination is configured",

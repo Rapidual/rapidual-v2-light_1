@@ -15,6 +15,15 @@ const WINDOW_MS = 60 * 60 * 1000;
 export const ALERT_SIGNATURE_WINDOW_MS = 5 * 60 * 1000;
 export const ALERT_FETCH_TIMEOUT_MS = 5_000;
 
+/** What the chosen destination still needs. Empty means it can send. */
+export function missingAlertSettings(env: Record<string, string | undefined>): string[] {
+  const destination = readAlertDestination(env), set = (name: string) => (env[name] ?? "").trim() !== "";
+  if (destination === "sentry") return set("SENTRY_DSN") ? [] : ["SENTRY_DSN"];
+  // Nobody has chosen, or email was. Either way, these two are all that's left.
+  if (destination === "email" || !set("ALERT_DESTINATION")) return ["ALERT_EMAIL_WEBHOOK_URL", "ALERT_EMAIL_WEBHOOK_TOKEN"].filter((name) => !set(name));
+  return [];
+}
+
 export function unconfiguredAlertResult(): {
   ok: true;
   destination: "none";
@@ -34,6 +43,8 @@ export function unconfiguredAlertResult(): {
 export function readAlertDestination(env: Record<string, string | undefined>): AlertDestination {
   const raw = (env.ALERT_DESTINATION ?? "").trim().toLowerCase();
   if (raw === "sentry" || raw === "email") return raw;
+  // Both email secrets are there and nobody said otherwise. A written "none" still means none.
+  if (raw === "" && env.ALERT_EMAIL_WEBHOOK_URL?.trim() && env.ALERT_EMAIL_WEBHOOK_TOKEN?.trim()) return "email";
   return "none";
 }
 

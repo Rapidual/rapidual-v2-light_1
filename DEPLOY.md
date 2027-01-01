@@ -150,7 +150,7 @@ The function checks the Stripe signature, then marks a laundry order or cart pai
 
 `config.toml` turns JWT verification off for `stripe-webhook` (Stripe has no user JWT), `send-push`, `stripe-record-bag-count`, and `send-backend-alert`. Deploy from this repo so that config is applied.
 
-`send-backend-alert` reads `ALERT_DESTINATION` (`sentry`, `email`, or `none`; unset is `none`), `SENTRY_DSN`, `ALERT_EMAIL_WEBHOOK_URL`, `ALERT_EMAIL_WEBHOOK_TOKEN`, and `ALERT_SIGNING_SECRET`. Store the same signing value in Vault as `alert_signing_secret`. Set `private.alert_dispatch.function_url` to `https://<project-ref>.supabase.co/functions/v1/send-backend-alert`. A blank URL or a missing Vault secret is recorded and the backend-error health check raises. `none` writes a heartbeat and returns `no destination is configured`. Do not commit any of these values.
+`send-backend-alert` reads `ALERT_DESTINATION` (`sentry`, `email`, or `none`; unset is `email` once both `ALERT_EMAIL_*` secrets are set), `SENTRY_DSN`, `ALERT_EMAIL_WEBHOOK_URL`, `ALERT_EMAIL_WEBHOOK_TOKEN`, and `ALERT_SIGNING_SECRET`. Store the same signing value in Vault as `alert_signing_secret`. Set `private.alert_dispatch.function_url` to `https://<project-ref>.supabase.co/functions/v1/send-backend-alert`. A blank URL or a missing Vault secret is recorded and the backend-error health check raises. `none` writes a heartbeat and returns `no destination is configured`. Do not commit any of these values.
 
 ### 3c. WashHQ bag count
 Either set `profiles.is_washhq = true` for a staff login, or call the function with the shared secret:
