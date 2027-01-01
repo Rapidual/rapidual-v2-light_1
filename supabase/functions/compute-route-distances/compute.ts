@@ -1,5 +1,7 @@
 import {
+  canEstimate,
   defaultServiceDates,
+  estimateRoute,
   hashRoute,
   isStale,
   LAUNDRY_KINDS,
@@ -7,13 +9,13 @@ import {
   partitionStops,
   RETAIL_KINDS,
 } from "./logic.ts";
-import { DISTANCE_PROVIDER, type ComputeBody, type DayWrite, type DepotRow, type DirectionsResult, type DistanceStore, type LonLat, type ResolvedStop, type StopInput } from "./types.ts";
+import { DISTANCE_PROVIDER, ESTIMATE_PROVIDER, type ComputeBody, type DayWrite, type DepotRow, type DirectionsResult, type DistanceStore, type LonLat, type ResolvedStop, type StopInput } from "./types.ts";
 
 export type DayOutcome = {
   driverId: string;
   serviceDate: string;
   action: "computed" | "skipped";
-  status?: "ok" | "partial" | "failed";
+  status?: DayWrite["status"];
   stopsExcluded?: number;
   stopsWithCoords?: number;
   stopsTotal?: number;
@@ -21,7 +23,7 @@ export type DayOutcome = {
 };
 
 export type ComputeResult =
-  | { ok: false; code: "depot_not_configured" | "mapbox_token_missing" }
+  | { ok: false; code: "depot_not_configured" }
   | { ok: true; depotId: string; serviceDates: string[]; days: DayOutcome[] };
 
 function depotReady(depot: DepotRow | null): depot is DepotRow & { lat: number; lng: number } {
@@ -84,32 +86,35 @@ async function buildDay(input: {
     depotLng: input.depot.lng,
     stopsHash,
   };
-  const fail = (code: string): DayWrite => ({
-    ...base,
-    status: "failed",
-    error: code,
-    combinedM: null,
-    laundryM: null,
-    retailM: null,
-    legs: [],
-  });
+  const only = (kinds: ReadonlySet<string>) => input.included.filter((stop) => kinds.has(stop.kind));
+  const fail = (route: string, code: string): DayWrite => {
+    const error = `${route}:${code}`;
+    // No answer from the map, and every stop has its spot: an estimate, until a later night measures it.
+    if (canEstimate(code) && input.excluded === 0) {
+      return {
+        ...base, provider: ESTIMATE_PROVIDER, status: "estimated", error, legs: [],
+        combinedM: estimateRoute(input.depot, input.included), laundryM: estimateRoute(input.depot, only(LAUNDRY_KINDS)), retailM: estimateRoute(input.depot, only(RETAIL_KINDS)),
+      };
+    }
+    return { ...base, status: "failed", error, combinedM: null, laundryM: null, retailM: null, legs: [] };
+  };
 
   const combined = await measureRoute(input.depot, input.included, "combined", input.directions);
-  if (!combined.ok) return fail(`combined:${combined.code}`);
+  if (!combined.ok) return fail("combined", combined.code);
   const laundry = await measureRoute(
     input.depot,
-    input.included.filter((stop) => LAUNDRY_KINDS.has(stop.kind)),
+    only(LAUNDRY_KINDS),
     "laundry",
     input.directions,
   );
-  if (!laundry.ok) return fail(`laundry:${laundry.code}`);
+  if (!laundry.ok) return fail("laundry", laundry.code);
   const retail = await measureRoute(
     input.depot,
-    input.included.filter((stop) => RETAIL_KINDS.has(stop.kind)),
+    only(RETAIL_KINDS),
     "retail",
     input.directions,
   );
-  if (!retail.ok) return fail(`retail:${retail.code}`);
+  if (!retail.ok) return fail("retail", retail.code);
   return {
     ...base,
     status: input.excluded > 0 ? "partial" : "ok",
@@ -166,9 +171,7 @@ export async function computeRouteDistances(input: {
   }
 
   const planned = pending.map((item) => ({ ...item, part: partitionStops(item.stops, retailerMap) }));
-  if (planned.some((item) => item.part.included.length > 0) && !input.mapboxToken) {
-    return { ok: false, code: "mapbox_token_missing" };
-  }
+  const directions = input.mapboxToken ? input.directions : (): Promise<DirectionsResult> => Promise.resolve({ ok: false, code: "no_token", message: "Directions is not configured" });
 
   for (const item of planned) {
     const write = await buildDay({
@@ -179,7 +182,7 @@ export async function computeRouteDistances(input: {
       excluded: item.part.excluded,
       total: item.stops.length,
       computedAt: input.now.toISOString(),
-      directions: input.directions,
+      directions,
     });
     await input.store.writeDay(write);
     days.push({

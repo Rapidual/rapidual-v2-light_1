@@ -112,6 +112,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0140 | Tips from a tracking link, on the giver's own card: one for each delivery, all of it on the driver's ledger. Finished stops and their tips stay on a driver's earnings after 48 hours. [tracking-links.md](tracking-links.md). `public_tracking_links`, off. |
 | 0141 | The switches, in Admin: what each one does and needs, who changed it, and a server that won't turn on one that isn't ready. Whether miles are being measured, for the website. |
 | 0142 | No laundry care in the Shop. The importer refuses it by name and by category, nothing like it can be put on sale, and anything on sale comes off. Dish soap and dishwasher packs are fine. |
+| 0143 | When the map service doesn't answer, a shared trip's miles can be an estimate, with its own status. It's never in a total of measured miles, and it's replaced once the day is measured. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
