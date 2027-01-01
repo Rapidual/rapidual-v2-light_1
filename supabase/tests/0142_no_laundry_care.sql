@@ -47,6 +47,8 @@ select is(private.laundry_care(n, d, c), false, 'fine: ' || n) from (values
   ('Hand soap', '', 'Bath'),
   ('Bissell Little Green', '', 'Floor Care')) t(n, d, c);
 select is(private.blocked_item('Mug', null, null, null), null, 'nothing else about the rule changed');
+select is(private.blocked_item('Cascade Platinum Dishwasher Pods, 26 ct', null, 'Dishwasher Detergent', null), null, 'dishwasher pods fit in a car');
+select matches(private.blocked_item('Bosch 24 in. Dishwasher', null, null, null), 'too big', 'and a dishwasher doesn''t');
 select matches(private.blocked_item('Zyn pouches', null, null, null), 'nicotine', 'what was refused still is');
 
 -- ── The importer ──

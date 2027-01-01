@@ -83,6 +83,8 @@ describe("catalog rules", () => {
     assert.match(blockedItem("Borax", null, "Laundry Care", null), /We do the laundry/);
     assert.equal(blockedItem("Dawn Ultra Dish Soap", null, "Cleaning", null), null);
     assert.equal(blockedItem("Cascade Platinum", null, "Dishwasher Detergent", null), null);
+    assert.equal(blockedItem("Cascade Platinum Dishwasher Pods", "26 ct", "Dishwasher Detergent", null), null);
+    assert.match(blockedItem("Bosch 24 in. Dishwasher", null, "Appliances", null), /too big/);
     const { problems } = readCatalog("sku,name,detail,category,price,url,image,max,weight\nA1,Tide PODS,81 ct,Laundry Care,19.99,https://a.test/1,https://a.test/1.jpg,2,\n", "target");
     assert.match(problems[0].message, /We do the laundry/);
   });

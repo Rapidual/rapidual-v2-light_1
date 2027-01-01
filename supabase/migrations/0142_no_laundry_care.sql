@@ -35,7 +35,7 @@ begin
 end;
 $$;
 
--- As in 0121, with the line for laundry care first.
+-- As in 0121, with the line for laundry care first. And "dishwasher" means the machine: "Dishwasher Pods" were refused as too big for a car.
 create or replace function private.blocked_item(p_name text, p_detail text, p_category text, p_weight_lb numeric)
 returns text language plpgsql immutable set search_path = public
 as $$
@@ -56,7 +56,7 @@ begin
   if n ~ '(spray paint|etching cream|butane|propane|gasoline|kerosene|lighter fluid|charcoal starter|muriatic|pool chlorine|car battery)' then return 'It''s age-checked or not safe to drive around with.'; end if;
   if c ~ '\m(grocery|groceries|produce|dairy|frozen|deli|bakery|meat|seafood|snacks?|candy|beverages?|food)\M' and c !~ '(pet|dog|cat|food (storage|prep|processor|scale)|bakeware|snack (container|cup|bag))' then return 'It''s grocery, and we don''t carry that yet.'; end if;
   if p_weight_lb > 40 then return 'It''s over 40 pounds.'; end if;
-  if n ~ '\m(sofa|couch|sectional|mattress|refrigerator|dishwasher|washing machine|clothes dryer|treadmill|elliptical|kayak|paddle ?board|dresser|bookcase|armoire|bed frame|dining table|patio set|gazebo|canopy bed|plywood|drywall|lumber|water heater|gas grill|snow blower|riding mower|lawn mower|basketball hoop|trampoline|swing set)\M' and n !~ '(cover|pad\M|protector|topper|cleaner|magnet|part\M|filter|handle|leash|paddle\M|bag\M|sheet|toy|dollhouse|knob|pull\M)'
+  if n ~ '\m(sofa|couch|sectional|mattress|refrigerator|dishwasher(?! ?(pods?|pacs?|packs?|tabs?|tablets?|powder|gel|liquid|detergent|soap|rinse|cleaner|safe))|washing machine|clothes dryer|treadmill|elliptical|kayak|paddle ?board|dresser|bookcase|armoire|bed frame|dining table|patio set|gazebo|canopy bed|plywood|drywall|lumber|water heater|gas grill|snow blower|riding mower|lawn mower|basketball hoop|trampoline|swing set)\M' and n !~ '(cover|pad\M|protector|topper|cleaner|magnet|part\M|filter|handle|leash|paddle\M|bag\M|sheet|toy|dollhouse|knob|pull\M)'
     or n ~ '\m(4[3-9]|[5-9][0-9]|1[01][0-9])( ?"|-? ?inch| ?in\.?)[^a-z]*(class|tv|smart|4k|oled|qled|monitor)' then return 'It''s too big for a car.'; end if;
   return null;
 end;
