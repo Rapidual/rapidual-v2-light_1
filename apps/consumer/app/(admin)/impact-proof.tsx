@@ -14,7 +14,7 @@ import { Header } from "@/sameday/parts";
 import { ocToday } from "@/staff/lib/ocDate";
 
 const SPANS = [{ key: "30", label: "30 days" }, { key: "90", label: "90 days" }, { key: "365", label: "A year" }] as const;
-const STATE: Record<Exclude<ProofRow["state"], "measured">, string> = { no_address: "Not measured. WashHQ's address isn't set", waiting: "Waiting for tonight's measuring", partial: "Not counted. Some stops had no spot on the map", failed: "Not counted. The map couldn't route it" };
+const STATE: Record<Exclude<ProofRow["state"], "measured">, string> = { estimated: "An estimate, and not in the total. The map service didn't answer. We try again each night for a week", no_address: "Not measured. WashHQ's address isn't set", waiting: "Waiting for tonight's measuring", partial: "Not counted. Some stops had no spot on the map", failed: "Not counted. The map couldn't route it" };
 
 /** Ops: every finished route behind the impact numbers customers see. */
 export default function ImpactProof() {
@@ -67,6 +67,7 @@ function RowCard({ r }: { r: ProofRow }) {
       {r.state === "measured" && r.combined !== null && r.laundryMiles !== null && r.storeMiles !== null && r.saved !== null ? (
         <Text variant="body" className="mt-2">{`${r.laundryMiles} laundry + ${r.storeMiles} store − ${r.combined} together = ${milesOf(r.saved)} saved`}</Text>
       ) : <Text variant="body" className="mt-2">{r.state === "measured" ? "Measured" : STATE[r.state]}</Text>}
+      {r.state === "estimated" && r.combined !== null && r.laundryMiles !== null && r.storeMiles !== null ? <Text variant="footnote">{`About ${r.laundryMiles} laundry + ${r.storeMiles} store − ${r.combined} together`}</Text> : null}
       <Text variant="footnote" className="mt-2">{r.orders.join(", ")}</Text>
       {r.measuredAt && r.state === "measured" ? <Text variant="footnote">{`Measured ${momentLabel(r.measuredAt)}`}</Text> : null}
     </Card>

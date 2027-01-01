@@ -94,7 +94,7 @@ If `vault` says a name exists, it was set before. Leave it unless you're replaci
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_ACCOUNT_ID` | Stripe. A restricted key also needs write access to Refunds | No charges |
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Apple Developer, Keys, with Sign in with Apple on | Deleting still works. The app then shows an Apple customer how to remove Rapidual from their Apple account by hand. With the key, we do it for them |
 | `RESEND_API_KEY`, `REPORT_EMAIL_TO`, `REPORT_EMAIL_FROM` | Resend, with a verified domain and a key that can only send | Reports still show in Admin, with no email |
-| `MAPBOX_SERVER_TOKEN` | Mapbox, a secret token | Miles stay "coming soon" |
+| `MAPBOX_SERVER_TOKEN` | Mapbox, a secret token | Miles are an estimate, and say so |
 | `WASHHQ_FN_SECRET` | `openssl rand -hex 32` | Only signed-in WashHQ staff can record a count |
 | `ALERT_DESTINATION` | `email`, with `ALERT_EMAIL_WEBHOOK_URL` and `ALERT_EMAIL_WEBHOOK_TOKEN` | `check-backend-errors` stays red |
 | `ALERT_DESTINATION=sentry` and `SENTRY_DSN` | Instead of email: a Sentry project for the server | Same |

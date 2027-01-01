@@ -72,7 +72,7 @@ describe("going online", () => {
     expect(await useShift.getState().goOffline()).toBe(false);
     expect(mockStop).toHaveBeenCalled();
     expect(useShift.getState().status).toBe("online");
-    expect(useShift.getState().error).toMatch(/dispatch still shows you online/);
+    expect(useShift.getState().error).toMatch(/we still show you online/);
     expect(await useShift.getState().goOffline()).toBe(true);
     expect(useShift.getState().status).toBe("offline");
   });

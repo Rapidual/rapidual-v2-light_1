@@ -5,6 +5,7 @@ import {
   alertSendFailure,
   alertTimestampFresh,
   alertWithinWindow,
+  missingAlertSettings,
   planAlert,
   readAlertDestination,
   redactAlertText,
@@ -177,4 +178,19 @@ Deno.test("the same fingerprint is skipped inside the window", async () => {
   assertEquals(fingerprint.length, 64);
   assertEquals(alertWithinWindow(1_000, 1_000 + 59 * 60 * 1000), true);
   assertEquals(alertWithinWindow(1_000, 1_000 + 61 * 60 * 1000), false);
+});
+
+Deno.test("alerts turn on by themselves when both email secrets are there", () => {
+  const email = { ALERT_EMAIL_WEBHOOK_URL: "https://mail.example.test/hook", ALERT_EMAIL_WEBHOOK_TOKEN: "made-up" };
+  assertEquals([readAlertDestination(email), missingAlertSettings(email)], ["email", []]);
+  assertEquals(readAlertDestination({ ...email, ALERT_DESTINATION: "none" }), "none");
+  assertEquals(missingAlertSettings({ ...email, ALERT_DESTINATION: "none" }), []);
+});
+
+Deno.test("a destination without its own secrets is off, and says which", () => {
+  assertEquals([readAlertDestination({}), missingAlertSettings({})], ["none", ["ALERT_EMAIL_WEBHOOK_URL", "ALERT_EMAIL_WEBHOOK_TOKEN"]]);
+  assertEquals(missingAlertSettings({ ALERT_DESTINATION: "email", ALERT_EMAIL_WEBHOOK_URL: "https://mail.example.test/hook", ALERT_EMAIL_WEBHOOK_TOKEN: " " }), ["ALERT_EMAIL_WEBHOOK_TOKEN"]);
+  assertEquals(missingAlertSettings({ ALERT_DESTINATION: "sentry" }), ["SENTRY_DSN"]);
+  // Crash reporting uses this one, so it doesn't pick where alerts go.
+  assertEquals(readAlertDestination({ SENTRY_DSN: dsn }), "none");
 });

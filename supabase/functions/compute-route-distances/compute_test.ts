@@ -166,18 +166,36 @@ Deno.test("excluded stops are counted and the sentinel is not sent to directions
   assertEquals(calls[0]?.at(-1), { lat: 10.25, lng: 20.5 });
 });
 
-Deno.test("a missing token writes nothing when a route needs directions", async () => {
-  const world = memory({ stops: [stop({ id: "a", kind: "laundry_pickup" })] });
-  const result = await computeRouteDistances({
-    body: { serviceDate: "2026-07-03" },
-    now: new Date("2026-07-04T00:00:00Z"),
-    depotId: "washhq",
-    mapboxToken: null,
-    store: world.store,
-    directions: () => Promise.reject(new Error("must not call")),
-  });
-  assertEquals(result, { ok: false, code: "mapbox_token_missing" });
-  assertEquals(world.writes, []);
+const shared = [
+  stop({ id: "laundry", kind: "laundry_pickup", lat: 10.35, lng: 20.5, seq: 1 }),
+  stop({ id: "store", kind: "retail_store_pickup", lat: 10.45, lng: 20.5, seq: 2, completedAt: "2026-07-03T17:00:00Z" }),
+];
+const nightly = (world: ReturnType<typeof memory>, mapboxToken: string | null, directions: (coords: LonLat[]) => Promise<DirectionsResult>) =>
+  computeRouteDistances({ body: { serviceDate: "2026-07-03" }, now: new Date("2026-07-04T00:00:00Z"), depotId: "washhq", mapboxToken, store: world.store, directions });
+
+Deno.test("with no token, or no answer from the map, the day is an estimate and says so", async () => {
+  const down = () => Promise.resolve({ ok: false as const, code: "error", message: "Directions HTTP 503" });
+  for (const [token, directions, why] of [[null, () => Promise.reject(new Error("must not call")), "combined:no_token"], ["sk.test-token", down, "combined:error"]] as const) {
+    const world = memory({ stops: shared });
+    await nightly(world, token, directions);
+    const day = world.writes[0]!;
+    assertEquals([day.status, day.provider, day.error, day.legs.length], ["estimated", "straight_line_x1.3", why, 0]);
+    // All on one line, so the store's run already passes the laundry door: together is as long as the farther one alone.
+    assertEquals(day.combinedM, day.retailM);
+    assertEquals(day.laundryM! > 0 && day.laundryM! < day.retailM!, true);
+  }
+});
+
+Deno.test("a stop with no spot on the map is never estimated around", async () => {
+  const world = memory({ stops: [...shared, stop({ id: "lost", kind: "laundry_return", lat: null, lng: null, seq: 3 })] });
+  await nightly(world, null, okDirections);
+  assertEquals([world.writes[0]!.status, world.writes[0]!.combinedM], ["failed", null]);
+});
+
+Deno.test("the next night measures a day that was an estimate", async () => {
+  const world = memory({ stops: shared, existing: [{ driverId: DRIVER, serviceDate: "2026-07-03", computedAt: "2026-07-04T00:00:00Z", status: "estimated" }] });
+  await nightly(world, "sk.test-token", okDirections);
+  assertEquals([world.writes[0]!.status, world.writes[0]!.provider, world.writes[0]!.combinedM], ["ok", "mapbox_directions_driving", 300]);
 });
 
 Deno.test("fresh days are skipped unless force, stops, depot, or a failure say otherwise", async () => {
@@ -255,7 +273,7 @@ Deno.test("fresh days are skipped unless force, stops, depot, or a failure say o
   assertEquals(failed.writes.length, 1);
 });
 
-Deno.test("the default window is yesterday and today and a driver filter is passed through", async () => {
+Deno.test("the default window is a week and today, and a driver filter is passed through", async () => {
   const world = memory({ stops: [] });
   const result = await computeRouteDistances({
     body: { driverId: DRIVER },
@@ -265,7 +283,8 @@ Deno.test("the default window is yesterday and today and a driver filter is pass
     store: world.store,
     directions: () => Promise.reject(new Error("must not call")),
   });
-  assertEquals(result.ok && result.serviceDates, ["2026-07-02", "2026-07-03"]);
-  assertEquals(world.reads[0], { serviceDates: ["2026-07-02", "2026-07-03"], driverId: DRIVER });
+  const week = ["2026-06-26", "2026-06-27", "2026-06-28", "2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03"];
+  assertEquals(result.ok && result.serviceDates, week);
+  assertEquals(world.reads[0], { serviceDates: week, driverId: DRIVER });
   assertEquals(world.writes, []);
 });
