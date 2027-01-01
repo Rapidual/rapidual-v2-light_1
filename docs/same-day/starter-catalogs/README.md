@@ -1,6 +1,6 @@
 # Starter catalogs and launch logos
 
-These six CSVs are the first products for Target, CVS, Sephora, Best Buy, The Home Depot, and Dick's Sporting Goods. Each file has 25 to 30 everyday items. The picture files stay out of git.
+These six CSVs are the first products for Target, CVS, Sephora, Best Buy, The Home Depot, and Dick's Sporting Goods. Each file has 25 to 30 everyday items. **None of them is laundry care.** We do the laundry, so detergent, pods, softener, dryer sheets, scent boosters, and stain removers are refused here, by the importer in Admin, and by the database. Dish soap and dishwasher packs are fine. The picture files stay out of git.
 
 ## Dry-run
 

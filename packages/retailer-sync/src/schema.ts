@@ -1,3 +1,4 @@
+import { isLaundryCare, NO_LAUNDRY_CARE } from "@rapidual/shared";
 /**
  * Canonical Rapidual SKU. Every adapter (Shopify, Square, CSV) lands here
  * before the diff engine writes a product. Store names are text only.
@@ -102,6 +103,10 @@ export function availabilityOf(stock: number | null, archived: boolean): Availab
 export function isHttpsUrl(value: string | null | undefined): value is string {
   return typeof value === "string" && /^https:\/\/\S+$/.test(value) && value.length >= 12 && value.length <= 500;
 }
+
+/** The message, when the Shop won't sell it, and null when it's fine. The name and the shelf only: a sweater's description can say "mild detergent." */
+export const refusedInFeed = (title: string, shelf?: string | null): string | null =>
+  isLaundryCare(title, null, shelf) ? `${title}: ${NO_LAUNDRY_CARE}` : null;
 
 export function validateSku(sku: CanonicalSku, line: number | null = null): SkuProblem[] {
   const problems: SkuProblem[] = [];

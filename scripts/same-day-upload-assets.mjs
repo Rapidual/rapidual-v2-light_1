@@ -174,10 +174,37 @@ export function readCatalog(text, chainId) {
   return { rows, problems };
 }
 
-/** Same refusals as private.blocked_item in migration 0121. */
+export const NO_LAUNDRY_CARE = "We do the laundry, so the Shop doesn't sell laundry care.";
+// What goes in the wash or the dryer. The name is enough, whatever aisle a store files it under.
+const NAMES = [
+  /\blaundry (detergent|pods?|pacs?|sheets?|strips?|soap|powder|liquid|booster|sanitizer|additive|bleach|beads?|scent|stain|starch)/,
+  /\bfabric (softener|conditioner|enhancer)/, /\bdryer (sheets?|balls?|bars?)\b/, /\bscent booster/, /\bunstopables\b/, /\bin-wash\b/,
+  /\b(wool|delicates) wash\b/, /\bwrinkle releas/, /\bspray starch\b/, /\bcolou?r catcher/,
+  /\b(woolite|persil|dreft|purex|suavitel|zout|fels-naptha)\b/,
+  /\btide (pods?|pacs?|pen|to go|liquid|powder|ultra|original|free|plus|hygienic|simply|evo|he)\b/,
+  /\bgain (flings|original|moonlight|island|ultra|super)\b/, /\bdowny (ultra|april|light|infusions|rinse|wrinkle|free|nature)/,
+  /\bsnuggle (plus|superfresh|blue|exhilarations)\b/, /\ball (free clear|mighty pacs|stainlifter)\b/,
+];
+const STAIN = /(\bstain (remover|stick|treater|fighter)|\boxiclean\b)/;
+const STAIN_ELSEWHERE = /(carpet|rug|upholster|grout|toilet|tooth|teeth|dentur|wood|deck|concrete|coffee|dish)/;
+const AISLE = /(laundry|fabric care|fabric softener|dryer sheet|stain remover|detergent)/;
+// On the laundry aisle, and never used up in the wash.
+const HARDWARE = /(basket|hamper|sorter|drying rack|clothesline|clothespin|ironing board|\birons?\b|steamer|lint roller|hanger|mesh bag|laundry bag|laundry room|storage|organiz|appliance|dryer vent|\bhoses?\b)/;
+/** The same rule as isLaundryCare in packages/shared and private.laundry_care() in migration 0142. Change all three. */
+export function isLaundryCare(name, detail, category) {
+  const n = `${name ?? ""} ${detail ?? ""}`.toLowerCase(), c = String(category ?? "").toLowerCase();
+  const dishes = /dish/.test(n) || (/dish/.test(c) && !/laundry/.test(c));
+  return (NAMES.some((rule) => rule.test(n)) && !/dish/.test(n))
+    || (STAIN.test(n) && !STAIN_ELSEWHERE.test(n))
+    || (/detergent/.test(n) && !dishes)
+    || (AISLE.test(c) && !dishes && !HARDWARE.test(`${n} ${c}`));
+}
+
+/** Same refusals as private.blocked_item in migration 0121, and laundry care from 0142. */
 export function blockedItem(name, detail, category, weightLb) {
   const n = `${name ?? ""} ${detail ?? ""}`.toLowerCase();
   const c = String(category ?? "").toLowerCase();
+  if (isLaundryCare(name, detail, category)) return NO_LAUNDRY_CARE;
   if (/\b(rx only|prescription only|requires a prescription)\b/.test(n) || /\bprescription/.test(c)) return "It needs a prescription.";
   if (/(pseudoephedrine|\bephedrine|\bsudafed\b(?! ?pe)|claritin-?d|allegra-?d|zyrtec-?d|aleve-?d|advil cold (&|and) sinus)/.test(n)) return "It's kept behind the counter, with an ID check.";
   if (/(dextromethorphan|\bdxm\b|\bdm\b|robitussin|delsym|nyquil|dayquil|coricidin|theraflu|triaminic)/.test(n)) return "It's a cough medicine California won't sell to anyone under 18.";
@@ -190,7 +217,7 @@ export function blockedItem(name, detail, category, weightLb) {
   if (/(spray paint|etching cream|butane|propane|gasoline|kerosene|lighter fluid|charcoal starter|muriatic|pool chlorine|car battery)/.test(n)) return "It's age-checked or not safe to drive around with.";
   if (/\b(grocery|groceries|produce|dairy|frozen|deli|bakery|meat|seafood|snacks?|candy|beverages?|food)\b/.test(c) && !/(pet|dog|cat|food (storage|prep|processor|scale)|bakeware|snack (container|cup|bag))/.test(c)) return "It's grocery, and we don't carry that yet.";
   if (weightLb > 40) return "It's over 40 pounds.";
-  if ((/\b(sofa|couch|sectional|mattress|refrigerator|dishwasher|washing machine|clothes dryer|treadmill|elliptical|kayak|paddle ?board|dresser|bookcase|armoire|bed frame|dining table|patio set|gazebo|canopy bed|plywood|drywall|lumber|water heater|gas grill|snow blower|riding mower|lawn mower|basketball hoop|trampoline|swing set)\b/.test(n) && !/(cover|pad\b|protector|topper|cleaner|magnet|part\b|filter|handle|leash|paddle\b|bag\b|sheet|toy|dollhouse|knob|pull\b)/.test(n))
+  if ((/\b(sofa|couch|sectional|mattress|refrigerator|dishwasher(?! ?(pods?|pacs?|packs?|tabs?|tablets?|powder|gel|liquid|detergent|soap|rinse|cleaner|safe))|washing machine|clothes dryer|treadmill|elliptical|kayak|paddle ?board|dresser|bookcase|armoire|bed frame|dining table|patio set|gazebo|canopy bed|plywood|drywall|lumber|water heater|gas grill|snow blower|riding mower|lawn mower|basketball hoop|trampoline|swing set)\b/.test(n) && !/(cover|pad\b|protector|topper|cleaner|magnet|part\b|filter|handle|leash|paddle\b|bag\b|sheet|toy|dollhouse|knob|pull\b)/.test(n))
     || /\b(4[3-9]|[5-9][0-9]|1[01][0-9])( ?"|-? ?inch| ?in\.?)[^a-z]*(class|tv|smart|4k|oled|qled|monitor)/.test(n)) return "It's too big for a car.";
   return null;
 }

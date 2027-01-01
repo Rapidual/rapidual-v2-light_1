@@ -9,6 +9,7 @@ import {
   priceToCents,
   textStoreName,
   type CanonicalSku,
+  refusedInFeed,
   type SkuProblem,
 } from "./schema.ts";
 
@@ -32,6 +33,7 @@ export interface ShopifyProduct {
   title?: string | null;
   body_html?: string | null;
   status?: string | null;
+  product_type?: string | null;
   variants?: ShopifyVariant[] | null;
   image?: { src?: string | null } | null;
   images?: { src?: string | null }[] | null;
@@ -111,6 +113,11 @@ export function normalizeShopifyCatalog(input: ShopifyCatalogInput): AdapterResu
       const stockQuantity = stockFrom(variant, levels);
       const weightGrams = gramsFromShopify(variant.grams, variant.weight, variant.weight_unit);
       const title = titleOf(product, variant);
+      const refused = refusedInFeed(title, product.product_type);
+      if (refused) {
+        problems.push({ externalId, line: null, message: refused });
+        continue;
+      }
       if (priceCents == null) {
         problems.push({ externalId, line: null, message: `${title} has no price.` });
         continue;
