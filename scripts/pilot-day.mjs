@@ -142,8 +142,14 @@ export function backCommands({ have, dir, saved, extra = [] }) {
   return [...out, `git checkout ${SERVER}`, "undo() {", "  f=$(ls supabase/rollbacks/$1_*.sql) || return 1", '  psql "$DATABASE_URL" -X -q --single-transaction -v ON_ERROR_STOP=1 -v force_data_loss=off -f "$f" \\', `    -c "delete from private.migration_checksums where version = '$1'" \\`, `    -c "delete from supabase_migrations.schema_migrations where version = '$1'" && echo "undid $1"`, "}", `for v in ${on.join(" ")}; do undo $v || break; done`].join("\n");
 }
 
+/** The Newport day the booked pickups use, so a rehearsal still checks a day that hasn't passed. */
+const newportDay = (t) => {
+  const day = t.ask("select min((scheduled_for at time zone 'America/Los_Angeles')::date) from public.orders where route_id = 'oc-newport-coast' and stage = 'scheduled'");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("No Newport pickup is booked.");
+  return day;
+};
 /** What has to be true of the database afterward. Each one is a line on the screen. */
-const AFTER = `
+const afterSql = (day, back) => `
   select 1 as n, 'Database' as part, 'At 0095' as what, count(*) = 86 and max(version) = '0095' as good, count(*) || ' files on, newest ' || max(version) as found from supabase_migrations.schema_migrations
   union all select 2, 'Database', 'Tonight''s files are recorded', count(*) = 22, count(*) || ' of 22' from private.migration_checksums where version between '0071' and '0095'
   union all select 3, 'December 31', 'Newport Beach is open', public.is_extra_pickup_day('oc-newport-coast', '2026-12-31'), public.is_extra_pickup_day('oc-newport-coast', '2026-12-31')::text
@@ -154,9 +160,9 @@ const AFTER = `
   union all select 8, 'Database', 'All 18 timers are on', count(*) filter (where active) = 18, count(*) filter (where active) || ' on' from cron.job
   union all select 9, 'Database', 'Notifications have their secret', count(*) = 1, count(*) || ' of 1' from vault.secrets where name = 'push_dispatch_secret'
   union all select 10, 'Database', 'Failed cards will be tried again', count(*) = 1, count(*) || ' of 1' from private.laundry_retry where function_url like 'https://%/functions/v1/stripe-retry-laundry' and length(secret) >= 32
-  union all select 11, 'December 31', 'Each booked pickup has a pickup and a return', count(*) filter (where stops <> 2) = 0, count(*) || ' booked, ' || count(*) filter (where stops <> 2) || ' missing a stop' from (select o.id, (select count(*) from public.stops t where t.order_id = o.id) as stops from public.orders o where o.stage = 'scheduled' and (o.scheduled_for at time zone 'America/Los_Angeles')::date = '2026-12-31') t
-  union all select 12, 'December 31', 'Laundry comes back Monday, January 4', count(*) filter (where r.service_date <> '2027-01-04') = 0, count(*) || ' returns' from public.stops p join public.stops r on r.order_id = p.order_id and r.kind = 'laundry_return' where p.kind = 'laundry_pickup' and p.service_date = '2026-12-31'
-  union all select 13, 'December 31', 'Someone can drive, count, and assign', coalesce(bool_or(is_driver) and bool_or(is_washhq) and bool_or(is_admin), false), count(*) filter (where is_driver) || ' drivers, ' || count(*) filter (where is_washhq) || ' WashHQ, ' || count(*) filter (where is_admin) || ' admins' from public.profiles
+  union all select 11, '${day}', 'Each booked pickup has a pickup and a return', count(*) filter (where stops <> 2) = 0, count(*) || ' booked, ' || count(*) filter (where stops <> 2) || ' missing a stop' from (select o.id, (select count(*) from public.stops t where t.order_id = o.id) as stops from public.orders o where o.stage = 'scheduled' and (o.scheduled_for at time zone 'America/Los_Angeles')::date = '${day}') t
+  union all select 12, '${day}', 'Laundry comes back ${back}', count(*) filter (where r.service_date <> '${back}') = 0, count(*) || ' returns' from public.stops p join public.stops r on r.order_id = p.order_id and r.kind = 'laundry_return' where p.kind = 'laundry_pickup' and p.service_date = '${day}'
+  union all select 13, '${day}', 'Someone can drive, count, and assign', coalesce(bool_or(is_driver) and bool_or(is_washhq) and bool_or(is_admin), false), count(*) filter (where is_driver) || ' drivers, ' || count(*) filter (where is_washhq) || ' WashHQ, ' || count(*) filter (where is_admin) || ' admins' from public.profiles
   union all select 14, 'Database', 'No new server errors', count(*) = 0, coalesce(string_agg(distinct source || ': ' || message, '; '), 'none') from private.backend_errors where acknowledged_at is null and message <> 'alert_dispatch is not configured'`;
 
 async function each(all, most, work) { const queue = [...all]; await Promise.all(Array.from({ length: most }, async () => { for (let x = queue.shift(); x !== undefined; x = queue.shift()) await work(x); })); }
@@ -365,12 +371,14 @@ async function after(t, env, opts) {
   if (!t.drill && dbRef(env.DATABASE_URL) !== REF) return [...out, fail("Database", "The right one", `DATABASE_URL isn't for ${REF}.`)];
   try {
     if (have(t).at(-1) !== TO) return [...out, fail("Database", "At 0095", `It's at ${have(t).at(-1)}. Run step 3 again.`)];
-    for (const c of t.askJson(`select json_agg(x order by part = 'Database' desc, n) from (${AFTER}) x`)) out.push(c.good ? ok(c.part, c.what, c.found) : fail(c.part, c.what, c.found));
+    const day = newportDay(t), back = t.ask(`select public.next_service_day('${day}')`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(back)) throw new Error("The return day isn't a date.");
+    for (const c of t.askJson(`select json_agg(x order by part = 'Database' desc, n) from (${afterSql(day, back)}) x`)) out.push(c.good ? ok(c.part, c.what, c.found) : fail(c.part, c.what, c.found));
     // Asked the way the app asks, as a customer who lives there, and then thrown away. Says how many windows, and never whose door.
     const newport = "from public.addresses a where a.zip in ('92660', '92661', '92662', '92663', '92625', '92657') order by a.created_at limit 1";
     const windows = t.askJson(`do $x$ begin perform set_config('request.jwt.claims', (select json_build_object('sub', a.user_id, 'role', 'authenticated')::text ${newport}), true); end $x$;
-      select coalesce(json_agg(to_char(starts_at at time zone 'America/Los_Angeles', 'FMHH12 AM') order by starts_at) filter (where service_date = '2026-12-31'), '[]') from public.available_pickup_days((select a.id ${newport}), 14)`);
-    out.push(windows.length ? ok("December 31", "A Newport customer sees it", `${s(windows.length, "window")}: ${windows.join(", ")}.`) : fail("December 31", "A Newport customer sees it", "No windows are offered. Past the cutoff on the 30th, that's right."));
+      select coalesce(json_agg(to_char(starts_at at time zone 'America/Los_Angeles', 'FMHH12 AM') order by starts_at) filter (where service_date = '${day}'), '[]') from public.available_pickup_days((select a.id ${newport}), 14)`);
+    out.push(windows.length ? ok(day, "A Newport customer sees it", `${s(windows.length, "window")}: ${windows.join(", ")}.`) : fail(day, "A Newport customer sees it", "No windows are offered. Past the cutoff on the 30th, that's right."));
   } catch (e) {
     out.push(/Address not found/.test(e.message) ? look("December 31", "A Newport customer sees it", "No customer has a Newport address yet. Book one in the app to check.") : fail("Database", "Answers", t.hide(e.message)));
   }

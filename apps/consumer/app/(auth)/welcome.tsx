@@ -9,6 +9,8 @@ import { LegalNote } from "@/components/LegalNote";
 import { SocialButtons } from "@/components/SocialButtons";
 
 const dollars = (bags: number) => currency(bagTierPrice(bags)).replace(".00", "");
+// 34-point display type wraps "Laundry and Errands," on an iPhone. 30 keeps that line whole, at the same line height.
+const headline = { fontSize: 30, lineHeight: 41 };
 
 const PROMISES: { icon: keyof typeof Ionicons.glyphMap; title: string; detail: string }[] = [
   { icon: "pricetag", title: `${dollars(5)} to ${dollars(1)} a bag`, detail: "More bags, less for each. No subscription." },
@@ -44,10 +46,10 @@ export default function Welcome() {
         <View className="mt-4 self-start">
           <Badge label="Orange County · Now serving" tone="orange" />
         </View>
-        <Text variant="display" className="mt-5">
-          Laundry that{"\n"}rides the{" "}
-          <Text variant="display" className="text-primary">
-            same route.
+        <Text variant="display" className="mt-5" style={headline}>
+          {"Laundry and Errands,\n"}
+          <Text variant="display" className="text-primary" style={headline}>
+            One Trip.
           </Text>
         </Text>
         <Text variant="body" className="mt-3">Leave your bags at the door. We wash, fold, and bring them back.</Text>
