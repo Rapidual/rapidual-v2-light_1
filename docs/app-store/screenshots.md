@@ -1,6 +1,6 @@
 # App Store pictures
 
-Seven screens of the real app, each at three sizes, with a caption on top. One command makes all 21 again after the app changes.
+Nine screens of the real app, each at three sizes, with a caption on top. One command makes all 27 again after the app changes.
 
 ```bash
 supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
@@ -16,15 +16,26 @@ They land in `app-store-shots/`, which git ignores. It takes about five minutes,
 | --- | --- | --- | --- |
 | 1 | Welcome | Laundry and Errands, One Trip. | Stores are on. With laundry alone, it promises errands nobody can book |
 | 2 | Home, with impact | See what sharing saves | The impact card is on, and WashHQ's real address is set |
-| 3 | Same-Day Stores | Stores you know, today | Stores are on |
+| 3 | Same-Day Stores, with Walmart and Costco first | Stores you know, today | Stores are on, and every store in it is open, in this order |
 | 4 | Shop a store | Fill one cart | Stores are on |
 | 5 | Book laundry | $5 to $7 a bag | Always |
 | 6 | Follow it | Follow every step | Always |
-| 7 | The driver's route | One driver, one route | Always |
+| 7 | Your impact | Your impact, measured | Same as 2 |
+| 8 | The driver's route | One driver, one route | Always |
+| 9 | Driver earnings | See what every stop pays | Driver pay is on, and the amounts are near your real rates |
 
 `--only welcome,book,follow,drive` makes just those.
 
 **Apple rejects a picture of something the app doesn't do.** Look down that last column on the day you submit.
+
+**Picture 3 isn't the app's order yet.** Today the app puts Target first, and Walmart and Costco aren't part of the launch. To match it, open both in Admin, Stores, then run this on the server:
+
+```sql
+update public.chains set sort = -2 where id = 'walmart';
+update public.chains set sort = -1 where id = 'costco';
+```
+
+**Picture 9 looks like an offer.** Its $6 laundry stop and $5 store stop are made up, because no rates are saved. Put your real ones in `shots.mjs` and make it again, or leave it out.
 
 ## The sizes
 
@@ -40,7 +51,7 @@ Check [Apple's page](https://developer.apple.com/help/app-store-connect/referenc
 
 ## What's in them
 
-- **Thomas is the customer, and he's made up.** So are his two shared trips, his 7.6 miles, and every other name and address, except the Newport Beach Civic Center. It all lives in the database on your computer.
+- **Thomas is the customer and the driver, and he's made up.** So are his two shared trips, his 7.6 miles, and every other name and address, except the Newport Beach Civic Center. It all lives in the database on your computer.
 - **Prices are real.** Bag prices and delivery come from the app. The items at Target are from our starter catalog, with the store's own names and prices.
 - **The item pictures are our own drawings.** `--photos` uses each store's real photo instead. `--logos-dir <folder>` adds the logos. Use either one only if that store has said yes in writing, because the listing is an ad.
 - **The map is the app's own drawing,** unless `EXPO_PUBLIC_MAPBOX_TOKEN` is set when you build.

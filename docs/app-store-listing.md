@@ -18,4 +18,4 @@ Every field on one page, with its length, the age rating, the privacy answers, a
 
 ## Screenshots
 
-One command makes all seven, at every size Apple takes. [app-store/screenshots.md](app-store/screenshots.md) has it, and says which ones to leave out if a service is off.
+One command makes all nine, at every size Apple takes. [app-store/screenshots.md](app-store/screenshots.md) has it, and says which ones to leave out if a service is off.

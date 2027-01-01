@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * The App Store pictures: seven screens of the real app, at every iPhone size Apple asks for, with a caption over each.
- * It runs the web build against Supabase on this computer, with a made-up customer named Thomas. Nothing leaves this machine.
+ * The App Store pictures: nine screens of the real app, at every iPhone size Apple asks for, with a caption over each.
+ * It runs the web build against Supabase on this computer, with a made-up customer and driver, both named Thomas. Nothing leaves this machine.
  *
  *   supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
  *   supabase db reset --local
@@ -33,7 +33,9 @@ export const SHOTS = [
   { id: "store", title: "Fill one cart", says: "$5.99 delivery. $3.99 with your laundry.", needs: "same_day" },
   { id: "book", title: "$5 to $7 a bag", says: "Book it in a minute. Pay after we count." },
   { id: "follow", title: "Follow every step", says: "From your door and back to it." },
+  { id: "impact", title: "Your impact, measured", says: "Miles from real routes. No guesses.", needs: "impact_card" },
   { id: "drive", title: "One driver, one route", says: "Laundry and store stops, in order." },
+  { id: "earnings", title: "See what every stop pays", says: "For drivers. Tips are all yours.", needs: "driver_pay" },
 ];
 
 /** What a PNG says about itself. Apple refuses one with a see-through layer. */
@@ -72,7 +74,8 @@ export function parseArgs(argv) {
 export const SHELF = {
   target: [["1014027337", "towels"], ["12268172", "soap"], ["89179946", "batteries"], ["12964744", "tissue"], ["84308515", "lotion"], ["89698774", "charger"]],
 };
-const OTHERS = ["cvs", "sephora", "best_buy", "home_depot", "dicks"];
+/** In the order they show. The app sorts by `chains.sort`, and the real one has Target first: screenshots.md says how to match it. */
+export const ORDER = ["walmart", "costco", "target", "cvs", "sephora", "best_buy", "home_depot", "dicks"];
 export function shelfOf(chain) {
   const { rows } = readCatalog(fs.readFileSync(path.join(DEFAULT_CATALOGS, `${chain}.csv`), "utf8"), chain);
   return SHELF[chain].map(([sku, art]) => {
@@ -82,7 +85,7 @@ export function shelfOf(chain) {
   });
 }
 
-const LOGO_FILE = { target: "target.png", cvs: "cvs.png", sephora: "sephora.png", best_buy: "best-buy.png", home_depot: "home-depot.png", dicks: "dicks.png" };
+const LOGO_FILE = { walmart: "walmart.png", costco: "costco.png", target: "target.png", cvs: "cvs.png", sephora: "sephora.png", best_buy: "best-buy.png", home_depot: "home-depot.png", dicks: "dicks.png" };
 const esc = (s) => String(s).replaceAll("'", "''");
 
 async function main() {
@@ -132,14 +135,14 @@ async function seed({ w, q, stack, browser, args, TODAY }) {
     return [await page.screenshot(), "image/png"];
   };
   const named = (id, name) => `update auth.users set raw_user_meta_data = raw_user_meta_data || '{"full_name": "${name}"}' where id = '${id}'; update profiles set full_name = '${name}' where id = '${id}';`;
-  q(`begin; ${named(w.customer.id, "Thomas")} ${named(w.driver.id, "Dana")}
+  q(`begin; ${named(w.customer.id, "Thomas")} ${named(w.driver.id, "Thomas")}
     update addresses set line1 = '100 Civic Center Dr' where label = 'Home'; delete from addresses where label = 'Old';
     update chains set status = 'draft', launch = false where id = '${w.chain}';
     update app_settings set value = value || '{"enabled": false}' where key in ('beta_feedback', 'on_demand', 'autopilot');
     update app_settings set value = value || '{"order_from": "08:00", "cutoff": "16:00"}' where key = 'same_day';
     -- It's always 10:30 in the morning in these.
     create or replace function private.oc_now() returns timestamp language sql stable set search_path = public as $c$ select ${TODAY} + time '10:30' $c$; commit`);
-  for (const chain of ["target", ...OTHERS]) {
+  for (const chain of ORDER) {
     q(`with s as (insert into stores (chain_id, name, category, line1, city, zip, lat, lng, status, confirmed_at) values ('${chain}', '${chain}', 'other', '1 ${chain} Way', 'Newport Beach', '92660', 33.62, -117.88, 'live', now()) returning id)
       insert into store_hours (store_id, weekday, opens, closes) select s.id, d, '00:00', '23:59' from s, generate_series(0, 6) d`);
     const items = SHELF[chain] ? shelfOf(chain) : [{ sku: "ONE", name: "Everyday item", detail: null, category: "Everyday", price_cents: 999, product_url: "https://example.test/one", art: "bottle" }];
@@ -149,17 +152,17 @@ async function seed({ w, q, stack, browser, args, TODAY }) {
     }
     const file = args.logos && path.join(args.logos, LOGO_FILE[chain]);
     const logo = file && fs.existsSync(file) ? `'${await put(`logos/${chain}-1.png`, fs.readFileSync(file))}'` : "null";
-    q(`update chains set status = 'live', logo_path = ${logo} where id = '${chain}'`);
+    q(`update chains set status = 'live', launch = true, logo_path = ${logo}, sort = ${ORDER.indexOf(chain) - ORDER.length} where id = '${chain}'`);
   }
-  // Two shared days last week, measured. They're Thomas's, and made up, like he is.
+  // Two shared days last week, measured. They're Thomas's, and made up, like he is. Someone else drove, so the driver's hours are only today's.
   q(`update depots set is_placeholder = false where id = 'washhq'`);
   for (const [n, back] of [[1, 9], [2, 4]]) {
     const o = `a5000000-0000-4000-8000-00000000000${n}`, s = `b5000000-0000-4000-8000-00000000000${n}`, when = `now() - interval '${back} days'`, day = `${TODAY} - ${back}`;
     q(`begin; set local session_replication_role = replica;
       insert into orders (id, user_id, address_id, stage, bag_count, scheduled_for, counted_at) select '${o}', '${w.customer.id}', a.id, 'delivered', 2, ${when}, ${when} from addresses a where a.user_id = '${w.customer.id}' and a.label = 'Home';
       insert into shop_orders (id, user_id, client_request_id, kind, line1, city, zip, lat, lng, items_cents, delivery_cents, tax_bps, tax_cents, state, delivery, placed_at) values ('${s}', '${w.customer.id}', gen_random_uuid(), 'same_day', '100 Civic Center Dr', 'Newport Beach', '92660', 33.61, -117.87, 2548, 399, 775, 197, 'confirmed', 'delivered', ${when});
-      insert into stops (service_date, seq, kind, status, assigned_driver_id, order_id, shop_order_id, address_line, completed_at) values (${day}, 1, 'laundry_pickup', 'completed', '${w.driver.id}', '${o}', null, 'a', ${when}), (${day}, 2, 'retail_store_pickup', 'completed', '${w.driver.id}', null, '${s}', 'b', ${when}), (${day}, 3, 'retail_dropoff', 'completed', '${w.driver.id}', null, '${s}', 'a', ${when});
-      insert into route_day_distances (driver_id, service_date, combined_m, laundry_only_m, retail_only_m, stops_with_coords, stops_total) values ('${w.driver.id}', ${day}, 16093, 11265, 10944, 3, 3); commit`);
+      insert into stops (service_date, seq, kind, status, assigned_driver_id, order_id, shop_order_id, address_line, completed_at) values (${day}, 1, 'laundry_pickup', 'completed', '${w.staff.id}', '${o}', null, 'a', ${when}), (${day}, 2, 'retail_store_pickup', 'completed', '${w.staff.id}', null, '${s}', 'b', ${when}), (${day}, 3, 'retail_dropoff', 'completed', '${w.staff.id}', null, '${s}', 'a', ${when});
+      insert into route_day_distances (driver_id, service_date, combined_m, laundry_only_m, retail_only_m, stops_with_coords, stops_total) values ('${w.staff.id}', ${day}, 16093, 11265, 10944, 3, 3); commit`);
   }
   await page.close();
 }
@@ -201,8 +204,17 @@ async function capture({ w, q, stack, browser, args, PASSWORD, TODAY }) {
       insert into orders (id, user_id, address_id, stage, bag_count, created_at, scheduled_for, counted_at, payment_status) select 'a5000000-0000-4000-8000-000000000009', '${w.customer.id}', a.id, 'driver_enroute_delivery', 2, (${TODAY} - 2 + time '17:12') at time zone 'America/Los_Angeles', (${TODAY} - 1 + time '08:00') at time zone 'America/Los_Angeles', (${TODAY} - 1 + time '13:40') at time zone 'America/Los_Angeles', 'charged' from addresses a where a.user_id = '${w.customer.id}' and a.label = 'Home'; commit`);
     await p.go("/activity"); await p.shot("follow");
   }
+  if (wants("impact")) { await p.go("/impact"); await p.shot("impact"); }
   await p.done();
 
+  if (wants("earnings")) {
+    // Two weeks of made-up days. The rates are the shape of a real one, and not what anyone has been promised.
+    q(`update app_settings set value = value || '{"enabled": true}' where key = 'driver_pay'`);
+    q(`begin; set local session_replication_role = replica;
+      insert into private.driver_ledger (driver_id, kind, amount_cents, source, earned_at) select '${w.driver.id}', k.kind, k.cents, 'shot:' || d || ':' || k.n, (${TODAY} - d + time '09:10') at time zone 'America/Los_Angeles' + k.n * interval '11 minutes'
+      from generate_series(0, 4) d, (values ('laundry', 600, 1), ('laundry', 600, 2), ('store', 500, 3), ('tip', 500, 4), ('laundry', 600, 5), ('store', 500, 6), ('tip', 300, 7)) k(kind, cents, n); commit`);
+    const d = await phone(w.driver); await d.go("/earnings"); await d.shot("earnings"); await d.done();
+  }
   if (wants("drive")) {
     const people = [["Maya R.", "18 Seaview Ct", "laundry_pickup", 33.6168, -117.8902], ["Target", "3030 Harbor Blvd", "retail_store_pickup", 33.6225, -117.882], ["Chris L.", "45 Harbor View", "laundry_return", 33.6262, -117.874], ["Alex K.", "7 Crestline Way", "retail_dropoff", 33.6205, -117.866]];
     const target = q(`select id from stores where chain_id = 'target' limit 1`), s = "b5000000-0000-4000-8000-000000000009";
