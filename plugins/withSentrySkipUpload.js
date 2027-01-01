@@ -60,3 +60,4 @@ const withSentrySkipUpload = (config) => {
 };
 
 module.exports = withSentrySkipUpload;
+module.exports.patchShellScript = patchShellScript;

@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { dueBackAt, isBagStage, type BagStage } from "../../../packages/washhq-ops/src/index.ts";
 import { handleStation, type StationBag, type StationBin } from "./handler.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -106,7 +107,7 @@ async function hydrate(bags: BagRow[]): Promise<StationBag[]> {
   });
 }
 
-Deno.serve(async (req) => {
+serve("washhq-station", async (req) => {
   const limited = await rateLimit(req, "washhq-station");
   if (limited) return limited;
   return handleStation(req, {

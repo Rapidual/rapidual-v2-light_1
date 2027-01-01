@@ -3,6 +3,9 @@ const { withNativeWind } = require("nativewind/metro");
 const { getSentryExpoConfig } = require("@sentry/react-native/metro");
 const path = require("path");
 
+// One name to set. Only a name that starts with EXPO_PUBLIC_ makes it into the app, so SENTRY_DSN is copied to that one.
+if (!process.env.EXPO_PUBLIC_SENTRY_DSN && process.env.SENTRY_DSN) process.env.EXPO_PUBLIC_SENTRY_DSN = process.env.SENTRY_DSN;
+
 const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, "../..");
 

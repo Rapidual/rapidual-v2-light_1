@@ -179,7 +179,7 @@ values (1, 'https://<project-ref>.supabase.co/functions/v1/send-push', '<random 
 on conflict (id) do update
   set function_url = excluded.function_url, secret = excluded.secret, updated_at = now();
 ```
-- Optional crash reporting: set `EXPO_PUBLIC_SENTRY_DSN` and `pnpm add @sentry/react-native` in each app.
+- Optional crash reporting, for the app and the functions: [docs/observability.md](docs/observability.md).
 
 ## 4. EAS: build a dev client
 

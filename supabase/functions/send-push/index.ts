@@ -15,9 +15,8 @@ import {
   tokensToPrune,
 } from "../_shared/pushPlan.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
-// Sentry is out of build 6. It comes in build 7 with PR #5.
-// Do not import ../_shared/sentry.ts or call captureFunctionError here.
 
 // Sends a push to a user's devices via Expo and mirrors it into the in-app inbox.
 // Call it from the status trigger (pg_net), another function, or ops tooling.
@@ -275,7 +274,7 @@ async function vaultPushSecret(): Promise<string | null> {
   return data;
 }
 
-Deno.serve(async (req) => {
+serve("send-push", async (req) => {
   const limited = await rateLimit(req, "send-push");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -454,6 +453,7 @@ Deno.serve(async (req) => {
       expo: sent.expo,
     });
   } catch (e) {
+    caught(req, e);
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);
   }
 });

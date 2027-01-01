@@ -10,6 +10,7 @@ import { appleKey, exchangeAppleCode, revokeAppleForDeletion, type AppleToken } 
 import { adminClient, stripe, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // Member JWT only. A user id in the body is ignored.
 // Block first (including a delivered order that is still unpaid or failed),
@@ -179,7 +180,7 @@ async function revokeApple(userId: string, code: string | null) {
   });
 }
 
-Deno.serve(async (req) => {
+serve("delete-account", async (req) => {
   const limited = await rateLimit(req, "delete-account");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -271,6 +272,7 @@ Deno.serve(async (req) => {
     });
     return json(appleByHand && result.status === 200 ? { ...result.body, appleByHand } : result.body, result.status);
   } catch (error) {
+    caught(req, error);
     console.warn(`delete-account: ${error instanceof Error ? error.message : "Error"}`);
     return json({ ok: false, nothingDeleted: true, message: "Account deletion did not finish. Try again." }, 503);
   }

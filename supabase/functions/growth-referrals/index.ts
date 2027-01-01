@@ -3,6 +3,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 import { handleGrowthReferrals, type GrowthStore } from "./handler.ts";
 import type { ReferralCodeRow, ReferralRedemptionRow } from "../../../packages/growth/src/index.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 function userClient(req: Request) {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -135,7 +136,7 @@ function storeFor(admin: SupabaseClient): GrowthStore {
   };
 }
 
-Deno.serve(async (req) => {
+serve("growth-referrals", async (req) => {
   const limited = await rateLimit(req, "growth-referrals");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -148,6 +149,7 @@ Deno.serve(async (req) => {
     const result = await handleGrowthReferrals(user ? { id: user.id } : null, body, storeFor(adminClient()));
     return json(result.body, result.status);
   } catch (e) {
+    caught(req, e);
     console.error("growth-referrals failed", e instanceof Error ? e.message : "unknown");
     return json({ ok: false, code: "unavailable", message: "Could not check that right now" }, 500);
   }

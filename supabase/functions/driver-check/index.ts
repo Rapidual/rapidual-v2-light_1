@@ -2,10 +2,11 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { driverChecks } from "../_shared/driverChecks.ts";
 import { handleRequest } from "./handler.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 const { admin, config, client, find, save } = driverChecks();
 
-Deno.serve(async (req) => {
+serve("driver-check", async (req) => {
   const limited = await rateLimit(req, "driver-check");
   if (limited) return limited;
   return handleRequest(req, {

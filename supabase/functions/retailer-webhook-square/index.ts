@@ -1,12 +1,13 @@
 import { handleSquareWebhook } from "../../../packages/retailer-sync/src/handlers.ts";
 import { retailerSyncStore } from "../retailer-catalog-sync/db.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 // Square signs notification URL + raw body. There is no Supabase user JWT.
 // Hosted deploy needs verify_jwt = false. The function checks the signature itself.
 // SQUARE_WEBHOOK_URL must be the exact URL registered with Square.
 
-Deno.serve(async (req) => {
+serve("retailer-webhook-square", async (req) => {
   const limited = await rateLimit(req, "retailer-webhook-square");
   if (limited) return limited;
   if (req.method !== "POST") return new Response("POST only", { status: 405 });

@@ -3,6 +3,7 @@ import { adminClient, stripeConfigured, userClient } from "../_shared/clients.ts
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { rpc, settleEndedHolds } from "../_shared/jobPayments.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // Cancels a "Pick up now" pickup before the bags are picked up. The customer sends
 // the fee they saw, from cancel_quote(). If it has gone up since, nothing happens
@@ -10,7 +11,7 @@ import { rateLimit } from "../_shared/rateLimit.ts";
 //
 // The cancel is saved first. If Stripe can't be reached to give back the hold,
 // settle-job-holds does it within a minute or two.
-Deno.serve(async (req) => {
+serve("cancel-pickup", async (req) => {
   const limited = await rateLimit(req, "cancel-pickup");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -45,6 +46,7 @@ Deno.serve(async (req) => {
     }
     return json({ ok: true, state: canceled.state, feeCents: canceled.cancel_fee_cents ?? 0 });
   } catch (e) {
+    caught(req, e);
     const hint = (e as { hint?: string | null }).hint ?? "";
     if (hint === "too_late") return json({ ok: false, code: "too_late", message: "We already have your bags, so this can't be canceled." }, 409);
     if (/^\d+$/.test(hint)) return json({ ok: false, code: "fee_changed", feeCents: Number(hint), message: "The cancel fee changed. Check it and try again." }, 409);
