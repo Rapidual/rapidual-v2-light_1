@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import {
-  CHAINS, DEFAULT_CATALOGS, LOGO_PATH, blockedItem, checkCatalogs, isLaundryCare, checkLogo,
+  CHAINS, MORE_CHAINS, DEFAULT_CATALOGS, LOGO_PATH, blockedItem, checkCatalogs, isLaundryCare, checkLogo,
   logoStoragePath, parseArgs, photoProblem, photoSize, pngSize, priceCents, readCatalog,
 } from "./same-day-upload-assets.mjs";
 
@@ -45,6 +45,12 @@ describe("args", () => {
     assert.equal(args.dryRun, true);
     assert.equal(args.apply, false);
     assert.equal(args.catalogsDir, DEFAULT_CATALOGS);
+  });
+  it("checks the six at launch, or only the stores you name", () => {
+    assert.deepEqual(parseArgs([]).chains.map((c) => c.id), ["target", "cvs", "sephora", "best_buy", "home_depot", "dicks"]);
+    assert.deepEqual(parseArgs(["--only", "walmart,lowes"]).chains.map((c) => c.file), ["walmart.png", "lowes.png"]);
+    assert.throws(() => parseArgs(["--only", "kmart"]), /--only needs stores from: target/);
+    assert.throws(() => parseArgs(["--only"]), /--only needs/);
   });
   it("switches to apply and refuses unknown flags", () => {
     assert.equal(parseArgs(["--logos-dir", "x", "--apply"]).apply, true);
@@ -89,11 +95,19 @@ describe("catalog rules", () => {
     assert.match(problems[0].message, /We do the laundry/);
   });
   it("has no laundry care in any starter catalog", () => {
-    for (const chain of CHAINS) {
+    for (const chain of [...CHAINS, ...MORE_CHAINS]) {
       const { rows, problems } = readCatalog(readFileSync(new URL(`../docs/same-day/starter-catalogs/${chain.id}.csv`, import.meta.url), "utf8"), chain.id);
       assert.deepEqual(problems, [], chain.id);
       assert.ok(rows.length >= 25 && rows.length <= 30, `${chain.id} has ${rows.length}`);
       assert.deepEqual(rows.filter((row) => isLaundryCare(row.name, row.detail, row.category)).map((row) => row.name), [], chain.id);
+    }
+  });
+  it("has a page and a photo on the retailer's own site for every item in the next five", () => {
+    const SITE = { walmart: ["www.walmart.com", "i5.walmartimages.com"], costco: ["www.costco.com", "gdx-assets.costco.com"], walgreens: ["www.walgreens.com", "pics.walgreens.com"], ulta: ["www.ulta.com", "media.ultainc.com"], lowes: ["www.lowes.com", "mobileimages.lowes.com"] };
+    const { catalogs } = checkCatalogs(DEFAULT_CATALOGS, MORE_CHAINS);
+    for (const [id, [page, photo]] of Object.entries(SITE)) {
+      assert.deepEqual(catalogs[id].filter((row) => new URL(row.product_url).host !== page || new URL(row.image_url).host !== photo).map((row) => row.name), [], id);
+      assert.equal(new Set(catalogs[id].map((row) => row.image_url)).size, catalogs[id].length, `${id} repeats a photo`);
     }
   });
   it("parses prices the way the app does", () => {
