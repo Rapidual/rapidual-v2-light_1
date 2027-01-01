@@ -1,4 +1,5 @@
 import { keep } from "@/lib/lastSeen";
+import { see, seen } from "@/lib/seen";
 import { supabase } from "@/lib/supabase";
 
 /** Same-Day Stores: the retailers, their items, the price, and an order. Everything here comes from the server. Nothing is made up on the phone. */
@@ -65,11 +66,16 @@ const readItem = (r: Row): Item[] => {
 export async function fetchItems(chainId: string): Promise<Item[] | undefined> {
   try {
     const { data, error } = await supabase.from("chain_items").select(ITEM).eq("chain_id", chainId).order("category").order("name").limit(500).setHeader(...keep);
-    return error ? undefined : rows(data).flatMap(readItem);
+    if (error) return seen<Item[]>(`chain:${chainId}`);
+    const items = rows(data).flatMap(readItem);
+    for (const item of items) see(`item:${item.id}`, item);
+    return see(`chain:${chainId}`, items);
   } catch {
-    return undefined;
+    return seen<Item[]>(`chain:${chainId}`);
   }
 }
+/** Starts a store's shelf while the finger is still down. */
+export const prefetchItems = (chainId: string): void => { void fetchItems(chainId); };
 /** A few from every store, for the front page. */
 export async function fetchSome(): Promise<Item[] | undefined> {
   try {
@@ -83,7 +89,10 @@ export async function fetchItemsById(ids: readonly string[]): Promise<Item[] | u
   if (ids.length === 0) return [];
   try {
     const { data, error } = await supabase.from("chain_items").select(ITEM).in("id", [...ids]).setHeader(...keep);
-    return error ? undefined : rows(data).flatMap(readItem);
+    if (error) return ids.flatMap((id) => seen<Item>(`item:${id}`) ?? []);
+    const items = rows(data).flatMap(readItem);
+    for (const item of items) see(`item:${item.id}`, item);
+    return items;
   } catch {
     return undefined;
   }
