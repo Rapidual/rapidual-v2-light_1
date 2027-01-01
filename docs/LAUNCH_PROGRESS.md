@@ -1,5 +1,15 @@
 # Launch progress report
 
+Updated December 31, 2026. To resume, say **"Continue from the Launch progress report."**
+
+**Where it stands.** Main is live on the hosted server at migration 0141 and in TestFlight as 1.2.0 (21). The first real laundry pilot ran today. The running list, with what needs Thomas, is in the comments on [#91](https://github.com/Rapidual/rapidual-v2-light_1/pull/91).
+
+**Open, each on its own:** #255 no laundry products in the Shop (migration 0142), #256 Privacy, Terms, and Support, #257 Drive in light, and two sets of tests, #22 and #29. Every other old PR was checked and closed. The table in #91 says why.
+
+Everything below is the December 24 report, kept for reading.
+
+---
+
 Updated December 24, 2026, 2:15 PM Pacific. To resume, say **"Continue from the Launch progress report."**
 
 **Release 1.0 (#109) is merged.** The hosted database is being brought to 0049 by the CTO.
