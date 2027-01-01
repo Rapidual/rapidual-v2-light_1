@@ -227,15 +227,7 @@ node scripts/check-ios-app.mjs "Payload/Rapidual.app"
 
 It reads the app the way Apple does: background modes, permission wording, privacy manifests, and every phone feature that needs a reason. It says what's missing.
 
-**Screenshots.** Take them on a real iPhone Pro Max, from this build, on the review customer's account. No transparency, `.png` or `.jpg`.
-
-| Size | Pixels, upright | Needed |
-|---|---|---|
-| 6.9 inches | 1320 × 2868 (1290 × 2796 and 1260 × 2736 also work) | **This one set is enough.** Apple shrinks it for smaller phones |
-| 6.5 inches | 1284 × 2778 or 1242 × 2688 | Only if there's no 6.9-inch set |
-| iPad | | No. The app is iPhone only |
-
-You need at least one, and up to ten. The ones to take, with captions, are in [app-store-listing.md](app-store-listing.md). Don't show a retailer's logo unless they've said yes in writing.
+**Screenshots.** `node scripts/app-store/shots.mjs --build` makes them, captions and all. Send the **6.3-inch** set, 1206 × 2622, which is the one Apple requires, and the 6.9-inch set, 1320 × 2868. No iPad: the app is iPhone only. [app-store/screenshots.md](app-store/screenshots.md) says which to leave out if a service is off, and what to compare with the phone first.
 
 **Submit.** Version 1.2.0, pick the build, Add for Review, Submit. Leave the server on, and the booked pickup in place, until Apple answers.
 

@@ -27,7 +27,7 @@ it("says only what's true", () => {
   expect(all).not.toMatch(/24\s?\/\s?7|on.demand|Saturday|same.day|CO2|referral/i);
   expect([info.supportUrl, info.privacyPolicyUrl]).toEqual([SUPPORT_URL, PRIVACY_URL]);
   expect(listing.apple.review.phone).toBe(SUPPORT_PHONE);
-  expect(listing.apple.copyright).toBe("2026 Rapidual, Inc.");
+  expect(listing.apple.copyright).toBe("2027 Rapidual, Inc.");
 });
 
 it("promises a service only when you say it's on, and still fits", () => {
@@ -37,16 +37,19 @@ it("promises a service only when you say it's on, and still fits", () => {
     let out!: typeof listing;
     jest.isolateModules(() => { out = jest.requireActual<typeof listing>("../store.config"); });
     process.env = before;
-    return { description: out.apple.info["en-US"].description, notes: out.apple.review.notes };
+    return { subtitle: out.apple.info["en-US"].subtitle, description: out.apple.info["en-US"].description, notes: out.apple.review.notes };
   };
   const on = read({ APP_LISTING_STORES: "on", APP_LISTING_PICKUP_NOW: "on" });
-  expect(on.description).toMatch(/LOCAL STORES, SAME DAY/);
+  expect(on.description).toMatch(/SAME-DAY STORES/);
+  expect(on.description).toContain("$5.99, or $3.99 when it rides with your laundry");
+  expect(on.subtitle).toBe("Laundry and errands, one trip");
+  expect(on.subtitle.length).toBeLessThanOrEqual(30);
   expect(on.description).toMatch(/8 AM to 8 PM, every day but Christmas and New Year's Day/);
   expect(on.notes).toMatch(/Open Shop, choose a store/);
   expect(on.notes.length).toBeLessThanOrEqual(4000);
   expect(on.description).not.toMatch(/24\s?\/\s?7|Saturday|CO2/i);
   const off = read({});
-  expect(off.description + off.notes).not.toMatch(/local stores|Pick up now/i);
+  expect(off.subtitle + off.description + off.notes).not.toMatch(/stores|errands|Pick up now/i);
 });
 
 it("tells the reviewer what they'd otherwise get stuck on", () => {

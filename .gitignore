@@ -42,3 +42,6 @@ e2e-results/
 __pycache__/
 ui-results/
 speed-results/
+
+# The App Store pictures. scripts/app-store/shots.mjs makes them
+app-store-shots/
