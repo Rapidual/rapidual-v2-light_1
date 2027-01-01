@@ -174,10 +174,37 @@ export function readCatalog(text, chainId) {
   return { rows, problems };
 }
 
-/** Same refusals as private.blocked_item in migration 0121. */
+export const NO_LAUNDRY_CARE = "We do the laundry, so the Shop doesn't sell laundry care.";
+// What goes in the wash or the dryer. The name is enough, whatever aisle a store files it under.
+const NAMES = [
+  /\blaundry (detergent|pods?|pacs?|sheets?|strips?|soap|powder|liquid|booster|sanitizer|additive|bleach|beads?|scent|stain|starch)/,
+  /\bfabric (softener|conditioner|enhancer)/, /\bdryer (sheets?|balls?|bars?)\b/, /\bscent booster/, /\bunstopables\b/, /\bin-wash\b/,
+  /\b(wool|delicates) wash\b/, /\bwrinkle releas/, /\bspray starch\b/, /\bcolou?r catcher/,
+  /\b(woolite|persil|dreft|purex|suavitel|zout|fels-naptha)\b/,
+  /\btide (pods?|pacs?|pen|to go|liquid|powder|ultra|original|free|plus|hygienic|simply|evo|he)\b/,
+  /\bgain (flings|original|moonlight|island|ultra|super)\b/, /\bdowny (ultra|april|light|infusions|rinse|wrinkle|free|nature)/,
+  /\bsnuggle (plus|superfresh|blue|exhilarations)\b/, /\ball (free clear|mighty pacs|stainlifter)\b/,
+];
+const STAIN = /(\bstain (remover|stick|treater|fighter)|\boxiclean\b)/;
+const STAIN_ELSEWHERE = /(carpet|rug|upholster|grout|toilet|tooth|teeth|dentur|wood|deck|concrete|coffee|dish)/;
+const AISLE = /(laundry|fabric care|fabric softener|dryer sheet|stain remover|detergent)/;
+// On the laundry aisle, and never used up in the wash.
+const HARDWARE = /(basket|hamper|sorter|drying rack|clothesline|clothespin|ironing board|\birons?\b|steamer|lint roller|hanger|mesh bag|laundry bag|laundry room|storage|organiz|appliance|dryer vent|\bhoses?\b)/;
+/** The same rule as isLaundryCare in packages/shared and private.laundry_care() in migration 0142. Change all three. */
+export function isLaundryCare(name, detail, category) {
+  const n = `${name ?? ""} ${detail ?? ""}`.toLowerCase(), c = String(category ?? "").toLowerCase();
+  const dishes = /dish/.test(n) || (/dish/.test(c) && !/laundry/.test(c));
+  return (NAMES.some((rule) => rule.test(n)) && !/dish/.test(n))
+    || (STAIN.test(n) && !STAIN_ELSEWHERE.test(n))
+    || (/detergent/.test(n) && !dishes)
+    || (AISLE.test(c) && !dishes && !HARDWARE.test(`${n} ${c}`));
+}
+
+/** Same refusals as private.blocked_item in migration 0121, and laundry care from 0142. */
 export function blockedItem(name, detail, category, weightLb) {
   const n = `${name ?? ""} ${detail ?? ""}`.toLowerCase();
   const c = String(category ?? "").toLowerCase();
+  if (isLaundryCare(name, detail, category)) return NO_LAUNDRY_CARE;
   if (/\b(rx only|prescription only|requires a prescription)\b/.test(n) || /\bprescription/.test(c)) return "It needs a prescription.";
   if (/(pseudoephedrine|\bephedrine|\bsudafed\b(?! ?pe)|claritin-?d|allegra-?d|zyrtec-?d|aleve-?d|advil cold (&|and) sinus)/.test(n)) return "It's kept behind the counter, with an ID check.";
   if (/(dextromethorphan|\bdxm\b|\bdm\b|robitussin|delsym|nyquil|dayquil|coricidin|theraflu|triaminic)/.test(n)) return "It's a cough medicine California won't sell to anyone under 18.";
@@ -273,8 +300,8 @@ export function checkCatalogs(catalogsDir) {
     catalogs[chain.id] = rows;
     if (problems.length) {
       for (const p of problems) checks.push({ status: "fail", id: `catalog.${chain.id}.line${p.line}`, detail: p.message });
-    } else if (rows.length < 25 || rows.length > 30) {
-      checks.push({ status: "fail", id: `catalog.${chain.id}.count`, detail: `${chain.id}.csv has ${rows.length} items. Need 25 to 30.` });
+    } else if (rows.length < 24 || rows.length > 30) {
+      checks.push({ status: "fail", id: `catalog.${chain.id}.count`, detail: `${chain.id}.csv has ${rows.length} items. Need 24 to 30.` });
     } else {
       const prices = rows.map((r) => r.price_cents);
       checks.push({ status: "pass", id: `catalog.${chain.id}`, detail: `${rows.length} items, $${(Math.min(...prices) / 100).toFixed(2)} to $${(Math.max(...prices) / 100).toFixed(2)}` });

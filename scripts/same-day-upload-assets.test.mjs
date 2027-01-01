@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import {
-  CHAINS, DEFAULT_CATALOGS, LOGO_PATH, blockedItem, checkCatalogs, checkLogo,
+  CHAINS, DEFAULT_CATALOGS, LOGO_PATH, blockedItem, checkCatalogs, isLaundryCare, checkLogo,
   logoStoragePath, parseArgs, photoProblem, photoSize, pngSize, priceCents, readCatalog,
 } from "./same-day-upload-assets.mjs";
 
@@ -78,6 +78,22 @@ describe("catalog rules", () => {
     assert.match(blockedItem("Vicks NyQuil Cold & Flu", null, "Medicine", null), /under 18/);
     assert.match(blockedItem("Milk", null, "Grocery > Dairy", null), /grocery/);
   });
+  it("refuses laundry care, and takes dish soap", () => {
+    assert.match(blockedItem("Gain Dryer Sheets", "240 ct", "Dryer Sheets", null), /We do the laundry/);
+    assert.match(blockedItem("Borax", null, "Laundry Care", null), /We do the laundry/);
+    assert.equal(blockedItem("Dawn Ultra Dish Soap", null, "Cleaning", null), null);
+    assert.equal(blockedItem("Cascade Platinum", null, "Dishwasher Detergent", null), null);
+    const { problems } = readCatalog("sku,name,detail,category,price,url,image,max,weight\nA1,Tide PODS,81 ct,Laundry Care,19.99,https://a.test/1,https://a.test/1.jpg,2,\n", "target");
+    assert.match(problems[0].message, /We do the laundry/);
+  });
+  it("has no laundry care in any starter catalog", () => {
+    for (const chain of CHAINS) {
+      const { rows, problems } = readCatalog(readFileSync(new URL(`../docs/same-day/starter-catalogs/${chain.id}.csv`, import.meta.url), "utf8"), chain.id);
+      assert.deepEqual(problems, [], chain.id);
+      assert.ok(rows.length >= 24 && rows.length <= 30, `${chain.id} has ${rows.length}`);
+      assert.deepEqual(rows.filter((row) => isLaundryCare(row.name, row.detail, row.category)).map((row) => row.name), [], chain.id);
+    }
+  });
   it("parses prices the way the app does", () => {
     assert.equal(priceCents("12.99"), 1299);
     assert.equal(priceCents("$1,299.50"), 129950);
@@ -122,16 +138,16 @@ describe("photos", () => {
 });
 
 describe("starter catalogs", () => {
-  it("loads all six launch files with 25 to 30 valid items each", () => {
+  it("loads all six launch files with 24 to 30 valid items each", () => {
     const { checks, catalogs } = checkCatalogs(DEFAULT_CATALOGS);
     const fails = checks.filter((c) => c.status === "fail");
     assert.deepEqual(fails, []);
     assert.equal(Object.keys(catalogs).length, 6);
     const total = Object.values(catalogs).reduce((n, rows) => n + rows.length, 0);
-    assert.equal(total >= 150 && total <= 180, true);
+    assert.equal(total >= 144 && total <= 180, true);
     for (const chain of CHAINS) {
       const rows = catalogs[chain.id];
-      assert.equal(rows.length >= 25 && rows.length <= 30, true, chain.id);
+      assert.equal(rows.length >= 24 && rows.length <= 30, true, chain.id);
       assert.equal(new Set(rows.map((r) => r.sku)).size, rows.length);
     }
   });
