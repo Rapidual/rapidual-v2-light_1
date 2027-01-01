@@ -1,4 +1,4 @@
-import { normalizeZip } from "./zip";
+import { normalizeZip } from "./zip.ts";
 
 export const PIN_DRIFT_WARN_METERS = 150;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { openRouteIdsForDriver } from "./routeBroadcast";
+import { openRouteIdsForDriver } from "./routeBroadcast.ts";
 
 describe("openRouteIdsForDriver", () => {
   const today = "2026-06-01";

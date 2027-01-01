@@ -1,12 +1,22 @@
 import { useNavigation, useRouter } from "expo-router";
 import { useEffect } from "react";
-import { Linking } from "react-native";
-import { DeleteAccountFlow } from "@rapidual/ui";
+import { SUPPORT_PHONE } from "@rapidual/shared";
+import { DeleteAccountFlow, useTheme } from "@rapidual/ui";
+import { callSupport } from "@/lib/reach";
 import { deleteAccount } from "@/data/repo";
-import { loadActiveDeletion } from "@/lib/deletionPreview";
+import { confirmAppleForDeletion } from "@/lib/auth";
+import { loadActiveDeletion, loadEndsWithAccount } from "@/lib/deletionPreview";
 import { clearLocalAccountData } from "@/lib/wipeAccount";
+import { useGoBack } from "@/hooks/useGoBack";
+
+async function submit() {
+  const apple = await confirmAppleForDeletion();
+  if (apple.status === "canceled") return { ok: false, code: "apple_canceled", nothingDeleted: true };
+  return deleteAccount(apple.status === "confirmed" ? apple.code : undefined);
+}
 
 export default function DeleteAccount() {
+  const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
   const navigation = useNavigation();
 
@@ -20,18 +30,20 @@ export default function DeleteAccount() {
 
   return (
     <DeleteAccountFlow
-      appearance="dark"
+      appearance={useTheme().scheme}
       loadActive={loadActiveDeletion}
-      submit={deleteAccount}
+      loadEnds={loadEndsWithAccount}
+      submit={submit}
       clearLocal={clearLocalAccountData}
       onPhase={(phase) => {
         (globalThis as { __deleteAccountLoading?: boolean }).__deleteAccountLoading = phase === "loading";
         navigation.setOptions({ gestureEnabled: phase !== "loading" });
       }}
       onTrack={(orderId) => router.push({ pathname: "/track", params: { id: orderId } })}
-      onBackToAccount={() => router.back()}
+      onBackToAccount={goBack}
       onDone={() => router.replace("/(auth)/welcome")}
-      onContactSupport={() => void Linking.openURL("mailto:support@rapidual.com")}
+      onContactSupport={callSupport}
+      supportPhone={SUPPORT_PHONE}
     />
   );
 }

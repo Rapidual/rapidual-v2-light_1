@@ -1,0 +1,73 @@
+appId: com.rapidual.consumer
+name: Customer rates a store order, reads its receipt, and orders it again
+# ORDER was delivered. What it had is still for sale.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  ORDER: ${MAESTRO_ORDER}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-orders"
+- scrollUntilVisible:
+    element:
+      id: "orders-tab-completed"
+    timeout: 30000
+- tapOn:
+    id: "orders-tab-completed"
+- scrollUntilVisible:
+    element:
+      id: "same-day-${ORDER}"
+    timeout: 30000
+- tapOn:
+    id: "same-day-${ORDER}"
+- extendedWaitUntil:
+    visible:
+      id: "order-screen"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "rate-store-star-5"
+    timeout: 30000
+- tapOn:
+    id: "rate-store-star-5"
+- extendedWaitUntil:
+    visible: "Thanks. Glad it went well"
+    timeout: 30000
+- takeScreenshot: rated
+- scrollUntilVisible:
+    element:
+      id: "order-receipt"
+    timeout: 30000
+- tapOn:
+    id: "order-receipt"
+- extendedWaitUntil:
+    visible:
+      id: "receipt-store-${ORDER}"
+    timeout: 30000
+- takeScreenshot: receipt
+- scrollUntilVisible:
+    element:
+      id: "receipt-share"
+    timeout: 30000
+- tapOn:
+    id: "nav-back"
+- scrollUntilVisible:
+    element:
+      id: "again-${ORDER}"
+    timeout: 30000
+- tapOn:
+    id: "again-${ORDER}"
+- extendedWaitUntil:
+    visible:
+      id: "cart-screen"
+    timeout: 30000
+- takeScreenshot: cart
+- scrollUntilVisible:
+    element:
+      id: "checkout-gate"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "checkout-place"
+    timeout: 30000

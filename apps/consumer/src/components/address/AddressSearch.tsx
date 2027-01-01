@@ -1,15 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { useThemeColors } from "@rapidual/ui";
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Text, useThemeColors } from "@rapidual/ui";
 import type { GeocodeCandidate, GeocodeResult } from "@rapidual/utils";
 import { forwardGeocode } from "@/lib/mapboxGeocode";
 import { BackButton } from "./chrome";
@@ -48,11 +39,13 @@ function Highlight({ text, query, color }: { text: string; query: string; color:
 export function AddressSearch({
   geocode = forwardGeocode,
   initialQuery = "",
+  title = "Where should we pick up?",
   onSelect,
   onBack,
 }: {
   geocode?: GeocodeFn;
   initialQuery?: string;
+  title?: string;
   onSelect: (candidate: GeocodeCandidate) => void;
   onBack: () => void;
 }) {
@@ -105,8 +98,8 @@ export function AddressSearch({
       <View style={styles.header}>
         <BackButton onPress={onBack} colors={colors} testID="address-back" />
       </View>
-      <Text style={[styles.title, { color: colors.ink }]} accessibilityRole="header">
-        Where should we pick up?
+      <Text variant="display" style={[styles.title, { color: colors.ink }]} accessibilityRole="header">
+        {title}
       </Text>
       <Text style={[styles.sub, { color: colors.ink2 }]}>We don't use your GPS location.</Text>
       <View
@@ -154,7 +147,6 @@ export function AddressSearch({
             {[0, 1, 2].map((row) => (
               <View key={row} style={[styles.skeleton, { backgroundColor: colors.surface2 }]} />
             ))}
-            <ActivityIndicator color={colors.primary} style={{ marginTop: 8 }} />
           </View>
         ) : null}
 
@@ -231,7 +223,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  input: { flex: 1, fontSize: 17, paddingVertical: 12 },
+  input: { flex: 1, minWidth: 0, fontSize: 17, paddingVertical: 12 },
   list: { paddingTop: 20, paddingBottom: 32 },
   eyebrow: { fontSize: 12, fontWeight: "600", letterSpacing: 0.6, marginBottom: 8 },
   row: { minHeight: 62, flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 8 },

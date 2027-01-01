@@ -1,17 +1,20 @@
 import { adminClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
-import { renderPush } from "../../../packages/shared/src/pushCopy.ts";
+import { isMuted, isOrderUpdate, pushExtras, renderPush } from "../../../packages/shared/src/pushCopy.ts";
 import {
   countDeliveredTickets,
   credentialsMissing,
   deliveryPlan,
   expoPushMessages,
+  offerSecondsLeft,
+  pushBodySignature,
   pushDataUrl,
   readExpoTickets,
   secretsMatch,
   settleQuietHours,
   tokensToPrune,
 } from "../_shared/pushPlan.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Sentry is out of build 6. It comes in build 7 with PR #5.
 // Do not import ../_shared/sentry.ts or call captureFunctionError here.
@@ -96,6 +99,9 @@ function copyFacts(facts: Record<string, unknown>) {
     kind: stringOrNull(facts.kind),
     customerName: stringOrNull(facts.customerName),
     serviceDate: stringOrNull(facts.serviceDate),
+    payCents: numberOrNull(facts.payCents),
+    tripMinutes: numberOrNull(facts.tripMinutes),
+    vehicle: stringOrNull(facts.vehicle),
   };
 }
 
@@ -135,6 +141,13 @@ async function loadTokens(userId: string): Promise<{ tokens: string[] } | { erro
     if (token) tokens.push(token);
   }
   return { tokens };
+}
+
+/** Whether this person turned this update off. If that can't be read, they get it. */
+async function mutedFor(userId: string, event: string): Promise<boolean> {
+  const { data, error } = await adminClient.from("notification_choices").select("muted").eq("user_id", userId).maybeSingle();
+  if (error) console.error("notification_choices", error.message);
+  return !error && isMuted(event, isRecord(data) ? data.muted : null);
 }
 
 async function ensureDispatch(req: PushRequest): Promise<DispatchRow | { error: string }> {
@@ -225,6 +238,7 @@ async function insertInbox(req: PushRequest): Promise<{ ok: true } | { error: st
 async function sendAndPrune(
   tokens: string[],
   req: PushRequest,
+  urgentSeconds: number | null = null,
 ): Promise<
   | { ok: true; delivered: number; pruned: number; expo: unknown; credentials: boolean }
   | { error: string; expo?: unknown }
@@ -234,7 +248,7 @@ async function sendAndPrune(
     res = await fetch(EXPO_PUSH_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(expoPushMessages(tokens, req.title, req.body, req.url)),
+      body: JSON.stringify(expoPushMessages(tokens, req.title ?? "Rapidual", req.body ?? "", req.url, urgentSeconds, pushExtras(req.event ?? "", req.url))),
     });
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Expo push failed" };
@@ -255,15 +269,25 @@ async function sendAndPrune(
   return { ok: true, delivered: countDeliveredTickets(tickets), pruned: pruned.length, expo, credentials: false };
 }
 
+async function vaultPushSecret(): Promise<string | null> {
+  const { data, error } = await adminClient.rpc("push_dispatch_secret");
+  if (error || typeof data !== "string" || data.length === 0) return null;
+  return data;
+}
+
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "send-push");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    const secret = Deno.env.get("PUSH_FN_SECRET");
-    if (!secretsMatch(req.headers.get("x-push-secret"), secret)) {
+    const raw = await req.text();
+    const secret = await vaultPushSecret();
+    const signature = await pushBodySignature(secret ?? "", raw);
+    if (!secretsMatch(req.headers.get("x-push-signature"), secret ? signature : null)) {
       return json({ ok: false, message: "Forbidden" }, 403);
     }
 
-    const parsed = readRequest(await req.json().catch(() => null));
+    const parsed = readRequest(JSON.parse(raw || "null"));
     if (!parsed) return json({ ok: false, message: "userId and an event or title and body are required" }, 400);
 
     let dispatch: DispatchRow | null = null;
@@ -274,6 +298,8 @@ Deno.serve(async (req) => {
     }
 
     const event = parsed.event ?? dispatch?.event ?? "";
+    // A retry comes from the outbox with only the key. The words and the buttons still go by the event.
+    parsed.event = event || null;
     const facts = Object.keys(parsed.facts).length > 0 ? parsed.facts : (dispatch?.facts ?? {});
     const rendered = event ? renderPush(event, copyFacts(facts)) : null;
     const title = rendered?.title ?? parsed.title ?? dispatch?.title ?? null;
@@ -284,8 +310,32 @@ Deno.serve(async (req) => {
     if (rendered) parsed.icon = rendered.icon;
     if (!parsed.url && dispatch?.url) parsed.url = dispatch.url;
 
+    // A driver offer goes out once, now, at any hour. It isn't queued, retried, or
+    // kept in the inbox, because it's worth nothing after 20 seconds.
+    const secondsLeft = offerSecondsLeft(event, facts.expiresAt, new Date());
+    if (secondsLeft !== null) {
+      if (secondsLeft === 0) return json({ ok: true, delivered: 0, inbox: false, note: "The offer is over" });
+      const phones = await loadTokens(parsed.userId);
+      if ("error" in phones) return json({ ok: false, message: phones.error }, 500);
+      if (phones.tokens.length === 0) return json({ ok: true, delivered: 0, inbox: false, note: "No registered devices" });
+      const offered = await sendAndPrune(phones.tokens, parsed, secondsLeft);
+      if ("error" in offered) return json({ ok: false, message: offered.error }, 502);
+      return json({ ok: true, delivered: offered.delivered, pruned: offered.pruned, inbox: false });
+    }
+
     if (dispatch && (dispatch.delivered_at != null || attemptIsFresh(dispatch))) {
       return json({ ok: true, deduped: true, delivered: 0 });
+    }
+
+    // Turned off on the phone. It still goes in the in-app list, once, and isn't tried again.
+    if (event && dispatch && (await mutedFor(parsed.userId, event))) {
+      if (dispatch.inbox_at == null) {
+        const written = await insertInbox(parsed);
+        if ("error" in written) return json({ ok: false, message: written.error }, 500);
+      }
+      await adminClient.from("push_dispatches").update({ delivered_at: new Date().toISOString(), not_before: null })
+        .eq("dedupe_key", dispatch.dedupe_key);
+      return json({ ok: true, delivered: 0, inbox: true, note: "Turned off by the person" });
     }
 
     const settled = await settleQuietHours({
@@ -352,8 +402,10 @@ Deno.serve(async (req) => {
     });
     if (plan.action === "deduped") return json({ ok: true, deduped: true, delivered: 0 });
     if (plan.action === "no_devices") {
+      // Someone who said no to notifications still finds each step of their order in the app.
+      const listed = isOrderUpdate(parsed.event) && dispatch.inbox_at == null ? await insertInbox(parsed) : null;
       await adminClient.from("push_dispatches").update({ not_before: null }).eq("dedupe_key", parsed.dedupeKey);
-      return json({ ok: true, delivered: 0, inbox: false, note: "No registered devices" });
+      return json({ ok: true, delivered: 0, inbox: listed !== null && "ok" in listed, note: "No registered devices" });
     }
 
     const staleBefore = new Date(Date.now() - STALE_ATTEMPT_MS).toISOString();

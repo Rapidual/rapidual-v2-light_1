@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
+import { Text } from "@rapidual/ui";
 import type { ThemeColors } from "@rapidual/ui";
 
 export function FlowButton({
@@ -33,15 +34,14 @@ export function FlowButton({
       style={[
         styles.button,
         primary
-          ? { backgroundColor: colors.primary }
+          ? { backgroundColor: disabled && !loading ? colors.surface2 : colors.primary }
           : { backgroundColor: "transparent", minHeight: 44 },
-        off && primary ? { opacity: 0.55 } : null,
       ]}
     >
       {loading ? <ActivityIndicator color={colors.onPrimary} /> : null}
       <Text
         style={{
-          color: primary ? colors.onPrimary : colors.primary,
+          color: disabled && !loading ? colors.ink3 : primary ? colors.onPrimary : colors.primary,
           fontSize: 17,
           fontWeight: "600",
           marginLeft: loading ? 8 : 0,

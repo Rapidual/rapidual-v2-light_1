@@ -1,35 +1,53 @@
+import { useCallback, useEffect } from "react";
 import { View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { Screen, Text, Card } from "@rapidual/ui";
+import { tick } from "@/lib/haptics";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Button, Screen, Text, Card } from "@rapidual/ui";
+import { SERVICE_HOURS, SERVICE_WEEKDAYS } from "@rapidual/shared";
 import { daysOfWeek } from "@rapidual/utils";
-import { useRouter } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { useFocusEffect, useRouter } from "expo-router";
+import { LoadState } from "@/components/LoadState";
+import { AutopilotScreen } from "@/autopilot/Autopilot";
+import { fetchAutopilot, useAutopilotOn } from "@/autopilot/data";
+import { useColors } from "@/theme/tokens";
 import { useRecurring } from "@/store/recurring";
+import { useGoBack } from "@/hooks/useGoBack";
 
-function nextDateFor(weekday: number): string {
-  const d = new Date();
-  const delta = (weekday - d.getDay() + 7) % 7 || 7;
-  d.setDate(d.getDate() + delta);
-  return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+/**
+ * Saves a preference in standing_pickups. No server job books from it, so this
+ * screen never says a driver is coming.
+ */
+export default function Recurring() {
+  const on = useAutopilotOn((s) => s.on);
+  // Asked on every visit, so it opens the right screen as soon as weekly pickups are on for them.
+  useEffect(() => { void fetchAutopilot(); }, []);
+  return on ? <AutopilotScreen /> : <UsualDay />;
 }
 
-export default function Recurring() {
+function UsualDay() {
+  const colors = useColors();
+  const goBack = useGoBack("/(tabs)/profile");
   const router = useRouter();
-  const { active, weekday, bags, setActive, setWeekday, setBags } = useRecurring();
+  const { active, weekday, bags, load, unsaved, change, hydrate } = useRecurring();
+  const again = useCallback(() => { void hydrate(); }, [hydrate]);
+  useFocusEffect(again);
 
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
-        <Text variant="title">Standing pickup</Text>
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3"><Ionicons name="chevron-back" size={26} color={colors.ink} /></Pressable>
+        <Text variant="title">Usual pickup day</Text>
       </View>
 
+      {load !== "ready" ? <LoadState status={load} what="your usual day" onRetry={again} testID="recurring" rows={2} /> : (
+      <>
+      {unsaved ? <Text accessibilityRole="alert" testID="recurring-unsaved" className="mb-3" style={{ color: colors.owed }}>That didn't save. Try again.</Text> : null}
       <Card elevated className="flex-row items-center">
         <View className="flex-1">
-          <Text variant="heading" className="text-base">Repeat weekly</Text>
-          <Text variant="caption" className="mt-0.5">A driver swings by every week — pay per bag, cancel anytime.</Text>
+          <Text variant="heading" className="text-base">Save my usual day</Text>
+          <Text variant="caption" className="mt-0.5">We remember it, so booking is quick. You still book each pickup.</Text>
         </View>
-        <Pressable onPress={() => setActive(!active)}>
+        <Pressable onPress={() => { tick(); change({ active: !active }); }} accessibilityRole="switch" accessibilityLabel="Save my usual day" accessibilityState={{ checked: active }} hitSlop={8}>
           <Ionicons name={active ? "toggle" : "toggle-outline"} size={40} color={active ? colors.orange : colors.inkFaint} />
         </Pressable>
       </Card>
@@ -37,34 +55,41 @@ export default function Recurring() {
       <View style={{ opacity: active ? 1 : 0.4 }} pointerEvents={active ? "auto" : "none"}>
         <Text variant="heading" className="mt-6 mb-3">Pickup day</Text>
         <View className="flex-row flex-wrap gap-2">
-          {daysOfWeek.map((d, i) => (
+          {SERVICE_WEEKDAYS.map((i) => (
             <Pressable
-              key={d}
-              onPress={() => setWeekday(i)}
+              key={i}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: i === weekday }}
+              accessibilityLabel={daysOfWeek[i]}
+              onPress={() => { tick(); change({ weekday: i }); }}
+              style={{ minHeight: 44, justifyContent: "center" }}
               className={`px-4 py-2.5 rounded-xl ${i === weekday ? "bg-primary" : "bg-navy-700 border border-navy-600/60"}`}
             >
-              <Text className={i === weekday ? "text-white font-semibold" : "text-ink-muted"}>{d}</Text>
+              <Text className={i === weekday ? "text-on-primary font-semibold" : "text-ink-muted"}>{daysOfWeek[i]}</Text>
             </Pressable>
           ))}
         </View>
 
+        <Text variant="caption" className="mt-3">Pickups run {SERVICE_HOURS}.</Text>
+
         <Text variant="heading" className="mt-6 mb-3">Usual bags</Text>
         <Card className="flex-row items-center justify-between">
-          <Pressable onPress={() => setBags(bags - 1)} className="w-11 h-11 rounded-full bg-navy-600 border border-navy-500 items-center justify-center"><Ionicons name="remove" size={22} color={colors.ink} /></Pressable>
+          <Pressable onPress={() => { tick(); change({ bags: bags - 1 }); }} disabled={bags <= 1} accessibilityRole="button" accessibilityLabel={`One bag fewer, ${bags} now`} accessibilityState={{ disabled: bags <= 1 }} className="w-11 h-11 rounded-full bg-navy-600 border border-navy-500 items-center justify-center"><Ionicons name="remove" size={22} color={colors.ink} /></Pressable>
           <Text variant="display">{bags}</Text>
-          <Pressable onPress={() => setBags(bags + 1)} className="w-11 h-11 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={22} color="#FFFFFF" /></Pressable>
+          <Pressable onPress={() => { tick(); change({ bags: bags + 1 }); }} accessibilityRole="button" accessibilityLabel={`One bag more, ${bags} now`} className="w-11 h-11 rounded-full bg-primary items-center justify-center"><Ionicons name="add" size={22} color={colors.onPrimary} /></Pressable>
         </Card>
 
-        <Card elevated className="mt-6 flex-row items-center">
-          <Ionicons name="calendar" size={20} color={colors.orange} />
-          <Text variant="label" className="ml-3 flex-1">Next pickup</Text>
-          <Text variant="heading" className="text-base">{nextDateFor(weekday)}</Text>
-        </Card>
       </View>
+      </>
+      )}
 
-      <Text variant="caption" className="text-center mt-6">
-        {active ? "We'll remind you the day before — adjust bag count anytime." : "Turn on to lock in a weekly slot on your route."}
-      </Text>
+      <Button
+        title="Book a pickup"
+        className="mt-6"
+        testID="recurring-book"
+        onPress={() => router.push({ pathname: "/schedule", params: active ? { bags: String(bags) } : {} })}
+      />
+
     </Screen>
   );
 }

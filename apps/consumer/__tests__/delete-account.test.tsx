@@ -1,7 +1,9 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { DeleteAccountFlow, type ActiveDeletion } from "@rapidual/ui";
 
-function screen(loadActive: () => Promise<ActiveDeletion | null>, submit = jest.fn(async () => ({ ok: true }))) {
+const mockCall = jest.fn();
+
+function screen(loadActive: () => Promise<ActiveDeletion | null>, submit: () => Promise<{ ok: boolean; appleByHand?: boolean }> = jest.fn(async () => ({ ok: true }))) {
   return render(
     <DeleteAccountFlow
       appearance="light"
@@ -11,7 +13,8 @@ function screen(loadActive: () => Promise<ActiveDeletion | null>, submit = jest.
       onTrack={jest.fn()}
       onBackToAccount={jest.fn()}
       onDone={jest.fn()}
-      onContactSupport={jest.fn()}
+      onContactSupport={mockCall}
+      supportPhone="(714) 321-1421"
     />,
   );
 }
@@ -24,6 +27,16 @@ describe("Delete account", () => {
     expect(view.getByText(/Photos of your bags/)).toBeOnTheScreen();
     expect(view.getByText(/Anonymized order and tax records/)).toBeOnTheScreen();
     expect(view.getByTestId("delete-account-delete")).toBeOnTheScreen();
+  });
+
+  it("tries the check again when it didn't load, and doesn't leave a button that does nothing", async () => {
+    const load = jest.fn<Promise<ActiveDeletion | null>, []>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(null), submit = jest.fn(async () => ({ ok: true }));
+    const view = await screen(load, submit);
+    await fireEvent.press(await view.findByTestId("delete-account-try-again"));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(submit).not.toHaveBeenCalled();
+    expect(await view.findByTestId("delete-account-delete")).toBeOnTheScreen();
+    expect(view.queryByTestId("delete-account-error")).toBeNull();
   });
 
   it("blocks an active order and does not offer deletion", async () => {
@@ -47,6 +60,14 @@ describe("Delete account", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it.each([[true, 1], [false, 0]])("an Apple account sees the last step only when we couldn't do it (%s)", async (appleByHand, shown) => {
+    const view = await screen(async () => null, jest.fn(async () => ({ ok: true, appleByHand })));
+    await fireEvent.changeText(await view.findByTestId("delete-account-confirm-input"), "DELETE");
+    await fireEvent.press(view.getByTestId("delete-account-delete"));
+    expect(await view.findByText("Your account is deleted")).toBeOnTheScreen();
+    expect(view.queryAllByText(/Choose Rapidual, then stop using it/)).toHaveLength(shown);
+  });
+
   it("shows the nothing-deleted error", async () => {
     const submit = jest.fn(async () => ({ ok: false, nothingDeleted: true }));
     const view = await screen(async () => null, submit);
@@ -55,7 +76,9 @@ describe("Delete account", () => {
     expect(await view.findByText("We couldn't delete your account")).toBeOnTheScreen();
     expect(view.getByText("Nothing was deleted…")).toBeOnTheScreen();
     expect(view.getByTestId("delete-account-try-again")).toBeOnTheScreen();
-    expect(view.getByTestId("delete-account-contact-support")).toBeOnTheScreen();
+    expect(view.getByText("Call support (714) 321-1421")).toBeOnTheScreen();
+    await fireEvent.press(view.getByTestId("delete-account-contact-support"));
+    expect(mockCall).toHaveBeenCalledTimes(1);
   });
 
   it("shows the processing message when a payment is still open", async () => {

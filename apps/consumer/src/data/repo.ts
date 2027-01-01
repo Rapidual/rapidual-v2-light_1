@@ -1,23 +1,28 @@
 /**
  * Live data layer. Every read returns `null` when the backend isn't reachable
- * or the user isn't signed in — callers fall back to their local/mock state,
- * so the app is fully usable with zero configuration and fully real with it.
+ * or the user isn't signed in. Null means "unknown": callers show a loading or
+ * error state for it. Nothing falls back to sample data.
  */
+import { keep } from "@/lib/lastSeen";
+import { fetchOrderFees } from "@/data/onDemand";
 import { supabase } from "@/lib/supabase";
-import { isLive, currentUserId } from "@/lib/live";
-import { parseLaundryPaymentConfig, unpaidChargeBlocksBooking } from "@rapidual/utils";
+import { noAnswer, saidWhy } from "@/lib/saidWhy";
+import { isLive, currentUserId, ownerId } from "@/lib/live";
+import { bagSubtotalCents, parseLaundryPaymentConfig, unpaidChargeBlocksBooking } from "@rapidual/utils";
 import { listSavedCards } from "@/lib/payments";
+import {
+  UNPAID_CHARGE_STATUSES,
+  laundryActivitySubtitle,
+  mapUnpaidChargeRow,
+  type UnpaidCharge,
+  type UnpaidChargeRow,
+} from "@/data/unpaidCharge";
+import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
+import { dayLabel, isServiceWeekday, type OrderStage } from "@rapidual/shared";
+import { stepTimesFromBags, type BagEventRow, type LiveOrder } from "@/lib/liveOrder";
 
-export interface UnpaidCharge {
-  orderId: string;
-  amountCents: number;
-  bagCount: number;
-  scheduledFor: string;
-  brand: string;
-  last4: string;
-  blockBooking: boolean;
-}
-import type { ActivityItem, ActivityStatus } from "@/mock/activity";
+
+export type { UnpaidCharge, UnpaidChargeKind } from "@/data/unpaidCharge";
 
 // ── Loyalty ────────────────────────────────────────────────
 export async function fetchPoints(): Promise<number | null> {
@@ -25,12 +30,6 @@ export async function fetchPoints(): Promise<number | null> {
   const { data, error } = await supabase.from("loyalty_ledger").select("delta");
   if (error || !data) return null;
   return data.reduce((s, r) => s + (r.delta as number), 0);
-}
-
-export async function recordPoints(delta: number, reason: string): Promise<void> {
-  const uid = await currentUserId();
-  if (!uid || !(await isLive())) return;
-  await supabase.from("loyalty_ledger").insert({ user_id: uid, delta, reason });
 }
 
 // ── Activity (laundry orders + retail orders → one feed) ──
@@ -41,109 +40,168 @@ const STAGE_TO_STATUS: Record<string, ActivityStatus> = {
   driver_enroute_delivery: "in_progress", delivered: "completed",
 };
 
-const fmtDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+// A to-one embed comes back as an object, a to-many as an array; both count.
+const hasRating = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v != null);
 
 export async function fetchActivity(): Promise<ActivityItem[] | null> {
-  if (!(await isLive())) return null;
-  const [laundry, retail] = await Promise.all([
-    supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at")
-      .order("created_at", { ascending: false }).limit(30),
-    supabase.from("retail_orders").select("id, status, subtotal_cents, created_at, retail_order_items(qty)")
-      .order("created_at", { ascending: false }).limit(30),
-  ]);
-  if (laundry.error && retail.error) return null;
+  const uid = await ownerId();
+  if (!uid) return null;
+  const laundry = await supabase.from("orders").select("id, stage, bag_count, per_bag_price, amount_cents, paid, payment_status, scheduled_for, created_at, counted_at, promo_code, ratings(id)")
+    .eq("user_id", uid).order("created_at", { ascending: false }).limit(30).setHeader(...keep);
+  if (laundry.error) return null;
 
   const items: ActivityItem[] = [];
   for (const o of laundry.data ?? []) {
     const status = STAGE_TO_STATUS[o.stage as string] ?? "upcoming";
     const bags = o.bag_count as number;
-    const counted = o.paid === true || o.payment_status === "charged";
-    const amount = counted && o.amount_cents != null ? (o.amount_cents as number) / 100 : bags * Number(o.per_bag_price ?? 7);
+    const charged = o.paid === true || o.payment_status === "charged" || o.payment_status === "paid";
+    // Once WashHQ counts, the server's amount is the only number shown, paid or
+    // not. Before that a code's discount depends on the count, so with a code
+    // on the order there is no honest total yet.
+    const counted = charged || o.counted_at != null;
+    const amount = counted && o.amount_cents != null
+      ? (o.amount_cents as number) / 100
+      : !counted && !o.promo_code
+        ? bagSubtotalCents(bags) / 100
+        : null;
     items.push({
-      id: o.id as string, kind: "laundry", title: "Wash · Dry · Fold",
-      subtitle: `${bags} bag${bags === 1 ? "" : "s"} · ${status === "in_progress" ? "In progress" : status === "upcoming" ? "Scheduled" : "Delivered"}${counted ? "" : " · billed after count"}`,
-      date: fmtDate((o.scheduled_for ?? o.created_at) as string),
-      amount,
+      // Only a rewash is paid at zero.
+      id: o.id as string, title: charged && o.amount_cents === 0 ? "Free rewash" : "Wash · Dry · Fold",
+      subtitle: laundryActivitySubtitle({
+        bagCount: bags,
+        activityStatus: status,
+        counted,
+        paymentStatus: o.payment_status,
+      }),
+      date: dayLabel((o.scheduled_for ?? o.created_at) as string),
+      amount, estimated: !counted,
       status, icon: "shirt",
-    });
-  }
-  for (const r of retail.data ?? []) {
-    const st = r.status as string;
-    const status: ActivityStatus = st === "delivered" ? "completed" : st === "out_for_delivery" ? "in_progress" : "upcoming";
-    const count = ((r.retail_order_items as { qty: number }[] | null) ?? []).reduce((s, i) => s + i.qty, 0);
-    items.push({
-      id: r.id as string, kind: "retail", title: "Marketplace order",
-      subtitle: `${count} item${count === 1 ? "" : "s"} · ${st.replace(/_/g, " ")}`,
-      date: fmtDate(r.created_at as string),
-      amount: (r.subtotal_cents as number) / 100,
-      status, icon: "basket",
+      bags, stage: o.stage as string,
+      rated: hasRating(o.ratings),
     });
   }
   return items;
 }
 
-export async function rescheduleOrder(id: string, isoDate: string): Promise<boolean> {
-  if (!(await isLive())) return false;
-  const { error } = await supabase.from("orders").update({ scheduled_for: isoDate }).eq("id", id);
-  return !error;
+// ── Live order card (Activity) ─────────────────────────────
+/** Stage, driver, address and WashHQ scan times for one order. Null when not live. */
+export async function fetchLiveOrder(id: string): Promise<LiveOrder | null> {
+  const uid = await ownerId();
+  if (!uid) return null;
+  const { data, error } = await supabase
+    .from("orders")
+    .select("id, stage, bag_count, scheduled_for, created_at, driver, addresses(line1, city), bags(id, bag_events(to_status, created_at))")
+    .eq("id", id)
+    .eq("user_id", uid)
+    .setHeader(...keep)
+    .maybeSingle();
+  if (error || !data) return null;
+  const addr = (Array.isArray(data.addresses) ? data.addresses[0] : data.addresses) as { line1?: string; city?: string } | null;
+  const d = data.driver as { name?: unknown; vehicle?: unknown } | null;
+  return {
+    id: data.id as string,
+    stage: data.stage as OrderStage,
+    bags: data.bag_count as number,
+    scheduledFor: (data.scheduled_for as string | null) ?? null,
+    address: addr?.line1 ? [addr.line1, addr.city].filter(Boolean).join(", ") : null,
+    driver: d && typeof d.name === "string"
+      ? { name: d.name, // The database fills in "Route car" when it doesn't know the car. That isn't one.
+        vehicle: typeof d.vehicle === "string" && d.vehicle !== "Route car" ? d.vehicle : undefined }
+      : null,
+    stepTimes: stepTimesFromBags(data.created_at as string, (data.bags ?? []) as { bag_events?: BagEventRow[] | null }[]),
+  };
 }
 
-export async function cancelOrder(id: string): Promise<boolean> {
-  if (!(await isLive())) return false;
-  const { error } = await supabase.from("orders").delete().eq("id", id).eq("stage", "scheduled");
-  return !error;
+/** "none": the server answered, and there's no booking of theirs left to remove. "unknown": no answer. */
+export async function removeOrder(id: string, only?: "never booked"): Promise<"removed" | "none" | "unknown"> {
+  if (!(await isLive())) return "unknown";
+  try {
+    // RLS and the stage filter can match nothing without an error, so ask for the row back.
+    const gone = supabase.from("orders").delete().eq("id", id).eq("stage", "scheduled");
+    // A pickup with a card on it is booked. Tidying up after one that wasn't must never reach it.
+    const { data, error } = await (only ? gone.eq("payment_status", "unpaid") : gone).select("id");
+    if (error || !Array.isArray(data)) return "unknown";
+    return data.length === 1 ? "removed" : "none";
+  } catch {
+    return "unknown";
+  }
 }
+
+export const cancelOrder = async (id: string): Promise<boolean> => (await removeOrder(id)) === "removed";
 
 // ── Laundry order creation (wizard) ────────────────────────
+const NOT_BOOKED = "That didn't book. Try again.";
+
+/**
+ * `id` is made on the phone, once per booking. If the answer gets lost, sending it again
+ * with the same id can't book a second pickup. `unsure` means no answer came back.
+ */
 export async function createLaundryOrder(input: {
+  id: string;
   bagCount: number; perBag: number; scheduledForISO: string; routeId: string | null; addressId: string | null;
   preferences: Record<string, unknown>;
   promoCode?: string | null;
-}): Promise<{ id: string | null; message?: string }> {
+}): Promise<{ id: string | null; message?: string; unsure?: boolean }> {
   const uid = await currentUserId();
   if (!uid || !(await isLive())) return { id: null };
   const { data, error } = await supabase.from("orders").insert({
-    user_id: uid, bag_count: input.bagCount, per_bag_price: input.perBag,
+    id: input.id, user_id: uid, bag_count: input.bagCount, per_bag_price: input.perBag,
     scheduled_for: input.scheduledForISO, route_id: input.routeId,
     address_id: input.addressId, preferences: input.preferences,
     promo_code: input.promoCode,
     estimated_bag_count: input.bagCount,
   }).select("id").single();
-  if (error) return { id: null, message: error.message };
-  return { id: data.id as string };
+  if (!error) return { id: data.id as string };
+  if (error.code === "23505") {
+    // The first try got there. It's theirs only if they can read it.
+    const { data: mine } = await supabase.from("orders").select("id").eq("id", input.id).eq("user_id", uid).maybeSingle();
+    if (mine) return { id: input.id };
+  }
+  if (noAnswer(error)) return { id: null, unsure: true, message: "We lost the connection. Try again. You won't be booked twice." };
+  return { id: null, message: saidWhy(error, NOT_BOOKED) };
 }
 
 // ── Ratings + claims ────────────────────────────────────────
 export async function submitRating(orderId: string, r: { driver: number; timeliness: number; quality: number; tipCents: number; comments: string }): Promise<boolean> {
   const uid = await currentUserId();
-  if (!uid || !(await isLive())) return true;
+  // Not signed in means not saved. Saying thanks would be a lie.
+  if (!uid || !(await isLive())) return false;
   const c = (n: number) => Math.max(1, Math.min(5, Math.round(n)));
   const { error } = await supabase.from("ratings").upsert({
-    order_id: orderId, user_id: uid, driver: c(r.driver), timeliness: c(r.timeliness),
+    order_id: orderId, user_id: uid, /* Skipped isn't one star. */ driver: r.driver > 0 ? c(r.driver) : null, timeliness: c(r.timeliness),
     quality: c(r.quality), tip_cents: r.tipCents, comments: r.comments || null,
   }, { onConflict: "order_id" });
   return !error;
 }
 
-export async function submitClaim(orderId: string | null, issue: string, details: string, photoPath: string | null): Promise<void> {
+/** True only when the report is stored. */
+export async function submitClaim(orderId: string | null, issue: string, details: string, photoPath: string | null, claimedBags?: number): Promise<boolean> {
   const uid = await currentUserId();
-  if (!uid || !(await isLive())) return;
-  await supabase.from("claims").insert({ order_id: orderId, user_id: uid, issue, details: details || null, photo_path: photoPath });
+  if (!uid || !(await isLive())) return false;
+  const { error } = await supabase.from("claims").insert({
+    order_id: orderId, user_id: uid, issue, details: details || null, photo_path: photoPath,
+    // Left out for every other report, so it still saves before 0062 is applied.
+    ...(claimedBags === undefined ? {} : { claimed_bags: claimedBags }),
+  });
+  return !error;
 }
 
 // ── Standing pickup ─────────────────────────────────────────
-export async function fetchStanding(): Promise<{ active: boolean; weekday: number; bags: number } | null> {
+export interface Standing { active: boolean; weekday: number; bags: number }
+
+/** "none" is an answer: they never saved one. Null means nobody knows, so nothing may be saved over it. */
+export async function fetchStanding(): Promise<Standing | "none" | null> {
   if (!(await isLive())) return null;
   const { data, error } = await supabase.from("standing_pickups").select("active, weekday, bags").maybeSingle();
-  if (error || !data) return null;
-  return { active: data.active as boolean, weekday: data.weekday as number, bags: data.bags as number };
+  if (error) return null;
+  return data ? { active: data.active as boolean, weekday: data.weekday as number, bags: data.bags as number } : "none";
 }
 
-export async function saveStanding(s: { active: boolean; weekday: number; bags: number }): Promise<void> {
+export async function saveStanding(s: Standing): Promise<boolean> {
   const uid = await currentUserId();
-  if (!uid || !(await isLive())) return;
-  await supabase.from("standing_pickups").upsert({ user_id: uid, ...s, updated_at: new Date().toISOString() });
+  if (!uid || !(await isLive())) return false;
+  const { error } = await supabase.from("standing_pickups").upsert({ user_id: uid, ...s, updated_at: new Date().toISOString() });
+  return !error;
 }
 
 // ── Notifications inbox + push tokens ───────────────────────
@@ -153,7 +211,7 @@ export async function fetchInbox(): Promise<InboxRow[] | null> {
   if (!(await isLive())) return null;
   const { data, error } = await supabase.from("notifications")
     .select("id, title, body, icon, read, created_at")
-    .order("created_at", { ascending: false }).limit(50);
+    .order("created_at", { ascending: false }).limit(50).setHeader(...keep);
   return error ? null : (data as InboxRow[]);
 }
 
@@ -182,11 +240,15 @@ export async function removePushToken(token: string): Promise<void> {
 
 // ── History / impact / capacity ─────────────────────────────
 export async function fetchPickupHistory(): Promise<{ weekday: number; bags: number }[] | null> {
-  if (!(await isLive())) return null;
+  const uid = await ownerId();
+  if (!uid) return null;
   const { data, error } = await supabase.from("orders").select("scheduled_for, bag_count")
-    .order("scheduled_for", { ascending: false }).limit(24);
-  if (error || !data || data.length === 0) return null;
-  return data.map((o) => ({ weekday: new Date(o.scheduled_for as string).getDay(), bags: o.bag_count as number }));
+    .eq("user_id", uid).order("scheduled_for", { ascending: false }).limit(24);
+  if (error || !data) return null;
+  // A weekend order from before the Monday to Friday week is not a day we can suggest.
+  return data
+    .map((o) => ({ weekday: new Date(o.scheduled_for as string).getDay(), bags: o.bag_count as number }))
+    .filter((o) => isServiceWeekday(o.weekday));
 }
 
 export interface ImpactSnapshot {
@@ -238,10 +300,12 @@ export async function fetchImpact(): Promise<ImpactSnapshot | null> {
 
 /** Bag count of the last order WashHQ counted. Null when there isn't one. */
 export async function fetchLastBagCount(): Promise<number | null> {
-  if (!(await isLive())) return null;
+  const uid = await ownerId();
+  if (!uid) return null;
   const { data, error } = await supabase
     .from("orders")
     .select("bag_count")
+    .eq("user_id", uid)
     .not("counted_at", "is", null)
     .order("counted_at", { ascending: false })
     .limit(1)
@@ -258,45 +322,144 @@ export async function committedBagsFor(routeId: string, isoDate: string): Promis
 }
 
 // ── Account ─────────────────────────────────────────────────
+const CHARGE_COLUMNS = "id, amount_cents, bag_count, scheduled_for, stripe_payment_method_id, payment_status, counted_at, paid";
+
+export type UnpaidChargeLoad =
+  | { status: "empty" }
+  | { status: "error" }
+  | { status: "charge"; charge: UnpaidCharge };
+
+interface ChargeQuery {
+  eq: (column: string, value: string) => ChargeQuery;
+  order: (column: string, options: { ascending: boolean }) => ChargeQuery;
+  limit: (count: number) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
+}
+
+function chargeQuery(uid: string, orderId?: string): PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }> {
+  let query = supabase.from("orders")
+    .select(CHARGE_COLUMNS)
+    .eq("user_id", uid)
+    .in("payment_status", [...UNPAID_CHARGE_STATUSES])
+    .eq("paid", false)
+    .not("counted_at", "is", null) as unknown as ChargeQuery;
+  if (orderId) query = query.eq("id", orderId);
+  return query.order("counted_at", { ascending: false }).limit(1);
+}
+
+function firstRow(data: unknown): UnpaidChargeRow | null {
+  if (!Array.isArray(data) || data.length === 0) return null;
+  const row = data[0];
+  if (!row || typeof row !== "object") return null;
+  return row as UnpaidChargeRow;
+}
+
+async function bookingBlocked(): Promise<boolean> {
+  try {
+    const { data: config } = await supabase.rpc("laundry_payment_config");
+    return unpaidChargeBlocksBooking(parseLaundryPaymentConfig(config), true);
+  } catch {
+    return unpaidChargeBlocksBooking(parseLaundryPaymentConfig(null), true);
+  }
+}
+
+/** A "Pick up now" order has already paid its hold. Null when we can't tell how much. */
+async function onlyWhatsDue(charge: UnpaidCharge): Promise<UnpaidCharge | null> {
+  const fees = await fetchOrderFees(charge.orderId);
+  if (fees === undefined) return null;
+  return fees ? { ...charge, amountCents: Math.max(0, charge.amountCents - fees.takenCents) } : charge;
+}
+
+/** Counted charge that still needs a card update or bank verification. */
+export async function loadUnpaidCharge(orderId?: string): Promise<UnpaidChargeLoad> {
+  const uid = await ownerId();
+  if (!uid) return { status: "empty" };
+  try {
+    const result = await chargeQuery(uid, orderId);
+    if (result.error) return { status: "error" };
+    const row = firstRow(result.data);
+    if (!row) return { status: "empty" };
+    const methodId = row.stripe_payment_method_id;
+    if (typeof methodId !== "string") return { status: "empty" };
+    const cards = await listSavedCards();
+    const card = cards?.ok ? cards.cards.find((item) => item.id === methodId) ?? null : null;
+    const charge = mapUnpaidChargeRow(
+      row,
+      card ? { brand: card.brand, last4: card.last4 } : null,
+      await bookingBlocked(),
+    );
+    if (!charge) return { status: "empty" };
+    const due = await onlyWhatsDue(charge);
+    return due ? { status: "charge", charge: due } : { status: "error" };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+/**
+ * Owner-readable settlement for one order. RLS `own orders` lets the customer
+ * select `paid` and `payment_status`. Writes to those columns are blocked;
+ * reads are not. Empty or unknown is not a paid signal.
+ */
+export type HeldOrderRead =
+  | { status: "paid" }
+  | { status: "needs_card"; charge: UnpaidCharge | null }
+  | { status: "holding" }
+  | { status: "closed"; message: string }
+  | { status: "unknown" };
+
+export async function readHeldOrder(orderId: string): Promise<HeldOrderRead> {
+  const uid = await ownerId();
+  if (!uid) return { status: "unknown" };
+  try {
+    const { data, error } = await supabase.from("orders")
+      .select("id, paid, payment_status, amount_cents, bag_count, scheduled_for, stripe_payment_method_id, counted_at")
+      .eq("id", orderId)
+      .eq("user_id", uid)
+      .maybeSingle();
+    if (error || !data || typeof data !== "object") return { status: "unknown" };
+    const row = data as UnpaidChargeRow;
+    const paymentStatus = typeof row.payment_status === "string" ? row.payment_status : "";
+    if (row.paid === true || paymentStatus === "charged" || paymentStatus === "paid") return { status: "paid" };
+    if (paymentStatus === "authentication_required") return { status: "holding" };
+    if (paymentStatus === "canceled") {
+      return { status: "closed", message: "This charge was canceled." };
+    }
+    if (paymentStatus === "failed") {
+      return { status: "closed", message: "This charge didn't go through. It can't be retried from the app." };
+    }
+    if (paymentStatus === "payment_needed") {
+      const methodId = row.stripe_payment_method_id;
+      const cards = typeof methodId === "string" ? await listSavedCards() : null;
+      const card = cards?.ok ? cards.cards.find((item) => item.id === methodId) ?? null : null;
+      const charge = mapUnpaidChargeRow(
+        { ...row, payment_status: "payment_needed" },
+        card ? { brand: card.brand, last4: card.last4 } : null,
+        false,
+      );
+      return { status: "needs_card", charge: charge && await onlyWhatsDue(charge) };
+    }
+    return { status: "unknown" };
+  } catch {
+    return { status: "unknown" };
+  }
+}
+
 /** Real unpaid counted charge, or null when there isn't one with a known card. */
 export async function fetchUnpaidCharge(orderId?: string): Promise<UnpaidCharge | null> {
-  if (!(await isLive())) return null;
   try {
-  let query = supabase.from("orders")
-    .select("id, amount_cents, bag_count, scheduled_for, stripe_payment_method_id, payment_status, counted_at, paid")
-    .eq("payment_status", "payment_needed")
-    .eq("paid", false)
-    .not("counted_at", "is", null)
-    .order("counted_at", { ascending: false })
-    .limit(1);
-  if (orderId) query = query.eq("id", orderId);
-  const { data, error } = await query;
-  const row = data?.[0];
-  if (error || !row || typeof row.amount_cents !== "number" || typeof row.bag_count !== "number") return null;
-  const methodId = row.stripe_payment_method_id;
-  if (typeof methodId !== "string" || typeof row.scheduled_for !== "string") return null;
-  const cards = await listSavedCards();
-  const card = cards?.find((item) => item.id === methodId);
-  if (!card?.brand || !card.last4) return null;
-  const { data: config } = await supabase.rpc("laundry_payment_config");
-  const parsed = parseLaundryPaymentConfig(config);
-  return {
-    orderId: row.id as string,
-    amountCents: row.amount_cents,
-    bagCount: row.bag_count,
-    scheduledFor: row.scheduled_for,
-    brand: card.brand,
-    last4: card.last4,
-    blockBooking: unpaidChargeBlocksBooking(parsed, true),
-  };
+    const loaded = await loadUnpaidCharge(orderId);
+    return loaded.status === "charge" ? loaded.charge : null;
   } catch {
     return null;
   }
 }
 
-export async function deleteAccount(): Promise<{ ok: boolean; message?: string; code?: string; nothingDeleted?: boolean }> {
+/** `appleCode` is from confirmAppleForDeletion, for an account that signs in with Apple. */
+export async function deleteAccount(appleCode?: string): Promise<{ ok: boolean; message?: string; code?: string; nothingDeleted?: boolean; appleByHand?: boolean }> {
   try {
-    const { data, error } = await supabase.functions.invoke("delete-account", { body: { confirm: "DELETE" } });
+    const { data, error } = await supabase.functions.invoke("delete-account", {
+      body: { confirm: "DELETE", ...(appleCode ? { authorizationCode: appleCode } : {}) },
+    });
     if (error) {
       const parsed = await readFunctionBody(error);
       if (!parsed.message && !parsed.code) throw new Error(error.message || "No response");
@@ -307,7 +470,7 @@ export async function deleteAccount(): Promise<{ ok: boolean; message?: string; 
         nothingDeleted: parsed.nothingDeleted !== false,
       };
     }
-    const body = data as { ok?: boolean; message?: string; code?: string; nothingDeleted?: boolean } | null;
+    const body = data as { ok?: boolean; message?: string; code?: string; nothingDeleted?: boolean; appleByHand?: boolean } | null;
     if (!body) throw new Error("No response");
     if (body.ok !== true) {
       return {
@@ -317,7 +480,7 @@ export async function deleteAccount(): Promise<{ ok: boolean; message?: string; 
         nothingDeleted: body.nothingDeleted !== false,
       };
     }
-    return { ok: true };
+    return { ok: true, appleByHand: body.appleByHand === true };
   } catch (e) {
     throw e instanceof Error ? e : new Error("No response");
   }

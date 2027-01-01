@@ -9,8 +9,8 @@
  * in one transaction, delete the Stripe customer, then delete the auth user
  * last. The Stripe customer id is read before anonymize and kept on a
  * server-only row so a retry can still delete it. A failure stops there and
- * leaves the login in place. A missing Stripe customer is success. Apple
- * revoke is best-effort and is not one of these steps.
+ * leaves the login in place. A missing Stripe customer is success. The
+ * edge function revokes Sign in with Apple inside the anonymize step.
  */
 
 /** Product copy. Do not reword. The database function returns this same sentence. */
@@ -20,10 +20,25 @@ export const DELETE_ERROR_TITLE = "We couldn't delete your account";
 
 export const DELETE_ERROR_BODY = "Nothing was deleted…";
 
-/** Exact body for the active-order card. `{n}` is the bag count. */
-export function activeDeletionBody(bags: number, dateLabel: string): string {
+/** What's in the way. Store orders, holds, and routes have no bags of theirs with us. */
+export type DeletionBlock = "washhq" | "booked" | "moving" | "store" | "now" | "hold" | "driving";
+/** The card's first line. The product copy, unless it wouldn't be true. */
+export const activeDeletionTitle = (where: DeletionBlock = "washhq"): string => (where === "driving" ? "Finish your route first" : where === "hold" ? "A payment is still open" : ACTIVE_ORDER_MESSAGE);
+
+/**
+ * What the active-order card says. The first line is the product copy. It's used only
+ * when WashHQ has the bags and there's a return day, because otherwise it isn't true.
+ */
+export function activeDeletionBody(bags: number, dateLabel: string | null, where: DeletionBlock = "washhq"): string {
   const n = Math.max(0, Math.floor(bags));
-  return `${n} bags are at WashHQ and come back ${dateLabel}. You can delete your account after they're delivered.`;
+  const count = `${n} ${n === 1 ? "bag" : "bags"}`;
+  if (where === "driving") return "You're on the way to a stop, or you have someone's bags. Finish it, or call us to hand it over. Then you can delete your account.";
+  if (where === "hold") return "Your bank is still holding money for a pickup. It clears by itself. Try again in a few minutes.";
+  if (where === "now") return "You have a pickup in progress. Cancel it, or delete your account after your bags come home.";
+  if (where === "store") return "A store order is still on its way. You can delete your account after it's delivered.";
+  if (where === "booked") return `You have a pickup booked${dateLabel ? ` for ${dateLabel}` : ""}. Cancel it, or delete your account after your bags come home.`;
+  if (where === "washhq" && dateLabel) return `${count} ${n === 1 ? "is" : "are"} at WashHQ and ${n === 1 ? "comes" : "come"} back ${dateLabel}. You can delete your account after ${n === 1 ? "it's" : "they're"} delivered.`;
+  return `We have ${count} of yours. You can delete your account after ${n === 1 ? "it's" : "they're"} delivered.`;
 }
 
 /** Active means any status except delivered or canceled. */

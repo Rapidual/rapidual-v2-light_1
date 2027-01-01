@@ -1,5 +1,5 @@
--- Rapidual demo seed.
--- Geography for the Orange County map, plus sample wardrobe suggestions.
+-- Rapidual route geography. Safe to run on production: it holds no people,
+-- orders, products, or prices, and packages/shared/src/launchData.test.ts keeps it that way.
 -- There are no subscription plans. Route utilization, subscriber counts, and
 -- parcel stops are left at 0 — these rows are not live operations data.
 -- Impact is not seeded. Bags, miles, and CO2 come from counted orders and
@@ -21,10 +21,3 @@ on conflict (id) do update set
   name = excluded.name,
   city = excluded.city,
   service_day = excluded.service_day;
-
--- Demo wardrobe suggestions (not a live catalog and not a subscription perk).
-insert into wardrobe_items (title, reason, category, partner, price_from) values
-  ('Everyday Crew Tees (5-pack)','You wash basics most weeks','basics','Target',24.00),
-  ('Wrinkle-resist Chinos','Pairs with your hang-dry preference','bottoms','Costco',34.00),
-  ('Hypoallergenic Detergent Refill','Matches your detergent setting','care','Walmart',18.00),
-  ('Performance Quarter-Zip','Cooler OC evenings ahead','outerwear','Best Buy',58.00);

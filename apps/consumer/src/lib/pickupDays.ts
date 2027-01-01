@@ -9,6 +9,15 @@ export interface PickupSlot {
   routeId: string | null;
   routeName: string | null;
   scheduleSource: "route" | "default";
+  /** The day the server will bring it back. Null from a server without migration 0047. */
+  returnDate: string | null;
+  /** Closed days the laundry waits through, such as "Christmas Day". */
+  returnClosed: string | null;
+}
+
+export interface ClosedDate {
+  date: string;
+  name: string;
 }
 
 function asSlot(value: unknown): PickupSlot | null {
@@ -28,6 +37,8 @@ function asSlot(value: unknown): PickupSlot | null {
     routeId: typeof row.route_id === "string" ? row.route_id : null,
     routeName: typeof row.route_name === "string" ? row.route_name : null,
     scheduleSource: source,
+    returnDate: typeof row.return_date === "string" ? row.return_date.slice(0, 10) : null,
+    returnClosed: typeof row.return_closed === "string" && row.return_closed ? row.return_closed : null,
   };
 }
 
@@ -56,6 +67,17 @@ export async function fetchServiceWindows(): Promise<ServiceWindow[] | null> {
     parsed.push({ label: row.label, start: row.start, end: row.end });
   }
   return parsed;
+}
+
+/** Dates Rapidual is closed, from the server's one list. Empty when it can't be read, so no date is guessed. */
+export async function fetchClosedDates(): Promise<ClosedDate[]> {
+  if (!(await isLive())) return [];
+  const { data, error } = await supabase.rpc("closed_dates");
+  if (error || !Array.isArray(data)) return [];
+  return data.flatMap((value: unknown) => {
+    const row = value as Record<string, unknown> | null;
+    return typeof row?.closed_on === "string" && typeof row.name === "string" ? [{ date: row.closed_on.slice(0, 10), name: row.name }] : [];
+  });
 }
 
 /** Next pickup days and windows for a saved address. Null when the request fails. */

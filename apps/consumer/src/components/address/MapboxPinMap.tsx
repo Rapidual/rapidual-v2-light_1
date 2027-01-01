@@ -2,12 +2,10 @@ import { useEffect, useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Mapbox, { Camera, MapView } from "@rnmapbox/maps";
 import { useThemeColors } from "@rapidual/ui";
-import { MAP_STYLE_URL } from "@/theme/tokens";
-import { env } from "@/lib/env";
+import { useMapStyle } from "@/theme/tokens";
+import { startMapbox } from "@/lib/mapbox";
 
-if (typeof Mapbox.setAccessToken === "function") {
-  Mapbox.setAccessToken(env.mapboxToken);
-}
+if (typeof Mapbox.setAccessToken === "function") startMapbox(Mapbox);
 
 export function MapboxPinMap({
   latitude,
@@ -20,6 +18,7 @@ export function MapboxPinMap({
   locked: boolean;
   onMove: (next: { lat: number; lng: number }) => void;
 }) {
+  const mapStyle = useMapStyle();
   const colors = useThemeColors();
   const camera = useRef<Camera>(null);
 
@@ -35,7 +34,7 @@ export function MapboxPinMap({
     <View style={styles.fill} testID="pin-map" accessible={false} accessibilityElementsHidden>
       <MapView
         style={styles.fill}
-        styleURL={MAP_STYLE_URL}
+        styleURL={mapStyle}
         scrollEnabled={!locked}
         zoomEnabled={!locked}
         rotateEnabled={false}

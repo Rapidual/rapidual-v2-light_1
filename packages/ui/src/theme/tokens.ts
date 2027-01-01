@@ -40,10 +40,13 @@ export const radius = {
 /**
  * SF Pro is the iOS system font. Sizes match Apple text styles at the default
  * Dynamic Type size. Do not load a custom font and do not set allowFontScaling
- * to false. Body copy is never capped. Prices and ETAs use PRICE_ETA_MAX_FONT_SIZE.
+ * to false. Prices and ETAs use PRICE_ETA_MAX_FONT_SIZE.
  */
-/** Cap for prices, ETAs, return dates, and time windows. Everything else stays uncapped. */
+/** Cap for prices, ETAs, return dates, and time windows. */
 export const PRICE_ETA_MAX_FONT_SIZE = 2;
+
+/** Tab labels grow to this. Past it, four labels no longer fit; holding a tab shows it large, as iOS does. */
+export const TAB_LABEL_MAX_FONT_SIZE = 1.5;
 
 export const typeScale = {
   display: { fontSize: 34, lineHeight: 41, fontWeight: "700" as const },
@@ -58,3 +61,22 @@ export const typeScale = {
   metric: { fontSize: 44, lineHeight: 48, fontWeight: "700" as const },
   eta: { fontSize: 28, lineHeight: 32, fontWeight: "600" as const },
 } as const;
+
+/**
+ * How far each style grows at the largest text size. These are Apple's own
+ * limits: body text about triples, and a large title less than doubles, so a
+ * heading still fits a phone. Android and iOS both follow them.
+ */
+export const maxGrowth: Record<keyof typeof typeScale, number> = {
+  display: 60 / 34,
+  title1: 58 / 28,
+  title2: 56 / 22,
+  headline: 53 / 17,
+  body: 53 / 17,
+  callout: 51 / 16,
+  subhead: 49 / 15,
+  footnote: 44 / 13,
+  caption: 43 / 12,
+  metric: 1.6,
+  eta: PRICE_ETA_MAX_FONT_SIZE,
+};

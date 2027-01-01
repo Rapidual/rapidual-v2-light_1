@@ -14,27 +14,29 @@ export interface PushRoute {
   query?: readonly string[];
 }
 
-/** Customer app routes. Order pushes use `/orders/:orderId`. */
-export const CONSUMER_PUSH_ROUTES: readonly PushRoute[] = [
+/** Every screen a push may open. Order pushes use `/orders/:orderId`, and assignments use `/stop/:id`. */
+export const PUSH_ROUTES: readonly PushRoute[] = [
   { pattern: "/orders/:orderId", uuidParams: ["orderId"] },
   { pattern: "/track", query: ["id"] },
   { pattern: "/receipt/:id", uuidParams: ["id"], query: ["bags"] },
   { pattern: "/bag-tags/:id", uuidParams: ["id"], query: ["bags"] },
   { pattern: "/rate/:id", uuidParams: ["id"] },
   { pattern: "/report/:id", uuidParams: ["id"] },
-  { pattern: "/retailer/:id" },
+  { pattern: "/help/:id", uuidParams: ["id"] },
   { pattern: "/notifications" },
   { pattern: "/schedule" },
+  { pattern: "/pickup-now" },
   { pattern: "/rewards" },
-  { pattern: "/refer" },
-  { pattern: "/wardrobe" },
-  { pattern: "/cart" },
-  { pattern: "/chat" },
+  { pattern: "/shop/cart" },
+  { pattern: "/shop/order/:id", uuidParams: ["id"] },
+  { pattern: "/shop/item/:id", uuidParams: ["id"] },
+  { pattern: "/shop/:chain" },
   { pattern: "/recurring" },
   { pattern: "/payment-methods" },
   { pattern: "/impact" },
-  { pattern: "/link-accounts" },
+  { pattern: "/refer" },
   { pattern: "/delete-account" },
+  { pattern: "/become-a-driver" },
   { pattern: "/onboarding" },
   { pattern: "/welcome" },
   { pattern: "/login" },
@@ -47,26 +49,33 @@ export const CONSUMER_PUSH_ROUTES: readonly PushRoute[] = [
   { pattern: "/(tabs)/marketplace" },
   { pattern: "/(tabs)/activity" },
   { pattern: "/(tabs)/profile" },
-];
-
-/** Driver app routes. Assignment pushes use `/stop/:id`. */
-export const DRIVER_PUSH_ROUTES: readonly PushRoute[] = [
+  // Staff modes. The mode's own check turns away anyone without the job.
   { pattern: "/stop/:id", uuidParams: ["id"] },
-  { pattern: "/(app)/stop/:id", uuidParams: ["id"] },
   { pattern: "/stops/:stopId", uuidParams: ["stopId"] },
+  { pattern: "/room" },
+  { pattern: "/buildings" },
+  { pattern: "/papers" },
+  { pattern: "/benefits" },
+  { pattern: "/incident" },
+  { pattern: "/driver-records/:tab" },
   { pattern: "/manifest" },
-  { pattern: "/dispatch" },
   { pattern: "/earnings" },
-  { pattern: "/(app)/manifest" },
-  { pattern: "/(app)/dispatch" },
-  { pattern: "/(app)/earnings" },
-  { pattern: "/(app)/washhq" },
-  { pattern: "/(app)/washhq/:orderId", uuidParams: ["orderId"] },
+  { pattern: "/earnings/pay" },
   { pattern: "/washhq" },
   { pattern: "/washhq/:orderId", uuidParams: ["orderId"] },
-  { pattern: "/login" },
-  { pattern: "/(auth)/login" },
+  { pattern: "/dispatch" },
+  { pattern: "/reports" },
+  { pattern: "/approvals" },
+  { pattern: "/stores" },
+  { pattern: "/same-day" },
+  // The store's side.
+  { pattern: "/store-orders" },
+  { pattern: "/my-store" },
+  { pattern: "/store-pay" },
 ];
+
+/** The separate driver app kept its screens in this folder. Its pushes still open the right one. */
+const OLD_DRIVER_PREFIX = "/(app)/";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -105,9 +114,10 @@ function queryValueOk(key: string, value: string): boolean {
  * Returns the path to open, or null when the value is not a known in-app route.
  * The result keeps a validated query string.
  */
-export function resolveNotificationUrl(raw: unknown, routes: readonly PushRoute[]): string | null {
+export function resolveNotificationUrl(raw: unknown, routes: readonly PushRoute[] = PUSH_ROUTES): string | null {
   if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
+  const asked = raw.trim();
+  const trimmed = asked.startsWith(OLD_DRIVER_PREFIX) ? asked.slice(OLD_DRIVER_PREFIX.length - 1) : asked;
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
   if (trimmed.includes("\\") || trimmed.includes("..")) return null;
 
@@ -147,8 +157,11 @@ export function readNotificationUrl(response: unknown): unknown {
   const content = request.content;
   if (!isRecord(content)) return null;
   const data = content.data;
-  if (!isRecord(data) || !("url" in data)) return null;
-  return data.url;
+  if (!isRecord(data)) return null;
+  // A button under the notification has its own place to go. A plain tap opens the main one.
+  const button = response.actionIdentifier;
+  if (typeof button === "string" && isRecord(data.actions) && Object.hasOwn(data.actions, button)) return data.actions[button];
+  return "url" in data ? data.url : null;
 }
 
 /** Stable id so a cold start does not open the same tap twice. */

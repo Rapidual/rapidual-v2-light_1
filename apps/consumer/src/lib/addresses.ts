@@ -1,7 +1,10 @@
+import { keep } from "@/lib/lastSeen";
 import type { Address } from "@rapidual/shared";
 import { normalizeZip } from "@rapidual/shared";
 import { supabase } from "./supabase";
-import { currentUserId, isLive } from "./live";
+import { currentUserId, isLive, ownerId } from "./live";
+import { saidWhy } from "@/lib/saidWhy";
+import { see } from "@/lib/seen";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -51,13 +54,17 @@ function fromRow(row: {
 
 /** Saved addresses for the signed-in member. Null when the app is offline. */
 export async function fetchAddresses(): Promise<Address[] | null> {
-  if (!(await isLive())) return null;
+  const uid = await ownerId();
+  if (!uid) return null;
   const { data, error } = await supabase
     .from("addresses")
     .select("id, label, line1, line2, city, state, zip, lat, lng, route_id, verified_source, geocoded_lat, geocoded_lng, mapbox_id")
-    .order("created_at", { ascending: true });
+    .eq("user_id", uid)
+    .order("created_at", { ascending: true })
+    .setHeader(...keep);
   if (error || !data) return null;
-  return data.map((row) => fromRow(row as Parameters<typeof fromRow>[0]));
+  // Whichever screen asked, Account shows this list the moment it opens.
+  return see("addresses", data.map((row) => fromRow(row as Parameters<typeof fromRow>[0])));
 }
 
 /**
@@ -119,8 +126,18 @@ export async function persistAddress(addr: Address): Promise<PersistAddressResul
     return {
       ok: false,
       code: error?.code ?? null,
-      message: error?.message ?? "Couldn't save that address.",
+      message: saidWhy(error, "Couldn't save that address. Try again."),
     };
   }
   return { ok: true, id: String(data.id) };
+}
+
+/** Null when it's gone, or what to say. The server keeps one an order is still using. */
+export async function removeAddress(id: string): Promise<string | null> {
+  try {
+    const { error } = await supabase.rpc("remove_address", { p_address: id });
+    return !error ? null : error.hint === "said" ? error.message : "That didn't work. Try again.";
+  } catch {
+    return "You're offline. Nothing changed.";
+  }
 }

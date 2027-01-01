@@ -93,9 +93,15 @@ export type OrderStage =
   | "driver_enroute_delivery"
   | "delivered";
 
+/** What a tag looks like, for a hint in an empty field. The code is random and checked for repeats (0047). */
+export const BAG_TAG_EXAMPLE = "RPL-7KQ4WMXR-B1";
+
+/** A tag as the server stores it, from however someone typed it. */
+export const cleanBagTag = (typed: string): string => typed.toUpperCase().replace(/[\s\u2013\u2014-]+/g, "-").replace(/^-|-$/g, "");
+
 /**
- * One row per physical bag. `tagId` is the QR payload
- * (`RPL-` + first 8 hex chars of the order id + `-B` + seq).
+ * One row per physical bag. `tagId` is the QR payload, such as
+ * `RPL-7KQ4WMXR-B1`. Only the server makes one (0047). Never build it here.
  * Custody is the source of truth; `orders.stage` is derived from the
  * slowest bag so the customer timeline cannot run ahead of a bag.
  */
@@ -160,8 +166,6 @@ export interface DriverSnapshot {
   vehicle: string;
   lat: number;
   lng: number;
-  /** ETA in minutes to the relevant stop */
-  etaMinutes: number;
 }
 
 // ── Routes (the "dual" core) ───────────────────────────────
@@ -174,7 +178,7 @@ export interface Route {
   /** 0=Sun service day */
   serviceDay: number;
   loadType: RouteLoadType;
-  /** % of capacity used both directions — the 94%+ thesis */
+  /** Share of capacity used in both directions, when measured. */
   utilization: number;
   /** simplified path for the map */
   path: { lat: number; lng: number }[];
@@ -217,11 +221,16 @@ export interface ManifestStop {
   kind: StopKind;
   customerName: string; // or partner name for parcels
   address: string;
-  lat: number;
-  lng: number;
+  /** Null when the stop has no confirmed coordinates. Do not invent a depot point. */
+  lat: number | null;
+  lng: number | null;
+  /** stops.coord_source. legacy_default is kept in the database and read as no pin. */
+  coordSource?: string | null;
   /** View status for the route list. Database status is `stopStatus`. */
   status: "done" | "active" | "upcoming";
   stopStatus?: RouteStopStatus;
+  /** When the driver accepted this stop. Null until then. */
+  acceptedAt?: string | null;
   exception?: StopException | null;
   /** laundry */
   bagCount?: number;
@@ -236,6 +245,7 @@ export interface ManifestStop {
   windowEnd?: string;
   notes?: string;
   scannedTags?: string[];
+  loadedTags?: string[];
 }
 
 export interface DriverManifest {
@@ -261,6 +271,17 @@ export function parseDriverChannel(topic: string): string | null {
 }
 export const DRIVER_LOCATION_EVENT = "driver_location";
 
+export { REPORT_ISSUE_LABEL, isReportIssue, type ReportIssue } from "./reports.ts";
+export {
+  addDays, clockLabel, dayAndWindow, dayLabel, daySpanLabel, longDayLabel, momentLabel, monthYearLabel, pacificCivil, pacificDate, relativeDayLabel, shortDayLabel, weekdayLabel, weekdayName, weekdayOf, whenLabel, yearDayLabel,
+} from "./dates.ts";
+export { SUPPORT_EMAIL, SUPPORT_HOURS, SUPPORT_MAIL_URL, SUPPORT_PHONE, SUPPORT_TEL_URL } from "./support.ts";
+export { LEGAL_LINKS, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "./legal.ts";
+export { cleanPhoto, type CleanPhoto } from "./photoBytes.ts";
+export { PHOTO_LEAST, photoProblem, photoSize, privateAddress, safePhotoUrl, type PhotoSize } from "./imageCheck.ts";
+export { readBranches, readHours, readRetailItems, type BranchFile, type BranchHours, type BranchRow, type RetailItemFile, type RetailItemRow } from "./retailCsv.ts";
+export { inBatches, readCatalog, type CatalogFile, type CatalogProblem, type CatalogRow, priceCents } from "./catalogCsv.ts";
+export { PICKUP_WINDOWS, SERVICE_END, SERVICE_HOURS, SERVICE_WEEKDAYS, isServiceWeekday, nextServiceDate, pickupWindowAt, weekendReturnNote } from "./serviceWeek.ts";
 export {
   countedBagsPush,
   paymentNeededPush,
@@ -268,11 +289,20 @@ export {
   cardBullets,
   laundryReturnLabel,
   type PushCopy,
+  isMuted,
+  isOrderUpdate,
+  MUTABLE_EVENTS,
+  PUSH_BUTTONS,
+  pushExtras,
+  type MutableEvent,
 } from "./pushCopy.ts";
 
 export interface DriverLocationPayload {
   lat: number;
   lng: number;
-  etaMinutes: number;
-  stage?: OrderStage;
+  /** Always a GPS fix. Builds without this flag could send an invented position. */
+  gps: true;
+  /** The laundry order the driver is heading to now. Null between stops. */
+  nextOrderId: string | null;
 }
+export { storeStatus, timeLabel, type StoreDay } from "./storeHours.ts";

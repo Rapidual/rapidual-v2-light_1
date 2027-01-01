@@ -1,0 +1,61 @@
+appId: com.rapidual.consumer
+name: WashHQ washes the bags and marks them clean
+# Run it after washhq-intake.yaml with COUNT=yes. ORDER_TAG is the end of the order's number, like 83A0.
+env:
+  EMAIL: ${MAESTRO_WASHHQ_EMAIL}
+  PASSWORD: ${MAESTRO_WASHHQ_PASSWORD}
+  ORDER_TAG: ${MAESTRO_ORDER_TAG}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-washhq"
+- extendedWaitUntil:
+    visible:
+      id: "tab-washhq"
+    timeout: 30000
+# The list reads "Casey Test, #1A2B, 2 bags" as one thing.
+- scrollUntilVisible:
+    element:
+      text: ".*#${ORDER_TAG}.*"
+    timeout: 30000
+- tapOn: ".*#${ORDER_TAG}.*"
+- extendedWaitUntil:
+    visible:
+      id: "start-wash"
+    timeout: 15000
+# A stain. It reaches Ops before the bag goes in.
+- scrollUntilVisible:
+    element:
+      id: "flag-stain"
+- tapOn:
+    id: "flag-stain"
+- scrollUntilVisible:
+    element:
+      id: "flag-send-plain"
+- tapOn:
+    id: "flag-send-plain"
+- extendedWaitUntil:
+    visible: "Ops has it."
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "start-wash"
+    direction: UP
+- tapOn:
+    id: "start-wash"
+- extendedWaitUntil:
+    visible:
+      id: "mark-ready"
+    timeout: 20000
+- tapOn:
+    id: "mark-ready"
+- extendedWaitUntil:
+    notVisible:
+      id: "mark-ready"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "bench-ready"
+    timeout: 15000

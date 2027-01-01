@@ -24,7 +24,7 @@ import {
   type AppleRevokePlan,
   type AuthUserDeleteResult,
   type StripeCustomerDeleteResult,
-} from "./accountDeletion";
+} from "./accountDeletion.ts";
 
 function track<A extends unknown[], R>(
   name: string,

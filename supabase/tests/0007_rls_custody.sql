@@ -7,7 +7,9 @@
 -- The driver should see the address on the assigned stop only.
 
 begin;
-select plan(43);
+select plan(44);
+-- 0045 closes real dates. This file books near today, so it starts with none.
+delete from public.app_settings where key = 'closed_dates';
 
 -- A real table: SET ROLE authenticated cannot read pg_temp, and the pilot
 -- gate (0007) only accepts a future Friday for ZIP 92660.
@@ -109,8 +111,9 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', json_build_object('sub', (select d from public.rls_ids), 'role', 'authenticated')::text, true);
 set local role authenticated;
 
-select is((select count(*)::int from public.orders where id = (select a_order from public.rls_ids)), 1, 'assigned driver sees the laundry order');
-select is((select count(*)::int from public.orders where id = (select b_order from public.rls_ids)), 0, 'assigned driver cannot see an unassigned order');
+select is((select count(*)::int from public.orders), 0, 'assigned driver cannot read the orders table (0046)');
+select is((select count(*)::int from public.staff_orders(array[(select a_order from public.rls_ids)])), 1, 'assigned driver sees the laundry order through staff_orders');
+select is((select count(*)::int from public.staff_orders(array[(select b_order from public.rls_ids)])), 0, 'assigned driver cannot see an unassigned order');
 select is((select count(*)::int from public.addresses where id = (select a_home from public.rls_ids)), 1, 'assigned driver sees the address on the stop');
 select is((select count(*)::int from public.addresses where id = (select a_office from public.rls_ids)), 0, 'assigned laundry driver cannot see the customer other address');
 select is((select count(*)::int from public.addresses where id = (select b_addr from public.rls_ids)), 0, 'assigned driver cannot see another customer address');
@@ -148,14 +151,18 @@ set local role authenticated;
 update public.orders
   set paid = true, amount_cents = 1, payment_status = 'charged', stripe_payment_intent_id = 'pi_fake', stage = 'delivered'
   where id = (select a_order from public.rls_ids);
-update public.profiles set is_driver = true where id = (select a from public.rls_ids);
+select throws_ok(
+  $$update public.profiles set is_driver = true where id = 'c0a00000-0000-4000-8000-000000000001'$$,
+  '42501',
+  null,
+  'customer cannot grant is_driver'
+);
 
 select ok((select paid = false from public.orders where id = (select a_order from public.rls_ids)), 'customer cannot set paid');
 select is((select payment_status from public.orders where id = (select a_order from public.rls_ids)), 'unpaid', 'customer cannot set payment_status');
 select ok((select amount_cents is null from public.orders where id = (select a_order from public.rls_ids)), 'customer cannot set amount_cents');
 select ok((select stripe_payment_intent_id is null from public.orders where id = (select a_order from public.rls_ids)), 'customer cannot set a payment intent id');
 select is((select stage::text from public.orders where id = (select a_order from public.rls_ids)), 'scheduled', 'customer cannot skip the order stage');
-select is((select is_driver from public.profiles where id = (select a from public.rls_ids)), false, 'customer cannot grant is_driver');
 
 select throws_ok(
   format(
@@ -186,11 +193,11 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', json_build_object('sub', (select d from public.rls_ids), 'role', 'authenticated')::text, true);
 set local role authenticated;
 
-update public.bags set custody = 'picked_up' where order_id = (select a_order from public.rls_ids) and seq = 1;
+insert into public.stop_scans (stop_id, tag_id) select s.id, b.tag_id from public.stops s join public.bags b on b.order_id = s.order_id where s.order_id = (select a_order from public.rls_ids) and s.kind = 'laundry_pickup' and b.seq = 1;
 select is(
   (select custody::text from public.bags where order_id = (select a_order from public.rls_ids) and seq = 1),
   'picked_up',
-  'assigned pickup driver moves tagged to picked_up'
+  'the pickup driver''s scan moves tagged to picked_up'
 );
 
 select throws_ok(
@@ -263,7 +270,7 @@ select throws_ok(
     (select a_order from public.rls_ids)
   ),
   'P0001',
-  'Only the assigned return driver can scan this bag',
+  'Scan the bag at its stop.',
   'pickup driver cannot take the return step'
 );
 
@@ -282,12 +289,11 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', json_build_object('sub', (select d from public.rls_ids), 'role', 'authenticated')::text, true);
 set local role authenticated;
 
-update public.bags set custody = 'out_for_delivery' where order_id = (select a_order from public.rls_ids) and seq = 1;
+insert into public.stop_scans (stop_id, tag_id) select s.id, b.tag_id from public.stops s join public.bags b on b.order_id = s.order_id where s.order_id = (select a_order from public.rls_ids) and s.kind = 'laundry_return' and b.seq = 1;
 select is((select custody::text from public.bags where order_id = (select a_order from public.rls_ids) and seq = 1), 'out_for_delivery', 'assigned return driver takes the bag out');
-update public.bags set custody = 'delivered' where order_id = (select a_order from public.rls_ids) and seq = 1;
-select is((select custody::text from public.bags where order_id = (select a_order from public.rls_ids) and seq = 1), 'delivered', 'assigned return driver delivers the bag');
+select throws_ok(format('update public.bags set custody = %L where order_id = %L and seq = 1', 'delivered', (select a_order from public.rls_ids)), 'P0001', 'Scan the bag at its stop.', 'and finishing the stop is what delivers it');
 
--- Retail assignment currently leaks every address of the customer.
+-- A store drop-off shows its driver that address, and none of the customer's others.
 reset role;
 select set_config('request.jwt.claim.sub', '', true);
 select set_config('request.jwt.claim.role', '', true);
@@ -304,7 +310,6 @@ select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claims', json_build_object('sub', (select e from public.rls_ids), 'role', 'authenticated')::text, true);
 set local role authenticated;
 
-select todo('retail assignment exposes every address of the customer, not only the stop', 1);
 select is(
   (select count(*)::int from public.addresses where id = (select a_office from public.rls_ids)),
   0,

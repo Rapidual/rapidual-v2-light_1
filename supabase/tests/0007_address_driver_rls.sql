@@ -3,6 +3,8 @@
 
 begin;
 select plan(6);
+-- 0045 closes real dates. This file books near today, so it starts with none.
+delete from public.app_settings where key = 'closed_dates';
 
 create function pg_temp.pilot_slot(p_dow int)
 returns timestamptz
@@ -93,7 +95,7 @@ select is_empty(
 
 reset role;
 alter table public.stops disable trigger stops_enforce;
-update public.stops set status = 'completed'
+update public.stops set status = 'completed', completed_at = now()
 where order_id = 'b24a0001-0001-4001-8001-000000000001'
   and assigned_driver_id = 'ddddddd1-dddd-4ddd-8ddd-ddddddddddd1';
 alter table public.stops enable trigger stops_enforce;

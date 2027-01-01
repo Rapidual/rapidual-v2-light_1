@@ -87,6 +87,19 @@ export function tokensToPrune(tokens: readonly string[], tickets: readonly ExpoT
   return doomed;
 }
 
+/** HMAC-SHA256 hex of the raw body. The Vault secret never goes into the queued request. */
+export async function pushBodySignature(secret: string, body: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signed = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
+  return [...new Uint8Array(signed)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** Constant-time secret compare. Null, empty, and different byte lengths are false. */
 export function secretsMatch(provided: string | null, expected: string | null | undefined): boolean {
   if (!expected || !provided) return false;
@@ -120,17 +133,44 @@ export function pushDataUrl(url: string | null | undefined): string | null {
   return trimmed;
 }
 
+/**
+ * A driver offer is worth sending only while it's open. Null means it isn't one.
+ * Zero means it's already over.
+ */
+export function offerSecondsLeft(event: string, expiresAt: unknown, now: Date): number | null {
+  if (event !== "driver.offer") return null;
+  const at = typeof expiresAt === "string" ? Date.parse(expiresAt) : Number.NaN;
+  if (Number.isNaN(at)) return 0;
+  return Math.max(0, Math.ceil((at - now.getTime()) / 1000));
+}
+
 /** Expo message. `data.url` is the expo-router path the app opens on tap. */
 export function expoPushMessages(
   tokens: readonly string[],
   title: string,
   body: string,
   url: string | null,
+  /** Set for a driver offer. The phone drops the push after this many seconds instead of showing it late. */
+  urgentSeconds: number | null = null,
+  extras: { category: string | null; actions: Record<string, string>; urgent: boolean; ttl: number | null } | null = null,
 ): Record<string, unknown>[] {
-  const data = url ? { url } : null;
+  const actions = extras && Object.keys(extras.actions).length > 0 ? { actions: extras.actions } : null;
+  const data = url ? { url, ...actions } : null;
   return tokens.map((to) => {
     const message: Record<string, unknown> = { to, title, body, sound: "default" };
     if (data) message.data = data;
+    if (extras?.category) message.categoryId = extras.category;
+    // "Your driver is here" an hour later is worse than nothing.
+    if (extras?.ttl) message.ttl = extras.ttl;
+    if (extras?.urgent) {
+      message.priority = "high";
+      message.interruptionLevel = "time-sensitive";
+    }
+    if (urgentSeconds !== null) {
+      message.priority = "high";
+      message.ttl = urgentSeconds;
+      message.interruptionLevel = "time-sensitive";
+    }
     return message;
   });
 }

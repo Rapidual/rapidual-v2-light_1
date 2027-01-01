@@ -1,0 +1,2 @@
+-- Manual rollback for 0028_lease_predicate. Not applied by Supabase.
+-- The migration only checks function bodies. There is nothing to drop.

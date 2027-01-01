@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Build an EAS development client for one app. Runs against YOUR Expo account.
-#   APP=consumer|driver  PLATFORM=ios|android  MAPBOX_DOWNLOAD_TOKEN=sk.xxx  ./scripts/build-dev.sh
+# Build an EAS development client. The one app lives in apps/consumer. Runs against YOUR Expo account.
+#   PLATFORM=ios|android  MAPBOX_DOWNLOAD_TOKEN=sk.xxx  ./scripts/build-dev.sh
 set -euo pipefail
 
-APP="${APP:-consumer}"
+APP=consumer
 PLATFORM="${PLATFORM:-ios}"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "✗ '$1' not found. Run: npm i -g eas-cli"; exit 1; }; }
 need eas
 
-[ -d "apps/$APP" ] || { echo "✗ apps/$APP does not exist (use APP=consumer or APP=driver)."; exit 1; }
 eas whoami >/dev/null 2>&1 || { echo "✗ Not logged in. Run: eas login"; exit 1; }
 
 cd "apps/$APP"

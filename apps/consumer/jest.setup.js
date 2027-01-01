@@ -1,3 +1,4 @@
+require("../../scripts/shift-clock.cjs");
 /* Test environment mocks for native + backend modules. */
 // Expo's winter runtime installs lazy globals that `require` on first use.
 // Jest 30 forbids that require between tests, so resolve them during setup.
@@ -13,7 +14,14 @@ void globalThis.fetch;
 
 require("@testing-library/react-native/matchers");
 
+jest.mock("@react-native-async-storage/async-storage", () =>
+  require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
+
 jest.mock("react-native-safe-area-context", () => require("./jest.safe-area"));
+jest.mock("@react-native-async-storage/async-storage", () =>
+  require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
@@ -27,6 +35,10 @@ jest.mock("expo-router", () => ({
   Stack: Object.assign(() => null, { Screen: () => null }),
   Tabs: Object.assign(() => null, { Screen: () => null }),
 }));
+
+// Both need native code. The mocks render plain views and skip the motion.
+jest.mock("react-native-worklets", () => require("react-native-worklets/src/mock"));
+jest.mock("react-native-reanimated", () => require("react-native-reanimated/mock"));
 
 jest.mock("@rnmapbox/maps", () => ({}), { virtual: true });
 jest.mock("@stripe/stripe-react-native", () => ({}), { virtual: true });
@@ -44,9 +56,26 @@ jest.mock("expo-linking", () => ({
   createURL: jest.fn(() => "rapidual://"),
   parse: jest.fn(() => ({ queryParams: {} })),
 }));
+// jest-expo's expo-crypto mock returns undefined. Use the platform UUID.
+jest.mock("expo-camera", () => ({
+  CameraView: () => null,
+  useCameraPermissions: () => [{ granted: false, canAskAgain: false }, jest.fn()],
+}));
+jest.mock("expo-task-manager", () => ({
+  defineTask: jest.fn(),
+}));
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => globalThis.crypto.randomUUID(),
+}));
+
 jest.mock("expo-location", () => ({
   requestForegroundPermissionsAsync: jest.fn().mockResolvedValue({ status: "denied", granted: false }),
   getCurrentPositionAsync: jest.fn(),
+  requestBackgroundPermissionsAsync: jest.fn().mockResolvedValue({ status: "denied", granted: false }),
+  hasStartedLocationUpdatesAsync: jest.fn().mockResolvedValue(false),
+  startLocationUpdatesAsync: jest.fn().mockResolvedValue(undefined),
+  stopLocationUpdatesAsync: jest.fn().mockResolvedValue(undefined),
+  watchPositionAsync: jest.fn(),
   Accuracy: { Balanced: 3 },
 }));
 

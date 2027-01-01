@@ -1,5 +1,6 @@
 import {
   classifyStripeTipError,
+  createUsableTipIntent,
   planTipCharge,
   tipFailureCopy,
   validateTip,
@@ -9,6 +10,7 @@ import {
 import { stripe, userClient, adminClient, stripeConfigured } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
+import { rateLimit } from "../_shared/rateLimit.ts";
 
 // Off-session tip on the card saved at scheduling. One tip per delivered,
 // paid order. A retry reuses the stored PaymentIntent. An open intent is
@@ -33,6 +35,8 @@ interface IntentSnapshot {
 }
 
 Deno.serve(async (req) => {
+  const limited = await rateLimit(req, "stripe-charge-tip");
+  if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     if (!stripeConfigured()) {
@@ -93,7 +97,12 @@ Deno.serve(async (req) => {
     if (claim.code === "in_flight" && claim.payment_intent_id) {
       const loaded = await loadIntent(claim.payment_intent_id);
       if (!loaded) return fail("network", 503);
-      existing = loaded;
+      existing = {
+        id: loaded.id,
+        status: loaded.status,
+        amount: loaded.amount,
+        clientSecret: loaded.client_secret,
+      };
     }
 
     const { data: order } = await adminClient.from("orders").select(
@@ -167,20 +176,24 @@ Deno.serve(async (req) => {
         if (!cleared.data || cleared.data.length === 0) return fail("in_progress", 409);
       }
 
-      let created: IntentSnapshot;
+      let created: IntentSnapshot | null;
       try {
-        created = viewIntent(await stripe.paymentIntents.create({
-          amount: cents,
-          currency: "usd",
-          customer: customerId,
-          payment_method: paymentMethodId,
-          payment_method_types: ["card"],
-          metadata: { kind: "tip", user_id: user.id, order_id: orderId, tip_cents: String(cents) },
-          description: "Rapidual driver tip",
-        }, { idempotencyKey: plan.idempotencyKey }));
+        created = await createUsableTipIntent(plan.idempotencyKey, {
+          create: async (idempotencyKey) => viewIntent(await stripe.paymentIntents.create({
+            amount: cents,
+            currency: "usd",
+            customer: customerId,
+            payment_method: paymentMethodId,
+            payment_method_types: ["card"],
+            metadata: { kind: "tip", user_id: user.id, order_id: orderId, tip_cents: String(cents) },
+            description: "Rapidual driver tip",
+          }, { idempotencyKey })),
+          retrieve: loadIntent,
+        });
       } catch {
         return fail("network", 503);
       }
+      if (!created) return fail("network", 503);
 
       const { data: attached, error: attachError } = await adminClient.rpc("attach_tip_intent", {
         p_order: orderId,

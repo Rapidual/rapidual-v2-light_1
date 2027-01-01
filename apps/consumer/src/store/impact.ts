@@ -12,7 +12,10 @@ interface ImpactState {
   status: ImpactStatus;
   fetchedAt: number | null;
   hydrate: (force?: boolean) => Promise<void>;
+  reset: () => void;
 }
+
+let generation = 0;
 
 export const useImpact = create<ImpactState>((set, get) => ({
   snapshot: null,
@@ -29,12 +32,18 @@ export const useImpact = create<ImpactState>((set, get) => ({
     ) {
       return;
     }
+    const mine = generation;
     const live = await fetchImpact();
+    if (mine !== generation) return;
     if (live) {
       set({ snapshot: live, status: "ready", fetchedAt: Date.now() });
       return;
     }
     // Keep the last successful read. Only the first failure is an error.
     set((s) => (s.status === "ready" ? s : { status: "error" }));
+  },
+  reset: () => {
+    generation += 1;
+    set({ snapshot: null, status: "loading", fetchedAt: null });
   },
 }));

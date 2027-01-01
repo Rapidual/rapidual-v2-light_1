@@ -37,3 +37,8 @@ supabase/.temp
 
 # hosted e2e output
 e2e-results/
+
+# Python bytecode from scripts/*.py
+__pycache__/
+ui-results/
+speed-results/

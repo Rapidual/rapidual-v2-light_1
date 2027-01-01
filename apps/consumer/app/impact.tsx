@@ -1,22 +1,40 @@
-import { View, Pressable, Linking } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, Pressable } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Screen, Text, Card } from "@rapidual/ui";
-import { useRouter } from "expo-router";
-import { colors } from "@/theme/tokens";
+import { openPage } from "@/lib/reach";
+import { useColors } from "@/theme/tokens";
 import type { ImpactSnapshot } from "@/data/repo";
 import { useImpact } from "@/store/impact";
+import { useGoBack } from "@/hooks/useGoBack";
 
 const EPA_URL = "https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle";
 
-function milesCopy(snapshot: ImpactSnapshot): string | null {
-  const parts: string[] = [];
-  if (snapshot.milesSaved != null) parts.push(`${snapshot.milesSaved} mi saved`);
-  if (snapshot.co2Kg != null) parts.push(`${snapshot.co2Kg} kg CO₂`);
-  return parts.length > 0 ? parts.join(" · ") : null;
+const amount = (value: number, unit: string) => `${value.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${unit}`;
+
+/**
+ * Miles and CO₂ are shown only when a route was measured. The server answers 0
+ * when there is nothing to measure yet, and that is not a result.
+ */
+export function milesCard(s: ImpactSnapshot): { title: string; body: string; measured: boolean } {
+  if (!s.depotConfigured) {
+    return { title: "Miles saved: coming soon", body: "We'll measure your real routes and show the miles and CO₂ here. No estimates until then.", measured: false };
+  }
+  if (s.dualDays === 0) {
+    return { title: "Miles saved", body: "Shows up after a route that carries your laundry and a store order together.", measured: false };
+  }
+  if (s.milesSaved === null) {
+    return { title: "Miles saved: measuring", body: "Routes are measured overnight. Check back tomorrow.", measured: false };
+  }
+  if (s.milesSaved <= 0) {
+    return { title: "No miles saved yet", body: "So far, one combined route has been as long as two separate ones.", measured: true };
+  }
+  const co2 = s.co2Kg !== null && s.co2Kg > 0 ? `${amount(s.co2Kg, "kg")} of CO₂ not driven. ` : "";
+  return { title: `${amount(s.milesSaved, "miles")} saved`, body: `${co2}Measured from your real routes.`, measured: true };
 }
 
 export default function Impact() {
-  const router = useRouter();
+  const colors = useColors();
+  const goBack = useGoBack("/(tabs)/profile");
   const snapshot = useImpact((s) => s.snapshot);
   const status = useImpact((s) => s.status);
   const hydrate = useImpact((s) => s.hydrate);
@@ -25,7 +43,7 @@ export default function Impact() {
   return (
     <Screen scroll>
       <View className="flex-row items-center pt-2 mb-4">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3">
+        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" testID="nav-back" hitSlop={12} className="mr-3">
           <Ionicons name="chevron-back" size={26} color={colors.ink} />
         </Pressable>
         <Text variant="title">Your impact</Text>
@@ -47,6 +65,8 @@ export default function Impact() {
 }
 
 function ImpactNumbers({ snapshot }: { snapshot: ImpactSnapshot }) {
+  const colors = useColors();
+  const miles = milesCard(snapshot);
   return (
     <View>
       <Card elevated className="items-center py-6">
@@ -72,12 +92,13 @@ function ImpactNumbers({ snapshot }: { snapshot: ImpactSnapshot }) {
         </Card>
       </View>
 
-      {milesCopy(snapshot) ? (
-        <Card className="mt-3 flex-row items-start">
-          <Ionicons name="navigate" size={20} color={colors.primary} />
-          <Text variant="caption" className="ml-3 flex-1 leading-5">{milesCopy(snapshot)}</Text>
-        </Card>
-      ) : null}
+      <Card className="mt-3 flex-row items-start" testID="impact-miles">
+        <Ionicons name="navigate" size={20} color={miles.measured ? colors.primary : colors.inkMuted} />
+        <View className="ml-3 flex-1">
+          <Text variant="heading" className="text-base">{miles.title}</Text>
+          <Text variant="caption" className="mt-1 leading-5">{miles.body}</Text>
+        </View>
+      </Card>
     </View>
   );
 }
@@ -91,12 +112,12 @@ function HowCalculated({ snapshot }: { snapshot: ImpactSnapshot | null }) {
       <Card className="mt-2">
         <Text variant="heading" className="text-base">How this is calculated</Text>
         <Text variant="caption" className="mt-2 leading-5">
-          Bags are the count WashHQ recorded. Store stops count store pickups on routes that also carried your laundry. Miles saved compare one combined route with the laundry stops and the retail stops driven separately, using the same stops in the same order, starting and ending at WashHQ. Your share is your completed stops divided by every completed stop that day.
+          Bags are the count WashHQ recorded. Store stops count store pickups on routes that also carried your laundry. Miles saved compare one combined route with the laundry stops and the store stops driven separately, using the same stops in the same order, starting and ending at WashHQ. Your share is your completed stops divided by every completed stop that day.
         </Text>
         <Text variant="caption" className="mt-2 leading-5">
           CO₂ is those miles times {grams} g per vehicle mile ({source}). Water and energy at WashHQ are not shown.
         </Text>
-        <Pressable onPress={() => void Linking.openURL(sourceUrl)} accessibilityRole="link" accessibilityLabel="EPA source" testID="impact-epa" className="mt-3">
+        <Pressable onPress={() => openPage(sourceUrl)} accessibilityRole="link" accessibilityLabel="EPA source" testID="impact-epa" hitSlop={12} className="mt-3">
           <Text className="text-info text-sm">EPA source</Text>
         </Pressable>
       </Card>

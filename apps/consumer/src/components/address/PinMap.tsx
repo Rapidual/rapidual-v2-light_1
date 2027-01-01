@@ -1,7 +1,7 @@
 import { type ComponentType } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { nudgePin } from "@rapidual/utils";
-import { useThemeColors } from "@rapidual/ui";
+import { Text, useThemeColors } from "@rapidual/ui";
 
 type NativeProps = {
   latitude: number;

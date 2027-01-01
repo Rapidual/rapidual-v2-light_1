@@ -1,14 +1,16 @@
 import { useEffect } from "react";
-import { Alert, Pressable, Text } from "react-native";
+import { Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { useThemeColors } from "@rapidual/ui";
+import { Text, useThemeColors } from "@rapidual/ui";
 import type { Address } from "@rapidual/shared";
 import { PinConfirm } from "@/components/address/PinConfirm";
 import { persistAddress } from "@/lib/addresses";
 import { useAddressDraft } from "@/store/addressDraft";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function AddressConfirmScreen() {
+  const goBack = useGoBack("/address/search");
   const router = useRouter();
   const colors = useThemeColors();
   const candidate = useAddressDraft((s) => s.candidate);
@@ -53,13 +55,11 @@ export default function AddressConfirmScreen() {
       mapboxId: candidate.mapboxId ?? undefined,
     };
     const saved = await persistAddress(addr);
-    if (!saved.ok) {
-      Alert.alert("Couldn't save that address", saved.message);
-      return;
-    }
+    if (!saved.ok) return saved.message;
     setPendingAddressId(saved.id);
     if (intent === "book") router.replace("/schedule");
     else router.replace("/(tabs)");
+    return null;
   };
 
   return (
@@ -72,7 +72,7 @@ export default function AddressConfirmScreen() {
         onPin={setPin}
         onLabel={setLabel}
         onUnit={setUnit}
-        onBack={() => router.back()}
+        onBack={goBack}
         onSave={save}
         onOutOfArea={() => router.push("/address/waitlist")}
       />

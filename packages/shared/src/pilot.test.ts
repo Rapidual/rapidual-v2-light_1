@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isPilotZip, PILOT_ZIPS } from "./pilot";
-import { SERVICE_AREA_ZIPS } from "./serviceArea";
+import { isPilotZip, PILOT_ZIPS } from "./pilot.ts";
+import { SERVICE_AREA_ZIPS } from "./serviceArea.ts";
 
 describe("PILOT_ZIPS", () => {
   it("lists the 21 residential pilot ZIPs once, sorted", () => {

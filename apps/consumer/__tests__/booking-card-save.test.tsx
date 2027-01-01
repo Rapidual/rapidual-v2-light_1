@@ -1,11 +1,7 @@
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { ThemeProvider } from "@rapidual/ui";
 import { BookingFlow } from "../src/components/booking/BookingFlow";
-
-jest.mock("@gorhom/bottom-sheet", () => {
-  const { ScrollView } = require("react-native");
-  return { BottomSheetScrollView: ScrollView };
-});
+import { usePromo } from "../src/store/promo";
 
 jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(),
@@ -26,6 +22,7 @@ jest.mock("@/lib/payments", () => ({
   fixUnpaidCharge: jest.fn(),
 }));
 
+const mockSettle = jest.fn();
 jest.mock("@/data/repo", () => ({
   createLaundryOrder: jest.fn(),
   cancelOrder: jest.fn().mockResolvedValue(true),
@@ -53,20 +50,22 @@ jest.mock("@/store/booking", () => {
     lng: -117.8,
     verifiedSource: "mapbox_search",
   };
+  // A week out, so the slot never falls into the past and starts failing CI.
+  const dateISO = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const useBooking = create((set: (partial: Record<string, unknown>) => void) => ({
     load: "ready",
     addresses: [address],
     addressId: "a1111111-1111-4111-8111-111111111111",
-    dateISO: "2026-12-15",
+    dateISO,
     windowId: "am-8",
     bagCount: 2,
     bagsMatchLast: false,
-    days: [{ isoDate: "2026-12-15", full: false }],
+    days: [{ isoDate: dateISO, full: false }],
     slots: [{
-      serviceDate: "2026-12-15",
+      serviceDate: dateISO,
       windowLabel: "8–11 AM",
-      startsAt: "2026-12-15T16:00:00.000Z",
-      endsAt: "2026-12-15T19:00:00.000Z",
+      startsAt: `${dateISO}T16:00:00.000Z`,
+      endsAt: `${dateISO}T19:00:00.000Z`,
       routeId: "oc-irvine-north",
       routeName: "OC · Irvine North",
       scheduleSource: "route" as const,
@@ -79,6 +78,9 @@ jest.mock("@/store/booking", () => {
     setWhen: (dateISO: string, windowId: string) => set({ dateISO, windowId }),
     setBags: (bagCount: number) => set({ bagCount }),
     setPendingOrderId: (pendingOrderId: string | null) => set({ pendingOrderId }),
+    bookingId: (key: string) => `id-for-${key}`,
+    settle: (unsure: boolean) => mockSettle(unsure),
+    dropUnsure: () => undefined,
     refresh: async () => {},
   }));
   return { useBooking };
@@ -157,6 +159,55 @@ describe("card save before the booked screen", () => {
     expect(repo.cancelOrder).not.toHaveBeenCalled();
   });
 
+  it("two quick taps are one booking", async () => {
+    payments.presentSavePaymentMethod.mockResolvedValue({ ok: true, message: "Card saved." });
+    const view = await renderSheet();
+    const button = view.getByTestId("wizard-confirm");
+    // Both land before React can dim the button.
+    await act(async () => {
+      button.props.onClick({ nativeEvent: {}, stopPropagation: () => undefined });
+      button.props.onClick({ nativeEvent: {}, stopPropagation: () => undefined });
+    });
+    await waitFor(() => expect(repo.createLaundryOrder).toHaveBeenCalled());
+    await waitFor(() => expect(payments.presentSavePaymentMethod).toHaveBeenCalled());
+    expect(repo.createLaundryOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("a lost answer says it's safe to try again, and the next try sends the same id", async () => {
+    const lost = "We lost the connection. Try again. You won't be booked twice.";
+    repo.createLaundryOrder.mockResolvedValueOnce({ id: null, unsure: true, message: lost });
+    payments.presentSavePaymentMethod.mockResolvedValue({ ok: true, message: "Card saved." });
+    const view = await renderSheet();
+    await fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => expect(view.getByText(lost)).toBeTruthy());
+    expect(mockSettle).toHaveBeenLastCalledWith(true);
+    await fireEvent.press(view.getByTestId("book-retry"));
+    await waitFor(() => expect(repo.createLaundryOrder).toHaveBeenCalledTimes(2));
+    const [first, second] = repo.createLaundryOrder.mock.calls.map(([input]) => input.id);
+    expect(first).toBe(second);
+  });
+
+  it("a crash mid-booking gives the button back", async () => {
+    repo.createLaundryOrder.mockRejectedValueOnce(new Error("boom"));
+    const view = await renderSheet();
+    await fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => expect(view.getByText("Something went wrong. Try again. You won't be booked twice.")).toBeTruthy());
+    expect(view.getByTestId("book-retry")).toBeEnabled();
+  });
+
+  it("takes a used code off, so the price on screen is the one they'd pay", async () => {
+    usePromo.setState({ promo: { code: "WELCOME15", label: "15% off your bags", rows: { 2: { discountCents: 195, amountCents: 1105 } } } });
+    repo.createLaundryOrder.mockResolvedValueOnce({ id: null, message: "You already used that code." });
+    const view = await renderSheet();
+    fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => {
+      expect(view.getByText("You already used that code. We took it off. Check the new price and try again.")).toBeTruthy();
+    });
+    expect(repo.createLaundryOrder).toHaveBeenLastCalledWith(expect.objectContaining({ promoCode: "WELCOME15" }));
+    expect(usePromo.getState().promo).toBeNull();
+    expect(payments.presentSavePaymentMethod).not.toHaveBeenCalled();
+  });
+
   it("does not book when the server says the pin is outside the service area", async () => {
     area.checkServiceArea.mockResolvedValueOnce({
       ok: true,
@@ -173,6 +224,19 @@ describe("card save before the booked screen", () => {
     expect(repo.createLaundryOrder).not.toHaveBeenCalled();
   });
 
+  it("lets go of a pickup once it's booked, and opens on the next one", async () => {
+    payments.presentSavePaymentMethod.mockResolvedValue({ ok: true, message: "" });
+    const view = await renderSheet();
+    fireEvent.press(view.getByTestId("wizard-confirm"));
+    await waitFor(() => expect(view.getByTestId("schedule-success")).toBeTruthy());
+    // Held on to, changing the next booking's bags or day would remove this one.
+    expect((booking.useBooking.getState() as { pendingOrderId?: string | null }).pendingOrderId).toBeNull();
+    await view.unmount();
+    const again = await renderSheet();
+    expect(again.queryByTestId("schedule-success")).toBeNull();
+    expect(again.getByTestId("wizard-confirm")).toBeTruthy();
+  });
+
   it("does not offer an unverified address", async () => {
     const current = booking.useBooking.getState().addresses[0];
     booking.useBooking.setState({
@@ -182,6 +246,8 @@ describe("card save before the booked screen", () => {
     });
     const view = await renderSheet();
     expect(view.getByText("Verify this address")).toBeTruthy();
-    expect(view.getByTestId("wizard-continue")).toBeDisabled();
+    // No button that does nothing: the way forward is an address that works.
+    expect(view.queryByTestId("wizard-continue")).toBeNull();
+    expect(view.getByTestId("wizard-add-address")).toBeEnabled();
   });
 });

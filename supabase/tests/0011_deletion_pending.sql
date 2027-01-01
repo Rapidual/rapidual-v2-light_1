@@ -2,6 +2,8 @@
 
 begin;
 select plan(8);
+-- 0045 closes real dates. This file books near today, so it starts with none.
+delete from public.app_settings where key = 'closed_dates';
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -74,7 +76,7 @@ set local role authenticated;
 select throws_ok(
   $$ update public.profiles set deletion_pending_at = null where id = 'd5111111-1111-4111-8111-111111111111' $$,
   '42501',
-  'Forbidden',
+  'permission denied for table profiles',
   'a member cannot clear deletion_pending_at'
 );
 reset role;

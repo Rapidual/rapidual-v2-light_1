@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isInServiceArea } from "@rapidual/shared";
-import { normalizeZip } from "./zip";
+import { normalizeZip } from "./zip.ts";
 
 describe("normalizeZip", () => {
   it("keeps a 5-digit ZIP and strips ZIP+4 and surrounding space", () => {

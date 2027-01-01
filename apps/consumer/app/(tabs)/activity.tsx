@@ -1,123 +1,197 @@
-import { useMemo, useState } from "react";
-import { View, Pressable } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { Screen, Text, Card } from "@rapidual/ui";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchActiveJob } from "@/data/onDemand";
+import { Pressable, View } from "react-native";
+import { tick } from "@/lib/haptics";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useFocusEffect, useRouter } from "expo-router";
+import { Badge, Card, ConfirmSheet, EmptyState, Screen, Text, useLargeText } from "@rapidual/ui";
 import { currency } from "@rapidual/utils";
-import { useRouter } from "expo-router";
-import { colors } from "@/theme/tokens";
-import { type ActivityStatus } from "@/mock/activity";
+import { useColors } from "@/theme/tokens";
+import type { ActivityItem, ActivityStatus } from "@/data/activityTypes";
+import { readyTrack } from "@/hooks/useTrackedOrder";
 import { useActivity } from "@/store/activity";
+import { reorderBags } from "@/lib/reorder";
+import { LiveOrderCard } from "@/components/activity/LiveOrderCard";
+import { SameDayOrders, useSameDayOrders } from "@/sameday/Orders";
+import { useStoresShown } from "@/sameday/useSameDay";
+import { PersonalSuggestions } from "@/components/PersonalSuggestions";
+import { buildSuggestions, type SuggestionAction } from "@/lib/suggestions";
+import { useRecurring } from "@/store/recurring";
+import { usePromo } from "@/store/promo";
+import { fetchPickupHistory } from "@/data/repo";
+import { LoadState } from "@/components/LoadState";
+import { RateIt } from "@/saved/RateIt";
+import { useSavedOn } from "@/saved/data";
 
-const TABS: { key: ActivityStatus; label: string }[] = [
-  { key: "in_progress", label: "In Progress" },
-  { key: "upcoming", label: "Upcoming" },
-  { key: "completed", label: "Completed" },
+const TABS: { key: ActivityStatus; label: string; empty: string }[] = [
+  { key: "in_progress", label: "Now", empty: "Nothing on the way" },
+  { key: "upcoming", label: "Upcoming", empty: "No upcoming pickups" },
+  { key: "completed", label: "Done", empty: "No finished orders yet" },
+  { key: "canceled", label: "Canceled", empty: "Nothing canceled" },
 ];
 
-const RESCHEDULE_DAYS = ["Wed, 9:00 AM", "Fri, 9:00 AM", "Sat, 11:00 AM"];
-
-function Chip({ icon, label, onPress, tone = "muted" }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; tone?: "muted" | "orange" | "danger" }) {
-  const color = tone === "orange" ? colors.orange : tone === "danger" ? colors.danger : colors.inkMuted;
+function Action({ icon, label, onPress, tone = "plain", testID }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; tone?: "plain" | "primary" | "danger"; testID?: string }) {
+  const colors = useColors();
+  const color = tone === "primary" ? colors.primary : tone === "danger" ? colors.danger : colors.ink2;
   return (
-    <Pressable onPress={onPress} className="flex-row items-center rounded-full bg-navy-600 border border-navy-500 px-3 py-1.5 active:opacity-80">
-      <Ionicons name={icon} size={14} color={color} />
-      <Text className="text-xs font-semibold ml-1.5" style={{ color }}>{label}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} testID={testID} style={{ minHeight: 44 }} className="flex-row items-center rounded-2xl bg-surface-2 px-3 active:opacity-70">
+      <Ionicons name={icon} size={16} color={color} />
+      <Text variant="subhead" className="ml-1.5" style={{ color, fontWeight: "600" }}>{label}</Text>
     </Pressable>
   );
 }
 
-export default function Activity() {
+/** Every order, with the one on its way at the top. */
+export default function Orders() {
+  const colors = useColors();
   const router = useRouter();
+  const large = useLargeText();
+  const stores = useStoresShown();
   const items = useActivity((s) => s.items);
-  const reschedule = useActivity((s) => s.reschedule);
+  const load = useActivity((s) => s.status);
+  const live = useActivity((s) => s.live);
+  const hydrate = useActivity((s) => s.hydrate);
   const cancel = useActivity((s) => s.cancel);
-  const [status, setStatus] = useState<ActivityStatus>("in_progress");
-  const [editing, setEditing] = useState<string | null>(null);
+  const savedOn = useSavedOn();
+  // Every visit asks again. What's already here stays on screen while it does.
+  useFocusEffect(useCallback(() => { void hydrate(); }, [hydrate]));
+  const [picked, setStatus] = useState<ActivityStatus | null>(null);
+  const [canceling, setCanceling] = useState<{ item: ActivityItem; busy: boolean; failed: boolean } | null>(null);
 
-  const list = useMemo(() => items.filter((a) => a.status === status), [items, status]);
+  const askToCancel = async (item: ActivityItem) => {
+    // A "Pick up now" pickup may have a fee that belongs to the driver, so it's canceled where that's shown.
+    if ((await fetchActiveJob())?.orderId === item.id) router.push("/pickup-now");
+    else setCanceling({ item, busy: false, failed: false });
+  };
+  const confirmCancel = async () => {
+    if (!canceling || canceling.busy) return;
+    setCanceling({ ...canceling, busy: true, failed: false });
+    const ok = await cancel(canceling.item.id);
+    setCanceling(ok ? null : { ...canceling, busy: false, failed: true });
+  };
+
+  const reorder = (a: ActivityItem) => router.push({ pathname: "/schedule", params: { bags: String(reorderBags(a)), ...(savedOn ? { like: a.id } : {}) } });
+
+  const recurringActive = useRecurring((s) => s.active);
+  const offers = usePromo((s) => s.offers);
+  const [history, setHistory] = useState<{ weekday: number; bags: number }[]>([]);
+  useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
+  // Before the orders load, "no orders" is unknown, so nothing is suggested from it.
+  const suggestions = useMemo(() => (live ? buildSuggestions({ history, recurringActive, offers }) : []), [history, recurringActive, live, offers]);
+  const onSuggestion = (a: SuggestionAction) => {
+    if (a.kind === "bags" || a.kind === "schedule") router.push({ pathname: "/schedule", params: { bags: String(a.bags) } });
+    else if (a.kind === "promo") router.push({ pathname: "/schedule", params: { bags: "1", promo: a.code } });
+    else router.push("/recurring");
+  };
+
+  // The laundry order on its way gets the live card, so the list below doesn't repeat it.
+  const liveItem = useMemo(() => items.find((a) => a.status === "in_progress") ?? null, [items]);
+  // Until they pick a tab, it opens on what's happening now, or what's next.
+  const shopOrdersOn = useSameDayOrders();
+  const status: ActivityStatus = picked ?? (items.some((a) => a.status === "in_progress") || shopOrdersOn("in_progress").length > 0 || !items.some((a) => a.status === "upcoming") ? "in_progress" : "upcoming");
+  const list = useMemo(() => items.filter((a) => a.status === status && a.id !== liveItem?.id), [items, status, liveItem]);
+  const next = liveItem?.id ?? items.find((a) => a.status === "upcoming")?.id;
+  useEffect(() => { if (next) void readyTrack(next); }, [next]);
+  // Asked once, on the latest one. Older ones keep their small button.
+  const lastDone = items.find((a) => a.status === "completed"), lastUnrated = lastDone && !lastDone.rated ? lastDone.id : null;
+  const tab = TABS.find((t) => t.key === status) ?? TABS[0]!;
+  const shopOrders = shopOrdersOn(status);
+  const nothing = list.length === 0 && shopOrders.length === 0 && !(status === "in_progress" && liveItem);
 
   return (
-    <Screen scroll>
-      <Text variant="title" className="pt-2">Activity</Text>
-      <Text variant="label" className="mt-1 mb-4">Track your orders and manage your laundry</Text>
+    <Screen scroll onRefresh={hydrate}>
+      <Text variant="title" accessibilityRole="header" className="pt-2 mb-4">Orders</Text>
 
-      <View className="flex-row rounded-2xl bg-navy-700 border border-navy-600/60 p-1">
-        {TABS.map((t) => (
-          <Pressable key={t.key} onPress={() => setStatus(t.key)} className={`flex-1 rounded-xl py-2.5 items-center ${status === t.key ? "bg-primary" : ""}`}>
-            <Text className={`text-sm font-semibold ${status === t.key ? "text-white" : "text-ink-muted"}`}>{t.label}</Text>
-          </Pressable>
-        ))}
+      <View className={`${large ? "" : "flex-row"} rounded-2xl bg-surface-2 p-1 mb-4`} accessibilityRole="tablist">
+        {TABS.map((t) => {
+          const selected = status === t.key;
+          return (
+            <Pressable
+              key={t.key}
+              accessibilityRole="tab"
+              accessibilityLabel={t.label}
+              accessibilityState={{ selected }}
+              onPress={() => { tick(); setStatus(t.key); }}
+              testID={`orders-tab-${t.key}`}
+              style={{ minHeight: 44 }}
+              className={`${large ? "" : "flex-1"} rounded-xl items-center justify-center py-1 ${selected ? "bg-surface" : ""}`}
+            >
+              <Text variant="subhead" style={{ color: selected ? colors.ink : colors.ink2, fontWeight: selected ? "700" : "500" }}>{t.label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-      <View className="mt-4">
-        {list.length === 0 ? (
-          <Card className="items-center py-10">
-            <Ionicons name="receipt-outline" size={32} color={colors.inkFaint} />
-            <Text variant="label" className="mt-3">Nothing here yet</Text>
-            <Text variant="caption" className="mt-1">You'll see order updates and important messages here</Text>
-          </Card>
-        ) : (
-          list.map((a) => (
-            <Card key={a.id} className="mb-3">
-              <View className="flex-row items-center">
-                <View className={`w-12 h-12 rounded-2xl items-center justify-center ${a.kind === "laundry" ? "bg-primary/15" : "bg-blue-500/15"}`}>
-                  <Ionicons name={a.icon as keyof typeof Ionicons.glyphMap} size={22} color={a.kind === "laundry" ? colors.orange : "#60A5FA"} />
-                </View>
-                <View className="flex-1 ml-3">
-                  <Text variant="heading" className="text-base">{a.title}</Text>
-                  <Text variant="caption" className="mt-0.5">{a.subtitle}</Text>
-                  <Text variant="caption" className="mt-0.5 text-ink-faint">{a.date}</Text>
-                </View>
-                <Text variant="body" className="font-semibold">{currency(a.amount)}</Text>
+      <SameDayOrders list={shopOrders} />
+
+      {status === "in_progress" && liveItem ? <LiveOrderCard item={liveItem} /> : null}
+
+      {!live ? (
+        <LoadState status={load === "error" ? "error" : "loading"} what="your orders" testID="activity" onRetry={() => void hydrate()} />
+      ) : nothing ? (
+        <EmptyState
+          testID="orders-empty"
+          icon={<Ionicons name="receipt-outline" size={32} color={colors.ink3} />}
+          title={tab.empty}
+          action={{ label: "Book a pickup", onPress: () => router.push("/schedule"), testID: "orders-book" }}
+          {...(stores ? { secondary: { label: "Shop local stores", onPress: () => router.navigate("/marketplace"), testID: "orders-shop-stores" } } : {})}
+        />
+      ) : list.map((a) => (
+        <Card key={a.id} className="mb-3" testID={`order-${a.id}`}>
+          <View className={large ? "" : "flex-row items-start"}>
+            <View className="w-11 h-11 rounded-2xl items-center justify-center bg-primary-soft" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Ionicons name={a.icon as keyof typeof Ionicons.glyphMap} size={20} color={colors.primary} />
+            </View>
+            <View className={large ? "mt-2" : "flex-1 ml-3"} accessible accessibilityLabel={`${a.title}, ${a.subtitle}, ${a.date}`}>
+              <Text variant="heading">{a.title}</Text>
+              <Text variant="footnote" className="mt-0.5">{a.subtitle}</Text>
+              <Text variant="footnote" className="mt-0.5">{a.date}</Text>
+            </View>
+            {a.status === "canceled" ? null : (
+              <View className={large ? "mt-2" : "items-end ml-2"}>
+                <Text variant="headline">{a.amount === null ? "After count" : currency(a.amount)}</Text>
+                {a.estimated && a.amount !== null ? <Text variant="footnote">estimate</Text> : null}
               </View>
+            )}
+          </View>
 
-              {/* Per-status actions */}
-              <View className="flex-row flex-wrap gap-2 mt-3 pt-3 border-t border-navy-600/60">
-                {a.status === "in_progress" && a.kind === "laundry" ? (
-                  <>
-                    <Chip icon="navigate" label="Track" tone="orange" onPress={() => router.push(`/track?id=${a.id}`)} />
-                    <Chip icon="qr-code" label="Bag tags" onPress={() => router.push(`/bag-tags/${a.id}`)} />
-                  </>
-                ) : null}
-                {a.status === "in_progress" && a.kind === "retail" ? (
-                  <Chip icon="cube" label="Out for delivery" onPress={() => {}} />
-                ) : null}
-
-                {a.status === "upcoming" ? (
-                  <>
-                    <Chip icon="calendar" label={editing === a.id ? "Pick a day" : "Reschedule"} tone="orange" onPress={() => setEditing(editing === a.id ? null : a.id)} />
-                    <Chip icon="close" label="Cancel" tone="danger" onPress={() => cancel(a.id)} />
-                  </>
-                ) : null}
-
-                {a.status === "completed" && a.kind === "laundry" ? (
-                  <>
-                    <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}?bags=3`)} />
-                    <Chip icon="star" label="Rate" tone="orange" onPress={() => router.push(`/rate/${a.id}`)} />
-                    <Chip icon="alert-circle" label="Issue" onPress={() => router.push(`/report/${a.id}`)} />
-                  </>
-                ) : null}
-                {a.status === "completed" && a.kind === "retail" ? (
-                  <>
-                    <Chip icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}?bags=1`)} />
-                    <Chip icon="alert-circle" label="Issue" onPress={() => router.push(`/report/${a.id}`)} />
-                  </>
-                ) : null}
-              </View>
-
-              {editing === a.id ? (
-                <View className="flex-row flex-wrap gap-2 mt-3">
-                  {RESCHEDULE_DAYS.map((d) => (
-                    <Pressable key={d} onPress={() => { reschedule(a.id, d); setEditing(null); }} className="rounded-xl bg-navy-600 border border-navy-500 px-3 py-2 active:opacity-80">
-                      <Text className="text-ink text-sm">{d}</Text>
-                    </Pressable>
-                  ))}
-                </View>
+          {a.status === "canceled" ? null : (
+            <View className="flex-row flex-wrap items-center mt-3 pt-3 border-t border-line" style={{ gap: 8 }}>
+              {a.status === "in_progress" || a.status === "upcoming" ? (
+                <Action icon="navigate" label={a.status === "upcoming" ? "Details" : "Track"} tone="primary" testID={`details-${a.id}`} onPress={() => router.push(`/track?id=${a.id}`)} />
               ) : null}
-            </Card>
-          ))
-        )}
-      </View>
+              {a.status === "upcoming" ? (
+                <Action icon="close" label="Cancel" tone="danger" testID={`cancel-${a.id}`} onPress={() => void askToCancel(a)} />
+              ) : null}
+              {a.status === "completed" ? (
+                <>
+                  <Action icon="refresh" label="Reorder" tone="primary" onPress={() => reorder(a)} />
+                  {!a.rated && !(savedOn && a.id === lastUnrated) ? <Action icon="star-outline" label="Rate" onPress={() => router.push(`/rate/${a.id}`)} /> : null}
+                  <Action icon="receipt" label="Receipt" onPress={() => router.push(`/receipt/${a.id}`)} />
+                  <Action icon="alert-circle" label="Get help" onPress={() => router.push(`/report/${a.id}`)} />
+                </>
+              ) : null}
+            </View>
+          )}
+          {savedOn && a.id === lastUnrated ? <RateIt kind="laundry" id={a.id} className="mt-3 pt-3 border-t border-line" /> : null}
+        </Card>
+      ))}
+
+      <View className="mt-4"><PersonalSuggestions suggestions={suggestions} onAction={onSuggestion} /></View>
+
+      <ConfirmSheet
+        testID="cancel"
+        open={canceling !== null}
+        title="Cancel this pickup?"
+        body={`${canceling ? `${reorderBags(canceling.item)} ${reorderBags(canceling.item) === 1 ? "bag" : "bags"} on ${canceling.item.date}. ` : ""}It's free to cancel, and you can book another day any time.`}
+        confirmLabel="Cancel pickup"
+        cancelLabel="Keep it"
+        destructive
+        busy={canceling?.busy ?? false}
+        error={canceling?.failed ? "We couldn't cancel this pickup. It's still booked. Try again." : null}
+        onConfirm={() => void confirmCancel()}
+        onCancel={() => setCanceling(null)}
+      />
     </Screen>
   );
 }

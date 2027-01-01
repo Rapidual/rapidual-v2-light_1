@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { countedChargeNotice, notifyCountedCharge, postCustomerPush } from "./charges";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { countedChargeNotice, notifyCountedCharge, paymentNeededNotice, postCustomerPush } from "./charges.ts";
 
 const counted = {
   bagCount: 3,
@@ -11,6 +11,10 @@ const counted = {
 };
 
 describe("counted charge push", () => {
+  // The label drops the year only for dates near today.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-01T18:00:00Z") }); });
+  afterEach(() => { vi.useRealTimers(); });
+
   it("uses the designer copy and the stored charge amount", () => {
     expect(countedChargeNotice(counted)).toEqual({
       title: "WashHQ counted 3 bags",
@@ -24,7 +28,25 @@ describe("counted charge push", () => {
       title: "WashHQ counted 3 bags",
       body: "You booked 2. $18.00 charged to Visa ••4242. See photos.",
     });
-    expect(countedChargeNotice({ ...counted, brand: "", last4: "" })).toBeNull();
+  });
+
+  it("still tells the customer when Stripe can't name the card", () => {
+    const noCard = { ...counted, brand: "", last4: "" };
+    expect(countedChargeNotice(noCard)?.body).toBe("$18.00 charged to your card. Back Tue, Jun 2.");
+    expect(countedChargeNotice({ ...noCard, bookedBagCount: 2 })?.body).toBe("You booked 2. $18.00 charged to your card. See photos.");
+    expect(countedChargeNotice({ ...counted, scheduledFor: "" })?.body).toBe("$18.00 charged to Visa ••4242.");
+  });
+
+  it("gives the return stop's real date, across a closed day, or no date at all", () => {
+    const eve = { ...counted, scheduledFor: "2026-12-24T18:00:00Z" };
+    expect(countedChargeNotice({ ...eve, returnOn: "2026-12-28" })?.body).toBe("$18.00 charged to Visa ••4242. Back Mon, Dec 28.");
+    expect(countedChargeNotice({ ...eve, returnOn: null })?.body).toBe("$18.00 charged to Visa ••4242.");
+    expect(countedChargeNotice({ ...eve, returnOn: "soon" })?.body).toBe("$18.00 charged to Visa ••4242.");
+    expect(paymentNeededNotice({ orderId: "ord_1", amountCents: 1800, brand: "", last4: "" })?.body).toBe("We couldn't charge your card for $18.00. Update your card.");
+  });
+
+  it("never sends without a bag count", () => {
+    expect(countedChargeNotice({ ...counted, bagCount: 0 })).toBeNull();
   });
 
   it("sends once when the charge first settles and swallows a push failure", async () => {
@@ -87,7 +109,7 @@ import {
   unregisterPushToken,
   pushAlertsAllowed,
   type PushDeps,
-} from "./push";
+} from "./push.ts";
 
 function deps(overrides: Partial<PushDeps> = {}): PushDeps {
   return {

@@ -2,22 +2,34 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
-  ACTIVE_ORDER_MESSAGE,
   DELETE_ERROR_BODY,
   DELETE_ERROR_TITLE,
   activeDeletionBody,
+  activeDeletionTitle,
+  type DeletionBlock,
 } from "../../utils/src/accountDeletion";
 
-const PAYMENT_OPEN_MESSAGE = "A payment is still processing. Try again in a few minutes.";
+/** Reasons nothing was deleted that the customer can act on. */
+const NOTICE: Record<string, string> = {
+  payment_open: "A payment is still processing. Try again in a few minutes.",
+  apple_canceled: "Nothing was deleted. Confirm with Apple to delete your account.",
+};
 import { Text } from "./Text";
+import { palette } from "./theme/tokens";
 
 export interface ActiveDeletion {
   bags: number;
-  /** Already formatted, for example "Friday, May 1". */
-  returnOn: string;
+  /** Already formatted, for example "Friday, May 1". The return day, or the pickup day while it's only booked. Null when there isn't one. */
+  returnOn: string | null;
+  /** Where the bags really are. */
+  where?: DeletionBlock;
+  /** Empty when there's nothing to track. */
   orderId: string;
   label: string;
 }
+
+/** What ends with the account, so nobody loses something they didn't know about. */
+export interface EndsWithAccount { weekly: boolean; /** Credit they haven't used, like "$5.00". */ credit: string | null; driver: boolean }
 
 export type DeletePhase = "ready" | "active" | "loading" | "checking" | "error" | "success";
 
@@ -38,15 +50,17 @@ const PALETTE: Record<Appearance, {
   errorText: string;
   banner: string;
   check: string;
+  link: string;
 }> = {
   light: {
-    bg: "#F7F7F5",
-    card: "#FFFFFF",
-    text: "#17181C",
-    muted: "#5E6470",
-    line: "#E6E8EC",
-    navy: "#1B2A4A",
-    onNavy: "#FFFFFF",
+    bg: palette.light.bg,
+    card: palette.light.surface,
+    text: palette.light.ink,
+    muted: palette.light.ink2,
+    line: palette.light.line,
+    navy: palette.light.primary,
+    onNavy: palette.light.onPrimary,
+    link: palette.light.primary,
     danger: "#B3261E",
     onDanger: "#FFFFFF",
     errorText: "#B3261E",
@@ -54,13 +68,14 @@ const PALETTE: Record<Appearance, {
     check: "#0E9F6E",
   },
   dark: {
-    bg: "#0A1124",
-    card: "#131C3A",
-    text: "#EAF0FF",
-    muted: "#9AA7C7",
-    line: "#27365F",
-    navy: "#1B2748",
-    onNavy: "#EAF0FF",
+    bg: palette.dark.bg,
+    card: palette.dark.surface,
+    text: palette.dark.ink,
+    muted: palette.dark.ink2,
+    line: palette.dark.line,
+    navy: palette.dark.surface2,
+    onNavy: palette.dark.ink,
+    link: palette.dark.primary,
     danger: "#B3261E",
     onDanger: "#FFFFFF",
     errorText: "#FFB4AB",
@@ -96,8 +111,9 @@ function FooterButton({
       onPress={onPress}
       style={{
         minHeight: 56,
-        height: 56,
         borderRadius: 28,
+        paddingVertical: 8,
+        paddingHorizontal: 16,
         backgroundColor: background,
         alignItems: "center",
         justifyContent: "center",
@@ -112,39 +128,62 @@ function FooterButton({
 export function DeleteAccountFlow({
   appearance,
   loadActive,
+  loadEnds,
   submit,
   clearLocal,
   onTrack,
   onBackToAccount,
   onDone,
   onContactSupport,
+  supportPhone,
   onPhase,
 }: {
   appearance: Appearance;
   loadActive: () => Promise<ActiveDeletion | null>;
-  submit: () => Promise<{ ok: boolean; code?: string; nothingDeleted?: boolean }>;
+  loadEnds?: () => Promise<EndsWithAccount | null>;
+  submit: () => Promise<{ ok: boolean; code?: string; nothingDeleted?: boolean; appleByHand?: boolean }>;
   clearLocal: () => Promise<void>;
   onTrack: (orderId: string) => void;
   onBackToAccount: () => void;
   onDone: () => void;
   onContactSupport: () => void;
+  /** Shown on the button, so a device that can't call still has the number. */
+  supportPhone: string;
   onPhase?: (phase: DeletePhase) => void;
 }) {
   const ink = PALETTE[appearance];
   const [phase, setPhase] = useState<DeletePhase>("ready");
   const [active, setActive] = useState<ActiveDeletion | null>(null);
   const [partial, setPartial] = useState(false);
-  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [phrase, setPhrase] = useState("");
+  /** We couldn't take Rapidual off their Apple account for them. */
+  const [ends, setEnds] = useState<EndsWithAccount | null>(null);
+  const [appleStep, setAppleStep] = useState(false);
 
   const go = (next: DeletePhase) => {
     setPhase(next);
     onPhase?.(next);
   };
 
+  /** The check for open orders didn't load. Nothing was tried, so "Try again" checks again. */
+  const recheck = async () => {
+    go("ready");
+    setChecked(false);
+    try {
+      const row = await loadActive();
+      setActive(row);
+      if (row) go("active");
+    } catch {
+      go("error");
+    }
+    setChecked(true);
+  };
+
   useEffect(() => {
     let live = true;
+    void loadEnds?.().then((found) => { if (live) setEnds(found); }).catch(() => undefined);
     void loadActive().then((row) => {
       if (!live) return;
       setActive(row);
@@ -170,7 +209,7 @@ export function DeleteAccountFlow({
   const onDelete = async () => {
     if (phrase !== "DELETE") return;
     go("loading");
-    let result: { ok: boolean; code?: string; nothingDeleted?: boolean };
+    let result: { ok: boolean; code?: string; nothingDeleted?: boolean; appleByHand?: boolean };
     try {
       result = await submit();
     } catch {
@@ -178,6 +217,7 @@ export function DeleteAccountFlow({
       return;
     }
     if (result.ok) {
+      setAppleStep(result.appleByHand === true);
       go("success");
       return;
     }
@@ -187,13 +227,14 @@ export function DeleteAccountFlow({
       go("active");
       return;
     }
-    if (result.code === "payment_open") {
-      setPaymentOpen(true);
+    const why = result.code ? NOTICE[result.code] : undefined;
+    if (why) {
+      setNotice(why);
       setPartial(false);
       go("error");
       return;
     }
-    setPaymentOpen(false);
+    setNotice(null);
     setPartial(result.nothingDeleted === false);
     go("error");
   };
@@ -212,12 +253,12 @@ export function DeleteAccountFlow({
           <View
             testID="delete-account-error"
             accessibilityRole="alert"
-            accessibilityLabel={`${DELETE_ERROR_TITLE}. ${paymentOpen ? PAYMENT_OPEN_MESSAGE : partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY}`}
+            accessibilityLabel={`${DELETE_ERROR_TITLE}. ${notice ?? (partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY)}`}
             style={{ marginTop: 16, backgroundColor: ink.banner, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.danger }}
           >
             <Text style={{ color: ink.errorText, fontWeight: "700", fontSize: 16 }}>{DELETE_ERROR_TITLE}</Text>
             <Text style={{ color: ink.text, marginTop: 6 }}>
-              {paymentOpen ? PAYMENT_OPEN_MESSAGE : partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY}
+              {notice ?? (partial ? "Try again to finish deleting your account." : DELETE_ERROR_BODY)}
             </Text>
           </View>
         ) : null}
@@ -243,6 +284,14 @@ export function DeleteAccountFlow({
             <Text style={{ color: ink.muted, fontSize: 16, marginTop: 8, textAlign: "center" }}>
               Thanks for trying Rapidual. You can sign up again anytime.
             </Text>
+            {appleStep ? (
+              <View testID="delete-account-apple-step" style={{ alignSelf: "stretch", marginTop: 24, backgroundColor: ink.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.line }}>
+                <Text accessibilityRole="header" style={{ color: ink.text, fontWeight: "700", fontSize: 17 }}>One last step with Apple</Text>
+                <Text style={{ color: ink.muted, marginTop: 6, lineHeight: 22 }}>
+                  Your Apple account still lists Rapidual. To remove it, open Settings, tap your name, then Sign in with Apple. Choose Rapidual, then stop using it.
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
 
@@ -250,24 +299,24 @@ export function DeleteAccountFlow({
           <View style={{ marginTop: 20 }}>
             <View testID="delete-account-active" style={{ backgroundColor: ink.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.line }}>
               <Text testID="delete-account-active-title" style={{ color: ink.text, fontSize: 22, fontWeight: "700" }}>
-                {ACTIVE_ORDER_MESSAGE}
+                {activeDeletionTitle(active.where)}
               </Text>
               <Text style={{ color: ink.muted, marginTop: 8, lineHeight: 22 }}>
-                {activeDeletionBody(active.bags, active.returnOn)}
+                {activeDeletionBody(active.bags, active.returnOn, active.where)}
               </Text>
             </View>
             <View style={{ marginTop: 12, backgroundColor: ink.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: ink.line }}>
               <Text style={{ color: ink.text, fontWeight: "700" }}>{active.label}</Text>
-              <Text style={{ color: ink.muted, marginTop: 4 }}>{active.bags} bags · back {active.returnOn}</Text>
-              <Pressable
+              <Text style={{ color: ink.muted, marginTop: 4 }}>{active.where === "store" ? "On its way" : active.where === "hold" || active.where === "driving" ? "Still open" : `${active.bags} ${active.bags === 1 ? "bag" : "bags"}`}{active.returnOn && active.where !== "store" ? ` · ${active.where === "booked" ? "pickup" : "back"} ${active.returnOn}` : ""}</Text>
+              {active.orderId ? <Pressable
                 testID="delete-account-track"
                 accessibilityRole="button"
                 accessibilityLabel="Track order"
                 onPress={() => onTrack(active.orderId)}
                 style={{ marginTop: 12, minHeight: 44, justifyContent: "center" }}
               >
-                <Text style={{ color: ink.danger, fontWeight: "700", fontSize: 16 }}>Track</Text>
-              </Pressable>
+                <Text style={{ color: ink.link, fontWeight: "700", fontSize: 16 }}>Track</Text>
+              </Pressable> : null}
             </View>
           </View>
         ) : null}
@@ -281,10 +330,18 @@ export function DeleteAccountFlow({
             {DELETED.map((item) => (
               <Text key={item} style={{ color: ink.muted, marginTop: 8 }}>{`• ${item}`}</Text>
             ))}
+            {ends && (ends.weekly || ends.credit) ? (
+              <View testID="delete-account-ends">
+                <Text style={{ color: ink.text, fontWeight: "700", marginTop: 20 }}>What ends today</Text>
+                {ends.weekly ? <Text testID="delete-account-weekly" style={{ color: ink.muted, marginTop: 8 }}>• Your weekly pickups. Nothing else is booked or charged</Text> : null}
+                {ends.credit ? <Text testID="delete-account-credit" style={{ color: ink.muted, marginTop: 8 }}>{`• ${ends.credit} of credit you haven't used`}</Text> : null}
+              </View>
+            ) : null}
             <Text style={{ color: ink.text, fontWeight: "700", marginTop: 20 }}>What we keep</Text>
             <Text style={{ color: ink.muted, marginTop: 8, lineHeight: 22 }}>
               Anonymized order and tax records, with name, contact details and address removed, kept only as long as the law requires.
             </Text>
+            {ends?.driver ? <Text testID="delete-account-driver" style={{ color: ink.muted, marginTop: 8, lineHeight: 22 }}>Your driving pay, hours, and any accident report. California has us keep those, and an accident report has your name on it.</Text> : null}
             <Text style={{ color: ink.text, fontWeight: "700", marginTop: 20 }}>Type DELETE to confirm</Text>
             <TextInput
               testID="delete-account-confirm-input"
@@ -371,17 +428,17 @@ export function DeleteAccountFlow({
               title="Try again"
               background={ink.danger}
               color={ink.onDanger}
-              onPress={() => void onDelete()}
+              onPress={() => void (phrase === "DELETE" ? onDelete() : recheck())}
               testID="delete-account-try-again"
               accessibilityLabel="Try again"
             />
             <FooterButton
-              title="Contact support"
+              title={`Call support ${supportPhone}`}
               background={ink.navy}
               color={ink.onNavy}
               onPress={onContactSupport}
               testID="delete-account-contact-support"
-              accessibilityLabel="Contact support"
+              accessibilityLabel={`Call support, ${supportPhone}`}
             />
           </>
         ) : null}

@@ -1,0 +1,23 @@
+appId: com.rapidual.consumer
+name: Same-Day Stores browse
+# Reads only. A retailer shows once it has a confirmed branch and an item with a photo.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-shop"
+- extendedWaitUntil:
+    visible:
+      id: "shop-screen"
+    timeout: 20000
+- assertVisible: "Same-Day Stores"
+- runFlow:
+    when:
+      visible:
+        id: "shop-stores"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "not-affiliated"

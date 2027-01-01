@@ -27,6 +27,8 @@ export const Input = forwardRef<TextInput, TextInputProps & { label?: string; er
             minHeight: 56,
             fontSize: 17,
             lineHeight: 22,
+            // Several lines start at the top, off the border.
+            ...(rest.multiline ? { paddingTop: 16, paddingBottom: 16, minHeight: 96, textAlignVertical: "top" as const } : null),
             borderWidth: 1.5,
             borderColor: error ? colors.danger : colors.ink3,
           }}
@@ -38,7 +40,7 @@ export const Input = forwardRef<TextInput, TextInputProps & { label?: string; er
               className="items-center justify-center"
               style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: colors.danger }}
             >
-              <Text style={{ color: colors.onPrimary, fontSize: 11, lineHeight: 14, fontWeight: "700" }}>!</Text>
+              <Text allowFontScaling={false} style={{ color: colors.onPrimary, fontSize: 11, lineHeight: 14, fontWeight: "700" }}>!</Text>
             </View>
             <Text variant="footnote" className="text-danger ml-1 flex-1">
               {error}

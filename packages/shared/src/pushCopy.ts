@@ -5,14 +5,15 @@
  * charge.failed is already allowed through quiet hours.
  */
 
+import { dayLabel, pacificCivil, pacificDate, type CivilTime } from "./dates.ts";
+import { nextServiceDate } from "./serviceWeek.ts";
+
 export const PUSH_TITLE_MAX = 32;
 export const PUSH_BODY_MAX = 90;
 
 /** 9:00 PM through 6:59 AM Pacific. 7:00 AM is a sending hour. */
 export const QUIET_START_HOUR = 21;
 export const QUIET_END_HOUR = 7;
-
-const PACIFIC = "America/Los_Angeles";
 
 /**
  * Events that send overnight. charge.failed is named here so the payments
@@ -25,19 +26,50 @@ export type PushEvent =
   | "laundry.at_washhq"
   | "laundry.out_for_return"
   | "laundry.delivered"
+  | "laundry.driver_on_way"
+  | "job.accepted"
+  | "job.on_way"
+  | "job.arrived"
+  | "job.no_driver"
+  | "job.expired"
+  | "shop.on_way"
+  | "shop.delivered"
   | "retail.out_for_delivery"
   | "retail.delivered"
-  | "driver.stop_assigned";
+  | "driver.stop_assigned"
+  | "driver.offer";
 
 export const PUSH_EVENTS: Record<PushEvent, { title: string; icon: string; quietHours: "defer" | "allow" }> = {
   "laundry.picked_up": { title: "Bags picked up", icon: "checkmark-circle", quietHours: "defer" },
   "laundry.at_washhq": { title: "Your bags are at WashHQ", icon: "business", quietHours: "defer" },
   "laundry.out_for_return": { title: "Out for return", icon: "car", quietHours: "defer" },
   "laundry.delivered": { title: "Delivered", icon: "home", quietHours: "defer" },
+  // These say what's happening this minute, so none of them waits for morning.
+  "laundry.driver_on_way": { title: "Your driver is on the way", icon: "car", quietHours: "allow" },
+  "job.accepted": { title: "You have a driver", icon: "car", quietHours: "allow" },
+  "job.on_way": { title: "Your driver is on the way", icon: "car", quietHours: "allow" },
+  "job.arrived": { title: "Your driver is here", icon: "car", quietHours: "allow" },
+  "job.no_driver": { title: "No drivers nearby yet", icon: "time", quietHours: "allow" },
+  "job.expired": { title: "We couldn't find a driver", icon: "time", quietHours: "allow" },
+  "shop.on_way": { title: "Your order is on the way", icon: "car", quietHours: "allow" },
+  "shop.delivered": { title: "Delivered", icon: "home", quietHours: "allow" },
   "retail.out_for_delivery": { title: "Out for delivery", icon: "car", quietHours: "defer" },
   "retail.delivered": { title: "Delivered", icon: "home", quietHours: "defer" },
   "driver.stop_assigned": { title: "New stop assigned", icon: "map", quietHours: "defer" },
+  // Only drivers who are online get one, at any hour.
+  "driver.offer": { title: "New trip", icon: "flash", quietHours: "allow" },
 };
+
+/** The only updates a person can turn off. 0130 keeps the same list, and checks the last three itself. Each still goes in the in-app list. */
+export const MUTABLE_EVENTS = ["laundry.picked_up", "laundry.at_washhq", "laundry.out_for_return", "laundry.delivered", "laundry.driver_on_way", "job.accepted", "job.on_way", "shop.on_way", "shop.delivered", "order.confirmed", "order.bought", "laundry.ready"] as const;
+/** Steps of a customer's own order. They belong in the app's list even when no phone can get a push. */
+export const isOrderUpdate = (event: string | null): boolean => event !== null && /^(laundry|shop|retail)\./.test(event);
+export type MutableEvent = (typeof MUTABLE_EVENTS)[number];
+
+/** Whether this person turned this update off. Anything not on the list above is never muted, whatever is saved. */
+export function isMuted(event: string, muted: unknown): boolean {
+  return (MUTABLE_EVENTS as readonly string[]).includes(event) && Array.isArray(muted) && muted.includes(event);
+}
 
 export interface PushFacts {
   bagCount?: number | null;
@@ -49,6 +81,26 @@ export interface PushFacts {
   customerName?: string | null;
   /** Calendar date YYYY-MM-DD. */
   serviceDate?: string | null;
+  /** What the trip pays, before tips. */
+  payCents?: number | null;
+  tripMinutes?: number | null;
+  /** "Blue Honda Fit", so they know which car. */
+  vehicle?: string | null;
+}
+
+/** Buttons under a notification, and where each goes. The app registers the same names. */
+export const PUSH_BUTTONS = {
+  order_done: [{ id: "rate", title: "Rate and tip" }, { id: "report", title: "Report a problem" }],
+} as const;
+export type PushCategory = keyof typeof PUSH_BUTTONS;
+
+export interface PushExtras { category: PushCategory | null; actions: Record<string, string>; urgent: boolean; /** Seconds before it's too late to be worth showing. */ ttl: number | null }
+
+/** What goes with the words. Someone waiting outside gets through a Focus. Nothing else does. */
+export function pushExtras(event: string, url: string | null): PushExtras {
+  const order = /^\/orders\/([0-9a-f-]{36})$/i.exec(url ?? "")?.[1];
+  const done = event === "laundry.delivered" && order;
+  return { category: done ? "order_done" : null, actions: done ? { rate: `/rate/${order}`, report: `/report/${order}` } : {}, urgent: event === "job.arrived", ttl: /^job\.|\.driver_on_way$|^shop\.on_way$/.test(event) ? 900 : null };
 }
 
 export interface PushMessage {
@@ -160,6 +212,20 @@ function outForReturnBody(facts: PushFacts): string {
   return fallback;
 }
 
+/** The first name, or the plain sentence. */
+function named(facts: PushFacts, withName: (name: string) => string, without: string): string {
+  const name = firstNameOf(facts.driverName);
+  const text = name ? withName(name) : without;
+  return pushTextLength(text) <= PUSH_BODY_MAX ? text : without;
+}
+
+/** No name and no place. This shows on a lock screen. */
+function offerBody(facts: PushFacts): string {
+  const minutes = facts.tripMinutes;
+  const about = typeof minutes === "number" && minutes > 0 ? `About ${Math.round(minutes)} min. ` : "";
+  return `${about}Open to answer.`;
+}
+
 /** Renders one event. Unknown events return null so the caller can keep a supplied title and body. */
 export function renderPush(event: string, facts: PushFacts = {}): PushMessage | null {
   if (!(event in PUSH_EVENTS)) return null;
@@ -185,9 +251,42 @@ export function renderPush(event: string, facts: PushFacts = {}): PushMessage | 
     case "retail.delivered":
       body = "Your order was dropped off.";
       break;
+    case "laundry.driver_on_way": {
+      const window = cleanClause(facts.arrivalWindow);
+      body = window ? named(facts, (n) => `${n} arrives ${window}. Have your bags ready.`, `They arrive ${window}. Have your bags ready.`) : "Have your bags ready.";
+      break;
+    }
+    case "job.accepted": {
+      const car = cleanClause(facts.vehicle);
+      body = named(facts, (n) => (car ? `${n} is coming in a ${car}.` : `${n} is getting ready to leave.`), "We'll tell you when they leave.");
+      break;
+    }
+    case "job.on_way":
+      body = named(facts, (n) => `${n} is coming for your bags. Have them ready.`, "Have your bags ready.");
+      break;
+    case "job.arrived":
+      body = named(facts, (n) => `${n} is outside for your bags.`, "They're outside for your bags.");
+      break;
+    case "job.no_driver":
+      body = "Keep looking, or schedule a pickup instead. You haven't been charged.";
+      break;
+    case "job.expired":
+      body = "You weren't charged. You can schedule a pickup instead.";
+      break;
+    case "shop.on_way":
+      body = named(facts, (n) => `${n} is bringing it to you.`, "Open to follow it.");
+      break;
+    case "shop.delivered":
+      body = "It's at your door.";
+      break;
     case "driver.stop_assigned":
       body = assignmentBody(facts);
       break;
+    case "driver.offer": {
+      const pay = facts.payCents;
+      const title = typeof pay === "number" && pay > 0 ? `${spec.title}: $${(pay / 100).toFixed(2)}` : spec.title;
+      return { title, body: offerBody(facts), icon: spec.icon };
+    }
   }
   return { title: spec.title, body, icon: spec.icon };
 }
@@ -198,41 +297,6 @@ export function defersForQuietHours(event: string): boolean {
   return true;
 }
 
-interface CivilTime {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
-}
-
-export function pacificCivil(now: Date): CivilTime {
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: PACIFIC,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  });
-  const bag: Record<string, string> = {};
-  for (const part of fmt.formatToParts(now)) {
-    if (part.type !== "literal") bag[part.type] = part.value;
-  }
-  let hour = Number(bag.hour);
-  if (hour === 24) hour = 0;
-  return {
-    year: Number(bag.year),
-    month: Number(bag.month),
-    day: Number(bag.day),
-    hour,
-    minute: Number(bag.minute),
-    second: Number(bag.second),
-  };
-}
 
 function civilToUtc(civil: CivilTime): Date {
   const utcGuess = Date.UTC(civil.year, civil.month - 1, civil.day, civil.hour, civil.minute, civil.second);
@@ -304,35 +368,18 @@ export function cardBullets(brand: string, last4: string): string | null {
   return `${label} ••${last4}`;
 }
 
-/** The day after pickup, in Pacific time. `Tue, Jun 2`. */
+/** The next driving day after pickup, in Pacific time. `Tue, Jun 2`. A Friday pickup is back Monday. */
 export function laundryReturnLabel(scheduledForIso: string): string {
-  const pickup = new Date(scheduledForIso);
-  if (Number.isNaN(pickup.getTime())) return "";
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(pickup);
-  const num = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
-  const year = num("year");
-  const month = num("month");
-  const day = num("day");
-  if (!year || !month || !day) return "";
-  const back = new Date(Date.UTC(year, month - 1, day + 1, 20));
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  }).format(back);
+  const back = nextServiceDate(pacificDate(scheduledForIso));
+  return back ? dayLabel(back) : "";
 }
 
 /**
  * Counted-charge push.
  * Matching count: "{amount} charged to {brand} ••{last4}. Back {date}."
  * A different count: "You booked {m}. {amount} charged to {brand} ••{last4}. See photos."
- * Returns null when the card or the date is not known, so the caller does not invent them.
+ * An unknown card reads "your card" and an unknown date is left out. The charge is
+ * real either way, so the customer is always told. Null only without a count or an amount.
  */
 export function countedBagsPush(input: {
   bagCount: number;
@@ -343,8 +390,8 @@ export function countedBagsPush(input: {
   returnDate: string;
 }): PushCopy | null {
   if (!Number.isInteger(input.bagCount) || input.bagCount < 1) return null;
-  const card = cardBullets(input.brand, input.last4);
-  if (!card || !input.amount.startsWith("$")) return null;
+  if (!input.amount.startsWith("$")) return null;
+  const card = cardBullets(input.brand, input.last4) ?? "your card";
   const noun = input.bagCount === 1 ? "bag" : "bags";
   const title = `WashHQ counted ${input.bagCount} ${noun}`;
   const booked = input.bookedBagCount;
@@ -355,21 +402,18 @@ export function countedBagsPush(input: {
     };
   }
   const when = input.returnDate.trim();
-  if (!when) return null;
-  return {
-    title,
-    body: `${input.amount} charged to ${card}. Back ${when}.`,
-  };
+  const charged = `${input.amount} charged to ${card}.`;
+  return { title, body: when ? `${charged} Back ${when}.` : charged };
 }
 
-/** Charge-failed push. Null when the card is not known. */
+/** Charge-failed push. An unknown card reads "your card". */
 export function paymentNeededPush(input: {
   brand: string;
   last4: string;
   amount: string;
 }): PushCopy | null {
-  const card = cardBullets(input.brand, input.last4);
-  if (!card || !input.amount.startsWith("$")) return null;
+  if (!input.amount.startsWith("$")) return null;
+  const card = cardBullets(input.brand, input.last4) ?? "your card";
   return {
     title: "Payment needed",
     body: `We couldn't charge ${card} for ${input.amount}. Update your card.`,

@@ -1,0 +1,56 @@
+appId: com.rapidual.consumer
+name: Customer reports a missing item from a store order
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  ORDER: ${MAESTRO_ORDER}
+  LINE: ${MAESTRO_LINE}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-orders"
+- scrollUntilVisible:
+    element:
+      id: "orders-tab-completed"
+    timeout: 30000
+- tapOn:
+    id: "orders-tab-completed"
+- scrollUntilVisible:
+    element:
+      id: "same-day-${ORDER}"
+    timeout: 30000
+- tapOn:
+    id: "same-day-${ORDER}"
+- extendedWaitUntil:
+    visible:
+      id: "order-screen"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "order-help"
+    timeout: 30000
+- tapOn:
+    id: "order-help"
+- extendedWaitUntil:
+    visible:
+      id: "help-screen"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "help-missing"
+    timeout: 30000
+- tapOn:
+    id: "help-missing"
+- scrollUntilVisible:
+    element:
+      id: "help-item-${LINE}"
+    timeout: 30000
+- tapOn:
+    id: "help-item-${LINE}"
+- takeScreenshot: help
+- tapOn:
+    id: "help-send"
+- extendedWaitUntil:
+    visible:
+      id: "help-sent"
+    timeout: 30000

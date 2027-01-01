@@ -1,0 +1,15 @@
+# Types BAG_TAG at a scanner. A simulator has no camera.
+appId: com.rapidual.consumer
+---
+- runFlow:
+    when:
+      visible:
+        id: "bag-tag-type"
+    commands:
+      - tapOn:
+          id: "bag-tag-type"
+- tapOn:
+    id: "bag-tag-input"
+- inputText: ${BAG_TAG}
+- tapOn:
+    id: "bag-tag-submit"

@@ -9,8 +9,10 @@ import {
   renderPush,
   withinPushLimits,
   type PushEvent,
+  isMuted,
+  pushExtras,
   type PushFacts,
-} from "./pushCopy";
+} from "./pushCopy.ts";
 
 const SAMPLES: PushFacts[] = [
   {},
@@ -98,6 +100,31 @@ describe("push copy", () => {
   });
 });
 
+describe("what's happening this minute", () => {
+  const order = "/orders/d3111111-1111-4111-8111-111111111111";
+  it("says who and when, and only what's known", () => {
+    expect(renderPush("laundry.driver_on_way", { driverName: "Maya Chen", arrivalWindow: "around 4:20 PM" })?.body).toBe("Maya arrives around 4:20 PM. Have your bags ready.");
+    expect(renderPush("laundry.driver_on_way", {})?.body).toBe("Have your bags ready.");
+    expect(renderPush("job.accepted", { driverName: "Maya Chen", vehicle: "Blue Honda Fit" })?.body).toBe("Maya is coming in a Blue Honda Fit.");
+    expect(renderPush("job.arrived", { driverName: "Your driver" })?.body).toBe("They're outside for your bags.");
+    expect(renderPush("shop.on_way", { driverName: "A".repeat(100) })?.body).toBe("Open to follow it.");
+  });
+  it("doesn't wait for morning, or show up an hour late", () => {
+    const night = new Date("2026-07-02T05:00:00.000Z");
+    expect(nextPushAt(night, "job.arrived")).toEqual(night);
+    expect(pushExtras("job.arrived", "/pickup-now")).toEqual({ category: null, actions: {}, urgent: true, ttl: 900 });
+    expect(pushExtras("laundry.picked_up", order)).toEqual({ category: null, actions: {}, urgent: false, ttl: null });
+  });
+  it("offers to rate or report once it's home", () => {
+    expect(pushExtras("laundry.delivered", order)).toMatchObject({ category: "order_done", actions: { rate: order.replace("orders", "rate"), report: order.replace("orders", "report") } });
+    expect(pushExtras("laundry.delivered", "/notifications").category).toBeNull();
+  });
+  it("can't mute a driver at the door, or a search that needs an answer", () => {
+    for (const event of ["job.arrived", "job.no_driver", "job.expired"]) expect(isMuted(event, [event])).toBe(false);
+    expect(isMuted("job.on_way", ["job.on_way"])).toBe(true);
+  });
+});
+
 describe("quiet hours", () => {
   it("holds status pushes from 9:00 PM until 7:00 AM Pacific, including across DST", () => {
     const evening = new Date("2026-07-02T03:59:00.000Z"); // 8:59 PM PDT
@@ -127,5 +154,23 @@ describe("quiet hours", () => {
     const night = new Date("2026-07-02T06:30:00.000Z"); // 11:30 PM PDT
     expect(isQuietHours(night)).toBe(true);
     expect(nextPushAt(night, "charge.failed").toISOString()).toBe(night.toISOString());
+  });
+});
+
+describe("a driver offer", () => {
+  it("leads with the pay, and names no person or place", () => {
+    const push = renderPush("driver.offer", { payCents: 1234, tripMinutes: 21.4, customerName: "Alex Member" });
+    expect(push).toEqual({ title: "New trip: $12.34", body: "About 21 min. Open to answer.", icon: "flash" });
+    expect(withinPushLimits(push!)).toBe(true);
+  });
+
+  it("makes nothing up when a number is missing", () => {
+    expect(renderPush("driver.offer", {})).toEqual({ title: "New trip", body: "Open to answer.", icon: "flash" });
+  });
+
+  it("goes out at 3 AM, when other pushes wait", () => {
+    const night = new Date("2027-01-05T11:00:00Z");
+    expect(nextPushAt(night, "driver.offer")).toEqual(night);
+    expect(nextPushAt(night, "driver.stop_assigned").getTime()).toBeGreaterThan(night.getTime());
   });
 });

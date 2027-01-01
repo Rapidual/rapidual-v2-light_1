@@ -1,0 +1,28 @@
+appId: com.rapidual.consumer
+name: Skips one weekly pickup
+# Run it after customer-weekly.yaml, once the next one is booked. DAY is its date, like 2027-01-07.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  DAY: ${MAESTRO_DAY}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- scrollUntilVisible:
+    element:
+      id: "account-weekly"
+- tapOn:
+    id: "account-weekly"
+- extendedWaitUntil:
+    visible:
+      id: "autopilot-running"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "autopilot-skip-${DAY}"
+- tapOn:
+    id: "autopilot-skip-${DAY}"
+- extendedWaitUntil:
+    visible: ".*Skipped.*"
+    timeout: 20000

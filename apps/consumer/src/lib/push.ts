@@ -5,7 +5,6 @@ import * as SecureStore from "expo-secure-store";
 import type { Href } from "expo-router";
 import { useRouter } from "expo-router";
 import {
-  CONSUMER_PUSH_ROUTES,
   normalizePermission,
   pushAlertsAllowed,
   notificationResponseId,
@@ -14,11 +13,13 @@ import {
   runPushSync,
   shouldRefreshPush,
   unregisterPushToken,
+  withTimeout,
   type PushPermission,
   type PushPlatform,
   type PushSyncMode,
   type PushSyncResult,
 } from "@rapidual/utils";
+import { PUSH_BUTTONS } from "@rapidual/shared";
 import { removePushToken, savePushToken } from "@/data/repo";
 import { currentUserId } from "@/lib/live";
 import { supabase } from "@/lib/supabase";
@@ -26,6 +27,7 @@ import { useSession } from "@/store/session";
 
 const TOKEN_KEY = "rapidual.pushToken";
 const RESPONSE_KEY = "rapidual.notificationResponse";
+const TOKEN_MS = 15_000;
 const PREF_KEY = "rapidual.pushEnabled";
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
@@ -85,6 +87,9 @@ function configure(notifications: NotificationsModule): void {
       shouldSetBadge: false,
     }),
   });
+  for (const [name, buttons] of Object.entries(PUSH_BUTTONS)) {
+    void notifications.setNotificationCategoryAsync(name, buttons.map((b) => ({ identifier: b.id, buttonTitle: b.title, options: { opensAppToForeground: true } }))).catch(() => undefined);
+  }
   if (Platform.OS === "android") {
     void notifications.setNotificationChannelAsync("default", {
       name: "Orders",
@@ -118,7 +123,8 @@ async function readExpoToken(notifications: NotificationsModule): Promise<string
   try {
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     if (typeof projectId !== "string" || projectId.length === 0) return null;
-    const token = await notifications.getExpoPushTokenAsync({ projectId });
+    // With no signal, Apple never answers. Everything else about push waits in line behind this.
+    const token = await withTimeout(notifications.getExpoPushTokenAsync({ projectId }), TOKEN_MS);
     return token.data || null;
   } catch {
     // Missing APNs/FCM credentials, or a simulator. Registration stays a no-op.
@@ -188,7 +194,7 @@ export function subscribePushTokenChanges(): () => void {
   const notifications = loadNotifications();
   if (!notifications) return () => undefined;
   const sub = notifications.addPushTokenListener(() => {
-    void syncPushRegistration("refresh");
+    void syncPushRegistration("refresh").catch(() => undefined);
   });
   return () => sub.remove();
 }
@@ -243,14 +249,14 @@ export function usePushRegistration(): void {
 
   useEffect(() => {
     if (!userId) return;
-    void syncPushRegistration("sign_in");
+    // Never asks. That waits for a moment it's worth something (PushAsk), or the switch in Notifications.
+    void syncPushRegistration("refresh").catch(() => undefined);
     const stopTokens = subscribePushTokenChanges();
     const app = AppState.addEventListener("change", (next) => {
-      if (next === "active") void syncPushRegistration("refresh");
+      if (next === "active") void syncPushRegistration("refresh").catch(() => undefined);
     });
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      const action = shouldRefreshPush(event);
-      if (action === "sign_in" || action === "refresh") void syncPushRegistration(action);
+      if (shouldRefreshPush(event)) void syncPushRegistration("refresh").catch(() => undefined);
     });
     return () => {
       stopTokens();
@@ -265,7 +271,7 @@ export function usePushRegistration(): void {
     let cancelled = false;
 
     const accept = async (response: unknown) => {
-      const path = resolveNotificationUrl(readNotificationUrl(response), CONSUMER_PUSH_ROUTES);
+      const path = resolveNotificationUrl(readNotificationUrl(response));
       if (!path) return;
       const id = notificationResponseId(response);
       const key = id ?? path;

@@ -1,0 +1,26 @@
+appId: com.rapidual.consumer
+name: Reads their impact on Home
+# Needs impact_card on. Every number is from finished routes, so a new account sees how it works instead.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- scrollUntilVisible:
+    element:
+      id: "impact-card"
+- tapOn:
+    id: "impact-card"
+- extendedWaitUntil:
+    visible:
+      id: "impact-detail"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "impact-all-soon"
+- tapOn:
+    id: "impact-done"
+- extendedWaitUntil:
+    notVisible:
+      id: "impact-detail"
+    timeout: 10000
