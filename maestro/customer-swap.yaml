@@ -1,0 +1,30 @@
+appId: com.rapidual.consumer
+name: Customer says yes to a swap
+# ORDER has a swap waiting for an answer.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  ORDER: ${MAESTRO_ORDER}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-orders"
+- scrollUntilVisible:
+    element:
+      id: "same-day-${ORDER}"
+    timeout: 30000
+- tapOn:
+    id: "same-day-${ORDER}"
+- extendedWaitUntil:
+    visible: "Something's out"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "swap-yes"
+    timeout: 30000
+- takeScreenshot: swap
+- tapOn:
+    id: "swap-yes"
+- extendedWaitUntil:
+    visible: "We're buying your order"
+    timeout: 30000

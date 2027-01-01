@@ -1,0 +1,18 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "id": "address.nopost",
+      "type": "Feature",
+      "place_type": ["address"],
+      "address": "10",
+      "text": "Harbor Blvd",
+      "place_name": "10 Harbor Blvd, Costa Mesa, California, United States",
+      "center": [-117.9187, 33.6411],
+      "context": [
+        { "id": "place.costamesa", "text": "Costa Mesa" },
+        { "id": "region.california", "short_code": "US-CA", "text": "California" }
+      ]
+    }
+  ]
+}

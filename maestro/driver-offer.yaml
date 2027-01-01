@@ -1,0 +1,37 @@
+appId: com.rapidual.consumer
+name: Driver takes a pickup offer
+# "Pick up now" has to be in test mode with this driver on the list. Start the
+# flow, then ask for a pickup near the driver from another phone. The driver starts offline.
+env:
+  EMAIL: ${MAESTRO_DRIVER_EMAIL}
+  PASSWORD: ${MAESTRO_DRIVER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-driver"
+- extendedWaitUntil:
+    visible:
+      id: "go-live"
+    timeout: 30000
+- tapOn:
+    id: "go-live"
+- extendedWaitUntil:
+    visible:
+      id: "offer"
+    timeout: 300000
+- assertVisible:
+    id: "offer-pay"
+- tapOn:
+    id: "offer-accept"
+- extendedWaitUntil:
+    visible:
+      id: "trip-panel"
+    timeout: 20000
+- tapOn:
+    id: "stop-here"
+- extendedWaitUntil:
+    visible:
+      id: "trip-arrive"
+    timeout: 20000

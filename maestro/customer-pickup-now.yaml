@@ -1,0 +1,59 @@
+appId: com.rapidual.consumer
+name: Customer asks for a pickup now
+# "Pick up now" has to be on for this account (Admin, Numbers, Pick up now, testers),
+# with a saved address in a launch ZIP.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: "home-pickup-now"
+    timeout: 20000
+- tapOn:
+    id: "home-pickup-now"
+- extendedWaitUntil:
+    visible:
+      id: "now-request"
+    timeout: 15000
+# CODE is a code that works on laundry. It goes in here, not on Home.
+- runFlow:
+    when:
+      true: ${MAESTRO_HAS_CODE == "yes"}
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "Add Promo Code"
+      - tapOn: "Add Promo Code"
+      - tapOn: "Promo code"
+      - inputText: ${MAESTRO_CODE}
+      - pressKey: Enter
+      - extendedWaitUntil:
+          visible: "${MAESTRO_CODE} applied.*"
+          timeout: 20000
+      - takeScreenshot: code
+- scrollUntilVisible:
+    element:
+      id: "now-price"
+- assertVisible:
+    id: "now-request"
+# Asking holds the card and calls a driver, so it's a choice: -e REQUEST=yes
+- runFlow:
+    when:
+      true: ${REQUEST == "yes"}
+    commands:
+      - tapOn:
+          id: "now-request"
+      - extendedWaitUntil:
+          visible:
+            id: "now-title"
+          timeout: 60000
+      - tapOn:
+          id: "now-cancel"
+      - tapOn:
+          id: "now-cancel-sheet-yes"
+      - extendedWaitUntil:
+          visible:
+            id: "now-again"
+          timeout: 30000

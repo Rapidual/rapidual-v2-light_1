@@ -1,0 +1,62 @@
+appId: com.rapidual.consumer
+name: Customer saves how to get in, and how they like their laundry
+# A pickup is booked at ADDRESS already, so its driver should hear about the code.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  ADDRESS: ${MAESTRO_ADDRESS}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn: "Addresses"
+- scrollUntilVisible:
+    element:
+      id: "address-door-${ADDRESS}"
+    timeout: 30000
+- tapOn:
+    id: "address-door-${ADDRESS}"
+- extendedWaitUntil:
+    visible:
+      id: "door-screen"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "door-entry-guard"
+    timeout: 30000
+- tapOn:
+    id: "door-entry-guard"
+- scrollUntilVisible:
+    element:
+      id: "door-code"
+    timeout: 30000
+- tapOn:
+    id: "door-code"
+- inputText: "4411"
+- scrollUntilVisible:
+    element:
+      id: "door-spot"
+    timeout: 30000
+- tapOn:
+    id: "door-spot"
+- inputText: "Bench by the side door"
+- takeScreenshot: door
+- scrollUntilVisible:
+    element:
+      id: "door-detergent-scent_free"
+    timeout: 30000
+- tapOn:
+    id: "door-detergent-scent_free"
+- scrollUntilVisible:
+    element:
+      id: "door-water-cold"
+    timeout: 30000
+- tapOn:
+    id: "door-water-cold"
+- takeScreenshot: care
+- tapOn:
+    id: "door-save"
+- extendedWaitUntil:
+    visible: ".*Guard gate, code 4411.*"
+    timeout: 30000
+- takeScreenshot: addresses

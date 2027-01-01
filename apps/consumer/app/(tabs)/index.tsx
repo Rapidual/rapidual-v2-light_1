@@ -1,119 +1,355 @@
-import { useEffect, useState } from "react";
-import { View, Pressable, ScrollView } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { View, Pressable, ScrollView, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter, type Href } from "expo-router";
-import { Text, Card } from "@rapidual/ui";
+import { Text, Card, space, useLargeText, usePull, useTheme } from "@rapidual/ui";
 import { currency, predictPickup, bagTierPrice } from "@rapidual/utils";
-import { colors } from "@/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useSession } from "@/store/session";
-import { MOCK_ADDRESSES } from "@/mock/addresses";
-import { RETAIL_PARTNERS } from "@/mock/retail-partners";
 import { useLoyalty } from "@/store/loyalty";
+import { useTryAgain } from "@/store/online";
 import { useRecurring } from "@/store/recurring";
 import { useNotifications } from "@/store/notifications";
 import { useActivity } from "@/store/activity";
-import { PICKUP_HISTORY } from "@/mock/history";
 import { fetchPickupHistory } from "@/data/repo";
+import { fetchAddresses } from "@/lib/addresses";
+import { rememberHome, useLastHome } from "@/lib/lastHome";
+import { useBooking } from "@/store/booking";
+import { toHomeAddress, type HomeAddressView } from "@/lib/homeAddress";
+import { scheduleRouteParams } from "@/lib/scheduleParams";
+import { pickupPrice } from "@/lib/promo";
+import { reorderBags } from "@/lib/reorder";
+import { usePromo } from "@/store/promo";
+import { QuickOrderCard, OrderNowBar } from "@/components/order/QuickOrderCard";
+import { SavingsCard } from "@/components/SavingsPanel";
+import { PromoCodeEntry } from "@/components/PromoCodeEntry";
+import { PersonalSuggestions } from "@/components/PersonalSuggestions";
+import { buildSuggestions, type SuggestionAction } from "@/lib/suggestions";
+import { SectionHeader } from "@/components/home/SectionHeader";
+import { ChargeAttention } from "@/components/PaymentNeeded";
+import { useChargeAttention } from "@/hooks/useChargeAttention";
+import { useCountedCharge } from "@/hooks/useCountedCharge";
+import { CountedChargeCard } from "@/components/CountedChargeCard";
+import { useSeenCharges } from "@/store/seenCharges";
+import { ActiveHero, NowHero } from "@/components/onDemand/NowHero";
+import { ImpactLine } from "@/components/home/ImpactLine";
+import { ImpactCard } from "@/impact/ImpactCard";
+import { useStory } from "@/impact/story";
+import { useHomeNow } from "@/hooks/useHomeNow";
+import { OrderOnHome } from "@/sameday/Orders";
+import { StoresOnHome } from "@/sameday/StoresOnHome";
+import { fetchAutopilot, useAutopilotOn } from "@/autopilot/data";
+import { AddOnCard } from "@/addon/AddOnCard";
+import { refreshAddOn } from "@/addon/data";
+import { refreshShop, useStoresShown } from "@/sameday/useSameDay";
+import { HomeMap } from "@/components/home/HomeMap";
+import { BrandMark } from "@/components/BrandMark";
 
 /** Service categories — the DoorDash-style icon row. */
-const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string }[] = [
+const SERVICES: { label: string; icon: keyof typeof Ionicons.glyphMap; href: Href; tint: string; night?: string }[] = [
   { label: "Laundry", icon: "shirt", href: "/schedule", tint: "#FF6B2C" },
-  { label: "Marketplace", icon: "storefront", href: "/marketplace", tint: "#0E9F6E" },
-  { label: "Standing Pickup", icon: "repeat", href: "/recurring", tint: "#2563EB" },
-  { label: "Rewards", icon: "gift", href: "/rewards", tint: "#DB2777" },
+  { label: "Shop", icon: "storefront", href: "/marketplace", tint: "#0E9F6E" },
+  { label: "Usual day", icon: "repeat", href: "/recurring", tint: "#2563EB", night: "#60A5FA" },
+  { label: "Rewards", icon: "gift", href: "/rewards", tint: "#DB2777", night: "#F472B6" },
 ];
 
 const DAYL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const GUTTER = space[5];
+const SECTION = space[6];
+const CHIP = space[14] + space[8];
 
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
+/** "$7", not "$7.00". Always from the price ladder. */
+const dollars = (n: number) => currency(n).replace(".00", "");
+
 export default function Home() {
+  const colors = useColors();
+  const { scheme } = useTheme();
+  const large = useLargeText();
+  const stores = useStoresShown();
+  // The deeper blue and pink disappear against a dark background.
+  const tintOf = (s: { tint: string; night?: string }) => (scheme === "dark" ? s.night ?? s.tint : s.tint);
   const router = useRouter();
   const user = useSession((s) => s.user);
   const firstName = ((user?.user_metadata?.full_name as string | undefined) ?? "").split(" ")[0] || "there";
 
   const unread = useNotifications((s) => s.items.filter((n) => !n.read).length);
   const points = useLoyalty((s) => s.points);
+  const weekly = useAutopilotOn((s) => s.on), story = useStory((s) => s.on);
+  useEffect(() => { void fetchAutopilot(); }, []);
+  const nameOf = (s: { label: string; href: unknown }) => (weekly && s.href === "/recurring" ? "Weekly" : s.label);
   const recurringActive = useRecurring((s) => s.active);
   const recurringDay = useRecurring((s) => s.weekday);
   const activity = useActivity((s) => s.items);
   const inFlight = activity.find((a) => a.status === "in_progress");
-  const lastLaundry = activity.find((a) => a.kind === "laundry" && a.status === "completed");
+  const lastLaundry = activity.find((a) => a.status === "completed");
 
-  const [history, setHistory] = useState(PICKUP_HISTORY);
-  useEffect(() => { void fetchPickupHistory().then((h) => h && setHistory(h)); }, []);
+  const [history, setHistory] = useState<{ weekday: number; bags: number }[]>([]);
+  useEffect(() => {
+    void fetchPickupHistory().then((h) => {
+      if (h) setHistory(h);
+    });
+  }, []);
   const pred = predictPickup(history);
 
-  const home = MOCK_ADDRESSES[0]!;
-  const pilotPartners = RETAIL_PARTNERS.filter((p) => p.available);
+  // Bag count picked right on Home (the original web app's flow). Order Now
+  // carries it into the schedule flow, which skips straight to address.
+  const [bags, setBags] = useState(1);
+  // Promo entered under Real Order Price rides along into the schedule flow.
+  const promo = usePromo((s) => s.promo);
+  const promoChecking = usePromo((s) => s.checking);
+  const promoError = usePromo((s) => s.error);
+  const applyPromo = usePromo((s) => s.apply);
+  const clearPromo = usePromo((s) => s.clear);
+  const offers = usePromo((s) => s.offers);
+  const charge = pickupPrice(bags, promo);
+  const suggestions = buildSuggestions({ history, recurringActive, offers });
+  const onSuggestion = (a: SuggestionAction) => {
+    if (a.kind === "bags") setBags(a.bags);
+    else if (a.kind === "promo") void applyPromo(a.code);
+    else if (a.kind === "schedule") router.push({ pathname: "/schedule", params: scheduleRouteParams(a.bags, null) });
+    else router.push("/recurring");
+  };
+  const orderNow = () =>
+    router.push({ pathname: "/schedule", params: scheduleRouteParams(bags, charge.promo?.code ?? null) });
+
+  const last = useLastHome((s) => (s.userId !== null && s.userId === user?.id ? s.home : null));
+  const [loadedAddress, setLoaded] = useState<HomeAddressView>({ status: "loading" });
+  // Last time's, until this time's is here.
+  const homeAddress: HomeAddressView = loadedAddress.status === "loading" && last ? last : loadedAddress;
+  const setHomeAddress = useCallback((view: HomeAddressView) => { setLoaded(view); rememberHome(user?.id ?? null, view); }, [user?.id]);
+  const loadAddress = () => {
+    setHomeAddress({ status: "loading" });
+    void fetchAddresses().then((rows) => setHomeAddress(toHomeAddress(rows)));
+  };
+  useEffect(() => {
+    let live = true;
+    void fetchAddresses().then((rows) => {
+      if (live) setHomeAddress(toHomeAddress(rows));
+    });
+    return () => { live = false; };
+  }, [setHomeAddress]);
+  // Booking is the next thing most people open. Once Home has settled, load it.
+  useEffect(() => { const soon = setTimeout(() => useBooking.getState().warm(), 1500); return () => clearTimeout(soon); }, []);
+  // A driver now is the main way to order, so it's first wherever one can really come. It shows nothing while it's off.
+  const now = useHomeNow(true, homeAddress.status === "ready" ? homeAddress.id : null);
+  const attention = useChargeAttention();
+  const counted = useCountedCharge(undefined, inFlight?.id);
+  const seenCharges = useSeenCharges((s) => s.ids);
+  const markSeen = useSeenCharges((s) => s.markSeen);
+  const newCharge = counted && !seenCharges.includes(counted.orderId) ? counted : null;
+  const attentionVisible = attention.load !== "ready" || Boolean(attention.charge || attention.toast || attention.notice);
+  const addressLabel = homeAddress.status === "ready"
+    ? homeAddress.label
+    : homeAddress.status === "empty"
+      ? "Add address"
+      : homeAddress.status === "error" ? "Tap to try again" : null;
+  // Home fills itself in once the server answers. Nobody should have to pull it down.
+  useTryAgain(homeAddress.status === "error", () => { loadAddress(); void useActivity.getState().hydrate(); });
+  const addressA11y = homeAddress.status === "loading"
+    ? "Loading pickup address"
+    : homeAddress.status === "error"
+      ? "Couldn't load your address. Try again"
+      : homeAddress.status === "empty"
+        ? "Add address"
+        : `Pickup at ${homeAddress.label}`;
+  const onAddressPress = () => {
+    if (homeAddress.status === "loading") return;
+    if (homeAddress.status === "error") {
+      loadAddress();
+      return;
+    }
+    if (homeAddress.status === "empty") {
+      router.push("/address/search");
+      return;
+    }
+    orderNow();
+  };
+
+  const pull = usePull(async () => {
+    await Promise.all([useActivity.getState().hydrate(), useNotifications.getState().hydrate(), usePromo.getState().hydrateOffers(), refreshShop(), refreshAddOn(), fetchAddresses().then((rows) => { if (rows) setHomeAddress(toHomeAddress(rows)); })]);
+  });
+  const { width: screenWidth } = useWindowDimensions();
+  const promoWidth = screenWidth - GUTTER * 2 - space[8];
 
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
-      <ScrollView className="flex-1" contentContainerClassName="pb-8" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        refreshControl={pull}
+        contentContainerStyle={{ paddingBottom: space[8] }}
+      >
         {/* ── Deliver-to pill + bell (the Uber Eats header) ── */}
-        <View className="flex-row items-center justify-between px-5 pt-2 pb-3">
-          <Pressable onPress={() => router.push("/schedule")} className="flex-row items-center active:opacity-70">
-            <Text variant="caption" className="text-ink-muted mr-1">Pickup at</Text>
-            <Text variant="body" className="font-bold">{home.label}</Text>
-            <Ionicons name="chevron-down" size={16} color={colors.ink} style={{ marginLeft: 2 }} />
+        <View className="flex-row items-center justify-between" style={{ paddingHorizontal: GUTTER, paddingTop: space[2], paddingBottom: space[3] }}>
+          <View style={{ marginRight: space[2] }}>
+            <BrandMark size={36} tile testID="home-brand" />
+          </View>
+          <Pressable
+            onPress={onAddressPress}
+            accessibilityRole="button"
+            accessibilityLabel={addressA11y}
+            testID="home-address"
+            className="flex-1 flex-row flex-wrap items-center active:opacity-70"
+            style={{ minHeight: 44, marginRight: space[2] }}
+          >
+            <Text variant="footnote" style={{ marginRight: space[1] }}>Pickup at</Text>
+            {addressLabel ? <Text variant="headline" style={{ flexShrink: 1 }}>{addressLabel}</Text> : null}
+            <Ionicons name="chevron-down" size={16} color={colors.ink} style={{ marginLeft: space[1] }} />
           </Pressable>
           <Pressable
             onPress={() => router.push("/notifications")}
-            className="w-10 h-10 rounded-full bg-navy-600 items-center justify-center"
-            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+            className="rounded-full bg-navy-600 items-center justify-center"
+            style={{ width: space[10], height: space[10] }}
+            hitSlop={space[2]}
           >
             <Ionicons name="notifications-outline" size={20} color={colors.ink} />
             {unread > 0 ? (
               <View className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-orange-500 items-center justify-center">
-                <Text className="text-white text-[10px] font-bold">{unread}</Text>
+                <Text variant="caption" maxFontSizeMultiplier={1} style={{ color: colors.onPrimary }}>{unread > 9 ? "9+" : unread}</Text>
               </View>
             ) : null}
           </Pressable>
         </View>
 
-        {/* ── Search bar ── */}
-        <Pressable
-          onPress={() => router.push("/marketplace")}
-          className="mx-5 mb-4 flex-row items-center rounded-full bg-navy-600 px-4 py-3.5 active:opacity-80"
+        {/* ── Search bar. Above everything that arrives later, so it never moves under a finger. ── */}
+        {stores ? <Pressable
+          onPress={() => router.navigate({ pathname: "/marketplace", params: { search: "1" } })}
+          accessibilityRole="search"
+          accessibilityLabel="Search stores and products"
+          testID="home-search"
+          className={`flex-row items-center ${large ? "rounded-3xl" : "rounded-full"} bg-navy-600 active:opacity-80`}
+          style={{ marginHorizontal: GUTTER, marginBottom: space[4], paddingHorizontal: space[4], paddingVertical: space[3] }}
         >
           <Ionicons name="search" size={18} color={colors.inkMuted} />
-          <Text variant="body" className="text-ink-faint ml-2">Search Target, Home Depot, laundry…</Text>
-        </Pressable>
+          <Text variant="body" numberOfLines={large ? undefined : 1} style={{ marginLeft: space[2], flex: 1 }}>Search stores and products</Text>
+        </Pressable> : null}
+
+        {/* ── A driver now, first. Only where one can really come, or while one is coming. ── */}
+        {now.job ? <ActiveHero job={now.job} driver={now.driver} door={homeAddress.status === "ready" && now.job.addressId === homeAddress.id ? homeAddress : null} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
+          : now.terms && homeAddress.status === "ready" ? <NowHero addressId={homeAddress.id} bags={bags} terms={now.terms} style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
+          : now.hold !== null ? <View testID="home-now-hold" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="bg-surface-2" style={{ height: now.hold, borderRadius: 24, marginHorizontal: GUTTER, marginBottom: space[4] }} /> : null}
+
+        <OrderOnHome style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
+        <AddOnCard style={{ marginHorizontal: GUTTER, marginBottom: space[4] }} />
 
         {/* ── Service chips ── */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5 gap-5 pb-1">
-          {SERVICES.map((s) => (
-            <Pressable key={s.label} onPress={() => router.push(s.href)} className="items-center w-[68px] active:opacity-70">
-              <View className="w-14 h-14 rounded-full items-center justify-center" style={{ backgroundColor: `${s.tint}14` }}>
-                <Ionicons name={s.icon} size={24} color={s.tint} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[5] }}>
+          {SERVICES.filter((s) => (s.label !== "Rewards" || Boolean(points)) && (s.label !== "Shop" || stores)).map((s) => (
+            <Pressable key={s.label} onPress={() => (s.label === "Laundry" && (now.terms || now.job) ? router.push({ pathname: "/pickup-now", params: { bags: String(bags) } }) : router.push(s.href))} accessibilityRole="button" accessibilityLabel={nameOf(s)} className="items-center active:opacity-70" style={large ? { minWidth: CHIP } : { width: CHIP }}>
+              <View className="rounded-full items-center justify-center" style={{ width: space[14], height: space[14], backgroundColor: `${tintOf(s)}${scheme === "dark" ? "24" : "14"}` }}>
+                <Ionicons name={s.icon} size={24} color={tintOf(s)} />
               </View>
-              <Text variant="caption" className="text-ink mt-1.5 text-center font-medium" numberOfLines={2}>{s.label}</Text>
+              <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit={!large} style={{ marginTop: space[2], textAlign: "center" }}>{nameOf(s)}</Text>
             </Pressable>
           ))}
         </ScrollView>
 
         {/* ── Greeting ── */}
-        <View className="px-5 mt-4">
-          <Text variant="title" className="text-[26px]">{greeting()}, {firstName}</Text>
+        <View style={{ paddingHorizontal: GUTTER, marginTop: SECTION }}>
+          <Text variant="title">{greeting()}, {firstName}</Text>
         </View>
+
+        {attentionVisible ? (
+          <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
+            <ChargeAttention
+              load={attention.load}
+              charge={attention.charge}
+              busy={attention.busy}
+              message={attention.message}
+              toast={attention.toast}
+              notice={attention.notice}
+              onVerify={() => void attention.onVerify()}
+              onUpdateCard={() => void attention.onUpdateCard()}
+              onRetry={() => void attention.refresh()}
+            />
+          </View>
+        ) : null}
+
+        {newCharge ? (
+          <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
+            <CountedChargeCard
+              charge={newCharge}
+              onReceipt={() => {
+                markSeen(newCharge.orderId);
+                router.push(`/receipt/${newCharge.orderId}`);
+              }}
+              onDismiss={() => markSeen(newCharge.orderId)}
+            />
+          </View>
+        ) : null}
+
+        <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
+          <QuickOrderCard
+            bags={bags}
+            onBagsChange={setBags}
+            suggestedBags={pred?.typicalBags ?? null}
+          />
+        </View>
+
+        <ImpactCard style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
+
+        <StoresOnHome style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />
+
+        <Pressable
+          onPress={orderNow}
+          accessibilityRole="button"
+          accessibilityLabel="Map, book a pickup"
+          testID="home-map"
+          className="active:opacity-90"
+          style={{ marginHorizontal: GUTTER, marginTop: SECTION }}
+        >
+          <View className="rounded-2xl bg-navy-700 border border-navy-500 overflow-hidden">
+            <HomeMap center={homeAddress.status === "ready" ? homeAddress : null} />
+          </View>
+        </Pressable>
+
+        {/* ── Environmental & cost savings (from the original web app) ── */}
+        <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
+          <SavingsCard
+            bagCount={bags}
+            orderTotal={charge.amountCents / 100}
+            footer={
+              <PromoCodeEntry
+                applied={charge.promo}
+                discountCents={charge.discountCents}
+                checking={promoChecking}
+                error={promoError}
+                onApply={applyPromo}
+                onClear={clearPromo}
+              />
+            }
+          />
+        </View>
+
+        {story ? null : <ImpactLine style={{ marginHorizontal: GUTTER, marginTop: SECTION }} />}
 
         {/* ── In-flight order banner ── */}
         {inFlight ? (
-          <Pressable onPress={() => router.push(inFlight.kind === "laundry" ? "/track" : "/activity")} className="mx-5 mt-4 active:opacity-90">
+          <Pressable
+            onPress={() => router.push(`/track?id=${inFlight.id}`)}
+            accessibilityRole="button"
+            accessibilityLabel="Your laundry is in progress. Track it"
+            className="active:opacity-90"
+            style={{ marginHorizontal: GUTTER, marginTop: SECTION }}
+          >
             <Card className="flex-row items-center border-orange-500/40">
-              <View className="w-11 h-11 rounded-full bg-orange-500 items-center justify-center">
-                <Ionicons name={inFlight.kind === "laundry" ? "shirt" : "cube"} size={20} color="#FFFFFF" />
+              <View className="rounded-full bg-orange-500 items-center justify-center" style={{ width: space[10] + space[1], height: space[10] + space[1] }}>
+                <Ionicons name="shirt" size={20} color={colors.onPrimary} />
               </View>
-              <View className="flex-1 ml-3">
-                <Text variant="heading" className="text-base">{inFlight.title} is on the way</Text>
-                <Text variant="caption" className="text-ink-muted mt-0.5">{inFlight.subtitle} · {inFlight.date}</Text>
+              <View style={{ flex: 1, marginLeft: space[3] }}>
+                <Text variant="headline">Your laundry is in progress</Text>
+                <Text variant="caption" style={{ marginTop: space[1] }}>{inFlight.subtitle} · {inFlight.date}</Text>
               </View>
               <View className="flex-row items-center">
-                <Text variant="label" className="text-orange-400 font-bold mr-1">Track</Text>
+                <Text variant="label" style={{ color: colors.primary, marginRight: space[1] }}>Track</Text>
                 <Ionicons name="chevron-forward" size={16} color={colors.orange400} />
               </View>
             </Card>
@@ -121,62 +357,68 @@ export default function Home() {
         ) : null}
 
         {/* ── Predicted pickup (smart banner) ── */}
-        <Pressable onPress={() => router.push("/schedule")} className="mx-5 mt-4 active:opacity-90">
+        <Pressable
+          testID="home-schedule"
+          onPress={() => router.push("/schedule")}
+          accessibilityRole="button"
+          accessibilityLabel="Schedule a pickup"
+          className="active:opacity-90"
+          style={{ marginHorizontal: GUTTER, marginTop: SECTION }}
+        >
           <Card>
-            <View className="flex-row items-center">
-              <View className="w-11 h-11 rounded-2xl bg-navy-600 items-center justify-center">
+            <View className={large ? "" : "flex-row items-center"} style={{ gap: large ? space[3] : 0 }}>
+              <View className="rounded-2xl bg-navy-600 items-center justify-center" style={{ width: space[10] + space[1], height: space[10] + space[1] }}>
                 <Ionicons name="calendar" size={20} color={colors.orange400} />
               </View>
-              <View className="flex-1 ml-3">
-                <Text variant="heading" className="text-base">
-                  {recurringActive ? `Standing pickup ${DAYL[recurringDay] ?? ""}` : pred ? `You usually order ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
+              <View style={large ? undefined : { flex: 1, marginLeft: space[3] }}>
+                <Text variant="headline">
+                  {recurringActive ? `Your usual day is ${DAYL[recurringDay] ?? ""}` : pred?.weekday != null ? `You usually book ${DAYL[pred.weekday] ?? ""}s` : "Schedule a pickup"}
                 </Text>
-                <Text variant="caption" className="text-ink-muted mt-0.5">
-                  {recurringActive ? "We'll be there — add bags anytime" : pred ? `${pred.typicalBags} bags predicted · one tap to schedule` : "Pay only for the bags that go out"}
+                <Text variant="caption" style={{ marginTop: space[1] }}>
+                  {recurringActive ? "Tap to book your next one" : pred ? `Usually ${pred.typicalBags} ${pred.typicalBags === 1 ? "bag" : "bags"} · tap to book` : "Pay only for the bags that go out"}
                 </Text>
               </View>
-              <View className="rounded-full bg-orange-500 px-4 py-2">
-                <Text className="text-white font-bold text-sm">Schedule</Text>
+              <View className="rounded-full bg-orange-500" style={{ paddingHorizontal: space[4], paddingVertical: space[2], alignItems: "center" }}>
+                <Text variant="label" style={{ color: colors.onPrimary }}>Schedule</Text>
               </View>
             </View>
           </Card>
         </Pressable>
 
+        <View style={{ marginHorizontal: GUTTER, marginTop: SECTION }}>
+          <PersonalSuggestions
+            suggestions={suggestions}
+            onAction={onSuggestion}
+          />
+        </View>
+
         {/* ── Promo rail ── */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5 gap-3 mt-5">
-          <Pressable onPress={() => router.push("/schedule")} className="active:opacity-90">
-            <View className="w-[250px] rounded-2xl bg-orange-500 p-4">
-              <Text className="text-white text-xl font-extrabold">$7 a bag.</Text>
-              <Text className="text-white text-xl font-extrabold">No subscription.</Text>
-              <Text className="text-white/80 text-xs mt-1.5">Falls to {currency(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
-            </View>
-          </Pressable>
-          <Pressable onPress={() => router.push("/refer")} className="active:opacity-90">
-            <View className="w-[250px] rounded-2xl bg-[#17181C] p-4">
-              <Text className="text-white text-xl font-extrabold">Give $7, get $7</Text>
-              <Text className="text-white/70 text-xs mt-1.5">One free bag for you and every friend who tries Rapidual</Text>
-            </View>
-          </Pressable>
-          <Pressable onPress={() => router.push("/marketplace")} className="active:opacity-90">
-            <View className="w-[250px] rounded-2xl bg-[#0E9F6E] p-4">
-              <Text className="text-white text-xl font-extrabold">Same-day, from stores near you</Text>
-              <Text className="text-white/80 text-xs mt-1.5">Your order rides the laundry route — 5 to 10 miles, not 50</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: GUTTER, gap: space[3], marginTop: SECTION }}
+        >
+          <Pressable onPress={() => router.push("/schedule")} accessibilityRole="button" accessibilityLabel={`${dollars(bagTierPrice(1))} a bag. No subscription.`} className="active:opacity-90">
+            <View className="rounded-2xl bg-orange-500" style={{ width: promoWidth, padding: space[4] }}>
+              <Text variant="title2" style={{ color: colors.onPrimary }}>{dollars(bagTierPrice(1))} a bag.</Text>
+              <Text variant="title2" style={{ color: colors.onPrimary }}>No subscription.</Text>
+              <Text variant="caption" style={{ color: colors.onPrimary, marginTop: space[2] }}>Falls to {dollars(bagTierPrice(5))}/bag at 5+. Charged after we count the bags that go out.</Text>
             </View>
           </Pressable>
         </ScrollView>
 
         {/* ── Order again ── */}
         {lastLaundry ? (
-          <View className="px-5 mt-6">
-            <Text variant="heading">Order again</Text>
-            <Pressable onPress={() => router.push("/schedule")} className="mt-3 active:opacity-90">
+          <View style={{ paddingHorizontal: GUTTER, marginTop: SECTION }}>
+            <SectionHeader title="Order again" />
+            <Pressable onPress={() => router.push({ pathname: "/schedule", params: scheduleRouteParams(reorderBags(lastLaundry), null) })} accessibilityRole="button" accessibilityLabel="Order again" className="active:opacity-90">
               <Card className="flex-row items-center">
-                <View className="w-11 h-11 rounded-2xl bg-navy-600 items-center justify-center">
+                <View className="rounded-2xl bg-navy-600 items-center justify-center" style={{ width: space[10] + space[1], height: space[10] + space[1] }}>
                   <Ionicons name="refresh" size={20} color={colors.ink} />
                 </View>
-                <View className="flex-1 ml-3">
-                  <Text variant="body" className="font-semibold">{lastLaundry.subtitle.split(" · ")[0]} · Laundry</Text>
-                  <Text variant="caption" className="text-ink-muted mt-0.5">Last order {currency(lastLaundry.amount)} · {lastLaundry.date}</Text>
+                <View style={{ flex: 1, marginLeft: space[3] }}>
+                  <Text variant="headline">{lastLaundry.subtitle.split(" · ")[0]} · Laundry</Text>
+                  <Text variant="caption" style={{ marginTop: space[1] }}>{lastLaundry.amount === null ? lastLaundry.date : `Last order ${currency(lastLaundry.amount)} · ${lastLaundry.date}`}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
               </Card>
@@ -184,40 +426,22 @@ export default function Home() {
           </View>
         ) : null}
 
-        {/* ── Partner stores ── */}
-        <View className="px-5 mt-6 flex-row items-center justify-between">
-          <Text variant="heading">Stores on your route</Text>
-          <Pressable onPress={() => router.push("/marketplace")} hitSlop={8}>
-            <Text variant="label" className="text-orange-400 font-bold">See all</Text>
-          </Pressable>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="px-5 gap-3 mt-3">
-          {pilotPartners.map((p) => (
-            <Pressable key={p.id} onPress={() => router.push(`/retailer/${p.id}`)} className="active:opacity-90">
-              <View className="w-[150px] rounded-2xl bg-navy-700 border border-navy-500 p-3">
-                <View className="w-12 h-12 rounded-full items-center justify-center" style={{ backgroundColor: `${p.accent}18` }}>
-                  <Text className="font-extrabold text-base" style={{ color: p.accent }}>{p.short}</Text>
-                </View>
-                <Text variant="body" className="font-semibold mt-2" numberOfLines={1}>{p.name}</Text>
-                <View className="flex-row items-center mt-1">
-                  <Ionicons name="flash" size={12} color={colors.success} />
-                  <Text variant="caption" className="text-success ml-1 font-medium">Arrives today</Text>
-                </View>
-              </View>
-            </Pressable>
-          ))}
-        </ScrollView>
-
-        {/* ── Points strip ── */}
-        <Pressable onPress={() => router.push("/rewards")} className="mx-5 mt-6 active:opacity-90">
-          <View className="flex-row items-center rounded-2xl bg-navy-600 px-4 py-3">
+        {/* ── Points strip: only for someone who has points ── */}
+        {!points ? null : <Pressable
+          onPress={() => router.push("/rewards")}
+          accessibilityRole="button"
+          accessibilityLabel={`${points.toLocaleString()} Rapid Points`}
+          className="active:opacity-90"
+          style={{ marginHorizontal: GUTTER, marginTop: SECTION }}
+        >
+          <View className="flex-row items-center rounded-2xl bg-navy-600" style={{ paddingHorizontal: space[4], paddingVertical: space[3] }}>
             <Ionicons name="star" size={18} color={colors.orange400} />
-            <Text variant="body" className="font-semibold ml-2 flex-1">{points.toLocaleString()} Rapid Points</Text>
-            <Text variant="caption" className="text-ink-muted">Redeem</Text>
+            <Text variant="headline" style={{ marginLeft: space[2], flex: 1 }}>{points.toLocaleString()} Rapid Points</Text>
             <Ionicons name="chevron-forward" size={16} color={colors.inkFaint} />
           </View>
-        </Pressable>
+        </Pressable>}
       </ScrollView>
+      <OrderNowBar bags={bags} onOrder={orderNow} total={charge.amountCents / 100} title={now.terms || now.job ? "Schedule" : undefined} />
     </SafeAreaView>
   );
 }

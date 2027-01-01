@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { predictPickup, driverPayout, lifetimeSavings, savingsFor } from "./index";
+import { predictPickup, driverPayout } from "./index.ts";
 
 describe("predictPickup", () => {
   it("returns the most common weekday and its typical bag count", () => {
@@ -13,8 +13,10 @@ describe("predictPickup", () => {
     expect(p?.typicalBags).toBe(3);
     expect(p?.confidence).toBeGreaterThan(0.5);
   });
-  it("returns null with no history", () => {
+  it("needs three pickups before anything is usual", () => {
     expect(predictPickup([])).toBeNull();
+    expect(predictPickup([{ weekday: 2, bags: 3 }])).toBeNull();
+    expect(predictPickup([{ weekday: 2, bags: 3 }, { weekday: 2, bags: 3 }])).toBeNull();
   });
 });
 
@@ -26,11 +28,3 @@ describe("driverPayout", () => {
   });
 });
 
-describe("lifetimeSavings", () => {
-  it("aggregates savings across orders", () => {
-    const total = lifetimeSavings([3, 3]);
-    const one = savingsFor(3);
-    expect(total.gallons).toBe(one.gallons * 2);
-    expect(total.value).toBeCloseTo(one.value.total * 2, 2);
-  });
-});

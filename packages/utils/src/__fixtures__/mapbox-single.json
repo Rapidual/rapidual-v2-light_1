@@ -1,0 +1,20 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "id": "address.123",
+      "type": "Feature",
+      "place_type": ["address"],
+      "relevance": 1,
+      "address": "200",
+      "text": "Spectrum Center Dr",
+      "place_name": "200 Spectrum Center Dr, Irvine, California 92618, United States",
+      "center": [-117.7448, 33.6515],
+      "context": [
+        { "id": "postcode.92618", "text": "92618" },
+        { "id": "place.irvine", "text": "Irvine" },
+        { "id": "region.california", "short_code": "US-CA", "text": "California" }
+      ]
+    }
+  ]
+}

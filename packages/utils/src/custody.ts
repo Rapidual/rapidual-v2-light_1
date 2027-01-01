@@ -82,12 +82,6 @@ const STOP_EDGES: Record<RouteStopStatus, RouteStopStatus[]> = {
   exception: [],
 };
 
-/** QR payload. Matches `public.bag_tag_id` in migration 0005. */
-export function bagTagId(orderId: string, seq: number): string {
-  const compact = orderId.replace(/-/g, "").toUpperCase();
-  return `RPL-${compact.slice(0, 8)}-B${seq}`;
-}
-
 export interface Actor {
   userId: string;
   isDriver: boolean;
@@ -120,12 +114,19 @@ export interface StopRow {
   kind: StopKind;
   status: RouteStopStatus;
   assignedDriverId: string | null;
+  /** When the assigned driver accepted it. The server clears it on reassignment. */
+  acceptedAt?: string | null;
   orderId: string | null;
   retailOrderId: string | null;
+  /** An order from local stores (0067). It's in retailOrderId too, which keeps its stores before its door. */
+  shopOrderId?: string | null;
   customerName: string;
   address: string;
-  lat: number;
-  lng: number;
+  /** Null when the stop has no confirmed coordinates. */
+  lat: number | null;
+  lng: number | null;
+  /** stops.coord_source. legacy_default is not a routable point. */
+  coordSource?: string | null;
   expectedBagCount?: number;
   parcelCount?: number;
   partner?: string;
@@ -134,7 +135,11 @@ export interface StopRow {
   exception: StopException | null;
   exceptionNote?: string | null;
   scannedTags: string[];
+  /** Clean bags scanned into this driver's car for this stop. Missing when that check is off. */
+  loadedTags?: string[];
   routeId?: string;
+  /** "2–6 PM", for a laundry pickup the customer booked. */
+  windowLabel?: string;
   windowStart?: string;
   windowEnd?: string;
   preferences?: LaundryPreferences;

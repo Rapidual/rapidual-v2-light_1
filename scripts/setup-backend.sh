@@ -7,14 +7,16 @@ need() { command -v "$1" >/dev/null 2>&1 || { echo "✗ '$1' not found. Install 
 req()  { [ -n "${!1:-}" ] || { echo "✗ env var $1 is required. e.g. $1=... ./scripts/setup-backend.sh"; exit 1; }; }
 
 need supabase
+need python3
 req  SUPABASE_PROJECT_REF
+req  DATABASE_URL
 req  STRIPE_SECRET_KEY
 
 echo "→ Linking project $SUPABASE_PROJECT_REF"
 supabase link --project-ref "$SUPABASE_PROJECT_REF"
 
-echo "→ Applying migrations (0001 through 0004)"
-supabase db push
+echo "→ Applying migrations with the ledgered applier (docs/BACKEND.md)"
+python3 scripts/apply_migs.py --fail-on-warning
 
 echo "→ Setting Stripe secret (SUPABASE_* keys are injected automatically)"
 supabase secrets set STRIPE_SECRET_KEY="$STRIPE_SECRET_KEY"
@@ -30,7 +32,7 @@ else
 fi
 
 echo "→ Deploying edge functions"
-for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push delete-account; do
+for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push send-backend-alert delete-account; do
   supabase functions deploy "$f"
 done
 

@@ -1,0 +1,30 @@
+appId: com.rapidual.consumer
+name: Customer sees it was delivered
+# Run it after driver-return.yaml.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-orders"
+- extendedWaitUntil:
+    visible:
+      id: "orders-tab-completed"
+    timeout: 15000
+- tapOn:
+    id: "orders-tab-completed"
+- extendedWaitUntil:
+    visible: "Wash · Dry · Fold.*"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "rate-laundry-star-5"
+    timeout: 20000
+- tapOn:
+    id: "rate-laundry-star-5"
+- extendedWaitUntil:
+    visible: "Thanks. Glad it went well"
+    timeout: 20000
+- assertVisible: "Receipt"
+- assertVisible: "Reorder"

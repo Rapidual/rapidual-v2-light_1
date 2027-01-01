@@ -1,0 +1,77 @@
+appId: com.rapidual.consumer
+name: We answer a report from the war room
+# Run it after customer-store-help.yaml, with ops_room on. REPORT is the report's id. It sends a real refund, so test money only.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+  REPORT: ${MAESTRO_REPORT}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- extendedWaitUntil:
+    visible:
+      id: "admin-room"
+    timeout: 15000
+- tapOn:
+    id: "admin-room"
+- extendedWaitUntil:
+    visible:
+      id: "room-screen"
+    timeout: 15000
+- tapOn:
+    id: "segment-reports"
+- scrollUntilVisible:
+    element:
+      id: "room-refund-${REPORT}"
+- tapOn:
+    id: "room-refund-${REPORT}"
+- scrollUntilVisible:
+    element:
+      id: "reason-missing"
+- tapOn:
+    id: "reason-missing"
+- scrollUntilVisible:
+    element:
+      id: "refund-amount"
+- tapOn:
+    id: "refund-amount"
+- inputText: "5"
+- scrollUntilVisible:
+    element:
+      id: "refund-note"
+- tapOn:
+    id: "refund-note"
+- inputText: "Lamp was not in the bag"
+- scrollUntilVisible:
+    element:
+      id: "refund-review"
+- tapOn:
+    id: "refund-review"
+- extendedWaitUntil:
+    visible:
+      id: "refund-confirm-yes"
+    timeout: 10000
+- tapOn:
+    id: "refund-confirm-yes"
+- extendedWaitUntil:
+    visible:
+      id: "refund-done"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "room-resolve-${REPORT}"
+- tapOn:
+    id: "room-resolve-${REPORT}"
+- extendedWaitUntil:
+    notVisible:
+      id: "room-resolve-${REPORT}"
+    timeout: 15000

@@ -1,0 +1,52 @@
+appId: com.rapidual.consumer
+name: We answer a question from the war room
+# With ops_room and order_help on. REPORT is the question's id.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+  REPORT: ${MAESTRO_REPORT}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- extendedWaitUntil:
+    visible:
+      id: "admin-room"
+    timeout: 15000
+- tapOn:
+    id: "admin-room"
+- extendedWaitUntil:
+    visible:
+      id: "room-screen"
+    timeout: 15000
+- tapOn:
+    id: "segment-reports"
+- scrollUntilVisible:
+    element:
+      id: "room-reply-${REPORT}"
+- takeScreenshot: question
+- tapOn:
+    id: "room-reply-${REPORT}"
+- scrollUntilVisible:
+    element:
+      id: "room-words-${REPORT}"
+- tapOn:
+    id: "room-words-${REPORT}"
+- inputText: "Yes, it is."
+- scrollUntilVisible:
+    element:
+      id: "room-send-${REPORT}"
+- tapOn:
+    id: "room-send-${REPORT}"
+- extendedWaitUntil:
+    notVisible:
+      id: "room-report-${REPORT}"
+    timeout: 15000

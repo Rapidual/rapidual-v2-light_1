@@ -1,0 +1,22 @@
+{
+  "name": "@rapidual/routing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "replay": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/cli-replay.ts",
+    "capacity": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/cli-capacity.ts",
+    "preflight": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/cli-preflight.ts",
+    "density": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/cli-density.ts",
+    "replay-compare": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/cli-solver-replay.ts",
+    "throughput": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/cli-throughput.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "~5.9.3"
+  }
+}
