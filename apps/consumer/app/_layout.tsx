@@ -166,7 +166,6 @@ function RootLayout() {
           <Stack.Screen name="bag-tags/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="receipt/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="report/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
-          <Stack.Screen name="legal" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="delete-account" options={{ animation: "slide_from_right", gestureEnabled: true }} />
           <Stack.Screen name="rate/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           </Stack>
