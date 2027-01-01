@@ -217,7 +217,7 @@ eas submit --platform ios --profile production --latest
 
 **The first build has to be in a terminal you're sitting at.** It asks you to sign in to Apple, and turns on Associated Domains for the app, which our links now need. After that it can run by itself.
 
-Apple needs builds made with Xcode 26 or later. Expo's default for this version of the app is new enough. If Apple says otherwise, the build log's first page names the Xcode it used.
+Apple needs builds made with Xcode 26 or later. Expo's default for this version of the app is new enough. From April 2027 it's Xcode 27: see [upgrade-ios27.md](upgrade-ios27.md). If Apple says otherwise, the build log's first page names the Xcode it used.
 
 **Look at the file Apple will get,** once, on a Mac. Unzip the `.ipa`, then:
 
