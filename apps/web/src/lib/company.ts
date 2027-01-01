@@ -17,11 +17,7 @@ import {
 import { BAG_BASE_CENTS, BAG_FLOOR_CENTS, bagSubtotalCents, bagTierCents } from "@rapidual/utils";
 
 export const COMPANY_NAME = "Rapidual, Inc.";
-/**
- * TODO(Thomas): the address for mail, like "1 Main St, Irvine, CA 92614". It's on Privacy, Terms, and Support. Until it's here, those pages
- * say TODO where it goes. Don't send the app to Apple while they do.
- */
-export const MAILING_ADDRESS: string | null = null;
+export const COMPANY_ADDRESS = "715 S Vale Ave, Anaheim, CA 92806";
 export const SITE_ORIGIN = "https://rapidual.com";
 export const BUNDLE_ID = "com.rapidual.consumer";
 /** The team that signs the app. The same one as in apps/consumer/eas.json, where every TestFlight build has used it. */

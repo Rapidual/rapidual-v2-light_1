@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { MailingAddress } from "@/components/MailingAddress";
 import {
   BAG_CAP_LB,
   CARE_WINDOW_HOURS,
   CLOSED_HOLIDAYS,
+  COMPANY_ADDRESS,
   COMPANY_NAME,
   DAMAGE_CAP_USD,
   FREE_CANCEL_MINUTES,
@@ -127,7 +127,7 @@ export default function TermsPage() {
       <h2>Contact</h2>
       <p>
         <a href={SUPPORT_TEL}>{SUPPORT_PHONE}</a> · <a href={SUPPORT_MAIL}>{SUPPORT_EMAIL}</a> · {SUPPORT_HOURS}<br />
-        {COMPANY_NAME}, <MailingAddress />
+        {COMPANY_NAME}, {COMPANY_ADDRESS}
       </p>
     </article>
   );

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MailingAddress } from "@/components/MailingAddress";
 import {
   CARE_WINDOW_HOURS,
   CLOSED_HOLIDAYS,
+  COMPANY_ADDRESS,
   COMPANY_NAME,
   DAMAGE_CAP_USD,
   FREE_CANCEL_MINUTES,
@@ -33,7 +33,7 @@ export default function SupportPage() {
         Phone: <a href={SUPPORT_TEL}>{SUPPORT_PHONE}</a><br />
         Email: <a href={SUPPORT_MAIL}>{SUPPORT_EMAIL}</a><br />
         Hours: {SUPPORT_HOURS}<br />
-        Mail: {COMPANY_NAME}, <MailingAddress />
+        Mail: {COMPANY_NAME}, {COMPANY_ADDRESS}
       </p>
 
       <h2>Where and when we drive</h2>

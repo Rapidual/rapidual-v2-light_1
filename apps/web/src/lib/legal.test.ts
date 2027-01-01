@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { APPLE_TEAM_ID, BUNDLE_ID, FREE_CANCEL_MINUTES, MAILING_ADDRESS, PILOT_ZIPS, SAME_DAY, SUPPORT_PHONE, formatUsdFromCents } from "./company";
+import { APPLE_TEAM_ID, BUNDLE_ID, COMPANY_ADDRESS, COMPANY_NAME, FREE_CANCEL_MINUTES, PILOT_ZIPS, SAME_DAY, SUPPORT_PHONE, formatUsdFromCents } from "./company";
 
 const webRoot = join(__dirname, "../..");
 
@@ -41,7 +41,7 @@ describe("public web legal and policy invariants", () => {
     const terms = textOf(join(webRoot, "src/app/terms/page.tsx"));
     const support = textOf(join(webRoot, "src/app/support/page.tsx"));
     for (const text of [privacy, terms, support]) {
-      expect(text).toContain("<MailingAddress />");
+      expect(text).toContain("{COMPANY_ADDRESS}");
       expect(text).toContain("SUPPORT_PHONE");
       expect(text).toContain("SUPPORT_EMAIL");
     }
@@ -55,11 +55,9 @@ describe("public web legal and policy invariants", () => {
     expect(PILOT_ZIPS).toHaveLength(21);
   });
 
-  it("marks a missing mailing address as TODO, and never makes one up", () => {
-    expect(textOf(join(webRoot, "src/components/MailingAddress.tsx"))).toContain("TODO: mailing address");
-    // A street, a city, and a California ZIP, once it's real.
-    if (MAILING_ADDRESS !== null) expect(MAILING_ADDRESS).toMatch(/^\d+ .+, .+, CA 9\d{4}$/);
-    for (const page of ["privacy", "terms", "support"]) expect(textOf(join(webRoot, `src/app/${page}/page.tsx`))).not.toMatch(/\d+ [A-Z][\w ]+ (Ave|St|Blvd|Rd|Dr|Way)\b/);
+  it("has the real company name and address, from one place, and no placeholder", () => {
+    expect([COMPANY_NAME, COMPANY_ADDRESS]).toEqual(["Rapidual, Inc.", "715 S Vale Ave, Anaheim, CA 92806"]);
+    expect(shipped.filter((path) => /TODO|S Vale Ave/.test(textOf(path))).map((path) => relative(webRoot, path))).toEqual(["src/lib/company.ts"]);
   });
 
   it("says what the server charges for a store order and a cancellation", () => {
