@@ -228,8 +228,10 @@ h3 { font-size: 1.15rem; }
 .site-footer nav { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-bottom: 12px; }
 
 .legal h2 { margin-top: 28px; }
+.legal h3 { margin: 18px 0 0; font-size: 1rem; }
 .legal p, .legal li { color: var(--ink-2); }
 .legal ul { padding-left: 1.2rem; }
+.legal .todo { background: var(--accent); color: var(--on-accent); font-weight: 700; padding: 1px 6px; border-radius: 6px; }
 
 .store-hero { padding: 36px 0; }
 .qr-poster {

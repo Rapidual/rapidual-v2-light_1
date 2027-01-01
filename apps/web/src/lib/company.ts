@@ -17,7 +17,11 @@ import {
 import { BAG_BASE_CENTS, BAG_FLOOR_CENTS, bagSubtotalCents, bagTierCents } from "@rapidual/utils";
 
 export const COMPANY_NAME = "Rapidual, Inc.";
-export const COMPANY_ADDRESS = "715 S Vale Ave, Anaheim CA 92806";
+/**
+ * TODO(Thomas): the address for mail, like "1 Main St, Irvine, CA 92614". It's on Privacy, Terms, and Support. Until it's here, those pages
+ * say TODO where it goes. Don't send the app to Apple while they do.
+ */
+export const MAILING_ADDRESS: string | null = null;
 export const SITE_ORIGIN = "https://rapidual.com";
 export const BUNDLE_ID = "com.rapidual.consumer";
 /** The team that signs the app. The same one as in apps/consumer/eas.json, where every TestFlight build has used it. */
@@ -28,6 +32,9 @@ export const CLOSED_HOLIDAYS = "December 25 and January 1";
 export const SCHEDULED_HOURS = SERVICE_HOURS;
 export const BAG_CAP_LB = 15;
 export const DAMAGE_CAP_USD = 100;
+/** The defaults of `same_day` in migration 0120 and `on_demand` in 0055. A test fails if either one moves without this. */
+export const SAME_DAY = { deliveryCents: 599, withLaundryCents: 399, minimumCents: 1500, answerMinutes: 20, orderFrom: "8 AM", cutoff: "4 PM" } as const;
+export const FREE_CANCEL_MINUTES = 2;
 export const CARE_WINDOW_HOURS = 48;
 export const SEARCH_WORD_RETENTION_DAYS = 60;
 export const WASHHQ_PLACEHOLDER_LABEL = "Irvine, CA 92614";

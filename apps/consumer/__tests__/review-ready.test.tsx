@@ -65,8 +65,8 @@ describe("Words Apple sends an app back for", () => {
 
 it("opens anything outside through one place, so no tap does nothing", () => {
   const direct = all.filter((f) => /Linking\.openURL/.test(readFileSync(f, "utf8"))).map((f) => relative(APP, f)).sort();
-  // These two show the problem on the page itself.
-  expect(direct).toEqual(["app/legal.tsx", "src/components/LegalNote.tsx", "src/lib/reach.ts"]);
+  // This one shows the problem on the page itself.
+  expect(direct).toEqual(["src/components/LegalNote.tsx", "src/lib/reach.ts"]);
 });
 
 it("says what to do on an iPad, which can't call, or a phone with no Mail", async () => {

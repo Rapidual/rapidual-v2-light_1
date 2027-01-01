@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { COMPANY_ADDRESS, COMPANY_NAME, SUPPORT_EMAIL, SUPPORT_HOURS, SUPPORT_PHONE } from "@/lib/company";
+import { COMPANY_NAME, MAILING_ADDRESS, SUPPORT_EMAIL, SUPPORT_HOURS, SUPPORT_PHONE } from "@/lib/company";
 
 export function SiteFooter() {
   const path = usePathname();
@@ -17,7 +17,7 @@ export function SiteFooter() {
           <Link href="/retailers">For stores</Link>
         </nav>
         <p>
-          {COMPANY_NAME} · {COMPANY_ADDRESS}
+          {[COMPANY_NAME, MAILING_ADDRESS].filter(Boolean).join(" · ")}
         </p>
         <p>
           {SUPPORT_PHONE} · {SUPPORT_EMAIL} · {SUPPORT_HOURS}
