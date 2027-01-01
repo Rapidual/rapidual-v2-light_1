@@ -1,4 +1,4 @@
--- People and pickups for a database at 0070, for e2e/pilot-day-local.mjs. Nobody here is real: 33 accounts, 20 pickups for December 31.
+-- People and pickups for a database at 0070, for e2e/pilot-day-local.mjs. Nobody here is real: 33 accounts, 20 Newport pickups on the next day that route still picks up.
 \set ON_ERROR_STOP on
 begin;
 create function pg_temp.u(n int) returns uuid language sql immutable as $$ select ('b0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -10,9 +10,18 @@ insert into auth.identities (id, user_id, provider_id, provider, identity_data, 
 update public.profiles set is_driver = true, is_washhq = true, is_admin = true where id = pg_temp.u(31);
 update public.profiles set is_driver = true where id = pg_temp.u(32);
 insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) select pg_temp.a(n), pg_temp.u(n), 'Home', n || ' Rehearsal St', case when n <= 20 then 'Newport Beach' else 'Huntington Beach' end, 'CA', case when n <= 20 then '92660' else '92648' end, 33.62 + n / 1000.0, -117.90 from generate_series(1, 30) n;
--- 1 to 20: the December 31 Newport pickup. 21 to 25: Wednesday the 30th, Huntington Beach.
+-- Next 10 AM PT pickup for a route: a day it drives, not closed, and still ahead of now().
+create function pg_temp.next_pickup(p_route text) returns date language sql stable as $$
+  select d::date from generate_series((now() at time zone 'America/Los_Angeles')::date, (now() at time zone 'America/Los_Angeles')::date + 21, interval '1 day') d
+  join public.routes r on r.id = p_route
+  where ((d::date + time '10:00') at time zone 'America/Los_Angeles') > now()
+    and public.is_service_day(d::date)
+    and (extract(dow from d)::int = r.service_day or public.is_extra_pickup_day(p_route, d::date))
+  order by d limit 1
+$$;
+-- 1 to 20: the next Newport pickup. 21 to 25: the next Huntington Beach pickup.
 insert into public.orders (id, user_id, address_id, stage, bag_count, estimated_bag_count, per_bag_price, scheduled_for, route_id, promo_code) select pg_temp.o(n), pg_temp.u(n), pg_temp.a(n), 'scheduled', 1 + n % 4, 1 + n % 4, 7,
-  (case when n <= 20 then timestamp '2026-12-31 10:00' else timestamp '2026-12-30 10:00' end) at time zone 'America/Los_Angeles', case when n <= 20 then 'oc-newport-coast' end, case when n = 3 then 'WELCOME15' end from generate_series(1, 25) n;
+  ((case when n <= 20 then pg_temp.next_pickup('oc-newport-coast') else pg_temp.next_pickup('oc-huntington-beach') end) + time '10:00') at time zone 'America/Los_Angeles', case when n <= 20 then 'oc-newport-coast' end, case when n = 3 then 'WELCOME15' end from generate_series(1, 25) n;
 commit;
 begin;
 set local session_replication_role = replica;
