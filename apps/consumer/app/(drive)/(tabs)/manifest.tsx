@@ -8,7 +8,7 @@ import { Text, Card, Badge, Button, useScrollEnd } from "@rapidual/ui";
 import { isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { isRetailKind, openRouteIdsForDriver } from "@rapidual/utils";
 import { clockLabel, dayLabel, type ManifestStop } from "@rapidual/shared";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useManifest } from "@/staff/store/manifest";
 import { PendingNotice } from "@/staff/components/PendingNotice";
 import { ManifestMap } from "@/staff/components/map/ManifestMap";
@@ -36,6 +36,7 @@ function waitingText(stops: readonly ManifestStop[]): string {
 }
 
 export default function Manifest() {
+  const colors = useColors();
   const scrollEnd = useScrollEnd();
   const router = useRouter();
   const manifest = useManifest((s) => s.manifest);
@@ -291,7 +292,7 @@ export default function Manifest() {
                     testID={`stop-card-${s.id}`}
                     style={{ minHeight: 56 }}
                   >
-                    <Card className={isActive ? "border-accent" : ""}>
+                    <Card className={isActive ? "border-primary" : ""}>
                       <View className="flex-row items-center">
                         <KindMark kind={kindOf(s.kind)} n={stops.indexOf(s) + 1} />
                         <View className="flex-1 ml-3">

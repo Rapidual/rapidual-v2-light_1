@@ -1,7 +1,8 @@
-import { PanResponder } from "react-native";
+import { PanResponder, StyleSheet } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 import { gateFor, homeOf, launchMode, mayUse, modeOf, modesFor, NO_ROLES, type Roles } from "@/lib/modes";
 import { NEED_LOCATION, useShift } from "@/staff/store/shift";
+import { palette, ThemeProvider } from "@rapidual/ui";
 import { createSwipe, SWIPE_COMMIT, swipeProgress } from "@/staff/components/SwipeToConfirm";
 import { intakeStep } from "@/staff/components/IntakeOrder";
 import { ordersInPlant } from "../../app/(washhq)/(tabs)/washhq";
@@ -256,4 +257,10 @@ describe("recording a count", () => {
     invoke.mockResolvedValue({ data: null, error: { name: "FunctionsHttpError", context: new Response(JSON.stringify({ ok: false, code: "payment_needed", countSaved: true, message: "Card declined" }), { status: 402 }) } });
     expect(await submitBagCount("o", 3)).toEqual({ status: "payment_needed", message: "Card declined" });
   });
+});
+
+it.each([["Drive in light", <DriveLayout key="d" />, "light", "light"], ["Drive in dark", <DriveLayout key="n" />, "dark", "dark"], ["Admin in dark", <AdminLayout key="a" />, "light", "dark"]] as const)("shows %s", async (_what, layout, phone, shown) => {
+  useOps.setState({ ready: true, live: true, hydrating: false, roles: NONE });
+  const view = await render(<ThemeProvider scheme={phone}>{layout}</ThemeProvider>);
+  expect(StyleSheet.flatten(view.getByTestId("gate-no_role").props.style).backgroundColor).toBe(palette[shown].bg);
 });

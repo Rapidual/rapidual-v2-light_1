@@ -34,7 +34,8 @@ Defined once, in `packages/ui/src/theme/palette.json`.
 ## Light and dark
 
 - **Customer screens** follow the phone's setting.
-- **Drive, WashHQ, and Admin** are always dark.
+- **Drive** follows the phone too, so a driver has the light theme in the sun and the dark one at night. Its map is Mapbox's day style, then its night style.
+- **WashHQ and Admin** are always dark.
 - `<ThemeProvider scheme="dark" roomy>` also makes buttons bigger, for drivers. Dark alone doesn't.
 - A React Native `Modal` draws outside the screen, so it needs its own `ThemeProvider`. `ConfirmSheet` already does this.
 

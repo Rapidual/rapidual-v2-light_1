@@ -3,7 +3,7 @@ import { ActivityIndicator, Animated, PanResponder, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text } from "@rapidual/ui";
 import { success, tick } from "@/staff/lib/haptics";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 const KNOB = 56;
 const PAD = 4;
@@ -77,6 +77,7 @@ export function SwipeToConfirm({
   onConfirm: () => void;
   testID?: string;
 }) {
+  const colors = useColors();
   const [swipe] = useState(createSwipe);
   const [width, setWidth] = useState(0);
   const off = busy || disabled;

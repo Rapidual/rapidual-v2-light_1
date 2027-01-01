@@ -31,7 +31,7 @@ function AboveTabBar({ children }: { children: ReactNode }) {
   return <SafeAreaInsetsContext.Provider value={inside}>{children}</SafeAreaInsetsContext.Provider>;
 }
 
-/** The tab bar for every mode. Customer is light and staff is dark, from the theme around it. */
+/** The tab bar for every mode. Light or dark comes from the theme around it. */
 export function AppTabs({ tabs }: { tabs: readonly AppTab[] }) {
   const shown = tabs.filter((t) => !t.hidden).length;
   const { colors } = useTheme();
