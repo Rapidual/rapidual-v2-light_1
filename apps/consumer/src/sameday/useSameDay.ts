@@ -60,7 +60,7 @@ export function useItemSearch(typed: string): { state: Load<Item[]> | null; retr
 
 export interface CheckedLine { item: Item; qty: number; /** What it cost when they added it, if that's changed. */ was: number | null }
 /** The cart against what's really for sale. */
-export function useCheckedCart(): { state: Load<{ lines: CheckedLine[]; gone: { id: string; name: string }[] }>; retry: () => void; refresh: () => Promise<void> } {
+export function useCheckedCart(): { state: Load<{ lines: CheckedLine[]; gone: { id: string; name: string }[]; over: { id: string; name: string; maxQty: number }[] }>; retry: () => void; refresh: () => Promise<void> } {
   const lines = useCart((s) => s.lines), ids = Object.keys(lines).sort().join();
   const [found, setFound] = useState<{ ids: string; items: Item[] | null }>({ ids: "", items: null });
   const [failed, setFailed] = useState(false);
@@ -78,6 +78,7 @@ export function useCheckedCart(): { state: Load<{ lines: CheckedLine[]; gone: { 
     state: { status: "ready", data: {
       lines: Object.entries(lines).flatMap(([id, l]) => { const item = by.get(id); return item ? [{ item, qty: l.qty, was: item.priceCents === l.seenCents ? null : l.seenCents }] : []; }).sort((a, b) => a.item.name.localeCompare(b.item.name)),
       gone: Object.entries(lines).flatMap(([id, l]) => (by.has(id) ? [] : [{ id, name: l.name }])),
+      over: Object.entries(lines).flatMap(([id, l]) => { const item = by.get(id); return item && l.qty > item.maxQty ? [{ id, name: item.name, maxQty: item.maxQty }] : []; }),
     } },
     retry: () => void refresh(), refresh,
   };

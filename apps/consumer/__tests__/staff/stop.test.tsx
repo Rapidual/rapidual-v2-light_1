@@ -123,6 +123,7 @@ it("puts the customer's words apart from the bag code, and leaves anything else 
   expect(stopCodes("The bag says F91EC9\nGate 4411. Leave it by the blue pot.", "retail_dropoff")).toEqual({ codes: [{ label: "Check the bag says", value: "F91EC9" }], rest: "Gate 4411. Leave it by the blue pot." });
   expect(stopCodes("2 bags. Each says F91EC9", "retail_dropoff")).toEqual({ codes: [], rest: "2 bags. Each says F91EC9" });
   expect(stopCodes("Pickup number 1187-42\nName: Rapidual\nGo to Order Pickup", "retail_store_pickup")).toEqual({ codes: [{ label: "Pickup number", value: "1187-42" }, { label: "Name on the order", value: "Rapidual" }], rest: "Go to Order Pickup" });
+  expect(stopCodes("Pickup number 1187-42\nName: Rapidual\nGo to Order Pickup\n1 × Red towel\n2 × Desk lamp", "retail_store_pickup")).toEqual({ codes: [{ label: "Pickup number", value: "1187-42" }, { label: "Name on the order", value: "Rapidual" }], rest: "Go to Order Pickup\n1 × Red towel\n2 × Desk lamp" });
   expect(stopCodes("From Target\nLeave with the doorman or front desk\nGate code 4411", "retail_dropoff")).toEqual({ codes: [{ label: "Gate code", value: "4411" }], rest: "From Target\nLeave with the doorman or front desk" });
 });
 

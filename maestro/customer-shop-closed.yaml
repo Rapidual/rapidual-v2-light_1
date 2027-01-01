@@ -1,0 +1,35 @@
+appId: com.rapidual.consumer
+name: Same-day stores after the last order
+# Same-Day Stores has to be on. The run sets the cutoff in the past, then puts it back.
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  CHAIN: ${MAESTRO_CHAIN}
+  ITEM: ${MAESTRO_ITEM}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-shop"
+- extendedWaitUntil:
+    visible:
+      id: "shop-hours"
+    timeout: 20000
+- assertVisible: ".*Orders open at.*"
+- scrollUntilVisible:
+    element:
+      id: "store-${CHAIN}"
+    timeout: 30000
+- tapOn:
+    id: "store-${CHAIN}"
+- extendedWaitUntil:
+    visible:
+      id: "store-screen"
+    timeout: 20000
+- assertVisible:
+    id: "shop-closed"
+- scrollUntilVisible:
+    element:
+      id: "add-${ITEM}"
+    timeout: 30000
+- assertNotVisible:
+    id: "cart-bar"

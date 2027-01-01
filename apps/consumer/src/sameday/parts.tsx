@@ -7,7 +7,9 @@ import { PriceText, Text, useBarEnd, useLargeText, useReduceMotion, useTheme } f
 import { currency } from "@rapidual/utils";
 import { success, tick } from "@/lib/haptics";
 import type { Chain, Item } from "./data";
-import { cartCents, cartCount, useCart } from "./cart";
+import { cartCents, cartChains, cartCount, useCart } from "./cart";
+import { useShop } from "./useSameDay";
+import { hoursWords } from "./words";
 
 export const money = (cents: number): string => currency(cents / 100);
 /** "$5.99", and "$4" for a round one. */
@@ -49,11 +51,31 @@ export function Photo({ url, size, radius = 14 }: { url: string | null; size: nu
   );
 }
 
+/** Hours on the shelf, so a closed shop doesn't look ready to buy. */
+export function ClosedNote() {
+  const { shop } = useShop();
+  if (shop.status !== "ready" || !shop.data || shop.data.open) return null;
+  return <Text variant="body" className="mt-3" accessibilityRole="alert" testID="shop-closed">{hoursWords(shop.data)}. We'll keep your cart.</Text>;
+}
+
 /** One tap puts it in the cart, and the same spot then takes one out or adds another. */
 export function AddPill({ item, testID, plain = false }: { item: Item; testID: string; /** On a plain background, not over a photo. */ plain?: boolean }) {
   const { colors } = useTheme();
+  const { shop } = useShop();
   const qty = useCart((s) => s.lines[item.id]?.qty ?? 0), set = useCart((s) => s.set);
+  const closed = shop.status === "ready" && shop.data !== null && !shop.data.open;
   const to = (n: number) => {
+    if (n > qty && closed) {
+      AccessibilityInfo.announceForAccessibility(shop.data ? hoursWords(shop.data) : "Orders aren't open right now.");
+      return;
+    }
+    if (n > qty && qty === 0) {
+      const chains = cartChains(useCart.getState()), most = shop.status === "ready" && shop.data ? shop.data.maxRetailers : 2;
+      if (!chains.includes(item.chainId) && chains.length >= most) {
+        AccessibilityInfo.announceForAccessibility(most > 1 ? `One trip can be from ${most} stores at most. Take one out.` : "One trip is one store. Take the others out.");
+        return;
+      }
+    }
     if (n > 0 && qty === 0) success(); else tick();
     set(item, n);
     AccessibilityInfo.announceForAccessibility(n === 0 ? `${item.name} is out of your cart` : `${item.name}. ${n} in your cart`);
@@ -68,7 +90,7 @@ export function AddPill({ item, testID, plain = false }: { item: Item; testID: s
     <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", height: 44, borderRadius: 22, backgroundColor: on ? colors.primary : plain ? colors.surface2 : colors.surface, borderWidth: 1, borderColor: on ? colors.primary : colors.line }}>
       {on ? end(qty === 1 ? "trash-outline" : "remove", qty === 1 ? `Take ${item.name} out of your cart` : `One fewer ${item.name}`, qty - 1, false, `${testID}-less`) : null}
       {on ? <Text variant="headline" maxFontSizeMultiplier={1.4} style={{ color: colors.onPrimary, minWidth: 22, textAlign: "center" }} testID={`${testID}-count`}>{qty}</Text> : null}
-      {end("add", on ? `Add another ${item.name}. ${qty} in your cart` : `Add ${item.name} to cart`, qty + 1, qty >= item.maxQty, testID)}
+      {end("add", on ? `Add another ${item.name}. ${qty} in your cart` : `Add ${item.name} to cart`, qty + 1, qty >= item.maxQty || closed, testID)}
     </View>
   );
 }

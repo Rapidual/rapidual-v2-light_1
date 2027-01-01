@@ -127,6 +127,7 @@ select private.tell(public.t_user(1), 'Again', 'Again', '/shop/order/' || public
 select is((select count(*)::int from public.notification_outbox), 2, 'once');
 
 -- ── Undo, and again ──
+\ir 0143_rollback_body.sqlinc
 \ir 0137_rollback_body.sqlinc
 \ir 0136_rollback_body.sqlinc
 \ir 0135_rollback_body.sqlinc

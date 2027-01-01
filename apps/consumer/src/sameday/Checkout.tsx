@@ -85,7 +85,14 @@ export function Checkout({ items, blocked, children }: { items: readonly Wanted[
       return;
     }
     // Nothing is held. Let that one go, so changing the cart starts a fresh one.
-    if (held.orderId) await cancelOrder(held.orderId);
+    if (held.orderId) {
+      const problem = await cancelOrder(held.orderId);
+      if (problem) {
+        setBusy(false);
+        setError(`${held.message} ${problem}`);
+        return;
+      }
+    }
     setRequestId(randomUUID());
     setBusy(false);
     setError(held.message);
@@ -110,7 +117,7 @@ export function Checkout({ items, blocked, children }: { items: readonly Wanted[
   const body = (
     <View>
       {run ? (
-        <View className="mb-5" testID="checkout-when">
+        <View className="mb-5" testID="checkout-when" accessibilityRole="radiogroup" accessibilityLabel="When should it arrive?">
           <Text variant="title2" accessibilityRole="header">When</Text>
           <Choice on={withLaundry} title={`With my laundry, ${dayWord(run.date)}`} detail="Same trip" price={short(run.feeCents)} onPress={() => setBundle(true)} testID="when-laundry" />
           <Choice on={!withLaundry} title="Today" price={short(run.usualCents)} onPress={() => setBundle(false)} testID="when-today" />

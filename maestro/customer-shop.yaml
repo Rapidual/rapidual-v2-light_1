@@ -67,4 +67,4 @@ env:
 - extendedWaitUntil:
     visible: "We've got your order"
     timeout: 30000
-- assertVisible: ".*(Ordered|We have your order|We're buying it).*"
+- assertVisible: ".*(We've got your order|Ordered|We have your order|We're buying it).*"

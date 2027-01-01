@@ -4,6 +4,7 @@ begin;
 select no_plan();
 \ir on_demand_fixture.sqlinc
 -- 0128 changes what they agree to and how it stops, and has its own test. This one is 0126's.
+\ir 0143_rollback_body.sqlinc
 \ir 0137_rollback_body.sqlinc
 \ir 0136_rollback_body.sqlinc
 \ir 0135_rollback_body.sqlinc
