@@ -113,7 +113,7 @@ describe("excluded retail legs", () => {
     const view = await render(<Manifest />);
     await flush();
     expect(view.queryByText(OUT)).toBeNull();
-    expect(view.getByText(/Sequenced ·/)).toBeOnTheScreen();
+    expect(view.getByText(/Whole route ·/)).toBeOnTheScreen();
   });
 });
 
