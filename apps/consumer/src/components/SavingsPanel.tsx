@@ -77,6 +77,7 @@ export function SavingsCard({ bagCount, orderTotal, footer }: { bagCount: number
         <Ionicons name="trending-up" size={16} color={colors.success} />
         <Text className="text-success font-semibold ml-2" style={{ flexShrink: 1 }}>Environmental &amp; Cost Savings</Text>
       </View>
+      <Text variant="footnote" className="mt-2 text-center" testID="savings-estimates">Water, power, and time are estimates. Tap to see how.</Text>
 
       <View className="flex-row flex-wrap justify-between mt-3">
         {metrics.map((m) => (
