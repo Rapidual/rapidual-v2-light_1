@@ -1,12 +1,12 @@
 import { View } from "react-native";
-import Svg, { Circle, Path, Polygon, Rect } from "react-native-svg";
+import Svg, { Path, Polygon, Rect } from "react-native-svg";
 import { Text, useTheme } from "@rapidual/ui";
 
-export const BRAND_NAVY = "#0D1B2B";
-export const BRAND_ORANGE = "#F39121";
-export const BRAND_BLUE = "#7FB4DB";
+export const BRAND_NAVY = "#0B2545";
+export const BRAND_GOLD = "#FFC61E";
+export const BRAND_WHITE = "#FFFFFF";
 
-/** The Rapidual loop: orange over the top, light blue under the bottom. */
+/** The Rapidual loop: gold arrow over the top, white arrow under the bottom. */
 export function BrandMark({
   size = 32,
   tile = false,
@@ -25,14 +25,12 @@ export function BrandMark({
       accessibilityLabel="Rapidual"
       style={{ width: size, height: size, borderRadius: radius, overflow: "hidden" }}
     >
-      <Svg width={size} height={size} viewBox="0 0 300 300">
-        {tile ? <Rect width="300" height="300" rx="66" fill={BRAND_NAVY} /> : null}
-        <Path d="M 93.39 125.97 A 61.50 61.50 0 0 1 207.02 126.96" fill="none" stroke={BRAND_ORANGE} strokeWidth={15.4} strokeLinecap="butt" />
-        <Circle cx="93.39" cy="125.97" r="7.70" fill={BRAND_ORANGE} />
-        <Polygon fill={BRAND_ORANGE} points="214.81,146.25 188.56,124.50 218.60,112.36" />
-        <Path d="M 206.61 174.03 A 61.50 61.50 0 0 1 92.98 173.04" fill="none" stroke={BRAND_BLUE} strokeWidth={15.4} strokeLinecap="butt" />
-        <Circle cx="206.61" cy="174.03" r="7.70" fill={BRAND_BLUE} />
-        <Polygon fill={BRAND_BLUE} points="85.19,153.75 111.44,175.50 81.40,187.64" />
+      <Svg width={size} height={size} viewBox="0 0 256 256">
+        {tile ? <Rect width="256" height="256" rx="56" fill={BRAND_NAVY} /> : null}
+        <Path d="M 58 166 L 58 86 L 86 58 L 150 58" fill="none" stroke={BRAND_GOLD} strokeWidth={30} strokeLinejoin="miter" />
+        <Polygon points="142,30 190,58 142,86" fill={BRAND_GOLD} />
+        <Path d="M 198 90 L 198 170 L 170 198 L 106 198" fill="none" stroke={BRAND_WHITE} strokeWidth={30} strokeLinejoin="miter" />
+        <Polygon points="114,170 66,198 114,226" fill={BRAND_WHITE} />
       </Svg>
     </View>
   );
