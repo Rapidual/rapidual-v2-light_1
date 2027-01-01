@@ -26,6 +26,8 @@ The app names the files, sets the types, and saves the paths. Use the rest of th
 | `home_depot` | The Home Depot | `home-depot.png` | `items/home_depot/` |
 | `dicks` | Dick's Sporting Goods | `dicks.png` | `items/dicks/` |
 
+**Next, and not in the launch:** `walmart` takes `walmart.png`, `costco` takes `costco.png`, `walgreens` takes `walgreens.png`, `ulta` takes `ulta.png`, and `lowes` takes `lowes.png`. Their products are in [starter-catalogs](starter-catalogs/README.md#the-next-five). The logo files still have to come from you.
+
 The ids have underscores, never dashes. They're rows already. Don't add chains.
 
 ## The bucket
