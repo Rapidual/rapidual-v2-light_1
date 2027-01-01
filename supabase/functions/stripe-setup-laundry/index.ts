@@ -6,6 +6,7 @@ import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { setupView } from "../_shared/stripeView.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 /** So one card on two accounts can't pay for a neighbor credit. A card that can't be looked up is still saved: the credit waits for a person instead. */
 async function notePrint(userId: string, paymentMethodId: string): Promise<void> {
@@ -23,7 +24,7 @@ async function notePrint(userId: string, paymentMethodId: string): Promise<void>
 // SetupIntent (not a manual-capture authorization) because the count can land
 // more than 7 days after scheduling, and the amount is unknown until then.
 // Card authorizations expire; a saved off-session card does not.
-Deno.serve(async (req) => {
+serve("stripe-setup-laundry", async (req) => {
   const limited = await rateLimit(req, "stripe-setup-laundry");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -106,6 +107,7 @@ Deno.serve(async (req) => {
       customer,
     });
   } catch (e) {
+    caught(req, e);
     const customerError = customerErrorResponse(e);
     if (customerError) return json({ ok: false, code: customerError.code, message: customerError.message }, customerError.status);
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);

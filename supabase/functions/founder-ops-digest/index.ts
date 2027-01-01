@@ -2,12 +2,13 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { authorizeAdmin } from "../_shared/routingAuth.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
 type Action = "kpis" | "daily" | "digest" | "generate";
 
-Deno.serve(async (req) => {
+serve("founder-ops-digest", async (req) => {
   const limited = await rateLimit(req, "founder-ops-digest");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });

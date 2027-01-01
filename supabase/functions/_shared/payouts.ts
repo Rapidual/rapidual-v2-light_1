@@ -1,3 +1,4 @@
+import { caught } from "./crash.ts";
 import { accountState, runPayouts, type AccountState, type DuePayout } from "../../../packages/utils/src/driverPayouts.ts";
 import { recordOpenBackendError } from "./backendErrors.ts";
 import { adminClient, stripe, stripeConfigured, userClient } from "./clients.ts";
@@ -108,6 +109,7 @@ export async function setUpPay(req: Request, payee: Payee): Promise<Response> {
     const link = await stripe.accountLinks.create({ account, type: "account_onboarding", refresh_url: here, return_url: here });
     return json({ ok: true, url: link.url });
   } catch (error) {
+    caught(req, error);
     console.error(payee.path, error instanceof Error ? error.message : error);
     return json({ ok: false, message: "Stripe didn't open. Try again in a minute." }, 502);
   }
@@ -175,6 +177,7 @@ export async function payEveryone(req: Request, payee: Payee): Promise<Response>
     if (run.unknown > 0) await recordOpenBackendError(payee.source, `Stripe did not answer for some ${payee.kind} payouts. They are checked again tomorrow.`, { count: String(run.unknown) });
     return json({ ok: run.failed + run.unknown === 0, ...run }, run.failed + run.unknown === 0 ? 200 : 500);
   } catch (error) {
+    caught(req, error);
     await recordOpenBackendError(payee.source, error instanceof Error ? error.message : "payout run failed", {});
     return json({ ok: false }, 500);
   }

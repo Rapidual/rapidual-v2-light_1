@@ -12,6 +12,7 @@ import {
 } from "../../../packages/subscriptions/src/index.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -147,7 +148,7 @@ function schedulerStore(db: SupabaseClient): SchedulerStore {
 // Cron-callable. verify_jwt is false. SUBSCRIPTIONS_SCHEDULER_SECRET or the
 // service role authenticates the call. Stripe keys are read from the
 // environment only when a later invoice send is added; this run stores payloads.
-Deno.serve(async (req) => {
+serve("subscriptions-scheduler", async (req) => {
   const limited = await rateLimit(req, "subscriptions-scheduler");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });

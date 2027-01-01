@@ -19,6 +19,9 @@ const collected = (type: string, ...purposes: string[]) => ({
   NSPrivacyCollectedDataTypePurposes: purposes.length > 0 ? purposes : [FUNCTIONALITY],
 });
 
+// The same copy metro.config.js makes. Whichever is read first, both see it.
+if (!process.env.EXPO_PUBLIC_SENTRY_DSN && process.env.SENTRY_DSN) process.env.EXPO_PUBLIC_SENTRY_DSN = process.env.SENTRY_DSN;
+
 /** Only a build with crash reporting on collects this. It isn't tied to anyone. */
 const crashData = () => (process.env.EXPO_PUBLIC_SENTRY_DSN ? [{ ...collected("CrashData"), NSPrivacyCollectedDataTypeLinked: false }] : []);
 

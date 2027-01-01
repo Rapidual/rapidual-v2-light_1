@@ -15,8 +15,9 @@ import { recordBackendError } from "../_shared/backendErrors.ts";
 import { adminClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
-Deno.serve(async (req) => {
+serve("send-backend-alert", async (req) => {
   const limited = await rateLimit(req, "send-backend-alert");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });

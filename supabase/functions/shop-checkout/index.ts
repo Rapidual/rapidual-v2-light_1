@@ -6,6 +6,7 @@ import { rpc } from "../_shared/jobPayments.ts";
 import { recordCardFailure, recoveryWhenGuarded, refuseIfCardBlocked, refuseIfGuarded } from "../_shared/paymentGuard.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // Ordering from local stores.
 //
@@ -37,7 +38,7 @@ const MESSAGES: Record<string, (name: string) => string> = {
   items: () => "Something's wrong with this cart. Go back and check it.",
 };
 
-Deno.serve(async (req) => {
+serve("shop-checkout", async (req) => {
   const limited = await rateLimit(req, "shop-checkout");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -112,6 +113,7 @@ Deno.serve(async (req) => {
     const key = await stripe.ephemeralKeys.create({ customer }, { apiVersion: "2024-06-20" });
     return json({ ok: true, orderId, state: order.state, amountCents: order.held_cents, clientSecret: intent.client_secret, customer, ephemeralKey: key.secret });
   } catch (e) {
+    caught(req, e);
     const customerError = customerErrorResponse(e);
     if (customerError) return json({ ok: false, code: customerError.code, message: customerError.message }, customerError.status);
     const hint = (e as { hint?: string | null }).hint ?? "";

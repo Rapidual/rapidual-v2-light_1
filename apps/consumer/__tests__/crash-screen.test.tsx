@@ -46,8 +46,9 @@ describe("crash reporting", () => {
   it("with a key, records no screens and strips who, where, and how they pay", () => {
     const m = load("https://key@example.ingest.sentry.io/1");
     m.initMonitoring();
-    const o = mockInit.mock.calls[0]![0] as { sendDefaultPii: boolean; replaysSessionSampleRate: number; tracesSampleRate: number; beforeSend: (e: unknown) => unknown };
-    expect(o).toMatchObject({ sendDefaultPii: false, replaysSessionSampleRate: 0, tracesSampleRate: 0 });
+    const o = mockInit.mock.calls[0]![0] as { sendDefaultPii: boolean; replaysSessionSampleRate: number; tracesSampleRate: number; beforeSend: (e: unknown) => unknown; beforeBreadcrumb: (c: unknown) => unknown };
+    expect(o).toMatchObject({ sendDefaultPii: false, replaysSessionSampleRate: 0, tracesSampleRate: 0, attachScreenshot: false, attachViewHierarchy: false, enableNetworkBreadcrumbs: false, enableAutoBreadcrumbTracking: false });
+    expect(o.beforeBreadcrumb({ category: "console", message: "Nora" })).toBeNull();
     const sent = JSON.stringify(o.beforeSend({
       message: "nora@example.com at 210 Marine Ave, (714) 555-0100, 33.6189, -117.9298, pi_3Nabcdefgh123", extra: { phone: "7145550100", lat: 33.6, step: "count" },
     }));

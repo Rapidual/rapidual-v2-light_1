@@ -155,16 +155,7 @@ eas submit --platform ios --profile testflight --latest
 
 The App Store build is the same with `--profile production`, which reads the `production` environment. Build numbers go up on their own. The version is 1.2.0.
 
-**Crash reports (optional, off until you do this).** Make a free Sentry account with an organization called `rapidual` and a React Native project called `consumer`. Then, before the build:
-
-```bash
-eas env:create --environment production --name EXPO_PUBLIC_SENTRY_DSN --visibility plaintext
-eas env:create --environment production --name SENTRY_AUTH_TOKEN --visibility secret   # so crashes show readable code
-```
-
-Each command asks for the value, so it doesn't end up in your shell history. Without the first, nothing is sent. Without the second, the build still works and crash reports are hard to read. Reports leave out names, emails, phone numbers, addresses, locations, and payment ids, and never record the screen.
-
-With crash reports on, App Store Connect's privacy answers need one more: **Crash Data, not linked to the user, for App Functionality.** The privacy page should name Sentry.
+**Crash reports (optional, off until you do this).** Follow [observability.md](observability.md) before the build. It covers the app, the server, and what to tell Apple.
 
 ## 7. TestFlight
 

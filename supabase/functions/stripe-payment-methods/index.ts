@@ -3,12 +3,13 @@ import { stripe, userClient, ensureCustomer, adminClient, stripeConfigured, cust
 import { refuseIfDeletionPending } from "../_shared/deletionPending.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // One endpoint, three actions:
 //   list   → saved cards for the signed-in user
 //   setup  → SetupIntent + ephemeral key for PaymentSheet's "save card" mode
 //   detach → remove a saved card
-Deno.serve(async (req) => {
+serve("stripe-payment-methods", async (req) => {
   const limited = await rateLimit(req, "stripe-payment-methods");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -82,6 +83,7 @@ Deno.serve(async (req) => {
 
     return json({ ok: false, message: "Unknown action" }, 400);
   } catch (e) {
+    caught(req, e);
     const customerError = customerErrorResponse(e);
     if (customerError) return json({ ok: false, code: customerError.code, message: customerError.message }, customerError.status);
     return json({ ok: false, message: e instanceof Error ? e.message : "Error" }, 500);

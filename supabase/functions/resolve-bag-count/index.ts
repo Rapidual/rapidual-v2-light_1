@@ -3,6 +3,7 @@ import { adminClient, stripeConfigured, userClient } from "../_shared/clients.ts
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { refundSender } from "../_shared/orderRefunds.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // An admin's answer to "the bag count is wrong": keep the count, or say how many
 // bags there really were and send the difference back. packages/utils has the rules.
@@ -12,7 +13,7 @@ import { rateLimit } from "../_shared/rateLimit.ts";
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
-Deno.serve(async (req) => {
+serve("resolve-bag-count", async (req) => {
   const limited = await rateLimit(req, "resolve-bag-count");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -55,6 +56,7 @@ Deno.serve(async (req) => {
       case "unknown": return json({ ok: false, message: "Stripe didn't answer. Try again. It can't be sent twice." }, 503);
     }
   } catch (error) {
+    caught(req, error);
     console.error("resolve-bag-count", error instanceof Error ? error.message : error);
     return json({ ok: false, message: "That didn't go through. Try again. A refund can't be sent twice." }, 500);
   }
