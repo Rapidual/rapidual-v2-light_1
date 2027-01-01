@@ -16,7 +16,7 @@ select is(
   'P42-15 a different stripe event changes the alert fingerprint'
 );
 
--- P42-3. The migration seeds the dispatch row. A blank URL fails loudly.
+-- P42-3. The migration seeds the dispatch row. A blank URL is off, and says so once a day (0145).
 select is(
   (select count(*)::int from private.alert_dispatch where id = 1),
   1,
@@ -24,15 +24,15 @@ select is(
 );
 select lives_ok(
   $$ select public.dispatch_backend_error_alerts() $$,
-  'P42-3 a missing function_url returns so the error row commits'
+  'P42-3 a missing function_url returns'
 );
 select is(
   (select count(*)::int from private.backend_errors
     where source = 'alert-sender'
-      and acknowledged_at is null
-      and context->>'fingerprint' = 'alert-dispatch'),
+      and acknowledged_at is not null
+      and context->>'fingerprint' = 'alerts-off'),
   1,
-  'P42-3 a missing function_url is one open alert-sender row'
+  'P42-3 a missing function_url is one note, already seen'
 );
 
 -- P42-4. One open row per incident, with a count, and the next tick backs off.
