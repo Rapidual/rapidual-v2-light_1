@@ -17,7 +17,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.resolve("e2e-results");
 fs.mkdirSync(OUT, { recursive: true });
 
-const NEEDED = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-retry-laundry", "stripe-webhook", "stripe-charge-cart", "stripe-charge-tip", "stripe-payment-methods", "stripe-charge-bag", "resolve-bag-count", "send-push", "delete-account"];
+const NEEDED = ["stripe-setup-laundry", "stripe-record-bag-count", "stripe-retry-laundry", "stripe-webhook", "stripe-charge-tip", "stripe-payment-methods", "stripe-charge-bag", "resolve-bag-count", "send-push", "delete-account"];
 // The routing engine's, when they're in this branch.
 NEEDED.push(...["reoptimize-driver-route", "record-stop-event", "replay-route-day"].filter((name) => fs.existsSync(path.join(ROOT, "supabase/functions", name, "index.ts"))));
 

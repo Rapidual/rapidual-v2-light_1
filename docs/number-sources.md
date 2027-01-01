@@ -78,7 +78,6 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | `1 bag is headed to WashHQ` | Real. The count for that order |
 | `Your 1 bag is at your front door` | Real. The count for that order |
 | `1 bag` | Setting. The first step of the price ladder |
-| `Order minimum is $0.50` | Setting. Stripe's smallest charge |
 | `price from $0.01 to $10,000` | Setting. What a store may upload |
 | `needs to cost at least $0.50` | Setting. The least a same-day item may cost. The database enforces it |
 | `You usually book` | Real. See Home above |

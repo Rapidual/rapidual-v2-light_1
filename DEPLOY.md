@@ -113,7 +113,7 @@ supabase secrets set \
   STRIPE_WEBHOOK_SECRET=whsec_xxx \
   WASHHQ_FN_SECRET=choose-a-long-random-string
 
-for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push send-backend-alert delete-account; do
+for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-tip stripe-payment-methods stripe-webhook send-push send-backend-alert delete-account; do
   supabase functions deploy $f
 done
 ```
@@ -124,7 +124,6 @@ What each one does:
 |---|---|
 | `stripe-setup-laundry` | Schedule flow. SetupIntent, no charge. |
 | `stripe-record-bag-count` | After the bag count. Charges the saved card for the ladder ($7 down to $5). |
-| `stripe-charge-cart` | Marketplace. Prices come from `retail_products`, not the phone. |
 | `stripe-charge-tip` | Driver tip. |
 | `stripe-payment-methods` | Saved cards. |
 | `stripe-webhook` | Marks an order paid only when the event matches that order. |

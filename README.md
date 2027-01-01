@@ -147,8 +147,8 @@ dev build (background location + foreground service).
 - After WashHQ records the bag count, `stripe-record-bag-count` charges the
   saved card for the server-side ladder. The webhook sets `paid` only when the
   PaymentIntent matches that order's amount and Stripe customer.
-- Marketplace checkout (`stripe-charge-cart`) prices every line from
-  `retail_products`. Client prices are ignored.
+- Shop checkout (`shop-checkout`) and Same-Day Stores (`same-day-checkout`)
+  price every line on the server. Client prices are ignored.
 - `StripeProvider` is mounted via `StripeGate`, which no-ops in Expo Go so the
   app still boots; schedule, cart, and tips simulate when Stripe is not configured.
 
