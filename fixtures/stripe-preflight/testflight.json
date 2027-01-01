@@ -1,0 +1,19 @@
+{
+  "mode": "testflight",
+  "env": {
+    "STRIPE_SECRET_KEY": "sk_test_fixture",
+    "STRIPE_WEBHOOK_SECRET": "whsec_fixture",
+    "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "pk_test_fixture"
+  },
+  "webhookEvents": [
+    "payment_intent.succeeded",
+    "payment_intent.payment_failed",
+    "payment_intent.canceled",
+    "payment_intent.amount_capturable_updated",
+    "setup_intent.succeeded",
+    "charge.refunded",
+    "refund.updated",
+    "refund.failed",
+    "charge.refund.updated"
+  ]
+}

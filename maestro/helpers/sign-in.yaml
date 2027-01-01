@@ -1,0 +1,26 @@
+# Opens the app fresh and signs in with EMAIL and PASSWORD.
+appId: com.rapidual.consumer
+---
+- launchApp:
+    clearState: true
+    # iOS keeps a sign-in even after the app is deleted.
+    clearKeychain: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible:
+      id: "welcome-login"
+    timeout: 30000
+- tapOn:
+    id: "welcome-login"
+- tapOn:
+    id: "login-email"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "login-password"
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "tab-account"
+    timeout: 30000

@@ -1,0 +1,36 @@
+appId: com.rapidual.consumer
+name: We check a driver's 14 days
+# Run it after driver-earnings.yaml.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-driver-pay"
+    # Clear of the tab bar, which would take the tap.
+    centerElement: true
+- tapOn:
+    id: "admin-driver-pay"
+- extendedWaitUntil:
+    visible:
+      id: "payroll-days"
+    timeout: 15000
+- tapOn:
+    id: "payroll-days"
+- scrollUntilVisible:
+    element:
+      id: "payroll-export"
+- assertVisible:
+    id: "payroll-export-days"

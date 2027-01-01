@@ -19,7 +19,7 @@ insert into auth.users (
   ('00000000-0000-0000-0000-000000000000', 'c2222222-2222-4222-8222-222222222222', 'authenticated', 'authenticated', 'qa-other@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{"full_name":"Other"}', now(), now(), '', '', '', '', false, false);
 
 insert into public.orders (id, user_id, stage, bag_count, scheduled_for, route_id) values
-  ('b1111111-1111-4111-8111-111111111111', 'c1111111-1111-4111-8111-111111111111', 'scheduled', 1, '2026-06-01T18:00:00Z', 'qa-r1');
+  ('b1111111-1111-4111-8111-111111111111', 'c1111111-1111-4111-8111-111111111111', 'scheduled', 1, now() + interval '1 day', 'qa-r1');
 
 select has_trigger('public', 'orders', 'orders_broadcast_change', 'orders_broadcast_change exists');
 select has_trigger('public', 'bags', 'bags_broadcast_change', 'bags_broadcast_change exists');
@@ -54,7 +54,7 @@ select is(
 
 delete from realtime.messages;
 update public.orders
-  set updated_at = '2026-06-01T19:00:00Z'
+  set updated_at = now() + interval '1 minute'
   where id = 'b1111111-1111-4111-8111-111111111111';
 
 select is(
@@ -88,8 +88,8 @@ select is(
 
 delete from realtime.messages;
 update public.bags
-  set custody_at = '2026-06-01T20:00:00Z'
-  where tag_id = 'RPL-QA-INS';
+  set custody_at = now() + interval '2 minutes'
+  where order_id = 'b1111111-1111-4111-8111-111111111111' and seq = 2;
 
 select is(
   (select payload - 'id' from realtime.messages where topic = 'bags-b1111111-1111-4111-8111-111111111111' and event = 'change'),
@@ -98,7 +98,7 @@ select is(
 );
 
 delete from realtime.messages;
-delete from public.bags where tag_id = 'RPL-QA-INS';
+delete from public.bags where order_id = 'b1111111-1111-4111-8111-111111111111' and seq = 2;
 
 select is(
   (select payload - 'id' from realtime.messages where topic = 'bags-b1111111-1111-4111-8111-111111111111' and event = 'change'),

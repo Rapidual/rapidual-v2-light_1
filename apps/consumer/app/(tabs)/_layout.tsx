@@ -1,40 +1,22 @@
-import { Tabs } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { colors } from "@/theme/tokens";
+import { AppTabs } from "@/components/AppTabs";
+import { canDrive } from "@/lib/modes";
+import { cartCount, useCart } from "@/sameday/cart";
+import { useStoresShown } from "@/sameday/useSameDay";
+import { useRoles } from "@/store/roles";
 
-export default function TabsLayout() {
+export default function CustomerTabs() {
+  const inCart = useCart(cartCount);
+  const stores = useStoresShown();
+  const drive = useRoles((s) => canDrive(s.roles));
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.orange,
-        tabBarInactiveTintColor: colors.inkFaint,
-        tabBarStyle: {
-          backgroundColor: colors.navy800,
-          borderTopColor: colors.navy600,
-          borderTopWidth: 1,
-          height: 88,
-          paddingTop: 8,
-        },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
-      }}
-    >
-      <Tabs.Screen
-        name="index"
-        options={{ title: "Home", tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size} color={color} /> }}
-      />
-      <Tabs.Screen
-        name="marketplace"
-        options={{ title: "Shop", tabBarIcon: ({ color, size }) => <Ionicons name="storefront" size={size} color={color} /> }}
-      />
-      <Tabs.Screen
-        name="activity"
-        options={{ title: "Activity", tabBarIcon: ({ color, size }) => <Ionicons name="receipt" size={size} color={color} /> }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{ title: "Profile", tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size} color={color} /> }}
-      />
-    </Tabs>
+    <AppTabs
+      tabs={[
+        { name: "index", title: "Home", icon: "home", testID: "tab-home" },
+        { name: "marketplace", title: "Shop", icon: "storefront", testID: "tab-shop", badge: inCart, hidden: !stores },
+        { name: "activity", title: "Orders", icon: "receipt", testID: "tab-orders" },
+        { name: "driver", title: "Driver", icon: "car", testID: "tab-driver", hidden: !drive },
+        { name: "profile", title: "Account", icon: "person", testID: "tab-account" },
+      ]}
+    />
   );
 }

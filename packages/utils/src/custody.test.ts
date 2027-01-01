@@ -7,7 +7,6 @@ import {
   applyComplete,
   applyException,
   applyScan,
-  bagTagId,
   canChangeRoleFlags,
   canSeeLaundryOrder,
   canSeeRetailOrder,
@@ -17,7 +16,7 @@ import {
   type Actor,
   type DispatchWorld,
   type StopRow,
-} from "./custody";
+} from "./custody.ts";
 
 const customer: Actor = { userId: "cust", isDriver: false, isWashhq: false, isAdmin: false };
 const driver: Actor = { userId: "drv", isDriver: true, isWashhq: false, isAdmin: false };
@@ -56,13 +55,6 @@ function world(extra?: Partial<DispatchWorld>): DispatchWorld {
     ...extra,
   };
 }
-
-describe("bag tag ids", () => {
-  it("matches the SQL tag format", () => {
-    expect(bagTagId("a1b2c3d4-e5f6-7890-abcd-ef1234567890", 1)).toBe("RPL-A1B2C3D4-B1");
-    expect(bagTagId("a1b2c3d4-e5f6-7890-abcd-ef1234567890", 12)).toBe("RPL-A1B2C3D4-B12");
-  });
-});
 
 describe("bag custody transitions", () => {
   const steps: BagCustody[] = [

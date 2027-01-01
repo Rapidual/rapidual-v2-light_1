@@ -1,120 +1,132 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import {
-  driverChannel,
-  DRIVER_LOCATION_EVENT,
-  type CustodyPhoto,
-  type DriverLocationPayload,
-  type Order,
-  type OrderStage,
-} from "@rapidual/shared";
-import { OC_ROUTES } from "@/mock/routes";
-import { pointAlongPath } from "@/components/map/geo";
+import { driverChannel, DRIVER_LOCATION_EVENT, pacificDate, type DriverLocationPayload } from "@rapidual/shared";
+import { LOCATION_FRESH_MS, readDriverLocation } from "@rapidual/utils";
+import { fetchJobDriver, fetchOrderFees } from "@/data/onDemand";
+import { JOB_POLL_MS } from "@/hooks/useOnDemand";
+import { useLaundryTracking } from "@/data/laundryTracking";
+import { fetchTrack, isEnRoute, legDate, type TrackedOrder } from "@/data/track";
+import { see, seen } from "@/lib/seen";
+import { useOnReconnect } from "@/store/online";
+import { watchOrder } from "@/lib/orderChannel";
 import { authorizeRealtime } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export type TrackState = { status: "loading" | "missing" | "error"; order: null } | { status: "ready"; order: TrackedOrder };
+
+/** The order as this phone last saw it, while the new answer is on its way. */
+function known(id: string): TrackState {
+  const order = seen<TrackedOrder>(`track:${id}`);
+  return order ? { status: "ready", order } : { status: "loading", order: null };
+}
+/** Loads the order they're most likely to open next, so Track opens on it. */
+export async function readyTrack(id: string): Promise<void> {
+  if (seen(`track:${id}`)) return;
+  const read = await fetchTrack(id);
+  if (read.status === "ready") see(`track:${id}`, read.order);
+}
 
 /**
- * Tracks an order. Prefers a **live** driver position broadcast by the driver
- * app over the route channel; falls back to a local simulation so the map is
- * alive even when no driver is online. Also subscribes to order stage changes.
+ * One order, read again on every change the server broadcasts, plus the
+ * driver's live position while they are on the way. A position comes only from
+ * the driver's GPS, and stops being live after two minutes without a new one.
  */
-export function useTrackedOrder(initial: Order) {
-  const [order, setOrder] = useState<Order>(initial);
-  useEffect(() => {
-    setOrder(initial);
-  }, [initial]);
-  const [t, setT] = useState(0.18);
+export function useTrackedOrder(id: string) {
+  const [state, setState] = useState<TrackState>(() => known(id));
   const [live, setLive] = useState<DriverLocationPayload | null>(null);
+  const turn = useRef(0);
 
-  const route = OC_ROUTES.find((r) => r.id === order.routeId);
-  const path = useMemo(() => route?.path ?? [], [route]);
+  const refresh = useCallback(async () => {
+    const mine = ++turn.current;
+    const read = await fetchTrack(id);
+    if (read.status === "ready") see(`track:${id}`, read.order);
+    if (mine !== turn.current) return;
+    setState((now) => {
+      if (read.status === "ready") return { status: "ready", order: read.order };
+      // A failed refresh keeps the order already on screen.
+      if (read.status === "error" && now.status === "ready") return now;
+      return { status: read.status, order: null };
+    });
+  }, [id]);
 
-  // Local driver-motion simulation (fallback).
   useEffect(() => {
-    const id = setInterval(() => {
-      setT((prev) => (prev >= 0.97 ? 0.97 : Number((prev + 0.015).toFixed(3))));
-    }, 1200);
-    return () => clearInterval(id);
-  }, []);
-
-  // Live driver location on the private route channel. A denied or timed-out
-  // join leaves `live` null, so the map keeps the simulated van. Do not retry
-  // in a loop; the effect runs again only when the route changes.
-  useEffect(() => {
-    if (!order.routeId) return;
-    let cancelled = false;
-    let ch: RealtimeChannel | null = null;
-    let logged = false;
-    void (async () => {
-      await authorizeRealtime();
-      if (cancelled) return;
-      ch = supabase
-        .channel(driverChannel(order.routeId), { config: { private: true, broadcast: { self: false } } })
-        .on("broadcast", { event: DRIVER_LOCATION_EVENT }, ({ payload }) => {
-          setLive(payload as DriverLocationPayload);
-        })
-        .subscribe((status) => {
-          if (logged || (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT")) return;
-          logged = true;
-          console.warn("Route location channel closed; showing the simulated van.");
-        });
-      if (cancelled) {
-        void supabase.removeChannel(ch);
-        ch = null;
-      }
-    })();
+    setState(known(id));
+    void refresh();
+    const stop = watchOrder(id, () => { void refresh(); });
     return () => {
-      cancelled = true;
-      if (ch) void supabase.removeChannel(ch);
+      turn.current += 1;
+      stop();
     };
-  }, [order.routeId]);
+  }, [id, refresh]);
 
-  // Order stage. A private channel does not receive postgres_changes once
-  // public access is off, so the database publishes a private broadcast
-  // (stage, updated_at, bag_count only). Table RLS still gates direct reads.
+  // Once it's on, the server answers this for one customer at a time, so the shared channel isn't joined at all.
+  const today = state.order !== null && legDate(state.order) === pacificDate(new Date());
+  const { on: asked, tracking, heardAt } = useLaundryTracking(today ? id : null);
+
+  useOnReconnect(() => { void refresh(); });
+
+  const routeId = state.order?.routeId ?? "";
+  const follow = !asked && Boolean(routeId) && state.order !== null && isEnRoute(state.order.stage);
+
+  // A driver on an on-demand trip isn't on the route's shared channel. This order's
+  // own customer asks for their position, and the server checks it's theirs to see.
+  const [ownTrip, setOwnTrip] = useState<string | null | undefined>(undefined);
   useEffect(() => {
-    if (!UUID.test(order.id)) return;
+    if (!follow) return;
+    let live = true;
+    void fetchOrderFees(id).then((f) => { if (live) setOwnTrip(f?.returnOnDemand ? f.jobId : null); });
+    return () => { live = false; };
+  }, [follow, id]);
+  useEffect(() => {
+    if (!follow || !ownTrip) return;
+    let live = true;
+    const read = async () => {
+      const at = (await fetchJobDriver(ownTrip))?.at ?? null;
+      if (live) setLive(at ? { ...at, gps: true, nextOrderId: id } : null);
+    };
+    void read();
+    const timer = setInterval(() => void read(), JOB_POLL_MS);
+    return () => {
+      live = false;
+      setLive(null);
+      clearInterval(timer);
+    };
+  }, [follow, id, ownTrip]);
+
+  // A denied or timed-out join leaves `live` null, so the screen says there is
+  // no live location. It does not retry in a loop.
+  useEffect(() => {
+    if (!follow || ownTrip !== null) return;
     let cancelled = false;
     let channel: RealtimeChannel | null = null;
+    let logged = false;
+    let stale: ReturnType<typeof setTimeout> | null = null;
     void (async () => {
       await authorizeRealtime();
       if (cancelled) return;
       channel = supabase
-        .channel(`order-${order.id}`, { config: { private: true } })
-        .on("broadcast", { event: "UPDATE" }, ({ payload }) => {
-          const next = payload as { stage?: OrderStage; updated_at?: string; bag_count?: number };
-          const stage = next.stage;
-          const updatedAt = next.updated_at;
-          if (!stage || !updatedAt) return;
-          const bagCount = next.bag_count;
-          setOrder((o) => ({
-            ...o,
-            stage,
-            updatedAt,
-            bagCount: typeof bagCount === "number" ? bagCount : o.bagCount,
-          }));
-        })
-        .subscribe();
-      if (cancelled) {
-        void supabase.removeChannel(channel);
-        channel = null;
-      }
+        .channel(driverChannel(routeId), { config: { private: true, broadcast: { self: false } } })
+        .on("broadcast", { event: DRIVER_LOCATION_EVENT }, ({ payload }) => {
+          const fix = readDriverLocation(payload);
+          if (!fix || cancelled) return;
+          setLive(fix);
+          if (stale) clearTimeout(stale);
+          stale = setTimeout(() => setLive(null), LOCATION_FRESH_MS);
+        });
+      channel.subscribe((status) => {
+        if (logged || (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT")) return;
+        logged = true;
+        console.warn("Route location channel closed; no live location to show.");
+      });
     })();
     return () => {
       cancelled = true;
+      setLive(null);
+      if (stale) clearTimeout(stale);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [order.id]);
+  }, [follow, ownTrip, routeId]);
 
-  const isLive = live !== null;
-  const driver = isLive ? { lat: live.lat, lng: live.lng } : pointAlongPath(path, t);
-  const destination = path[path.length - 1] ?? driver;
-  const etaMinutes = isLive ? live.etaMinutes : Math.max(0, Math.round((1 - t) * 26));
-
-  const addPhoto = (photo: CustodyPhoto) =>
-    setOrder((o) => ({ ...o, photos: [...o.photos, photo] }));
-
-  return { order, path, driver, destination, etaMinutes, isLive, addPhoto };
+  const near: DriverLocationPayload | null = tracking?.at ? { ...tracking.at, gps: true, nextOrderId: id } : null;
+  return { ...state, live: asked ? near : follow ? live : null, tracking, /** Null while positions come over the route's own channel. */ heardAt: asked ? heardAt : null, refresh };
 }

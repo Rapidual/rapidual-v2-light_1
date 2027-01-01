@@ -7,13 +7,12 @@
  * are computed here in integer cents so a client cannot move the price.
  */
 
-export const BAG_BASE_CENTS = 700;
-export const BAG_STEP_CENTS = 50;
-export const BAG_FLOOR_CENTS = 500;
-export const RUSH_CENTS = 500;
-/** Stripe's minimum charge. */
-export const MIN_CHARGE_CENTS = 50;
+import { MIN_CHARGE_CENTS, bagTierCents } from "./ladder.ts";
 
+export { BAG_BASE_CENTS, BAG_FLOOR_CENTS, BAG_STEP_CENTS, MIN_CHARGE_CENTS, bagTierCents } from "./ladder.ts";
+export { laundryChargeIdempotencyKey } from "./idempotency.ts";
+
+/** Server only. The apps must not import this file, so a code never ships in a build. */
 export const LAUNDRY_PROMOS: Record<
   string,
   { kind: "percent"; percent: number } | { kind: "credit"; cents: number }
@@ -23,19 +22,34 @@ export const LAUNDRY_PROMOS: Record<
   FREEDEL: { kind: "credit", cents: 500 },
 };
 
-/** Per-bag ladder tier in cents. 1 → 700, 5+ → 500. Applies to every bag. */
-export function bagTierCents(bags: number): number {
-  const n = Math.max(1, Math.floor(bags));
-  return Math.max(BAG_FLOOR_CENTS, BAG_BASE_CENTS - BAG_STEP_CENTS * (n - 1));
+/**
+ * Credit from bringing a friend. The amount is in the code, so everything that prices an
+ * order by its code already gets it right: the charge, the receipt, and each refund. The
+ * database is what makes it safe. It refuses one of these on an order unless it gave that
+ * exact code to that customer (0087).
+ */
+const CREDIT = /^CR(\d{3,4})-[A-Z0-9]{6}$/;
+export function creditCents(code: string): number | null {
+  const cents = Number(CREDIT.exec(code)?.[1] ?? 0);
+  return cents >= 100 && cents <= 2500 ? cents : null;
+}
+
+/**
+ * A partner's code as the order keeps it, with its terms in it: P15-COAST is 15% off, D1000-DESK is $10. The customer
+ * types only the word. The database writes the rest, and refuses one it didn't write (0131, private.partner_code_check).
+ */
+export function partnerTerms(code: string): { percent: number } | { cents: number } | null {
+  const [, kind, n] = /^(?:(P)(?=\d{2}-)|(D)(?=\d{4}-))(\d+)-[A-Z0-9]{3,16}$/.exec(code)?.filter((x) => x !== undefined) ?? [], amount = Number(n);
+  if (kind === "P") return amount >= 5 && amount <= 50 ? { percent: amount } : null;
+  return kind === "D" && amount >= 100 && amount <= 2500 ? { cents: amount } : null;
 }
 
 export interface LaundryQuote {
   bags: number;
   tierCents: number;
-  /** bags × tier, before promo and rush. */
+  /** bags × tier, before promo. */
   subtotalCents: number;
   discountCents: number;
-  rushCents: number;
   /** Amount a PaymentIntent must use. */
   amountCents: number;
   /** Normalized allow-listed code, or null when missing or unknown. */
@@ -44,28 +58,33 @@ export interface LaundryQuote {
 
 /**
  * Charge for a counted laundry order.
- * Promo applies to the bag subtotal only; rush is a flat add-on after that.
+ * Promo applies to the bag subtotal only.
  * Unknown codes are ignored rather than trusted as a client-supplied discount.
  */
-export function quoteLaundryCharge(bags: number, rush: boolean, promoCode?: string | null): LaundryQuote {
+export function quoteLaundryCharge(bags: number, promoCode?: string | null): LaundryQuote {
   const n = Math.max(0, Math.floor(Number.isFinite(bags) ? bags : 0));
   const tierCents = n > 0 ? bagTierCents(n) : 0;
   const subtotalCents = n * tierCents;
   const code = (promoCode ?? "").trim().toUpperCase();
-  const promo = code ? LAUNDRY_PROMOS[code] : undefined;
+  const terms = partnerTerms(code);
+  const promo = terms && "percent" in terms ? { kind: "percent" as const, percent: terms.percent } : code ? LAUNDRY_PROMOS[code] : undefined;
+  const credit = terms && "cents" in terms ? terms.cents : creditCents(code);
+  if (credit !== null) {
+    // Never under the smallest charge a card can take. Fewer bags than booked must not leave an order nobody can pay for.
+    const off = Math.min(credit, Math.max(0, subtotalCents - MIN_CHARGE_CENTS));
+    return { bags: n, tierCents, subtotalCents, discountCents: off, amountCents: subtotalCents - off, promoCode: code };
+  }
   const discountCents = !promo
     ? 0
     : promo.kind === "percent"
       ? Math.round((subtotalCents * promo.percent) / 100)
       : Math.min(subtotalCents, promo.cents);
-  const rushCents = rush && n > 0 ? RUSH_CENTS : 0;
   return {
     bags: n,
     tierCents,
     subtotalCents,
     discountCents,
-    rushCents,
-    amountCents: subtotalCents - discountCents + rushCents,
+    amountCents: subtotalCents - discountCents,
     promoCode: promo ? code : null,
   };
 }
@@ -244,6 +263,50 @@ export function decideSetupIntent(si: SetupIntentView, order: ExpectedSetup | nu
 }
 
 /** Constant-time string compare. Empty values never match, including empty-to-empty. */
+
+/** A declined or unconfirmed bag PaymentIntent is payment_needed. The bags still go back. */
+export function applyChargeFailure(paymentIntentStatus: string): { paymentStatus: "payment_needed" | "charging" } {
+  if (paymentIntentStatus === "succeeded" || paymentIntentStatus === "processing") {
+    return { paymentStatus: "charging" };
+  }
+  return { paymentStatus: "payment_needed" };
+}
+
+/** Next automatic retry. Delays come from config; they are not an attempt counter in the Stripe key. */
+export function nextRetryAt(input: { attempt: number; delaysMinutes: number[]; now: Date }): Date {
+  const delay = input.delaysMinutes[input.attempt] ?? 0;
+  return new Date(input.now.getTime() + delay * 60 * 1000);
+}
+
+/**
+ * A retry reuses the order key. A key that already succeeded does not create another PaymentIntent.
+ * payment_needed is cleared only after that one charge succeeds.
+ */
+export function settleLaundryRetry(input: {
+  idempotencyKey: string;
+  succeededKeys: readonly string[];
+}): {
+  paymentIntentsCreated: number;
+  paymentStatus: "charged";
+  idempotencyKey: string;
+  createdNew: boolean;
+} {
+  if (input.succeededKeys.includes(input.idempotencyKey)) {
+    return {
+      paymentIntentsCreated: input.succeededKeys.length,
+      paymentStatus: "charged",
+      idempotencyKey: input.idempotencyKey,
+      createdNew: false,
+    };
+  }
+  return {
+    paymentIntentsCreated: input.succeededKeys.length + 1,
+    paymentStatus: "charged",
+    idempotencyKey: input.idempotencyKey,
+    createdNew: true,
+  };
+}
+
 export function secretsEqual(provided: string | null | undefined, expected: string | null | undefined): boolean {
   if (!provided || !expected) return false;
   if (provided.length !== expected.length) return false;

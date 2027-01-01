@@ -1,0 +1,68 @@
+appId: com.rapidual.consumer
+name: We check a driver's license and insurance
+# DRIVER is the driver's user id. Use a test driver: it says someone saw their cards.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+  DRIVER: ${MAESTRO_DRIVER}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 20000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-driver-records"
+    # Clear of the tab bar, which would take the tap.
+    centerElement: true
+- tapOn:
+    id: "admin-driver-records"
+- extendedWaitUntil:
+    visible:
+      id: "records-screen"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "papers-open-${DRIVER}"
+- assertVisible:
+    id: "lack-${DRIVER}"
+- tapOn:
+    id: "papers-open-${DRIVER}"
+- extendedWaitUntil:
+    visible:
+      id: "papers-license"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "papers-license"
+- tapOn:
+    id: "papers-license"
+- inputText: "03092031"
+- scrollUntilVisible:
+    element:
+      id: "papers-insurance"
+- tapOn:
+    id: "papers-insurance"
+- inputText: "09152030"
+- scrollUntilVisible:
+    element:
+      id: "papers-note"
+- tapOn:
+    id: "papers-note"
+- inputText: "In person"
+- scrollUntilVisible:
+    element:
+      id: "papers-save"
+- tapOn:
+    id: "papers-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "lack-${DRIVER}"
+    timeout: 20000

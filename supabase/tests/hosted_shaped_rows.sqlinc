@@ -1,0 +1,12 @@
+-- A few people and orders, so 0050 on is tested against a database already in use.
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token, is_sso_user, is_anonymous)
+select '00000000-0000-0000-0000-000000000000', ('a4900000-0000-4000-8000-00000000000' || n)::uuid, 'authenticated', 'authenticated', 'shape-' || n || '@rapidual.test', 'test-not-a-login', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '', false, false
+from generate_series(1, 2) n;
+update public.profiles set is_driver = true where id = 'a4900000-0000-4000-8000-000000000002';
+insert into public.addresses (id, user_id, label, line1, city, state, zip, lat, lng) values ('a4900000-0000-4000-8000-0000000000aa', 'a4900000-0000-4000-8000-000000000001', 'Home', '1 Shape St', 'Newport Beach', 'CA', '92660', 33.62, -117.87);
+insert into public.orders (id, user_id, address_id, stage, bag_count, scheduled_for)
+select ('b490000' || row_number() over (order by d) || '-0000-4000-8000-000000000001')::uuid, 'a4900000-0000-4000-8000-000000000001', 'a4900000-0000-4000-8000-0000000000aa', 'scheduled', 2, (d::date + time '10:00') at time zone 'America/Los_Angeles'
+from generate_series((now() at time zone 'America/Los_Angeles')::date + 1, (now() at time zone 'America/Los_Angeles')::date + 21, interval '1 day') d
+where extract(dow from d) = (select r.service_day from public.service_area_zips z join public.routes r on r.id = z.route_id where z.zip = '92660')
+  and public.closed_date_name(d::date) is null
+limit 2;

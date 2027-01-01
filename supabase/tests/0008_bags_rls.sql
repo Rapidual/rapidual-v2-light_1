@@ -29,7 +29,7 @@ update public.profiles set is_admin = true where id = 'd7777777-7777-4777-8777-7
 update public.profiles set is_washhq = true where id = 'd8888888-8888-4888-8888-888888888888';
 
 insert into public.orders (id, user_id, stage, bag_count, scheduled_for, route_id) values
-  ('e1111111-1111-4111-8111-111111111111', 'd1111111-1111-4111-8111-111111111111', 'scheduled', 1, '2026-06-01T18:00:00Z', 'qa-bags');
+  ('e1111111-1111-4111-8111-111111111111', 'd1111111-1111-4111-8111-111111111111', 'scheduled', 1, now() + interval '1 day', 'qa-bags');
 
 update public.stops
   set assigned_driver_id = 'd5555555-5555-4555-8555-555555555555'

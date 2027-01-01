@@ -1,0 +1,65 @@
+appId: com.rapidual.consumer
+name: We make a code for a building
+# Needs migration 0131. CODE is the word to make, 3 to 16 letters and numbers, and not used before.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+  CODE: ${MAESTRO_CODE}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-admin-account"
+- scrollUntilVisible:
+    element:
+      id: "admin-codes"
+    # Clear of the tab bar, which would take the tap.
+    centerElement: true
+- tapOn:
+    id: "admin-codes"
+- extendedWaitUntil:
+    visible:
+      id: "codes-screen"
+    timeout: 15000
+- tapOn:
+    id: "codes-make"
+- tapOn:
+    id: "code-partner"
+- inputText: "Coast Tower"
+- tapOn:
+    id: "code-word"
+- inputText: ${CODE}
+# A tap on plain words puts the keyboard away. On an iPhone it covers the next box, and takes the tap meant for it.
+- tapOn: "Who it's for"
+- scrollUntilVisible:
+    element:
+      id: "code-amount"
+- tapOn:
+    id: "code-amount"
+- inputText: "15"
+- tapOn:
+    text: "Takes off"
+    index: 0
+- scrollUntilVisible:
+    element:
+      id: "code-max"
+- tapOn:
+    id: "code-max"
+- inputText: "50"
+- tapOn: "Off the bags only. You can't change it later."
+- scrollUntilVisible:
+    element:
+      id: "code-create"
+- tapOn:
+    id: "code-create"
+- extendedWaitUntil:
+    visible:
+      id: "code-${CODE}"
+    timeout: 15000

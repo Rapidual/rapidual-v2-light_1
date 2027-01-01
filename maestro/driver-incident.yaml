@@ -1,0 +1,64 @@
+appId: com.rapidual.consumer
+name: A driver reports an accident
+# Needs driver_incidents on. It tells every admin, so use a test account.
+env:
+  EMAIL: ${MAESTRO_DRIVER_EMAIL}
+  PASSWORD: ${MAESTRO_DRIVER_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-driver"
+- extendedWaitUntil:
+    visible:
+      id: "tab-drive-account"
+    timeout: 20000
+- tapOn:
+    id: "tab-drive-account"
+- extendedWaitUntil:
+    visible:
+      id: "drive-incident"
+    timeout: 20000
+- tapOn:
+    id: "drive-incident"
+- extendedWaitUntil:
+    visible:
+      id: "incident-screen"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "happened-crash"
+- tapOn:
+    id: "happened-crash"
+- scrollUntilVisible:
+    element:
+      id: "hurt-nobody"
+- tapOn:
+    id: "hurt-nobody"
+- scrollUntilVisible:
+    element:
+      id: "incident-police"
+- tapOn:
+    id: "incident-police"
+- scrollUntilVisible:
+    element:
+      id: "incident-place"
+- tapOn:
+    id: "incident-place"
+- inputText: "Jamboree at Main, Irvine"
+- scrollUntilVisible:
+    element:
+      id: "incident-details"
+- tapOn:
+    id: "incident-details"
+- inputText: "A car backed into my door while I was parked."
+- scrollUntilVisible:
+    element:
+      id: "incident-send"
+- tapOn:
+    id: "incident-send"
+- extendedWaitUntil:
+    visible:
+      id: "incident-sent"
+    timeout: 20000

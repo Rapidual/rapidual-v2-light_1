@@ -1,0 +1,46 @@
+appId: com.rapidual.consumer
+name: Customer saves an item, and finds it first in Shop
+env:
+  EMAIL: ${MAESTRO_CUSTOMER_EMAIL}
+  PASSWORD: ${MAESTRO_CUSTOMER_PASSWORD}
+  CHAIN: ${MAESTRO_CHAIN}
+  ITEM: ${MAESTRO_ITEM}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-shop"
+- scrollUntilVisible:
+    element:
+      id: "store-${CHAIN}"
+    timeout: 30000
+- tapOn:
+    id: "store-${CHAIN}"
+- extendedWaitUntil:
+    visible:
+      id: "store-screen"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "item-${ITEM}"
+    timeout: 30000
+- tapOn:
+    id: "item-${ITEM}"
+- extendedWaitUntil:
+    visible:
+      id: "item-screen"
+    timeout: 30000
+- tapOn:
+    id: "item-save"
+- tapOn:
+    id: "nav-back"
+- extendedWaitUntil:
+    visible:
+      id: "store-screen"
+    timeout: 30000
+- tapOn:
+    id: "nav-back"
+- extendedWaitUntil:
+    visible:
+      id: "shop-favorites"
+    timeout: 30000
+- takeScreenshot: favorites

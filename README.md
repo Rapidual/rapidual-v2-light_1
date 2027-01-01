@@ -10,7 +10,7 @@ This monorepo contains the **Consumer App** (iOS / Android / Web).
 
 **Per-bag, no subscription.** Introductory rate of **$7 / bag**, stepping down by
 $0.50 per bag to a **$5** floor at 5+ bags (wash · dry · fold, pickup + return
-included). Same-day rush is a flat $5. Customers are **not charged when they
+included). Pickup and return are included in the bag price. Customers are **not charged when they
 schedule**. Scheduling saves a card (`stripe-setup-laundry`, a SetupIntent).
 WashHQ counts the bags that actually went out and `stripe-record-bag-count`
 charges that ladder amount. The webhook marks the order paid only after the
@@ -31,9 +31,8 @@ do not exist. `stripe-charge-bag` no longer creates a charge.
 
 ## Layout
 ```
-apps/consumer            # consumer React Native app (Expo Router)
-apps/driver              # driver / ops app (Expo Router) — shares the data model
-packages/shared          # domain types shared across both apps + engine
+apps/consumer            # the Rapidual app: Customer, Drive, WashHQ and Admin (Expo Router)
+packages/shared          # domain types shared by the app, the engine and the edge functions
 packages/ui              # design-system primitives (Button, Screen, Text…)
 packages/utils           # pure helpers (currency, dates, formatting)
 packages/logistics-engine# stub for multi-purpose / dual-load routing
@@ -52,12 +51,10 @@ pnpm consumer                              # start Metro
 > Mapbox and Stripe native modules need a **dev build** (`eas build --profile development`
 > or `npx expo run:ios`). Auth, Supabase, and the full UI run in Expo Go.
 
-Run the driver app instead with `pnpm driver`.
-
 ### Database
 ```bash
 supabase start          # local stack
-supabase db reset       # applies migrations 0001–0006 + seed.sql (demo OC route geometry)
+supabase db reset       # applies every file in supabase/migrations + seed.sql (demo OC route geometry)
 ```
 
 ## MVP status
@@ -82,12 +79,11 @@ Consumer app, all six deliverables built:
 - **Dev build (required for):** live Mapbox maps, Apple sign-in, camera capture, Stripe PaymentSheet.
 
 
-## Driver app (`apps/driver`)
+## One app, four modes
 
-One ops app, three desks. The signed-in profile decides which desks appear
-(`is_driver`, `is_washhq`, `is_admin`). With no Supabase keys the app opens a
-sample Orange County day and a desk switcher, so the route, intake, and
-assignment screens still run.
+Everyone installs Rapidual and starts as a customer. Drive, WashHQ and Admin
+show under Account only when the server says the account has that job
+(`is_driver`, `is_washhq`, `is_admin`). See [docs/one-app.md](docs/one-app.md).
 
 - **Route** — today's stops assigned to this driver, in order: laundry pickups,
   laundry returns, retail store pickups, and retail drop-offs. Stop detail
@@ -106,11 +102,11 @@ timeline already renders that stage. Custody photos still upload to
 
 ## Live driver location (Realtime broadcast)
 
-The driver app publishes its position on a per-route **private** broadcast
+Drive mode publishes its position on a per-route **private** broadcast
 channel (`route:{routeId}`); the consumer's tracking screen subscribes and moves
 the van marker live, showing a "Live GPS" badge + live ETA. Contract lives in
 `@rapidual/shared` (`driverChannel`, `DRIVER_LOCATION_EVENT`,
-`DriverLocationPayload`). Both apps set `config.private: true` and send the
+`DriverLocationPayload`). Both sides set `config.private: true` and send the
 user access token. Realtime Authorization on `realtime.messages` lets only the
 assigned driver publish, and only that driver, customers with an active stop
 on the route, and admin or WashHQ staff receive. Order stage (`order-{orderId}`) and bag tags (`bags-{orderId}`) are private
@@ -119,35 +115,29 @@ a private channel after public access is turned off. The customer, an assigned
 driver, and admin or WashHQ staff can join. Direct reads of `orders` and
 `bags` stay behind those tables' RLS. The apps do not publish on those topics. After migration `0008` is applied, turn off **Allow public
 access** under Realtime → Settings so a client that omits `private: true` is
-rejected. With no driver online, or if the join is denied, the consumer falls
-back to the local motion simulation.
-
-## Closed-Loop Commerce (wardrobe)
-
-`apps/consumer` — a wardrobe surface (`app/wardrobe.tsx` + a Home teaser) that
-ranks recommendations against the member's wash profile (`rankForProfile`) and
-frames them as riding the **same route** as their next laundry delivery. Reads
-`wardrobe_items` from Supabase with a mock fallback. "Add to next delivery" is a
-stub pending the commerce/Stripe wiring.
+rejected. With no driver online, or if the join is denied, the customer sees that there
+is no live location.
 
 ## Tests & CI
 
-Vitest covers the pure packages (the dual-load optimizer, utils, route matching).
-
 ```bash
-pnpm test                              # vitest — 46 tests, including payment rules
-pnpm --filter @rapidual/consumer test  # Jest smoke tests for the consumer app
-pnpm typecheck                         # turbo: shared packages and both apps
+pnpm lint                              # ESLint 9 flat config
+pnpm typecheck                         # turbo: shared packages and the app
+pnpm test                              # vitest, including payment rules
+pnpm --filter @rapidual/consumer test  # Jest tests for the app, every mode
+supabase test db --local               # pgTAP in supabase/tests (local database only)
+pnpm e2e                               # hosted Supabase + Stripe test mode; see e2e/README.md
+maestro test maestro/customer-scheduled.yaml  # simulator builds; see maestro/README.md
 ```
 
-`.github/workflows/ci.yml` runs `pnpm install`, `pnpm typecheck`, Vitest, and the consumer Jest smoke tests on every pull request. A separate job starts a local database and runs the pgTAP file in `supabase/tests`. That job does not link or push to the hosted project.
+`.github/workflows/ci.yml` runs lint, typecheck, Vitest, and the app's Jest tests on every pull request. A pgTAP job starts a local database and does not link the hosted project. The hosted e2e job runs the same script nightly (`15 7 * * *` UTC) and on pull requests, and skips with a notice when its secrets are absent. Maestro is not in CI.
 
 ## Live driver location tracking
 
-`apps/driver/src/lib/location.ts` provides a foreground `useDriverPosition()`
+`apps/consumer/src/staff/lib/location.ts` provides a foreground `useDriverPosition()`
 (GPS for the map marker) plus a **background task** (`expo-task-manager` +
 `expo-location`) that keeps broadcasting the van's position while the app is
-backgrounded. The manifest has a "Go live · share location" toggle. Requires a
+backgrounded. It runs only while a driver is online. Requires a
 dev build (background location + foreground service).
 
 ## Payments (saved card, then charge after the count)
@@ -187,4 +177,4 @@ Brought the original prototype's feature set into this codebase:
 - **Ratings** (`rate/[id]`) — rate driver + experience with optional comments, "Submit Rating & Earn 50 Points" (credits the loyalty store).
 - **Promo codes** — applied on the schedule review step (try `WELCOME15`, `RAPID15`, `FREEDEL`), plus a "you'll earn ~N Rapid Points" line; orders credit points on confirm.
 
-Tab bar is now **Home · Shop · Activity · Profile**; Schedule and Track are pushed flows. Like the original (a Bolt prototype), these screens run on mock/local state and integrate with the live pieces already built (Supabase, Mapbox, Stripe, the optimizer).
+Tab bar is **Home · Shop · Orders · Account**, plus **Driver** for drivers and admins. Schedule and Track are pushed flows. Like the original (a Bolt prototype), these screens run on mock/local state and integrate with the live pieces already built (Supabase, Mapbox, Stripe, the optimizer).

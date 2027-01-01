@@ -1,0 +1,34 @@
+appId: com.rapidual.consumer
+name: Admin opens every review list
+# Reads only. Approving a real driver needs a real background check.
+env:
+  EMAIL: ${MAESTRO_ADMIN_EMAIL}
+  PASSWORD: ${MAESTRO_ADMIN_PASSWORD}
+---
+- runFlow: helpers/sign-in.yaml
+- tapOn:
+    id: "tab-account"
+- tapOn:
+    id: "mode-admin"
+- extendedWaitUntil:
+    visible:
+      id: "dispatch-screen"
+    timeout: 30000
+- tapOn:
+    id: "tab-approvals"
+- extendedWaitUntil:
+    visible:
+      id: "approvals-screen"
+    timeout: 15000
+- tapOn:
+    id: "tab-stores"
+- extendedWaitUntil:
+    visible:
+      id: "stores-screen"
+    timeout: 15000
+- tapOn:
+    id: "tab-reports"
+- extendedWaitUntil:
+    visible:
+      id: "reports-screen"
+    timeout: 15000

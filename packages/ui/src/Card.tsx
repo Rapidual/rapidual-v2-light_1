@@ -1,25 +1,37 @@
 import { View, type ViewProps } from "react-native";
 import type { ReactNode } from "react";
+import { useTheme } from "./theme/ThemeProvider";
+
+type CardVariant = "surface" | "hero" | "outline" | "selected";
 
 export function Card({
   children,
   className = "",
   elevated = false,
+  variant = "surface",
   ...rest
-}: ViewProps & { children: ReactNode; elevated?: boolean }) {
+}: ViewProps & { children: ReactNode; elevated?: boolean; variant?: CardVariant }) {
+  const { colors, scheme } = useTheme();
+  const radius = variant === "hero" ? 24 : 18;
+  const selected = variant === "selected";
+  const shadow =
+    scheme === "light"
+      ? {
+          shadowColor: colors.ink,
+          shadowOpacity: elevated || variant === "hero" ? 0.06 : 0,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: elevated || variant === "hero" ? 2 : 0,
+        }
+      : { elevation: 0 };
+  const { style: styleProp, ...viewProps } = rest;
   return (
     <View
-      className={`rounded-2xl border p-4 ${
-        elevated ? "bg-navy-700 border-navy-400/70" : "bg-navy-700 border-navy-500"
+      className={`border p-4 ${
+        selected ? "bg-primary-soft border-primary" : "bg-surface border-line"
       } ${className}`}
-      style={{
-        shadowColor: "#101828",
-        shadowOpacity: 0.05,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 3 },
-        elevation: 2,
-      }}
-      {...rest}
+      style={[{ borderRadius: radius, borderWidth: selected ? 2 : 1 }, shadow, styleProp]}
+      {...viewProps}
     >
       {children}
     </View>

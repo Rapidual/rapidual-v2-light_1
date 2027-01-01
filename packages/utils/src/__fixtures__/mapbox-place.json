@@ -1,0 +1,14 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "id": "place.irvine",
+      "type": "Feature",
+      "place_type": ["place"],
+      "text": "Irvine",
+      "place_name": "Irvine, California, United States",
+      "center": [-117.8265, 33.6846],
+      "context": [{ "id": "region.california", "short_code": "US-CA", "text": "California" }]
+    }
+  ]
+}

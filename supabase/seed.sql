@@ -1,5 +1,5 @@
--- Rapidual demo seed.
--- Geography for the Orange County map, plus sample wardrobe suggestions.
+-- Rapidual route geography. Safe to run on production: it holds no people,
+-- orders, products, or prices, and packages/shared/src/launchData.test.ts keeps it that way.
 -- There are no subscription plans. Route utilization, subscriber counts, and
 -- parcel stops are left at 0 — these rows are not live operations data.
 -- Impact is not seeded. Bags, miles, and CO2 come from counted orders and
@@ -15,11 +15,9 @@ insert into routes (id, name, city, service_day, load_type, utilization, active_
   ('oc-newport-coast','OC · Newport Coast','Newport Beach',5,'dual',0,0,0,
     '[{"lat":33.6189,"lng":-117.9298},{"lat":33.6102,"lng":-117.9081},{"lat":33.6024,"lng":-117.8889}]'),
   ('oc-costamesa-westside','OC · Costa Mesa Westside','Costa Mesa',1,'dual',0,0,0,
-    '[{"lat":33.6411,"lng":-117.9187},{"lat":33.6498,"lng":-117.9043},{"lat":33.6359,"lng":-117.8966}]');
-
--- Demo wardrobe suggestions (not a live catalog and not a subscription perk).
-insert into wardrobe_items (title, reason, category, partner, price_from) values
-  ('Everyday Crew Tees (5-pack)','You wash basics most weeks','basics','Target',24.00),
-  ('Wrinkle-resist Chinos','Pairs with your hang-dry preference','bottoms','Costco',34.00),
-  ('Hypoallergenic Detergent Refill','Matches your detergent setting','care','Walmart',18.00),
-  ('Performance Quarter-Zip','Cooler OC evenings ahead','outerwear','Best Buy',58.00);
+    '[{"lat":33.6411,"lng":-117.9187},{"lat":33.6498,"lng":-117.9043},{"lat":33.6359,"lng":-117.8966}]')
+on conflict (id) do update set
+  path = excluded.path,
+  name = excluded.name,
+  city = excluded.city,
+  service_day = excluded.service_day;
