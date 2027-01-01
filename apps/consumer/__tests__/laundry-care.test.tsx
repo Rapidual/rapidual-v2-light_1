@@ -20,6 +20,7 @@ jest.mock("@/staff/components/BagScanner", () => ({ BagScanner: ({ onScan }: { o
 jest.mock("@/staff/components/StaffPhoto", () => ({ StaffPhoto: () => null }));
 
 import MakeRight from "../app/make-right/[id]";
+import { dayLabel } from "@rapidual/shared";
 import { CareCard, careNews, untilLabel, useOrderCare } from "@/components/care/CareCard";
 import { BagTimes } from "@/components/track/BagTimes";
 import { readCare, readCase } from "@/data/care";
@@ -66,11 +67,12 @@ describe("on Report a problem", () => {
     expect(screen.queryByTestId("care")).toBeNull();
   });
   it("says where each ask stands", () => {
+    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString();
     const c = readCare(options({
-      rewash: { order_id: "r1", stage: "scheduled", scheduled_for: "2026-12-31T16:00:00Z" }, refund: { open: true, answer: null },
+      rewash: { order_id: "r1", stage: "scheduled", scheduled_for: soon }, refund: { open: true, answer: null },
       damage: [{ item: "coat", asked_cents: 6000, paid_cents: 1300, open: true, answer: null }, { item: "scarf", asked_cents: 2000, paid_cents: 2000, open: false, answer: null }, { item: "sock", asked_cents: 500, paid_cents: 0, open: false, answer: "It was like that." }],
     }))!;
-    expect(careNews(c)).toEqual([expect.stringMatching(/^Your free rewash is booked for Thu, Dec 31\.$/), "You asked for a full refund. We're looking at it.", "We're looking at your claim for the coat. $13 is already on its way.", "We paid you $20 for the scarf.", "It was like that."]);
+    expect(careNews(c)).toEqual([`Your free rewash is booked for ${dayLabel(soon)}.`, "You asked for a full refund. We're looking at it.", "We're looking at your claim for the coat. $13 is already on its way.", "We paid you $20 for the scarf.", "It was like that."]);
     expect(untilLabel("2026-12-30T20:00:00Z", new Date("2026-12-29T20:00:00Z"))).toBe("tomorrow at 12:00 PM");
   });
 });

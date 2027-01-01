@@ -42,13 +42,13 @@ function Header({ title, caption, bags }: { title: string; caption?: string; bag
         accessibilityRole="button"
         accessibilityLabel="Go back"
         testID="track-back"
-        hitSlop={12}
-        className="mr-3 active:opacity-70"
+        className="mr-3 items-center justify-center active:opacity-70"
+        style={{ width: 44, height: 44 }}
       >
         <Ionicons name="chevron-back" size={26} color={colors.ink} />
       </Pressable>
       <View className="flex-1">
-        <Text variant="title">{title}</Text>
+        <Text variant="title" accessibilityRole="header">{title}</Text>
         {caption ? <Text variant="caption">{caption}</Text> : null}
         {large && badge ? <View className="mt-2">{badge}</View> : null}
       </View>
