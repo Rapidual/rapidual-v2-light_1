@@ -1,4 +1,5 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { addDays, dayLabel, pacificDate } from "@rapidual/shared";
 import { readPay, type Pay } from "@/staff/data/pay";
 
 const mockPay = jest.fn();
@@ -16,8 +17,10 @@ import { whenPaid } from "@/components/pay/PayPage";
 import PayScreen from "../../app/(drive)/earnings/pay";
 import StorePay from "../../app/(partner)/store-pay";
 
+// The next Monday from today. A day in a past year shows its year, so a fixed one broke on January 1.
+const today = pacificDate(), payday = addDays(today, (8 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7 || 7), said = dayLabel(payday);
 const raw = {
-  mode: "test", owed_cents: 1650, due_cents: 0, sending_cents: 0, next_payday: "2026-12-28", account: { ready: true, needs_info: false },
+  mode: "test", owed_cents: 1650, due_cents: 0, sending_cents: 0, next_payday: payday, account: { ready: true, needs_info: false },
   payouts: [{ id: "p1", cents: 1100, status: "sent", at: "2026-12-21T17:00:00Z", items: 2 }],
   entries: [{ id: 2, kind: "trip", cents: 1150, at: "2026-12-23T20:00:00Z", paid: false }, { id: 1, kind: "tip", cents: 500, at: "2026-12-15T20:00:00Z", paid: true }],
 };
@@ -26,10 +29,10 @@ beforeEach(() => { jest.clearAllMocks(); mockPay.mockResolvedValue(pay()); });
 
 describe("when they get paid", () => {
   it.each([
-    [{}, "It goes out Mon, Dec 28."],
+    [{}, `It goes out ${said}.`],
     [{ due_cents: 1650 }, "It goes out within a day."],
-    [{ due_cents: 500 }, "$5.00 goes out within a day. The rest goes out Mon, Dec 28."],
-    [{ owed_cents: 0 }, "Payday is every Monday. The next one is Mon, Dec 28."],
+    [{ due_cents: 500 }, `$5.00 goes out within a day. The rest goes out ${said}.`],
+    [{ owed_cents: 0 }, `Payday is every Monday. The next one is ${said}.`],
     [{ account: null }, "Set up your bank below so we can send your pay."],
     [{ account: { ready: false, needs_info: true } }, "Set up your bank below so we can send your pay."],
     [{ owed_cents: -500 }, "It comes out of your next sales."],
