@@ -97,7 +97,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: "rapidual-consumer",
   scheme: "rapidual",
   // The build number goes up on its own: eas.json, autoIncrement.
-  version: "1.2.0",
+  version: "1.3.0",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   icon: "./assets/icon.png",
@@ -146,6 +146,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   runtimeVersion: { policy: "appVersion" },
   updates: { fallbackToCacheTimeout: 0 },
   plugins: [
+    // iOS 27 won't open an app that doesn't have scenes. Expo 58 does this by itself, and this comes out then.
+    ["expo-build-properties", { ios: { enableSceneSupport: true } }],
     // First, so it runs last and sees what the others added.
     ["../../plugins/withOnlyWhatWeUse.js", { store: FOR_PEOPLE }],
     // Before Sentry, so it can edit what Sentry's plugin adds. It skips uploading source maps

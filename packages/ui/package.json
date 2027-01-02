@@ -10,13 +10,13 @@
   "peerDependencies": {
     "nativewind": "^4.2.5",
     "react": "19.2.3",
-    "react-native": "0.85.3"
+    "react-native": "0.86.3"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",
     "nativewind": "^4.2.5",
     "react": "19.2.3",
-    "react-native": "0.85.3",
+    "react-native": "0.86.3",
     "typescript": "~5.9.3"
   }
 }

@@ -73,7 +73,7 @@ Questions during review: ${phone}, 8 AM to 8 PM Pacific, every day.`;
 module.exports = {
   configVersion: 0,
   apple: {
-    version: "1.2.0",
+    version: "1.3.0",
     copyright: "2027 Rapidual, Inc.",
     categories: ["LIFESTYLE", "SHOPPING"],
     // You press the button on release day, and it reaches people over seven days.

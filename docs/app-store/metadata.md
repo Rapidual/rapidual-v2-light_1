@@ -86,7 +86,7 @@ All three have to open in a private browser window before you submit. The websit
 | Copyright | 2027 Rapidual, Inc. |
 | Price | Free |
 | Where | United States only |
-| Version | 1.2.0, released by hand, over seven days |
+| Version | 1.3.0, released by hand, over seven days |
 
 ## Age rating
 
