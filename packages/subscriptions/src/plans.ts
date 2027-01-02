@@ -32,7 +32,7 @@ function validCadence(value: string): value is Cadence {
 
 export function createConsumerPlan(input: CreatePlanInput): EngineOutcome<LaundrySubscription> {
   if (!validCadence(input.cadence)) return err("invalid_cadence", "Choose weekly or bi-weekly.");
-  if (!weekdayAllowed(input.pickupWeekday)) return err("invalid_weekday", "Scheduled pickups run Monday to Friday.");
+  if (!weekdayAllowed(input.pickupWeekday)) return err("invalid_weekday", "Scheduled pickups run every day.");
   if (!isPickupWindowId(input.windowId)) return err("invalid_window", "Choose a pickup window between 8 AM and 6 PM.");
   const bags = Math.floor(input.bagsPerPickup);
   if (bags < 1 || bags > 20) return err("invalid_bags", "Bag count must be between 1 and 20.");
@@ -93,7 +93,7 @@ export function changePickupPreference(
 ): EngineOutcome<LaundrySubscription> {
   if (!canAccessSubscription(subscription, actorId)) return err("forbidden", "You cannot change this plan.");
   if (subscription.status === "canceled") return err("canceled", "A canceled plan cannot be changed.");
-  if (!weekdayAllowed(pickupWeekday)) return err("invalid_weekday", "Scheduled pickups run Monday to Friday.");
+  if (!weekdayAllowed(pickupWeekday)) return err("invalid_weekday", "Scheduled pickups run every day.");
   if (!isPickupWindowId(windowId)) return err("invalid_window", "Choose a pickup window between 8 AM and 6 PM.");
   const anchor = nextWeekdayOnOrAfter(today, pickupWeekday);
   if (!anchor) return err("no_anchor", "Could not find a pickup day.");

@@ -23,7 +23,7 @@ export const BUNDLE_ID = "com.rapidual.consumer";
 /** The team that signs the app. The same one as in apps/consumer/eas.json, where every TestFlight build has used it. */
 export const APPLE_TEAM_ID = "T498D72B32";
 
-export const ON_DEMAND_HOURS = "8 AM to 8 PM";
+export const ON_DEMAND_HOURS = "all hours, every day";
 export const CLOSED_HOLIDAYS = "December 25 and January 1";
 export const SCHEDULED_HOURS = SERVICE_HOURS;
 export const BAG_CAP_LB = 15;

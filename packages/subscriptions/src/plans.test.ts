@@ -38,11 +38,11 @@ describe("consumer plan controls", () => {
     expect(row.pickupWeekday).toBe(2);
   });
 
-  it("refuses Saturday pickups and ZIPs outside Orange County", () => {
+  it("allows Saturday pickups and refuses ZIPs outside Orange County", () => {
     expect(createConsumerPlan({
       id: "x", userId: owner, cadence: "weekly", pickupWeekday: 6, windowId: "am-8",
       bagsPerPickup: 1, addressId: "a", zip: "92660", today: "2027-01-04",
-    }).ok).toBe(false);
+    }).ok).toBe(true);
     expect(createConsumerPlan({
       id: "x", userId: owner, cadence: "weekly", pickupWeekday: 2, windowId: "am-8",
       bagsPerPickup: 1, addressId: "a", zip: "90210", today: "2027-01-04",

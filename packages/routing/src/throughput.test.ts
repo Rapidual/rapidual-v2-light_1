@@ -22,13 +22,13 @@ describe("WashHQ throughput", () => {
     });
   });
 
-  it("returns a Friday intake on Monday inside the scheduled window", () => {
-    expect(returnDate("2026-12-18")).toBe("2026-12-21");
+  it("returns a Friday intake on Saturday inside the scheduled window", () => {
+    expect(returnDate("2026-12-18")).toBe("2026-12-19");
     const plan = modelWashThroughput({
       serviceDate: "2026-12-18",
       pickups: [{ id: "fri", pickupDate: "2026-12-18", bags: 8, orderId: "fri" }],
     });
-    expect(plan.returnWindows[0]?.dueBackDate).toBe("2026-12-21");
+    expect(plan.returnWindows[0]?.dueBackDate).toBe("2026-12-19");
     expect(plan.returnWindows[0]?.windowEndMin).toBe(18 * 60);
   });
 
@@ -101,6 +101,6 @@ describe("throughput benchmark", () => {
     expect(report.twoHubMilesSaved).toBeGreaterThan(0);
     expect(report.pacedIntakeBags).toBe(80);
     expect(report.ocPickupBags).toBe(14);
-    expect(report.fridayReturnDate).toBe("2026-12-21");
+    expect(report.fridayReturnDate).toBe("2026-12-19");
   });
 });

@@ -22,17 +22,17 @@ select is(
 select is(
   (public.quote_pickup_coverage('92612', '2027-01-05 12:00-08') -> 'onDemand' ->> 'reason'),
   'open',
-  'a weekday noon is inside 8 AM to 8 PM'
+  'a weekday noon is inside on-demand hours'
 );
 select is(
   (public.quote_pickup_coverage('92612', '2027-01-05 07:59-08') -> 'onDemand' ->> 'reason'),
-  'hours',
-  'before 8 AM on-demand is closed'
+  'open',
+  'before 8 AM on-demand is open'
 );
 select is(
   (public.quote_pickup_coverage('92612', '2027-01-05 20:00-08') -> 'onDemand' ->> 'reason'),
-  'hours',
-  '8 PM is closed'
+  'open',
+  '8 PM is still open'
 );
 select is(
   (public.quote_pickup_coverage('92612', '2026-12-25 12:00-08') ->> 'closedFor'),
@@ -46,13 +46,13 @@ select is(
 );
 select is(
   (public.quote_pickup_coverage('92612', '2027-01-05 12:00-08') -> 'scheduled' ->> 'start'),
-  '08:00',
-  'scheduled hours start at 8 AM'
+  '00:00',
+  'scheduled hours start at midnight'
 );
 select is(
   (public.quote_pickup_coverage('92612', '2027-01-05 12:00-08') -> 'scheduled' ->> 'end'),
-  '18:00',
-  'scheduled hours end at 6 PM'
+  '24:00',
+  'scheduled hours end at midnight'
 );
 select ok(
   jsonb_array_length(public.quote_pickup_coverage('92612', '2027-01-05 12:00-08') -> 'scheduled' -> 'windows') > 0,

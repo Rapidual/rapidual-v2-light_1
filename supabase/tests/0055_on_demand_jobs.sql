@@ -2,6 +2,7 @@
 
 begin;
 select no_plan();
+\ir 0152_rollback_body.sqlinc
 \ir on_demand_fixture.sqlinc
 
 -- ── Every move, and nothing else ───────────────────────────

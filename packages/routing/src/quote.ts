@@ -9,11 +9,11 @@ import type { LatLng, TravelMatrix } from "./types.ts";
 export const QUOTE_DRIVER_FIX_MAX_AGE_MS = 90_000;
 /** Matrix accepts at most 25 coordinates. One is the customer pin. */
 export const QUOTE_DRIVER_CANDIDATE_CAP = 24;
-export const ON_DEMAND_OPENS = "08:00";
-export const ON_DEMAND_CLOSES = "20:00";
-export const SCHEDULED_START = "08:00";
-export const SCHEDULED_END = "18:00";
-export const SCHEDULED_DAYS = [1, 2, 3, 4, 5] as const;
+export const ON_DEMAND_OPENS = "00:00";
+export const ON_DEMAND_CLOSES = "24:00";
+export const SCHEDULED_START = "00:00";
+export const SCHEDULED_END = "24:00";
+export const SCHEDULED_DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 
 export type PickupEtaReason =
   | "mapbox"

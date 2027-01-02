@@ -245,7 +245,6 @@ export async function fetchPickupHistory(): Promise<{ weekday: number; bags: num
   const { data, error } = await supabase.from("orders").select("scheduled_for, bag_count")
     .eq("user_id", uid).order("scheduled_for", { ascending: false }).limit(24);
   if (error || !data) return null;
-  // A weekend order from before the Monday to Friday week is not a day we can suggest.
   return data
     .map((o) => ({ weekday: new Date(o.scheduled_for as string).getDay(), bags: o.bag_count as number }))
     .filter((o) => isServiceWeekday(o.weekday));

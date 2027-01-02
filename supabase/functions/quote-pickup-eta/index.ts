@@ -55,8 +55,8 @@ function onDemandBlock(coverage: Record<string, unknown> | null) {
     reason: asString(onDemand.reason) ?? "off",
     opensAt: onDemand.opensAt ?? null,
     closedFor: asString(onDemand.closedFor),
-    opens: asString(onDemand.opens) ?? "08:00",
-    closes: asString(onDemand.closes) ?? "20:00",
+    opens: asString(onDemand.opens) ?? "00:00",
+    closes: asString(onDemand.closes) ?? "24:00",
   };
 }
 

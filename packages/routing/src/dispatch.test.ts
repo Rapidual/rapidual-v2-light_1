@@ -30,8 +30,8 @@ describe("dispatchDay", () => {
     expect(result.assignments.every((row) => row.plan.sequence.length > 0)).toBe(true);
   });
 
-  it("holds a Friday pickup return until Monday", () => {
-    expect(returnDate("2026-12-18")).toBe("2026-12-21");
+  it("returns a Friday pickup on Saturday", () => {
+    expect(returnDate("2026-12-18")).toBe("2026-12-19");
     const fridayReturn: RoutingStop = {
       id: "ret-fri",
       kind: "laundry_return",
@@ -48,9 +48,9 @@ describe("dispatchDay", () => {
       stops: [fridayReturn],
       drivers: drivers.slice(0, 1),
     });
-    expect(friday.held).toEqual([{ stopId: "ret-fri", reason: "wash turnaround, returns 2026-12-21" }]);
+    expect(friday.held).toEqual([{ stopId: "ret-fri", reason: "wash turnaround, returns 2026-12-19" }]);
     const monday = dispatchDay({
-      serviceDate: "2026-12-21",
+      serviceDate: "2026-12-19",
       depot: PILOT_DEPOT,
       stops: [fridayReturn],
       drivers: drivers.slice(0, 1),

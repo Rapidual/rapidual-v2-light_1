@@ -39,12 +39,12 @@ describe("booking price and return date", () => {
     expect(nextBagLine(3)).toContain("$22.00");
   });
 
-  it("brings laundry back the next driving day, so Friday comes back Monday", () => {
+  it("brings laundry back the next day, weekends included", () => {
     const day = (serviceDate: string) => ({ serviceDate, returnDate: null, returnClosed: null });
     expect(returnLabel(day("2026-12-10"))).toBe("Back Fri, Dec 11");
-    expect(returnLabel(day("2026-12-11"))).toBe("Back Mon, Dec 14");
+    expect(returnLabel(day("2026-12-11"))).toBe("Back Sat, Dec 12");
     expect(returnNote(day("2026-12-10"))).toBeNull();
-    expect(returnNote(day("2026-12-11"))).toMatch(/Friday pickups come back Monday/);
+    expect(returnNote(day("2026-12-11"))).toBeNull();
   });
 
   it("uses the server's return date, and names the closed day it waits for", () => {
@@ -61,9 +61,9 @@ describe("booking price and return date", () => {
     expect(closedDatesLine(closed, null, "2026-12-23")).toBeNull();
   });
 
-  it("offers windows from 8 AM to 6 PM with no gap", () => {
-    expect(PICKUP_WINDOWS[0].startHour).toBe(8);
-    expect(PICKUP_WINDOWS[PICKUP_WINDOWS.length - 1]?.endHour).toBe(18);
+  it("offers windows across the whole day with no gap", () => {
+    expect(PICKUP_WINDOWS[0].startHour).toBe(0);
+    expect(PICKUP_WINDOWS[PICKUP_WINDOWS.length - 1]?.endHour).toBe(24);
     PICKUP_WINDOWS.slice(1).forEach((w, i) => expect(w.startHour).toBe(PICKUP_WINDOWS[i]?.endHour));
   });
 

@@ -61,9 +61,10 @@ it("keeps the legal addresses in one place", () => {
   expect(hits.map((f) => relative(REPO, f))).toEqual(["packages/shared/src/legal.ts"]);
 });
 
-it("never says 24/7. Scheduled pickups run Monday to Friday, 8 AM to 6 PM", () => {
-  const hits = files.filter((f) => /24\s?\/\s?7|24 hours a day|around the clock|any time of day/i.test(readFileSync(f, "utf8")));
-  expect(hits.map((f) => relative(REPO, f))).toEqual([]);
+it("says laundry runs every day, all hours", () => {
+  const listing = readFileSync(join(REPO, "apps/consumer/store.config.js"), "utf8");
+  expect(listing).toMatch(/every day, all hours/);
+  expect(listing).not.toMatch(/Monday to Friday, 8 AM to 6 PM/);
 });
 
 it("has no chat screen, and nothing points at one", () => {

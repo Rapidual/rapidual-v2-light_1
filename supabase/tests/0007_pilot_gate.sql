@@ -2,6 +2,7 @@
 
 begin;
 select plan(31);
+\ir 0152_rollback_body.sqlinc
 -- 0045 closes real dates. This file books near today, so it starts with none.
 delete from public.app_settings where key = 'closed_dates';
 

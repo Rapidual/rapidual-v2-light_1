@@ -16,17 +16,17 @@ function stop(partial: Partial<RoutingStop> & Pick<RoutingStop, "id" | "kind" | 
 }
 
 describe("calendar locks", () => {
-  it("does not drive Saturday, Christmas, or New Year, and does drive Dec 31", () => {
-    expect(isDrivingDay("2026-12-26")).toBe(false);
+  it("drives Saturday, and stays closed on Christmas and New Year", () => {
+    expect(isDrivingDay("2026-12-26")).toBe(true);
     expect(isDrivingDay("2026-12-25")).toBe(false);
     expect(isDrivingDay("2027-01-01")).toBe(false);
     expect(isDrivingDay("2026-12-31")).toBe(true);
     expect(isDrivingDay("2026-12-28")).toBe(true);
   });
 
-  it("returns Friday laundry on Monday", () => {
-    expect(returnDate("2026-12-24")).toBe("2026-12-28");
-    expect(returnDate("2026-12-31")).toBe("2027-01-04");
+  it("returns laundry the next day, and skips a closed day", () => {
+    expect(returnDate("2026-12-24")).toBe("2026-12-26");
+    expect(returnDate("2026-12-31")).toBe("2027-01-02");
   });
 });
 

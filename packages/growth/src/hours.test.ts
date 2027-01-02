@@ -24,7 +24,7 @@ describe("closed dates", () => {
 });
 
 describe("on-demand hours", () => {
-  it("is open 8 AM to 8 PM in a pilot ZIP", () => {
+  it("is open all hours in a pilot ZIP", () => {
     const hours = checkServiceHours({ now: wedMorning, zip: "92660", mode: "on_demand" });
     expect(hours.open).toBe(true);
     expect(hours.reason).toBeNull();
@@ -34,10 +34,10 @@ describe("on-demand hours", () => {
     expect(checkServiceHours({ now: satMorning, zip: "92618", mode: "on_demand" }).open).toBe(true);
   });
 
-  it("closes after 8 PM", () => {
+  it("stays open after 8 PM", () => {
     const hours = checkServiceHours({ now: wedEvening, zip: "92660", mode: "on_demand" });
-    expect(hours.open).toBe(false);
-    expect(hours.reason).toBe("Pick up now is 8 AM to 8 PM.");
+    expect(hours.open).toBe(true);
+    expect(hours.reason).toBeNull();
   });
 
   it("closes Christmas Day and New Year's Day", () => {
@@ -53,34 +53,32 @@ describe("on-demand hours", () => {
 });
 
 describe("scheduled hours", () => {
-  it("is open Monday to Friday 8 AM to 6 PM", () => {
+  it("is open every day, all hours", () => {
     expect(checkServiceHours({ now: wedMorning, zip: "92660", mode: "scheduled" }).open).toBe(true);
   });
 
-  it("is closed Saturday", () => {
+  it("is open Saturday", () => {
     const hours = checkServiceHours({ now: satMorning, zip: "92660", mode: "scheduled" });
-    expect(hours.open).toBe(false);
-    expect(hours.reason).toBe("Scheduled pickups are Monday to Friday.");
-    expect(hours.nextPickupDate).toBe("2026-12-28");
+    expect(hours.open).toBe(true);
+    expect(hours.nextPickupDate).toBe("2026-12-26");
   });
 
-  it("is closed after 6 PM on a weekday", () => {
+  it("stays open after 6 PM", () => {
     const hours = checkServiceHours({ now: new Date("2026-12-24T03:30:00.000Z"), zip: "92660", mode: "scheduled" });
-    expect(hours.open).toBe(false);
-    expect(hours.reason).toBe("Scheduled pickups are 8 AM to 6 PM.");
+    expect(hours.open).toBe(true);
   });
 
-  it("returns Friday pickups on Monday", () => {
-    expect(returnDateForPickup("2026-12-18")).toBe("2026-12-21");
+  it("returns Friday pickups on Saturday", () => {
+    expect(returnDateForPickup("2026-12-18")).toBe("2026-12-19");
     const hours = checkServiceHours({ now: fridayMorning, zip: "92660", mode: "scheduled" });
     expect(hours.open).toBe(true);
-    expect(hours.returnDate).toBe("2026-12-21");
-    expect(hours.returnNote).toBe("We don't drive on weekends. Friday pickups come back Monday.");
+    expect(hours.returnDate).toBe("2026-12-19");
+    expect(hours.returnNote).toBeNull();
   });
 
   it("skips Christmas when looking for the next scheduled day", () => {
     const hours = checkServiceHours({ now: christmas, zip: "92660", mode: "scheduled" });
     expect(hours.open).toBe(false);
-    expect(hours.nextPickupDate).toBe("2026-12-28");
+    expect(hours.nextPickupDate).toBe("2026-12-26");
   });
 });

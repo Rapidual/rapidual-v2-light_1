@@ -65,10 +65,10 @@ describe("recurring pickup generator", () => {
       accounts: [],
       locations: [],
     });
-    expect(rows.map((row) => row.pickupOn)).toEqual(["2026-12-28", "2027-01-04", "2027-01-08"]);
+    expect(rows.map((row) => row.pickupOn)).toEqual(["2026-12-26", "2027-01-02", "2027-01-08"]);
     expect(rows.every((row) => row.pickupOn !== "2026-12-25" && row.pickupOn !== "2027-01-01")).toBe(true);
-    expect(rows[0]?.returnOn).toBe("2026-12-29");
-    expect(rows.find((row) => row.pickupOn === "2027-01-08")?.returnOn).toBe("2027-01-11");
+    expect(rows[0]?.returnOn).toBe("2026-12-27");
+    expect(rows.find((row) => row.pickupOn === "2027-01-08")?.returnOn).toBe("2027-01-09");
   });
 
   it("honors skips and pauses", () => {

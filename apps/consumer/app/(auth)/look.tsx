@@ -47,7 +47,7 @@ export default function Look() {
         </Card>
         <Card elevated className="mb-4">
           <Text variant="title2" accessibilityRole="header">When</Text>
-          <Text variant="body" className="mt-1">{`${SERVICE_HOURS}. Your bags come back the next weekday, so Friday's come back Monday.`}</Text>
+          <Text variant="body" className="mt-1">{`${SERVICE_HOURS}. Your bags come back the next day.`}</Text>
         </Card>
         <Button title="Create account" onPress={() => router.replace("/(auth)/signup")} testID="look-signup" />
         <SupportCall lead="Questions?" testID="look-support" />

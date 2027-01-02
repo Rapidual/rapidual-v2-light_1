@@ -4,6 +4,8 @@ begin;
 select no_plan();
 \ir on_demand_fixture.sqlinc
 -- 0128 changes what they agree to and how it stops, and has its own test. This one is 0126's.
+-- 0152 makes every day bookable. This test rewinds to one pickup day a week.
+\ir 0152_rollback_body.sqlinc
 \ir 0146_rollback_body.sqlinc
 \ir 0137_rollback_body.sqlinc
 \ir 0136_rollback_body.sqlinc
@@ -44,6 +46,9 @@ create temporary table one_off as select d::date as day from generate_series(cur
 grant select on one_off to authenticated;
 create function public.once() returns date language sql stable as $$ select day from one_off $$;
 insert into public.app_settings (key, value) select 'extra_pickup_days', jsonb_build_array(jsonb_build_object('date', public.once(), 'route', z.route_id)) from public.service_area_zips z where z.zip = '92660' on conflict (key) do update set value = excluded.value;
+-- Every weekday is a weekly day now. Take this one off the week so the extra date is the only way to book it.
+update public.app_settings set value = coalesce((select jsonb_agg(e) from jsonb_array_elements(value) e where (e ->> 'weekday')::int <> extract(dow from public.once())::int), '[]'::jsonb) where key = 'pickup_weekdays';
+update public.routes set service_day = case when service_day = extract(dow from public.once())::int then (service_day + 1) % 7 else service_day end where id = (select route_id from public.service_area_zips where zip = '92660');
 set local role authenticated;
 select throws_ok($$ select public.save_autopilot(public.t_address(), (select starts_at from public.available_pickup_days(public.t_address(), 14) where service_date = public.once() limit 1), 2, 'pm_test_1', 'We pick up every week and charge your card.') $$, 'P0001', 'We only pick up that day once. Pick a day we come every week.', 'a one-off day isn''t a weekly one');
 reset role;

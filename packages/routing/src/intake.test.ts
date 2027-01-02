@@ -7,8 +7,8 @@ import { replayOcPilot } from "./replay.ts";
 import type { RoutingStop } from "./types.ts";
 
 describe("scheduleWashhqIntake", () => {
-  it("defaults to 80 bags and returns a Friday intake on Monday", () => {
-    expect(returnDate("2026-12-18")).toBe("2026-12-21");
+  it("defaults to 80 bags and returns a Friday intake on Saturday", () => {
+    expect(returnDate("2026-12-18")).toBe("2026-12-19");
     const schedule = scheduleWashhqIntake({
       pickups: [{ id: "fri", pickupDate: "2026-12-18", bags: 80, orderId: "ord-fri" }],
     });
@@ -16,7 +16,7 @@ describe("scheduleWashhqIntake", () => {
     expect(schedule.admissions).toEqual([expect.objectContaining({
       id: "fri",
       intakeDate: "2026-12-18",
-      dueBackDate: "2026-12-21",
+      dueBackDate: "2026-12-19",
       bags: 80,
       overflowDays: 0,
     })]);
@@ -33,17 +33,17 @@ describe("scheduleWashhqIntake", () => {
     });
     expect(schedule.admissions.find((row) => row.id === "a")).toMatchObject({
       intakeDate: "2026-12-18",
-      dueBackDate: "2026-12-21",
+      dueBackDate: "2026-12-19",
       overflowDays: 0,
     });
     expect(schedule.admissions.find((row) => row.id === "b")).toMatchObject({
-      intakeDate: "2026-12-21",
-      dueBackDate: "2026-12-22",
+      intakeDate: "2026-12-19",
+      dueBackDate: "2026-12-20",
       overflowDays: 1,
     });
     expect(schedule.days.map((day) => [day.intakeDate, day.usedBags])).toEqual([
       ["2026-12-18", 50],
-      ["2026-12-21", 40],
+      ["2026-12-19", 40],
     ]);
   });
 
@@ -54,10 +54,10 @@ describe("scheduleWashhqIntake", () => {
         { id: "late", pickupDate: "2026-12-24", bags: 50, orderId: "late" },
       ],
     });
-    expect(schedule.admissions.find((row) => row.id === "eve")?.dueBackDate).toBe("2026-12-28");
+    expect(schedule.admissions.find((row) => row.id === "eve")?.dueBackDate).toBe("2026-12-26");
     expect(schedule.admissions.find((row) => row.id === "late")).toMatchObject({
-      intakeDate: "2026-12-28",
-      dueBackDate: "2026-12-29",
+      intakeDate: "2026-12-26",
+      dueBackDate: "2026-12-27",
     });
     expect(schedule.days.some((day) => day.intakeDate === "2026-12-25")).toBe(false);
   });
@@ -88,9 +88,9 @@ describe("due-back order on the driver plan", () => {
     });
     expect(plan.dueBackOrder.map((row) => row.id)).toEqual(["ret-early", "ret-late"]);
     expect(plan.dueBackOrder[0]).toMatchObject({ dueBackDate: "2026-12-23", rank: 1, overdue: true });
-    expect(plan.dueBackOrder[1]).toMatchObject({ dueBackDate: "2026-12-28", rank: 2, overdue: false });
+    expect(plan.dueBackOrder[1]).toMatchObject({ dueBackDate: "2026-12-26", rank: 2, overdue: true });
     expect(plan.sequence.find((stop) => stop.id === "ret-early")?.dueBackRank).toBe(1);
-    expect(plan.sequence.find((stop) => stop.id === "ret-late")?.dueBackDate).toBe("2026-12-28");
+    expect(plan.sequence.find((stop) => stop.id === "ret-late")?.dueBackDate).toBe("2026-12-26");
   });
 
   it("uses intake overflow dates when admissions are supplied", () => {
@@ -111,8 +111,8 @@ describe("due-back order on the driver plan", () => {
       serviceDate: "2026-12-21",
     });
     const plan = withDueBack(base, stops, schedule.admissions);
-    expect(plan.dueBackOrder.find((row) => row.id === "ret-a")?.dueBackDate).toBe("2026-12-21");
-    expect(plan.dueBackOrder.find((row) => row.id === "ret-b")?.dueBackDate).toBe("2026-12-22");
+    expect(plan.dueBackOrder.find((row) => row.id === "ret-a")?.dueBackDate).toBe("2026-12-19");
+    expect(plan.dueBackOrder.find((row) => row.id === "ret-b")?.dueBackDate).toBe("2026-12-20");
     expect(plan.dueBackOrder.map((row) => row.id)).toEqual(["ret-a", "ret-b"]);
   });
 

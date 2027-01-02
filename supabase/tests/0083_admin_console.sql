@@ -37,7 +37,7 @@ select is(public.admin_console(), true, 'and on');
 reset role;
 select is(private.pickup_window_end('2026-12-28 09:30-08'), '2026-12-28 11:00-08'::timestamptz, 'the window they picked');
 select is(private.pickup_window_end('2026-12-28 11:00-08'), '2026-12-28 14:00-08'::timestamptz, 'which starts on the hour');
-select is(private.pickup_window_end('2026-12-28 19:00-08'), null, 'no window, no promise');
+select is(private.pickup_window_end('2026-12-28 19:00-08'), '2026-12-28 22:00-08'::timestamptz, 'an evening pickup keeps its window');
 -- Today, whatever day the tests run on.
 alter table public.orders disable trigger user;
 update public.orders set scheduled_for = (public.t_today() + time '09:00') at time zone 'America/Los_Angeles' where id in (public.o(1), public.o(2));

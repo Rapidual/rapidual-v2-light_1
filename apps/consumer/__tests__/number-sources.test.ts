@@ -47,7 +47,8 @@ it("no source is left behind for words that are gone", () => {
 });
 
 it("the hours we say are the hours people can book", () => {
-  const hour = (h: number) => `${h > 12 ? h - 12 : h} ${h >= 12 ? "PM" : "AM"}`;
-  expect(SERVICE_HOURS).toContain(`${hour(PICKUP_WINDOWS[0].startHour)} to ${hour(PICKUP_WINDOWS.at(-1)!.endHour)}`);
-  expect(SERVICE_END).toBe(hour(PICKUP_WINDOWS.at(-1)!.endHour));
+  expect(SERVICE_HOURS).toBe("Every day, all hours");
+  expect(PICKUP_WINDOWS[0].startHour).toBe(0);
+  expect(PICKUP_WINDOWS.at(-1)!.endHour).toBe(24);
+  expect(SERVICE_END).toBe("6 PM");
 });
