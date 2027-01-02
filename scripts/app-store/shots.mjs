@@ -86,10 +86,21 @@ export function shelfOf(chain) {
 }
 
 const LOGO_FILE = { walmart: "walmart.png", costco: "costco.png", target: "target.png", cvs: "cvs.png", sephora: "sephora.png", best_buy: "best-buy.png", home_depot: "home-depot.png", dicks: "dicks.png" };
+const PACK = path.join(ROOT, "docs/same-day/logos");
+/** The launch pack name first, then the older short name. */
+export function logoPath(dir, chain) {
+  if (!dir) return null;
+  for (const name of [`${chain}-1.png`, LOGO_FILE[chain]]) {
+    const file = name && path.join(dir, name);
+    if (file && fs.existsSync(file)) return file;
+  }
+  return null;
+}
 const esc = (s) => String(s).replaceAll("'", "''");
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (!args.logos && fs.existsSync(PACK)) args.logos = PACK;
   const { chromium } = await import("playwright-core");
   const { startStack } = await import("../../e2e/stack.mjs");
   const { PASSWORD, makeWorld, sql } = await import("../../e2e/ui/people.mjs");
@@ -150,8 +161,8 @@ async function seed({ w, q, stack, browser, args, TODAY }) {
       const [body, type] = await picture(item), at = await put(`items/${chain}/shot-${n}.${type === "image/jpeg" ? "jpg" : "png"}`, body, type);
       q(`insert into chain_items (chain_id, sku, name, detail, category, price_cents, product_url, image_path, status) values ('${chain}', '${item.sku}', '${esc(item.name)}', ${item.detail ? `'${esc(item.detail)}'` : "null"}, '${esc(item.category)}', ${item.price_cents}, '${esc(item.product_url)}', '${at}', 'live')`);
     }
-    const file = args.logos && path.join(args.logos, LOGO_FILE[chain]);
-    const logo = file && fs.existsSync(file) ? `'${await put(`logos/${chain}-1.png`, fs.readFileSync(file))}'` : "null";
+    const file = logoPath(args.logos, chain);
+    const logo = file ? `'${await put(`logos/${chain}-1.png`, fs.readFileSync(file))}'` : "null";
     q(`update chains set status = 'live', launch = true, logo_path = ${logo}, sort = ${ORDER.indexOf(chain) - ORDER.length} where id = '${chain}'`);
   }
   // Two shared days last week, measured. They're Thomas's, and made up, like he is. Someone else drove, so the driver's hours are only today's.
@@ -192,10 +203,16 @@ async function capture({ w, q, stack, browser, args, PASSWORD, TODAY }) {
   if (wants("welcome")) { const p = await phone(null); await p.at("welcome-login").waitFor({ timeout: 60_000 }); await p.page.waitForTimeout(2000); await p.shot("welcome"); await p.done(); }
   const p = await phone(w.customer);
   if (wants("home")) { await p.at("impact-card").waitFor({ timeout: 60_000 }); await p.rise(p.page.getByText(/^Good morning, Thomas/).locator("visible=true").last(), 12); await p.shot("home"); }
-  if (wants("stores")) { await p.go("/marketplace"); await p.shot("stores"); }
+  if (wants("stores")) {
+    await p.go("/marketplace");
+    await p.page.getByText("Same-Day Stores", { exact: true }).locator("visible=true").last().waitFor({ timeout: 30_000 });
+    await p.page.getByTestId("store-walmart").locator("visible=true").last().waitFor({ timeout: 30_000 });
+    await p.shot("stores");
+  }
   if (wants("store")) {
     await p.go("/shop/target");
     for (const id of q(`select id from chain_items where chain_id = 'target' and sku in ('${SHELF.target[1][0]}', '${SHELF.target[2][0]}')`).split("\n")) { await p.at(`add-${id}`).click(); await p.page.waitForTimeout(500); }
+    await p.page.getByText("Target", { exact: true }).locator("visible=true").last().waitFor({ timeout: 30_000 });
     await p.rise(p.page.getByText("Order by 4 PM", { exact: false }).locator("visible=true").last(), 90); await p.shot("store");
   }
   if (wants("book")) { await p.go("/schedule?bags=3"); await p.rise(p.page.getByText("3 bags", { exact: true }).locator("visible=true").last(), 330); await p.shot("book"); }

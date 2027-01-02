@@ -4,7 +4,7 @@ For whoever uploads the six launch logos and the first products. Everything here
 
 **When:** after `#227` and `#228` are merged and their migrations (`0120`, `0121`) and the `copy-item-photos` function are deployed. Before that, none of it exists.
 
-**The picture files don't go in this repo.** `bash scripts/preflight-release.sh --strict` fails when it finds one. They go in Supabase Storage, by an admin, after the deploy.
+**The launch pack is `docs/same-day/logos/`, named `<chain id>-1.png`.** Retailer logos stay out of the app bundle. `bash scripts/preflight-release.sh --strict` fails when one is in `apps/consumer/assets`. The files go in Supabase Storage, by an admin, after the deploy. Nothing here uploads them.
 
 ## The short version
 
@@ -21,12 +21,12 @@ The app names the files, sets the types, and saves the paths. Use the rest of th
 | --- | --- | --- | --- |
 | `target` | Target | `target.png` | `items/target/` |
 | `cvs` | CVS | `cvs.png` | `items/cvs/` |
-| `sephora` | Sephora | `sephora.png` | `items/sephora/` |
+| `sephora` | Sephora | `sephora-1.png` | `items/sephora/` |
 | `best_buy` | Best Buy | `best-buy.png` | `items/best_buy/` |
 | `home_depot` | The Home Depot | `home-depot.png` | `items/home_depot/` |
 | `dicks` | Dick's Sporting Goods | `dicks.png` | `items/dicks/` |
 
-**Next, and not in the launch:** `walmart` takes `walmart.png`, `costco` takes `costco.png`, `walgreens` takes `walgreens.png`, `ulta` takes `ulta.png`, and `lowes` takes `lowes.png`. Their products are in [starter-catalogs](starter-catalogs/README.md#the-next-five). The logo files still have to come from you.
+**Next, and not in the launch:** `walmart-1.png`, `costco-1.png`, `walgreens-1.png`, `ulta-1.png`, and `lowes-1.png` are in the pack with Sephora. Their products are in [starter-catalogs](starter-catalogs/README.md#the-next-five). Sephora's mark is black on clear, and the store tile is white, so it reads on a light screen.
 
 The ids have underscores, never dashes. They're rows already. Don't add chains.
 

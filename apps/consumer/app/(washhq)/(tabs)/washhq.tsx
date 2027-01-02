@@ -6,6 +6,8 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { Card, Text, useScrollEnd } from "@rapidual/ui";
 import type { BagRow } from "@rapidual/utils";
 import { BagScanner } from "@/staff/components/BagScanner";
+import { MissingBags } from "@/staff/components/MissingBags";
+import { useMissingRefresh } from "@/staff/store/missing";
 import { IntakeOrder, intakeStep, orderTag, type IntakeStep } from "@/staff/components/IntakeOrder";
 import { ScanOut } from "@/staff/components/ScanOut";
 import { Segments } from "@/admin/parts";
@@ -42,6 +44,7 @@ export function ordersInPlant(bags: readonly BagRow[]): { orderId: string; bags:
 }
 
 const EVERY_MS = 20_000;
+export const foundWords = (found: { late: boolean }): string => (found.late ? "That's a missing bag. Its order already went back, so wash it and keep it here." : "That's a missing bag. It's back on its order.");
 const bagCount = (orders: readonly { bags: readonly BagRow[] }[]) => { const n = orders.reduce((sum, o) => sum + o.bags.length, 0); return `${n} ${n === 1 ? "bag" : "bags"}`; };
 
 /** Scan first. Each scan checks the bag in and brings its order to the top. */
@@ -54,6 +57,7 @@ export default function Intake() {
   const intakeScan = useOps((s) => s.intakeScan);
   const bench = useBench();
   useBenchRefresh(EVERY_MS);
+  useMissingRefresh(EVERY_MS);
   const [current, setCurrent] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,7 +103,8 @@ export default function Intake() {
     if (bag) setCurrent(bag.orderId);
     if (problem) failure();
     else success();
-    setNotice({ text: problem ?? `${tag} is in`, bad: problem !== null });
+    const found = problem ? null : useOps.getState().found;
+    setNotice({ text: problem ?? (found ? foundWords(found) : `${tag} is in`), bad: problem !== null });
   };
   const onRefresh = async () => {
     setRefreshing(true);
@@ -128,6 +133,8 @@ export default function Intake() {
         ) : null}
 
         {current ? <View className="mt-4"><IntakeOrder key={current} orderId={current} /></View> : null}
+
+        <MissingBags />
 
         {others.length === 0 ? (
           <Card className="mt-6" testID="intake-empty">

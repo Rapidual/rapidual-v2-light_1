@@ -16,7 +16,7 @@ export interface Given { cents: number; reason: string; status: string; by: stri
 export interface Report { id: string; alert: boolean; title: string; details: string | null; photo: string | null; at: string; orderId: string | null; shopOrderId: string | null; name: string; phone: string | null; ownForm: boolean; refundableCents: number; refunds: Given[] }
 export interface Room { on: boolean; /** How far this phone's clock is from the server's. */ skew: number; amberMinutes: number; stops: RoomStop[]; toBuy: ToBuy[]; reports: Report[] }
 
-const ALERT: Record<string, string> = { late_stop: "A stop is late", stuck_driver: "A driver may be stuck", failed_payment: "A payment failed", refund_mismatch: "A refund doesn't add up", low_rating: "A low rating", plant_flag: "WashHQ flagged a bag" };
+const ALERT: Record<string, string> = { late_stop: "A stop is late", stuck_driver: "A driver may be stuck", failed_payment: "A payment failed", refund_mismatch: "A refund doesn't add up", low_rating: "A low rating", plant_flag: "WashHQ flagged a bag", missing_bag: "WashHQ can't find a bag" };
 export function readRoom(v: unknown, now = Date.now()): Room | null {
   if (!isRow(v) || typeof v.on !== "boolean") return null;
   if (!v.on) return { on: false, skew: 0, amberMinutes: 45, stops: [], toBuy: [], reports: [] };

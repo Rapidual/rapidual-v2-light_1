@@ -55,6 +55,7 @@ select throws_ok($$ select public.open_job_with_code(auth.uid(), public.t_addres
 select throws_ok($$ select public.open_same_day_order_with_code(auth.uid(), public.t_address(), '[]', 1, gen_random_uuid(), false, '{}', 'X') $$, '42501', null, 'or a store order');
 reset role;
 
+\ir 0148_rollback_body.sqlinc
 \ir 0146_rollback_body.sqlinc
 \ir 0137_rollback_body.sqlinc
 select ok((select prosrc !~ 'open_job:' from pg_proc where proname = 'open_job_with_code'), 'undone');
