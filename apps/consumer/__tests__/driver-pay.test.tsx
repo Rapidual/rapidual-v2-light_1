@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 const mockAnswers: Record<string, { data: unknown; error?: unknown }> = {};
@@ -46,6 +48,17 @@ describe("what a driver sees", () => {
     mockAnswers.my_earnings = { data: mine({ days: [day({ miles_cents: null })] }) };
     await render(<MyEarnings />);
     expect(await screen.findByTestId("my-earnings-error")).toBeOnTheScreen();
+  });
+  it("has no rate of its own: none saved, none shown, and none in the code", async () => {
+    mockAnswers.my_earnings = { data: mine({ rates: null, days: [], period: period({ minutes: 0, miles: 0, floor_cents: 0, earned_cents: 0, tip_cents: 0, top_up_cents: 0 }) }) };
+    await render(<MyEarnings />);
+    expect(await screen.findByTestId("my-earnings-total")).toHaveTextContent("$0.00");
+    expect(screen.queryByTestId("pay-rates")).toBeNull();
+    expect(screen.queryByTestId("guarantee")).toBeNull();
+    const app = path.resolve(__dirname, "..");
+    for (const file of ["src/staff/components/earnings/MyEarnings.tsx", "src/staff/components/earnings/Chrome.tsx", "src/staff/data/driverPay.ts", "app/(drive)/(tabs)/earnings.tsx", "app/(drive)/earnings/pay.tsx"]) {
+      expect(`${file}: ${(fs.readFileSync(path.join(app, file), "utf8").match(/\$\d/g) ?? []).join()}`).toBe(`${file}: `);
+    }
   });
   it("is off on a server without it, and a lost signal changes nothing", async () => {
     usePayOn.setState({ on: true });

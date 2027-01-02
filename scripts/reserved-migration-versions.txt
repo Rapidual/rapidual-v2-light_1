@@ -47,3 +47,4 @@
 0148  # PR 276, Walmart and Costco first
 0149  # PR 280, trash bags
 0150  # PR 281, codes printed on the hampers
+0151  # no route pay without saved rates
