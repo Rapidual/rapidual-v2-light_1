@@ -171,6 +171,11 @@ describe("Shop", () => {
     expect(screen.getByText("Target")).toBeOnTheScreen();
     expect(screen.queryByTestId("retailer-logo")).toBeNull();
   });
+  it("puts a logo on white, so a black mark still reads", async () => {
+    await render(<Logo name="Sephora" url="https://local.test/logos/sephora-1.png" width={100} height={96} />);
+    expect(screen.getByTestId("retailer-logo")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Sephora")).toHaveStyle({ backgroundColor: "#FFFFFF" });
+  });
 });
 
 describe("adding to a laundry run", () => {
