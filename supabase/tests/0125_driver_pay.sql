@@ -130,6 +130,7 @@ select throws_like($$ do $x$ begin if exists (select 1 from private.driver_ledge
 alter table private.driver_ledger disable trigger driver_ledger_keep;
 delete from private.driver_ledger where kind in ('laundry', 'store', 'bundle', 'miles', 'top_up');
 alter table private.driver_ledger enable trigger driver_ledger_keep;
+\ir 0148_rollback_body.sqlinc
 \ir 0146_rollback_body.sqlinc
 \ir 0137_rollback_body.sqlinc
 \ir 0136_rollback_body.sqlinc
