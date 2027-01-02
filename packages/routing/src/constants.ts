@@ -10,7 +10,10 @@ export const METERS_PER_MILE = 1609.344;
 export const DEFAULT_SERVICE_MINUTES = 4;
 export const DEFAULT_BAGS = 40;
 export const DEFAULT_PARCELS = 16;
-export const DEFAULT_SHIFT_START_MIN = 8 * 60;
+/** Default planner shift. Any day, midnight to midnight, unless a vehicle sets its own. */
+export const DEFAULT_SHIFT_START_MIN = 0;
+export const DEFAULT_SHIFT_END_MIN = 24 * 60;
+/** Return windows stay on the promised hours. They are not the planner shift. */
 export const SCHEDULED_SHIFT_END_MIN = 18 * 60;
 export const ON_DEMAND_SHIFT_END_MIN = 20 * 60;
 export const INSERTION_MAX_ADDED_MINUTES = 10;

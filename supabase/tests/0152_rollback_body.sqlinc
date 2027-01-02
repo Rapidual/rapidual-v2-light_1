@@ -30,7 +30,7 @@ update public.app_settings set value = '[]'::jsonb, updated_at = now() where key
 
 update public.app_settings
 set value = value - 'days', updated_at = now()
-where key = 'shop' and value -> 'days' = '[1, 2, 3, 4, 5]'::jsonb;
+where key = 'shop' and value -> 'days' = '[0, 1, 2, 3, 4, 5, 6]'::jsonb;
 
 alter table public.on_demand_areas alter column opens set default '08:00';
 alter table public.on_demand_areas alter column closes set default '20:00';

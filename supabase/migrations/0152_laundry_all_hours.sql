@@ -5,17 +5,18 @@
 -- all day. A close of 24:00 is the end of the day. 00:00 would look like a
 -- close before the open, and the hours check would treat that as overnight.
 --
--- Store delivery days stay on the shop setting. If that setting has no days
--- list, it was following the laundry week, so this pins it to Monday to Friday
--- before the laundry week opens. Same-day store orders still follow each
--- store's hours and the 8 AM to 4 PM ordering window.
+-- Store delivery is every day the store is open. If the shop setting has no
+-- days list, it was following the laundry week, so this sets every day before
+-- anything else reads it. Same-day orders still follow each store's hours and
+-- the 8 AM to 4 PM ordering window. After the cutoff, today's ordering stays
+-- closed and the cart is kept.
 --
 -- Closed dates stay as they are. None are added.
 -- 0147 through 0151 are held by open pull requests.
 
--- Keep store delivery on the week it already had, when it was following laundry.
+-- Stores deliver every day. A days list already stored is left as the operator set it.
 update public.app_settings
-set value = value || '{"days": [1, 2, 3, 4, 5]}'::jsonb,
+set value = value || '{"days": [0, 1, 2, 3, 4, 5, 6]}'::jsonb,
     updated_at = now()
 where key = 'shop' and jsonb_typeof(value -> 'days') is distinct from 'array';
 

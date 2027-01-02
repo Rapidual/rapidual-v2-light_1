@@ -1,8 +1,8 @@
 import {
   CLOSED_DATES,
   EXTRA_PICKUP_DATES,
+  DEFAULT_SHIFT_END_MIN,
   ON_DEMAND_SHIFT_END_MIN,
-  SCHEDULED_SHIFT_END_MIN,
 } from "./constants.ts";
 
 export function weekdayUtc(isoDate: string): number {
@@ -22,7 +22,7 @@ export function isDrivingDay(isoDate: string): boolean {
 }
 
 export function shiftEndMin(mode: "scheduled" | "on_demand"): number {
-  return mode === "on_demand" ? ON_DEMAND_SHIFT_END_MIN : SCHEDULED_SHIFT_END_MIN;
+  return mode === "on_demand" ? ON_DEMAND_SHIFT_END_MIN : DEFAULT_SHIFT_END_MIN;
 }
 
 export function addDays(isoDate: string, days: number): string {

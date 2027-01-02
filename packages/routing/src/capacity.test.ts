@@ -61,6 +61,7 @@ describe("capacity volume", () => {
     const light = simulateCapacity({
       serviceDate: "2026-12-28",
       volume: [{ zip: "92612", hour: 9, laundryPickups: 2, laundryBags: 2 }],
+      vehicle: { bags: 40, parcels: 16, shiftStartMin: 8 * 60, shiftEndMin: 18 * 60 },
       source: "supplied",
     });
     const heavy = simulateCapacity({
