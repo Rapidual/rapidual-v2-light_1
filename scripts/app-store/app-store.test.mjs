@@ -1,7 +1,8 @@
 import fs from "node:fs";
+import { SHOP } from "./shots.mjs";
 import { describe, expect, it } from "vitest";
 import { PAGE, listing, page } from "./metadata.mjs";
-import { ORDER, SHOP, SHOTS, SIZES, parseArgs, pngFacts, problems, shelfOf } from "./shots.mjs";
+import { ORDER, SHOTS, SIZES, parseArgs, pngFacts, problems, shelfOf } from "./shots.mjs";
 
 /** The first 26 bytes of a PNG, which is all Apple's rules about size and see-through need. */
 const png = (width, height, color = 2) => { const b = Buffer.alloc(26); b.writeUInt32BE(0x89504e47, 0); b.writeUInt32BE(width, 16); b.writeUInt32BE(height, 20); b[24] = 8; b[25] = color; return b; };
