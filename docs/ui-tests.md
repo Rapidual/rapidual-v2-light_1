@@ -52,7 +52,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `admin-papers` | We check a driver's license and insurance |
 | `driver-incident` | A driver reports an accident, and we hear right away |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
-| `customer-shop`, `customer-shop-cancels` | Orders from a same-day store with the card held, and cancels one |
+| `customer-shop`, `customer-shop-cancels`, `customer-shop-closed` | Orders from a same-day store with the card held, cancels one, and sees the shop closed after the last order |
 | `admin-updates` | The question didn't reach their phone, and we send it again |
 | `admin-run` | Buying by branch: one item is found, and a receipt that doesn't add up isn't saved |
 | `admin-swap`, `customer-swap`, `admin-buys`, `admin-ready`, `customer-shop-receipt` | We start buying, offer a swap, the customer says yes, we copy the receipt, the card is charged for exactly that, and the driver's stops are made |
@@ -67,7 +67,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `customer-no-stores` | With no store open, nothing on Home, in Orders, or in the tabs leads to an empty shop |
 | `customer-code` | Someone new books their first pickup with it, and the database has the price they saw |
 | `customer-delete-account` | Deletes an account with weekly pickups on. They end, and that email can't sign in again |
-| Every screen | Opens all of them three times: light, dark at iOS's largest text, and on an iPhone SE at the largest ordinary text size. It fails on a crash, a screen that never loads, a broken word, or text that's cut off or runs past the edge. A new screen fails until it's in the list |
+| Every screen | Opens all of them four times: light, dark at iOS's largest text, light at iOS's largest text, and on an iPhone SE at the largest ordinary text size. It fails on a crash, a screen that never loads, a broken word, or text that's cut off or runs past the edge. A new screen fails until it's in the list |
 
 ## Run them
 

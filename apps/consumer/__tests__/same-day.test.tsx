@@ -32,6 +32,7 @@ jest.mock("@/lib/supabase", () => ({
 
 import Shop from "../app/(tabs)/marketplace";
 import ChainPage from "../app/shop/[chain]";
+import CartPage from "../app/shop/cart";
 import OrderPage, { heading } from "../app/shop/order/[id]";
 import { AddToLaundryRun } from "@/sameday/LaundryRun";
 import { forgetCart, useCart, cartCents, cartCount } from "@/sameday/cart";
@@ -89,6 +90,25 @@ describe("the cart", () => {
     forgetCart();
     expect(useCart.getState()).toMatchObject({ lines: {}, gateCode: "" });
   });
+  it("won't take a third store", async () => {
+    answers.same_day_shop = shop({ max_retailers: 2, chains: [{ id: "target", name: "Target", category: "Everyday", logo_path: "logos/t.png", items: 3 }, { id: "cvs", name: "CVS", category: "Pharmacy", logo_path: "logos/c.png", items: 1 }, { id: "sephora", name: "Sephora", category: "Beauty", logo_path: "logos/s.png", items: 1 }] });
+    mockParams = { chain: "sephora" };
+    mockTables.chain_items = [{ id: "s1", chain_id: "sephora", name: "Lipstick", detail: null, category: "Beauty", price_cents: 1800, image_path: "items/sephora/lip.png", max_qty: 2 }];
+    useCart.getState().set({ ...item, chainId: "target" }, 1);
+    useCart.getState().set({ id: "c1", chainId: "cvs", name: "Soap", priceCents: 400, maxQty: 2 }, 1);
+    await refreshShop();
+    await render(<ChainPage />);
+    await fireEvent.press(await screen.findByTestId("add-s1"));
+    expect(useCart.getState().lines.s1).toBeUndefined();
+  });
+  it("names an item that's no longer for sale, and takes it out", async () => {
+    useCart.getState().set(item, 1);
+    mockTables.chain_items = [];
+    await render(<CartPage />);
+    expect(await screen.findByTestId("cart-gone")).toHaveTextContent(/Mug/);
+    await fireEvent.press(screen.getByTestId("cart-gone-remove"));
+    expect(await screen.findByTestId("cart-empty")).toBeOnTheScreen();
+  });
 });
 
 describe("Shop", () => {
@@ -137,6 +157,14 @@ describe("Shop", () => {
     await fireEvent.changeText(screen.getByLabelText("Search Target"), "Thing 499 end");
     expect(screen.getByTestId("item-i499")).toBeOnTheScreen();
     expect(drawn()).toBe(1);
+  });
+  it("says the shop is closed, and won't add another", async () => {
+    answers.same_day_shop = shop({ open: false });
+    mockParams = { chain: "target" };
+    mockTables.chain_items = [{ id: "i1", chain_id: "target", name: "Mug", detail: null, category: "Kitchen", price_cents: 1200, image_path: "items/target/mug.png", max_qty: 2 }];
+    await render(<ChainPage />);
+    expect(await screen.findByTestId("shop-closed")).toHaveTextContent(/Orders open at 8 AM.*We'll keep your cart/);
+    expect(screen.getByTestId("add-i1")).toBeDisabled();
   });
   it("puts the name in the tile when there's no logo", async () => {
     await render(<Logo name="Target" url={null} width={100} height={96} />);
