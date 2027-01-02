@@ -16,6 +16,7 @@ import { supabase } from "@/lib/supabase";
 import { useSession } from "@/store/session";
 import { OFFLINE, saidWhy } from "@/lib/saidWhy";
 import { SUPPORT_PHONE } from "@rapidual/shared";
+import { scanMissing } from "@/staff/store/missing";
 import { isRewash, useRewashes } from "@/staff/store/rewashes";
 
 /** Not "You're offline". To a driver that means the shift. */
@@ -59,7 +60,10 @@ interface OpsState {
   savePhoto: (stopId: string, uri: string) => Action;
   /** Sends what is waiting on this phone. `now` is a tap or a fresh start, so it doesn't wait its turn and tries what was set aside. */
   sendPending: (now?: boolean) => Promise<void>;
+  /** Null when it's in. `found` says what to do with one we were looking for. */
   intakeScan: (tag: string) => Action;
+  /** The last scan was a missing bag, and whether its order already went back. */
+  found: { late: boolean } | null;
   /** One clean bag, scanned out. The order goes back once every bag has been. */
   packBag: (tag: string) => Action;
   recordCount: (orderId: string, count: number) => Promise<{ saved: boolean; message: string | null }>;
@@ -92,6 +96,7 @@ let hydrateTicket = 0;
 export const useOps = create<OpsState>((set, get) => ({
   ...nobody,
   ready: false,
+  found: null,
 
   hydrate: async () => {
     const ticket = ++hydrateTicket;
@@ -187,9 +192,15 @@ export const useOps = create<OpsState>((set, get) => ({
 
   intakeScan: (tag) =>
     save(get, async () => {
+      set({ found: null });
       const { data, error } = await supabase.from("bags").select("id, custody").ilike("tag_id", tag.trim()).maybeSingle();
       if (error) return saidWhy(error);
-      if (!data) return NO_TAG;
+      if (!data) {
+        const found = await scanMissing(tag.trim());
+        if (!found) return NO_TAG;
+        set({ found });
+        return null;
+      }
       // It's on the bench, so the driver has it. Their phone just hasn't had signal to say so.
       if (data.custody === "tagged") return "The driver's pickup hasn't reached us yet. Ask them to open Rapidual where there's signal, then scan this again.";
       if (data.custody === "out_for_delivery" || data.custody === "delivered") return "That bag already went back. Set it aside and call us.";

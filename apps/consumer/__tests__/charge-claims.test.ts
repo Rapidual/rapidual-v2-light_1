@@ -26,6 +26,8 @@ it("says a card was not charged only where the server said so", () => {
   expect(byFile).toEqual({
     // The receipt reads counted_at and payment_status from the server first.
     "app/receipt/[id].tsx": 1,
+    // Their only bag is missing, and the server says nothing was paid when it was reported (0147). It can't be counted until it's found.
+    "src/components/track/MissingBagNote.tsx": 1,
     // Shown for a store order the server says is canceled. Only a confirmed one is ever charged (0064).
     "app/shop/order/[id].tsx": 1,
     // Pickups the server says ended without a driver or a fee (0055, 0058), and what an admin is about to do to one.

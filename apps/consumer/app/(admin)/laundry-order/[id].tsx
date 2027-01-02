@@ -16,6 +16,8 @@ import { issueOf, money, most, payment, REASONS, reasonOf, REFUND_STATUS, stageO
 import { BackTitle, Call } from "@/admin/parts";
 import { outcome } from "@/lib/haptics";
 import { shownCode } from "@/lib/promo";
+import { MissingBags } from "@/staff/components/MissingBags";
+import { useMissingRefresh } from "@/staff/store/missing";
 
 const STOP: Record<string, string> = { pending: "Not started", enroute: "Driver on the way", completed: "Done", exception: "Problem" };
 
@@ -30,6 +32,7 @@ export default function LaundryOrder() {
     setOrder((was) => next ?? was ?? null);
   }, [id]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useMissingRefresh();
   if (!order) return <Screen scroll><BackTitle title="Order" onBack={goBack} /><LoadState status={order === null ? "error" : "loading"} what="this order" testID="order" onRetry={() => { setOrder(undefined); void load(); }} /></Screen>;
   const o = order;
   const pay = payment({ counted: o.countedAt !== null, amountCents: o.amountCents, paid: o.paid, paymentStatus: o.paymentStatus });
@@ -74,6 +77,8 @@ export default function LaundryOrder() {
           </View>
         ))}
       </Card>
+
+      <MissingBags orderId={o.id} onChange={() => void load()} />
 
       {o.bagList.length > 0 ? (
         <Card className="mb-4" testID="order-bags">

@@ -40,6 +40,14 @@ export const MORE_CHAINS = [
   { id: "ulta", name: "Ulta Beauty", file: "ulta.png" },
   { id: "lowes", name: "Lowe's", file: "lowes.png" },
 ];
+/** The launch pack uses logos/<chain id>-1.png. The older short names still work. */
+export const LOGO_PACK = join(ROOT, "docs/same-day/logos");
+export function logoFileName(chain, logosDir, version = 1) {
+  const pack = `${chain.id}-${version}.png`;
+  if (logosDir && existsSync(join(logosDir, pack))) return pack;
+  if (chain.file && logosDir && existsSync(join(logosDir, chain.file))) return chain.file;
+  return pack;
+}
 const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const MOST_BYTES = 5 * 1024 * 1024;
 const WARN_BYTES = 200 * 1024;
@@ -83,7 +91,7 @@ export function parseArgs(argv) {
 export function usage() {
   return `usage: node scripts/same-day-upload-assets.mjs --logos-dir <folder> [options]
 
-  --logos-dir <folder>       folder with target.png, cvs.png, sephora.png, best-buy.png, home-depot.png, dicks.png
+  --logos-dir <folder>       folder with <chain id>-1.png, like sephora-1.png. Short names like target.png still work
   --catalogs-dir <folder>    default docs/same-day/starter-catalogs
   --only <ids>               these stores instead of the six at launch, like walmart,costco,walgreens,ulta,lowes
   --dry-run                  validate only (default)
@@ -274,31 +282,32 @@ export function logoStoragePath(chainId, version = 1) {
 }
 
 export function checkLogo(chain, logosDir, version = 1) {
-  const file = join(logosDir, chain.file);
+  const named = logoFileName(chain, logosDir, version);
+  const file = join(logosDir, named);
   const checks = [];
   const path = logoStoragePath(chain.id, version);
   if (!LOGO_PATH.test(path)) checks.push({ status: "fail", id: `logo.${chain.id}.path`, detail: `${path} does not match ${LOGO_PATH}` });
   else checks.push({ status: "pass", id: `logo.${chain.id}.path`, detail: path });
   if (!existsSync(file)) {
-    checks.push({ status: "fail", id: `logo.${chain.id}.file`, detail: `${chain.file} is missing from ${logosDir}` });
+    checks.push({ status: "fail", id: `logo.${chain.id}.file`, detail: `${named} is missing from ${logosDir}` });
     return checks;
   }
   const bytes = readFileSync(file);
   if (bytes.length >= 4 && bytes[0] === 0x3c) {
-    checks.push({ status: "fail", id: `logo.${chain.id}.type`, detail: `${chain.file} looks like SVG. Use a PNG.` });
+    checks.push({ status: "fail", id: `logo.${chain.id}.type`, detail: `${named} looks like SVG. Use a PNG.` });
     return checks;
   }
   const size = pngSize(bytes);
-  if (!size) checks.push({ status: "fail", id: `logo.${chain.id}.type`, detail: `${chain.file} is not a PNG.` });
-  else checks.push({ status: "pass", id: `logo.${chain.id}.type`, detail: `${chain.file} is a PNG, ${size.width} by ${size.height}` });
-  if (bytes.length > MOST_BYTES) checks.push({ status: "fail", id: `logo.${chain.id}.bytes`, detail: `${chain.file} is over 5 MB.` });
-  else if (bytes.length > WARN_BYTES) checks.push({ status: "warn", id: `logo.${chain.id}.bytes`, detail: `${chain.file} is ${bytes.length} bytes. Under 200 KB is plenty.` });
-  else checks.push({ status: "pass", id: `logo.${chain.id}.bytes`, detail: `${chain.file} is ${bytes.length} bytes` });
+  if (!size) checks.push({ status: "fail", id: `logo.${chain.id}.type`, detail: `${named} is not a PNG.` });
+  else checks.push({ status: "pass", id: `logo.${chain.id}.type`, detail: `${named} is a PNG, ${size.width} by ${size.height}` });
+  if (bytes.length > MOST_BYTES) checks.push({ status: "fail", id: `logo.${chain.id}.bytes`, detail: `${named} is over 5 MB.` });
+  else if (bytes.length > WARN_BYTES) checks.push({ status: "warn", id: `logo.${chain.id}.bytes`, detail: `${named} is ${bytes.length} bytes. Under 200 KB is plenty.` });
+  else checks.push({ status: "pass", id: `logo.${chain.id}.bytes`, detail: `${named} is ${bytes.length} bytes` });
   if (size) {
     const long = Math.max(size.width, size.height);
-    if (long < 200 || long > 4000) checks.push({ status: "fail", id: `logo.${chain.id}.resolution`, detail: `${chain.file} is ${size.width} by ${size.height}. Aim for about 1000 pixels on the long side.` });
-    else if (long < 400 || long > 2000) checks.push({ status: "warn", id: `logo.${chain.id}.resolution`, detail: `${chain.file} is ${size.width} by ${size.height}. About 1000 pixels on the long side is right.` });
-    else checks.push({ status: "pass", id: `logo.${chain.id}.resolution`, detail: `${chain.file} is ${size.width} by ${size.height}` });
+    if (long < 200 || long > 4000) checks.push({ status: "fail", id: `logo.${chain.id}.resolution`, detail: `${named} is ${size.width} by ${size.height}. Aim for about 1000 pixels on the long side.` });
+    else if (long < 400 || long > 2000) checks.push({ status: "warn", id: `logo.${chain.id}.resolution`, detail: `${named} is ${size.width} by ${size.height}. About 1000 pixels on the long side is right.` });
+    else checks.push({ status: "pass", id: `logo.${chain.id}.resolution`, detail: `${named} is ${size.width} by ${size.height}` });
   }
   return checks;
 }
@@ -427,7 +436,7 @@ async function nextLogoVersion(cfg, token, chainId, start) {
 
 async function uploadLogo(cfg, token, chain, logosDir, version) {
   const path = logoStoragePath(chain.id, version);
-  const bytes = readFileSync(join(logosDir, chain.file));
+  const bytes = readFileSync(join(logosDir, logoFileName(chain, logosDir, version)));
   const res = await fetch(`${cfg.url}/storage/v1/object/retail-assets/${path}`, {
     method: "POST",
     headers: {
@@ -502,7 +511,7 @@ function printDoneWhen(summary) {
   console.log("- [ ] Each of the six addresses opens in a private browser window.");
   console.log("- [ ] On an iPhone, all six look right in light and dark mode.");
   console.log("- [ ] chain_items has no missing or failed photo you want to sell.");
-  console.log("- [ ] git status shows no picture files.");
+  console.log("- [ ] logo files, if any, are the launch pack in docs/same-day/logos.");
   if (summary) {
     console.log("");
     for (const row of summary) {
@@ -521,11 +530,7 @@ export async function main(argv = process.argv.slice(2)) {
   const checks = [];
   if (!existsSync(logosDir)) checks.push({ status: "fail", id: "logos.dir", detail: `${logosDir} is missing` });
   else {
-    const names = new Set(readdirSync(logosDir));
-    for (const chain of args.chains) {
-      if (!names.has(chain.file)) checks.push({ status: "fail", id: `logo.${chain.id}.file`, detail: `${chain.file} is missing` });
-      checks.push(...checkLogo(chain, logosDir, args.version));
-    }
+    for (const chain of args.chains) checks.push(...checkLogo(chain, logosDir, args.version));
   }
   const catalog = checkCatalogs(catalogsDir, args.chains);
   checks.push(...catalog.checks);
