@@ -28,7 +28,7 @@ They land in `app-store-shots/`, which git ignores. It takes about five minutes,
 
 **Apple rejects a picture of something the app doesn't do.** Look down that last column on the day you submit.
 
-**Picture 3 follows `chains.sort`.** Walmart is first and Costco is second once migration 0147 is on. They still have to be in the launch, with a checked branch and items on sale, before the app shows them.
+**Picture 3 follows `chains.sort`.** Walmart is first and Costco is second once migration 0148 is on. They still have to be in the launch, with a checked branch and items on sale, before the app shows them.
 
 **Picture 9 looks like an offer.** Its $6 laundry stop and $5 store stop are made up, because no rates are saved. Put your real ones in `shots.mjs` and make it again, or leave it out.
 

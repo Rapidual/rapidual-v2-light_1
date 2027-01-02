@@ -3,7 +3,7 @@
 begin;
 select no_plan();
 -- As it was before 0121 changed the catalog. 0121 has its own tests.
-\ir 0147_rollback_body.sqlinc
+\ir 0148_rollback_body.sqlinc
 \ir 0146_rollback_body.sqlinc
 \ir 0137_rollback_body.sqlinc
 \ir 0136_rollback_body.sqlinc
