@@ -18,6 +18,7 @@ import { stripeIdOf } from "../_shared/stripeView.ts";
 import { collectOnDemand, isOnDemand } from "../_shared/jobPayments.ts";
 import { refuseIfCardBlocked, withGuardRecovery } from "../_shared/paymentGuard.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // Customer retry after updating the card, and the scheduled retry batch.
 // The idempotency key is the order plus the claimed payment row, not the card.
@@ -81,6 +82,7 @@ async function handleRetryRequest(req: Request): Promise<Response> {
     const piStatus = code === "authentication_required" ? "requires_action" : code === "payment_needed" ? "requires_payment_method" : "succeeded";
     return json(await withGuardRecovery(answer, piStatus), result.status);
   } catch (e) {
+    caught(req, e);
     const message = e instanceof Error ? e.message : "Error";
     if (!message.startsWith("failure was not recorded:")) {
       try {
@@ -94,7 +96,7 @@ async function handleRetryRequest(req: Request): Promise<Response> {
 }
 
 if ((import.meta as { main?: boolean }).main === true) {
-  Deno.serve(handleRetryRequest);
+  serve("stripe-retry-laundry", handleRetryRequest);
 }
 
 async function sweepStuckPayments(): Promise<{ claimed: number; settled: number; failures: string[] }> {

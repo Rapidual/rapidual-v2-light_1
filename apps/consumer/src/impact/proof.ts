@@ -1,7 +1,7 @@
 import { ask } from "@/staff/data/benefits";
 import { isRow } from "@/staff/data/driverPay";
 
-const STATES = ["measured", "waiting", "partial", "failed", "no_address"] as const;
+const STATES = ["measured", "estimated", "waiting", "partial", "failed", "no_address"] as const;
 export interface ProofRow { day: string; driver: string; laundry: number; stores: number; stops: number; state: (typeof STATES)[number]; orders: string[]; error: string | null; measuredAt: string | null; combined: number | null; laundryMiles: number | null; storeMiles: number | null; saved: number | null }
 export interface Proof { on: boolean; confirmed: boolean; washhq: string | null; addsUp: boolean; homes: number; needs: number; trips: number; miles: number | null; co2Kg: number | null; rows: ProofRow[] }
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);

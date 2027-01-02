@@ -1,6 +1,6 @@
 # Starter catalogs and launch logos
 
-These six CSVs are the first products for Target, CVS, Sephora, Best Buy, The Home Depot, and Dick's Sporting Goods. Each file has 25 to 30 everyday items. The picture files stay out of git.
+Eleven CSVs. Six are the first products for the launch: Target, CVS, Sephora, Best Buy, The Home Depot, and Dick's Sporting Goods. Five are ready for next: [Walmart, Costco, Walgreens, Ulta, and Lowe's](#the-next-five). Each file has 25 to 30 everyday items. **None of them is laundry care.** We do the laundry, so detergent, pods, softener, dryer sheets, scent boosters, and stain removers are refused here, by the importer in Admin, and by the database. Dish soap and dishwasher packs are fine. The picture files stay out of git.
 
 ## Dry-run
 
@@ -25,5 +25,29 @@ export SAME_DAY_ADMIN_EMAIL=admin@example.com
 export SAME_DAY_ADMIN_PASSWORD=...
 node scripts/same-day-upload-assets.mjs --logos-dir /path/to/logos --apply
 ```
+
+## The next five
+
+Walmart, Costco, Walgreens, Ulta Beauty, and Lowe's aren't in the launch. Adding them here puts nothing in the app. The script leaves them alone unless you name them:
+
+```bash
+node scripts/same-day-upload-assets.mjs --logos-dir /path/to/logos --only walmart,costco,walgreens,ulta,lowes
+```
+
+Put `walmart.png`, `costco.png`, `walgreens.png`, `ulta.png`, and `lowes.png` in the logo folder first. None of the five is in the pack yet. Each needs to be the official wordmark, clear background, about 1,000 pixels wide, like the six at launch.
+
+Every price, page, and photo came from the retailer's own site on December 31, 2026, and Walgreens' also on January 1, 2027. Prices move, so read them again before you put a store on sale.
+
+| File | Items | How they were picked |
+| --- | --- | --- |
+| `walmart.csv` | 27 | Sold by Walmart, and in stock for pickup at the Huntington Beach store |
+| `costco.csv` | 26 | The price shows to someone who isn't signed in, and the Fountain Valley warehouse had it. Nothing marked members only, so no Kirkland paper towels |
+| `walgreens.csv` | 26 | Not marked out of stock at the Huntington Beach store. Prices are for one, without the buy-one-get-one deals |
+| `ulta.csv` | 27 | One size and one price. Store stock wasn't checked |
+| `lowes.csv` | 25 | In stock for next-day pickup at the Huntington Beach store |
+
+**Costco.** Someone without a membership can buy these on costco.com, and pays a surcharge. Our driver needs a membership to shop the warehouse. See the pickup note in [branches.csv](../branches.csv). Warehouse prices can be lower than the ones here.
+
+`weight` is blank where the page didn't say.
 
 The script keeps each retailer's current status, uploads `logos/<chain_id>-<version>.png`, saves the catalog, and copies photos until none are left. Look at the shelf, then put items on sale in the app.

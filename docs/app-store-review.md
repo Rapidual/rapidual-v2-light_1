@@ -115,6 +115,6 @@ The last column is tied to an account number that no longer leads to anyone, exc
 - [ ] If no store is open, there's no Shop tab. If one is, it has products and open hours
 - [ ] No "coming soon" anywhere. Miles and CO₂ say it until WashHQ's real address is set
 - [ ] Every retailer whose name or logo shows has said yes in writing
-- [ ] rapidual.com/privacy says how long records are kept
+- [ ] Counsel has read all three, and how long records are kept
 - [ ] Every switch that's on is meant to be on. A reviewer sees what a customer sees
 - [ ] If Apple Pay is on, the button works with a real card, and card entry works with it off ([go-live-runbook.md](go-live-runbook.md), section 7)

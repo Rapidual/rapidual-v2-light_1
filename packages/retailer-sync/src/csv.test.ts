@@ -15,6 +15,12 @@ describe("CSV/TSV catalog parser", () => {
     expect(result.preview.every((row) => row.action === "create")).toBe(true);
   });
 
+  it("refuses laundry care by name or by shelf, and keeps dish soap", () => {
+    const result = parseCatalogFile("sku,name,price,category\nA,Dish soap,5,Cleaning\nB,Fabric softener,8,Cleaning\nC,Borax,7,Laundry Care", { storeName });
+    expect(result.rows.map((r) => r.externalId)).toEqual(["A"]);
+    expect(result.problems.map((p) => [p.line, p.message])).toEqual([[3, "Fabric softener: We do the laundry, so the Shop doesn't sell laundry care."], [4, "Borax: We do the laundry, so the Shop doesn't sell laundry care."]]);
+  });
+
   it("reads a TSV and reports the line that is wrong", () => {
     expect(detectDelimiter("name\tprice\tsku")).toBe("\t");
     const result = parseCatalogFile("name\tprice\tsku\nCandle\t24\tC1\nCard\task\tC2\n\t5\tC3", { storeName });

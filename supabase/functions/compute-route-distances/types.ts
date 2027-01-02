@@ -47,7 +47,8 @@ export type DayWrite = {
   depotLat: number;
   depotLng: number;
   stopsHash: string;
-  status: "ok" | "partial" | "failed";
+  /** estimated: the map service didn't answer, so these are straight lines times ROAD_FACTOR. Never counted as measured. */
+  status: "ok" | "partial" | "failed" | "estimated";
   error: string | null;
   legs: LegWrite[];
 };
@@ -84,3 +85,4 @@ export type ComputeBody = {
 };
 
 export const DISTANCE_PROVIDER = "mapbox_directions_driving";
+export const ESTIMATE_PROVIDER = "straight_line_x1.3";

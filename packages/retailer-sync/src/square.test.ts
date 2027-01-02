@@ -5,6 +5,13 @@ import { normalizeSquareCatalog, squareInventoryPatch } from "./square.ts";
 const storeName = "The Red Balloon";
 
 describe("Square catalog adapter", () => {
+  it("refuses laundry care", () => {
+    const item = (id: string, name: string) => ({ type: "ITEM" as const, id, item_data: { name, variations: [{ type: "ITEM_VARIATION" as const, id: `${id}-1`, item_variation_data: { item_id: id, name: "Regular", price_money: { amount: 900, currency: "USD" } } }] } });
+    const { skus, problems } = normalizeSquareCatalog({ storeName, objects: [item("A", "Dish soap"), item("B", "Dryer sheets")] });
+    expect(skus.map((s) => s.title)).toEqual(["Dish soap"]);
+    expect(problems[0]?.message).toMatch(/We do the laundry/);
+  });
+
   it("maps items, variations, money in cents, dimensions, and inventory", () => {
     const { skus, problems } = normalizeSquareCatalog({
       storeName,

@@ -26,6 +26,8 @@ The app names the files, sets the types, and saves the paths. Use the rest of th
 | `home_depot` | The Home Depot | `home-depot.png` | `items/home_depot/` |
 | `dicks` | Dick's Sporting Goods | `dicks.png` | `items/dicks/` |
 
+**Next, and not in the launch:** `walmart` takes `walmart.png`, `costco` takes `costco.png`, `walgreens` takes `walgreens.png`, `ulta` takes `ulta.png`, and `lowes` takes `lowes.png`. Their products are in [starter-catalogs](starter-catalogs/README.md#the-next-five). The logo files still have to come from you.
+
 The ids have underscores, never dashes. They're rows already. Don't add chains.
 
 ## The bucket
@@ -147,7 +149,7 @@ By script, `p_rows` is a list of `{ sku, name, detail, category, price_cents, pr
 
 ### Before a retailer can go live
 
-`set_chain(..., 'live')` refuses until the retailer has one branch a person has checked and one item on sale. All eight Target branches and three CVS branches still need a call for their hours: see [branch-hours.md](branch-hours.md). CVS can open with its others. Target can't until one is called.
+`set_chain(..., 'live')` refuses until the retailer has one branch a person has checked and one item on sale. Every launch retailer has branches with a full week of hours. Two CVS branches are missing Friday: see [branch-hours.md](branch-hours.md).
 
 None of this shows a customer anything. That takes `same_day.enabled`, or your id in `same_day.testers`: see [Same-Day Stores](../same-day-stores.md).
 

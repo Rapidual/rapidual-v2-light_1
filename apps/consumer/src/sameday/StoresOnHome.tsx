@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { Text, useLargeText } from "@rapidual/ui";
 import { RunBanner } from "./LaundryRun";
 import { Logo } from "./parts";
+import { prefetchItems } from "./data";
 import { useShop } from "./useSameDay";
 import { hoursWords } from "./words";
 
@@ -22,7 +23,7 @@ export function StoresOnHome({ style }: { style?: StyleProp<ViewStyle> }) {
         <>
           <Text variant="footnote" className="mb-3">{hoursWords(data)}</Text>
           <ScrollView horizontal={!large} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-            {data.chains.map((c) => <Pressable key={c.id} testID={`home-store-${c.id}`} onPress={() => router.push(`/shop/${c.id}`)} accessibilityRole="button" accessibilityLabel={c.name} className="active:opacity-80"><Logo name={c.name} url={c.logo} width={large ? "100%" : 112} height={64} /></Pressable>)}
+            {data.chains.map((c) => <Pressable key={c.id} testID={`home-store-${c.id}`} onPressIn={() => prefetchItems(c.id)} onPress={() => router.push(`/shop/${c.id}`)} accessibilityRole="button" accessibilityLabel={c.name} className="active:opacity-80"><Logo name={c.name} url={c.logo} width={large ? "100%" : 112} height={64} /></Pressable>)}
           </ScrollView>
         </>
       )}

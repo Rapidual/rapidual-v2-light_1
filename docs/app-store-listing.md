@@ -14,19 +14,8 @@ It promises laundry only. `APP_LISTING_STORES=on` and `APP_LISTING_PICKUP_NOW=on
 
 Set these by hand, because the push doesn't: price (Free), age rating (4+), the App Privacy answers, and the screenshots. [app-store-submission.md](app-store-submission.md) has each one.
 
+Every field on one page, with its length, the age rating, the privacy answers, and the reviewer's notes: [app-store/metadata.md](app-store/metadata.md).
+
 ## Screenshots
 
-Apple needs one set at 6.9 inches: 1320 by 2868. Take them on a real iPhone or in the simulator from the release build. Pictures from the web preview aren't the shipping app, so don't upload those.
-
-| # | Screen | Caption |
-|---|---|---|
-| 1 | Home, 3 bags | Laundry, picked up |
-| 2 | Price breakdown | $7 a bag. Down to $5. |
-| 3 | Booking, pick a day | Choose your day |
-| 4 | Track, driver on the map | See your driver |
-| 5 | Order, custody timeline | Every bag, every scan |
-| 6 | Receipt | Charged after we count |
-| 7 | A store's shelves. **Only if stores are on,** and only a store that said yes | Local stores, same day |
-| 8 | Pick up now, before you ask. **Only if it's on** | A driver today, 8 to 8 |
-
-Use the review customer's account. Don't show another person's name, address, or face.
+One command makes all nine, at every size Apple takes. [app-store/screenshots.md](app-store/screenshots.md) has it, and says which ones to leave out if a service is off.

@@ -111,6 +111,10 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0139 | What two lines of work got wrong only together: links end with the account, a store order being bought isn't late, one message goes once, and a local store's tools can't answer an order we buy. |
 | 0140 | Tips from a tracking link, on the giver's own card: one for each delivery, all of it on the driver's ledger. Finished stops and their tips stay on a driver's earnings after 48 hours. [tracking-links.md](tracking-links.md). `public_tracking_links`, off. |
 | 0141 | The switches, in Admin: what each one does and needs, who changed it, and a server that won't turn on one that isn't ready. Whether miles are being measured, for the website. |
+| 0142 | No laundry care in the Shop. The importer refuses it by name and by category, nothing like it can be put on sale, and anything on sale comes off. Dish soap and dishwasher packs are fine. |
+| 0143 | When the map service doesn't answer, a shared trip's miles can be an estimate, with its own status. It's never in a total of measured miles, and it's replaced once the day is measured. |
+| 0144 | Fewer bags at the door than booked: the tags nobody scanned come off, so the order moves along and the return can finish. No bags at all: the customer is told, with `order_updates`. |
+| 0145 | Alerts that aren't set up are off: one note a day saying what's missing, already marked as seen, in place of an error every run. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
@@ -335,9 +339,9 @@ select public.requeue_stripe_event('evt_...', 'operator name');
 
 The function records the operator on an acknowledged audit row and sets the event to `failed` so Stripe's next delivery can be claimed. It does not acknowledge the mismatch row. A settling replay does. See `qa/RUNBOOK.md`.
 
-## Cart checkout compat path (0014)
+## Old cart checkout (0014)
 
-`REQUIRE_CHECKOUT_ATTEMPT_ID` is read on every request. `1` or `true` requires a client UUID. `0`, `false`, or unset derives `drv:<sha256>`. Any other value is logged, written to `private.backend_errors`, and checkout returns 500. The derived path is removed on 2027-02-01.
+The function that used these columns is gone. Shop checks out with `shop-checkout`, and Same-Day Stores with `same-day-checkout`. 0014 stays applied: the columns are on old orders, and `stripe-sweep-abandoned-carts` and `stripe-webhook` still close those out. `REQUIRE_CHECKOUT_ATTEMPT_ID` is no longer read and can be unset.
 
 ## Abandoned cart sweep breaker
 
@@ -396,7 +400,7 @@ Older TestFlight builds that do not contain #41 have no Verify your card banner.
 
 ## Backend error alerts
 
-`0026_backend_error_alerts` seeds `private.alert_dispatch` (`id = 1`). `dispatch_backend_error_alerts` records an `alert-sender` error, which `check-backend-errors` then raises, when that row is missing or `function_url` is blank, and when `alert_signing_secret` is not in Vault.
+`0026_backend_error_alerts` seeds `private.alert_dispatch` (`id = 1`). `dispatch_backend_error_alerts` sends nothing when that row is missing, when `function_url` is blank, or when `alert_signing_secret` is not in Vault. From 0145 that is off, not an error: one note a day says what's missing, already acknowledged, so `check-backend-errors` stays green. The first run after both are there sends. A failed send is still an open error.
 
 A stripe-webhook fingerprint is the source, the message, `seen_count`, and `stripe_event_id`. A different Stripe event with the same reason pages inside the hour. A reclaim of the same event pages when `seen_count` changes.
 
@@ -408,7 +412,7 @@ A later successful send sets `resolved_at` and `acknowledged_at` on the open `al
 
 Set the edge secrets and the Vault secret to the same signing value. Do not commit them.
 
-- `ALERT_DESTINATION` must be set explicitly at deploy. It is `sentry`, `email`, or `none`. Unset is `none`. `none` still writes `private.alert_heartbeats` and returns `configured: false`. A 200 with `configured: false` does not clear an open alert-sender incident.
+- `ALERT_DESTINATION` is `sentry`, `email`, or `none`. Unset is `email` once both `ALERT_EMAIL_*` secrets are there, and `none` until then. `SENTRY_DSN` alone never picks `sentry`, because crash reporting uses it too. A destination whose own secrets are missing counts as off: nothing is sent, and the daily note names them. `none` still writes `private.alert_heartbeats` and returns `configured: false`. A 200 with `configured: false` does not clear an open alert-sender incident.
 - `SENTRY_DSN` is the Sentry DSN. It is placed in the envelope header and is not logged.
 - `ALERT_EMAIL_WEBHOOK_URL` is the email webhook. `ALERT_EMAIL_WEBHOOK_TOKEN` is sent as `Authorization: Bearer`.
 - `ALERT_SIGNING_SECRET` verifies `x-alert-signature` over the timestamp, nonce, and body. The same value is Vault secret `alert_signing_secret`, which the cron uses to sign. It is not the push secret.

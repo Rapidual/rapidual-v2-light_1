@@ -113,7 +113,7 @@ supabase secrets set \
   STRIPE_WEBHOOK_SECRET=whsec_xxx \
   WASHHQ_FN_SECRET=choose-a-long-random-string
 
-for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook send-push send-backend-alert delete-account; do
+for f in stripe-setup-laundry stripe-record-bag-count stripe-charge-tip stripe-payment-methods stripe-webhook send-push send-backend-alert delete-account; do
   supabase functions deploy $f
 done
 ```
@@ -124,7 +124,6 @@ What each one does:
 |---|---|
 | `stripe-setup-laundry` | Schedule flow. SetupIntent, no charge. |
 | `stripe-record-bag-count` | After the bag count. Charges the saved card for the ladder ($7 down to $5). |
-| `stripe-charge-cart` | Marketplace. Prices come from `retail_products`, not the phone. |
 | `stripe-charge-tip` | Driver tip. |
 | `stripe-payment-methods` | Saved cards. |
 | `stripe-webhook` | Marks an order paid only when the event matches that order. |
@@ -150,7 +149,7 @@ The function checks the Stripe signature, then marks a laundry order or cart pai
 
 `config.toml` turns JWT verification off for `stripe-webhook` (Stripe has no user JWT), `send-push`, `stripe-record-bag-count`, and `send-backend-alert`. Deploy from this repo so that config is applied.
 
-`send-backend-alert` reads `ALERT_DESTINATION` (`sentry`, `email`, or `none`; unset is `none`), `SENTRY_DSN`, `ALERT_EMAIL_WEBHOOK_URL`, `ALERT_EMAIL_WEBHOOK_TOKEN`, and `ALERT_SIGNING_SECRET`. Store the same signing value in Vault as `alert_signing_secret`. Set `private.alert_dispatch.function_url` to `https://<project-ref>.supabase.co/functions/v1/send-backend-alert`. A blank URL or a missing Vault secret is recorded and the backend-error health check raises. `none` writes a heartbeat and returns `no destination is configured`. Do not commit any of these values.
+`send-backend-alert` reads `ALERT_DESTINATION` (`sentry`, `email`, or `none`; unset is `email` once both `ALERT_EMAIL_*` secrets are set), `SENTRY_DSN`, `ALERT_EMAIL_WEBHOOK_URL`, `ALERT_EMAIL_WEBHOOK_TOKEN`, and `ALERT_SIGNING_SECRET`. Store the same signing value in Vault as `alert_signing_secret`. Set `private.alert_dispatch.function_url` to `https://<project-ref>.supabase.co/functions/v1/send-backend-alert`. A blank URL or a missing Vault secret is recorded and the backend-error health check raises. `none` writes a heartbeat and returns `no destination is configured`. Do not commit any of these values.
 
 ### 3c. WashHQ bag count
 Either set `profiles.is_washhq = true` for a staff login, or call the function with the shared secret:
@@ -179,7 +178,7 @@ values (1, 'https://<project-ref>.supabase.co/functions/v1/send-push', '<random 
 on conflict (id) do update
   set function_url = excluded.function_url, secret = excluded.secret, updated_at = now();
 ```
-- Optional crash reporting: set `EXPO_PUBLIC_SENTRY_DSN` and `pnpm add @sentry/react-native` in each app.
+- Optional crash reporting, for the app and the functions: [docs/observability.md](docs/observability.md).
 
 ## 4. EAS: build a dev client
 

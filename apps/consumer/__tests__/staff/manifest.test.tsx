@@ -101,7 +101,7 @@ const accepted = async (run: () => Promise<void>) => {
 };
 const routeIsHidden = (view: Awaited<ReturnType<typeof render>>) => {
   expect(view.queryByText(/Priya S\.|612 N Flower St/)).toBeNull();
-  expect(view.queryByText(/Sequenced|Peak load|Progress|\bmi\b/i)).toBeNull();
+  expect(view.queryByText(/Whole route|Most at once|Progress|\bmi\b/i)).toBeNull();
   expect(view.queryByTestId("stop-list")).toBeNull();
 };
 
@@ -146,7 +146,7 @@ describe("driver home", () => {
       expect(view.queryByTestId("accept-route")).toBeNull();
       expect(view.getByText("Start stop")).toBeOnTheScreen();
       // No vehicle capacity is set, so there is no "2/—".
-      expect(view.queryByText(/Peak load|—/)).toBeNull();
+      expect(view.queryByText(/Most at once|—/)).toBeNull();
     });
   });
 });

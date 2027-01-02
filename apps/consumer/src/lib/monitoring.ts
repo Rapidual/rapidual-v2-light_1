@@ -1,13 +1,19 @@
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Platform } from "react-native";
-import type { ErrorEvent, ReactNativeOptions } from "@sentry/react-native";
+import type { Breadcrumb, ErrorEvent, ReactNativeOptions } from "@sentry/react-native";
 import { noteError } from "@/feedback/trail";
-import { initSentry, scrubSentryEvent, sentryRelease, withoutReplay } from "@rapidual/utils";
+import { initSentry, scrubBreadcrumb, scrubSentryEvent, sentryRelease, withoutReplay } from "@rapidual/utils";
 
 type SentryNative = {
   init: (options: ReactNativeOptions) => void;
   captureException: (error: unknown) => void;
 };
+
+/**
+ * The phone's own code would note every web address the app asks for and every screen that opens, and send those with a crash
+ * without asking us first. Both are off. The library passes these through to it, though its own types leave them out.
+ */
+const QUIET_PHONE = { enableNetworkBreadcrumbs: false, enableAutoBreadcrumbTracking: false };
 
 let capture: ((error: unknown) => void) | null = null;
 
@@ -26,7 +32,7 @@ function runtimeRelease() {
 }
 
 /**
- * Crash reporting, on only when EXPO_PUBLIC_SENTRY_DSN is set.
+ * Crash reporting, on only when a DSN is set as the app is built. SENTRY_DSN works too: app.config.ts copies it over.
  * Expo Go has no native SDK, so init is skipped there too.
  */
 export function initMonitoring(): void {
@@ -53,7 +59,11 @@ export function initMonitoring(): void {
           tracesSampleRate: 0,
           replaysSessionSampleRate: 0,
           replaysOnErrorSampleRate: 0,
+          attachScreenshot: false,
+          attachViewHierarchy: false,
+          ...QUIET_PHONE,
           integrations: withoutReplay,
+          beforeBreadcrumb: (crumb: Breadcrumb) => scrubBreadcrumb(crumb),
           beforeSend(event: ErrorEvent) {
             return scrubSentryEvent(event) as ErrorEvent;
           },

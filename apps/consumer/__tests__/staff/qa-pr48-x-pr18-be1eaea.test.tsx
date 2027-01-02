@@ -45,7 +45,7 @@ async function dump(label: string) {
   const v = await render(<Manifest />); await flush(); await flush();
   const out = {
     label,
-    miles: v.queryAllByText(/Sequenced · /).map((n) => (n.props.children as unknown[]).join("")),
+    miles: v.queryAllByText(/Whole route · /).map((n) => (n.props.children as unknown[]).join("")),
     remaining: v.queryAllByText(/ mi$/).length, hidden: v.queryAllByTestId("route-miles-hidden").length,
     depotCards: v.queryAllByTestId("washhq-address-missing").length,
     outsideText: v.queryAllByText(OUT_TEXT).length,
@@ -62,7 +62,7 @@ describe("#18 be1eaea manifest with #48 7ac4419", () => {
     const { out } = await dump("A");
     expect(out.miles).toHaveLength(1); expect(out.hidden).toBe(0); expect(out.depotCards).toBe(0); expect(out.outsideText).toBe(0);
   });
-  it("B depot row outside: ONE depot card (outside wording), miles card hidden, no Sequenced/miles anywhere", async () => {
+  it("B depot row outside: ONE depot card (outside wording), miles card hidden, no Whole route/miles anywhere", async () => {
     mockState.depot = { status: "outside", point: { lat: LA.lat, lng: LA.lng, addressLine: "x" } }; mockState.stops = [st("a", IN), st("b", { ...IN2, seq: 2 })];
     const { v, out } = await dump("B");
     expect(out.miles).toHaveLength(0); expect(out.depotCards).toBe(1); expect(out.hidden).toBe(1);

@@ -19,6 +19,14 @@ export const PLACEHOLDER_MATCH_EPSILON = 1e-6;
 /** Mapbox Directions mapbox/driving accepts at most this many coordinates. */
 export const MAX_COORDINATES = 25;
 
+/** Straight line to road miles, the same 1.3 the route planner and dispatch use. */
+export const ROAD_FACTOR = 1.3;
+/** The map answered, and there is no road. A guess there would be made up, so the day stays unmeasured. */
+const NO_ROAD = new Set(["NoRoute", "NoSegment", "InvalidInput"]);
+export const canEstimate = (code: string): boolean => !NO_ROAD.has(code);
+/** How many nights back the job looks for a day it still has to measure. */
+export const NIGHTS_BACK = 7;
+
 export const LAUNDRY_KINDS = new Set(["laundry_pickup", "laundry_return"]);
 export const RETAIL_KINDS = new Set(["retail_store_pickup", "retail_dropoff"]);
 
@@ -112,7 +120,7 @@ export function isStale(input: {
   depotUpdatedAt: string | null;
 }): boolean {
   if (input.force) return true;
-  if (!input.computedAt || input.status === "failed") return true;
+  if (!input.computedAt || input.status === "failed" || input.status === "estimated") return true;
   return isAfter(input.stopsUpdatedAt, input.computedAt)
     || isAfter(input.depotUpdatedAt, input.computedAt);
 }
@@ -132,9 +140,10 @@ export function addCalendarDays(isoDate: string, days: number): string {
   return shifted.toISOString().slice(0, 10);
 }
 
+/** Today and the week before it. A day that is already measured is skipped, so this only fills in what an outage left. */
 export function defaultServiceDates(now: Date): string[] {
   const today = laCalendarDate(now);
-  return [addCalendarDays(today, -1), today];
+  return Array.from({ length: NIGHTS_BACK + 1 }, (_, i) => addCalendarDays(today, i - NIGHTS_BACK));
 }
 
 export async function hashRoute(depot: LonLat, stops: readonly ResolvedStop[]): Promise<string> {
@@ -144,6 +153,16 @@ export async function hashRoute(depot: LonLat, stops: readonly ResolvedStop[]): 
   ];
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(lines.join("\n")));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Out from WashHQ, each stop in order, and back: straight lines, times ROAD_FACTOR. An estimate, and stored as one. */
+export function estimateRoute(depot: LonLat, stops: readonly LonLat[]): number {
+  if (stops.length === 0) return 0;
+  const rad = (deg: number) => deg * Math.PI / 180, path = [depot, ...stops, depot];
+  return Math.round(ROAD_FACTOR * path.slice(1).reduce((sum, to, i) => {
+    const from = path[i]!, h = Math.sin(rad(to.lat - from.lat) / 2) ** 2 + Math.cos(rad(from.lat)) * Math.cos(rad(to.lat)) * Math.sin(rad(to.lng - from.lng) / 2) ** 2;
+    return sum + 2 * 6371008.8 * Math.asin(Math.sqrt(h));
+  }, 0));
 }
 
 type Waypoint = LonLat & { stopId: string | null };

@@ -4,6 +4,7 @@ import { createDistanceStore } from "./db.ts";
 import { handleRequest } from "./http.ts";
 import { requestDirections } from "./mapbox.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -15,7 +16,7 @@ function blankToNull(value: string | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-Deno.serve(async (req) => {
+serve("compute-route-distances", async (req) => {
   const limited = await rateLimit(req, "compute-route-distances");
   if (limited) return limited;
   return handleRequest(req, {

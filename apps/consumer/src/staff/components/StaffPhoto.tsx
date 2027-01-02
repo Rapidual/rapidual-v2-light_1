@@ -3,10 +3,11 @@ import { Image, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text } from "@rapidual/ui";
 import { reportPhotoUrl } from "@/staff/data/reports";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 /** Loads only when asked, so a long list doesn't sign a link for every photo. */
 export function StaffPhoto({ path, label = "See photo", alt = "Photo the customer sent", bucket }: { path: string; label?: string; alt?: string; bucket?: "feedback-photos" }) {
+  const colors = useColors();
   const [state, setState] = useState<"idle" | "loading" | "failed" | { url: string }>("idle");
   const open = async () => {
     setState("loading");

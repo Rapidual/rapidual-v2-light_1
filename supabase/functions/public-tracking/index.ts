@@ -10,6 +10,7 @@ import { stripeConfigured } from "../_shared/clients.ts";
 import { linkTipDeps } from "../_shared/linkTipsLive.ts";
 import type { LinkTip } from "../../../packages/tracking-link/src/tips.ts";
 import type { TrackingKind, TrackingSource } from "../../../packages/tracking-link/src/index.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 const BAG_RANK: Record<string, number> = {
   tagged: 0,
@@ -193,7 +194,7 @@ async function loadRetail(db: SupabaseClient, orderId: string): Promise<Tracking
   };
 }
 
-Deno.serve(async (req) => {
+serve("public-tracking", async (req) => {
   try {
     const url = Deno.env.get("SUPABASE_URL");
     const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -208,7 +209,8 @@ Deno.serve(async (req) => {
       signingSecret: readSigningSecret({ TRACKING_LINK_SECRET: Deno.env.get("TRACKING_LINK_SECRET") ?? undefined }),
       tips: stripeConfigured() ? linkTipDeps : null,
     });
-  } catch {
+  } catch (error) {
+    caught(req, error);
     return new Response(JSON.stringify({ ok: false, code: "error", message: "Tracking is unavailable right now." }), {
       status: 500,
       headers: { "Content-Type": "application/json" },

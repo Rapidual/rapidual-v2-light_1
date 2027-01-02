@@ -3,8 +3,10 @@ import { View } from "react-native";
 import Mapbox, { MapView, Camera, ShapeSource, LineLayer, CircleLayer } from "@rnmapbox/maps";
 import { Button, Text } from "@rapidual/ui";
 import { startMapbox } from "@/lib/mapbox";
-import { colors, MAP_STYLE_URL } from "@/staff/theme/tokens";
-import { hasCoords, stopColor } from "./projection";
+import { useDriveMapStyle } from "@/staff/theme/tokens";
+import { kindOf, useKindPaint } from "@/staff/route/kinds";
+import { useColors } from "@/theme/tokens";
+import { hasCoords } from "./projection";
 import { NEWPORT_BEACH, type ManifestMapProps } from "./types";
 
 startMapbox(Mapbox);
@@ -12,6 +14,7 @@ startMapbox(Mapbox);
 const MAP_TIMEOUT_MS = 12_000;
 
 export function MapboxManifestMap({ stops, driver, height = 220, fill = false, coveredBottom = 0 }: ManifestMapProps) {
+  const colors = useColors(), paints = useKindPaint(), mapStyle = useDriveMapStyle();
   const [failed, setFailed] = useState(false);
   // One missing tile is not a failed map.
   const loaded = useRef(false);
@@ -34,7 +37,7 @@ export function MapboxManifestMap({ stops, driver, height = 220, fill = false, c
     type: "FeatureCollection" as const,
     features: located.map((s) => ({
       type: "Feature" as const,
-      properties: { color: s.status === "done" ? "#8C99AE" : stopColor(s.kind), opacity: 1 },
+      properties: { color: s.status === "done" ? "#8C99AE" : paints[kindOf(s.kind)].line, opacity: 1 },
       geometry: { type: "Point" as const, coordinates: [s.lng, s.lat] },
     })),
   };
@@ -45,11 +48,11 @@ export function MapboxManifestMap({ stops, driver, height = 220, fill = false, c
   } : null;
 
   return (
-    <View className={fill ? "flex-1" : "rounded-2xl overflow-hidden border border-navy-600/60"} style={[{ backgroundColor: colors.bg }, fill ? null : { height }]}>
+    <View className={fill ? "flex-1" : "rounded-2xl overflow-hidden border border-line"} style={[{ backgroundColor: colors.bg }, fill ? null : { height }]}>
       <MapView
         key={attempt}
         style={{ flex: 1 }}
-        styleURL={MAP_STYLE_URL}
+        styleURL={mapStyle}
         scaleBarEnabled={false}
         logoPosition={{ bottom: coveredBottom + 8, left: 12 }}
         attributionPosition={{ bottom: coveredBottom + 8, right: 12 }}
@@ -64,7 +67,7 @@ export function MapboxManifestMap({ stops, driver, height = 220, fill = false, c
           animationDuration={600}
         />
         <ShapeSource id="m-line" shape={line}>
-          <LineLayer id="m-line-layer" style={{ lineColor: "#27365F", lineWidth: 3, lineCap: "round", lineJoin: "round" }} />
+          <LineLayer id="m-line-layer" style={{ lineColor: colors.route, lineWidth: 3, lineCap: "round", lineJoin: "round" }} />
         </ShapeSource>
         <ShapeSource id="m-stops" shape={stopFeatures}>
           <CircleLayer id="m-stops-layer" style={{ circleRadius: 6, circleColor: ["get", "color"], circleOpacity: ["get", "opacity"], circleStrokeColor: "#FFFFFF", circleStrokeWidth: 1.5 }} />

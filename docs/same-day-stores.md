@@ -31,7 +31,7 @@ The database enforces the order of these. There's no way to start buying before 
    | `store` | 1 | The retailer's own page |
    | blank | 2 | Its address was wrong and is fixed: Nordstrom Rack in Tustin, and Big 5 in Irvine. Loading the file finds the spot from the address |
 
-   **None of that counts as checked.** The branch card says which kind it is, and no driver is sent until a person ticks the address, the hours, and the pickup spot. 23 of the 85 have no hours in the file, and one more is missing its Sunday. [branch-hours.md](same-day/branch-hours.md) has each one's number, phone, and what to ask.
+   **None of that counts as checked.** The branch card says which kind it is, and no driver is sent until a person ticks the address, the hours, and the pickup spot. Nine of the 85 have no hours in the file, and three more are missing their Friday. [branch-hours.md](same-day/branch-hours.md) has each one's number, phone, and what to ask.
 3. **Check the branches**. Each one is three lines: address, hours, and where the driver picks up. Compare them with the store's own page, one tap away, and tick each line. Tap Change to type in hours or fix one. Then tap **Use this branch**. A driver can't be sent to one that isn't fully ticked, and a changed line has to be ticked again.
 4. (By script or from the dashboard instead: [logo-catalog-handoff.md](same-day/logo-catalog-handoff.md) has every rule.)
    **Add logos**: name each file after its retailer (`target.png`, `best-buy.png`) and pick them all at once. Without a logo, the retailer's name fills the tile.
@@ -53,7 +53,7 @@ Walmart, Costco, Kohl's, Nordstrom, Nordstrom Rack, Macy's, Ulta, Lowe's, Harbor
 
 ### What to know about the branch file
 
-- Each line says where it came from. Hours are in the file only when the retailer's own site showed its normal week. 23 lines have none: 11 at launch stores (eight Target, three CVS) and 12 of the rest. Target's had come from a store directory, and Target's own pages disagreed with some of them, so they're out until someone calls. [branch-hours.md](same-day/branch-hours.md) is the call list. Sephora at Irvine Spectrum is missing only Sunday, so it loads as closed that day.
+- Each line says where it came from. Hours are in the file only when the retailer's own site showed its normal week. Nine lines have none, all at stores that are off. Three more are missing Friday, because the page was showing New Year's Day: two CVS stores and Lowe's in Tustin. A blank day loads as closed. [branch-hours.md](same-day/branch-hours.md) is the call list.
 - Pickup notes are a starting point, often the retailer's usual setup, not something seen at that branch. Check each one on the first trip.
 - A line with no lat and lng is put on the map from its address when you load it.
 - Costco needs its own membership, and most of what it sells can't be ordered for pickup.

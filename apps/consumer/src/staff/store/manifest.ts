@@ -14,10 +14,13 @@ import { toManifest } from "@/staff/lib/project";
 import { NO_ROLES, type Roles } from "@/lib/modes";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/store/session";
-import { saidWhy } from "@/lib/saidWhy";
+import { OFFLINE, saidWhy } from "@/lib/saidWhy";
+import { SUPPORT_PHONE } from "@rapidual/shared";
 import { isRewash, useRewashes } from "@/staff/store/rewashes";
 
-const NOT_SAVED = "You're offline. Nothing was saved. Try again.";
+/** Not "You're offline". To a driver that means the shift. */
+const NOT_SAVED = "No signal, so that didn't save. Try again when you have some.";
+const NO_TAG = `We don't know that tag. Check it and type it again. Still no? Call us at ${SUPPORT_PHONE}.`;
 
 /** With no signal a moment ago, don't make the driver wait for each bag to find that out again. */
 export const RETRY_MS = 15_000;
@@ -186,8 +189,11 @@ export const useOps = create<OpsState>((set, get) => ({
     save(get, async () => {
       const { data, error } = await supabase.from("bags").select("id, custody").ilike("tag_id", tag.trim()).maybeSingle();
       if (error) return saidWhy(error);
-      if (!data) return "Unknown bag tag";
-      if (data.custody !== "picked_up") return `Bag is already ${String(data.custody).replaceAll("_", " ")}`;
+      if (!data) return NO_TAG;
+      // It's on the bench, so the driver has it. Their phone just hasn't had signal to say so.
+      if (data.custody === "tagged") return "The driver's pickup hasn't reached us yet. Ask them to open Rapidual where there's signal, then scan this again.";
+      if (data.custody === "out_for_delivery" || data.custody === "delivered") return "That bag already went back. Set it aside and call us.";
+      if (data.custody !== "picked_up") return "That bag is already in.";
       const updated = await supabase.from("bags").update({ custody: "at_washhq" }).eq("id", data.id);
       return dbError(updated.error);
     }),
@@ -196,7 +202,7 @@ export const useOps = create<OpsState>((set, get) => ({
     save(get, async () => {
       const { data, error } = await supabase.from("bags").select("id, custody").ilike("tag_id", tag.trim()).maybeSingle();
       if (error) return saidWhy(error);
-      if (!data) return "Unknown bag tag";
+      if (!data) return NO_TAG;
       if (data.custody === "ready") return "That bag is already packed";
       if (data.custody === "counted") return "Start washing this order first";
       if (data.custody === "at_washhq" || data.custody === "picked_up" || data.custody === "tagged") return "That bag hasn't been counted yet";
@@ -271,7 +277,7 @@ async function save(get: () => OpsState, write: () => Promise<string | null>): P
   if (!get().live) return NOT_SAVED;
   try {
     const message = await write();
-    if (message) return message;
+    if (message) return message === OFFLINE ? NOT_SAVED : message;
   } catch {
     return NOT_SAVED;
   }

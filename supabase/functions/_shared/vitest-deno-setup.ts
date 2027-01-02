@@ -4,7 +4,10 @@ const env = new Map<string, string>();
   env: {
     get: (key: string) => env.get(key),
   },
-  serve: () => ({ finished: Promise.resolve() }),
+  serve: (handler: (req: Request) => Response | Promise<Response>) => {
+    (globalThis as unknown as { __edgeHandler?: typeof handler }).__edgeHandler = handler;
+    return { finished: Promise.resolve() };
+  },
 };
 
 (globalThis as unknown as { __laundryEnv: Map<string, string> }).__laundryEnv = env;

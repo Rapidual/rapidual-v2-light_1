@@ -6,7 +6,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Card, EmptyState, Text, useLargeText, usePull, useScrollEnd, useTheme } from "@rapidual/ui";
 import { LoadState } from "@/components/LoadState";
 import { useCart, cartCount } from "@/sameday/cart";
-import type { Chain } from "@/sameday/data";
+import { prefetchItems, type Chain } from "@/sameday/data";
 import { RunBanner } from "@/sameday/LaundryRun";
 import { Pharmacy } from "@/sameday/Pharmacy";
 import { CART_BAR_SPACE, CartBar, Disclosure, ItemGrid, ItemTile, Logo, short } from "@/sameday/parts";
@@ -120,7 +120,7 @@ function Stores({ chains }: { chains: readonly Chain[] }) {
   return (
     <View className={large ? "" : "flex-row flex-wrap justify-between"} style={{ rowGap: 16 }} testID="shop-stores">
       {chains.map((c) => (
-        <Pressable key={c.id} testID={`store-${c.id}`} onPress={() => router.push(`/shop/${c.id}`)} accessibilityRole="button" accessibilityLabel={`${c.name}, ${c.category}, ${c.items} ${c.items === 1 ? "item" : "items"}`} className="active:opacity-80" style={{ width: large ? "100%" : "48%" }}>
+        <Pressable key={c.id} testID={`store-${c.id}`} onPressIn={() => prefetchItems(c.id)} onPress={() => router.push(`/shop/${c.id}`)} accessibilityRole="button" accessibilityLabel={`${c.name}, ${c.category}, ${c.items} ${c.items === 1 ? "item" : "items"}`} className="active:opacity-80" style={{ width: large ? "100%" : "48%" }}>
           <Logo name={c.name} url={c.logo} width="100%" height={96} radius={18} />
           {c.logo ? <Text variant="headline" className="mt-2">{c.name}</Text> : null}
           <Text variant="footnote" className={c.logo ? "" : "mt-2"}>{c.category}</Text>

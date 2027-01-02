@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { fetchItems, fetchItemsById, fetchLaundryRun, fetchShop, fetchSome, searchItems, type Item, type LaundryRun, type Shop } from "./data";
+import { seen } from "@/lib/seen";
 import { useCart } from "./cart";
 
 export type Load<T> = { status: "loading" | "error" } | { status: "ready"; data: T };
@@ -36,7 +37,8 @@ export const joinedPharmacy = (): void => useShared.setState((s) => (s.shop ? { 
 
 /** Loads once for each key. What's on screen stays when a refresh fails. */
 function useLoad<T>(key: string, get: () => Promise<T | undefined>): { state: Load<T>; retry: () => void } {
-  const [held, setHeld] = useState<{ key: string; state: Load<T> }>({ key: "", state: LOADING });
+  const cached = seen<T>(key);
+  const [held, setHeld] = useState<{ key: string; state: Load<T> }>(() => (cached !== undefined ? { key, state: { status: "ready", data: cached } } : { key: "", state: LOADING }));
   const latest = useRef(get), [tries, setTries] = useState(0);
   useEffect(() => { latest.current = get; });
   useEffect(() => {
@@ -44,11 +46,12 @@ function useLoad<T>(key: string, get: () => Promise<T | undefined>): { state: Lo
     void latest.current().then((data) => { if (current) setHeld((was) => (data !== undefined ? { key, state: { status: "ready", data } } : was.key === key && was.state.status === "ready" ? was : { key, state: FAILED })); });
     return () => { current = false; };
   }, [key, tries]);
-  return { state: held.key === key ? held.state : LOADING, retry: () => { setHeld({ key, state: LOADING }); setTries((n) => n + 1); } };
+  const ready = held.key === key ? held.state : cached !== undefined ? { status: "ready" as const, data: cached } : LOADING;
+  return { state: ready, retry: () => { setHeld({ key, state: LOADING }); setTries((n) => n + 1); } };
 }
 export const useItems = (chainId: string) => useLoad(`chain:${chainId}`, () => fetchItems(chainId));
 export const useSome = (on: boolean) => useLoad(`some:${on}`, async () => (on ? fetchSome() : []));
-export const useItem = (id: string) => useLoad(`item:${id}`, async () => { const found = await fetchItemsById([id]); return found && (found[0] ?? null); });
+export const useItem = (id: string) => useLoad(`item:${id}`, async () => { const found = await fetchItemsById([id]); return found && (found[0] ?? seen<Item>(`item:${id}`) ?? null); });
 
 /** Waits for a pause in the typing. Null while there's nothing to look for. */
 export function useItemSearch(typed: string): { state: Load<Item[]> | null; retry: () => void } {

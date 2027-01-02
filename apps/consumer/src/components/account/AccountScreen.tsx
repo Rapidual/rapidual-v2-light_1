@@ -3,9 +3,9 @@ import { useCallback } from "react";
 import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
-import { SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE } from "@rapidual/shared";
+import { LEGAL_LINKS, SUPPORT_EMAIL, SUPPORT_MAIL_URL, SUPPORT_PHONE } from "@rapidual/shared";
 import { Button, Card, ListGroup, ListRow, Screen, Text, useLargeText, useTheme } from "@rapidual/ui";
-import { callSupport, emailSupport } from "@/lib/reach";
+import { callSupport, emailSupport, openPage } from "@/lib/reach";
 import { ModeSwitch } from "@/components/ModeSwitch";
 import { openFeedback, useFeedbackOn } from "@/feedback/FeedbackHost";
 import { signOut } from "@/lib/auth";
@@ -25,7 +25,6 @@ export interface AccountRow {
 /** Everyone has these, in every mode. */
 const COMMON: readonly AccountRow[] = [
   { icon: "notifications", label: "Notifications", href: "/notifications" },
-  { icon: "document-text", label: "Legal", href: "/legal", testID: "account-legal-row" },
   ...(__DEV__ ? [{ icon: "color-palette", label: "Parts (development only)", href: "/gallery" } as const] : []),
 ];
 
@@ -100,6 +99,20 @@ export function AccountScreen({ mode, rows = [], badge, children, footer }: { mo
             icon={<Ionicons name="mail" size={20} color={colors.ink2} />}
             onPress={emailSupport}
           />
+        </ListGroup>
+
+        <ListGroup className="mt-3">
+          {LEGAL_LINKS.map((link) => (
+            <ListRow
+              key={link.id}
+              testID={`account-${link.id}-page`}
+              role="link"
+              title={link.label}
+              icon={<Ionicons name={link.id === "support" ? "help-circle" : "document-text"} size={20} color={colors.ink2} />}
+              trailing={<Ionicons name="open-outline" size={18} color={colors.ink3} />}
+              onPress={() => openPage(link.url)}
+            />
+          ))}
         </ListGroup>
 
         <Button title="Sign out" variant="secondary" className="mt-6" testID="account-sign-out" onPress={() => void signOut()} />

@@ -1,4 +1,3 @@
-import type { StopKind } from "@rapidual/shared";
 import { isInsideServiceArea, isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { driverServiceArea } from "@/staff/lib/serviceArea";
 
@@ -61,8 +60,3 @@ export function makeProjector(points: LatLng[], width: number, height: number, p
   const sy = (height - pad * 2) / (maxLat - minLat);
   return (p: LatLng) => ({ x: pad + (p.lng - minLng) * sx, y: pad + (maxLat - p.lat) * sy });
 }
-
-export const stopColor = (kind: StopKind) =>
-  kind === "parcel" || kind === "retail_dropoff" || kind === "retail_store_pickup"
-    ? "#85B7EB"
-    : "#8FB3E8";

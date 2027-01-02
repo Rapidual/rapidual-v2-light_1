@@ -1,6 +1,6 @@
-import { palette } from "@rapidual/ui";
+import { palette, useTheme } from "@rapidual/ui";
 
-/** Dark driver theme. Captions use ink3. Legacy keys point at the locked tokens. */
+/** WashHQ and Admin, which are always dark. Drive follows the phone, so it uses useColors() from "@/theme/tokens". */
 const c = palette.dark;
 
 export const colors = {
@@ -40,3 +40,6 @@ export const colors = {
 
 /** Mapbox's night driving style. Its streets stand out from the background, which dark-v11's barely do. */
 export const MAP_STYLE_URL = "mapbox://styles/mapbox/navigation-night-v1";
+
+/** Drive's map. The day version has darker streets than the customer's light map, for a phone in the sun. */
+export const useDriveMapStyle = (): string => (useTheme().scheme === "dark" ? MAP_STYLE_URL : "mapbox://styles/mapbox/navigation-day-v1");

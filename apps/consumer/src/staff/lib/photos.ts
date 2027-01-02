@@ -1,6 +1,13 @@
 import { Directory, File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 
+export const NO_CAMERA = "Rapidual can't use the camera or your photos. Turn one on in Settings, or go on without a photo.";
+/** Nothing came back because the phone won't let us, not because they changed their mind. */
+export async function cameraBlocked(): Promise<boolean> {
+  const [camera, library] = await Promise.all([ImagePicker.getCameraPermissionsAsync(), ImagePicker.getMediaLibraryPermissionsAsync()]);
+  return !camera.granted && !library.granted;
+}
+
 export async function capturePhoto(): Promise<string | null> {
   const cam = await ImagePicker.requestCameraPermissionsAsync();
   let result: ImagePicker.ImagePickerResult;
