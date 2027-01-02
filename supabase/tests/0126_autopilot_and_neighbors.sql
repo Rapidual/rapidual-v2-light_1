@@ -6,6 +6,7 @@ select no_plan();
 -- 0128 changes what they agree to and how it stops, and has its own test. This one is 0126's.
 -- 0152 makes every day bookable. This test rewinds to one pickup day a week.
 \ir 0152_rollback_body.sqlinc
+\ir 0148_rollback_body.sqlinc
 \ir 0146_rollback_body.sqlinc
 \ir 0137_rollback_body.sqlinc
 \ir 0136_rollback_body.sqlinc

@@ -6,7 +6,7 @@ import { LoadState } from "@/components/LoadState";
 import { useGoBack } from "@/hooks/useGoBack";
 import { Checkout } from "@/sameday/Checkout";
 import { useCart } from "@/sameday/cart";
-import { AddPill, Disclosure, Header, Photo, StoreName, money } from "@/sameday/parts";
+import { AddPill, CostcoNote, Disclosure, Header, Photo, StoreName, money } from "@/sameday/parts";
 import { useCheckedCart, useShop, type CheckedLine } from "@/sameday/useSameDay";
 
 /** Everything they picked, at today's prices, and the button that orders it. */
@@ -58,6 +58,7 @@ export default function CartPage() {
           );
         })}
         {body}
+        {lines.some((l) => l.item.chainId === "costco") ? <CostcoNote className="mt-4" /> : null}
         <Disclosure />
       </View>
     </Screen>

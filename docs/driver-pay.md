@@ -1,6 +1,6 @@
 # Driver pay and the Prop 22 guarantee
 
-Migration 0125. Off until `driver_pay` says on. Have California counsel read this page and the driver terms before anyone is paid from it.
+Migrations 0125 and 0151. Off until `driver_pay` says on. Have California counsel read this page and the driver terms before anyone is paid from it.
 
 ## Rates
 
@@ -17,7 +17,7 @@ All of every tip goes to the driver. There is no setting for it, because Prop 22
 
 The first rates can start today. After that a new rate starts tomorrow at the soonest, so nobody's day changes under them. Old rates are kept. A "Pick up now" trip still pays what its offer said, and never pays twice.
 
-There are no default rates. Until some are saved, a route pays nothing.
+There are no default rates. Until some are saved and have started, a route pays nothing, and a driver sees only their tips, even with the switch on.
 
 ## Engaged time
 

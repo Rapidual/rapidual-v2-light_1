@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * The App Store pictures: nine screens of the real app, at every iPhone size Apple asks for, with a caption over each.
+ * The App Store pictures: eight screens of the real app, at every iPhone size Apple asks for, with a caption over each.
  * It runs the web build against Supabase on this computer, with a made-up customer and driver, both named Thomas. Nothing leaves this machine.
  *
  *   supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
  *   supabase db reset --local
- *   node scripts/app-store/shots.mjs --build
+ *   node scripts/app-store/shots.mjs --build            all of them
+ *   node scripts/app-store/shots.mjs --build --no-shop  the six that don't show the Shop
  *
  * docs/app-store/screenshots.md says what each picture needs before it goes to Apple.
  */
@@ -34,9 +35,11 @@ export const SHOTS = [
   { id: "book", title: "$5 to $7 a bag", says: "Book it in a minute. Pay after we count." },
   { id: "follow", title: "Follow every step", says: "From your door and back to it." },
   { id: "impact", title: "Your impact, measured", says: "Miles from real routes. No guesses.", needs: "impact_card" },
-  { id: "drive", title: "One driver, one route", says: "Laundry and store stops, in order." },
-  { id: "earnings", title: "See what every stop pays", says: "For drivers. Tips are all yours.", needs: "driver_pay" },
+  { id: "drive", title: "One driver, one route", says: "Every stop, in order." },
 ];
+
+/** The two that sell the Shop. They go up only when the stores are on, and each store has said yes. */
+export const SHOP = ["stores", "store"];
 
 /** What a PNG says about itself. Apple refuses one with a see-through layer. */
 export function pngFacts(bytes) {
@@ -59,13 +62,14 @@ export function parseArgs(argv) {
     if (arg === "--build") out.build = true;
     else if (arg === "--site") out.site = path.resolve(next());
     else if (arg === "--out") out.out = path.resolve(next());
+    else if (arg === "--no-shop") out.only = out.only.filter((id) => !SHOP.includes(id));
     else if (arg === "--photos") out.photos = true;
     else if (arg === "--logos-dir") out.logos = path.resolve(next());
     else if (arg === "--only") {
       out.only = next().split(",");
       const wrong = out.only.find((id) => !SHOTS.some((s) => s.id === id));
       if (wrong) throw new Error(`There's no "${wrong}". Use ${SHOTS.map((s) => s.id).join(", ")}`);
-    } else throw new Error(`${arg} isn't one of: --build, --site, --out, --only, --photos, --logos-dir`);
+    } else throw new Error(`${arg} isn't one of: --build, --site, --out, --only, --no-shop, --photos, --logos-dir`);
   }
   return out;
 }
@@ -86,10 +90,21 @@ export function shelfOf(chain) {
 }
 
 const LOGO_FILE = { walmart: "walmart.png", costco: "costco.png", target: "target.png", cvs: "cvs.png", sephora: "sephora.png", best_buy: "best-buy.png", home_depot: "home-depot.png", dicks: "dicks.png" };
+const PACK = path.join(ROOT, "docs/same-day/logos");
+/** The launch pack name first, then the older short name. */
+export function logoPath(dir, chain) {
+  if (!dir) return null;
+  for (const name of [`${chain}-1.png`, LOGO_FILE[chain]]) {
+    const file = name && path.join(dir, name);
+    if (file && fs.existsSync(file)) return file;
+  }
+  return null;
+}
 const esc = (s) => String(s).replaceAll("'", "''");
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (!args.logos && fs.existsSync(PACK)) args.logos = PACK;
   const { chromium } = await import("playwright-core");
   const { startStack } = await import("../../e2e/stack.mjs");
   const { PASSWORD, makeWorld, sql } = await import("../../e2e/ui/people.mjs");
@@ -150,8 +165,8 @@ async function seed({ w, q, stack, browser, args, TODAY }) {
       const [body, type] = await picture(item), at = await put(`items/${chain}/shot-${n}.${type === "image/jpeg" ? "jpg" : "png"}`, body, type);
       q(`insert into chain_items (chain_id, sku, name, detail, category, price_cents, product_url, image_path, status) values ('${chain}', '${item.sku}', '${esc(item.name)}', ${item.detail ? `'${esc(item.detail)}'` : "null"}, '${esc(item.category)}', ${item.price_cents}, '${esc(item.product_url)}', '${at}', 'live')`);
     }
-    const file = args.logos && path.join(args.logos, LOGO_FILE[chain]);
-    const logo = file && fs.existsSync(file) ? `'${await put(`logos/${chain}-1.png`, fs.readFileSync(file))}'` : "null";
+    const file = logoPath(args.logos, chain);
+    const logo = file ? `'${await put(`logos/${chain}-1.png`, fs.readFileSync(file))}'` : "null";
     q(`update chains set status = 'live', launch = true, logo_path = ${logo}, sort = ${ORDER.indexOf(chain) - ORDER.length} where id = '${chain}'`);
   }
   // Two shared days last week, measured. They're Thomas's, and made up, like he is. Someone else drove, so the driver's hours are only today's.
@@ -192,10 +207,16 @@ async function capture({ w, q, stack, browser, args, PASSWORD, TODAY }) {
   if (wants("welcome")) { const p = await phone(null); await p.at("welcome-login").waitFor({ timeout: 60_000 }); await p.page.waitForTimeout(2000); await p.shot("welcome"); await p.done(); }
   const p = await phone(w.customer);
   if (wants("home")) { await p.at("impact-card").waitFor({ timeout: 60_000 }); await p.rise(p.page.getByText(/^Good morning, Thomas/).locator("visible=true").last(), 12); await p.shot("home"); }
-  if (wants("stores")) { await p.go("/marketplace"); await p.shot("stores"); }
+  if (wants("stores")) {
+    await p.go("/marketplace");
+    await p.page.getByText("Same-Day Stores", { exact: true }).locator("visible=true").last().waitFor({ timeout: 30_000 });
+    await p.page.getByTestId("store-walmart").locator("visible=true").last().waitFor({ timeout: 30_000 });
+    await p.shot("stores");
+  }
   if (wants("store")) {
     await p.go("/shop/target");
     for (const id of q(`select id from chain_items where chain_id = 'target' and sku in ('${SHELF.target[1][0]}', '${SHELF.target[2][0]}')`).split("\n")) { await p.at(`add-${id}`).click(); await p.page.waitForTimeout(500); }
+    await p.page.getByText("Target", { exact: true }).locator("visible=true").last().waitFor({ timeout: 30_000 });
     await p.rise(p.page.getByText("Order by 4 PM", { exact: false }).locator("visible=true").last(), 90); await p.shot("store");
   }
   if (wants("book")) { await p.go("/schedule?bags=3"); await p.rise(p.page.getByText("3 bags", { exact: true }).locator("visible=true").last(), 330); await p.shot("book"); }
@@ -207,21 +228,13 @@ async function capture({ w, q, stack, browser, args, PASSWORD, TODAY }) {
   if (wants("impact")) { await p.go("/impact"); await p.shot("impact"); }
   await p.done();
 
-  if (wants("earnings")) {
-    // Two weeks of made-up days. The rates are the shape of a real one, and not what anyone has been promised.
-    q(`update app_settings set value = value || '{"enabled": true}' where key = 'driver_pay'`);
-    q(`begin; set local session_replication_role = replica;
-      insert into private.driver_ledger (driver_id, kind, amount_cents, source, earned_at) select '${w.driver.id}', k.kind, k.cents, 'shot:' || d || ':' || k.n, (${TODAY} - d + time '09:10') at time zone 'America/Los_Angeles' + k.n * interval '11 minutes'
-      from generate_series(0, 4) d, (values ('laundry', 600, 1), ('laundry', 600, 2), ('store', 500, 3), ('tip', 500, 4), ('laundry', 600, 5), ('store', 500, 6), ('tip', 300, 7)) k(kind, cents, n); commit`);
-    const d = await phone(w.driver); await d.go("/earnings"); await d.shot("earnings"); await d.done();
-  }
   if (wants("drive")) {
-    const people = [["Maya R.", "18 Seaview Ct", "laundry_pickup", 33.6168, -117.8902], ["Target", "3030 Harbor Blvd", "retail_store_pickup", 33.6225, -117.882], ["Chris L.", "45 Harbor View", "laundry_return", 33.6262, -117.874], ["Alex K.", "7 Crestline Way", "retail_dropoff", 33.6205, -117.866]];
-    const target = q(`select id from stores where chain_id = 'target' limit 1`), s = "b5000000-0000-4000-8000-000000000009";
+    // Laundry both ways, and no store by name, so this one is true whether or not the stores are on.
+    const people = [["Maya R.", "18 Seaview Ct", "laundry_pickup", 33.6168, -117.8902], ["Jordan P.", "3 Bluff Ln", "laundry_return", 33.6225, -117.882], ["Chris L.", "45 Harbor View", "laundry_pickup", 33.6262, -117.874], ["Alex K.", "7 Crestline Way", "laundry_return", 33.6205, -117.866]];
+    const order = (n) => `a5000000-0000-4000-8000-00000000001${n}`;
     q(`begin; set local session_replication_role = replica;
-      insert into orders (id, user_id, address_id, stage, bag_count, scheduled_for) select o.id, '${w.shopper.id}', a.id, o.stage::order_stage, 2, now() from addresses a, (values ('a5000000-0000-4000-8000-000000000010'::uuid, 'scheduled'), ('a5000000-0000-4000-8000-000000000012', 'quality_check')) o(id, stage) where a.user_id = '${w.shopper.id}' and a.label = 'Home';
-      insert into shop_orders (id, user_id, client_request_id, kind, line1, city, zip, lat, lng, items_cents, delivery_cents, tax_bps, tax_cents, state, placed_at) values ('${s}', '${w.shopper.id}', gen_random_uuid(), 'same_day', '7 Crestline Way', 'Newport Beach', '92660', 33.6205, -117.866, 2548, 599, 775, 197, 'confirmed', now());
-      ${people.map(([who, line, kind, lat, lng], n) => `insert into stops (service_date, seq, kind, assigned_driver_id, ${/retail/.test(kind) ? "shop_order_id" : "order_id"}, store_id, customer_name, address_line, lat, lng, parcel_count, partner) values (${TODAY}, ${n + 1}, '${kind}', '${w.driver.id}', ${/retail/.test(kind) ? `'${s}'` : `'a5000000-0000-4000-8000-00000000001${n}'`}, ${kind === "retail_store_pickup" ? `'${target}'` : "null"}, '${who}', '${line}', ${lat}, ${lng}, 1, ${/retail/.test(kind) ? "'Target'" : "null"});`).join("\n")} commit`);
+      ${people.map(([who, line, kind, lat, lng], n) => `insert into orders (id, user_id, address_id, stage, bag_count, scheduled_for) select '${order(n)}', '${w.shopper.id}', a.id, '${kind === "laundry_pickup" ? "scheduled" : "quality_check"}', 2, now() from addresses a where a.user_id = '${w.shopper.id}' and a.label = 'Home';
+      insert into stops (service_date, seq, kind, assigned_driver_id, order_id, customer_name, address_line, lat, lng, parcel_count) values (${TODAY}, ${n + 1}, '${kind}', '${w.driver.id}', '${order(n)}', '${who}', '${line}', ${lat}, ${lng}, 1);`).join("\n")} commit`);
     const d = await phone(w.driver);
     await d.go("/manifest");
     for (const said of ["Go online", "Accept route"]) { const b = d.page.getByText(said).locator("visible=true").last(); if (await b.count()) { await b.click(); await d.page.waitForTimeout(5000); } }

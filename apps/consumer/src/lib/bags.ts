@@ -7,6 +7,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface BagTag {
   id: string;
   tagId: string;
+  hamper?: string | null;
   seq: number;
   custody: BagCustody;
 }
@@ -17,16 +18,14 @@ export async function fetchBagTags(orderId: string): Promise<BagTag[] | null> {
   try {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return null;
-    const { data, error } = await supabase
-      .from("bags")
-      .select("id, tag_id, seq, custody")
-      .eq("order_id", orderId)
-      .order("seq")
-      .setHeader(...keep);
+    // A server without hampers (before 0150) says there's no such column. It still has the tags.
+    const all = await supabase.from("bags").select("id, tag_id, seq, custody, hamper").eq("order_id", orderId).order("seq").setHeader(...keep);
+    const { data, error } = all.error?.code === "42703" ? await supabase.from("bags").select("id, tag_id, seq, custody").eq("order_id", orderId).order("seq").setHeader(...keep) : all;
     if (error || !data) return null;
     return data.map((row) => ({
       id: row.id as string,
       tagId: row.tag_id as string,
+      hamper: "hamper" in row ? (row.hamper as string | null) : null,
       seq: row.seq as number,
       custody: row.custody as BagCustody,
     }));

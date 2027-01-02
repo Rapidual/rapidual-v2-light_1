@@ -1,14 +1,15 @@
 import fs from "node:fs";
+import { SHOP } from "./shots.mjs";
 import { describe, expect, it } from "vitest";
 import { PAGE, listing, page } from "./metadata.mjs";
-import { ORDER, SHOTS, SIZES, parseArgs, pngFacts, problems, shelfOf } from "./shots.mjs";
+import { ORDER, SHOTS, SIZES, logoPath, parseArgs, pngFacts, problems, shelfOf } from "./shots.mjs";
 
 /** The first 26 bytes of a PNG, which is all Apple's rules about size and see-through need. */
 const png = (width, height, color = 2) => { const b = Buffer.alloc(26); b.writeUInt32BE(0x89504e47, 0); b.writeUInt32BE(width, 16); b.writeUInt32BE(height, 20); b[24] = 8; b[25] = color; return b; };
 
 describe("the App Store pictures", () => {
-  it("are the nine screens, at the sizes Apple takes", () => {
-    expect(SHOTS.map((s) => s.id)).toEqual(["welcome", "home", "stores", "store", "book", "follow", "impact", "drive", "earnings"]);
+  it("are the eight screens, at the sizes Apple takes", () => {
+    expect(SHOTS.map((s) => s.id)).toEqual(["welcome", "home", "stores", "store", "book", "follow", "impact", "drive"]);
     expect(SIZES.map((s) => [s.id, s.width, s.height])).toEqual([["6.9", 1320, 2868], ["6.5", 1284, 2778], ["6.3", 1206, 2622]]);
     expect(SIZES.every((s) => s.width % 3 === 0 && s.height % 3 === 0)).toBe(true);
   });
@@ -18,7 +19,9 @@ describe("the App Store pictures", () => {
     expect(all).toContain("$5 to $7 a bag");
     expect(all).toContain("$5.99 delivery. $3.99 with your laundry.");
     expect(all).not.toMatch(/24\s?\/\s?7|best|fastest|#1|guarantee/i);
-    expect(SHOTS.filter((s) => s.needs).map((s) => s.needs)).toEqual(["impact_card", "same_day", "same_day", "impact_card", "driver_pay"]);
+    expect(SHOTS.filter((s) => s.needs).map((s) => s.needs)).toEqual(["impact_card", "same_day", "same_day", "impact_card"]);
+    // No rates are saved, so a picture of what a stop pays would be an offer nobody made.
+    expect(all).not.toMatch(/stop pays|earn|driver pay/i);
   });
   it("are checked the way Apple would", () => {
     expect(problems(png(1320, 2868), SIZES[0])).toEqual([]);
@@ -35,8 +38,18 @@ describe("the App Store pictures", () => {
     expect(ORDER.slice(0, 2)).toEqual(["walmart", "costco"]);
     expect(SHOTS.length).toBeLessThanOrEqual(10);
   });
+  it("reads a launch-pack logo, and the older short name if that's all there is", () => {
+    const dir = fs.mkdtempSync("/tmp/shot-logos-");
+    fs.writeFileSync(`${dir}/walmart-1.png`, "pack");
+    fs.writeFileSync(`${dir}/target.png`, "old");
+    expect(logoPath(dir, "walmart")).toBe(`${dir}/walmart-1.png`);
+    expect(logoPath(dir, "target")).toBe(`${dir}/target.png`);
+    expect(logoPath(dir, "costco")).toBeNull();
+  });
   it("take the options they say", () => {
     expect(parseArgs(["--only", "welcome,drive"]).only).toEqual(["welcome", "drive"]);
+    expect(parseArgs(["--no-shop"]).only).toEqual(["welcome", "home", "book", "follow", "impact", "drive"]);
+    expect(SHOP.every((id) => SHOTS.some((s) => s.id === id))).toBe(true);
     expect(parseArgs([]).photos).toBe(false);
     expect(() => parseArgs(["--only", "cart"])).toThrow(/There's no "cart"/);
     expect(() => parseArgs(["--upload"])).toThrow(/isn't one of/);

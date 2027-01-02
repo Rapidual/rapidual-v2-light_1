@@ -116,6 +116,8 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0144 | Fewer bags at the door than booked: the tags nobody scanned come off, so the order moves along and the return can finish. No bags at all: the customer is told, with `order_updates`. |
 | 0145 | Alerts that aren't set up are off: one note a day saying what's missing, already marked as seen, in place of an error every run. |
 | 0147 | A bag WashHQ can't find comes off the order into `missing_bags`, so the rest are counted, washed, and brought back. The customer and Ops are told. Staff close it as found or lost. |
+| 0150 | Codes printed on the hampers, like `RPD 4K7Q 9M`. Scanning one at pickup puts it on a bag, either code finds that bag, and delivery frees it. Load the printed codes with `select public.add_hampers(array['RPD 4K7Q 9M', ...]);`. Until the list has one, any code in the right shape is taken. |
+| 0151 | A driver sees route pay only once saved rates have started. The switch alone shows tips, as before. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
