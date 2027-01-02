@@ -18,7 +18,7 @@ export default function CartPage() {
   const empty = useCart((s) => Object.keys(s.lines).length === 0);
   if (empty) return <Screen><Header title="Cart" onBack={goBack} /><EmptyState testID="cart-empty" title="Your cart is empty" action={{ label: "See stores", onPress: () => router.replace("/(tabs)/marketplace") }} /></Screen>;
   if (state.status !== "ready") return <Screen><Header title="Cart" onBack={goBack} /><LoadState status={state.status} what="your cart" onRetry={retry} testID="cart" rows={4} /></Screen>;
-  const { lines, gone } = state.data, changed = lines.filter((l) => l.was !== null);
+  const { lines, gone, over } = state.data, changed = lines.filter((l) => l.was !== null);
   const chains = shop.status === "ready" ? shop.data?.chains ?? [] : [];
   const page = ({ body, bar }: { body: ReactNode; bar: ReactNode }) => (
     <Screen scroll footer={bar} onRefresh={refresh}>
@@ -29,6 +29,13 @@ export default function CartPage() {
             <Text variant="headline">{gone.length === 1 ? "One thing isn't available anymore" : `${gone.length} things aren't available anymore`}</Text>
             <Text variant="body" className="mt-1">{gone.map((g) => g.name).join(", ")}</Text>
             <Button title={gone.length === 1 ? "Remove it" : "Remove them"} variant="secondary" className="mt-3" onPress={() => useCart.getState().remove(gone.map((g) => g.id))} testID="cart-gone-remove" />
+          </Card>
+        ) : null}
+        {over.length > 0 ? (
+          <Card className="mb-4" testID="cart-over">
+            <Text variant="headline">{over.length === 1 ? "That's more than we can buy at once" : "Some of these are more than we can buy at once"}</Text>
+            {over.map((o) => <Text key={o.id} variant="body" className="mt-1">{`${o.name}: ${o.maxQty} at most`}</Text>)}
+            <Button title="Use that many" variant="secondary" className="mt-3" onPress={() => { for (const o of over) { const line = useCart.getState().lines[o.id]; if (line) useCart.getState().set({ id: o.id, chainId: line.chainId, name: line.name, priceCents: line.seenCents, maxQty: o.maxQty }, o.maxQty); } }} testID="cart-over-ok" />
           </Card>
         ) : null}
         {changed.length > 0 ? (
@@ -56,7 +63,7 @@ export default function CartPage() {
     </Screen>
   );
   if (lines.length === 0) return page({ body: null, bar: null });
-  return <Checkout items={lines.map((l) => ({ itemId: l.item.id, qty: l.qty }))} blocked={gone.length > 0 || changed.length > 0}>{page}</Checkout>;
+  return <Checkout items={lines.map((l) => ({ itemId: l.item.id, qty: l.qty }))} blocked={gone.length > 0 || changed.length > 0 || over.length > 0}>{page}</Checkout>;
 }
 
 function Line({ line: { item, qty } }: { line: CheckedLine }) {

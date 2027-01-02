@@ -8,7 +8,7 @@ import { Chip, Filters } from "@/components/Filters";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useCart, cartCount } from "@/sameday/cart";
 import { Pharmacy } from "@/sameday/Pharmacy";
-import { CART_BAR_SPACE, CartBar, Disclosure, Header, ItemGrid, Logo, useAFew } from "@/sameday/parts";
+import { CART_BAR_SPACE, CartBar, ClosedNote, Disclosure, Header, ItemGrid, Logo, useAFew } from "@/sameday/parts";
 import { useItems, useShop } from "@/sameday/useSameDay";
 import { hoursWords, runWords } from "@/sameday/words";
 
@@ -43,7 +43,7 @@ export default function ChainPage() {
               <Text variant="footnote" className="mt-0.5">{along ? "On your laundry run" : hoursWords(shop.data)}</Text>
             </View>
           </View>
-          {along ? <Text variant="body" className="mt-3">{runWords(along)}</Text> : null}
+          {along ? <Text variant="body" className="mt-3">{runWords(along)}</Text> : <ClosedNote />}
           {all.length > 6 ? (
             <View className="flex-row items-center rounded-2xl bg-surface border border-line px-4 mt-4" style={{ minHeight: 52 }}>
               <Ionicons name="search" size={20} color={colors.ink3} />

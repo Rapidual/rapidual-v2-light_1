@@ -17,6 +17,7 @@ Point the build at a test database. These flows sign in, book, and move real row
 | `customer-scheduled.yaml` | Opens booking, picks bags, gets to the confirm button. `-e CONFIRM=yes` books it | A saved address in the service area |
 | `customer-pickup-now.yaml` | Opens "Pick up now" and checks the price. `-e REQUEST=yes` asks for a driver, then cancels | The account on the testers list, and an address in a launch ZIP |
 | `customer-shop.yaml` | Orders from a same-day store. It holds a card | Same-Day Stores on, `MAESTRO_CHAIN`, `MAESTRO_ITEM`, `MAESTRO_ITEM_2` |
+| `customer-shop-closed.yaml` | After the last order the shelves say so, and nothing goes in the cart | Same-Day Stores on. The run sets the cutoff itself |
 | `customer-shop-cancels.yaml`, `customer-swap.yaml`, `customer-shop-receipt.yaml` | Cancels an order, answers a swap, reads the receipt | `MAESTRO_ORDER` for the last two |
 | `admin-swap.yaml`, `admin-buys.yaml`, `admin-ready.yaml` | Our side of the same order | An admin account, `MAESTRO_ORDER` |
 | `driver-pickup.yaml` | Goes online, accepts the route, scans two bags, finishes, goes offline | A two-bag pickup assigned for today, and the driver offline |

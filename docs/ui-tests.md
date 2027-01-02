@@ -52,7 +52,7 @@ Both play the same files in `maestro/`. A flow that passes in one says the same 
 | `admin-papers` | We check a driver's license and insurance |
 | `driver-incident` | A driver reports an accident, and we hear right away |
 | `customer-pickup-now` | Asks for a pickup now, holds the card, and cancels it |
-| `customer-shop`, `customer-shop-cancels` | Orders from a same-day store with the card held, and cancels one |
+| `customer-shop`, `customer-shop-cancels`, `customer-shop-closed` | Orders from a same-day store with the card held, cancels one, and sees the shop closed after the last order |
 | `admin-updates` | The question didn't reach their phone, and we send it again |
 | `admin-run` | Buying by branch: one item is found, and a receipt that doesn't add up isn't saved |
 | `admin-swap`, `customer-swap`, `admin-buys`, `admin-ready`, `customer-shop-receipt` | We start buying, offer a swap, the customer says yes, we copy the receipt, the card is charged for exactly that, and the driver's stops are made |
