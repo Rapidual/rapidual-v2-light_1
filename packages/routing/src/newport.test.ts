@@ -15,7 +15,7 @@ describe("Newport Beach Dec 31 plan", () => {
     expect(isDrivingDay("2026-12-31")).toBe(true);
     expect(isDrivingDay("2026-12-25")).toBe(false);
     expect(isDrivingDay("2027-01-01")).toBe(false);
-    expect(returnDate("2026-12-31")).toBe("2027-01-04");
+    expect(returnDate("2026-12-31")).toBe("2027-01-02");
   });
 
   it("covers the six Newport Coast ZIPs with untimed fixture pickups", () => {
@@ -36,7 +36,7 @@ describe("Newport Beach Dec 31 plan", () => {
     expect(result.persisted).toBe(false);
     expect(result.customer_metrics).toBe("coming_soon");
     expect(result.offers_created).toBe(false);
-    expect(result.returnDate).toBe("2027-01-04");
+    expect(result.returnDate).toBe("2027-01-02");
     expect(result.gap).toBeNull();
     expect(result.plan.feasible).toBe(true);
     expect(result.plan.matrixSource).toBe("fallback");

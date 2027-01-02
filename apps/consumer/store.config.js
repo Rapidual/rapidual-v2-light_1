@@ -22,12 +22,12 @@ const stores = env.APP_LISTING_STORES === "on", now = env.APP_LISTING_PICKUP_NOW
 
 const extra = [
   now && `PICK UP NOW
-Need it gone today? Ask for a driver 8 AM to 8 PM, every day but Christmas and New Year's Day. You see the whole price first.`,
+Need it gone today? Ask for a driver any hour, every day but a closed date. You see the whole price first, and a time only when a driver is free.`,
   stores && `SAME-DAY STORES
 Order from stores you know. We shop for it, and a driver brings it that day. You pay the store's receipt plus delivery: $5.99, or $3.99 when it rides with your laundry.`,
 ].filter(Boolean).map((words) => `\n\n${words}`).join("");
 
-const description = `Rapidual picks up your laundry, washes it, and brings it back the next weekday.
+const description = `Rapidual picks up your laundry, washes it, and brings it back the next day.
 
 HOW IT WORKS
 Pick a day. Leave your bags at the door. We scan every bag, count them at WashHQ, and bring them back clean.
@@ -41,7 +41,7 @@ Every bag has its own tag. See each scan, and see your driver on the map while t
 NO SUBSCRIPTION
 Book when you need it.
 
-Pickups run Monday to Friday, 8 AM to 6 PM, in parts of Orange County, California. Friday pickups come back Monday. Your ZIP decides which days.${extra}
+Pickups run every day, all hours, in parts of Orange County, California. Your bags come back the next day.${extra}
 
 Need a hand? Call us 8 AM to 8 PM, every day.`;
 
@@ -53,7 +53,7 @@ The demo customer has an address in our area, so you can book from anywhere. To 
 
 TRY IT AS A CUSTOMER
 1. Sign in with the demo customer. A pickup is already booked. Open Orders to follow it and see its bag tags.
-2. Tap Book on Home, choose bags and a day, and confirm. A card is saved on the account. Booking doesn't charge it, and you can cancel from the order.${now ? '\n3. "Pick up now" asks a driver to come today. It runs 8 AM to 8 PM Pacific, and says so outside those hours.' : ""}${stores ? `\n${now ? 4 : 3}. Open Shop, choose a store, and add something to the cart. Stores keep their own hours. Please cancel the order after you look, because a real person shops for it.` : ""}
+2. Tap Book on Home, choose bags and a day, and confirm. A card is saved on the account. Booking doesn't charge it, and you can cancel from the order.${now ? '\n3. "Pick up now" asks the nearest free driver to come. It runs all hours. At night the time is shown only when a driver is free.' : ""}${stores ? `\n${now ? 4 : 3}. Open Shop, choose a store, and add something to the cart. Stores keep their own hours. Please cancel the order after you look, because a real person shops for it.` : ""}
 
 TRY IT AS A DRIVER, FOR BACKGROUND LOCATION
 The driver's sign-in is in the attachment. Open Account, switch to Drive, and tap Go online. Location is asked for there, "While Using" only. Customers on that driver's route see where the driver is, also while the driver is in a maps app, until the driver taps Go offline. Customers are never asked for their location. A recording is attached.

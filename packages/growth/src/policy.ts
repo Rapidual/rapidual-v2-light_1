@@ -17,12 +17,12 @@ export const BAG_STEP_CENTS = 50;
 export const BAG_FLOOR_CENTS = 500;
 export const MAX_BAGS = 40;
 
-export const ON_DEMAND_OPEN_HOUR = 8;
-export const ON_DEMAND_CLOSE_HOUR = 20;
-export const SCHEDULED_OPEN_HOUR = 8;
-export const SCHEDULED_CLOSE_HOUR = 18;
-/** 0 is Sunday. Scheduled driving is Monday to Friday. */
-export const SCHEDULED_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5];
+export const ON_DEMAND_OPEN_HOUR = 0;
+export const ON_DEMAND_CLOSE_HOUR = 24;
+export const SCHEDULED_OPEN_HOUR = 0;
+export const SCHEDULED_CLOSE_HOUR = 24;
+/** 0 is Sunday. Laundry runs every day. */
+export const SCHEDULED_WEEKDAYS: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
 
 /** Founder closed dates, December 23, 2026. Recurring month-day, Pacific. */
 export const CLOSED_MONTH_DAYS: readonly string[] = ["12-25", "01-01"];

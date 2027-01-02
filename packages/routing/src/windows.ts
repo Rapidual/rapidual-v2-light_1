@@ -13,6 +13,8 @@ function clockMinutes(value: unknown): number | null {
   if (!match) return null;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
+  // 24:00 is midnight at the end of the day. A window can close then.
+  if (hour === 24 && minute === 0) return 24 * 60;
   if (hour > 23 || minute > 59) return null;
   return hour * 60 + minute;
 }

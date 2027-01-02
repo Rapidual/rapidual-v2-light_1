@@ -2,6 +2,7 @@
 
 begin;
 select no_plan();
+\ir 0152_rollback_body.sqlinc
 
 select is((select value from public.app_settings where key = 'extra_pickup_days'),
   '[{"route": "oc-newport-coast", "date": "2026-12-31"}]'::jsonb, 'Newport Beach gets December 31, 2026');

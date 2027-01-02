@@ -19,17 +19,17 @@ update public.app_settings set value = value || '{"days": [1, 2, 3, 4, 5]}' wher
 select public.shop('{"enabled": true, "order_from": "00:00", "order_until": "23:59:59", "tax_bps": {"92660": 775}}');
 
 -- ── Off: stores follow the laundry week ──
-select is((select value ? 'days' from public.app_settings where key = 'shop'), false, 'nothing is switched on');
-select is(public.shop_days(), array[1, 2, 3, 4, 5], 'Monday to Friday, like the laundry');
+select is((select value -> 'days' from public.app_settings where key = 'shop'), '[0, 1, 2, 3, 4, 5, 6]'::jsonb, 'stores deliver every day');
+select is(public.shop_days(), array[0, 1, 2, 3, 4, 5, 6], 'including the weekend');
 -- 2027-01-08 is a Friday.
-select is((select array_agg(private.is_shop_day(d::date) order by d) from generate_series('2027-01-08'::date, '2027-01-11', '1 day') d), array[true, false, false, true], 'closed on the weekend');
-select is(private.next_shop_day('2027-01-08'), '2027-01-11'::date, 'and next is Monday');
+select is((select array_agg(private.is_shop_day(d::date) order by d) from generate_series('2027-01-08'::date, '2027-01-11', '1 day') d), array[true, true, true, true], 'open on the weekend');
+select is(private.next_shop_day('2027-01-08'), '2027-01-09'::date, 'and next is Saturday');
 
 -- ── On ──
 select public.shop('{"days": [0, 1, 2, 3, 4, 5, 6]}');
 select is(public.shop_days(), array[0, 1, 2, 3, 4, 5, 6], 'every day');
 select is((select bool_and(private.is_shop_day(d::date)) from generate_series('2027-01-08'::date, '2027-01-11', '1 day') d), true, 'open on the weekend');
-select is(public.is_service_day('2027-01-09'), false, 'laundry still isn''t');
+select is(public.is_service_day('2027-01-09'), false, 'laundry is closed that Saturday in this test');
 select is(private.next_shop_day('2027-01-08'), '2027-01-09'::date, 'and next is Saturday');
 insert into public.app_settings (key, value) values ('closed_dates', '[{"date": "2027-01-09", "name": "Test Day"}]');
 select is(private.is_shop_day('2027-01-09'), false, 'a closed date is closed for stores too');

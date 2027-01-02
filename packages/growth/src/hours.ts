@@ -76,13 +76,12 @@ function returnNoteFor(pickupDate: string, returnDate: string | null): string | 
   if (!returnDate) return null;
   const tomorrow = addDays(pickupDate, 1);
   if (returnDate === tomorrow) return null;
-  if (weekdayOf(pickupDate) === 5) return "We don't drive on weekends. Friday pickups come back Monday.";
   return `This pickup comes back ${returnDate}.`;
 }
 
 /**
- * Live service hours for a reorder. On-demand is 8 AM–8 PM every day in the
- * 21 OC ZIPs. Scheduled is Monday–Friday 8 AM–6 PM. Both close Dec 25 and Jan 1.
+ * Live service hours for a reorder. On-demand and scheduled pickups run every
+ * day, all hours, in the 21 OC ZIPs. Both close on a configured closed date.
  */
 export function checkServiceHours(input: {
   now: Date;
@@ -114,7 +113,7 @@ export function checkServiceHours(input: {
     const returnDate = nextPickupDate; // same-day on-demand return window is still that service day
     let reason: string | null = null;
     if (closedToday) reason = "We're closed today.";
-    else if (!inHours) reason = "Pick up now is 8 AM to 8 PM.";
+    else if (!inHours) reason = "Pick up now is closed at this hour.";
     return {
       open,
       mode: "on_demand",
@@ -136,8 +135,8 @@ export function checkServiceHours(input: {
   const returnDate = nextPickupDate ? returnDateForPickup(nextPickupDate, extra) : null;
   let reason: string | null = null;
   if (closedToday) reason = "We're closed today.";
-  else if (!weekday) reason = "Scheduled pickups are Monday to Friday.";
-  else if (!inHours) reason = "Scheduled pickups are 8 AM to 6 PM.";
+  else if (!weekday) reason = "Scheduled pickups aren't open that day.";
+  else if (!inHours) reason = "Scheduled pickups are closed at this hour.";
 
   return {
     open,

@@ -2,6 +2,7 @@
 
 begin;
 select no_plan();
+\ir 0152_rollback_body.sqlinc
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,

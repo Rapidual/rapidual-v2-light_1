@@ -1,8 +1,8 @@
 import {
   CLOSED_DATES,
   EXTRA_PICKUP_DATES,
+  DEFAULT_SHIFT_END_MIN,
   ON_DEMAND_SHIFT_END_MIN,
-  SCHEDULED_SHIFT_END_MIN,
 } from "./constants.ts";
 
 export function weekdayUtc(isoDate: string): number {
@@ -18,12 +18,11 @@ export function isClosedDate(isoDate: string): boolean {
 export function isDrivingDay(isoDate: string): boolean {
   if (isClosedDate(isoDate)) return false;
   if (EXTRA_PICKUP_DATES.has(isoDate)) return true;
-  const day = weekdayUtc(isoDate);
-  return day >= 1 && day <= 5;
+  return weekdayUtc(isoDate) >= 0;
 }
 
 export function shiftEndMin(mode: "scheduled" | "on_demand"): number {
-  return mode === "on_demand" ? ON_DEMAND_SHIFT_END_MIN : SCHEDULED_SHIFT_END_MIN;
+  return mode === "on_demand" ? ON_DEMAND_SHIFT_END_MIN : DEFAULT_SHIFT_END_MIN;
 }
 
 export function addDays(isoDate: string, days: number): string {
@@ -33,11 +32,11 @@ export function addDays(isoDate: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Friday laundry comes back Monday. Closed days skip to the next driving day. */
+/** Laundry comes back the next driving day. Closed days skip forward. */
 export function returnDate(pickupDate: string): string {
   let date = addDays(pickupDate, 1);
   for (let i = 0; i < 8; i++) {
-    if (isDrivingDay(date) && weekdayUtc(date) !== 0 && weekdayUtc(date) !== 6) return date;
+    if (isDrivingDay(date)) return date;
     date = addDays(date, 1);
   }
   return date;

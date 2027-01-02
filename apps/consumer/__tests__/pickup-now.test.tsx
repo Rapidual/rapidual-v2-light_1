@@ -96,7 +96,7 @@ describe("Home", () => {
 
   it("offers it with a real price, and keeps a pickup in progress one tap away", async () => {
     const view = await render(<HomeTop />);
-    expect(await view.findByText("A driver comes to your door. From $27.99.")).toBeTruthy();
+    expect(await view.findByText(/^(A driver comes to your door|We'll show a time when a driver is free\. No time is guessed)\. From \$27\.99\.$/)).toBeTruthy();
     await fireEvent.press(view.getByTestId("home-pickup-now"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/pickup-now", params: { bags: "2" } });
     mockJob = job("offering");

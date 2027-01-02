@@ -47,7 +47,7 @@ export default function TermsPage() {
       <h2>Hours</h2>
       <ul>
         <li>Pick up now runs {ON_DEMAND_HOURS}. Closed {CLOSED_HOLIDAYS}.</li>
-        <li>Scheduled pickups run {SCHEDULED_HOURS}. There are no Saturday pickups. Friday pickups return Monday.</li>
+        <li>Scheduled pickups run {SCHEDULED_HOURS}. Pickups come back the next day.</li>
       </ul>
       <p>Times in the app are our best estimate. Traffic, weather, and a busy day can change them, and the app shows it when they do.</p>
 

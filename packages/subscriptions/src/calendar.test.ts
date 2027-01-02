@@ -9,10 +9,10 @@ import {
   skipCutoffAt,
 } from "./calendar.ts";
 
-describe("Mon–Fri service week and closed dates", () => {
-  it("refuses Saturday and Sunday scheduled pickups", () => {
-    expect(isPickupDay("2027-01-09")).toBe(false);
-    expect(isPickupDay("2027-01-10")).toBe(false);
+describe("every day, and closed dates", () => {
+  it("allows Saturday and Sunday scheduled pickups", () => {
+    expect(isPickupDay("2027-01-09")).toBe(true);
+    expect(isPickupDay("2027-01-10")).toBe(true);
     expect(isPickupDay("2027-01-08")).toBe(true);
   });
 
@@ -23,19 +23,19 @@ describe("Mon–Fri service week and closed dates", () => {
 
   it("rolls a holiday pickup onto the next driving day", () => {
     // 2026-12-25 is a Friday.
-    expect(pickupDayOnOrAfter("2026-12-25")).toBe("2026-12-28");
+    expect(pickupDayOnOrAfter("2026-12-25")).toBe("2026-12-26");
     // 2027-01-01 is a Friday.
-    expect(pickupDayOnOrAfter("2027-01-01")).toBe("2027-01-04");
+    expect(pickupDayOnOrAfter("2027-01-01")).toBe("2027-01-02");
   });
 
-  it("returns Friday bags on Monday, and Monday when Friday was closed", () => {
-    expect(returnDateForPickup("2027-01-08")).toBe("2027-01-11");
-    expect(returnDateForPickup("2026-12-24")).toBe("2026-12-28");
+  it("returns Friday bags on Saturday, and skips a closed day", () => {
+    expect(returnDateForPickup("2027-01-08")).toBe("2027-01-09");
+    expect(returnDateForPickup("2026-12-24")).toBe("2026-12-26");
     expect(returnDateForPickup("2026-12-28")).toBe("2026-12-29");
   });
 
   it("rolls a preferred Friday that lands on New Year's Day", () => {
-    expect(nextWeekdayOnOrAfter("2026-12-28", 5)).toBe("2027-01-04");
+    expect(nextWeekdayOnOrAfter("2026-12-28", 5)).toBe("2027-01-02");
   });
 });
 

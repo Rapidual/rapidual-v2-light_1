@@ -4,30 +4,44 @@ import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Button, Card, Text, useTheme } from "@rapidual/ui";
+import { clockLabel, pacificCivil } from "@rapidual/shared";
 import { TrackMap } from "@/components/map/TrackMap";
 import type { Job, JobDriver, OnDemandTerms } from "@/data/onDemand";
-import { fetchPickupEta } from "@/data/pickupQuote";
-import { useDelight } from "@/lib/delight";
+import { fetchPickupQuote } from "@/data/pickupQuote";
 import { liveCopy, onDemandPrice, usd } from "./copy";
 
-/** The top of Home where a driver can come right now: one big button. Scheduling is the quieter bar at the bottom. */
+function nightNow(now = new Date()): boolean {
+  const hour = pacificCivil(now).hour;
+  return hour >= 22 || hour < 6;
+}
+
+/** Home's main action: one button, and only a live estimate. Nothing here is guessed. */
 export function NowHero({ addressId, bags, terms, style }: { addressId: string; bags: number; terms: OnDemandTerms; style?: StyleProp<ViewStyle> }) {
   const router = useRouter();
-  const live = useDelight("eta");
-  const [eta, setEta] = useState<{ for: string; min: number | null } | null>(null);
+  const [quote, setQuote] = useState<{ for: string; minutes: number | null; opensAt: string | null } | null>(null);
   useFocusEffect(useCallback(() => {
-    if (!live) return;
     let current = true;
-    void fetchPickupEta(addressId).then((min) => { if (current) setEta({ for: addressId, min }); });
+    void fetchPickupQuote(addressId).then((next) => { if (current) setQuote({ for: addressId, ...next }); });
     return () => { current = false; };
-  }, [addressId, live]));
+  }, [addressId]));
   const count = Math.min(terms.maxBags, Math.max(terms.minBags, bags));
-  const minutes = live && eta?.for === addressId ? eta.min : null;
+  const mine = quote?.for === addressId ? quote : null;
+  const minutes = mine?.minutes ?? null;
+  const night = nightNow() || terms.nightFeeCents > 0;
+  const price = onDemandPrice(terms.minBags, terms, "scheduled");
+  const detail = minutes
+    ? `A driver can be there in about ${minutes} min.`
+    : mine?.opensAt
+      ? `Next opening ${clockLabel(mine.opensAt)}.`
+      : night
+        ? "We'll show a time when a driver is free. No time is guessed."
+        : "A driver comes to your door.";
+  const fee = terms.nightFeeCents > 0 ? ` Night fee ${usd(terms.nightFeeCents)}.` : "";
   return (
     <Card elevated style={style} testID="home-now" onLayout={(e) => rememberNow(Math.round(e.nativeEvent.layout.height))}>
-      <Text variant="title2" accessibilityRole="header">Laundry, picked up now</Text>
+      <Text variant="title2" accessibilityRole="header">{minutes ? "Laundry, picked up now" : night ? "Laundry pickup" : "Laundry, picked up now"}</Text>
       <Text variant="body" className="mt-1" testID="home-now-detail">
-        {minutes ? `A driver can be there in about ${minutes} min.` : "A driver comes to your door."} From {usd(onDemandPrice(terms.minBags, terms, "scheduled").totalCents)}.
+        {detail}{fee} From {usd(price.totalCents)}.
       </Text>
       <Button title="Pick up now" className="mt-4" testID="home-pickup-now" onPress={() => router.push({ pathname: "/pickup-now", params: { bags: String(count) } })} />
     </Card>

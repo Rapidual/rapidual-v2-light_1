@@ -154,5 +154,6 @@ export function nextBagLine(bags: number): string | null {
 /** "8 AM", from the window itself. */
 export function windowStartLabel(id: WindowId): string {
   const hour = PICKUP_WINDOWS.find((w) => w.id === id)!.startHour;
-  return `${hour > 12 ? hour - 12 : hour} ${hour >= 12 ? "PM" : "AM"}`;
+  const shown = hour % 12 === 0 ? 12 : hour % 12;
+  return `${shown} ${hour >= 12 && hour < 24 ? "PM" : "AM"}`;
 }

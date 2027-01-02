@@ -81,7 +81,7 @@ export function addB2BLocation(input: {
 }): EngineOutcome<B2BLocation> {
   if (input.account.status !== "active") return err("inactive", "This commercial account is not active.");
   if (!isInServiceArea(input.zip)) return err("out_of_area", "That ZIP is outside the Orange County service area.");
-  if (!weekdayAllowed(input.pickupWeekday)) return err("invalid_weekday", "Scheduled pickups run Monday to Friday.");
+  if (!weekdayAllowed(input.pickupWeekday)) return err("invalid_weekday", "That isn't a day of the week.");
   if (!isPickupWindowId(input.windowId)) return err("invalid_window", "Choose a pickup window between 8 AM and 6 PM.");
   const bags = Math.floor(input.bagsPerPickup);
   if (bags < 1) return err("invalid_bags", "Each location needs at least one bag.");

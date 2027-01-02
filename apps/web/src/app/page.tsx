@@ -52,7 +52,7 @@ export default function HomePage() {
       <section className="section panel">
         <h2>Hours</h2>
         <p>On-demand pickup runs {ON_DEMAND_HOURS} in the {PILOT_ZIPS.length} pilot ZIP codes. Closed {CLOSED_HOLIDAYS}.</p>
-        <p>Scheduled pickups run {SCHEDULED_HOURS}. There are no Saturday pickups. Friday pickups come back Monday.</p>
+        <p>Scheduled pickups run {SCHEDULED_HOURS}. Pickups come back the next day.</p>
       </section>
 
       <MilesPanel />

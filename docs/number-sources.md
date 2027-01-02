@@ -28,7 +28,7 @@ If a number isn't known yet, the app says so or leaves it out. It never fills in
 | Impact | Miles saved, kg of CO₂ | Real, and only after a measured route with the real WashHQ address. **Until then: "coming soon"** |
 | Impact | 400 g per vehicle mile | Published. US EPA, EPA-420-F-23-014 |
 | Booking | Days, windows, return day, closed days | Real. `available_pickup_days`, `closed_dates` |
-| Booking, Account | "Monday to Friday, 8 AM to 6 PM" and the window names | Setting. `pickup_windows`. The words are in `serviceWeek.ts`, and a test keeps them the same as the windows |
+| Booking, Account | "Every day, all hours" and the window names | Setting. `pickup_windows`. The words are in `serviceWeek.ts`, and a test keeps them the same as the windows |
 | Booking | Total, promo discount | Setting. The ladder and the server's promo quote |
 | Weekly pickups | "at least 7 days before" a higher price | The law. Business and Professions Code 17602(g). The server gives 8 |
 | Driver, Health stipend | Hours, levels, dollars | Real hours from `engaged_days`. The law's 15 and 25 hours, and 82% of the premium Covered California publishes, in `private.health_premiums` |

@@ -123,7 +123,7 @@ update public.app_settings set value = value || '{"order_from": "00:00", "order_
 select ok(public.t_problem() is null or public.t_problem() = 'store_closed', 'open');
 update public.app_settings set value = value || '{"order_until": "00:00"}' where key = 'shop';
 select is(public.t_problem(), 'hours', 'too late for today');
-update public.app_settings set value = value || '{"days": []}' where key = 'pickup_windows';
+update public.app_settings set value = value || '{"days": []}' where key in ('pickup_windows', 'shop');
 select is(public.t_problem(), 'closed', 'a day nobody drives');
 
 -- Someone leaves

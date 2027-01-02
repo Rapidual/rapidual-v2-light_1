@@ -1,16 +1,17 @@
 /**
  * Turnaround SLA for WashHQ.
  *
- * Plant hours match scheduled service: Monday to Friday, 8 AM to 6 PM,
- * America/Los_Angeles. Saturday is closed. Friday pickups come back Monday.
- * Christmas Day and New Year's Day stay closed unless the caller passes a
- * different closed-date list from app_settings.closed_dates.
+ * Plant hours match laundry service: every day, all hours,
+ * America/Los_Angeles. A return is due by 6 PM the next day.
+ * A closed date from app_settings.closed_dates is skipped.
  */
 
 export const PACIFIC = "America/Los_Angeles";
-export const PLANT_OPEN_HOUR = 8;
-export const PLANT_CLOSE_HOUR = 18;
-export const SERVICE_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5];
+export const PLANT_OPEN_HOUR = 0;
+export const PLANT_CLOSE_HOUR = 24;
+export const SERVICE_WEEKDAYS: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
+/** Returns are due by this hour on the next driving day. */
+export const RETURN_DUE_HOUR = 18;
 export const DEFAULT_CLOSED_DATES: readonly string[] = ["2026-12-25", "2027-01-01"];
 /** Warn when fewer than two plant hours remain before the due-back time. */
 export const SLA_WARNING_PLANT_MINUTES = 120;
@@ -114,7 +115,7 @@ export function dueBackAt(pickupAt: Date | string, closed: readonly string[] = D
   const pickupDay = pacificDate(pickup);
   const dueDay = nextPlantDate(pickupDay, closed);
   if (!dueDay) return new Date(Number.NaN);
-  return pacificInstant(dueDay, PLANT_CLOSE_HOUR, 0, 0);
+  return pacificInstant(dueDay, RETURN_DUE_HOUR, 0, 0);
 }
 
 export function dueBackWindowLabel(dueAt: Date | string): string {
@@ -123,10 +124,10 @@ export function dueBackWindowLabel(dueAt: Date | string): string {
   const day = pacificDate(due);
   const weekday = new Intl.DateTimeFormat("en-US", { timeZone: PACIFIC, weekday: "short" }).format(due);
   const month = new Intl.DateTimeFormat("en-US", { timeZone: PACIFIC, month: "short", day: "numeric" }).format(due);
-  return `${weekday}, ${month} · 8 AM–6 PM · due by 6 PM`;
+  return `${weekday}, ${month} · due by 6 PM`;
 }
 
-/** Minutes the plant is open between two instants. Nights, weekends, and closed days count as zero. */
+/** Minutes the plant is open between two instants. Closed days count as zero. */
 export function plantMinutesBetween(
   start: Date,
   end: Date,
@@ -140,7 +141,7 @@ export function plantMinutesBetween(
   for (let i = 0; i < 21; i += 1) {
     if (isPlantDay(day, closed)) {
       const open = pacificInstant(day, PLANT_OPEN_HOUR);
-      const close = pacificInstant(day, PLANT_CLOSE_HOUR);
+      const close = PLANT_CLOSE_HOUR === 24 ? pacificInstant(addDays(day, 1), 0) : pacificInstant(day, PLANT_CLOSE_HOUR);
       const from = start > open ? start : open;
       const to = end < close ? end : close;
       if (to > from) minutes += Math.round((to.getTime() - from.getTime()) / 60000);

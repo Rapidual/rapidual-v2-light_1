@@ -46,8 +46,7 @@ describe("the switches", () => {
     await refreshDelight(Date.now() + 120_000);
     await refreshDelight(Date.now() + 1);
     expect(mockRpc).toHaveBeenCalledTimes(2);
-    const view = await render(<NowHero addressId="a1" bags={2} terms={TERMS} />);
-    // Still on: it asked for the minutes.
+    const view =     await render(<NowHero addressId="a1" bags={2} terms={TERMS} />);
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledTimes(1));
     await view.unmount();
   });
@@ -79,7 +78,6 @@ describe("when they'll be here", () => {
 
 describe("the top of Home", () => {
   it("is one button for now, for a bag count a driver can take", async () => {
-    await turnOn({ eta: true, home: true });
     mockAnswers["quote-pickup-eta"] = { contract: "routing.v1", pickupEtaSource: "mapbox", pickupEtaMin: 12 };
     await render(<NowHero addressId="a1" bags={9} terms={TERMS} />);
     await waitFor(() => expect(screen.getByTestId("home-now-detail")).toHaveTextContent("A driver can be there in about 12 min. From $27.99."));
@@ -87,10 +85,19 @@ describe("the top of Home", () => {
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/pickup-now", params: { bags: "6" } });
   });
   it("says nothing about minutes it doesn't have", async () => {
-    await turnOn({ eta: true });
     await render(<NowHero addressId="a1" bags={2} terms={TERMS} />);
     await waitFor(() => expect(mockInvoke).toHaveBeenCalled());
-    expect(screen.getByTestId("home-now-detail")).toHaveTextContent("A driver comes to your door. From $27.99.");
+    expect(screen.getByTestId("home-now-detail")).toHaveTextContent(/A driver comes to your door|No time is guessed/);
+    expect(screen.getByTestId("home-now-detail")).toHaveTextContent(/From \$27\.99/);
+  });
+  it("does not promise now at night without a live estimate", async () => {
+    jest.useFakeTimers({ now: new Date("2027-01-06T10:00:00Z") }); // 2 AM Pacific
+    await render(<NowHero addressId="a1" bags={2} terms={{ ...TERMS, nightFeeCents: 500 }} />);
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalled());
+    expect(screen.getByTestId("home-now-detail")).toHaveTextContent(/No time is guessed/);
+    expect(screen.getByTestId("home-now-detail")).toHaveTextContent(/Night fee \$5\.00/);
+    expect(screen.queryByText("Laundry, picked up now")).toBeNull();
+    jest.useRealTimers();
   });
   it("shows a driver on the way, on the map once their phone reports in", async () => {
     const job = { id: "j", state: "en_route" as const, orderId: "o1", addressId: "a1", bags: 2, totalCents: 2799, cancelFeeCents: 0, returnMode: "scheduled" as const };

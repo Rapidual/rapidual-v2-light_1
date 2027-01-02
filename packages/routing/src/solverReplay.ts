@@ -6,9 +6,9 @@ import {
   CO2_G_PER_VEHICLE_MILE,
   DEFAULT_BAGS,
   DEFAULT_PARCELS,
+  DEFAULT_SHIFT_END_MIN,
   DEFAULT_SHIFT_START_MIN,
   ROUTING_SOLVER_REPLAY_DEFAULT_ENABLED,
-  SCHEDULED_SHIFT_END_MIN,
   SHOP_DELIVERY_CENTS,
 } from "./constants.ts";
 import { dispatchDay, type DispatchDriver } from "./dispatch.ts";
@@ -131,7 +131,7 @@ const DEFAULT_VEHICLE: Vehicle = {
   bags: DEFAULT_BAGS,
   parcels: DEFAULT_PARCELS,
   shiftStartMin: DEFAULT_SHIFT_START_MIN,
-  shiftEndMin: SCHEDULED_SHIFT_END_MIN,
+  shiftEndMin: DEFAULT_SHIFT_END_MIN,
 };
 
 /** True only when app_settings.routing_solver_replay.enabled is true. Missing means off. */

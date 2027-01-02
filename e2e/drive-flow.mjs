@@ -33,7 +33,10 @@ export async function runDriveFlow(ctx) {
   const addressId = await saveAddress(ctx, customer.h, customer.id);
   if (!addressId) return;
   const pacific = (at) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(at);
-  const slot = one(await rpc("available_pickup_days", { p_address: addressId, p_count: 6 }, customer.h));
+  const slots = (await rpc("available_pickup_days", { p_address: addressId, p_count: 6 }, customer.h)).body;
+  // A night window would make the replay depend on the hour this runs. Book a morning one.
+  const hour = (at) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "numeric", hourCycle: "h23" }).format(new Date(at)));
+  const slot = (Array.isArray(slots) ? slots : []).find((row) => hour(row.starts_at) === 8) ?? (Array.isArray(slots) ? slots[0] : null);
   // The next day the server really works. This can run on a Sunday, or on Christmas.
   const day = pacific(new Date(slot?.starts_at ?? Date.now()));
 

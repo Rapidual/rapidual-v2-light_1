@@ -182,7 +182,7 @@ describe("unit economics from route outputs", () => {
 });
 
 describe("Orange County shift schedule", () => {
-  it("recommends scheduled 08:00–18:00 shifts from the OC fixture routes", () => {
+  it("plans the OC fixture on the shift the vehicle was given", () => {
     const day = ocPilotDay();
     const plan = optimalOcShifts({
       serviceDate: day.serviceDate,
@@ -201,6 +201,18 @@ describe("Orange County shift schedule", () => {
       expect(shift.prop22FloorCents).toBeGreaterThan(0);
     }
     expect(plan.reason).toContain("Prop 22 floor");
+  });
+
+  it("plans a Saturday on the default full-day shift", () => {
+    const day = ocPilotDay();
+    const plan = optimalOcShifts({
+      serviceDate: "2027-01-09",
+      stops: day.stops,
+      depot: PILOT_DEPOT,
+    });
+    expect(plan.drivers).toBeGreaterThan(0);
+    expect(plan.shifts[0]?.shiftStartMin).toBe(0);
+    expect(plan.shifts[0]?.shiftEndMin).toBe(24 * 60);
   });
 
   it("returns no invented hours on a closed date", () => {

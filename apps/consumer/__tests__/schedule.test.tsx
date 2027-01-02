@@ -117,10 +117,10 @@ describe("driving days at checkout", () => {
     ["review", "book-return-note"],
     ["window", "book-window-return-note"],
     ["done", "booked-return-note"],
-  ] as const)("says on the %s step that Friday comes back Monday", async (step, id) => {
+  ] as const)("brings a Friday pickup back Saturday", async (step, id) => {
     const view = await open(FRIDAY, step);
-    expect(view.getByTestId(id)).toHaveTextContent(/Friday pickups come back Monday/);
-    if (step !== "window") expect(view.getByText("Back Mon, Jan 11")).toBeOnTheScreen();
+    expect(view.queryByTestId(id)).toBeNull();
+    if (step !== "window") expect(view.getByText("Back Sat, Jan 9")).toBeOnTheScreen();
   });
 
   it("says nothing extra on other days, and shows the hours when picking", async () => {
@@ -129,7 +129,7 @@ describe("driving days at checkout", () => {
     expect(view.getByText("Back Fri, Jan 8")).toBeOnTheScreen();
     await view.unmount();
     const picking = await open("2027-01-07", "window");
-    expect(picking.getByTestId("book-hours")).toHaveTextContent("Pickups run Monday to Friday, 8 AM to 6 PM.");
+    expect(picking.getByTestId("book-hours")).toHaveTextContent("Pickups run Every day, all hours.");
     await picking.unmount();
   });
 

@@ -50,7 +50,6 @@ export const useRecurring = create<RecurringState>((set, get) => {
       if (mine !== turn || saving) return;
       if (!live) { if (get().load !== "ready") set({ load: "error" }); return; }
       saved = live === "none" ? EMPTY : live;
-      // A weekend day saved before the Monday to Friday week is no longer a day we drive.
       if (!isServiceWeekday(saved.weekday)) saved = { ...saved, active: false, weekday: EMPTY.weekday };
       set({ ...saved, load: "ready" });
     },

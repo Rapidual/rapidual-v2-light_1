@@ -19,12 +19,12 @@ it("fits Apple's limits", () => {
 });
 
 it("says only what's true", () => {
-  expect(info.description).toMatch(/Monday to Friday, 8 AM to 6 PM/);
-  expect(info.description).toMatch(/Friday pickups come back Monday/);
+  expect(info.description).toMatch(/every day, all hours/);
+  expect(info.description).toMatch(/come back the next day/);
   expect(info.description).toMatch(/\$7 for one bag, down to \$5 a bag for five or more/);
   expect(info.description).toContain(`Call us ${SUPPORT_HOURS}`);
   // Off, so not promised.
-  expect(all).not.toMatch(/24\s?\/\s?7|on.demand|Saturday|same.day|CO2|referral/i);
+  expect(all).not.toMatch(/on.demand|same.day|CO2|referral/i);
   expect([info.supportUrl, info.privacyPolicyUrl]).toEqual([SUPPORT_URL, PRIVACY_URL]);
   expect(listing.apple.review.phone).toBe(SUPPORT_PHONE);
   expect(listing.apple.copyright).toBe("2027 Rapidual, Inc.");
@@ -44,10 +44,10 @@ it("promises a service only when you say it's on, and still fits", () => {
   expect(on.description).toContain("$5.99, or $3.99 when it rides with your laundry");
   expect(on.subtitle).toBe("Laundry and errands, one trip");
   expect(on.subtitle.length).toBeLessThanOrEqual(30);
-  expect(on.description).toMatch(/8 AM to 8 PM, every day but Christmas and New Year's Day/);
+  expect(on.description).toMatch(/any hour, every day but a closed date/);
   expect(on.notes).toMatch(/Open Shop, choose a store/);
   expect(on.notes.length).toBeLessThanOrEqual(4000);
-  expect(on.description).not.toMatch(/24\s?\/\s?7|Saturday|CO2/i);
+  expect(on.description).not.toMatch(/CO2/i);
   const off = read({});
   expect(off.subtitle + off.description + off.notes).not.toMatch(/stores|errands|Pick up now/i);
 });

@@ -20,7 +20,7 @@ it("adds a day, and only offers Save when something changed", async () => {
   const view = await show();
   expect(await view.findByText("Newport Coast")).toBeOnTheScreen();
   expect(view.queryByTestId("save-np")).toBeNull();
-  expect(view.queryByLabelText("Saturday")).toBeNull();
+  expect(view.getByLabelText("Saturday")).toBeOnTheScreen();
   await fireEvent.press(view.getByTestId("day-np-2"));
   await fireEvent.press(view.getByTestId("save-np"));
   expect(await view.findByText("You're offline. That wasn't saved.")).toBeOnTheScreen();

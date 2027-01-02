@@ -3,8 +3,8 @@ import {
   DEFAULT_BAGS,
   DEFAULT_INTAKE_BAGS,
   DEFAULT_PARCELS,
+  DEFAULT_SHIFT_END_MIN,
   DEFAULT_SHIFT_START_MIN,
-  SCHEDULED_SHIFT_END_MIN,
 } from "./constants.ts";
 import { dispatchDay, type DispatchDriver, type HeldStop } from "./dispatch.ts";
 import { ocPilotVolume, OC_PILOT_VOLUME_DATE, type CapacityVolumeRow } from "./fixtures/ocVolume.ts";
@@ -362,7 +362,7 @@ function vehicleOf(vehicle?: Vehicle): Vehicle {
     bags: DEFAULT_BAGS,
     parcels: DEFAULT_PARCELS,
     shiftStartMin: DEFAULT_SHIFT_START_MIN,
-    shiftEndMin: SCHEDULED_SHIFT_END_MIN,
+    shiftEndMin: DEFAULT_SHIFT_END_MIN,
   };
 }
 

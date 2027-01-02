@@ -50,12 +50,12 @@ describe("one-tap reorder", () => {
     expect(result.draft.checkoutReady).toBe(true);
   });
 
-  it("keeps the draft but blocks checkout outside scheduled hours", () => {
+  it("lets a Saturday scheduled reorder check out", () => {
     const result = buildReorderDraft({ lastOrder, address, now: satMorning, mode: "scheduled" });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.draft.checkoutReady).toBe(false);
-    expect(result.draft.hours.reason).toBe("Scheduled pickups are Monday to Friday.");
+    expect(result.draft.checkoutReady).toBe(true);
+    expect(result.draft.hours.reason).toBeNull();
   });
 
   it("allows on-demand reorder on Saturday morning", () => {

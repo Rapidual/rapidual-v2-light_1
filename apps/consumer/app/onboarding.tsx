@@ -13,7 +13,7 @@ import { outcome } from "@/lib/haptics";
 const STEPS = [
   { icon: "bag-handle", text: "Leave your bags at the door" },
   { icon: "sparkles", text: "We wash, dry, and fold them" },
-  { icon: "home", text: "They're back the next weekday" },
+  { icon: "home", text: "They're back the next day" },
 ] as const;
 
 /** Right after signing up, once. One thing to do: say where to pick up. */
