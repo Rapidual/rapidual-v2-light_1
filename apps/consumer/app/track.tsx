@@ -25,6 +25,7 @@ import { useChargeAttention } from "@/hooks/useChargeAttention";
 import { useCountedCharge } from "@/hooks/useCountedCharge";
 import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useBagTags } from "@/hooks/useBagTags";
+import { MissingBagNote } from "@/components/track/MissingBagNote";
 import { useCare } from "@/lib/care";
 import { BagTimes } from "@/components/track/BagTimes";
 import { AddToLaundryRun } from "@/sameday/LaundryRun";
@@ -157,6 +158,8 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
           <EtaText variant="display" className="mt-1">{headline.value}</EtaText>
           {headline.detail ? <Text variant="body" className="mt-1">{headline.detail}</Text> : null}
         </Card>
+
+        <MissingBagNote orderId={order.id} pulse={bags.tags.map((t) => `${t.id}${t.custody}`).join()} />
 
         {(onTheWay || tracking) && order.address ? (
           <View className="mt-4">

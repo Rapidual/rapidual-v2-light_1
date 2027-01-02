@@ -115,6 +115,7 @@ Versions come from the files in `supabase/migrations`. `scripts/migration_order.
 | 0143 | When the map service doesn't answer, a shared trip's miles can be an estimate, with its own status. It's never in a total of measured miles, and it's replaced once the day is measured. |
 | 0144 | Fewer bags at the door than booked: the tags nobody scanned come off, so the order moves along and the return can finish. No bags at all: the customer is told, with `order_updates`. |
 | 0145 | Alerts that aren't set up are off: one note a day saying what's missing, already marked as seen, in place of an error every run. |
+| 0147 | A bag WashHQ can't find comes off the order into `missing_bags`, so the rest are counted, washed, and brought back. The customer and Ops are told. Staff close it as found or lost. |
 
 The PRs above from #62 on carry numbers two higher in their own branches. The second release branch holds the final numbers, and that is the branch to merge. Numbers 0071 to 0079 belong to the routing engine. `scripts/reserved-migration-versions.txt` says who holds the rest.
 
