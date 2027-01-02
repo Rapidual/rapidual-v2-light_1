@@ -213,7 +213,7 @@ export function App() {
         <div className="main">
           <aside className="rail">
             <form className="scan" onSubmit={onScan}>
-              <label htmlFor="scan">Scan or type a bag tag</label>
+              <label htmlFor="scan">Scan or type a bag code</label>
               <input
                 id="scan"
                 ref={scanRef}
@@ -222,7 +222,7 @@ export function App() {
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                placeholder="RPL-7KQ4WMXR-B1"
+                placeholder="RPD 4K7Q 9M"
               />
               <button className="btn primary" type="submit" disabled={busy}>Record scan</button>
             </form>

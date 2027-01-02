@@ -123,7 +123,9 @@ serve("washhq-station", async (req) => {
       return { id: user.id, isWashhq: data?.is_washhq === true, isAdmin: data?.is_admin === true };
     },
     findBagByTag: async (tagId) => {
-      const { data } = await adminClient.from("bags").select("id, order_id, tag_id, seq, custody, custody_at").eq("tag_id", tagId).maybeSingle();
+      // A hamper's code is on whichever order has it now. One that went home isn't on any.
+      const find = adminClient.from("bags").select("id, order_id, tag_id, seq, custody, custody_at");
+      const { data } = await (tagId.startsWith("RPL-") ? find.eq("tag_id", tagId) : find.eq("hamper", tagId).neq("custody", "delivered")).maybeSingle();
       if (!data) return null;
       const [bag] = await hydrate([data as BagRow]);
       return bag ?? null;

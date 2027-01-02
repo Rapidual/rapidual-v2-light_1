@@ -81,3 +81,4 @@ export async function scanMissing(tag: string): Promise<{ late: boolean } | null
   await useMissing.getState().load();
   return { late: r.late === true };
 }
+export const foundWords = (found: { late: boolean }): string => (found.late ? "That's a missing bag. Its order already went back, so wash it and keep it here." : "That's a missing bag. It's back on its order.");

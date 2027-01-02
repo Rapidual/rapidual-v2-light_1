@@ -1,3 +1,4 @@
+import { bagName } from "@/lib/bagName";
 import { View, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Screen, Text, Card, EmptyState, useLargeText } from "@rapidual/ui";
@@ -42,6 +43,7 @@ export default function BagTags() {
           <View className={large ? "mt-3" : "flex-1 ml-4"}>
             <Text variant="heading">Bag {tag.seq}</Text>
             <Text variant="caption" className="mt-1">{tag.tagId}</Text>
+            {tag.hamper ? <Text variant="caption" className="mt-0.5">{`In hamper ${bagName(tag)}`}</Text> : null}
             <View className="flex-row items-center mt-2">
               <View className="w-2 h-2 rounded-full bg-success mr-1.5" />
               <Text variant="caption" className="text-success">{BAG_CUSTODY_LABEL[tag.custody]}</Text>

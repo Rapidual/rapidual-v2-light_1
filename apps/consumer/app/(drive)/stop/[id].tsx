@@ -1,3 +1,4 @@
+import { bagName } from "@/lib/bagName";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -16,7 +17,7 @@ import { useOffers } from "@/staff/store/offers";
 import { useShift } from "@/staff/store/shift";
 import { cameraBlocked, capturePhoto, NO_CAMERA } from "@/staff/lib/photos";
 import { failure, success } from "@/staff/lib/haptics";
-import { unloaded } from "@/staff/lib/outbox";
+import { bagFor, unloaded } from "@/staff/lib/outbox";
 import { confirmLabel, stopStep, unscanned } from "@/staff/lib/stopStep";
 import { BagScanner } from "@/staff/components/BagScanner";
 import { PendingNotice } from "@/staff/components/PendingNotice";
@@ -160,7 +161,9 @@ export default function StopDetail() {
   };
 
   const onScan = async (code: string) => {
-    const tag = cleanBagTag(code);
+    const tag = cleanBagTag(code), known = bagFor(useOps.getState().world, tag);
+    // The camera still sees the last one, or they're making sure.
+    if (known && known.orderId === stop.orderId && !left.some((b) => b.id === known.id)) { setMessage({ text: `${bagName(known)} is already scanned`, bad: false }); return; }
     const err = await scanStop(stop.id, tag);
     if (err) {
       say(err);
@@ -168,7 +171,8 @@ export default function StopDetail() {
     }
     here();
     success();
-    setMessage({ text: `${tag} scanned`, bad: false });
+    const bag = bagFor(useOps.getState().world, tag);
+    setMessage({ text: `${bag ? bagName(bag) : tag} scanned`, bad: false });
   };
 
   const onPhoto = async () => {
@@ -280,7 +284,7 @@ export default function StopDetail() {
                 <View key={bag.id} className="flex-row items-center mt-3">
                   <Ionicons name={scanned ? "checkmark-circle" : "qr-code"} size={18} color={scanned ? colors.success : colors.inkMuted} />
                   <View className="ml-3 flex-1">
-                    <Text variant="body" className="text-sm">{bag.tagId}</Text>
+                    <Text variant="body" className="text-sm">{bagName(bag)}</Text>
                     <Text variant="caption">{BAG_CUSTODY_LABEL[bag.custody]}</Text>
                   </View>
                 </View>

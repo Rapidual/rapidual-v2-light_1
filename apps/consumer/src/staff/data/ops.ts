@@ -101,6 +101,12 @@ async function carLoads(): Promise<ReadonlyMap<string, string[]> | null> {
   }
 }
 
+/** A server without hampers (before 0148) says there's no such column. It still has the bags. */
+async function bagRows() {
+  const all = await supabase.from("bags").select("id, order_id, tag_id, seq, custody, hamper");
+  return all.error?.code === "42703" ? supabase.from("bags").select("id, order_id, tag_id, seq, custody") : all;
+}
+
 export async function loadLiveOps(): Promise<LiveLoad> {
   if (!supabaseConfigured()) return { mode: "offline" };
   try {
@@ -132,7 +138,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
         .gte("service_date", today)
         .lte("service_date", horizon)
         .order("seq"),
-      supabase.from("bags").select("id, order_id, tag_id, seq, custody"),
+      bagRows(),
       supabase.from("stop_scans").select("stop_id, tag_id"),
       roles.admin
         ? supabase.from("profiles").select("id, full_name").eq("is_driver", true)
@@ -188,6 +194,7 @@ export async function loadLiveOps(): Promise<LiveLoad> {
       id: row.id as string,
       orderId: row.order_id as string,
       tagId: row.tag_id as string,
+      hamper: "hamper" in row ? (row.hamper as string | null) : null,
       seq: row.seq as number,
       custody: row.custody as BagCustody,
     }));

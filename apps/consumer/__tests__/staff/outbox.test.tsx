@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, render } from "@testing-library/react-native";
 import type { BagRow, DispatchWorld, StopRow } from "@rapidual/utils";
-import { isNoSignal, refuseScan, waitingLabel, withPending, type StopAction } from "@/staff/lib/outbox";
+import { bagFor, findLoad, isNoSignal, notOurs, refuseScan, whoseBag, waitingLabel, withPending, type StopAction } from "@/staff/lib/outbox";
 
 const DRIVER = "d1";
 const ORDER = "22222222-2222-4222-8222-222222222222";
@@ -119,6 +119,43 @@ describe("a whole pickup with no signal", () => {
     await ops().hydrate();
     expect(stop()).toMatchObject({ customerName: "Nora", stopStatus: "enroute" });
     expect(ops().error).toMatch(/offline/);
+  });
+});
+
+describe("the code printed on a hamper, with no signal", () => {
+  const A = "rpd 4k7q 9m", B = "RPD-2BBB-22";
+  const scan = (tag: string): StopAction => ({ type: "scan", stopId: "s1", tag });
+
+  it("puts each new one on the next bag, in any spelling, and finds it again", () => {
+    const after = withPending(world(), [scan(A), scan(B), scan("RPD4K7Q9M")]);
+    expect(after.bags.map((b) => [b.hamper, b.custody])).toEqual([["RPD4K7Q9M", "picked_up"], ["RPD2BBB22", "picked_up"]]);
+    expect(after.stops[0]!.scannedTags).toEqual(mockBags);
+    expect(bagFor(after, "rpd4k7q9m")?.tagId).toBe(mockBags[0]);
+  });
+  it("says so when there's one more than they booked", () => {
+    const after = withPending(world(), [scan(A), scan(B)]);
+    expect(refuseScan(after, "s1", "RPD 3CCC 33")).toMatch(/already scanned.*take it, and WashHQ adds it/);
+  });
+  it("won't put one in use on a second order, and says whose it is", () => {
+    const w = world();
+    w.stops.push({ ...w.stops[0]!, id: "s2", orderId: "o2", customerName: "Nora P", seq: 2 });
+    w.bags.push({ id: "n1", orderId: "o2", tagId: "RPL-99999999-B1", seq: 1, custody: "picked_up", hamper: "RPD4K7Q9M" });
+    expect(whoseBag(w, "s1", A)).toMatch(/^That bag is already in use for Nora P\..*\(714\) 321-1421/);
+    w.bags[2]!.custody = "delivered";
+    expect(whoseBag(w, "s1", A)).toBeNull();
+    expect(refuseScan(w, "s1", A)).toBeNull();
+  });
+  it("loads and brings back by hamper, and only the right one", () => {
+    const w = world();
+    w.stops[0] = { ...w.stops[0]!, kind: "laundry_return" };
+    w.bags = w.bags.map((b, i) => ({ ...b, custody: "ready" as const, hamper: i ? "RPD2BBB22" : "RPD4K7Q9M" }));
+    expect(findLoad(w, A)).toMatchObject({ bag: { tagId: mockBags[0] } });
+    expect(refuseScan(w, "s1", A)).toBeNull();
+    expect(refuseScan(w, "s1", "RPD 3CCC 33")).toMatch(/isn't on this order/);
+  });
+  it("knows a code that isn't ours before asking anyone", () => {
+    expect(notOurs("https://menu.example.com/lunch")).toBe("That isn't a bag code. It looks like RPD 4K7Q 9M.");
+    for (const ours of [A, mockBags[0]!, "https://rapidual.com/b/RPD-4K7Q-9M"]) expect(notOurs(ours)).toBeNull();
   });
 });
 

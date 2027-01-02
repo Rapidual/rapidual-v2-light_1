@@ -1,8 +1,9 @@
+import { bagName } from "@/lib/bagName";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { cleanBagTag } from "@rapidual/shared";
+import { cleanBagTag, hamperCode, showHamper } from "@rapidual/shared";
 import { Button, Card, EmptyState, Text, useScrollEnd } from "@rapidual/ui";
 import { useGoBack } from "@/hooks/useGoBack";
 import { Header } from "@/sameday/parts";
@@ -29,7 +30,7 @@ export default function LoadCar() {
     if (problem) { failure(); setNotice({ text: problem, bad: true }); return; }
     success();
     const now = loadingToday(useOps.getState().world, userId, ocToday()).find((l) => l.stop.id === stopId);
-    setNotice({ text: now ? `${now.stop.customerName}, ${now.bags.length - now.left.length} of ${now.bags.length} in the car` : `${tag} is in the car`, bad: false });
+    setNotice({ text: now ? `${now.stop.customerName}, ${now.bags.length - now.left.length} of ${now.bags.length} in the car` : `${hamperCode(tag) ? showHamper(tag) : tag} is in the car`, bad: false });
   };
   return (
     <SafeAreaView className="flex-1 bg-navy-900" edges={["top"]}>
@@ -55,7 +56,7 @@ export default function LoadCar() {
                 {missing.length === 0 ? <Ionicons name="checkmark-circle" size={24} color={colors.success} accessibilityLabel="Loaded" /> : null}
               </View>
               <Text variant="body" className="mt-2">{missing.length === 0 ? `${bagWord(bags.length)} in the car` : `${bags.length - missing.length} of ${bagWord(bags.length)} in the car`}</Text>
-              {missing.map((b) => <Text key={b.id} variant="footnote" className="mt-1">{b.custody === "ready" ? b.tagId : `${b.tagId}, still in the wash`}</Text>)}
+              {missing.map((b) => <Text key={b.id} variant="footnote" className="mt-1">{b.custody === "ready" ? bagName(b) : `${bagName(b)}, still in the wash`}</Text>)}
             </Card>
           ))}
           {left > 0 ? <Button title="Back to route" variant="ghost" className="mt-4" onPress={goBack} testID="load-back" /> : null}

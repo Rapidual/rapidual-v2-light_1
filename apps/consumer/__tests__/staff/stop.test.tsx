@@ -35,7 +35,7 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("@/staff/store/manifest", () => ({
-  useOps: (select: (state: typeof mockOps) => unknown) => select(mockOps),
+  useOps: Object.assign((select: (state: typeof mockOps) => unknown) => select(mockOps), { getState: () => mockOps }),
 }));
 
 jest.mock("@/staff/lib/photos", () => ({
@@ -98,6 +98,17 @@ describe("one step at a time", () => {
     await swipe(view.getByTestId("stop-problem-confirm"));
     expect(mockOps.markException).toHaveBeenCalledWith("stop-priya", "no_show");
     expect(mockCompleteStop).not.toHaveBeenCalled();
+  });
+
+  it("names the hamper, and doesn't call a second look at it a mistake", async () => {
+    stop.stopStatus = "enroute"; stop.scannedTags = [BAG.tagId];
+    mockOps.world.bags = [{ ...BAG, custody: "picked_up", hamper: "RPD4K7Q9M" }, { ...BAG, id: "b2", tagId: "RPL-11111111-B2", seq: 2 }];
+    const view = await render(<StopDetail />);
+    expect(view.getByText("RPD 4K7Q 9M")).toBeOnTheScreen();
+    await fireEvent.changeText(view.getByTestId("bag-tag-input"), "rpd 4k7q-9m");
+    await fireEvent.press(view.getByTestId("bag-tag-submit"));
+    expect(view.getByTestId("ops-message")).toHaveTextContent("RPD 4K7Q 9M is already scanned");
+    expect(mockOps.scanStop).not.toHaveBeenCalled();
   });
 
   it("gives a way out when they left fewer bags than they booked", async () => {

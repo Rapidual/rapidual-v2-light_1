@@ -1,3 +1,4 @@
+import { bagName } from "@/lib/bagName";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -41,7 +42,7 @@ export function CantFindBag({ orderId, bags }: { orderId: string; bags: readonly
       <Text variant="body" className="mt-1">Look in the driver&apos;s car and on the bench first.</Text>
       <View className="flex-row flex-wrap mt-3" style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Which bag is missing">
         {choices.map((b) => (
-          <Pressable key={b.id} testID={`missing-bag-${b.seq}`} onPress={() => setPicked(b.id)} accessibilityRole="radio" accessibilityState={{ selected: bag?.id === b.id }} accessibilityLabel={`Bag ${b.seq}, ${b.tagId}`} className={`justify-center rounded-2xl px-4 active:opacity-80 ${bag?.id === b.id ? "bg-primary" : "bg-navy-600"}`} style={{ minHeight: 48, maxWidth: "100%" }}>
+          <Pressable key={b.id} testID={`missing-bag-${b.seq}`} onPress={() => setPicked(b.id)} accessibilityRole="radio" accessibilityState={{ selected: bag?.id === b.id }} accessibilityLabel={`Bag ${b.seq}, ${bagName(b)}`} className={`justify-center rounded-2xl px-4 active:opacity-80 ${bag?.id === b.id ? "bg-primary" : "bg-navy-600"}`} style={{ minHeight: 48, maxWidth: "100%" }}>
             <Text variant="body" style={{ fontWeight: "600", ...(bag?.id === b.id ? { color: colors.onPrimary } : {}) }}>{`Bag ${b.seq}`}</Text>
           </Pressable>
         ))}
