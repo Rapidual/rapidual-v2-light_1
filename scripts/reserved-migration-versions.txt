@@ -43,4 +43,5 @@
 0143  # estimated miles, kept apart from measured ones, on top of 0142
 0144  # fewer bags at the door than booked, on top of 0143
 0145  # alerts that aren't set up are off, on top of 0144
-0147  # PR 274, missing bags
+0147  # a missing bag doesn't hold the order
+0148  # PR 276, Walmart and Costco first

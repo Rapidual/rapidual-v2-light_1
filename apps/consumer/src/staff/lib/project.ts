@@ -47,7 +47,8 @@ function toStop(world: DispatchWorld, stop: StopRow): ManifestStop {
     stopStatus: stop.status,
     acceptedAt: stop.acceptedAt ?? null,
     exception: stop.exception,
-    bagCount: stop.expectedBagCount ?? (bags.length || undefined),
+    // Going back, it's the bags there are. One may have been added at the count, or still be missing.
+    bagCount: (stop.kind === "laundry_return" && bags.length) || stop.expectedBagCount || bags.length || undefined,
     parcelCount: stop.parcelCount,
     partner: stop.partner,
     orderId: stop.orderId ?? stop.retailOrderId ?? undefined,

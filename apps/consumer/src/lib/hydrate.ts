@@ -11,6 +11,7 @@ import { forgetUpdates } from "@/updates/data";
 import { forgetDriverPay } from "@/staff/data/driverPay";
 import { forgetAddOn } from "@/addon/data";
 import { useBench } from "@/staff/store/bench";
+import { useMissing } from "@/staff/store/missing";
 import { forgetSaved } from "@/saved/data";
 import { forgetSameDay } from "@/sameday/useSameDay";
 import { useEffect } from "react";
@@ -58,6 +59,7 @@ export function resetAll(): void {
   forgetSwitches();
   forgetSaved();
   useBench.getState().forget();
+  useMissing.getState().forget();
   forgetAddOn();
   forgetDriverPay();
   forgetAutopilot();
