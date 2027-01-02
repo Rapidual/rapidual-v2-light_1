@@ -28,12 +28,7 @@ They land in `app-store-shots/`, which git ignores. It takes about five minutes,
 
 **Apple rejects a picture of something the app doesn't do.** Look down that last column on the day you submit.
 
-**Picture 3 isn't the app's order yet.** Today the app puts Target first, and Walmart and Costco aren't part of the launch. To match it, open both in Admin, Stores, then run this on the server:
-
-```sql
-update public.chains set sort = -2 where id = 'walmart';
-update public.chains set sort = -1 where id = 'costco';
-```
+**Picture 3 follows `chains.sort`.** Walmart is first and Costco is second once migration 0148 is on. They still have to be in the launch, with a checked branch and items on sale, before the app shows them.
 
 **There's no picture of driver earnings.** No pay rates are saved, and a made-up one would look like an offer.
 

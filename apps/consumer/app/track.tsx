@@ -1,3 +1,4 @@
+import { bagName } from "@/lib/bagName";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -25,6 +26,7 @@ import { useChargeAttention } from "@/hooks/useChargeAttention";
 import { useCountedCharge } from "@/hooks/useCountedCharge";
 import { CountedChargeCard } from "@/components/CountedChargeCard";
 import { useBagTags } from "@/hooks/useBagTags";
+import { MissingBagNote } from "@/components/track/MissingBagNote";
 import { useCare } from "@/lib/care";
 import { BagTimes } from "@/components/track/BagTimes";
 import { AddToLaundryRun } from "@/sameday/LaundryRun";
@@ -158,6 +160,8 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
           {headline.detail ? <Text variant="body" className="mt-1">{headline.detail}</Text> : null}
         </Card>
 
+        <MissingBagNote orderId={order.id} pulse={bags.tags.map((t) => `${t.id}${t.custody}`).join()} />
+
         {(onTheWay || tracking) && order.address ? (
           <View className="mt-4">
             <LiveMap testID="track-map" live={spot} door={order.address} who={tracking?.driver ?? (driver?.assigned && driver.title !== "Your driver" ? driver.title : "your driver")} next={next} />
@@ -227,7 +231,7 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
             <View key={tag.id} className="flex-row flex-wrap items-center py-2">
               <Ionicons name="qr-code" size={16} color={colors.orange} />
               {/* All capitals, so it runs wider than words do. */}
-              <Text variant="body" className="ml-3 text-sm" maxFontSizeMultiplier={2.2} style={{ flexGrow: 1, flexShrink: 1 }}>{tag.tagId}</Text>
+              <Text variant="body" className="ml-3 text-sm" maxFontSizeMultiplier={2.2} style={{ flexGrow: 1, flexShrink: 1 }}>{bagName(tag)}</Text>
               <Text variant="caption">{BAG_CUSTODY_LABEL[tag.custody]}</Text>
             </View>
           ))}

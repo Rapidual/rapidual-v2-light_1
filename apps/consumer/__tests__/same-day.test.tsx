@@ -101,6 +101,21 @@ describe("the cart", () => {
     await fireEvent.press(await screen.findByTestId("add-s1"));
     expect(useCart.getState().lines.s1).toBeUndefined();
   });
+  it("repeats the Costco line at checkout, and leaves it off other carts", async () => {
+    answers.same_day_shop = shop({ chains: [{ id: "costco", name: "Costco", category: "Everyday", logo_path: null, items: 1 }] });
+    mockTables.chain_items = [{ id: "c1", chain_id: "costco", name: "Water", detail: null, category: "Drinks", price_cents: 500, image_path: "items/costco/water.png", max_qty: 2 }];
+    useCart.getState().set({ id: "c1", chainId: "costco", name: "Water", priceCents: 500, maxQty: 2 }, 1);
+    const costco = await render(<CartPage />);
+    expect(await screen.findByTestId("costco-note")).toHaveTextContent(/No membership is needed/);
+    await costco.unmount();
+    forgetCart();
+    answers.same_day_shop = shop();
+    mockTables.chain_items = [{ id: "i1", chain_id: "target", name: "Mug", detail: null, category: "Kitchen", price_cents: 1200, image_path: "items/target/mug.png", max_qty: 2 }];
+    useCart.getState().set(item, 1);
+    await render(<CartPage />);
+    expect(await screen.findByTestId("cart-screen")).toBeOnTheScreen();
+    expect(screen.queryByTestId("costco-note")).toBeNull();
+  });
   it("names an item that's no longer for sale, and takes it out", async () => {
     useCart.getState().set(item, 1);
     mockTables.chain_items = [];
@@ -158,6 +173,13 @@ describe("Shop", () => {
     expect(screen.getByTestId("item-i499")).toBeOnTheScreen();
     expect(drawn()).toBe(1);
   });
+  it("tells a Costco shopper the price and that no membership is needed", async () => {
+    answers.same_day_shop = shop({ chains: [{ id: "costco", name: "Costco", category: "Everyday", logo_path: null, items: 1 }] });
+    mockParams = { chain: "costco" };
+    mockTables.chain_items = [{ id: "c1", chain_id: "costco", name: "Water", detail: null, category: "Drinks", price_cents: 500, image_path: "items/costco/water.png", max_qty: 2 }];
+    await render(<ChainPage />);
+    expect(await screen.findByTestId("costco-note")).toHaveTextContent("Prices may be higher than in the warehouse. No membership is needed.");
+  });
   it("says the shop is closed, and won't add another", async () => {
     answers.same_day_shop = shop({ open: false });
     mockParams = { chain: "target" };
@@ -170,6 +192,11 @@ describe("Shop", () => {
     await render(<Logo name="Target" url={null} width={100} height={96} />);
     expect(screen.getByText("Target")).toBeOnTheScreen();
     expect(screen.queryByTestId("retailer-logo")).toBeNull();
+  });
+  it("puts a logo on white, so a black mark still reads", async () => {
+    await render(<Logo name="Sephora" url="https://local.test/logos/sephora-1.png" width={100} height={96} />);
+    expect(screen.getByTestId("retailer-logo")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Sephora")).toHaveStyle({ backgroundColor: "#FFFFFF" });
   });
 });
 

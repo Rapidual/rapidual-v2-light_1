@@ -1,3 +1,6 @@
+import { bagName } from "@/lib/bagName";
+import { bagFor } from "@/staff/lib/outbox";
+import { cleanBagTag } from "@rapidual/shared";
 import { useCallback, useState } from "react";
 import { AppState, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -6,6 +9,8 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { Card, Text, useScrollEnd } from "@rapidual/ui";
 import type { BagRow } from "@rapidual/utils";
 import { BagScanner } from "@/staff/components/BagScanner";
+import { MissingBags } from "@/staff/components/MissingBags";
+import { foundWords, useMissingRefresh } from "@/staff/store/missing";
 import { IntakeOrder, intakeStep, orderTag, type IntakeStep } from "@/staff/components/IntakeOrder";
 import { ScanOut } from "@/staff/components/ScanOut";
 import { Segments } from "@/admin/parts";
@@ -54,6 +59,7 @@ export default function Intake() {
   const intakeScan = useOps((s) => s.intakeScan);
   const bench = useBench();
   useBenchRefresh(EVERY_MS);
+  useMissingRefresh(EVERY_MS);
   const [current, setCurrent] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -92,14 +98,15 @@ export default function Intake() {
   };
 
   const onScan = async (code: string) => {
-    const tag = code.trim().toUpperCase();
-    const bag = world.bags.find((b) => b.tagId.toUpperCase() === tag);
+    const tag = cleanBagTag(code);
+    const bag = bagFor(world, tag);
     const problem = await intakeScan(tag);
     // A bag already checked in still opens its order, so a rescan finds it.
     if (bag) setCurrent(bag.orderId);
     if (problem) failure();
     else success();
-    setNotice({ text: problem ?? `${tag} is in`, bad: problem !== null });
+    const found = problem ? null : useOps.getState().found;
+    setNotice({ text: problem ?? (found ? foundWords(found) : `${bag ? bagName(bag) : tag} is in`), bad: problem !== null });
   };
   const onRefresh = async () => {
     setRefreshing(true);
@@ -128,6 +135,8 @@ export default function Intake() {
         ) : null}
 
         {current ? <View className="mt-4"><IntakeOrder key={current} orderId={current} /></View> : null}
+
+        <MissingBags />
 
         {others.length === 0 ? (
           <Card className="mt-6" testID="intake-empty">

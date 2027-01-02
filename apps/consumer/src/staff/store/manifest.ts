@@ -4,7 +4,7 @@ import { isLaundryKind, NEXT_BAG_CUSTODY, nextSeqForDriver, type DispatchWorld }
 import { dbError, loadLiveOps, submitBagCount, supabaseConfigured, type StaffProfile } from "@/staff/data/ops";
 import { deviceOffline } from "@/staff/data/earnings";
 import { sendAction, type Sent } from "@/staff/data/stopActions";
-import { findLoad, LOAD_FIRST, refuseScan, unloaded, whoseBag, withPending, type StopAction } from "@/staff/lib/outbox";
+import { bagFor, findLoad, LOAD_FIRST, notOurs, refuseScan, unloaded, whoseBag, withPending, type StopAction } from "@/staff/lib/outbox";
 import { dropPhoto, keepPhoto } from "@/staff/lib/photos";
 import { forgetRoute, readRoute, saveRoute } from "@/staff/lib/savedRoute";
 import { outboxReady, useOutbox } from "@/staff/store/outbox";
@@ -15,12 +15,21 @@ import { NO_ROLES, type Roles } from "@/lib/modes";
 import { supabase } from "@/lib/supabase";
 import { useSession } from "@/store/session";
 import { OFFLINE, saidWhy } from "@/lib/saidWhy";
-import { SUPPORT_PHONE } from "@rapidual/shared";
+import { hamperCode, SUPPORT_PHONE } from "@rapidual/shared";
+import { scanMissing } from "@/staff/store/missing";
 import { isRewash, useRewashes } from "@/staff/store/rewashes";
 
 /** Not "You're offline". To a driver that means the shift. */
 const NOT_SAVED = "No signal, so that didn't save. Try again when you have some.";
-const NO_TAG = `We don't know that tag. Check it and type it again. Still no? Call us at ${SUPPORT_PHONE}.`;
+const NO_TAG = `We don't know that bag. Check the code under the square and type it again. Still no? Call us at ${SUPPORT_PHONE}.`;
+
+/** A hamper's code is on whichever order has it now. */
+async function findBag(tag: string) {
+  const code = hamperCode(tag), ask = supabase.from("bags").select("id, custody");
+  const found = await (code ? ask.eq("hamper", code).neq("custody", "delivered") : ask.ilike("tag_id", tag.trim())).maybeSingle();
+  // Before 0150 the server has no hampers, so it has none with this code.
+  return found.error?.code === "42703" ? { data: null, error: null } : found;
+}
 
 /** With no signal a moment ago, don't make the driver wait for each bag to find that out again. */
 export const RETRY_MS = 15_000;
@@ -59,7 +68,12 @@ interface OpsState {
   savePhoto: (stopId: string, uri: string) => Action;
   /** Sends what is waiting on this phone. `now` is a tap or a fresh start, so it doesn't wait its turn and tries what was set aside. */
   sendPending: (now?: boolean) => Promise<void>;
-  intakeScan: (tag: string) => Action;
+  /** Null when it's in. `found` says what to do with one we were looking for. */
+  intakeScan: (tag: string, orderId?: string) => Action;
+  /** The last scan was a missing bag, and whether its order already went back. */
+  found: { late: boolean } | null;
+  /** The last scan put a hamper on a bag of the open order, or added one more bag. */
+  took: { seq: number; added: boolean; bags: number } | null;
   /** One clean bag, scanned out. The order goes back once every bag has been. */
   packBag: (tag: string) => Action;
   recordCount: (orderId: string, count: number) => Promise<{ saved: boolean; message: string | null }>;
@@ -92,6 +106,8 @@ let hydrateTicket = 0;
 export const useOps = create<OpsState>((set, get) => ({
   ...nobody,
   ready: false,
+  found: null,
+  took: null,
 
   hydrate: async () => {
     const ticket = ++hydrateTicket;
@@ -158,10 +174,12 @@ export const useOps = create<OpsState>((set, get) => ({
 
   scanStop: async (stopId, tag) => {
     // Known before asking, and it says whose.
-    const theirs = whoseBag(get().world, stopId, tag);
+    const theirs = notOurs(tag) ?? whoseBag(get().world, stopId, tag);
     return theirs ?? (await perform(get, set, { type: "scan", stopId, tag }));
   },
   loadBag: async (tag) => {
+    const no = notOurs(tag);
+    if (no) return { problem: no, stopId: null };
     const found = findLoad(get().world, tag);
     if ("problem" in found) return { problem: found.problem, stopId: null };
     return { problem: await perform(get, set, { type: "load", stopId: found.stop.id, tag: found.bag.tagId }), stopId: found.stop.id };
@@ -185,11 +203,26 @@ export const useOps = create<OpsState>((set, get) => ({
     });
   },
 
-  intakeScan: (tag) =>
+  intakeScan: (tag, orderId) =>
     save(get, async () => {
-      const { data, error } = await supabase.from("bags").select("id, custody").ilike("tag_id", tag.trim()).maybeSingle();
+      set({ found: null, took: null });
+      const no = notOurs(tag);
+      if (no) return no;
+      const { data, error } = await findBag(tag);
       if (error) return saidWhy(error);
-      if (!data) return NO_TAG;
+      if (!data) {
+        const found = await scanMissing(tag.trim());
+        if (!found && hamperCode(tag) && orderId) {
+          const { data: took, error: refused } = await supabase.rpc("take_hamper", { p_order: orderId, p_code: tag });
+          if (refused) return saidWhy(refused);
+          const t = took as { seq?: unknown; added?: unknown; bags?: unknown } | null;
+          set({ took: { seq: Number(t?.seq), added: t?.added === true, bags: Number(t?.bags) } });
+          return null;
+        }
+        if (!found) return hamperCode(tag) ? `That bag isn't on an order yet. Open its order, then scan it there. Don't know whose it is? Call us at ${SUPPORT_PHONE}.` : NO_TAG;
+        set({ found });
+        return null;
+      }
       // It's on the bench, so the driver has it. Their phone just hasn't had signal to say so.
       if (data.custody === "tagged") return "The driver's pickup hasn't reached us yet. Ask them to open Rapidual where there's signal, then scan this again.";
       if (data.custody === "out_for_delivery" || data.custody === "delivered") return "That bag already went back. Set it aside and call us.";
@@ -200,7 +233,9 @@ export const useOps = create<OpsState>((set, get) => ({
 
   packBag: (tag) =>
     save(get, async () => {
-      const { data, error } = await supabase.from("bags").select("id, custody").ilike("tag_id", tag.trim()).maybeSingle();
+      const no = notOurs(tag);
+      if (no) return no;
+      const { data, error } = await findBag(tag);
       if (error) return saidWhy(error);
       if (!data) return NO_TAG;
       if (data.custody === "ready") return "That bag is already packed";

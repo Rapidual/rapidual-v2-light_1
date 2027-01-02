@@ -1,7 +1,9 @@
+import { bagName } from "@/lib/bagName";
+import { bagFor } from "@/staff/lib/outbox";
 import { useState } from "react";
 import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { relativeDayLabel } from "@rapidual/shared";
+import { cleanBagTag, relativeDayLabel } from "@rapidual/shared";
 import { Card, Text } from "@rapidual/ui";
 import type { BagRow } from "@rapidual/utils";
 import { BagScanner } from "@/staff/components/BagScanner";
@@ -19,7 +21,7 @@ export function packing(bags: readonly BagRow[]): { orderId: string; packed: num
   for (const b of bags) byOrder.set(b.orderId, [...(byOrder.get(b.orderId) ?? []), b]);
   return [...byOrder.entries()].flatMap(([orderId, list]) => {
     if (!list.some((b) => b.custody === "washing" || b.custody === "ready")) return [];
-    return [{ orderId, total: list.length, packed: list.filter((b) => b.custody === "ready").length, left: list.filter((b) => b.custody !== "ready").map((b) => b.tagId) }];
+    return [{ orderId, total: list.length, packed: list.filter((b) => b.custody === "ready").length, left: list.filter((b) => b.custody !== "ready").map(bagName) }];
   });
 }
 
@@ -41,14 +43,14 @@ export function ScanOut() {
     return `${relativeDayLabel(day)}${driver ? `, with ${driver}` : ". No driver yet"}`;
   };
   const onScan = async (code: string) => {
-    const tag = code.trim().toUpperCase();
-    const bag = world.bags.find((b) => b.tagId.toUpperCase() === tag);
+    const tag = cleanBagTag(code);
+    const bag = bagFor(world, tag);
     const problem = await packBag(tag);
     if (bag) setCurrent(bag.orderId);
     if (problem) { failure(); setNotice({ text: problem, bad: true }); return; }
     success();
     const now = packing(useOps.getState().world.bags).find((o) => o.orderId === bag?.orderId);
-    setNotice({ text: now && now.packed === now.total ? `All ${bagWord(now.total)} for ${orderTag(now.orderId)} are packed` : `${tag} is packed`, bad: false });
+    setNotice({ text: now && now.packed === now.total ? `All ${bagWord(now.total)} for ${orderTag(now.orderId)} are packed` : `${bag ? bagName(bag) : tag} is packed`, bad: false });
   };
   // Half-packed first. That's the one that could leave a bag behind.
   const sorted = [...orders].sort((a, b) => Number(b.orderId === current) - Number(a.orderId === current) || Number(b.packed > 0 && b.packed < b.total) - Number(a.packed > 0 && a.packed < a.total) || a.packed / a.total - b.packed / b.total);

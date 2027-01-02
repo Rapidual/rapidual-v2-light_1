@@ -1,10 +1,10 @@
 # Starter catalogs and launch logos
 
-Eleven CSVs. Six are the first products for the launch: Target, CVS, Sephora, Best Buy, The Home Depot, and Dick's Sporting Goods. Five are ready for next: [Walmart, Costco, Walgreens, Ulta, and Lowe's](#the-next-five). Each file has 25 to 30 everyday items. **None of them is laundry care.** We do the laundry, so detergent, pods, softener, dryer sheets, scent boosters, and stain removers are refused here, by the importer in Admin, and by the database. Dish soap and dishwasher packs are fine. The picture files stay out of git.
+Eleven CSVs. Six are the first products for the launch: Target, CVS, Sephora, Best Buy, The Home Depot, and Dick's Sporting Goods. Five are ready for next: [Walmart, Costco, Walgreens, Ulta, and Lowe's](#the-next-five). Each file has 25 to 30 everyday items. **None of them is laundry care.** We do the laundry, so detergent, pods, softener, dryer sheets, scent boosters, and stain removers are refused here, by the importer in Admin, and by the database. Dish soap and dishwasher packs are fine. The launch logos are in [../logos](../logos), named `<chain id>-1.png`. They stay out of the app bundle.
 
 ## Dry-run
 
-Put the six logo PNGs in one folder, named `target.png`, `cvs.png`, `sephora.png`, `best-buy.png`, `home-depot.png`, and `dicks.png`. Then:
+The pack is `docs/same-day/logos`, named `sephora-1.png` and the rest as `<chain id>-1.png`. Short names like `target.png` still work. Then:
 
 ```bash
 node scripts/same-day-upload-assets.mjs --logos-dir /path/to/logos
@@ -34,7 +34,7 @@ Walmart, Costco, Walgreens, Ulta Beauty, and Lowe's aren't in the launch. Adding
 node scripts/same-day-upload-assets.mjs --logos-dir /path/to/logos --only walmart,costco,walgreens,ulta,lowes
 ```
 
-Put `walmart.png`, `costco.png`, `walgreens.png`, `ulta.png`, and `lowes.png` in the logo folder first. None of the five is in the pack yet. Each needs to be the official wordmark, clear background, about 1,000 pixels wide, like the six at launch.
+`walmart-1.png`, `costco-1.png`, `walgreens-1.png`, `ulta-1.png`, and `lowes-1.png` are in `docs/same-day/logos`, with `sephora-1.png`. Each is the official wordmark, about 1,000 pixels wide.
 
 Every price, page, and photo came from the retailer's own site on December 31, 2026, and Walgreens' also on January 1, 2027. Prices move, so read them again before you put a store on sale.
 

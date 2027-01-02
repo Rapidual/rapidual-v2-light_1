@@ -1,3 +1,4 @@
+import { hamperCode } from "../../shared/src/hamper.ts";
 import {
   BAG_STAGES,
   HAPPY_PATH,
@@ -112,10 +113,13 @@ export function scanAdvanceTarget(stage: BagStage): BagStage | null {
   return nextHappyStage(stage);
 }
 
+/** A hamper's own code, or an order's bag tag. */
 export function parseScanPayload(raw: string): string {
+  const hamper = hamperCode(raw);
+  if (hamper) return hamper;
   return raw.trim().toUpperCase().replace(/[\s\u2013\u2014-]+/g, "-").replace(/^-|-$/g, "");
 }
 
 export function isBagTag(tag: string): boolean {
-  return /^RPL-[0-9A-Z]{8}-B[0-9]+$/.test(tag);
+  return /^RPL-[0-9A-Z]{8}-B[0-9]+$/.test(tag) || /^RPD[0-9A-Z]{6}$/.test(tag);
 }
