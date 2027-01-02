@@ -74,7 +74,7 @@ it("says what each order needs next", () => {
 
 it("finds whose logo and whose photo a file is, by its name", () => {
   const chains = [["target", "Target"], ["cvs", "CVS"], ["best_buy", "Best Buy"], ["home_depot", "The Home Depot"], ["dicks", "Dick's Sporting Goods"]].map(([id, name]) => ({ id: id!, name: name! }));
-  expect(["target.png", "Best-Buy_logo.PNG", "The Home Depot.jpg", "cvs.png", "Dicks Sporting Goods.png", "logo.png", "walmart.png"].map((f) => chainOf(f, chains))).toEqual(["target", "best_buy", "home_depot", "cvs", "dicks", null, null]);
+  expect(["target.png", "Best-Buy_logo.PNG", "The Home Depot.jpg", "cvs.png", "Dicks Sporting Goods.png", "logo.png", "walmart.png", "sephora-1.png"].map((f) => chainOf(f, [...chains, { id: "sephora", name: "Sephora" }]))).toEqual(["target", "best_buy", "home_depot", "cvs", "dicks", null, null, "sephora"]);
   expect([matches("A1.png", "a1"), matches("A10.png", "A1")]).toEqual([true, false]);
 });
 

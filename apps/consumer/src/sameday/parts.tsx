@@ -15,6 +15,8 @@ export const money = (cents: number): string => currency(cents / 100);
 /** "$5.99", and "$4" for a round one. */
 export const short = (cents: number): string => money(cents).replace(/\.00$/, "");
 export const NOT_AFFILIATED = "Independent delivery service";
+/** Costco's shelf is not the warehouse price, and a shopper does not need a membership. */
+export const COSTCO_NOTE = "Prices may be higher than in the warehouse. No membership is needed.";
 
 /** The retailer's logo on white, since that's what logos are drawn for. With no logo, its name fills the tile in our own type and color. */
 export function Logo({ name, url, width, height, radius = 14, testID }: { name: string; url: string | null; width: number | "100%"; height: number; radius?: number; testID?: string }) {
@@ -190,4 +192,7 @@ export function CartBar({ inTabs = false }: { inTabs?: boolean }) {
 /** On every page that shows a retailer. */
 export function Disclosure({ className = "mt-8" }: { className?: string }) {
   return <Text variant="footnote" className={className} testID="not-affiliated">{NOT_AFFILIATED}</Text>;
+}
+export function CostcoNote({ className = "mt-3" }: { className?: string }) {
+  return <Text variant="footnote" className={className} testID="costco-note">{COSTCO_NOTE}</Text>;
 }

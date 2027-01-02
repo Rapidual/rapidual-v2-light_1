@@ -135,6 +135,7 @@ select throws_ok($$ insert into public.delivery_profiles (address_id, user_id, d
 
 -- ── Undo, and again ──
 \ir 0150_rollback_body.sqlinc
+\ir 0148_rollback_body.sqlinc
 \ir 0147_rollback_body.sqlinc
 \ir 0146_rollback_body.sqlinc
 \ir 0137_rollback_body.sqlinc
