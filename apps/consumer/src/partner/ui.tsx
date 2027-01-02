@@ -24,7 +24,7 @@ export function ProductPhoto({ url, size, wide = false, kind }: { url: string | 
       style={{ width: wide ? "100%" : size, height: size, borderRadius: wide ? 18 : 12, overflow: "hidden", backgroundColor: !show && tint ? `${tint}1F` : colors.surface2, alignItems: "center", justifyContent: "center" }}
     >
       {show
-        ? <Image source={{ uri: url }} style={{ width: "100%", height: "100%" }} contentFit={wide ? "contain" : "cover"} transition={150} onError={() => setBroken(url)} testID="product-photo" />
+        ? <Image source={{ uri: url }} cachePolicy="disk" recyclingKey={url} style={{ width: "100%", height: "100%" }} contentFit={wide ? "contain" : "cover"} transition={150} onError={() => setBroken(url)} testID="product-photo" />
         : <Ionicons name={look?.icon ?? "bag-handle-outline"} size={Math.round(size / 3)} color={tint ?? colors.ink3} />}
     </View>
   );

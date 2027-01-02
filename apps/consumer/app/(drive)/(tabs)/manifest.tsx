@@ -8,7 +8,7 @@ import { Text, Card, Badge, Button, useScrollEnd } from "@rapidual/ui";
 import { isRoutableCoordinate } from "@rapidual/logistics-engine";
 import { isRetailKind, openRouteIdsForDriver } from "@rapidual/utils";
 import { clockLabel, dayLabel, type ManifestStop } from "@rapidual/shared";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { useManifest } from "@/staff/store/manifest";
 import { PendingNotice } from "@/staff/components/PendingNotice";
 import { ManifestMap } from "@/staff/components/map/ManifestMap";
@@ -36,6 +36,7 @@ function waitingText(stops: readonly ManifestStop[]): string {
 }
 
 export default function Manifest() {
+  const colors = useColors();
   const scrollEnd = useScrollEnd();
   const router = useRouter();
   const manifest = useManifest((s) => s.manifest);
@@ -266,8 +267,8 @@ export default function Manifest() {
               <ManifestMap stops={orderedStops.filter((stop) => !offRoute.has(stop.id))} driver={liveFix} height={210} />
             ) : (
               <Card className="mb-4" testID="address-only-route">
-                <Text variant="heading">No map pin yet</Text>
-                <Text variant="caption" className="mt-2">These stops have an address and no coordinates, so they stay off the map.</Text>
+                <Text variant="heading">These stops aren't on the map</Text>
+                <Text variant="caption" className="mt-2">Go by the address. Tap a stop for directions.</Text>
                 {orderedStops.map((s) => (
                   <Text key={s.id} variant="caption" className="mt-2">{s.customerName} · {s.address}</Text>
                 ))}
@@ -287,11 +288,11 @@ export default function Manifest() {
                     onPress={() => router.push(`/(drive)/stop/${s.id}`)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: isActive }}
-                    accessibilityLabel={held ? `${title}. ${s.customerName}. ${OUTSIDE_SERVICE_AREA}` : isDone ? `Done. ${title}. ${s.customerName}` : `${title}. ${s.customerName}`}
+                    accessibilityLabel={held ? `${title}. ${s.customerName}. ${OUTSIDE_SERVICE_AREA}` : s.exception ? `Problem reported. ${title}. ${s.customerName}` : isDone ? `Done. ${title}. ${s.customerName}` : `${title}. ${s.customerName}`}
                     testID={`stop-card-${s.id}`}
                     style={{ minHeight: 56 }}
                   >
-                    <Card className={isActive ? "border-accent" : ""}>
+                    <Card className={isActive ? "border-primary" : ""}>
                       <View className="flex-row items-center">
                         <KindMark kind={kindOf(s.kind)} n={stops.indexOf(s) + 1} />
                         <View className="flex-1 ml-3">
@@ -304,7 +305,7 @@ export default function Manifest() {
                         {s.exception ? (
                           <View className="flex-row items-center">
                             <Ionicons name="warning" size={18} color={colors.danger} />
-                            <Text className="text-danger font-semibold ml-1">Exception</Text>
+                            <Text className="text-danger font-semibold ml-1">Problem</Text>
                           </View>
                         ) : isDone ? (
                           <View className="flex-row items-center">
@@ -327,16 +328,16 @@ export default function Manifest() {
             {depot && depotPoint == null ? (
               <Card
                 testID="washhq-address-missing"
-                accessibilityLabel={depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ address not set"}
+                accessibilityLabel={depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ isn't on the map yet"}
                 className="mb-4"
               >
-                <Text variant="heading">{depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ address not set"}</Text>
+                <Text variant="heading">{depotClass === "outside" ? "WashHQ is outside the service area" : "WashHQ isn't on the map yet"}</Text>
                 <Text variant="caption" className="mt-2">
                   {depot.status === "error"
                     ? depot.message
                     : depotClass === "outside"
-                      ? "Route miles stay hidden until WashHQ is inside the Orange County service area."
-                      : "Route miles stay hidden until the WashHQ address has coordinates."}
+                      ? "Your stops and directions still work. Only the miles are missing."
+                      : "Your stops and directions still work. Only the miles are missing."}
                 </Text>
               </Card>
             ) : null}
@@ -347,12 +348,12 @@ export default function Manifest() {
               <View className="flex-row items-center justify-between">
                 <View className="flex-row items-center">
                   <Ionicons name="git-branch" size={18} color={colors.orange} />
-                  <Text variant="heading" className="text-base ml-2">Sequenced · {day.distanceMiles} mi</Text>
+                  <Text variant="heading" className="text-base ml-2">Whole route · {day.distanceMiles} mi</Text>
                 </View>
                 {day.violations.some((v) => v.code === "negative_load") ? (
-                  <Badge label="Load error" tone="warning" />
+                  <Badge label="Check the load" tone="warning" />
                 ) : day.capacity != null || day.capacityBags != null || day.capacityParcels != null ? (
-                  <Badge label={day.feasible ? "On capacity" : "Over capacity"} tone={day.feasible ? "success" : "warning"} />
+                  <Badge label={day.feasible ? "Fits in the car" : "Too much for one trip"} tone={day.feasible ? "success" : "warning"} />
                 ) : null}
               </View>
               {day.violations.some((v) => v.code === "outside_service_area" && (v.stopId != null || (v.stopIds != null && v.stopIds.length > 0))) ? (
@@ -369,20 +370,20 @@ export default function Manifest() {
                   <Text variant="heading" className="mt-0.5">{remaining?.distanceMiles == null ? "—" : `${remaining.distanceMiles} mi`}</Text>
                 </View>
                 <View className="flex-1">
-                  <Text variant="caption">Est. finish</Text>
+                  <Text variant="caption">Done about</Text>
                   <Text variant="heading" className="mt-0.5">{finishIso ? clockLabel(finishIso) : "—"}</Text>
                 </View>
                 {day.capacity == null ? null : (
                   <View className="flex-1">
-                    <Text variant="caption">Peak load</Text>
+                    <Text variant="caption">Most at once</Text>
                     <Text variant="heading" className="mt-0.5">{day.peakLoad} of {day.capacity}</Text>
                   </View>
                 )}
               </View>
             </Card> : (
               <Card testID="route-miles-hidden">
-                <Text variant="heading" className="text-base">Route distance isn't available</Text>
-                <Text variant="caption" className="mt-2">Miles stay hidden until WashHQ and every stop have coordinates.</Text>
+                <Text variant="heading" className="text-base">No miles for this route yet</Text>
+                <Text variant="caption" className="mt-2">We need a map spot for WashHQ and every stop first. Your stops and directions still work.</Text>
               </Card>
             )}
           </>

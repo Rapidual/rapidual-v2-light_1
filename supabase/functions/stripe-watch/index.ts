@@ -3,6 +3,7 @@ import { recordOpenBackendError } from "../_shared/backendErrors.ts";
 import { adminClient, stripe, stripeConfigured, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { signedByJob } from "../_shared/signedJob.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // Asks Stripe about payments that could be stuck, and writes down what it said. It never charges and never refunds.
 //   From the database, every ten minutes: a signed body. It checks what's due.
@@ -32,7 +33,7 @@ async function isAdmin(req: Request): Promise<boolean> {
   return data?.is_admin === true;
 }
 
-Deno.serve(async (req) => {
+serve("stripe-watch", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ ok: false, message: "POST required" }, 405);
   const raw = await req.text();
@@ -56,6 +57,7 @@ Deno.serve(async (req) => {
     if (signature && result.failed > 0 && result.checked === 0) await recordOpenBackendError("stripe-watch", "Stripe didn't answer about any payment. It will be asked again.", { failed: String(result.failed) });
     return json({ ok: result.failed === 0, ...result });
   } catch (error) {
+    caught(req, error);
     console.error("stripe-watch", error instanceof Error ? error.message : error);
     if (signature) await recordOpenBackendError("stripe-watch", error instanceof Error ? error.message : "check failed", {});
     return json({ ok: false, message: "That didn't go through. Try again." }, 500);

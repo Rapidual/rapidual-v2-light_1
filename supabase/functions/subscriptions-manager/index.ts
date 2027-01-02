@@ -10,6 +10,7 @@ import {
 } from "../../../packages/subscriptions/src/index.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 
@@ -219,7 +220,7 @@ function supabaseStore(db: SupabaseClient): ManagerStore {
   };
 }
 
-Deno.serve(async (req) => {
+serve("subscriptions-manager", async (req) => {
   const limited = await rateLimit(req, "subscriptions-manager");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -269,6 +270,7 @@ Deno.serve(async (req) => {
     }
     return json(result);
   } catch (error) {
+    caught(req, error);
     console.error("subscriptions-manager failed", error instanceof Error ? error.message : "unknown");
     return json({ ok: false, code: "unavailable", message: "Could not update subscriptions right now" }, 500);
   }

@@ -39,7 +39,7 @@
 0139  # the merge-train reconciliation, on top of PR 245
 0140  # tips from a tracking link, on top of PR 247
 0141  # the switches in Admin, on top of 0140
-0142  # PR 255, no laundry products in the Shop
-0143  # PR 260, impact estimates
-0144  # PR 266, short pickups
-0145  # PR 269, quiet alerts
+0142  # no laundry care in the Shop
+0143  # estimated miles, kept apart from measured ones, on top of 0142
+0144  # fewer bags at the door than booked, on top of 0143
+0145  # alerts that aren't set up are off, on top of 0144

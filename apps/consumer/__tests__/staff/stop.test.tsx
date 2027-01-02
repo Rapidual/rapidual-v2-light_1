@@ -1,6 +1,7 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import type { ManifestStop } from "@rapidual/shared";
 
+const mockPhone = { photo: "file:///bag.jpg" as string | null, blocked: false };
 const mockCompleteStop = jest.fn(async () => null);
 const stop: ManifestStop = {
   id: "stop-priya",
@@ -38,7 +39,9 @@ jest.mock("@/staff/store/manifest", () => ({
 }));
 
 jest.mock("@/staff/lib/photos", () => ({
-  capturePhoto: async () => "file:///bag.jpg",
+  ...jest.requireActual("@/staff/lib/photos"),
+  capturePhoto: async () => mockPhone.photo,
+  cameraBlocked: async () => mockPhone.blocked,
 }));
 
 import StopDetail, { stopCodes } from "../../app/(drive)/stop/[id]";
@@ -48,6 +51,7 @@ const swipe = (node: Parameters<typeof fireEvent>[0]) => fireEvent(node, "access
 const reset = () => {
   Object.assign(stop, { stopStatus: "pending", scannedTags: [] });
   mockOps.world.bags = [];
+  Object.assign(mockPhone, { photo: "file:///bag.jpg", blocked: false });
   jest.clearAllMocks();
 };
 
@@ -94,6 +98,31 @@ describe("one step at a time", () => {
     await swipe(view.getByTestId("stop-problem-confirm"));
     expect(mockOps.markException).toHaveBeenCalledWith("stop-priya", "no_show");
     expect(mockCompleteStop).not.toHaveBeenCalled();
+  });
+
+  it("gives a way out when they left fewer bags than they booked", async () => {
+    stop.stopStatus = "enroute";
+    mockOps.world.bags = [BAG, { ...BAG, id: "b2", tagId: "RPL-11111111-B2", seq: 2 }];
+    const none = await render(<StopDetail />);
+    expect(none.queryByTestId("stop-short")).toBeNull();
+    await none.unmount();
+    stop.scannedTags = [BAG.tagId];
+    const view = await render(<StopDetail />);
+    await fireEvent.press(view.getByText("Only 1 bag here, not 2?"));
+    expect(view.getByTestId("stop-short-why")).toHaveTextContent("Take the 1 bag. WashHQ counts them, and the customer pays for what's there.");
+    await swipe(view.getByTestId("stop-problem-confirm"));
+    expect(mockOps.markException).toHaveBeenCalledWith("stop-priya", "wrong_bag_count", "Scanned 1 of 2");
+  });
+
+  it("says why no camera opened, and stays quiet when they just changed their mind", async () => {
+    stop.stopStatus = "enroute";
+    mockPhone.photo = null;
+    const view = await render(<StopDetail />);
+    await fireEvent.press(view.getByTestId("stop-photo"));
+    expect(view.queryByTestId("ops-message")).toBeNull();
+    mockPhone.blocked = true;
+    await fireEvent.press(view.getByTestId("stop-photo"));
+    await waitFor(() => expect(view.getByTestId("ops-message")).toHaveTextContent(/Turn one on in Settings/));
   });
 
   it("does not call a photo saved when the upload failed", async () => {

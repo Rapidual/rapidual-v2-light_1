@@ -5,8 +5,8 @@ import Svg, { Circle, G, Path, Rect, Text as SvgText } from "react-native-svg";
 import { metersBetween } from "@rapidual/utils";
 import { env } from "@/lib/env";
 import { makeProjector, usableFix, hasCoords } from "@/staff/components/map/projection";
-import { colors } from "@/staff/theme/tokens";
-import { KINDS, kindOf } from "@/staff/route/kinds";
+import { useColors } from "@/theme/tokens";
+import { KINDS, kindOf, useKindPaint } from "@/staff/route/kinds";
 import type { PlannedKind, RouteRow } from "@/staff/route/plan";
 import type { WashHqPoint } from "@/staff/data/depot";
 
@@ -43,6 +43,7 @@ export function pinsOf(rows: readonly RouteRow[], washHq: WashHqPoint | null): R
 
 /** Drawn from the coordinates alone. For Expo Go, a browser, and a phone with no signal. */
 export function DrawnRouteMap({ pins, driver, coveredTop = 0, coveredBottom = 0 }: RouteMapProps) {
+  const colors = useColors(), paints = useKindPaint();
   const [size, setSize] = useState({ w: 360, h: 220 });
   const at = usableFix(driver) ? driver : null;
   const H = Math.max(80, size.h - coveredBottom - coveredTop);
@@ -54,15 +55,15 @@ export function DrawnRouteMap({ pins, driver, coveredTop = 0, coveredBottom = 0 
     <View className="flex-1" style={{ backgroundColor: colors.navy950 }} testID="drawn-route-map" onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setSize({ w: Math.max(1, width), h: Math.max(1, height) }); }}>
       <Svg width={size.w} height={size.h}>
         <Rect width={size.w} height={size.h} fill={colors.navy950} />
-        <Path d={line} stroke={colors.navy400} strokeWidth={3} strokeDasharray="2 8" strokeLinecap="round" fill="none" />
+        <Path d={line} stroke={colors.route} strokeWidth={3} strokeDasharray="2 8" strokeLinecap="round" fill="none" />
         {[...pins].reverse().map((pin) => {
           const p = project(pin);
           const look = KINDS[pin.kind];
-          const paint = { fill: look.drop ? look.color : colors.navy950, stroke: look.color, strokeWidth: 2.5 };
+          const { line: stroke, fill, ink } = paints[pin.kind], paint = { fill, stroke, strokeWidth: 2.5 };
           return (
             <G key={pin.id} testID={`route-pin-${pin.id}`}>
               {look.round ? <Circle cx={p.x} cy={p.y} r={14} {...paint} /> : <Rect x={p.x - 13} y={p.y - 13} width={26} height={26} rx={7} {...paint} />}
-              <SvgText x={p.x} y={p.y + 4.5} fontSize={pin.n.length > 2 ? 10 : 13} fontWeight="700" textAnchor="middle" fill={look.drop ? colors.navy950 : look.color}>{pin.n}</SvgText>
+              <SvgText x={p.x} y={p.y + 4.5} fontSize={pin.n.length > 2 ? 10 : 13} fontWeight="700" textAnchor="middle" fill={ink}>{pin.n}</SvgText>
             </G>
           );
         })}

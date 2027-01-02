@@ -3,7 +3,7 @@ import { AccessibilityInfo, AppState, Modal, ScrollView, View } from "react-nati
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Button, Text, ThemeProvider, useBarEnd } from "@rapidual/ui";
+import { Button, Text, ThemeProvider, useBarEnd, useTheme } from "@rapidual/ui";
 import { success } from "@/staff/lib/haptics";
 import { formatUsd } from "@/staff/lib/money";
 import { answerRouteOffer, loadRouteOffer, type RouteOffer } from "@/staff/data/routeOffers";
@@ -11,7 +11,7 @@ import { useOps } from "@/staff/store/manifest";
 import { useOffers } from "@/staff/store/offers";
 import { useRoutePlan } from "@/staff/store/routePlan";
 import { useShift } from "@/staff/store/shift";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { KindMark, KINDS } from "@/staff/route/kinds";
 import type { PlannedKind } from "@/staff/route/plan";
 
@@ -69,6 +69,8 @@ function Card({ offer, busy, error, onAnswer }: { offer: RouteOffer; busy: "yes"
 
 /** Several stops offered as one card. Off until the server says offers are on, and it isn't asked until then. */
 export function RouteOfferHost() {
+  const colors = useColors();
+  const { scheme } = useTheme();
   const router = useRouter();
   const on = useRoutePlan((s) => s.offers);
   const online = useShift((s) => s.status === "online");
@@ -115,7 +117,7 @@ export function RouteOfferHost() {
 
   return (
     <Modal visible={(offer !== null || gone) && !other} animationType="slide" onRequestClose={() => setGone(false)} statusBarTranslucent>
-      <ThemeProvider scheme="dark" roomy>
+      <ThemeProvider scheme={scheme} roomy>
         <SafeAreaProvider>
           {offer ? <Card key={offer.id} offer={offer} busy={busy} error={error} onAnswer={(yes) => void answer(yes)} /> : (
             <View className="flex-1 bg-bg items-center justify-center px-6" testID="route-offer-gone" accessibilityLiveRegion="polite">

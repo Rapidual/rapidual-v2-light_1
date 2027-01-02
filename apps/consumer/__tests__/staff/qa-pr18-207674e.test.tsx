@@ -81,7 +81,7 @@ describe("loadWashHq (real)", () => {
 });
 
 describe("manifest with the real loadWashHq", () => {
-  const shown = (v: { queryByText: (q: RegExp) => unknown }) => v.queryByText(/Sequenced ·/) !== null;
+  const shown = (v: { queryByText: (q: RegExp) => unknown }) => v.queryByText(/Whole route ·/) !== null;
   it("inside depot: miles shown, no card", async () => {
     mockState.stops = [...stops(), st("next", { seq: 4, lat: 33.75, lng: -117.85 }), st("after", { seq: 5, lat: 33.72, lng: -117.83 })];
     mockRow.data = { lat: 33.745, lng: -117.867, address_line: "x" };
@@ -125,8 +125,8 @@ describe("manifest with the real loadWashHq", () => {
     const v = await render(<Manifest />);
     await settle();
     expect(v.getByText("WashHQ is outside the service area")).toBeOnTheScreen();
-    expect(v.queryByText("WashHQ address not set")).toBeNull();
-    expect(v.queryByText(/Sequenced ·/)).toBeNull();
+    expect(v.queryByText("WashHQ isn't on the map yet")).toBeNull();
+    expect(v.queryByText(/Whole route ·/)).toBeNull();
     expect(v.getByTestId("route-miles-hidden")).toBeOnTheScreen();
   });
   it.each([
@@ -136,9 +136,9 @@ describe("manifest with the real loadWashHq", () => {
     mockRow.data = data;
     const v = await render(<Manifest />);
     await settle();
-    expect(v.getByText("WashHQ address not set")).toBeOnTheScreen();
+    expect(v.getByText("WashHQ isn't on the map yet")).toBeOnTheScreen();
     expect(v.queryByText("WashHQ is outside the service area")).toBeNull();
-    expect(v.queryByText(/Sequenced ·/)).toBeNull();
+    expect(v.queryByText(/Whole route ·/)).toBeNull();
   });
 });
 
@@ -149,6 +149,6 @@ describe("stale or inconsistent depot values", () => {
     mockState.stops = [...stops(), st("next", { seq: 4, lat: 33.75, lng: -117.85 }), st("after", { seq: 5, lat: 33.72, lng: -117.83 })];
     const v = await render(<Manifest />);
     await settle();
-    expect(v.queryByText(/Sequenced ·/) !== null).toBe(true);
+    expect(v.queryByText(/Whole route ·/) !== null).toBe(true);
   });
 });

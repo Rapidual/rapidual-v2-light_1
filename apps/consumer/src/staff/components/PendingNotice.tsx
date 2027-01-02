@@ -6,10 +6,11 @@ import { heldLabel, waitingLabel } from "@/staff/lib/outbox";
 import { useOps } from "@/staff/store/manifest";
 import { useOutbox } from "@/staff/store/outbox";
 import { useOnline } from "@/store/online";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 /** Work this phone still has to send, and anything the server turned down. Nothing shows when there's neither. */
 export function PendingNotice({ stopId }: { stopId?: string }) {
+  const colors = useColors();
   const router = useRouter();
   const userId = useOps((s) => s.userId);
   const send = useOps((s) => s.sendPending);

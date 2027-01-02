@@ -10,6 +10,7 @@ Migration 0129. Off until `impact_card` says on. On, it takes the place of the o
 | Shared trips, but WashHQ's address is a stand-in | How many trips. Miles and CO₂ "once we can measure them" |
 | Not measured yet | How many trips, and to check tomorrow |
 | Measured | Miles not driven, shared trips, pounds of CO₂ |
+| The map service didn't answer, and nothing is measured yet | "About 3.8 miles not driven", and that it's an estimate |
 | Sharing was longer | It says so |
 
 Tapping it opens each trip, Orange County's totals, and how it's worked out.
@@ -18,6 +19,7 @@ Tapping it opens each trip, Orange County's totals, and how it's worked out.
 
 - **A shared trip** is a day one driver finished both laundry and store stops, with one of theirs on it.
 - **Miles** are measured on real roads the night after, by `compute-route-distances`: the laundry stops alone, plus the store stops alone, less the route that did both.
+- **An estimate** is only for a night Mapbox doesn't answer, or its key is missing: a straight line between each stop, times 1.3. It has its own status in the database (0143), which won't let one be saved as measured. It's never in a total: not theirs, not Orange County's, not a building's report. The job tries again each night for a week, and the measured miles take its place. If Mapbox says there's no road, or a stop has no spot on the map, there's no number at all.
 - **Their part** is their stops out of all the stops that day.
 - **CO₂** is 400 grams a mile, from the EPA.
 - **A day that couldn't be measured** counts as a trip, and never as miles. It isn't filled in.

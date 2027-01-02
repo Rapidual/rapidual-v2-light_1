@@ -102,7 +102,7 @@ export default function Root() {
 }
 
 function RootLayout() {
-  // Follows the phone. Staff screens are always dark.
+  // Follows the phone, and so does Drive. WashHQ and Admin are always dark.
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const colors = palette[scheme];
   const { offline } = useAuthBootstrap();
@@ -166,7 +166,6 @@ function RootLayout() {
           <Stack.Screen name="bag-tags/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="receipt/[id]" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="report/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
-          <Stack.Screen name="legal" options={{ animation: "slide_from_right" }} />
           <Stack.Screen name="delete-account" options={{ animation: "slide_from_right", gestureEnabled: true }} />
           <Stack.Screen name="rate/[id]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
           </Stack>

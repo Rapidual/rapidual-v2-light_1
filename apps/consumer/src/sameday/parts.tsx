@@ -46,7 +46,7 @@ export function Photo({ url, size, radius = 14 }: { url: string | null; size: nu
   useEffect(() => () => { if (again.current) clearTimeout(again.current); }, []);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: radius, overflow: "hidden", backgroundColor: url ? "#FFFFFF" : colors.surface2 }}>
-      {url ? <Image key={tries} source={{ uri: url }} cachePolicy="disk" contentFit="contain" transition={120} style={{ width: "100%", height: "100%" }} testID="item-photo" onError={() => { if (tries < 3) again.current = setTimeout(() => setTries((n) => n + 1), 1500 * (tries + 1)); }} /> : null}
+      {url ? <Image key={tries} source={{ uri: url }} cachePolicy="disk" recyclingKey={url} contentFit="contain" transition={120} style={{ width: "100%", height: "100%" }} testID="item-photo" onError={() => { if (tries < 3) again.current = setTimeout(() => setTries((n) => n + 1), 1500 * (tries + 1)); }} /> : null}
     </View>
   );
 }

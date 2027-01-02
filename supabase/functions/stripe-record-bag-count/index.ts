@@ -19,6 +19,7 @@ import { authorizeWashhq } from "../_shared/staff.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 import { collectOnDemand, isOnDemand } from "../_shared/jobPayments.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // WashHQ records the bags that actually went out and charges the saved card
 // for the server-side ladder (plus an allow-listed promo). Does not mark the
@@ -34,7 +35,7 @@ interface IntentSnapshot {
   lastErrorCode: string | null;
 }
 
-Deno.serve(async (req) => {
+serve("stripe-record-bag-count", async (req) => {
   const limited = await rateLimit(req, "stripe-record-bag-count");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -546,6 +547,7 @@ Deno.serve(async (req) => {
       if (token) await releaseCharge(order.id as string, token);
     }
   } catch (e) {
+    caught(req, e);
     const message = e instanceof Error ? e.message : "Error";
     if (!message.startsWith("failure was not recorded:")) {
       try {

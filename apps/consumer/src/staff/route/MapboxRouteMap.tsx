@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import Mapbox, { Camera, CircleLayer, LineLayer, MapView, ShapeSource, SymbolLayer } from "@rnmapbox/maps";
 import { startMapbox } from "@/lib/mapbox";
-import { colors, MAP_STYLE_URL } from "@/staff/theme/tokens";
+import { useDriveMapStyle } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { fitSpan } from "@/staff/components/map/projection";
 import { NEWPORT_BEACH } from "@/staff/components/map/types";
-import { KINDS } from "@/staff/route/kinds";
+import { useKindPaint } from "@/staff/route/kinds";
 import { DrawnRouteMap, type RouteMapProps } from "@/staff/route/RouteMap";
 
 startMapbox(Mapbox);
@@ -15,6 +16,7 @@ const point = (p: { lat: number; lng: number }, properties: Record<string, strin
   ({ type: "Feature" as const, properties, geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] } });
 
 export function MapboxRouteMap(props: RouteMapProps) {
+  const colors = useColors(), paints = useKindPaint(), mapStyle = useDriveMapStyle();
   const { pins, driver, coveredTop = 0, coveredBottom = 0 } = props;
   const [failed, setFailed] = useState(false);
   const loaded = useRef(false);
@@ -25,8 +27,8 @@ export function MapboxRouteMap(props: RouteMapProps) {
   }, []);
   const stops = useMemo(() => ({
     type: "FeatureCollection" as const,
-    features: pins.map((p) => { const look = KINDS[p.kind]; return point(p, { n: p.n, size: p.n.length > 2 ? 10 : 13, color: look.color, fill: look.drop ? look.color : colors.navy950, ink: look.drop ? colors.navy950 : look.color }); }),
-  }), [pins]);
+    features: pins.map((p) => point(p, { n: p.n, size: p.n.length > 2 ? 10 : 13, ...paints[p.kind] })),
+  }), [paints, pins]);
   const span = useMemo(() => fitSpan([...pins, ...(driver ? [driver] : [])]), [driver, pins]);
   const one = !span || (span.maxLat - span.minLat < 1e-3 && span.maxLng - span.minLng < 1e-3);
   const middle = span ? { lat: span.minLat, lng: span.minLng } : NEWPORT_BEACH;
@@ -37,7 +39,7 @@ export function MapboxRouteMap(props: RouteMapProps) {
     <View className="flex-1" style={{ backgroundColor: colors.bg }}>
       <MapView
         style={{ flex: 1 }}
-        styleURL={MAP_STYLE_URL}
+        styleURL={mapStyle}
         scaleBarEnabled={false}
         logoPosition={{ bottom: coveredBottom + 8, left: 12 }}
         attributionPosition={{ bottom: coveredBottom + 8, right: 12 }}
@@ -55,10 +57,10 @@ export function MapboxRouteMap(props: RouteMapProps) {
           />
         )}
         <ShapeSource id="r-line" shape={{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [...(driver ? [driver] : []), ...pins].map((p) => [p.lng, p.lat]) } }}>
-          <LineLayer id="r-line-layer" style={{ lineColor: "#6B83B0", lineWidth: 3, lineDasharray: [0.5, 2], lineCap: "round" }} />
+          <LineLayer id="r-line-layer" style={{ lineColor: colors.route, lineWidth: 3, lineDasharray: [0.5, 2], lineCap: "round" }} />
         </ShapeSource>
         <ShapeSource id="r-stops" shape={stops}>
-          <CircleLayer id="r-stops-dot" style={{ circleRadius: 14, circleColor: ["get", "fill"], circleStrokeColor: ["get", "color"], circleStrokeWidth: 2.5 }} />
+          <CircleLayer id="r-stops-dot" style={{ circleRadius: 14, circleColor: ["get", "fill"], circleStrokeColor: ["get", "line"], circleStrokeWidth: 2.5 }} />
           <SymbolLayer id="r-stops-n" style={{ textField: ["get", "n"], textSize: ["get", "size"], textFont: ["DIN Pro Bold", "Arial Unicode MS Bold"], textColor: ["get", "ink"], textAllowOverlap: true, textIgnorePlacement: true }} />
         </ShapeSource>
         {driver ? (

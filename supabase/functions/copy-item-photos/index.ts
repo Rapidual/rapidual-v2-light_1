@@ -3,6 +3,7 @@ import { adminClient, userClient } from "../_shared/clients.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { cleanPhoto } from "../../../packages/shared/src/photoBytes.ts";
 import { PHOTO_MOST_BYTES, photoProblem, photoSize, privateAddress, safePhotoUrl } from "../../../packages/shared/src/imageCheck.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // Copies a retailer's product photos from the links in its feed into our own storage, a few at a
 // time, so a retailer changing its site can't break a tile. The app calls it until none are left.
@@ -53,7 +54,7 @@ async function copy(chain: string, link: string): Promise<{ path: string } | { p
   }
 }
 
-Deno.serve(async (req) => {
+serve("copy-item-photos", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const user = userClient(req);
@@ -76,6 +77,7 @@ Deno.serve(async (req) => {
     }));
     return json({ ok: true, added, failed, left: Math.max(0, (count ?? 0) - (data ?? []).length) });
   } catch (e) {
+    caught(req, e);
     await recordBackendError("copy-item-photos", e instanceof Error ? e.message : "copy failed", {});
     return json({ ok: false, message: "The photos stopped partway. Try again to finish." }, 500);
   }

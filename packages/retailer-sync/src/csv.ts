@@ -8,6 +8,7 @@ import {
   priceToCents,
   textStoreName,
   type CanonicalSku,
+  refusedInFeed,
   type SkuProblem,
 } from "./schema.ts";
 
@@ -26,6 +27,7 @@ export interface ColumnMap {
   height: number;
   dimUnit: number;
   bagFit: number;
+  category: number;
 }
 
 export interface CsvPreviewRow {
@@ -58,6 +60,7 @@ const ALIASES: Record<keyof ColumnMap, readonly string[]> = {
   height: ["height"],
   dimUnit: ["dimension unit", "dim unit", "size unit", "dimensions unit"],
   bagFit: ["bag fit", "bag_fit", "bagfit", "size category"],
+  category: ["category", "product type", "type", "department", "product category"],
 };
 
 const normalizeHeader = (value: string): string => value.toLowerCase().replace(/[_-]+/g, " ").replace(/[^a-z0-9 ()]/g, "").replace(/\s+/g, " ").trim();
@@ -173,6 +176,8 @@ export function parseCatalogFile(text: string, options: ParseCatalogOptions): Cs
     }
     if (title.length < 2) { say("The name is missing."); preview.push({ line, sku: null, action: "skip" }); continue; }
     if (title.length > 120) { say("The name is longer than 120 letters."); preview.push({ line, sku: null, action: "skip" }); continue; }
+    const refused = refusedInFeed(title, cell(cells, columns.category));
+    if (refused) { say(refused); preview.push({ line, sku: null, action: "skip" }); continue; }
     if (priceCents == null) { say(priceRaw ? `"${priceRaw}" isn't a price. Use a number, like 12.50.` : `${title} has no price.`); preview.push({ line, sku: null, action: "skip" }); continue; }
     if (priceCents < 1 || priceCents > 1_000_000) { say(`${title} needs a price from $0.01 to $10,000.`); preview.push({ line, sku: null, action: "skip" }); continue; }
     if (stockRaw && !/^-?\d+$/.test(stockRaw)) { say(`"${stockRaw}" isn't a count. Use a whole number, or leave it empty.`); preview.push({ line, sku: null, action: "skip" }); continue; }

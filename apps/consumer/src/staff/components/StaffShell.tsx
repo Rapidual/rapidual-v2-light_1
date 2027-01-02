@@ -3,11 +3,10 @@ import { useEffect, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { Stack, useRouter } from "expo-router";
-import { Button, Text, ThemeProvider, Skeleton } from "@rapidual/ui";
+import { Button, palette, Text, ThemeProvider, Skeleton, useTheme } from "@rapidual/ui";
 import { gateFor, homeOf, launchMode, type Mode } from "@/lib/modes";
 import { useRoles } from "@/store/roles";
 import { useOps } from "@/staff/store/manifest";
-import { colors } from "@/staff/theme/tokens";
 
 /** Leaving takes an instant. The explanation is only for when it doesn't happen. */
 export const STUCK_MS = 2000;
@@ -20,9 +19,11 @@ const WHO: Record<StaffMode, string> = {
   admin: "This account isn't an admin",
 };
 
-/** The frame around a staff mode: dark theme, live route data, and the check that this job is theirs. */
+/** The frame around a staff mode: its theme, live route data, and the check that this job is theirs. */
 export function StaffShell({ mode, screens }: { mode: StaffMode; screens: readonly { name: string; fade?: boolean }[] }) {
   const router = useRouter();
+  // Drive follows the phone, like the customer app: light in the sun, dark at night. WashHQ and Admin are always dark.
+  const phone = useTheme().scheme, scheme = mode === "driver" ? phone : "dark", bg = palette[scheme].bg;
   const ready = useOps((s) => s.ready);
   const hydrating = useOps((s) => s.hydrating);
   const live = useOps((s) => s.live);
@@ -62,15 +63,15 @@ export function StaffShell({ mode, screens }: { mode: StaffMode; screens: readon
   };
 
   return (
-    <ThemeProvider scheme="dark" roomy>
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <StatusBar style="light" />
-        <Stack screenOptions={{ ...EDGE_BACK, headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+    <ThemeProvider scheme={scheme} roomy>
+      <View style={{ flex: 1, backgroundColor: bg }}>
+        <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+        <Stack screenOptions={{ ...EDGE_BACK, headerShown: false, contentStyle: { backgroundColor: bg } }}>
           <Stack.Screen name="(tabs)" />
           {screens.map((s) => <Stack.Screen key={s.name} name={s.name} options={{ animation: s.fade ? "fade" : "slide_from_right" }} />)}
         </Stack>
         {gate === "open" ? null : (
-          <View style={styles.cover} testID={`gate-${gate}`}>
+          <View style={[styles.cover, { backgroundColor: bg }]} testID={`gate-${gate}`}>
             {gate === "loading" || (gate === "no_role" && !stuck) ? (
               <Skeleton label="Loading" className="self-stretch" />
             ) : (
@@ -91,5 +92,5 @@ export function StaffShell({ mode, screens }: { mode: StaffMode; screens: readon
 }
 
 const styles = StyleSheet.create({
-  cover: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
+  cover: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
 });

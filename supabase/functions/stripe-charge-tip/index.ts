@@ -11,6 +11,7 @@ import { stripe, userClient, adminClient, stripeConfigured } from "../_shared/cl
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 // Off-session tip on the card saved at scheduling. One tip per delivered,
 // paid order. A retry reuses the stored PaymentIntent. An open intent is
@@ -34,7 +35,7 @@ interface IntentSnapshot {
   customer: string | null;
 }
 
-Deno.serve(async (req) => {
+serve("stripe-charge-tip", async (req) => {
   const limited = await rateLimit(req, "stripe-charge-tip");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });

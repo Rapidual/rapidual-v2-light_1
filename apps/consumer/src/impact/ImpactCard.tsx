@@ -8,7 +8,7 @@ import { openPage } from "@/lib/reach";
 import { Figure, Figures } from "@/admin/parts";
 import { headline, milesOf, poundsOf, refreshStory, useStory, type Story, type Trip } from "./story";
 
-/** Home: what sharing the trip has really saved, theirs first. Nothing on it is an estimate. */
+/** Home: what sharing the trip has really saved, theirs first. An estimate says it's one, and only shows when nothing is measured yet. */
 export function ImpactCard({ style }: { style?: StyleProp<ViewStyle> }) {
   const { colors } = useTheme();
   const s = useStory();
@@ -32,6 +32,11 @@ export function ImpactCard({ style }: { style?: StyleProp<ViewStyle> }) {
               <Figure label="Shared trips" value={String(s.trips)} testID="impact-trips" />
               <Figure label="Pounds of CO₂ avoided" value={s.co2Kg !== null ? poundsOf(s.co2Kg) : "–"} testID="impact-co2" />
             </Figures></View>
+          ) : s.miles === null && s.estimate && s.estimate.miles > 0 ? (
+            <View className="mt-4"><Figures>
+              <Figure label="Shared trips" value={String(s.trips)} testID="impact-trips" />
+              <Figure label="Pounds of CO₂, estimated" value={s.estimate.co2Kg !== null ? `About ${poundsOf(s.estimate.co2Kg)}` : "–"} testID="impact-co2" />
+            </Figures></View>
           ) : null}
           {all ? <Text variant="footnote" className="mt-3" testID="impact-everyone">{all}</Text> : null}
         </Card>
@@ -41,7 +46,7 @@ export function ImpactCard({ style }: { style?: StyleProp<ViewStyle> }) {
   );
 }
 
-const STATE: Record<Exclude<Trip["state"], "measured">, string> = { waiting: "Measured tonight", unmeasured: "Couldn't be measured", no_address: "Miles coming soon" };
+const STATE: Record<Exclude<Trip["state"], "measured" | "estimated">, string> = { waiting: "Measured tonight", unmeasured: "Couldn't be measured", no_address: "Miles coming soon" };
 function Detail({ s, onClose }: { s: Story; onClose: () => void }) {
   const router = useRouter();
   const e = s.everyone;
@@ -60,8 +65,9 @@ function Detail({ s, onClose }: { s: Story; onClose: () => void }) {
             <Figure label="Miles not driven" value={s.miles !== null ? s.miles.toLocaleString("en-US", { maximumFractionDigits: 1 }) : "–"} />
             <Figure label="Pounds of CO₂ avoided" value={s.co2Kg !== null ? poundsOf(s.co2Kg) : "–"} />
           </Figures></View>
+          {s.estimate ? <Text variant="footnote" className="mt-3" testID="impact-estimate">{`${s.estimate.trips} ${s.estimate.trips === 1 ? "trip is" : "trips are"} an estimate for now, about ${milesOf(s.estimate.miles)}. ${s.estimate.trips === 1 ? "It isn't" : "They aren't"} in the miles above.`}</Text> : null}
           <Text variant="heading" accessibilityRole="header" className="mt-6 mb-3">Your shared trips</Text>
-          <ListGroup>{s.list.map((t) => <ListRow key={t.day} testID={`impact-trip-${t.day}`} title={dayLabel(t.day)} detail={t.stores > 0 ? `With ${t.stores} store ${t.stores === 1 ? "pickup" : "pickups"}` : "With a store order"} value={t.state === "measured" && t.miles !== null ? milesOf(t.miles) : undefined} {...(t.state === "measured" ? {} : { detail: STATE[t.state] })} />)}</ListGroup>
+          <ListGroup>{s.list.map((t) => <ListRow key={t.day} testID={`impact-trip-${t.day}`} title={dayLabel(t.day)} detail={t.stores > 0 ? `With ${t.stores} store ${t.stores === 1 ? "pickup" : "pickups"}` : "With a store order"} value={t.miles === null ? undefined : t.state === "estimated" ? `About ${milesOf(t.miles)}` : milesOf(t.miles)} {...(t.state === "measured" ? {} : { detail: t.state === "estimated" ? "Estimate" : STATE[t.state] })} />)}</ListGroup>
           {s.trips > s.list.length ? <Text variant="footnote" className="mt-2">{`The latest ${s.list.length} of ${s.trips}.`}</Text> : null}
         </>
       )}
@@ -78,6 +84,7 @@ function Detail({ s, onClose }: { s: Story; onClose: () => void }) {
       ) : <Text variant="body" testID="impact-all-soon">{`We'll show it once ${s.needs} households have shared a trip.`}</Text>}
       <Text variant="heading" accessibilityRole="header" className="mt-6 mb-2">Where the numbers come from</Text>
       <Text variant="body">After a route is done, we measure it on real roads. Then we measure the laundry stops alone and the store stops alone. The difference is what sharing saved. Your part is your stops out of all the stops that day. If sharing was longer, that counts too.</Text>
+      {s.estimate ? <Text variant="body" className="mt-2">When the map service doesn't answer, we estimate: a straight line between each stop, and 30% more for real streets. We say it's an estimate, and it's never in Orange County's total.</Text> : null}
       <Text variant="body" className="mt-2">{`CO₂ is ${s.grams} grams for each mile, from the EPA.`}</Text>
       {s.sourceUrl ? <Button title="See the EPA's number" variant="ghost" size="md" className="mt-2" onPress={() => openPage(s.sourceUrl)} testID="impact-source" /> : null}
     </View>

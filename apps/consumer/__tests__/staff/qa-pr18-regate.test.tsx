@@ -90,7 +90,7 @@ describe("manifest broadcast and map (conflict resolution)", () => {
     expect(lastBroadcast()).toBeNull();
     expect(mockMapProps).not.toHaveBeenCalled();
     expect(view.getByTestId("address-only-route")).toBeOnTheScreen();
-    expect(view.getByText("No map pin yet")).toBeOnTheScreen();
+    expect(view.getByText("These stops aren't on the map")).toBeOnTheScreen();
   });
 
   it("legacy_default stops (nulled by ops) behave as no location", async () => {
@@ -192,15 +192,15 @@ describe("merge rules: depot, origin, cards, stop list (9c4fbaa)", () => {
     listed(view, ["done1", "act", "bare"]);
   });
 
-  // FINDING B-241 (S3): the no-miles card is gone. planFullDay never returns null now, so miles/"Sequenced"
+  // FINDING B-241 (S3): the no-miles card is gone. planFullDay never returns null now, so miles/"Whole route"
   // are shown with no depot, while the card above them says miles stay hidden.
   it("B-241: with no depot the miles are hidden (card copy says they are)", async () => {
     mockState.depot = { status: "missing" };
     mockState.stops = base();
     const view = await render(<Manifest />);
     await settle();
-    expect(view.queryByText(/Sequenced ·/)).toBeNull();
-    expect(view.getByText(/Route distance isn't available/)).toBeOnTheScreen();
+    expect(view.queryByText(/Whole route ·/)).toBeNull();
+    expect(view.getByText(/No miles for this route yet/)).toBeOnTheScreen();
   });
 
   // FINDING B-241: loadWashHq accepts any finite point, so 0,0 / out-of-range is "ready" and no card shows,

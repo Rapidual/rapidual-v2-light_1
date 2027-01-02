@@ -7,6 +7,7 @@ import {
   plainText,
   textStoreName,
   type CanonicalSku,
+  refusedInFeed,
   type SkuProblem,
 } from "./schema.ts";
 import type { AdapterResult } from "./shopify.ts";
@@ -131,6 +132,11 @@ export function normalizeSquareCatalog(input: SquareCatalogInput): AdapterResult
     const title = clip(variationName && variationName !== "Regular" ? `${itemName}, ${variationName}` : itemName, 120);
     const amount = variation.item_variation_data?.price_money?.amount;
     const priceCents = asInt(amount);
+    const refused = refusedInFeed(title);
+    if (refused) {
+      problems.push({ externalId, line: null, message: refused });
+      continue;
+    }
     if (priceCents == null) {
       problems.push({ externalId, line: null, message: `${title} has no price.` });
       continue;

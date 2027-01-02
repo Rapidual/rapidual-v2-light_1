@@ -245,6 +245,9 @@ export async function submitBagCount(orderId: string, bagCount: number): Promise
       if (body?.code === "not_configured") {
         return { status: "not_saved", message: `${NOT_SAVED} Payments aren't set up, so nothing was charged.` };
       }
+      if (/no saved payment method/i.test(body?.message ?? "")) {
+        return { status: "not_saved", message: `${NOT_SAVED} This customer has no card on file, so nothing was charged. Keep the bags here and call us.` };
+      }
       const status = failed?.context instanceof Response ? failed.context.status : 200;
       if (body?.ok !== false || status >= 500) return { status: "not_saved", message: NOT_CONFIRMED };
       // A refusal can mean an earlier count was already charged, so its own words are all we say.

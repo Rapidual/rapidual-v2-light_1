@@ -3,6 +3,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 import { handleClaimsTriage, type ClaimsStore } from "./handler.ts";
 import type { ClaimOrderSnapshot, ExistingClaim, PhotoEvidence } from "../../../packages/growth/src/index.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 function userClient(req: Request) {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -74,7 +75,7 @@ function storeFor(admin: SupabaseClient): ClaimsStore {
   };
 }
 
-Deno.serve(async (req) => {
+serve("claims-triage", async (req) => {
   const limited = await rateLimit(req, "claims-triage");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -87,6 +88,7 @@ Deno.serve(async (req) => {
     const result = await handleClaimsTriage(user ? { id: user.id } : null, body, storeFor(adminClient()));
     return json(result.body, result.status);
   } catch (e) {
+    caught(req, e);
     console.error("claims-triage failed", e instanceof Error ? e.message : "unknown");
     return json({ ok: false, code: "unavailable", message: "Could not send that right now" }, 500);
   }

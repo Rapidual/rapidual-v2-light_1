@@ -10,7 +10,7 @@ import type { WashHqPoint } from "@/staff/data/depot";
 import { failure, tick } from "@/staff/lib/haptics";
 import { useOps } from "@/staff/store/manifest";
 import { useOnline } from "@/store/online";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { KindMark, KINDS, kindOf, stopLoad, stopTitle } from "@/staff/route/kinds";
 import { MapsButtons } from "@/staff/route/maps";
 import { etaLabel, type RouteRow } from "@/staff/route/plan";
@@ -84,6 +84,7 @@ export function NextCard({ row, day, washHq, onError }: { row: RouteRow; day: Da
 
 /** The bags to hand over, by tag. Each one leaves this list as WashHQ scans it in, so an empty car is an empty list. */
 function Aboard() {
+  const colors = useColors();
   const world = useOps((s) => s.world);
   const hydrate = useOps((s) => s.hydrate);
   const stops = useOps((s) => s.manifest.stops);
@@ -148,6 +149,7 @@ function timesNote(day: Day, online: boolean): string | null {
 
 /** The driver's day in the engine's order: the next stop, the map, then everything after it. */
 export function RouteDay({ day, driver, washHq, accept }: { day: Day; driver: { lat: number; lng: number } | null; washHq: WashHqPoint | null; accept: ReactNode }) {
+  const colors = useColors();
   const router = useRouter();
   const online = useOnline((s) => s.online);
   const [error, setError] = useState<string | null>(null);
@@ -181,7 +183,7 @@ export function RouteDay({ day, driver, washHq, accept }: { day: Day; driver: { 
       {notice ? (
         <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(200).reduceMotion(ReduceMotion.System)}>
           <View className="flex-row items-center rounded-2xl bg-surface-2 border border-line px-4 py-3 mb-4" testID="route-updated">
-            <Ionicons name="swap-vertical" size={20} color={colors.accent} />
+            <Ionicons name="swap-vertical" size={20} color={colors.pending} />
             <Text variant="subhead" className="ml-3 flex-1 text-ink">{notice}</Text>
           </View>
         </Animated.View>
@@ -199,7 +201,7 @@ export function RouteDay({ day, driver, washHq, accept }: { day: Day; driver: { 
           <Text variant="headline">{day.done.length} of {day.total} stops done</Text>
           {end && day.rows.length > 1 ? <Text variant="subhead" testID="last-eta">Last stop about {end}</Text> : null}
         </View>
-        <View className="h-1.5 rounded-full bg-navy-900 mt-3 overflow-hidden" accessibilityElementsHidden>
+        <View className="h-1.5 rounded-full bg-surface-2 mt-3 overflow-hidden" accessibilityElementsHidden>
           <View className="h-full bg-primary rounded-full" style={{ width: `${day.total ? (day.done.length / day.total) * 100 : 0}%` }} />
         </View>
         {note ? <Text variant="footnote" className="mt-3" testID="times-note">{note}</Text> : null}

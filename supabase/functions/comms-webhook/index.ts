@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleWebhook } from "./handler.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -8,7 +9,7 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 
 const setting = (name: string): string | null => Deno.env.get(name)?.trim() || null;
 
-Deno.serve(async (req) => {
+serve("comms-webhook", async (req) => {
   const limited = await rateLimit(req, "comms-webhook");
   if (limited) return limited;
   return handleWebhook(req, {

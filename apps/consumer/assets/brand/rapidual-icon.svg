@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300" role="img" aria-label="Rapidual">
-  <rect width="300" height="300" fill="#0D1B2B"/>
-  <path d="M 93.39 125.97 A 61.50 61.50 0 0 1 207.02 126.96" fill="none" stroke="#F39121" stroke-width="15.4" stroke-linecap="butt"/>
-  <circle cx="93.39" cy="125.97" r="7.70" fill="#F39121"/>
-  <polygon fill="#F39121" points="214.81,146.25 188.56,124.50 218.60,112.36"/>
-  <path d="M 206.61 174.03 A 61.50 61.50 0 0 1 92.98 173.04" fill="none" stroke="#7FB4DB" stroke-width="15.4" stroke-linecap="butt"/>
-  <circle cx="206.61" cy="174.03" r="7.70" fill="#7FB4DB"/>
-  <polygon fill="#7FB4DB" points="85.19,153.75 111.44,175.50 81.40,187.64"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Rapidual">
+  <rect width="256" height="256" fill="#0B2545"/>
+  <path d="M 58 166 L 58 86 L 86 58 L 150 58" fill="none" stroke="#FFC61E" stroke-width="30" stroke-linejoin="miter"/>
+  <polygon points="142,30 190,58 142,86" fill="#FFC61E"/>
+  <path d="M 198 90 L 198 170 L 170 198 L 106 198" fill="none" stroke="#FFFFFF" stroke-width="30" stroke-linejoin="miter"/>
+  <polygon points="114,170 66,198 114,226" fill="#FFFFFF"/>
 </svg>

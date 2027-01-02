@@ -8,10 +8,12 @@ import { EarningsHeader, EarningsSkeleton, EmptyEarnings, ErrorCard, HeroCard, O
 import { heroAccessibilityLabel, tipsInReport, stopsDone } from "@/staff/lib/earnings";
 import { dayLabel } from "@rapidual/shared";
 import { ocToday } from "@/staff/lib/ocDate";
-import { earn } from "@/staff/theme/earnings";
+import { themed, useColors } from "@/theme/tokens";
 import { useGoBack } from "@/hooks/useGoBack";
 
 export default function RouteDayDetail() {
+  const colors = useColors();
+  const styles = useStyles();
   const goBack = useGoBack("/(drive)/earnings");
   const scrollEnd = useScrollEnd();
   const { serviceDate = "" } = useLocalSearchParams<{ serviceDate: string }>();
@@ -37,7 +39,7 @@ export default function RouteDayDetail() {
           data={stops}
           keyExtractor={(item) => item.stopId}
           renderItem={({ item }) => <StopRow stop={item} />}
-          refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={() => void state.reload()} tintColor={earn.ink} />}
+          refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={() => void state.reload()} tintColor={colors.ink} />}
           contentContainerStyle={[styles.list, { paddingBottom: scrollEnd }]}
           ListHeaderComponent={
             <View>
@@ -70,12 +72,12 @@ export default function RouteDayDetail() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: earn.bg },
+const useStyles = themed((colors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
   pad: { flex: 1, paddingHorizontal: 20 },
   list: { paddingHorizontal: 20 },
-  kicker: { color: earn.ink3, ...typeScale.footnote, marginBottom: 8 },
-  section: { color: earn.ink3, ...typeScale.caption, fontWeight: "700", letterSpacing: 0.6, marginBottom: 8, marginTop: 8 },
+  kicker: { color: colors.ink3, ...typeScale.footnote, marginBottom: 8 },
+  section: { color: colors.ink3, ...typeScale.caption, fontWeight: "700", letterSpacing: 0.6, marginBottom: 8, marginTop: 8 },
   sectionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-  sectionMeta: { color: earn.ink3, ...typeScale.caption },
-});
+  sectionMeta: { color: colors.ink3, ...typeScale.caption },
+}));

@@ -9,7 +9,7 @@ import { fetchEarnings, milesWord, spell, sumDays, totalCents, type Earnings, ty
 import { formatUsd } from "@/staff/lib/money";
 import { ocToday } from "@/staff/lib/ocDate";
 import { weekEndOn, weekStartOn } from "@/staff/lib/earningsWeek";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { EarningsHeader, PayRow, PeriodControl } from "./Chrome";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -73,6 +73,7 @@ function HowPaid({ r }: { r: Rates }) {
 type View3 = "today" | "week" | "past";
 /** What a driver made: a day, a week, or the weeks before. Every number is the server's. */
 export function MyEarnings() {
+  const colors = useColors();
   const router = useRouter();
   const scrollEnd = useScrollEnd();
   const [view, setView] = useState<View3>("today");

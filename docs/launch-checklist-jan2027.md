@@ -61,7 +61,7 @@ What people see next: Home still says "Soon" for CO₂ until a customer has had 
 
 - [ ] Upload the six logos and the starter items, with [logo-catalog-handoff.md](same-day/logo-catalog-handoff.md). Cursor has 71 starter items and an upload script ready in #248.
 - [ ] Load `docs/same-day/branches.csv` in Admin, Same-day orders, Retailers and items.
-- [ ] Call the 12 launch stores in [branch-hours.md](same-day/branch-hours.md) for their hours. All eight Targets are on it, so Target waits for at least one call.
+- [ ] Check Friday's hours at two CVS stores, in [branch-hours.md](same-day/branch-hours.md). Every other launch store has its week. If you loaded the branch file before January 1, load it again.
 - [ ] Tick the address, hours, and pickup spot for each branch you'll use.
 - [ ] Put one retailer on sale. The switch stays "Not ready" until you do.
 - [ ] **Same-Day Stores**, Try it myself first. Buy something small and deliver it to yourself.

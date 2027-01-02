@@ -19,6 +19,9 @@ const collected = (type: string, ...purposes: string[]) => ({
   NSPrivacyCollectedDataTypePurposes: purposes.length > 0 ? purposes : [FUNCTIONALITY],
 });
 
+// The same copy metro.config.js makes. Whichever is read first, both see it.
+if (!process.env.EXPO_PUBLIC_SENTRY_DSN && process.env.SENTRY_DSN) process.env.EXPO_PUBLIC_SENTRY_DSN = process.env.SENTRY_DSN;
+
 /** Only a build with crash reporting on collects this. It isn't tied to anyone. */
 const crashData = () => (process.env.EXPO_PUBLIC_SENTRY_DSN ? [{ ...collected("CrashData"), NSPrivacyCollectedDataTypeLinked: false }] : []);
 
@@ -60,9 +63,8 @@ const privacyManifest: NonNullable<NonNullable<ExpoConfig["ios"]>["privacyManife
 
 /**
  * Rapidual Consumer — Expo config.
- * Brand mark: navy #0D1B2B, orange #F39121, light blue #7FB4DB. The customer app is light.
- * icon-tinted-opaque.png is an unused fallback if the tinted icon's
- * transparent background is filled white at prebuild.
+ * Brand mark: navy #0B2545, gold #FFC61E, white arrows. The customer app is light.
+ * icon-tinted.png is opaque grayscale. Expo fills leftover tinted transparency with white.
  */
 const NEEDED = ["EXPO_PUBLIC_SUPABASE_URL", "EXPO_PUBLIC_SUPABASE_ANON_KEY", "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY", "EXPO_PUBLIC_MAPBOX_TOKEN", "MAPBOX_DOWNLOAD_TOKEN"];
 
@@ -131,7 +133,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: "com.rapidual.consumer",
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
-      backgroundColor: "#0D1B2B",
+      backgroundColor: "#0B2545",
     },
     permissions: ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "CAMERA", "POST_NOTIFICATIONS"],
   },

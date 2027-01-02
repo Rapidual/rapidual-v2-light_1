@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleRequest, type Letter } from "./handler.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
@@ -12,7 +13,7 @@ const RPC: Record<Letter, { claim: string; finish: string; id: string }> = {
   feedback: { claim: "claim_feedback_email", finish: "finish_feedback_email", id: "p_id" },
 };
 
-Deno.serve(async (req) => {
+serve("email-problem-report", async (req) => {
   const limited = await rateLimit(req, "email-problem-report");
   if (limited) return limited;
   return handleRequest(req, {

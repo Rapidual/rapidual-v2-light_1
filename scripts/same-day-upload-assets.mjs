@@ -32,6 +32,14 @@ export const CHAINS = [
   { id: "home_depot", name: "The Home Depot", file: "home-depot.png" },
   { id: "dicks", name: "Dick's Sporting Goods", file: "dicks.png" },
 ];
+/** Ready, and not in the launch. Checked or loaded only when asked for: --only walmart,costco */
+export const MORE_CHAINS = [
+  { id: "walmart", name: "Walmart", file: "walmart.png" },
+  { id: "costco", name: "Costco", file: "costco.png" },
+  { id: "walgreens", name: "Walgreens", file: "walgreens.png" },
+  { id: "ulta", name: "Ulta Beauty", file: "ulta.png" },
+  { id: "lowes", name: "Lowe's", file: "lowes.png" },
+];
 const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const MOST_BYTES = 5 * 1024 * 1024;
 const WARN_BYTES = 200 * 1024;
@@ -46,6 +54,7 @@ export function parseArgs(argv) {
     apply: false,
     checkLive: false,
     version: 1,
+    chains: CHAINS,
     help: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -56,6 +65,12 @@ export function parseArgs(argv) {
     else if (arg === "--check-live") out.checkLive = true;
     else if (arg === "--logos-dir") out.logosDir = argv[++i] ?? "";
     else if (arg === "--catalogs-dir") out.catalogsDir = argv[++i] ?? "";
+    else if (arg === "--only") {
+      const ids = (argv[++i] ?? "").split(",").filter(Boolean), all = [...CHAINS, ...MORE_CHAINS];
+      const wrong = ids.find((id) => !all.some((c) => c.id === id));
+      if (wrong || ids.length === 0) throw new Error(`--only needs stores from: ${all.map((c) => c.id).join(", ")}`);
+      out.chains = all.filter((c) => ids.includes(c.id));
+    }
     else if (arg === "--version") {
       const n = Number(argv[++i]);
       if (!Number.isInteger(n) || n < 1) throw new Error("--version needs a whole number, 1 or more");
@@ -70,6 +85,7 @@ export function usage() {
 
   --logos-dir <folder>       folder with target.png, cvs.png, sephora.png, best-buy.png, home-depot.png, dicks.png
   --catalogs-dir <folder>    default docs/same-day/starter-catalogs
+  --only <ids>               these stores instead of the six at launch, like walmart,costco,walgreens,ulta,lowes
   --dry-run                  validate only (default)
   --apply                    sign in as an admin and upload; needs the env vars in the script header
   --check-live               also ask each product page and photo whether it answers
@@ -174,10 +190,37 @@ export function readCatalog(text, chainId) {
   return { rows, problems };
 }
 
-/** Same refusals as private.blocked_item in migration 0121. */
+export const NO_LAUNDRY_CARE = "We do the laundry, so the Shop doesn't sell laundry care.";
+// What goes in the wash or the dryer. The name is enough, whatever aisle a store files it under.
+const NAMES = [
+  /\blaundry (detergent|pods?|pacs?|sheets?|strips?|soap|powder|liquid|booster|sanitizer|additive|bleach|beads?|scent|stain|starch)/,
+  /\bfabric (softener|conditioner|enhancer)/, /\bdryer (sheets?|balls?|bars?)\b/, /\bscent booster/, /\bunstopables\b/, /\bin-wash\b/,
+  /\b(wool|delicates) wash\b/, /\bwrinkle releas/, /\bspray starch\b/, /\bcolou?r catcher/,
+  /\b(woolite|persil|dreft|purex|suavitel|zout|fels-naptha)\b/,
+  /\btide (pods?|pacs?|pen|to go|liquid|powder|ultra|original|free|plus|hygienic|simply|evo|he)\b/,
+  /\bgain (flings|original|moonlight|island|ultra|super)\b/, /\bdowny (ultra|april|light|infusions|rinse|wrinkle|free|nature)/,
+  /\bsnuggle (plus|superfresh|blue|exhilarations)\b/, /\ball (free clear|mighty pacs|stainlifter)\b/,
+];
+const STAIN = /(\bstain (remover|stick|treater|fighter)|\boxiclean\b)/;
+const STAIN_ELSEWHERE = /(carpet|rug|upholster|grout|toilet|tooth|teeth|dentur|wood|deck|concrete|coffee|dish)/;
+const AISLE = /(laundry|fabric care|fabric softener|dryer sheet|stain remover|detergent)/;
+// On the laundry aisle, and never used up in the wash.
+const HARDWARE = /(basket|hamper|sorter|drying rack|clothesline|clothespin|ironing board|\birons?\b|steamer|lint roller|hanger|mesh bag|laundry bag|laundry room|storage|organiz|appliance|dryer vent|\bhoses?\b)/;
+/** The same rule as isLaundryCare in packages/shared and private.laundry_care() in migration 0142. Change all three. */
+export function isLaundryCare(name, detail, category) {
+  const n = `${name ?? ""} ${detail ?? ""}`.toLowerCase(), c = String(category ?? "").toLowerCase();
+  const dishes = /dish/.test(n) || (/dish/.test(c) && !/laundry/.test(c));
+  return (NAMES.some((rule) => rule.test(n)) && !/dish/.test(n))
+    || (STAIN.test(n) && !STAIN_ELSEWHERE.test(n))
+    || (/detergent/.test(n) && !dishes)
+    || (AISLE.test(c) && !dishes && !HARDWARE.test(`${n} ${c}`));
+}
+
+/** Same refusals as private.blocked_item in migration 0121, and laundry care from 0142. */
 export function blockedItem(name, detail, category, weightLb) {
   const n = `${name ?? ""} ${detail ?? ""}`.toLowerCase();
   const c = String(category ?? "").toLowerCase();
+  if (isLaundryCare(name, detail, category)) return NO_LAUNDRY_CARE;
   if (/\b(rx only|prescription only|requires a prescription)\b/.test(n) || /\bprescription/.test(c)) return "It needs a prescription.";
   if (/(pseudoephedrine|\bephedrine|\bsudafed\b(?! ?pe)|claritin-?d|allegra-?d|zyrtec-?d|aleve-?d|advil cold (&|and) sinus)/.test(n)) return "It's kept behind the counter, with an ID check.";
   if (/(dextromethorphan|\bdxm\b|\bdm\b|robitussin|delsym|nyquil|dayquil|coricidin|theraflu|triaminic)/.test(n)) return "It's a cough medicine California won't sell to anyone under 18.";
@@ -190,7 +233,7 @@ export function blockedItem(name, detail, category, weightLb) {
   if (/(spray paint|etching cream|butane|propane|gasoline|kerosene|lighter fluid|charcoal starter|muriatic|pool chlorine|car battery)/.test(n)) return "It's age-checked or not safe to drive around with.";
   if (/\b(grocery|groceries|produce|dairy|frozen|deli|bakery|meat|seafood|snacks?|candy|beverages?|food)\b/.test(c) && !/(pet|dog|cat|food (storage|prep|processor|scale)|bakeware|snack (container|cup|bag))/.test(c)) return "It's grocery, and we don't carry that yet.";
   if (weightLb > 40) return "It's over 40 pounds.";
-  if ((/\b(sofa|couch|sectional|mattress|refrigerator|dishwasher|washing machine|clothes dryer|treadmill|elliptical|kayak|paddle ?board|dresser|bookcase|armoire|bed frame|dining table|patio set|gazebo|canopy bed|plywood|drywall|lumber|water heater|gas grill|snow blower|riding mower|lawn mower|basketball hoop|trampoline|swing set)\b/.test(n) && !/(cover|pad\b|protector|topper|cleaner|magnet|part\b|filter|handle|leash|paddle\b|bag\b|sheet|toy|dollhouse|knob|pull\b)/.test(n))
+  if ((/\b(sofa|couch|sectional|mattress|refrigerator|dishwasher(?! ?(pods?|pacs?|packs?|tabs?|tablets?|powder|gel|liquid|detergent|soap|rinse|cleaner|safe))|washing machine|clothes dryer|treadmill|elliptical|kayak|paddle ?board|dresser|bookcase|armoire|bed frame|dining table|patio set|gazebo|canopy bed|plywood|drywall|lumber|water heater|gas grill|snow blower|riding mower|lawn mower|basketball hoop|trampoline|swing set)\b/.test(n) && !/(cover|pad\b|protector|topper|cleaner|magnet|part\b|filter|handle|leash|paddle\b|bag\b|sheet|toy|dollhouse|knob|pull\b)/.test(n))
     || /\b(4[3-9]|[5-9][0-9]|1[01][0-9])( ?"|-? ?inch| ?in\.?)[^a-z]*(class|tv|smart|4k|oled|qled|monitor)/.test(n)) return "It's too big for a car.";
   return null;
 }
@@ -260,10 +303,10 @@ export function checkLogo(chain, logosDir, version = 1) {
   return checks;
 }
 
-export function checkCatalogs(catalogsDir) {
+export function checkCatalogs(catalogsDir, chains = CHAINS) {
   const checks = [];
   const catalogs = {};
-  for (const chain of CHAINS) {
+  for (const chain of chains) {
     const file = join(catalogsDir, `${chain.id}.csv`);
     if (!existsSync(file)) {
       checks.push({ status: "fail", id: `catalog.${chain.id}.file`, detail: `${chain.id}.csv is missing from ${catalogsDir}` });
@@ -291,8 +334,8 @@ async function fetchBytes(url, accept) {
 
 export async function checkLive(catalogs) {
   const checks = [];
-  for (const chain of CHAINS) {
-    for (const row of catalogs[chain.id] ?? []) {
+  for (const chain of Object.keys(catalogs).map((id) => ({ id }))) {
+    for (const row of catalogs[chain.id]) {
       try {
         const page = await fetchBytes(row.product_url, "text/html");
         if (page.status === 404 || page.status === 410) checks.push({ status: "fail", id: `live.${chain.id}.${row.sku}.page`, detail: `${row.name}'s page is ${page.status}.` });
@@ -422,11 +465,11 @@ async function imageProblems(cfg, token, chainId) {
   return Array.isArray(res.body) ? res.body : [];
 }
 
-export async function applyUpload({ logosDir, catalogs, version }) {
+export async function applyUpload({ logosDir, catalogs, version, chains = CHAINS }) {
   const cfg = applyConfig();
   const token = await signIn(cfg);
   const summary = [];
-  for (const chain of CHAINS) {
+  for (const chain of chains) {
     const current = await currentChain(cfg, token, chain.id);
     const next = await nextLogoVersion(cfg, token, chain.id, version);
     const path = await uploadLogo(cfg, token, chain, logosDir, next);
@@ -479,12 +522,12 @@ export async function main(argv = process.argv.slice(2)) {
   if (!existsSync(logosDir)) checks.push({ status: "fail", id: "logos.dir", detail: `${logosDir} is missing` });
   else {
     const names = new Set(readdirSync(logosDir));
-    for (const chain of CHAINS) {
+    for (const chain of args.chains) {
       if (!names.has(chain.file)) checks.push({ status: "fail", id: `logo.${chain.id}.file`, detail: `${chain.file} is missing` });
       checks.push(...checkLogo(chain, logosDir, args.version));
     }
   }
-  const catalog = checkCatalogs(catalogsDir);
+  const catalog = checkCatalogs(catalogsDir, args.chains);
   checks.push(...catalog.checks);
   if (args.checkLive && catalog.checks.every((c) => c.status !== "fail")) checks.push(...await checkLive(catalog.catalogs));
   const ok = printChecks(checks);
@@ -494,7 +537,7 @@ export async function main(argv = process.argv.slice(2)) {
     printDoneWhen(null);
     return 0;
   }
-  const summary = await applyUpload({ logosDir, catalogs: catalog.catalogs, version: args.version });
+  const summary = await applyUpload({ logosDir, catalogs: catalog.catalogs, version: args.version, chains: args.chains });
   printDoneWhen(summary);
   return summary.some((s) => s.problems.length || s.photos.failed || s.photos.left) ? 1 : 0;
 }

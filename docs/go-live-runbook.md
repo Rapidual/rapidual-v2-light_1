@@ -94,7 +94,7 @@ If `vault` says a name exists, it was set before. Leave it unless you're replaci
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_ACCOUNT_ID` | Stripe. A restricted key also needs write access to Refunds | No charges |
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Apple Developer, Keys, with Sign in with Apple on | Deleting still works. The app then shows an Apple customer how to remove Rapidual from their Apple account by hand. With the key, we do it for them |
 | `RESEND_API_KEY`, `REPORT_EMAIL_TO`, `REPORT_EMAIL_FROM` | Resend, with a verified domain and a key that can only send | Reports still show in Admin, with no email |
-| `MAPBOX_SERVER_TOKEN` | Mapbox, a secret token | Miles stay "coming soon" |
+| `MAPBOX_SERVER_TOKEN` | Mapbox, a secret token | Miles are an estimate, and say so |
 | `WASHHQ_FN_SECRET` | `openssl rand -hex 32` | Only signed-in WashHQ staff can record a count |
 | `ALERT_DESTINATION` | `email`, with `ALERT_EMAIL_WEBHOOK_URL` and `ALERT_EMAIL_WEBHOOK_TOKEN` | `check-backend-errors` stays red |
 | `ALERT_DESTINATION=sentry` and `SENTRY_DSN` | Instead of email: a Sentry project for the server | Same |
@@ -116,7 +116,7 @@ The app works with "Confirm email" on or off. On, a new customer has to open a l
 ## 3. Functions
 
 ```bash
-supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag resolve-bag-count refund-order quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook driver-payouts run-driver-payouts
+supabase functions deploy stripe-setup-laundry stripe-record-bag-count stripe-retry-laundry stripe-charge-tip stripe-payment-methods stripe-webhook stripe-sweep-abandoned-carts stripe-charge-bag resolve-bag-count refund-order quote-laundry send-backend-alert compute-route-distances email-problem-report driver-check checkr-webhook driver-payouts run-driver-payouts
 supabase functions deploy delete-account     # works without the Apple secrets, better with them
 ```
 
@@ -155,16 +155,7 @@ eas submit --platform ios --profile testflight --latest
 
 The App Store build is the same with `--profile production`, which reads the `production` environment. Build numbers go up on their own. The version is 1.2.0.
 
-**Crash reports (optional, off until you do this).** Make a free Sentry account with an organization called `rapidual` and a React Native project called `consumer`. Then, before the build:
-
-```bash
-eas env:create --environment production --name EXPO_PUBLIC_SENTRY_DSN --visibility plaintext
-eas env:create --environment production --name SENTRY_AUTH_TOKEN --visibility secret   # so crashes show readable code
-```
-
-Each command asks for the value, so it doesn't end up in your shell history. Without the first, nothing is sent. Without the second, the build still works and crash reports are hard to read. Reports leave out names, emails, phone numbers, addresses, locations, and payment ids, and never record the screen.
-
-With crash reports on, App Store Connect's privacy answers need one more: **Crash Data, not linked to the user, for App Functionality.** The privacy page should name Sentry.
+**Crash reports (optional, off until you do this).** Follow [observability.md](observability.md) before the build. It covers the app, the server, and what to tell Apple.
 
 ## 7. TestFlight
 

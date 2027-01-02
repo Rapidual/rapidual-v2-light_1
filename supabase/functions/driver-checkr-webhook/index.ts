@@ -2,6 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { handleRequest } from "./handler.ts";
 import type { StoredBackgroundCheck } from "../../../packages/driver-compliance/src/index.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
@@ -11,7 +12,7 @@ const webhookKey = (): string | null => {
   return dedicated || api || null;
 };
 
-Deno.serve(async (req) => {
+serve("driver-checkr-webhook", async (req) => {
   const limited = await rateLimit(req, "driver-checkr-webhook");
   if (limited) return limited;
   return handleRequest(req, {

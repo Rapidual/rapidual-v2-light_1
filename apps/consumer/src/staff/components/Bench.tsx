@@ -5,7 +5,7 @@ import { clockLabel } from "@rapidual/shared";
 import { Button, Input, Text, useLargeText } from "@rapidual/ui";
 import { outcome } from "@/lib/haptics";
 import { dayWord } from "@/sameday/words";
-import { capturePhoto } from "@/staff/lib/photos";
+import { cameraBlocked, capturePhoto, NO_CAMERA } from "@/staff/lib/photos";
 import { PROBLEMS, flagOrder, useBenchOrder, type Problem } from "@/staff/store/bench";
 import { colors } from "@/staff/theme/tokens";
 
@@ -67,6 +67,7 @@ export function FlagProblem({ orderId }: { orderId: string }) {
   const shoot = async () => {
     const uri = await capturePhoto().catch(() => null);
     if (uri) setPhoto(uri);
+    else if (await cameraBlocked()) setSaid({ text: NO_CAMERA, bad: true });
   };
   return (
     <View className="mt-5" testID="bench-flags">

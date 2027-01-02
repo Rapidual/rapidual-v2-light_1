@@ -1,5 +1,19 @@
 # Speed
 
+## January 1: shelves that start before the tap
+
+The same harness as below: web build, processor slowed 4 times, 120 ms added to every request, middle of 5 runs. Not an iPhone.
+
+| From a tap to something useful | Before, ms | After, ms |
+|---|---|---|
+| Open the app, to a Home you can use | 500 | 487 |
+| A store, to its products | 242 | 207 |
+| A product | 274 | 95 |
+| A store with 490 products, to the first ones | 519 | 339 |
+| Typing there, to the one it finds | 387 | 344 |
+
+Web JavaScript stayed 4,575 KB. The iPhone Hermes bundle stayed 8.1 MB. A store's shelf starts loading when a finger lands on it, and a product opens from that shelf when it is already there.
+
 ## December 27: a lighter app, and long shelves
 
 | | Before | After | |
