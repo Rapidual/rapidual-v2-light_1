@@ -8,7 +8,8 @@
       "developmentClient": true,
       "distribution": "internal",
       "ios": {
-        "simulator": true
+        "simulator": true,
+        "image": "macos-tahoe-26.6-xcode-27.2"
       },
       "channel": "development",
       "environment": "development"
@@ -17,14 +18,20 @@
       "distribution": "internal",
       "channel": "preview",
       "environment": "preview",
-      "pnpm": "9.12.0"
+      "pnpm": "9.12.0",
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      }
     },
     "production": {
       "autoIncrement": true,
       "channel": "production",
       "distribution": "store",
       "environment": "production",
-      "pnpm": "9.12.0"
+      "pnpm": "9.12.0",
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      }
     },
     "testflight": {
       "extends": "production",

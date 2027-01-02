@@ -45,8 +45,8 @@ Step 1 is done in code, in [a draft pull request](https://github.com/Rapidual/ra
 
 1. Ship January's release first, on Expo 56.
 2. Update the draft pull request from `main`. Its `iphone` check builds the real app with Xcode 27, opens it, and plays every flow.
-3. Raise the app's version. Over-the-air updates go by version, and this one can't reach a phone on the old build.
-4. In `apps/consumer/eas.json`, set the iOS `image` to an Xcode 27 one. Expo picks Xcode 26 for version 57 by itself. The names are on [Expo's build page](https://docs.expo.dev/build-reference/infrastructure/).
+3. The pull request raises the app's version to 1.3.0. Over-the-air updates go by version, and this one can't reach a phone on the old build. If January's release is already 1.3.0, go one higher.
+4. It also names an Xcode 27 `image` in `apps/consumer/eas.json`. Expo picks Xcode 26 for version 57 by itself. The names are on [Expo's build page](https://docs.expo.dev/build-reference/infrastructure/).
 5. Build for TestFlight. Do section 1 of [app-store-submission.md](app-store-submission.md) on a real iPhone, and one driver route with the phone locked.
 6. Submit it.
 

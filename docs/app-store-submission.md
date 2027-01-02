@@ -12,7 +12,7 @@ Everything you need, in order, with the answers written out. Nothing in this rep
 | 6. Move to real money | You, with me | 30 minutes, on a quiet evening |
 | 7. Build, screenshots, submit | You | 1 hour |
 
-App: Rapidual, `com.rapidual.consumer`, Apple ID 6845322679, team T498D72B32, version 1.2.0. iPhone only. An iPad runs it in a phone-size window, and Apple often reviews it on one.
+App: Rapidual, `com.rapidual.consumer`, Apple ID 6845322679, team T498D72B32, version 1.3.0. iPhone only. An iPad runs it in a phone-size window, and Apple often reviews it on one.
 
 ## 1. Prove it on a phone
 
@@ -229,7 +229,7 @@ It reads the app the way Apple does: background modes, permission wording, priva
 
 **Screenshots.** `node scripts/app-store/shots.mjs --build` makes them, captions and all. Send the **6.3-inch** set, 1206 × 2622, which is the one Apple requires, and the 6.9-inch set, 1320 × 2868. No iPad: the app is iPhone only. [app-store/screenshots.md](app-store/screenshots.md) says which to leave out if a service is off, and what to compare with the phone first.
 
-**Submit.** Version 1.2.0, pick the build, Add for Review, Submit. Leave the server on, and the booked pickup in place, until Apple answers.
+**Submit.** Version 1.3.0, pick the build, Add for Review, Submit. Leave the server on, and the booked pickup in place, until Apple answers.
 
 **When it's approved,** press Release yourself, on a weekday morning. It reaches everyone over seven days. If something's wrong, press Pause. Then set `NEXT_PUBLIC_APP_STORE_URL` on the website to the app's App Store link and build it again, so "Get the app" goes there.
 
