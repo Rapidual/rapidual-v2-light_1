@@ -23,14 +23,14 @@ select is((select function_url from private.alert_dispatch where id = 1), '', 'D
 select is(public.dispatch_backend_error_alerts(), 0, 'C1 blank function_url -> 0, no request');
 select is(
   (select count(*)::int from private.backend_errors
-    where source = 'alert-sender' and acknowledged_at is null and context->>'fingerprint' = 'alert-dispatch'),
+    where source = 'alert-sender' and acknowledged_at is not null and context->>'fingerprint' = 'alerts-off'),
   1,
-  'C2 blank function_url is recorded as ONE open alert-sender row (loud, not silent)'
+  'C2 blank function_url leaves one note, already seen (0145)'
 );
 select public.dispatch_backend_error_alerts();
 select public.dispatch_backend_error_alerts();
-select is((select count(*)::int from private.backend_errors where source = 'alert-sender'), 1, 'C2b three ticks, still one row (backoff)');
-select throws_ok($$select public.raise_if_unacknowledged_backend_errors()$$, null, null, 'C2c check-backend-errors raises while the dispatcher is unconfigured');
+select is((select count(*)::int from private.backend_errors where source = 'alert-sender'), 1, 'C2b three ticks, still one row');
+select lives_ok($$select public.raise_if_unacknowledged_backend_errors()$$, 'C2c check-backend-errors is green while alerts are off (0145)');
 
 delete from private.backend_errors;
 delete from vault.secrets where name = 'alert_signing_secret';

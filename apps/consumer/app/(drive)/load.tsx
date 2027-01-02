@@ -12,12 +12,13 @@ import { PendingNotice } from "@/staff/components/PendingNotice";
 import { failure, success } from "@/staff/lib/haptics";
 import { ocToday } from "@/staff/lib/ocDate";
 import { useOps } from "@/staff/store/manifest";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 const bagWord = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
 
 /** At WashHQ: each clean bag is scanned into the car, and the phone says which stop it's for. */
 export default function LoadCar() {
+  const colors = useColors();
   const goBack = useGoBack("/(drive)/manifest");
   const scrollEnd = useScrollEnd();
   const world = useOps((s) => s.world), userId = useOps((s) => s.userId), loadBag = useOps((s) => s.loadBag);

@@ -18,6 +18,7 @@ import type {
   SnapshotInput,
 } from "../../../packages/ops-console/src/types.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const REACHABILITY = [
@@ -184,7 +185,7 @@ function createStore(): OpsStore {
   };
 }
 
-Deno.serve(async (req) => {
+serve("founder-ops-console", async (req) => {
   const limited = await rateLimit(req, "founder-ops-console");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -197,6 +198,7 @@ Deno.serve(async (req) => {
     }, createStore());
     return json(result.body, result.status);
   } catch (error) {
+    caught(req, error);
     console.error("founder-ops-console", error instanceof Error ? error.message : "error");
     return json({ error: "The ops console could not load. Try again." }, 500);
   }

@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Modal, ScrollView, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { Button, Text, ThemeProvider, useBarEnd, useLargeText } from "@rapidual/ui";
+import { Button, Text, ThemeProvider, useBarEnd, useLargeText, useReduceMotion, useTheme } from "@rapidual/ui";
 import { formatUsd } from "@/staff/lib/money";
 import { useOffers, type OpenOffer } from "@/staff/store/offers";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 
 const GONE_MS = 2500;
 const bagWord = (n: number) => `${n} ${n === 1 ? "bag" : "bags"}`;
@@ -35,15 +35,19 @@ function useCountdown(endsAt: number | undefined, onEnd: () => void) {
 
 /** The time running down. It only pictures the server's clock, which is the one that counts. */
 function TimeBar({ offer }: { offer: OpenOffer }) {
+  const colors = useColors();
+  const reduce = useReduceMotion();
   const [x] = useState(() => new Animated.Value(1));
   const [width, setWidth] = useState(0);
   useEffect(() => {
     const left = Math.max(0, offer.endsAt - Date.now());
-    x.setValue(offer.seconds > 0 ? Math.min(1, left / (offer.seconds * 1000)) : 0);
+    const now = offer.seconds > 0 ? Math.min(1, left / (offer.seconds * 1000)) : 0;
+    x.setValue(now);
+    if (reduce) return;
     const run = Animated.timing(x, { toValue: 0, duration: left, easing: Easing.linear, useNativeDriver: true });
     run.start();
     return () => run.stop();
-  }, [offer, x]);
+  }, [offer, reduce, x]);
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 6, borderRadius: 3, backgroundColor: colors.surface2, overflow: "hidden" }}>
       <Animated.View style={{ height: 6, width, borderRadius: 3, backgroundColor: colors.primary, transform: [{ translateX: Animated.multiply(Animated.subtract(x, 1), width) }] }} />
@@ -52,6 +56,7 @@ function TimeBar({ offer }: { offer: OpenOffer }) {
 }
 
 function Fact({ icon, title, detail }: { icon: keyof typeof Ionicons.glyphMap; title: string; detail: string }) {
+  const colors = useColors();
   return (
     <View className="flex-row items-center py-3" accessible accessibilityLabel={`${title}. ${detail}`}>
       <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface2, alignItems: "center", justifyContent: "center" }}>
@@ -103,6 +108,8 @@ function OfferBody({ offer, onAccept }: { offer: OpenOffer; onAccept: () => void
 
 /** Full screen, over whatever the driver is doing. It closes itself when the trip is gone. */
 export function OfferSheet({ onAccept }: { onAccept: () => void }) {
+  const colors = useColors();
+  const { scheme } = useTheme();
   const offer = useOffers((s) => s.offer);
   const gone = useOffers((s) => s.gone);
   const dismiss = useOffers((s) => s.dismiss);
@@ -113,7 +120,7 @@ export function OfferSheet({ onAccept }: { onAccept: () => void }) {
   }, [dismiss, gone]);
   return (
     <Modal visible={offer !== null || gone} animationType="slide" onRequestClose={() => { if (gone) dismiss(); }} statusBarTranslucent>
-      <ThemeProvider scheme="dark" roomy>
+      <ThemeProvider scheme={scheme} roomy>
         <SafeAreaProvider>
           {offer ? <OfferBody key={offer.id} offer={offer} onAccept={onAccept} /> : (
             <View className="flex-1 bg-bg items-center justify-center px-6" testID="offer-gone" accessibilityLiveRegion="polite">

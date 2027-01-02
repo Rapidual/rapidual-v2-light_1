@@ -9,6 +9,7 @@ import { rateLimit } from "../_shared/rateLimit.ts";
 import { createMatrixGate } from "../_shared/routingMatrix.ts";
 import { stripeIdOf } from "../_shared/stripeView.ts";
 import { hubPoint, type RoutingStop } from "../../../packages/routing/src/index.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // Same-day orders from big stores.
 //
@@ -72,7 +73,7 @@ async function branchesFor(userId: string, addressId: string, items: Item[], bun
   return pickBranches(chains, branches, door, routes, matrices)?.branches ?? {};
 }
 
-Deno.serve(async (req) => {
+serve("same-day-checkout", async (req) => {
   const limited = await rateLimit(req, "same-day-checkout");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -133,6 +134,7 @@ Deno.serve(async (req) => {
     const key = await stripe.ephemeralKeys.create({ customer }, { apiVersion: "2024-06-20" });
     return json({ ok: true, orderId, state: order.state, amountCents: order.held_cents, clientSecret: intent.client_secret, customer, ephemeralKey: key.secret });
   } catch (e) {
+    caught(req, e);
     const customerError = customerErrorResponse(e);
     if (customerError) return json({ ok: false, code: customerError.code, message: customerError.message }, customerError.status);
     const hint = (e as { hint?: string | null }).hint ?? "";

@@ -11,10 +11,12 @@ import { formatUsd } from "@/staff/lib/money";
 import { dayLabel, daySpanLabel } from "@rapidual/shared";
 import { weekEndOn } from "@/staff/lib/earningsWeek";
 import { ocToday } from "@/staff/lib/ocDate";
-import { earn } from "@/staff/theme/earnings";
+import { themed, useColors } from "@/theme/tokens";
 import { useGoBack } from "@/hooks/useGoBack";
 
 export default function PastWeekDetail() {
+  const colors = useColors();
+  const styles = useStyles();
   const goBack = useGoBack("/(drive)/earnings");
   const scrollEnd = useScrollEnd();
   const { weekStart: start = "" } = useLocalSearchParams<{ weekStart: string }>();
@@ -39,7 +41,7 @@ export default function PastWeekDetail() {
           testID="week-route-days"
           data={days}
           keyExtractor={(item) => item.serviceDate}
-          refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={() => void state.reload()} tintColor={earn.ink} />}
+          refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={() => void state.reload()} tintColor={colors.ink} />}
           contentContainerStyle={[styles.list, { paddingBottom: scrollEnd }]}
           ListHeaderComponent={
             <View>
@@ -72,7 +74,7 @@ export default function PastWeekDetail() {
                 ) : null}
               </View>
               <Text style={styles.amount} maxFontSizeMultiplier={2}>{formatUsd(item.tipsChargedCents)}</Text>
-              <Ionicons name="chevron-forward" size={18} color={earn.ink3} importantForAccessibility="no" accessibilityElementsHidden />
+              <Ionicons name="chevron-forward" size={18} color={colors.ink3} importantForAccessibility="no" accessibilityElementsHidden />
             </Pressable>
           )}
           ListEmptyComponent={<EmptyEarnings title="No route days" body="This week has no completed stops or charged tips." />}
@@ -82,15 +84,15 @@ export default function PastWeekDetail() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: earn.bg },
+const useStyles = themed((colors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
   pad: { flex: 1, paddingHorizontal: 20 },
   list: { paddingHorizontal: 20 },
-  kicker: { color: earn.ink3, ...typeScale.footnote, marginBottom: 8 },
-  section: { color: earn.ink3, ...typeScale.caption, fontWeight: "700", letterSpacing: 0.6, marginBottom: 8 },
+  kicker: { color: colors.ink3, ...typeScale.footnote, marginBottom: 8 },
+  section: { color: colors.ink3, ...typeScale.caption, fontWeight: "700", letterSpacing: 0.6, marginBottom: 8 },
   row: { minHeight: 72, flexDirection: "row", alignItems: "center" },
   flex: { flex: 1 },
-  title: { color: earn.ink, ...typeScale.headline, fontWeight: "600" },
-  meta: { color: earn.ink2, ...typeScale.footnote, marginTop: 2 },
-  amount: { color: earn.ink, ...typeScale.headline, fontWeight: "600", fontVariant: ["tabular-nums"], marginRight: 6 },
-});
+  title: { color: colors.ink, ...typeScale.headline, fontWeight: "600" },
+  meta: { color: colors.ink2, ...typeScale.footnote, marginTop: 2 },
+  amount: { color: colors.ink, ...typeScale.headline, fontWeight: "600", fontVariant: ["tabular-nums"], marginRight: 6 },
+}));

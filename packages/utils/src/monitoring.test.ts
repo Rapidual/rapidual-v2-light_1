@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { initSentry, scrubSentryEvent, sentryRelease, shouldInitSentry, type SentryEventLike } from "./monitoring.ts";
+import { initSentry, scrubBreadcrumb, scrubSentryEvent, sentryRelease, shouldInitSentry, type SentryEventLike } from "./monitoring.ts";
 
 const RELEASE = { environment: "preview", release: "com.rapidual.consumer@0.1.0+12", dist: "12" };
 
@@ -50,9 +50,7 @@ describe("initSentry", () => {
     const scrubbed = options.beforeSend(event);
     const serialized = JSON.stringify(scrubbed);
 
-    expect(scrubbed.user).toMatchObject({ id: "user_1", username: "ada" });
-    expect(scrubbed.user).not.toHaveProperty("email");
-    expect(scrubbed.user).not.toHaveProperty("ip_address");
+    expect(scrubbed.user).toEqual({ id: "user_1" });
     expect(scrubbed.request).not.toHaveProperty("cookies");
     expect(scrubbed.request?.headers).toEqual({});
     expect(scrubbed.request?.data).toEqual({ note: "ok" });
@@ -135,6 +133,36 @@ describe("initSentry", () => {
     expect(serialized).not.toContain("push-secret");
     expect(serialized).not.toContain("sk_live");
     expect(serialized).not.toContain("ak_live");
+  });
+});
+
+describe("what has no business in a crash report", () => {
+  const said = (message: string) => scrubSentryEvent({ message }).message;
+
+  it("takes out cards, and leaves a long number that isn't one", () => {
+    expect(said("card 4242 4242 4242 4242 declined")).toBe("card [card] declined");
+    expect(said("5555-5555-5555-4444")).toBe("[card]");
+    expect(said("Visa ending in 4242, or •••• 4242")).toBe("Visa [card], or [card]");
+    expect(said("trace 1234567890123456")).toBe("trace 1234567890123456");
+  });
+
+  it("takes out a phone number with no dashes, and a whole address", () => {
+    expect(said("text 7145550100 or 17145550100")).toBe("text [phone] or [phone]");
+    expect(said("no route to 21 Bayshore Cir, Newport Beach, CA 92660")).toBe("no route to [address], [address]");
+    expect(said("6775 Quail Hill Pkwy")).toBe("[address]");
+  });
+
+  it("keeps where a request went, and not what it asked", () => {
+    expect(said("GET https://db.example/rest/v1/addresses?line1=eq.100%20Bayview%20Dr failed")).toBe("GET https://db.example/rest/v1/addresses failed");
+  });
+
+  it("drops a phone's own name, which is often its owner's", () => {
+    expect(scrubSentryEvent({ contexts: { device: { name: "Nora's iPhone", model: "iPhone18,1" }, os: { name: "iOS" } }, server_name: "nora-mac" })).toEqual({ contexts: { device: { model: "iPhone18,1" }, os: { name: "iOS" } } });
+  });
+
+  it("cleans what led up to a crash, and drops what was printed or tapped", () => {
+    expect(scrubBreadcrumb({ category: "fetch", data: { url: "https://db.example/orders?user=eq.1", status_code: 200, "http.query": "user=eq.1" } })).toEqual({ category: "fetch", data: { url: "https://db.example/orders", status_code: 200 } });
+    for (const category of ["console", "touch", "ui.click"]) expect(scrubBreadcrumb({ category, message: "Nora" })).toBeNull();
   });
 });
 

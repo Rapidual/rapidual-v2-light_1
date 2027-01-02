@@ -1,82 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { quoteLaundryCharge, type PricedCartLine } from "./billing.ts";
-import { runCartCheckout, type CartCheckoutIo, type CartPaymentIntent, type CheckoutOrder } from "./cartCheckout.ts";
+import { quoteLaundryCharge } from "./billing.ts";
 import { applyOrderRefundEvent, type ChargeRefundIo, type ChargeRefundView } from "./chargeRefund.ts";
 import { laundryChargeIdempotencyKey } from "./idempotency.ts";
 import { collectForJob, type JobIntent, type JobLedger, type JobStripe, type NextCharge } from "./jobCharge.ts";
 import { deliverStripeEvent, livemodeMatchesKey, type HandlerResult, type StripeEventGate } from "./stripeEvents.ts";
 
-const ATTEMPT = "22222222-2222-4222-8222-222222222222";
-const USER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const LINE: PricedCartLine = { productId: "wm1", retailerId: "walmart", name: "Milk", qty: 1, unitPriceCents: 400 };
-
-function cartIo() {
-  const orders = new Map<string, CheckoutOrder>();
-  const intents = new Map<string, CartPaymentIntent>();
-  let creates = 0;
-  let chain = Promise.resolve();
-  const lock = async <T>(fn: () => T): Promise<T> => {
-    const run = chain.then(fn);
-    chain = run.then(() => undefined, () => undefined);
-    return run;
-  };
-  const io: CartCheckoutIo = {
-    claim(input) {
-      return lock(() => {
-        const key = `${input.userId}:${input.attemptId}`;
-        const existing = orders.get(key);
-        if (existing) return { outcome: "existing" as const, order: existing };
-        const order: CheckoutOrder = {
-          id: "ord_verify",
-          status: "pending_payment",
-          subtotalCents: input.subtotalCents,
-          paymentIntentId: null,
-          piAttempt: 1,
-          attemptId: input.attemptId ?? "",
-          routeId: input.routeId,
-        };
-        orders.set(key, order);
-        return { outcome: "created" as const, order };
-      });
-    },
-    createPaymentIntent(input) {
-      return lock(() => {
-        const existing = intents.get(input.idempotencyKey);
-        if (existing) return { ...existing };
-        creates += 1;
-        const intent = { id: "pi_cart", clientSecret: "pi_cart_secret", status: "requires_payment_method", amount: input.amount };
-        intents.set(input.idempotencyKey, intent);
-        return { ...intent };
-      });
-    },
-    async retrievePaymentIntent(id) {
-      const intent = [...intents.values()].find((row) => row.id === id);
-      if (!intent) throw new Error("missing intent");
-      return { ...intent };
-    },
-    async findPaymentIntent(key) {
-      const intent = intents.get(key);
-      return intent ? { ...intent } : null;
-    },
-    async linkPaymentIntent(orderId, paymentIntentId) {
-      for (const order of orders.values()) {
-        if (order.id === orderId) order.paymentIntentId = paymentIntentId;
-      }
-      return { error: null };
-    },
-    async readCheckout(orderId) {
-      return [...orders.values()].find((order) => order.id === orderId) ?? null;
-    },
-    async noteCanceledPaymentIntent() {
-      return { recorded: false };
-    },
-    async cancelPaymentIntent() {
-      return { status: "canceled" };
-    },
-    async recordError() {},
-  };
-  return { io, orders, creates: () => creates };
-}
 
 function jobStripe() {
   const intents = new Map<string, JobIntent>([["pi_hold", { id: "pi_hold", status: "requires_capture", amount: 2799, amountReceived: 0, errorCode: null }]]);
@@ -196,15 +124,6 @@ function memoryGate(): StripeEventGate {
 }
 
 describe("payment verification suite", () => {
-  it("returns one cart order and one PaymentIntent for a double tap", async () => {
-    const mem = cartIo();
-    const input = { userId: USER, attemptId: ATTEMPT, customerId: "cus_1", routeId: null, subtotalCents: 400, items: [LINE] };
-    const taps = await Promise.all([runCartCheckout(input, mem.io), runCartCheckout(input, mem.io)]);
-    expect(taps.every((tap) => tap.ok && tap.retailOrderId === "ord_verify" && tap.paymentIntentId === "pi_cart")).toBe(true);
-    expect(mem.orders.size).toBe(1);
-    expect(mem.creates()).toBe(1);
-  });
-
   it("keeps one laundry charge key when the same count is sent twice", () => {
     const first = laundryChargeIdempotencyKey({ orderId: "ord_1", paymentId: "pay_1", bagCount: 2 });
     const second = laundryChargeIdempotencyKey({ orderId: "ord_1", paymentId: "pay_1", bagCount: 3 });

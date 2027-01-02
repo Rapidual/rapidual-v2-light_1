@@ -37,7 +37,7 @@ None of them is needed to ship 1.1 with the switches off.
 
 ```bash
 # Changed since 1.0, some only in how they find their files (#143). Deploy these now.
-supabase functions deploy compute-route-distances email-problem-report quote-laundry send-backend-alert send-push stripe-charge-cart stripe-charge-tip stripe-payment-methods stripe-record-bag-count stripe-retry-laundry stripe-setup-laundry stripe-sweep-abandoned-carts stripe-webhook
+supabase functions deploy compute-route-distances email-problem-report quote-laundry send-backend-alert send-push stripe-charge-tip stripe-payment-methods stripe-record-bag-count stripe-retry-laundry stripe-setup-laundry stripe-sweep-abandoned-carts stripe-webhook
 supabase functions deploy delete-account     # works without the three APPLE_ secrets, better with them
 
 # New. Each does nothing until its switch is on.

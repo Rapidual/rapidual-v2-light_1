@@ -3,6 +3,7 @@ import { creditCents } from "../../../packages/utils/src/billing.ts";
 import { PROMO_USED, answerPartner, answerPromo, laundryOffers, mayBePartner } from "../../../packages/utils/src/edge/laundryQuote.ts";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // Prices a promo code for the app. The amounts come from quoteLaundryCharge,
 // the same function stripe-record-bag-count and stripe-retry-laundry charge
@@ -19,7 +20,7 @@ async function unusedCredits(db: SupabaseClient, userId: string): Promise<string
   return codes.filter((c: string) => !taken.has(c));
 }
 
-Deno.serve(async (req) => {
+serve("quote-laundry", async (req) => {
   const limited = await rateLimit(req, "quote-laundry");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -68,6 +69,7 @@ Deno.serve(async (req) => {
     }
     return json({ ok: false, code: "bad_request", message: "action must be promo or offers" }, 400);
   } catch (e) {
+    caught(req, e);
     console.error("quote-laundry failed", e instanceof Error ? e.message : "unknown");
     return json({ ok: false, code: "unavailable", message: "Could not check that right now" }, 500);
   }

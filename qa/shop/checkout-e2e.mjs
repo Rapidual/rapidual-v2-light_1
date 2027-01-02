@@ -154,7 +154,7 @@ async function sameDay() {
   check("the receipt and delivery are charged, once, to the cent", intents.get(pi).amount_received === 5495 + 599 && (await state(id)) === "confirmed captured 6094", await state(id));
   check("no driver until it's ready", (await one(`select count(*) from public.stops where shop_order_id = '${id}'`)) === "0");
   await ops(`select public.ops_ready_same_day('${id}', '${NEAR}')`);
-  check("then the driver has the branch, the pickup number, and the way in", (await one(`select string_agg(replace(notes, chr(10), '|'), ' / ' order by seq) from public.stops where shop_order_id = '${id}'`)) === "Pickup number W-100|Name: Rapidual / From Test Retailer|Leave with the doorman or front desk|Gate code #12");
+  check("then the driver has the branch, the pickup number, the way in, and what to collect", (await one(`select string_agg(replace(notes, chr(10), '|'), ' / ' order by seq) from public.stops where shop_order_id = '${id}'`)) === "Pickup number W-100|Name: Rapidual|1 × Lamp|1 × Vase / From Test Retailer|Leave with the doorman or front desk|Gate code #12");
 
   // Endings
   const next = async () => { const r = await buy({ seenCents: 6737 }), p = await intentOf(r.body.orderId); customerPays(p); await call("shop-checkout", { action: "confirm", orderId: r.body.orderId }, as(C)); return { id: r.body.orderId, pi: p }; };

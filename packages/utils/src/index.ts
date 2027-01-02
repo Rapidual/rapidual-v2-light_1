@@ -366,6 +366,7 @@ export { driverLocationPayload, headingTo, readDriverLocation, LOCATION_FRESH_MS
 
 export {
   initSentry,
+  scrubBreadcrumb,
   scrubSentryEvent,
   sentryRelease,
   shouldInitSentry,

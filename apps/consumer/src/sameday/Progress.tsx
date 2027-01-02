@@ -26,7 +26,7 @@ export function Progress({ order }: { order: Order }) {
   return (
     <View className="mt-5" testID="order-progress" accessible accessibilityRole="progressbar" accessibilityLabel={`${STEPS[at]}. Step ${at + 1} of ${STEPS.length}`} accessibilityValue={{ min: 1, max: STEPS.length, now: at + 1 }}>
       <View className="flex-row" style={{ gap: 6 }}>{STEPS.map((s, i) => <View key={s} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= at ? colors.primary : colors.line }} />)}</View>
-      {large ? null : <View className="flex-row mt-2" style={{ gap: 6 }}>{STEPS.map((s, i) => <Text key={s} variant="caption" className="flex-1" style={{ color: i <= at ? colors.ink : colors.ink3, fontWeight: i === at ? "700" : "500" }}>{s}</Text>)}</View>}
+      <View className={large ? "mt-2" : "flex-row mt-2"} style={{ gap: 6 }}>{STEPS.map((s, i) => <Text key={s} variant="caption" className={large ? "" : "flex-1"} style={{ color: i <= at ? colors.ink : colors.ink3, fontWeight: i === at ? "700" : "500" }}>{s}</Text>)}</View>
     </View>
   );
 }

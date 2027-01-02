@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { APPLE_TEAM_ID, BUNDLE_ID, COMPANY_ADDRESS, PILOT_ZIPS, SUPPORT_PHONE } from "./company";
+import { APPLE_TEAM_ID, BUNDLE_ID, COMPANY_ADDRESS, COMPANY_NAME, FREE_CANCEL_MINUTES, PILOT_ZIPS, SAME_DAY, SUPPORT_PHONE, formatUsdFromCents } from "./company";
 
 const webRoot = join(__dirname, "../..");
 
@@ -41,7 +41,7 @@ describe("public web legal and policy invariants", () => {
     const terms = textOf(join(webRoot, "src/app/terms/page.tsx"));
     const support = textOf(join(webRoot, "src/app/support/page.tsx"));
     for (const text of [privacy, terms, support]) {
-      expect(text).toContain("COMPANY_ADDRESS");
+      expect(text).toContain("{COMPANY_ADDRESS}");
       expect(text).toContain("SUPPORT_PHONE");
       expect(text).toContain("SUPPORT_EMAIL");
     }
@@ -51,9 +51,22 @@ describe("public web legal and policy invariants", () => {
     expect(terms).toContain("DAMAGE_CAP_USD");
     expect(terms).toContain("PROHIBITED_ITEMS");
     expect(support).toContain("CLOSED_HOLIDAYS");
-    expect(COMPANY_ADDRESS).toBe("715 S Vale Ave, Anaheim CA 92806");
     expect(SUPPORT_PHONE).toBe("(714) 321-1421");
     expect(PILOT_ZIPS).toHaveLength(21);
+  });
+
+  it("has the real company name and address, from one place, and no placeholder", () => {
+    expect([COMPANY_NAME, COMPANY_ADDRESS]).toEqual(["Rapidual, Inc.", "715 S Vale Ave, Anaheim, CA 92806"]);
+    expect(shipped.filter((path) => /TODO|S Vale Ave/.test(textOf(path))).map((path) => relative(webRoot, path))).toEqual(["src/lib/company.ts"]);
+  });
+
+  it("says what the server charges for a store order and a cancellation", () => {
+    const stores = textOf(join(webRoot, "../../supabase/migrations/0120_same_day_stores.sql")), now = textOf(join(webRoot, "../../supabase/migrations/0055_on_demand_jobs.sql"));
+    expect(stores).toContain(`'delivery_cents', ${SAME_DAY.deliveryCents}, 'bundle_cents', ${SAME_DAY.withLaundryCents}`);
+    expect(stores).toContain(`'minimum_cents', ${SAME_DAY.minimumCents},`);
+    expect(stores).toContain(`'answer_minutes', ${SAME_DAY.answerMinutes},`);
+    expect(now).toContain(`'cancel_free_seconds', ${FREE_CANCEL_MINUTES * 60},`);
+    expect([SAME_DAY.deliveryCents, SAME_DAY.withLaundryCents].map(formatUsdFromCents)).toEqual(["$5.99", "$3.99"]);
   });
 
   it("hands iOS only the pages the app can open, for the team that signs it", () => {

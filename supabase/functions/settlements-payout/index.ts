@@ -16,12 +16,13 @@ import {
 } from "../../../packages/settlements/src/index.ts";
 import { PayoutLedger } from "../../../packages/settlements/src/ledger.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 // Builds and, unless dry-run, executes retailer and driver payout batches.
 // Off until app_settings.settlements_engine.enabled is true.
 // Callers: an admin JWT, the service role, or x-settlements-secret.
 
-Deno.serve(async (req) => {
+serve("settlements-payout", async (req) => {
   const limited = await rateLimit(req, "settlements-payout");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });

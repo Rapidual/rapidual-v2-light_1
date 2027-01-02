@@ -5,6 +5,13 @@ import { normalizeShopifyCatalog, normalizeShopifyWebhook, shopifyInventoryPatch
 const storeName = "Open House Gifts";
 
 describe("Shopify catalog adapter", () => {
+  it("refuses laundry care, and not a sweater that says how to wash it", () => {
+    const product = (id: number, title: string, product_type: string, body_html = "") => ({ id, title, product_type, body_html, variants: [{ id: id * 10, title: "Default Title", price: "12.00" }] });
+    const { skus, problems } = normalizeShopifyCatalog({ storeName, products: [product(1, "Wool sweater", "Apparel", "Wash with mild laundry detergent."), product(2, "Lavender laundry pods", "Home"), product(3, "Borax", "Laundry Care")] });
+    expect(skus.map((s) => s.title)).toEqual(["Wool sweater"]);
+    expect(problems.map((p) => p.externalId)).toEqual(["20", "30"]);
+  });
+
   it("maps products, variants, inventory levels, and archived status", () => {
     const { skus, problems } = normalizeShopifyCatalog({
       storeName,

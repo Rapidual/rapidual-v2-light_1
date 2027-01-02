@@ -24,7 +24,7 @@ import { formatUsd } from "@/staff/lib/money";
 import { ocToday } from "@/staff/lib/ocDate";
 import { addDays, dayLabel, daySpanLabel } from "@rapidual/shared";
 import { PAST_WEEK_COUNT, weekEndOn, weekStartOn } from "@/staff/lib/earningsWeek";
-import { earn } from "@/staff/theme/earnings";
+import { themed, useColors } from "@/theme/tokens";
 import { MyEarnings } from "@/staff/components/earnings/MyEarnings";
 import { refreshPayOn, usePayOn } from "@/staff/data/driverPay";
 
@@ -32,12 +32,14 @@ type Period = "today" | "week" | "past";
 
 /** Route pay once it's on for this driver. Tips only until then. */
 export default function EarningsScreen() {
+  const styles = useStyles();
   const on = usePayOn((s) => s.on);
   useEffect(() => { void refreshPayOn(); }, []);
   return on ? <SafeAreaView testID="earnings-screen" style={styles.screen} edges={["top"]}><MyEarnings /></SafeAreaView> : <TipsScreen />;
 }
 
 function TipsScreen() {
+  const styles = useStyles();
   const [period, setPeriod] = useState<Period>("today");
   const today = ocToday();
   const thisStart = weekStartOn(today);
@@ -79,13 +81,15 @@ function PeriodList({
   refreshing: boolean;
   onRefresh: () => void;
 }) {
-  const refresh = (<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={earn.ink} />) as ReactElement<RefreshControlProps>;
+  const colors = useColors();
+  const refresh = (<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ink} />) as ReactElement<RefreshControlProps>;
   if (period === "today") return <TodayList today={today} days={days} refresh={refresh} />;
   if (period === "week") return <WeekList today={today} days={days} refresh={refresh} />;
   return <PastList days={days} refresh={refresh} />;
 }
 
 function TodayList({ today, days, refresh }: { today: string; days: EarningDay[]; refresh: ReactElement<RefreshControlProps> }) {
+  const styles = useStyles();
   const scrollEnd = useScrollEnd();
   const day = days.find((item) => item.serviceDate === today) ?? days[0];
   const tips = tipsInReport({ attribution: "return", from: today, to: today, days });
@@ -131,6 +135,8 @@ function TodayList({ today, days, refresh }: { today: string; days: EarningDay[]
 }
 
 function WeekList({ today, days, refresh }: { today: string; days: EarningDay[]; refresh: ReactElement<RefreshControlProps> }) {
+  const colors = useColors();
+  const styles = useStyles();
   const scrollEnd = useScrollEnd();
   const router = useRouter();
   const start = weekStartOn(today);
@@ -167,7 +173,7 @@ function WeekList({ today, days, refresh }: { today: string; days: EarningDay[];
             <Text style={styles.rowMeta}>charged</Text>
             {item.tipsPendingCents > 0 ? <Text style={styles.pendingAmt} maxFontSizeMultiplier={2}>+{formatUsd(item.tipsPendingCents)} pending</Text> : null}
           </View>
-          <Ionicons name="chevron-forward" size={18} color={earn.ink3} importantForAccessibility="no" accessibilityElementsHidden />
+          <Ionicons name="chevron-forward" size={18} color={colors.ink3} importantForAccessibility="no" accessibilityElementsHidden />
         </Pressable>
       )}
       refreshControl={refresh}
@@ -196,6 +202,8 @@ function WeekList({ today, days, refresh }: { today: string; days: EarningDay[];
 }
 
 function PastList({ days, refresh }: { days: EarningDay[]; refresh: ReactElement<RefreshControlProps> }) {
+  const colors = useColors();
+  const styles = useStyles();
   const scrollEnd = useScrollEnd();
   const router = useRouter();
   const weeks = new Map<string, EarningDay[]>();
@@ -234,7 +242,7 @@ function PastList({ days, refresh }: { days: EarningDay[]; refresh: ReactElement
             <Text style={styles.amount} maxFontSizeMultiplier={2}>{formatUsd(item.charged)}</Text>
             <Text style={styles.rowMeta}>charged</Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={earn.ink3} importantForAccessibility="no" accessibilityElementsHidden />
+          <Ionicons name="chevron-forward" size={18} color={colors.ink3} importantForAccessibility="no" accessibilityElementsHidden />
         </Pressable>
       )}
       refreshControl={refresh}
@@ -247,22 +255,22 @@ function PastList({ days, refresh }: { days: EarningDay[]; refresh: ReactElement
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: earn.bg },
+const useStyles = themed((colors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   pad: { flex: 1, paddingHorizontal: 20 },
   list: { paddingHorizontal: 20 },
   section: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4, marginTop: 4 },
-  sectionLabel: { color: earn.ink3, ...typeScale.caption, fontWeight: "700", letterSpacing: 0.6 },
-  sectionMeta: { color: earn.ink3, ...typeScale.caption },
+  sectionLabel: { color: colors.ink3, ...typeScale.caption, fontWeight: "700", letterSpacing: 0.6 },
+  sectionMeta: { color: colors.ink3, ...typeScale.caption },
   dayRow: { minHeight: 72, flexDirection: "row", alignItems: "center", paddingVertical: 8 },
   dayTitle: { flexDirection: "row", alignItems: "center", gap: 8 },
-  todayTag: { color: earn.accent, ...typeScale.caption, fontWeight: "700" },
-  weekRow: { minHeight: 76, flexDirection: "row", alignItems: "center", backgroundColor: earn.surface, borderRadius: radius.card, paddingHorizontal: 14, marginBottom: 8 },
-  rowTitle: { color: earn.ink, ...typeScale.headline, fontWeight: "600" },
-  rowMeta: { color: earn.ink2, ...typeScale.footnote, marginTop: 2 },
+  todayTag: { color: colors.pending, ...typeScale.caption, fontWeight: "700" },
+  weekRow: { minHeight: 76, flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: radius.card, paddingHorizontal: 14, marginBottom: 8 },
+  rowTitle: { color: colors.ink, ...typeScale.headline, fontWeight: "600" },
+  rowMeta: { color: colors.ink2, ...typeScale.footnote, marginTop: 2 },
   amountCol: { alignItems: "flex-end", marginRight: 6 },
-  amount: { color: earn.ink, ...typeScale.headline, fontWeight: "600", fontVariant: ["tabular-nums"] },
-  pendingAmt: { color: earn.accent, ...typeScale.footnote, fontWeight: "600", marginTop: 2 },
-  pastIntro: { color: earn.ink2, ...typeScale.subhead, marginBottom: 16 },
-});
+  amount: { color: colors.ink, ...typeScale.headline, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  pendingAmt: { color: colors.pending, ...typeScale.footnote, fontWeight: "600", marginTop: 2 },
+  pastIntro: { color: colors.ink2, ...typeScale.subhead, marginBottom: 16 },
+}));

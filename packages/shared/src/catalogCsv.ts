@@ -1,3 +1,5 @@
+import { isLaundryCare, NO_LAUNDRY_CARE } from "./laundryCare.ts";
+
 /**
  * Reads a store's product file. Takes a simple sheet (name, price, and an id),
  * or the file Shopify exports. The rules match the products table in migration
@@ -91,6 +93,7 @@ export function readCatalog(text: string): CatalogFile {
     const barcode = get("barcode");
     if (name.length < 2) say("The name is missing.");
     else if (name.length > 120) say("The name is longer than 120 letters.");
+    else if (isLaundryCare(name)) say(`${name}: ${NO_LAUNDRY_CARE}`);
     else if (price === null) say(get("price") ? `"${get("price")}" isn't a price. Use a number, like 12.50.` : `${name} has no price.`);
     else if (price < 1 || price > 1_000_000) say(`${name} needs a price from $0.01 to $10,000.`);
     else if (stock && !/^-?\d+$/.test(stock)) say(`"${stock}" isn't a count. Use a whole number, or leave it empty.`);

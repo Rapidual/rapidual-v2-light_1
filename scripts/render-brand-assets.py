@@ -9,13 +9,16 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 BRAND = ROOT / "apps/consumer/assets/brand"
 ASSETS = ROOT / "apps/consumer/assets"
 WEB = ROOT / "apps/web/public"
-NAVY = (13, 27, 43, 255)
+NAVY = (11, 37, 69, 255)
+NAVY_RGB = NAVY[:3]
+# Rec. 709 luma of navy #0B2545, used as the tinted icon plate.
+NAVY_LUMA = 34
 
 
 def render(svg: Path, dest: Path, size: int) -> None:
@@ -23,9 +26,9 @@ def render(svg: Path, dest: Path, size: int) -> None:
     subprocess.check_call(["rsvg-convert", "-w", str(size), "-h", str(size), str(svg), "-o", str(dest)])
 
 
-def rgb_no_alpha(path: Path) -> None:
+def rgb_no_alpha(path: Path, fill: tuple[int, int, int] = NAVY_RGB) -> None:
     im = Image.open(path).convert("RGBA")
-    bg = Image.new("RGB", im.size, NAVY[:3])
+    bg = Image.new("RGB", im.size, fill)
     bg.paste(im, mask=im.split()[-1])
     bg.save(path, "PNG")
 
@@ -33,8 +36,6 @@ def rgb_no_alpha(path: Path) -> None:
 def splash(mark: Image.Image, dest: Path, *, tile: bool) -> None:
     canvas = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
     if tile:
-        from PIL import ImageDraw
-
         plate = Image.new("RGBA", (720, 720), (0, 0, 0, 0))
         draw = ImageDraw.Draw(plate)
         draw.rounded_rectangle((0, 0, 719, 719), radius=160, fill=NAVY)
@@ -48,7 +49,7 @@ def splash(mark: Image.Image, dest: Path, *, tile: bool) -> None:
     canvas.save(dest, "PNG")
 
 
-def tinted(mark: Image.Image, dest: Path, opaque: bool) -> None:
+def grayscale_mark(mark: Image.Image) -> Image.Image:
     gray = Image.new("RGBA", mark.size, (0, 0, 0, 0))
     px = mark.load()
     out = gray.load()
@@ -59,12 +60,16 @@ def tinted(mark: Image.Image, dest: Path, opaque: bool) -> None:
                 continue
             lum = int(0.2126 * r + 0.7152 * g + 0.0722 * b)
             out[x, y] = (lum, lum, lum, a)
-    if opaque:
-        bg = Image.new("RGBA", mark.size, NAVY)
-        bg.alpha_composite(gray)
-        bg.convert("RGB").save(dest, "PNG")
-    else:
-        gray.save(dest, "PNG")
+    return gray
+
+
+def tinted_opaque(mark: Image.Image, dest: Path) -> None:
+    # Expo prebuild fills tinted-icon transparency with white, so this asset is
+    # already opaque grayscale: dark plate, light arrows.
+    gray = grayscale_mark(mark)
+    plate = Image.new("RGBA", mark.size, (NAVY_LUMA, NAVY_LUMA, NAVY_LUMA, 255))
+    plate.alpha_composite(gray)
+    plate.convert("RGB").save(dest, "PNG")
 
 
 def adaptive(mark: Image.Image, dest: Path) -> None:
@@ -76,23 +81,27 @@ def adaptive(mark: Image.Image, dest: Path) -> None:
 
 def main() -> None:
     icon_svg = BRAND / "rapidual-icon.svg"
+    dark_svg = BRAND / "rapidual-icon-dark.svg"
     mark_svg = BRAND / "rapidual-mark.svg"
+    tile_svg = BRAND / "rapidual-tile.svg"
+
     render(icon_svg, ASSETS / "icon.png", 1024)
     rgb_no_alpha(ASSETS / "icon.png")
-    render(icon_svg, ASSETS / "icon-dark.png", 1024)
-    rgb_no_alpha(ASSETS / "icon-dark.png")
+
+    # iOS 18 dark: transparent background, gold and white arrows.
+    render(dark_svg, ASSETS / "icon-dark.png", 1024)
 
     mark_png = Path("/tmp/rapidual-mark-1024.png")
     render(mark_svg, mark_png, 1024)
     mark = Image.open(mark_png).convert("RGBA")
-    tinted(mark, ASSETS / "icon-tinted.png", opaque=False)
-    tinted(mark, ASSETS / "icon-tinted-opaque.png", opaque=True)
+    tinted_opaque(mark, ASSETS / "icon-tinted.png")
+    tinted_opaque(mark, ASSETS / "icon-tinted-opaque.png")
     adaptive(mark, ASSETS / "adaptive-icon.png")
     splash(mark, ASSETS / "splash-light.png", tile=True)
     splash(mark, ASSETS / "splash-dark.png", tile=False)
 
-    render(icon_svg, ASSETS / "favicon.png", 192)
-    render(icon_svg, WEB / "favicon.png", 192)
+    render(tile_svg, ASSETS / "favicon.png", 192)
+    render(tile_svg, WEB / "favicon.png", 192)
     render(icon_svg, WEB / "icon.png", 1024)
     rgb_no_alpha(WEB / "icon.png")
     render(icon_svg, WEB / "apple-touch-icon.png", 180)

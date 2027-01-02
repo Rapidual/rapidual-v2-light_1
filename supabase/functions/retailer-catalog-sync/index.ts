@@ -2,6 +2,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 import { runCatalogSync, runCsvAction } from "../../../packages/retailer-sync/src/handlers.ts";
 import { callerMaySync, retailerSyncStore } from "./db.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { serve } from "../_shared/crash.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,7 +15,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Deploy with verify_jwt = false when the scheduled job uses the shared secret.
 // The function still checks the caller itself.
 
-Deno.serve(async (req) => {
+serve("retailer-catalog-sync", async (req) => {
   const limited = await rateLimit(req, "retailer-catalog-sync");
   if (limited) return limited;
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });

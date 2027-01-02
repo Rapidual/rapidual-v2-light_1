@@ -4,11 +4,12 @@ import { json } from "../_shared/cors.ts";
 import { settleShop } from "../_shared/shopPayments.ts";
 import { signedByJob } from "../_shared/signedJob.ts";
 import { rateLimit } from "../_shared/rateLimit.ts";
+import { caught, serve } from "../_shared/crash.ts";
 
 // Called by shop_orders_tick() in the database, once a minute at most, when a store
 // order has money to move: a charge for what's coming, a hold to give back, or a
 // refund. The caller signs the body. Nobody else gets in.
-Deno.serve(async (req) => {
+serve("settle-shop-orders", async (req) => {
   const limited = await rateLimit(req, "settle-shop-orders");
   if (limited) return limited;
   const body = await req.text();
@@ -24,6 +25,7 @@ Deno.serve(async (req) => {
     }
     return json({ ok: true, done, later });
   } catch (e) {
+    caught(req, e);
     await recordOpenBackendError("shop-orders", e instanceof Error ? e.message : "settle failed", {});
     return json({ ok: false }, 500);
   }

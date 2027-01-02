@@ -103,7 +103,7 @@ describe("a whole pickup with no signal", () => {
 
   it("checks a scan itself, so a wrong bag never goes in the car", async () => {
     mockNet.up = false;
-    expect(await ops().scanStop("s1", "RPL-99999999-B1")).toBe("That bag is not on this order");
+    expect(await ops().scanStop("s1", "RPL-99999999-B1")).toBe("That bag isn't for this stop. Check the tag and try again.");
     expect(waiting()).toEqual([]);
   });
 
@@ -120,6 +120,15 @@ describe("a whole pickup with no signal", () => {
     expect(stop()).toMatchObject({ customerName: "Nora", stopStatus: "enroute" });
     expect(ops().error).toMatch(/offline/);
   });
+});
+
+it("takes a pickup with fewer bags than booked off the driver's hands, with no signal", () => {
+  const two = withPending(world(), [{ type: "scan", stopId: "s1", tag: mockBags[0]! }, { type: "problem", stopId: "s1", exception: "wrong_bag_count", note: "Scanned 1 of 2" }]);
+  expect(two.stops[0]).toMatchObject({ status: "exception", exceptionNote: "Scanned 1 of 2" });
+  expect(two.bags.map((b) => b.tagId)).toEqual([mockBags[0]]);
+  // Nothing scanned, so nothing is known yet. The bags stay.
+  const none = withPending(world(), [{ type: "problem", stopId: "s1", exception: "wrong_bag_count", note: null }]);
+  expect(none.bags).toHaveLength(2);
 });
 
 describe("when the signal comes and goes", () => {
@@ -235,5 +244,5 @@ it("a finished stop doesn't move again, and a return's bags are delivered with i
   const done = withPending(back, [...mockBags.map((tag) => ({ type: "scan" as const, stopId: "s1", tag })), { type: "complete", stopId: "s1" }, { type: "start", stopId: "s1" }]);
   expect(done.stops[0]!.status).toBe("completed");
   expect(done.bags.map((b) => b.custody)).toEqual(["delivered", "delivered"]);
-  expect(refuseScan(done, "s1", mockBags[0]!)).toBe("This stop is already finished");
+  expect(refuseScan(done, "s1", mockBags[0]!)).toBe("This stop is already done. Nothing more to scan here.");
 });

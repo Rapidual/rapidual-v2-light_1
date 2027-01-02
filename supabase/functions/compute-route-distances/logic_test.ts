@@ -1,7 +1,9 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
   chunkCoordinates,
+  canEstimate,
   defaultServiceDates,
+  estimateRoute,
   isPlaceholderCoordinate,
   isStale,
   measureRoute,
@@ -209,14 +211,15 @@ Deno.test("a failed status or a newer stop or depot is stale", () => {
   assertEquals(isStale(fresh), false);
   assertEquals(isStale({ ...fresh, force: true }), true);
   assertEquals(isStale({ ...fresh, status: "failed" }), true);
+  assertEquals(isStale({ ...fresh, status: "estimated" }), true);
   assertEquals(isStale({ ...fresh, computedAt: null }), true);
   assertEquals(isStale({ ...fresh, stopsUpdatedAt: "2026-07-03T21:00:00Z" }), true);
   assertEquals(isStale({ ...fresh, depotUpdatedAt: "2026-07-04T00:00:00Z" }), true);
 });
 
-Deno.test("default dates are yesterday and today in America/Los_Angeles", () => {
-  assertEquals(defaultServiceDates(new Date("2026-07-04T06:30:00Z")), ["2026-07-02", "2026-07-03"]);
-  assertEquals(defaultServiceDates(new Date("2026-01-15T07:30:00Z")), ["2026-01-13", "2026-01-14"]);
+Deno.test("default dates are today in America/Los_Angeles and the week before", () => {
+  assertEquals(defaultServiceDates(new Date("2026-07-04T06:30:00Z")), ["2026-06-26", "2026-06-27", "2026-06-28", "2026-06-29", "2026-06-30", "2026-07-01", "2026-07-02", "2026-07-03"]);
+  assertEquals(defaultServiceDates(new Date("2026-01-15T07:30:00Z")).slice(-2), ["2026-01-13", "2026-01-14"]);
 });
 
 function stitch(calls: LonLat[][]): LonLat[] {
@@ -226,3 +229,14 @@ function stitch(calls: LonLat[][]): LonLat[] {
   }
   return full;
 }
+
+Deno.test("an estimate is the straight line out and back, times 1.3", () => {
+  // One degree of latitude is 111,195 m on a sphere of this size.
+  assertEquals(estimateRoute({ lat: 33, lng: -118 }, [{ lat: 34, lng: -118 }]), Math.round(2 * 111195.08 * 1.3));
+  assertEquals(estimateRoute({ lat: 33, lng: -118 }, []), 0);
+});
+
+Deno.test("no road is not something to guess at", () => {
+  for (const code of ["NoRoute", "NoSegment", "InvalidInput"]) assertEquals(canEstimate(code), false);
+  for (const code of ["error", "no_token", "invalid_leg"]) assertEquals(canEstimate(code), true);
+});

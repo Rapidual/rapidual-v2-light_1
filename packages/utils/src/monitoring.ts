@@ -44,6 +44,22 @@ const SENSITIVE_KEYS = new Set([
   "stripesignature",
   "xpushsecret",
   "xapikey",
+  "fullname",
+  "firstname",
+  "lastname",
+  "customername",
+  "displayname",
+  "addressline",
+  "cardnumber",
+  "cvc",
+  "last4",
+  "gatecode",
+  "servername",
+  // A request's address is kept, without what was asked for.
+  "query",
+  "querystring",
+  "http.query",
+  "http.fragment",
 ]);
 
 export interface SentryEventLike {
@@ -75,6 +91,7 @@ export interface SentryClientOptions {
   replaysOnErrorSampleRate: 0;
   integrations: typeof withoutReplay;
   beforeSend: (event: SentryEventLike) => SentryEventLike;
+  beforeBreadcrumb: typeof scrubBreadcrumb;
 }
 
 export type NamedIntegration = { name: string };
@@ -129,14 +146,30 @@ export function initSentry(input: {
     replaysOnErrorSampleRate: 0,
     integrations: withoutReplay,
     beforeSend: scrubSentryEvent,
+    beforeBreadcrumb: scrubBreadcrumb,
   });
   return true;
 }
 
-/** Copy the event with emails, phones, addresses, coordinates, Stripe ids, and secrets removed. */
+/** Copy the event with emails, phones, addresses, coordinates, card and Stripe details, and secrets removed. */
 export function scrubSentryEvent<T>(event: T): T {
   if (event === null || typeof event !== "object") return event;
-  return walk(event, 0, new WeakSet()) as T;
+  const clean = walk(event, 0, new WeakSet()) as SentryEventLike;
+  // Nobody is named, not even by their account. An install's own number stays, so one phone crashing ten times counts once.
+  if (clean.user) clean.user = clean.user.id === undefined ? {} : { id: clean.user.id };
+  // "Thomas's iPhone".
+  const device = clean.contexts?.device;
+  if (device && typeof device === "object") delete (device as Record<string, unknown>).name;
+  return clean as T;
+}
+
+/**
+ * What led up to a crash, cleaned as it's noted. A crash in the phone's own code is sent without passing through beforeSend,
+ * so this is the only place to clean what it carries. Anything printed or tapped is dropped: it can hold a name, and a name has no shape.
+ */
+export function scrubBreadcrumb<T extends { category?: string }>(crumb: T): T | null {
+  if (crumb.category === "console" || crumb.category === "touch" || crumb.category?.startsWith("ui.")) return null;
+  return walk(crumb, 0, new WeakSet()) as T;
 }
 
 function walk(value: unknown, depth: number, seen: WeakSet<object>): unknown {
@@ -160,8 +193,19 @@ function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[_-]/g, "");
 }
 
+/** The check every real card number passes. */
+function isCard(text: string): boolean {
+  const digits = text.replace(/\D/g, "");
+  if (digits.length < 13 || digits.length > 19) return false;
+  const sum = [...digits].reverse().reduce((n, d, i) => n + (i % 2 ? (Number(d) * 2 > 9 ? Number(d) * 2 - 9 : Number(d) * 2) : Number(d)), 0);
+  return sum % 10 === 0;
+}
+
 function redactString(value: string): string {
   return value
+    .replace(/(\bhttps?:\/\/[^\s?#"']+)[?#][^\s"']*/gi, "$1")
+    .replace(/\b\d(?:[ -]?\d){12,18}\b/g, (run) => (isCard(run) ? "[card]" : run))
+    .replace(/(?:\b(?:ending|ends) in|[•*]{2,})\s*\d{4}\b/gi, "[card]")
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
     .replace(/\b[A-Za-z0-9]+_secret_[A-Za-z0-9]+\b/g, "[token]")
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "[token]")
@@ -179,11 +223,13 @@ function redactString(value: string): string {
     )
     .replace(/(?:\+\d{1,3}[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]\d{3}[\s.-]\d{4}\b/g, "[phone]")
     .replace(/\+\d{10,15}\b/g, "[phone]")
+    .replace(/\b1?[2-9]\d{2}[2-9]\d{6}\b/g, "[phone]")
     .replace(/-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}/g, "[coordinates]")
     .replace(/\b(?:lat(?:itude)?|lng|lon|long(?:itude)?)\s*[:=]\s*-?\d{1,3}(?:\.\d+)?\b/gi, "[coordinates]")
     .replace(
-      /\b\d{1,6}\s+(?:[A-Za-z0-9.'-]+\s+){0,5}(?:Street|St|Avenue|Ave|Boulevard|Blvd|Road|Rd|Drive|Dr|Lane|Ln|Way|Court|Ct|Place|Pl|Terrace|Ter)\b\.?/gi,
+      /\b\d{1,6}\s+(?:[A-Za-z0-9.'-]+\s+){0,5}(?:Street|St|Avenue|Ave|Boulevard|Blvd|Road|Rd|Drive|Dr|Lane|Ln|Way|Court|Ct|Place|Pl|Terrace|Ter|Circle|Cir|Parkway|Pkwy|Highway|Hwy|Plaza|Trail|Trl|Loop|Square|Alley|Walk)\b\.?/gi,
       "[address]",
     )
+    .replace(/\b(?:[A-Z][a-z]+ ){0,2}[A-Z][a-z]+,? (?:CA|California),? 9\d{4}(?:-\d{4})?\b/g, "[address]")
     .replace(/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g, "[ip]");
 }

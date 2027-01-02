@@ -1,14 +1,19 @@
 import { readdirSync, readFileSync, statSync } from "fs";
 import { join, relative } from "path";
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
-import { Linking } from "react-native";
-import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "@rapidual/shared";
+import { Alert, Linking } from "react-native";
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }), useFocusEffect: jest.fn() }));
+jest.mock("@/components/ModeSwitch", () => ({ ModeSwitch: () => null }));
+jest.mock("@/feedback/FeedbackHost", () => ({ openFeedback: jest.fn(), useFeedbackOn: () => false }));
+jest.mock("@/store/roles", () => ({ useRoles: () => jest.fn() }));
+jest.mock("@/store/session", () => ({ useSession: () => null }));
+jest.mock("@/lib/auth", () => ({ signOut: jest.fn() }));
 
 import appConfig from "../app.config";
-import Legal from "../app/legal";
+import { LegalNote } from "@/components/LegalNote";
+import { AccountScreen } from "@/components/account/AccountScreen";
 
 const REPO = join(__dirname, "../../..");
 const sources = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
@@ -36,25 +41,19 @@ it("asks for a driver's permissions in words a customer can understand", () => {
   expect(asks(/enablePushFromUser\(\)/).filter((f) => !f.endsWith("lib/push.ts"))).toEqual(["apps/consumer/app/notifications.tsx", "apps/consumer/src/components/PushAsk.tsx"]);
 });
 
-it("opens the Privacy Policy, the Terms, and the help page from Legal", async () => {
-  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-  const view = await render(<Legal />);
-  await fireEvent.press(view.getByTestId("legal-privacy"));
-  await fireEvent.press(view.getByTestId("legal-terms"));
-  await fireEvent.press(view.getByTestId("legal-support"));
-  expect(openURL.mock.calls).toEqual([[PRIVACY_URL], [TERMS_URL], [SUPPORT_URL]]);
-  expect(PRIVACY_URL).toBe("https://rapidual.com/privacy");
-  expect(TERMS_URL).toBe("https://rapidual.com/terms");
-  expect(SUPPORT_URL).toBe("https://rapidual.com/support");
-  expect(view.queryByTestId("legal-failed")).toBeNull();
-  expect(view.getByTestId("delete-account-legal-row")).toBeOnTheScreen();
+it.each([["Account", <AccountScreen key="a" mode="customer" />, "account-%-page"], ["sign-up", <LegalNote key="s" />, "legal-%"]])("opens the Privacy Policy, the Terms, and the help page from %s", async (_where, screen, id) => {
+  const openURL = jest.spyOn(Linking, "openURL").mockReset().mockResolvedValue(true);
+  const view = await render(screen);
+  for (const page of ["privacy", "terms", "support"]) await fireEvent.press(view.getByTestId(id.replace("%", page)));
+  expect(openURL.mock.calls).toEqual([["https://rapidual.com/privacy"], ["https://rapidual.com/terms"], ["https://rapidual.com/support"]]);
 });
 
 it("shows the address when the page can't open", async () => {
   jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("no browser"));
-  const view = await render(<Legal />);
-  await fireEvent.press(view.getByTestId("legal-privacy"));
-  await waitFor(() => expect(view.getByText("Couldn't open the page. Go to rapidual.com/privacy in your browser.")).toBeOnTheScreen());
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined);
+  const view = await render(<AccountScreen mode="customer" />);
+  await fireEvent.press(view.getByTestId("account-privacy-page"));
+  await waitFor(() => expect(alert).toHaveBeenCalledWith("That page didn't open", "Go to rapidual.com/privacy in your browser."));
 });
 
 it("keeps the legal addresses in one place", () => {

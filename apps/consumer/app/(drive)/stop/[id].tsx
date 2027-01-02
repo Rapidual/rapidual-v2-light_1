@@ -9,12 +9,12 @@ import { BAG_CUSTODY_LABEL, STOP_EXCEPTION_LABEL, isLaundryKind, type BagRow } f
 import { cleanBagTag, type ManifestStop, type StopException } from "@rapidual/shared";
 import { callSupport } from "@/lib/reach";
 import { labelOfPrefs } from "@/staff/lib/prefs";
-import { colors } from "@/staff/theme/tokens";
+import { useColors } from "@/theme/tokens";
 import { isAccepted } from "@/staff/lib/accepted";
 import { useOps } from "@/staff/store/manifest";
 import { useOffers } from "@/staff/store/offers";
 import { useShift } from "@/staff/store/shift";
-import { capturePhoto } from "@/staff/lib/photos";
+import { cameraBlocked, capturePhoto, NO_CAMERA } from "@/staff/lib/photos";
 import { failure, success } from "@/staff/lib/haptics";
 import { unloaded } from "@/staff/lib/outbox";
 import { confirmLabel, stopStep, unscanned } from "@/staff/lib/stopStep";
@@ -42,6 +42,16 @@ function headline(stop: ManifestStop, bagCount: number): string {
     : `Drop off ${parcels} store ${parcels === 1 ? "bag" : "bags"}`;
 }
 
+/** What happened, in words for this stop. `short` is how many bags are there, when it's some and not all. */
+function problemWords(stop: ManifestStop, what: StopException, scanned: number, total: number): string {
+  if (stop.kind === "retail_store_pickup" && what === "no_show") return "The store is closed or doesn't have it";
+  if (!isLaundryKind(stop.kind)) return what === "no_show" ? "I can't leave it here" : STOP_EXCEPTION_LABEL[what];
+  if (what === "no_show") return returning(stop) ? "I can't leave it here" : "No bags at the door";
+  if (what === "damaged") return "A bag is damaged";
+  if (returning(stop)) return "A bag is missing";
+  return scanned > 0 && scanned < total ? `Only ${bagWord(scanned)} here, not ${total}` : "The bag count is wrong";
+}
+
 const CODES: readonly (readonly [RegExp, (kind: string) => string])[] = [
   [/^The bag says ([0-9A-Z]{6})$/, (kind) => (kind === "retail_store_pickup" ? "Look for this on the bag" : "Check the bag says")],
   [/^Pickup number (.+)$/, () => "Pickup number"],
@@ -59,6 +69,7 @@ export function stopCodes(note: string, kind: string): { codes: { label: string;
 }
 
 export default function StopDetail() {
+  const colors = useColors();
   const goBack = useGoBack("/(drive)/manifest");
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -123,6 +134,8 @@ export default function StopDetail() {
   const { codes, rest: doorNote } = laundry ? { codes: [], rest: note } : stopCodes(note, stop.kind);
   const dropping = returning(stop) || kindOf(stop.kind) === "retail_dropoff";
   const left = unscanned(stop, bags);
+  const scanned = bags.length - left.length, short = stop.kind === "laundry_pickup" && scanned > 0 && left.length > 0;
+  const words = (what: StopException) => problemWords(stop, what, scanned, bags.length);
   // On an on-demand pickup there's one more step before scanning: being there.
   const arriving = needsArrival(trip) && stop.stopStatus === "enroute";
   const step = stopStep(stop, bags);
@@ -162,7 +175,7 @@ export default function StopDetail() {
     setBusy("photo");
     try {
       const uri = await capturePhoto();
-      if (!uri) return;
+      if (!uri) { if (await cameraBlocked()) say(NO_CAMERA); return; }
       const err = await savePhoto(stop.id, uri);
       say(err);
       setPhoto(err ? null : { uri });
@@ -174,7 +187,7 @@ export default function StopDetail() {
   const onConfirm = async () => {
     setBusy("confirm");
     here();
-    const err = problem ? await markException(stop.id, problem) : await completeStop(stop.id);
+    const err = problem ? await (short && problem === "wrong_bag_count" ? markException(stop.id, problem, `Scanned ${scanned} of ${bags.length}`) : markException(stop.id, problem)) : await completeStop(stop.id);
     setBusy(null);
     say(err);
     if (!err) goBack();
@@ -218,7 +231,7 @@ export default function StopDetail() {
           ))}
           {doorNote ? (
             <View className="mt-3 rounded-2xl bg-surface-2 border border-line px-4 py-3 flex-row" testID="stop-door-note">
-              <Ionicons name="chatbubble-ellipses" size={20} color={colors.accent} style={{ marginTop: 1 }} />
+              <Ionicons name="chatbubble-ellipses" size={20} color={colors.pending} style={{ marginTop: 1 }} />
               <View className="flex-1 ml-3">
                 <Text variant="label">{stop.kind === "retail_store_pickup" ? "At the store" : "At the door"}</Text>
                 <Text variant="headline" className="mt-0.5" testID="stop-note">{doorNote}</Text>
@@ -237,6 +250,7 @@ export default function StopDetail() {
           <View className="mt-4" testID="stop-scan">
             <Text variant="heading" className="mb-3">Scan {left.length === bags.length ? "every bag" : `${left.length} more`}</Text>
             <BagScanner onScan={(code) => void onScan(code)} />
+            {short ? <Button title={`${words("wrong_bag_count")}?`} testID="stop-short" variant="secondary" size="md" onPress={() => { setProblemOpen(true); setProblem("wrong_bag_count"); }} /> : null}
           </View>
         ) : null}
 
@@ -278,7 +292,7 @@ export default function StopDetail() {
         {stop.exception ? (
           <Card className="mt-4 flex-row items-center">
             <Ionicons name="warning" size={18} color={colors.orange} />
-            <Text variant="body" className="ml-2">{STOP_EXCEPTION_LABEL[stop.exception]}</Text>
+            <Text variant="body" className="ml-2">{words(stop.exception)}</Text>
           </Card>
         ) : null}
 
@@ -318,15 +332,16 @@ export default function StopDetail() {
                 testID={`problem-${exception}`}
                 onPress={() => setProblem(exception)}
                 accessibilityRole="radio"
-                accessibilityLabel={stop.kind === "retail_store_pickup" && exception === "no_show" ? "The store is closed or doesn't have it" : STOP_EXCEPTION_LABEL[exception]}
+                accessibilityLabel={words(exception)}
                 accessibilityState={{ checked: problem === exception }}
                 className={`flex-row items-center rounded-2xl border px-4 mb-2 ${problem === exception ? "border-primary bg-navy-600" : "border-line bg-surface"}`}
                 style={{ minHeight: 56 }}
               >
                 <Ionicons name={problem === exception ? "radio-button-on" : "radio-button-off"} size={20} color={problem === exception ? colors.primary : colors.ink3} />
-                <Text className="text-ink ml-3">{stop.kind === "retail_store_pickup" && exception === "no_show" ? "The store is closed or doesn't have it" : STOP_EXCEPTION_LABEL[exception]}</Text>
+                <Text className="text-ink ml-3">{words(exception)}</Text>
               </Pressable>
             ))}
+            {short && problem === "wrong_bag_count" ? <Text variant="body" className="mt-1" testID="stop-short-why">{`Take the ${bagWord(scanned)}. WashHQ counts them, and the customer pays for what's there.`}</Text> : null}
           </View>
         ) : null}
       </ScrollView>
@@ -346,7 +361,7 @@ export default function StopDetail() {
           ) : problemOpen ? (
             <SwipeToConfirm
               testID="stop-problem-confirm"
-              label={problem ? `Swipe to report: ${STOP_EXCEPTION_LABEL[problem]}` : "Pick what happened"}
+              label={problem ? `Swipe to report: ${words(problem)}` : "Pick what happened"}
               disabled={!problem}
               busy={busy === "confirm"}
               onConfirm={() => void onConfirm()}
