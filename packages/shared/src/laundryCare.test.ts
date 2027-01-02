@@ -48,6 +48,7 @@ const FINE: [string, string, string][] = [
   ["Kitchen sponges", "6 ct", "Cleaning"],
   ["Hand soap", "", "Bath"],
   ["Bissell Little Green", "", "Floor Care"],
+  ["Glad ForceFlex Tall Kitchen Trash Bags, Gain Original", "", "Household"],
 ];
 
 describe("no laundry care in the Shop", () => {
@@ -55,7 +56,8 @@ describe("no laundry care in the Shop", () => {
   it.each(FINE)("takes %s (%s, %s)", (...item) => { expect([isLaundryCare(...item), uploadRule(...item)]).toEqual([false, false]); });
 
   it("has the same list in the database's tests", () => {
-    const sql = readFileSync(new URL("../../../supabase/tests/0142_no_laundry_care.sql", import.meta.url), "utf8");
+    const sql = readFileSync(new URL("../../../supabase/tests/0142_no_laundry_care.sql", import.meta.url), "utf8")
+      + readFileSync(new URL("../../../supabase/tests/0149_trash_bags.sql", import.meta.url), "utf8");
     for (const [name] of [...REFUSED, ...FINE]) expect(sql).toContain(`('${name.replaceAll("'", "''")}'`);
   });
 

@@ -206,10 +206,13 @@ const STAIN_ELSEWHERE = /(carpet|rug|upholster|grout|toilet|tooth|teeth|dentur|w
 const AISLE = /(laundry|fabric care|fabric softener|dryer sheet|stain remover|detergent)/;
 // On the laundry aisle, and never used up in the wash.
 const HARDWARE = /(basket|hamper|sorter|drying rack|clothesline|clothespin|ironing board|\birons?\b|steamer|lint roller|hanger|mesh bag|laundry bag|laundry room|storage|organiz|appliance|dryer vent|\bhoses?\b)/;
-/** The same rule as isLaundryCare in packages/shared and private.laundry_care() in migration 0142. Change all three. */
+// A scent name on a trash bag is not laundry care. "Gain Original" is the scent, not the detergent.
+const BAGS = /\b(trash|garbage) bags?\b/;
+/** The same rule as isLaundryCare in packages/shared and private.laundry_care() in migration 0149. Change all three. */
 export function isLaundryCare(name, detail, category) {
   const n = `${name ?? ""} ${detail ?? ""}`.toLowerCase(), c = String(category ?? "").toLowerCase();
   const dishes = /dish/.test(n) || (/dish/.test(c) && !/laundry/.test(c));
+  if (BAGS.test(n)) return false;
   return (NAMES.some((rule) => rule.test(n)) && !/dish/.test(n))
     || (STAIN.test(n) && !STAIN_ELSEWHERE.test(n))
     || (/detergent/.test(n) && !dishes)
