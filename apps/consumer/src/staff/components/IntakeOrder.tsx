@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Button, Card, Input, Text } from "@rapidual/ui";
-import { callSupport } from "@/lib/reach";
 import { BAG_CUSTODY_LABEL, type BagRow } from "@rapidual/utils";
+import { CantFindBag } from "@/staff/components/MissingBags";
 import { SwipeToConfirm } from "@/staff/components/SwipeToConfirm";
 import { failure } from "@/staff/lib/haptics";
 import { useCare } from "@/lib/care";
@@ -95,12 +95,7 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
               <Text variant="caption" className="ml-2">{bag.tagId}</Text>
             </View>
           ))}
-          {inHouse > 0 ? (
-            <View className="mt-3" testID="intake-missing">
-              <Text variant="caption">{`Can't find ${missing.length === 1 ? "it" : "one"}? Ask the driver to look in the car. This order waits until every bag is in.`}</Text>
-              <Button title="It's really missing. Call us" variant="ghost" size="md" testID="intake-call" onPress={callSupport} />
-            </View>
-          ) : null}
+          <CantFindBag orderId={orderId} bags={bags} />
         </View>
       ) : null}
 
@@ -127,6 +122,7 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
       {step === "waiting" ? bench?.readyAt ? <ReadyLine orderId={orderId} /> : <Text variant="caption" className="mt-3">{bags[0] ? BAG_CUSTODY_LABEL[bags[0].custody] : "No bags on this order."}</Text> : null}
 
       {inHouse > 0 ? <FlagProblem orderId={orderId} /> : null}
+      {step === "scan" ? null : <CantFindBag orderId={orderId} bags={bags} />}
 
       {message ? (
         <Text testID="ops-message" accessibilityRole="alert" className={`mt-3 text-sm ${message.bad ? "text-danger" : "text-ink"}`}>{message.text}</Text>
