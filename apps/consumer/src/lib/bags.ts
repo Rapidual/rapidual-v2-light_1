@@ -18,7 +18,7 @@ export async function fetchBagTags(orderId: string): Promise<BagTag[] | null> {
   try {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return null;
-    // A server without hampers (before 0148) says there's no such column. It still has the tags.
+    // A server without hampers (before 0150) says there's no such column. It still has the tags.
     const all = await supabase.from("bags").select("id, tag_id, seq, custody, hamper").eq("order_id", orderId).order("seq").setHeader(...keep);
     const { data, error } = all.error?.code === "42703" ? await supabase.from("bags").select("id, tag_id, seq, custody").eq("order_id", orderId).order("seq").setHeader(...keep) : all;
     if (error || !data) return null;

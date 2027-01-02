@@ -1,6 +1,6 @@
 /**
  * The code printed on each hamper: "RPD 4K7Q 9M", white on black, with the same letters under the square.
- * Kept and sent as RPD4K7Q9M. Migration 0148's hamper_code() reads it the same way. Change both together.
+ * Kept and sent as RPD4K7Q9M. Migration 0150's hamper_code() reads it the same way. Change both together.
  */
 export const HAMPER_EXAMPLE = "RPD 4K7Q 9M";
 

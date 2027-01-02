@@ -21,7 +21,7 @@ export type QueuedAction = StopAction & {
 const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
 const has = (tags: readonly string[] | undefined, tag: string) => (tags ?? []).some((t) => same(t, tag));
 /**
- * The bag a code is on. At a pickup, a hamper nobody has scanned becomes the next bag on the order, and the server does the same (0148).
+ * The bag a code is on. At a pickup, a hamper nobody has scanned becomes the next bag on the order, and the server does the same (0150).
  * A hamper that was delivered isn't on a bag anymore.
  */
 export function bagFor(world: DispatchWorld, tag: string, at?: StopRow): BagRow | undefined {

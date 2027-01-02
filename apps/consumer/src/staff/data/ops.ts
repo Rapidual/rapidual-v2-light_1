@@ -101,7 +101,7 @@ async function carLoads(): Promise<ReadonlyMap<string, string[]> | null> {
   }
 }
 
-/** A server without hampers (before 0148) says there's no such column. It still has the bags. */
+/** A server without hampers (before 0150) says there's no such column. It still has the bags. */
 async function bagRows() {
   const all = await supabase.from("bags").select("id, order_id, tag_id, seq, custody, hamper");
   return all.error?.code === "42703" ? supabase.from("bags").select("id, order_id, tag_id, seq, custody") : all;

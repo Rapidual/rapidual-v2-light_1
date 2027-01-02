@@ -133,7 +133,7 @@ select throws_ok($$ select public.report_missing_bag(gen_random_uuid()) $$, 'P00
 
 -- ── Undo, and again ──
 reset role; select public.t_server();
-\ir 0148_rollback_body.sqlinc
+\ir 0150_rollback_body.sqlinc
 \ir 0147_rollback_body.sqlinc
 select is(public.tags(6), '1 at_washhq, 2 at_washhq, 3 at_washhq, 4 at_washhq', 'the rollback puts a missing bag back');
 select hasnt_table('public', 'missing_bags', 'and takes the list out');

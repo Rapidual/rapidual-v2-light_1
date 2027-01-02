@@ -1,4 +1,4 @@
--- 0148: The real bags. Each hamper has one code printed on it for good, like "RPD 4K7Q 9M", as a QR code with the same letters under it.
+-- 0150: The real bags. Each hamper has one code printed on it for good, like "RPD 4K7Q 9M", as a QR code with the same letters under it.
 --
 -- Until now a code belonged to an order: RPL-7KQ4WMXR-B1, on the customer's phone. A hamper's code belongs to the hamper. So scanning one at
 -- pickup says "this hamper is bag 2 of this order," and from then on either code finds that bag. When it's delivered, the hamper is free for

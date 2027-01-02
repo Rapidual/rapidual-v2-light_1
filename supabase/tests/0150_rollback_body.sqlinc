@@ -1,4 +1,4 @@
--- Undoes 0148. Bags keep their own RPL tags. Which hamper each one was in is forgotten.
+-- Undoes 0150. Bags keep their own RPL tags. Which hamper each one was in is forgotten.
 do $$
 declare
   v_scan text := pg_get_functiondef('public.on_stop_scan()'::regprocedure);

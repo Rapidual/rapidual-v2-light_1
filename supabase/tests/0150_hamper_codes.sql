@@ -1,4 +1,4 @@
--- pgTAP for migration 0148. Local database only. Everyone and every code here is made up.
+-- pgTAP for migration 0150. Local database only. Everyone and every code here is made up.
 
 begin;
 select no_plan();
@@ -88,13 +88,13 @@ select lives_ok($$ insert into public.stop_scans (stop_id, tag_id) values (publi
 
 -- ── Undo, and again ──
 reset role; select public.t_server();
-\ir 0148_rollback_body.sqlinc
+\ir 0150_rollback_body.sqlinc
 select hasnt_column('public', 'bags', 'hamper', 'the rollback takes it out');
 select public.t_as(4); set local role authenticated;
 select lives_ok($$ insert into public.stop_scans (stop_id, tag_id) select public.st(4, 'laundry_pickup'), b.tag_id from public.bags b where b.id = public.bag(4, 2) $$, 'and the old codes still scan');
 reset role; select public.t_server();
-\ir 0148_apply_body.sqlinc
-\ir 0148_apply_body.sqlinc
+\ir 0150_apply_body.sqlinc
+\ir 0150_apply_body.sqlinc
 select has_column('public', 'bags', 'hamper', 'applying it twice is fine');
 select * from finish();
 rollback;

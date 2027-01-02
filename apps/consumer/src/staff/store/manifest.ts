@@ -27,7 +27,7 @@ const NO_TAG = `We don't know that bag. Check the code under the square and type
 async function findBag(tag: string) {
   const code = hamperCode(tag), ask = supabase.from("bags").select("id, custody");
   const found = await (code ? ask.eq("hamper", code).neq("custody", "delivered") : ask.ilike("tag_id", tag.trim())).maybeSingle();
-  // Before 0148 the server has no hampers, so it has none with this code.
+  // Before 0150 the server has no hampers, so it has none with this code.
   return found.error?.code === "42703" ? { data: null, error: null } : found;
 }
 

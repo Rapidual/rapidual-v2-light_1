@@ -28,7 +28,7 @@ At WashHQ, a hamper that's on no order is scanned with its order open. It goes o
 
 ## Load the codes we printed
 
-On the server, after migration 0148:
+On the server, after migration 0150:
 
 ```sql
 select public.add_hampers(array['RPD 4K7Q 9M', 'RPD 2BBB 22']);
