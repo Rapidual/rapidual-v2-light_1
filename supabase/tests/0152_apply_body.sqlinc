@@ -217,10 +217,14 @@ declare
   src text;
 begin
   src := pg_get_functiondef('public.available_pickup_days(uuid, integer)'::regprocedure);
-  if position('1), 14)' in src) = 0 then
+  -- Running twice leaves the longer list in place.
+  if position('1), 90)' in src) > 0 then
+    null;
+  elsif position('1), 14)' in src) = 0 then
     raise exception 'available_pickup_days is not the version this migration knows';
+  else
+    execute replace(src, 'least(greatest(coalesce(p_count, 6), 1), 14)', 'least(greatest(coalesce(p_count, 6), 1), 90)');
   end if;
-  execute replace(src, 'least(greatest(coalesce(p_count, 6), 1), 14)', 'least(greatest(coalesce(p_count, 6), 1), 90)');
   src := pg_get_functiondef('private.autopilot_slots(uuid)'::regprocedure);
   execute replace(src, 'available_pickup_days(a.address_id, 14)', 'available_pickup_days(a.address_id, 90)');
   src := pg_get_functiondef('public.save_autopilot(uuid, timestamptz, integer, text, text, boolean)'::regprocedure);
