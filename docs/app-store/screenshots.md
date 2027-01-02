@@ -1,11 +1,12 @@
 # App Store pictures
 
-Nine screens of the real app, each at three sizes, with a caption on top. One command makes all 27 again after the app changes.
+Eight screens of the real app, each at three sizes, with a caption on top. One command makes all 24 again after the app changes.
 
 ```bash
 supabase start -x studio,imgproxy,logflare,vector,supavisor,mailpit,postgres-meta,edge-runtime
 supabase db reset --local
-node scripts/app-store/shots.mjs --build
+node scripts/app-store/shots.mjs --build --no-shop   # the six that don't show the Shop
+node scripts/app-store/shots.mjs --build             # all eight
 ```
 
 They land in `app-store-shots/`, which git ignores. It takes about five minutes, most of it the build. Leave `--build` off to use the last one. On Linux, set `CHROME` to where Chrome is.
@@ -21,8 +22,7 @@ They land in `app-store-shots/`, which git ignores. It takes about five minutes,
 | 5 | Book laundry | $5 to $7 a bag | Always |
 | 6 | Follow it | Follow every step | Always |
 | 7 | Your impact | Your impact, measured | Same as 2 |
-| 8 | The driver's route | One driver, one route | Always |
-| 9 | Driver earnings | See what every stop pays | Driver pay is on, and the amounts are near your real rates |
+| 8 | The driver's route | One driver, one route | Always. It shows laundry stops only |
 
 `--only welcome,book,follow,drive` makes just those.
 
@@ -35,7 +35,9 @@ update public.chains set sort = -2 where id = 'walmart';
 update public.chains set sort = -1 where id = 'costco';
 ```
 
-**Picture 9 looks like an offer.** Its $6 laundry stop and $5 store stop are made up, because no rates are saved. Put your real ones in `shots.mjs` and make it again, or leave it out.
+**There's no picture of driver earnings.** No pay rates are saved, and a made-up one would look like an offer.
+
+**The numbers skip 3 and 4 with `--no-shop`.** Those are the two store pictures, and they slot in when they're ready.
 
 ## The sizes
 
