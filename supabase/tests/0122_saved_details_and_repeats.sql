@@ -128,6 +128,7 @@ select is((select s.notes || '|' || coalesce(o.gate_code, 'gone') from public.st
 select lives_ok($$ select 1 $$, 'ready to roll back');
 \ir 0148_rollback_body.sqlinc
 \ir 0147_rollback_body.sqlinc
+\ir 0146_rollback_body.sqlinc
 \ir 0137_rollback_body.sqlinc
 \ir 0136_rollback_body.sqlinc
 \ir 0135_rollback_body.sqlinc

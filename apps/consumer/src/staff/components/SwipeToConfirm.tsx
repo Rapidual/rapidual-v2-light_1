@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Animated, PanResponder, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Text } from "@rapidual/ui";
+import { Text, useReduceMotion } from "@rapidual/ui";
 import { success, tick } from "@/staff/lib/haptics";
 import { useColors } from "@/theme/tokens";
 
@@ -16,7 +16,7 @@ export const swipeProgress = (dx: number, width: number) => {
   return travel <= 0 ? 0 : Math.min(1, Math.max(0, dx / travel));
 };
 
-interface SwipeInput { width: number; off: boolean; onConfirm: () => void }
+interface SwipeInput { width: number; off: boolean; onConfirm: () => void; reduce?: boolean }
 
 /** Long enough for the screen to say it's working on it. */
 const HEARD_MS = 1500;
@@ -24,11 +24,11 @@ const HEARD_MS = 1500;
 /** The gesture, outside React, so a move never waits for a render. */
 export function createSwipe() {
   const x = new Animated.Value(0);
-  let input: SwipeInput = { width: 0, off: true, onConfirm: () => undefined };
+  let input: SwipeInput = { width: 0, off: true, onConfirm: () => undefined, reduce: true };
   let passed = false;
   // One swipe is one confirm. A second before the screen caught up would send it twice.
   let sent: ReturnType<typeof setTimeout> | null = null;
-  const rest = () => { if (sent) clearTimeout(sent); sent = null; Animated.spring(x, { toValue: 0, useNativeDriver: false, bounciness: 4 }).start(); };
+  const rest = () => { if (sent) clearTimeout(sent); sent = null; if (input.reduce !== false) x.setValue(0); else Animated.spring(x, { toValue: 0, useNativeDriver: false, bounciness: 4 }).start(); };
   const { panHandlers } = PanResponder.create({
     onStartShouldSetPanResponder: () => !input.off && !sent,
     onMoveShouldSetPanResponder: (_e, g) => !input.off && !sent && Math.abs(g.dx) > Math.abs(g.dy),
@@ -80,8 +80,9 @@ export function SwipeToConfirm({
   const colors = useColors();
   const [swipe] = useState(createSwipe);
   const [width, setWidth] = useState(0);
+  const reduce = useReduceMotion();
   const off = busy || disabled;
-  useEffect(() => { swipe.update({ width, off, onConfirm }); }, [off, onConfirm, swipe, width]);
+  useEffect(() => { swipe.update({ width, off, onConfirm, reduce }); }, [off, onConfirm, reduce, swipe, width]);
   // A finished or failed action puts the knob back.
   useEffect(() => { if (!busy) swipe.rest(); }, [busy, swipe]);
   const { x } = swipe;

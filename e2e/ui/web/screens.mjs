@@ -13,6 +13,7 @@ const LARGEST = 3.571;
 const LOOKS = [
   { name: "light", dark: false, scale: 1, width: 393, height: 852, file: "light" },
   { name: "dark, largest text", dark: true, scale: LARGEST, width: 393, height: 2400, file: "dark-large" },
+  { name: "light, largest text", dark: false, scale: LARGEST, width: 393, height: 2400, file: "light-large" },
   { name: "iPhone SE, large text", dark: false, scale: 1.353, width: 375, height: 667, file: "se" },
 ];
 /** Every file in app/ that draws a screen, as `/shop/[store]`. */

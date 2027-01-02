@@ -207,8 +207,7 @@ export default function Home() {
             accessibilityRole="button"
             accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
             className="rounded-full bg-navy-600 items-center justify-center"
-            style={{ width: space[10], height: space[10] }}
-            hitSlop={space[2]}
+            style={{ width: 44, height: 44 }}
           >
             <Ionicons name="notifications-outline" size={20} color={colors.ink} />
             {unread > 0 ? (
@@ -247,14 +246,14 @@ export default function Home() {
               <View className="rounded-full items-center justify-center" style={{ width: space[14], height: space[14], backgroundColor: `${tintOf(s)}${scheme === "dark" ? "24" : "14"}` }}>
                 <Ionicons name={s.icon} size={24} color={tintOf(s)} />
               </View>
-              <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit={!large} style={{ marginTop: space[2], textAlign: "center" }}>{nameOf(s)}</Text>
+              <Text variant="caption" numberOfLines={large ? undefined : 2} style={{ marginTop: space[2], textAlign: "center" }}>{nameOf(s)}</Text>
             </Pressable>
           ))}
         </ScrollView>
 
         {/* ── Greeting ── */}
         <View style={{ paddingHorizontal: GUTTER, marginTop: SECTION }}>
-          <Text variant="title">{greeting()}, {firstName}</Text>
+          <Text variant="title" accessibilityRole="header">{greeting()}, {firstName}</Text>
         </View>
 
         {attentionVisible ? (
