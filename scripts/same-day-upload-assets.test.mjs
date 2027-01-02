@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import {
-  CHAINS, MORE_CHAINS, DEFAULT_CATALOGS, LOGO_PATH, blockedItem, checkCatalogs, isLaundryCare, checkLogo,
+  CHAINS, MORE_CHAINS, DEFAULT_CATALOGS, LOGO_PACK, LOGO_PATH, blockedItem, checkCatalogs, isLaundryCare, checkLogo,
   logoStoragePath, parseArgs, photoProblem, photoSize, pngSize, priceCents, readCatalog,
 } from "./same-day-upload-assets.mjs";
 
@@ -48,7 +48,7 @@ describe("args", () => {
   });
   it("checks the six at launch, or only the stores you name", () => {
     assert.deepEqual(parseArgs([]).chains.map((c) => c.id), ["target", "cvs", "sephora", "best_buy", "home_depot", "dicks"]);
-    assert.deepEqual(parseArgs(["--only", "walmart,lowes"]).chains.map((c) => c.file), ["walmart.png", "lowes.png"]);
+    assert.deepEqual(parseArgs(["--only", "walmart,lowes"]).chains.map((c) => c.id), ["walmart", "lowes"]);
     assert.throws(() => parseArgs(["--only", "kmart"]), /--only needs stores from: target/);
     assert.throws(() => parseArgs(["--only"]), /--only needs/);
   });
@@ -126,12 +126,23 @@ describe("logos", () => {
     assert.equal(logoStoragePath("best_buy", 1), "logos/best_buy-1.png");
     assert.equal(logoStoragePath("home_depot", 2), "logos/home_depot-2.png");
   });
+  it("keeps the official logos in the launch pack, named <chain id>-1.png", () => {
+    for (const id of ["sephora", "walmart", "costco", "walgreens", "ulta", "lowes"]) {
+      const chain = [...CHAINS, ...MORE_CHAINS].find((c) => c.id === id);
+      const checks = checkLogo(chain, LOGO_PACK, 1);
+      assert.equal(checks.every((c) => c.status !== "fail"), true, checks.map((c) => c.detail).join("; "));
+      assert.equal(checks.some((c) => c.detail.startsWith(`${id}-1.png`)), true);
+    }
+  });
   it("accepts a real PNG and refuses SVG bytes", () => {
     const dir = mkdtempSync(join(tmpdir(), "logos-"));
-    writeFileSync(join(dir, "target.png"), makePng(1000, 400));
+    writeFileSync(join(dir, "target-1.png"), makePng(1000, 400));
     const ok = checkLogo(CHAINS[0], dir, 1);
     assert.equal(ok.every((c) => c.status !== "fail"), true);
-    writeFileSync(join(dir, "target.png"), Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'></svg>"));
+    const olderDir = mkdtempSync(join(tmpdir(), "logos-old-"));
+    writeFileSync(join(olderDir, "target.png"), makePng(1000, 400));
+    assert.equal(checkLogo(CHAINS[0], olderDir, 1).every((c) => c.status !== "fail"), true);
+    writeFileSync(join(dir, "target-1.png"), Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'></svg>"));
     const bad = checkLogo(CHAINS[0], dir, 1);
     assert.equal(bad.some((c) => c.status === "fail" && /SVG/.test(c.detail)), true);
   });
