@@ -66,6 +66,8 @@ describe("bag lifecycle", () => {
     expect(parseScanPayload(" rpl-7kq4wmxr-b1 \n")).toBe("RPL-7KQ4WMXR-B1");
     expect(isBagTag("RPL-7KQ4WMXR-B1")).toBe(true);
     expect(isBagTag("NOT-A-TAG")).toBe(false);
+    expect(parseScanPayload("rpd 4k7q-9m")).toBe("RPD4K7Q9M");
+    expect(isBagTag("RPD4K7Q9M")).toBe(true);
     expect(normalizeBinCode("a1-01")).toBe("A1-01");
     expect(normalizeBinCode("bin 1")).toBeNull();
     expect(nextHappyStage("intake")).toBe("washing");

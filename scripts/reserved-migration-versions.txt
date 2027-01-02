@@ -45,3 +45,5 @@
 0145  # alerts that aren't set up are off, on top of 0144
 0147  # a missing bag doesn't hold the order
 0148  # PR 276, Walmart and Costco first
+0149  # PR 280, trash bags
+0150  # PR 281, codes printed on the hampers

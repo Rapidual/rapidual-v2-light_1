@@ -1,3 +1,4 @@
+import { bagName } from "@/lib/bagName";
 import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
@@ -100,7 +101,7 @@ function Aboard() {
   return (
     <View className="mt-4 pt-3 border-t border-line" testID="aboard" accessibilityLiveRegion="polite">
       <Text variant="label">{`Hand over ${bags.length} ${bags.length === 1 ? "bag" : "bags"}`}</Text>
-      {bags.map((b) => <View key={b.id} className="flex-row items-center mt-2"><Ionicons name="qr-code" size={18} color={colors.inkMuted} /><Text variant="body" className="ml-3 text-ink">{b.tagId}</Text></View>)}
+      {bags.map((b) => <View key={b.id} className="flex-row items-center mt-2"><Ionicons name="qr-code" size={18} color={colors.inkMuted} /><Text variant="body" className="ml-3 text-ink">{bagName(b)}</Text></View>)}
       <Text variant="footnote" className="mt-3">WashHQ scans each one. It leaves this list when they do.</Text>
     </View>
   );

@@ -1,3 +1,4 @@
+import { bagName } from "@/lib/bagName";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -230,7 +231,7 @@ function TrackBody({ order, live, tracking, heardAt, refresh }: { order: Tracked
             <View key={tag.id} className="flex-row flex-wrap items-center py-2">
               <Ionicons name="qr-code" size={16} color={colors.orange} />
               {/* All capitals, so it runs wider than words do. */}
-              <Text variant="body" className="ml-3 text-sm" maxFontSizeMultiplier={2.2} style={{ flexGrow: 1, flexShrink: 1 }}>{tag.tagId}</Text>
+              <Text variant="body" className="ml-3 text-sm" maxFontSizeMultiplier={2.2} style={{ flexGrow: 1, flexShrink: 1 }}>{bagName(tag)}</Text>
               <Text variant="caption">{BAG_CUSTODY_LABEL[tag.custody]}</Text>
             </View>
           ))}

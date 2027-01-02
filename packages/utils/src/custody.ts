@@ -103,6 +103,8 @@ export interface BagRow {
   id: string;
   orderId: string;
   tagId: string;
+  /** The code on the hamper it's in, as RPD4K7Q9M. Missing until one is scanned. */
+  hamper?: string | null;
   seq: number;
   custody: BagCustody;
 }

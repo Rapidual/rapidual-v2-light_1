@@ -9,7 +9,7 @@ jest.mock("@/lib/supabase", () => ({
     rpc: (...a: unknown[]) => mockRpc(...a),
     auth: { getSession: async () => ({ data: { session: { user: { id: "w1" } } } }) },
     from: () => ({
-      select: () => ({ ilike: () => ({ maybeSingle: async () => (mockRow.lost ? { data: null, error: { message: "TypeError: Network request failed", code: "" }, status: 0 } : { data: mockRow.value && { id: "b1", ...mockRow.value }, error: null }) }) }),
+      select: () => ({ eq: () => ({ neq: () => ({ maybeSingle: async () => ({ data: mockRow.value && { id: "b1", ...mockRow.value }, error: null }) }) }), ilike: () => ({ maybeSingle: async () => (mockRow.lost ? { data: null, error: { message: "TypeError: Network request failed", code: "" }, status: 0 } : { data: mockRow.value && { id: "b1", ...mockRow.value }, error: null }) }) }),
     }),
   },
 }));
@@ -27,13 +27,28 @@ describe("what WashHQ hears when a scan is refused", () => {
   beforeEach(() => { mockRpc.mockResolvedValue({ data: null, error: null, status: 200 }); mockRow.lost = false; useOps.setState({ live: true }); });
 
   it.each([
-    [null, /^We don't know that tag\..*\(714\) 321-1421/],
+    [null, /^We don't know that bag\..*\(714\) 321-1421/],
     ["tagged", /driver's pickup hasn't reached us yet\. Ask them to open Rapidual/],
     ["washing", /^That bag is already in\.$/],
     ["delivered", /already went back\. Set it aside and call us/],
   ])("%s", async (custody, says) => {
     mockRow.value = custody ? { order_id: ORDER, custody } : null;
     expect(await scan()).toMatch(says);
+  });
+
+  it("a hamper nobody scanned goes on the order that's open, and isn't guessed at when none is", async () => {
+    mockRow.value = null;
+    mockRpc.mockImplementation(async (fn: string) => ({ data: fn === "take_hamper" ? { seq: 3, added: true, bags: 3 } : null, error: null, status: 200 }));
+    expect(await useOps.getState().intakeScan("RPD 4K7Q 9M")).toMatch(/isn't on an order yet\. Open its order/);
+    expect(await useOps.getState().intakeScan("RPD 4K7Q 9M", ORDER)).toBeNull();
+    expect(mockRpc).toHaveBeenLastCalledWith("take_hamper", { p_order: ORDER, p_code: "RPD 4K7Q 9M" });
+    expect(useOps.getState().took).toEqual({ seq: 3, added: true, bags: 3 });
+  });
+
+  it("some other square code isn't looked up", async () => {
+    mockRpc.mockClear();
+    expect(await useOps.getState().intakeScan("WIFI:S:Cafe;;")).toMatch(/^That isn't a bag code/);
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 
   it("no signal never reads as off shift", async () => {

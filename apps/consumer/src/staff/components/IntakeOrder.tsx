@@ -1,3 +1,4 @@
+import { bagName } from "@/lib/bagName";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -92,7 +93,7 @@ export function IntakeOrder({ orderId }: { orderId: string }) {
           {missing.map((bag) => (
             <View key={bag.id} className="flex-row items-center mt-2">
               <Ionicons name="qr-code" size={16} color={colors.inkMuted} />
-              <Text variant="caption" className="ml-2">{bag.tagId}</Text>
+              <Text variant="caption" className="ml-2">{bagName(bag)}</Text>
             </View>
           ))}
           <CantFindBag orderId={orderId} bags={bags} />

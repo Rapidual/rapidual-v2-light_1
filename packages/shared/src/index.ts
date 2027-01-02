@@ -81,6 +81,8 @@ export {
   type ServiceAreaCity,
 } from "./serviceArea.ts";
 
+import { hamperCode } from "./hamper.ts";
+
 // ── Orders / chain-of-custody ──────────────────────────────
 export type OrderStage =
   | "scheduled"
@@ -96,8 +98,8 @@ export type OrderStage =
 /** What a tag looks like, for a hint in an empty field. The code is random and checked for repeats (0047). */
 export const BAG_TAG_EXAMPLE = "RPL-7KQ4WMXR-B1";
 
-/** A tag as the server stores it, from however someone typed it. */
-export const cleanBagTag = (typed: string): string => typed.toUpperCase().replace(/[\s\u2013\u2014-]+/g, "-").replace(/^-|-$/g, "");
+/** A bag's code as the server stores it, from however someone typed it: the hamper's own, or an order's tag. */
+export const cleanBagTag = (typed: string): string => hamperCode(typed) ?? typed.toUpperCase().replace(/[\s\u2013\u2014-]+/g, "-").replace(/^-|-$/g, "");
 
 /**
  * One row per physical bag. `tagId` is the QR payload, such as
@@ -277,6 +279,7 @@ export {
 } from "./dates.ts";
 export { SUPPORT_EMAIL, SUPPORT_HOURS, SUPPORT_MAIL_URL, SUPPORT_PHONE, SUPPORT_TEL_URL } from "./support.ts";
 export { LEGAL_LINKS, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "./legal.ts";
+export { HAMPER_EXAMPLE, hamperCode, showHamper } from "./hamper.ts";
 export { isLaundryCare, NO_LAUNDRY_CARE } from "./laundryCare.ts";
 export { cleanPhoto, type CleanPhoto } from "./photoBytes.ts";
 export { PHOTO_LEAST, photoProblem, photoSize, privateAddress, safePhotoUrl, type PhotoSize } from "./imageCheck.ts";
